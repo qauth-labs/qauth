@@ -432,8 +432,17 @@ browser, with a flow cookie of its own, that holds the pass's hash, and answers
 and nothing else. Only the start the interaction carries spends the pass, so a
 mail gateway's link scanner or a browser prefetch spends nothing. A reset starts at the `password_reset` step, which
 the reference ceremony app shows as "Reset your password", one address field (#645); a
-registration at the `identifier` step. Until the hosted registration is built, a
-registration's interaction can be read but not answered.
+registration at the `identifier` step. The interaction runs that start on the
+hosted pages for no client: a reset while the hosted pages are on, a
+registration while the realm also offers sign-up. It mails only the address
+the pass is bound to: any other address is answered alike and mailed nothing.
+Every code of the start, a new code included, goes past the per-address send
+caps while the pass lives; a send never spends it. When the start finishes,
+the password is reset or the account registered, the pass is spent, nobody
+is signed in, and the browser goes on to the account page's sign-in with the
+address filled in. A registration whose address an account holds by then
+creates nothing: once the code proves the mailbox, it goes on to that
+sign-in too. A cancel goes to the account page and spends nothing.
 
 The same path opens an account's set-up or reset link: the link an admin mails
 with `users.create` or `users.links.send`, or copies with `users.links.copy`

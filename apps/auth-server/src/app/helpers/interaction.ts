@@ -50,7 +50,6 @@ import {
   type AccountRequest,
   type AccountSetupRequest,
   type AdminEnrolmentRequest,
-  type AnswerableInteractionRecord,
   type ApprovalRequest,
   type CarriedSession,
   deleteInteraction,
@@ -315,6 +314,11 @@ export type InteractionState =
   | (InteractionStateFields & {
       readonly purpose: 'device';
       readonly request: DeviceRequest;
+    })
+  | (InteractionStateFields & {
+      readonly purpose: 'mailed_pass';
+      /** The start the pass carries, and the pass's hash (#637). */
+      readonly request: MailedPassRequest;
     });
 
 /** Who an answer proved, for {@link InteractionDecision} `authenticated`. */
@@ -396,7 +400,8 @@ export type InteractionDecision =
    * or reset an account's password (#642): the interaction finishes for it,
    * as `finished` does, with no browser session, no `amr` and no
    * `auth_time`. Only an authorization interaction in which nobody has
-   * signed in registers or resets. `sessionEpoch` is the account's session
+   * signed in, and an interaction a mailed pass opened (#637), registers or
+   * resets. `sessionEpoch` is the account's session
    * epoch it finished at: 0 for a new account, the one the reset advanced
    * to for a reset.
    */
@@ -495,6 +500,18 @@ export type InteractionFinished =
       /** The browser session the code entry is for (#660). */
       readonly transaction: InteractionTransaction;
       readonly continuation: InteractionContinuation;
+    }
+  | {
+      readonly kind: 'finished';
+      readonly purpose: 'mailed_pass';
+      /** The start the pass carried (#637). */
+      readonly request: MailedPassRequest;
+      /**
+       * The account the start registered or reset, or none when a
+       * registration found an account at its address: nobody signed in.
+       */
+      readonly transaction: InteractionTransaction;
+      readonly continuation: InteractionContinuation;
     };
 
 /**
@@ -568,7 +585,12 @@ export type InteractionCancelResult =
       readonly request: AccountSetupRequest;
     }
   | { readonly kind: 'cancelled'; readonly purpose: 'approval'; readonly request: ApprovalRequest }
-  | { readonly kind: 'cancelled'; readonly purpose: 'device'; readonly request: DeviceRequest };
+  | { readonly kind: 'cancelled'; readonly purpose: 'device'; readonly request: DeviceRequest }
+  | {
+      readonly kind: 'cancelled';
+      readonly purpose: 'mailed_pass';
+      readonly request: MailedPassRequest;
+    };
 
 /**
  * The alternative a user switch was asked for with (#548): `identifier` is
@@ -619,18 +641,8 @@ export interface InteractionSwitchInput {
   readonly firstStep?: (request: InteractionRequest) => Promise<InteractionStep>;
 }
 
-/**
- * Why a request was refused: logged, never answered. `not_answerable`: an
- * answer, a cancel or a user switch at an interaction a mailed pass opened
- * (#637), which only its start (#642, #644) will answer.
- */
-type RefusalReason =
-  | 'malformed'
-  | 'unknown'
-  | 'expired'
-  | 'binding'
-  | 'session_ended'
-  | 'not_answerable';
+/** Why a request was refused: logged, never answered. */
+type RefusalReason = 'malformed' | 'unknown' | 'expired' | 'binding' | 'session_ended';
 
 /** Why a request at an interaction was forbidden (#616): logged, never answered. */
 export type ForbiddenReason = 'origin' | 'csrf';
@@ -777,22 +789,6 @@ export async function interactionFlowBinding(
 ): Promise<string> {
   const bound = await locateBound(request, id);
   return bound.record.flowBinding;
-}
-
-/**
- * {@link locateBound}, for an answer or a cancel: an interaction a mailed pass
- * opened (#637) is refused both until the start it carries is built (#642,
- * #644), after the binding is checked and before its turn is taken, so it
- * stays as it was.
- */
-async function locateAnswerable(
-  request: FastifyRequest,
-  id: unknown
-): Promise<Bound<AnswerableInteractionRecord>> {
-  const bound = await locateBound(request, id);
-  const { record } = bound;
-  if (record.purpose === 'mailed_pass') refuse(request, 'not_answerable');
-  return { ...bound, record };
 }
 
 /**
@@ -1081,9 +1077,16 @@ export interface StartMailedPassInteractionInput {
  * does not spend the pass, only that start does. It names no client, and its
  * transaction is empty.
  *
- * Until the reset (#642) and registration (#644) starts exist, its step can
- * be read and nothing can answer it: an answer, a cancel or a user switch is
- * refused as at an expired interaction, and it ends at its deadline.
+ * Its answers run that start on the sign-in engine, as the hosted pages run
+ * a reset (#642) or a registration (#640), for no client: the Interaction
+ * API binds its rounds to `MAILED_PASS_ENGINE_CLIENT_ID`, mails only the
+ * address the pass is bound to, and hands the pass's hash to the send caps
+ * with every code of the start. It finishes for the account it reset or
+ * registered, with no browser session (`registered`), or, for a
+ * registration whose address an account holds by then, with none
+ * (`finished`); the pass is then spent. A cancel ends it, and nothing is
+ * spent. A user switch is refused, as at every interaction
+ * that is not an authorization's.
  */
 export async function startMailedPassInteraction(
   request: FastifyRequest,
@@ -1662,7 +1665,7 @@ export async function answerInteraction(
   answer: InteractionAnswerTarget,
   decide: (state: InteractionState) => Promise<InteractionDecision>
 ): Promise<InteractionAnswerResult> {
-  const bound = await locateAnswerable(request, answer.id);
+  const bound = await locateBound(request, answer.id);
   let revision: number;
   if ('csrf' in answer) {
     if (!matchesInteractionCsrf(bound.record, answer.csrf)) {
@@ -1780,7 +1783,7 @@ async function signInSessionIsLive(
 }
 
 /** What the engine sees of a record whose turn an answer took. */
-function stateOf(taken: AnswerableInteractionRecord): InteractionState {
+function stateOf(taken: InteractionRecord): InteractionState {
   const fields = {
     step: taken.step,
     personal: taken.personal,
@@ -1819,6 +1822,9 @@ function stateOf(taken: AnswerableInteractionRecord): InteractionState {
   if (taken.purpose === 'device') {
     return { ...fields, purpose: 'device', request: taken.request };
   }
+  if (taken.purpose === 'mailed_pass') {
+    return { ...fields, purpose: 'mailed_pass', request: taken.request };
+  }
   return {
     ...fields,
     purpose: 'logout',
@@ -1829,7 +1835,7 @@ function stateOf(taken: AnswerableInteractionRecord): InteractionState {
 
 /** The result of an answer that finished `taken`, by its purpose. */
 function finishedOf(
-  taken: AnswerableInteractionRecord,
+  taken: InteractionRecord,
   transaction: InteractionTransaction,
   continuation: InteractionContinuation,
   upstreamLink?: UpstreamLink
@@ -1890,6 +1896,15 @@ function finishedOf(
       continuation,
     };
   }
+  if (taken.purpose === 'mailed_pass') {
+    return {
+      kind: 'finished',
+      purpose: 'mailed_pass',
+      request: taken.request,
+      transaction,
+      continuation,
+    };
+  }
   return {
     kind: 'finished',
     purpose: 'logout',
@@ -1905,7 +1920,7 @@ async function settleAnswer(
   request: FastifyRequest,
   reply: FastifyReply,
   bound: Bound,
-  taken: AnswerableInteractionRecord,
+  taken: InteractionRecord,
   decide: (state: InteractionState) => Promise<InteractionDecision>,
   settled: Settlement
 ): Promise<InteractionAnswerResult> {
@@ -1971,11 +1986,17 @@ async function settleAnswer(
   }
 
   if (decision.kind === 'registered') {
-    // Only an authorization interaction in which nobody has signed in
-    // registers (an account page's never does, #844): an engine bug
-    // otherwise, thrown before anything is written.
-    if (taken.purpose !== 'authorization' || taken.transaction.userId !== undefined) {
-      throw new Error('a registration finishes an authorization nobody has signed in to');
+    // Only an authorization interaction in which nobody has signed in, and
+    // the start a mailed pass carries (#637), register or reset (an account
+    // page's never does, #844): an engine bug otherwise, thrown before
+    // anything is written.
+    if (
+      (taken.purpose !== 'authorization' && taken.purpose !== 'mailed_pass') ||
+      taken.transaction.userId !== undefined
+    ) {
+      throw new Error(
+        'a registration or a reset finishes an authorization nobody signed in to, or a mailed pass start'
+      );
     }
     const owned = await deleteInteraction(redis, taken, bound.idHash);
     settled.done = true;
@@ -2050,6 +2071,12 @@ async function settleAnswer(
     // is signed out signs in first, in an account interaction. Its answer
     // finishes it or shows its step again.
     throw new Error('a device code entry signs nobody in');
+  }
+  if (taken.purpose === 'mailed_pass') {
+    // The start a mailed pass carries is a reset or a registration (#637),
+    // which signs nobody in: its answer shows the next step or finishes it
+    // for the account (`registered`).
+    throw new Error('a mailed pass start signs nobody in');
   }
   const { signIn } = decision;
   const step = decision.step === undefined ? undefined : interactionStepSchema.parse(decision.step);
@@ -2170,7 +2197,7 @@ async function settleAnswer(
 async function settleAccountChoice(
   request: FastifyRequest,
   reply: FastifyReply,
-  taken: AnswerableInteractionRecord,
+  taken: InteractionRecord,
   decision: Extract<InteractionDecision, { kind: 'choose_account' }>
 ): Promise<
   | {
@@ -2218,7 +2245,7 @@ async function settleAccountChoice(
  * id (#1106) of its state: a next state keeps none of them, and writes its
  * own.
  */
-function withoutStateNotes(taken: AnswerableInteractionRecord): AnswerableInteractionRecord {
+function withoutStateNotes(taken: InteractionRecord): InteractionRecord {
   if (
     taken.restartNotice === undefined &&
     taken.noticeRetryAfter === undefined &&
@@ -2249,7 +2276,7 @@ function refusalTraceOf(
 }
 
 /** The upstream link an authorization or an account record holds, if any (#670, #844). */
-function heldLinkOf(record: AnswerableInteractionRecord): UpstreamLink | undefined {
+function heldLinkOf(record: InteractionRecord): UpstreamLink | undefined {
   return record.purpose === 'authorization' || record.purpose === 'account'
     ? record.upstreamLink
     : undefined;
@@ -2262,9 +2289,9 @@ function heldLinkOf(record: AnswerableInteractionRecord): UpstreamLink | undefin
  * thrown before anything is written.
  */
 function withUpstreamLink(
-  taken: AnswerableInteractionRecord,
+  taken: InteractionRecord,
   link: UpstreamLink | null | undefined
-): AnswerableInteractionRecord {
+): InteractionRecord {
   if (link === undefined) return taken;
   if (taken.purpose !== 'authorization' && taken.purpose !== 'account') {
     throw new Error('only an authorization or an account interaction holds an upstream link');
@@ -2327,7 +2354,7 @@ export async function cancelInteraction(
   id: unknown,
   proof?: { readonly csrf: unknown }
 ): Promise<InteractionCancelResult> {
-  const bound = await locateAnswerable(request, id);
+  const bound = await locateBound(request, id);
   if (proof !== undefined && !matchesInteractionCsrf(bound.record, proof.csrf)) {
     await refuseForbidden(request, 'csrf', bound.record);
   }
@@ -2363,6 +2390,9 @@ export async function cancelInteraction(
   if (taken.purpose === 'device') {
     return { kind: 'cancelled', purpose: 'device', request: taken.request };
   }
+  if (taken.purpose === 'mailed_pass') {
+    return { kind: 'cancelled', purpose: 'mailed_pass', request: taken.request };
+  }
   return {
     kind: 'cancelled',
     purpose: 'logout',
@@ -2385,7 +2415,7 @@ export type InteractionLocaleResult =
  * interaction may choose, with the CSRF value of the current step view, which
  * is checked as an answer's is: a value that is not it gets the generic `403`
  * (`refuseForbidden`), and nothing is written. Any live interaction takes a
- * choice, a mailed pass's too: it answers nothing.
+ * choice.
  *
  * It answers no step. As the take of a new recovery-code set's codes does,
  * it takes the interaction's turn, writes the same state at the same revision
@@ -2459,9 +2489,8 @@ export type AnswerRefusal =
  * holds only the interaction id cannot put a refusal on another person's page.
  *
  * @returns whether the refusal was kept: `false` for an id that names no live
- *   interaction, a flow cookie that does not bind it, an interaction a mailed
- *   pass opened, which nothing answers, another CSRF value, and a turn another
- *   request holds
+ *   interaction, a flow cookie that does not bind it, another CSRF value,
+ *   and a turn another request holds
  * @throws what the store throws; the turn taken is given back first
  */
 export async function noteAnswerRefusal(
@@ -2473,7 +2502,6 @@ export async function noteAnswerRefusal(
   let taken: InteractionRecord | null;
   try {
     bound = await locateBound(request, id);
-    if (bound.record.purpose === 'mailed_pass') return false;
     if (!matchesInteractionCsrf(bound.record, answer.csrf)) return false;
     taken = await takeBound(request, bound);
   } catch (error) {
@@ -2755,9 +2783,7 @@ export async function switchInteractionUser(
 ): Promise<InteractionSwitchResult> {
   const via = input.via ?? 'identifier';
   const { answer } = input;
-  // As an answer: an interaction a mailed pass opened is refused (#637).
-  const bound =
-    answer === undefined ? await locateBound(request, id) : await locateAnswerable(request, id);
+  const bound = await locateBound(request, id);
   if (answer !== undefined) {
     if (!matchesInteractionCsrf(bound.record, answer.csrf)) {
       await refuseForbidden(request, 'csrf', bound.record);

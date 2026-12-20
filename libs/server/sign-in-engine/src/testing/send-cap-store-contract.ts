@@ -77,15 +77,15 @@ export function describeSendCapStore(
     it('drops the 4th mail to an address from one IP in 15 minutes quietly, and sends again after', async (context) => {
       const { send, advance } = await setup(context);
       for (let i = 0; i < P.addressIpShort.limit; i += 1) {
-        expect(await send({ endUserIpHmac: ip(1) })).toEqual({ kind: 'send', passSpent: false });
+        expect(await send({ endUserIpHmac: ip(1) })).toEqual({ kind: 'send', passUsed: false });
       }
 
       expect(await send({ endUserIpHmac: ip(1) })).toEqual({ kind: 'quiet' });
       // Another IP is not held by this tier.
-      expect(await send({ endUserIpHmac: ip(2) })).toEqual({ kind: 'send', passSpent: false });
+      expect(await send({ endUserIpHmac: ip(2) })).toEqual({ kind: 'send', passUsed: false });
 
       advance(P.addressIpShort.windowMs);
-      expect(await send({ endUserIpHmac: ip(1) })).toEqual({ kind: 'send', passSpent: false });
+      expect(await send({ endUserIpHmac: ip(1) })).toEqual({ kind: 'send', passUsed: false });
     });
 
     it('drops the 11th mail to an address from one IP in 24 hours quietly', async (context) => {
@@ -165,7 +165,7 @@ export function describeSendCapStore(
       for (let i = 0; i < P.addressIpShort.limit + 2; i += 1) {
         expect(await send({ endUserIpHmac: ip(7), knownIp: true })).toEqual({
           kind: 'send',
-          passSpent: false,
+          passUsed: false,
         });
       }
     });
@@ -203,19 +203,39 @@ export function describeSendCapStore(
       });
     });
 
-    it('lets a pass bound to the address take one start past the ceiling, and spends it', async (context) => {
+    it('lets a pass bound to the address take its start past the ceiling until the start spends it', async (context) => {
       const { store, realmId, send } = await setup(context);
       await spread(send, P.ceiling.limit);
       const pass = await store.mintPass({ realmId, addressHmac: 'address-victim', flow: 'reset' });
       const passHash = mailPassHash(pass);
 
-      expect(await send({ endUserIpHmac: ip(60), passHash })).toEqual({
-        kind: 'send',
-        passSpent: true,
-      });
+      // Every code of the start: the first, and a new one after a lost mail.
+      for (let i = 0; i < 2; i += 1) {
+        expect(await send({ endUserIpHmac: ip(60), passHash })).toEqual({
+          kind: 'send',
+          passUsed: true,
+        });
+      }
+      expect(await store.peekPass(realmId, pass)).toBeDefined();
+
+      // The start finished: spent, the next start meets the ceiling again.
+      await store.spendPass(realmId, passHash);
       expect(await store.peekPass(realmId, pass)).toBeUndefined();
-      // Spent: the next start meets the ceiling again.
       expect(await send({ endUserIpHmac: ip(60), passHash })).toMatchObject({ tier: 'ceiling' });
+      // Spending it again, or in another realm, does nothing.
+      await store.spendPass(realmId, passHash);
+      await store.spendPass(randomUUID(), passHash);
+    });
+
+    it('spends only the pass it names, in its own realm', async (context) => {
+      const { store, realmId } = await setup(context);
+      const kept = await store.mintPass({ realmId, addressHmac: 'address-victim', flow: 'reset' });
+      const spent = await store.mintPass({ realmId, addressHmac: 'address-victim', flow: 'reset' });
+
+      await store.spendPass(randomUUID(), mailPassHash(kept));
+      await store.spendPass(realmId, mailPassHash(spent));
+      expect(await store.peekPass(realmId, kept)).toBeDefined();
+      expect(await store.peekPass(realmId, spent)).toBeUndefined();
     });
 
     it('takes a pass past the quiet tier too', async (context) => {
@@ -225,7 +245,7 @@ export function describeSendCapStore(
 
       expect(await send({ endUserIpHmac: ip(1), passHash: mailPassHash(pass) })).toEqual({
         kind: 'send',
-        passSpent: true,
+        passUsed: true,
       });
     });
 

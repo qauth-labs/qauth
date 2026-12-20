@@ -454,6 +454,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A mailed pass now takes its owner past the send ceiling**
+  ([#637], ADR-017 Decisions 5 and 7). A third party who sends an address
+  30 codes a day holds it at its per-address send ceiling, so the owner's
+  own reset code stops too; the owner then gets the send-ceiling or
+  password-disabled notice, whose link carries a single-use pass. The page
+  that link opens (`GET /auth/pass`) could be read but not answered, so the
+  owner had no way past the ceiling for 24 hours. It now runs the reset or
+  registration the pass carries on the hosted pages, for no client, and
+  mails only the address the pass is bound to. Every code of that start goes
+  past the per-address send caps while the pass lives: a send no longer
+  spends the pass, so a lost or refused mail leaves the owner a way through.
+  The start spends it once it finishes. A reset needs the hosted pages on,
+  and a registration needs the realm to offer sign-up too. When it finishes,
+  nobody is signed in, and the browser goes on to the account page's sign-in
+  with the address filled in. A registration whose address an account holds
+  by then creates nothing and goes on to that sign-in once the code proves
+  the mailbox. A cancel goes to the account page and spends nothing. The
+  password's hard action at 100 failures stays off: arming it is a decision
+  of its own.
 - **User event and admin event viewers in the admin console** ([#706],
   ADR-020 §3, ADR-019 Decision 7). `/user-events` lists a realm's user
   events, filtered by user, client, IP address, type and days;

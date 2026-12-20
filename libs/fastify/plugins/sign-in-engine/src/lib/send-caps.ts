@@ -60,6 +60,7 @@ export interface SendCapsRedis {
   eval(script: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
   get(key: string): Promise<string | null>;
   set(key: string, value: string, mode: 'PX', ms: number, condition: 'NX'): Promise<'OK' | null>;
+  del(key: string): Promise<number>;
 }
 
 /** Options of {@link createRedisSendCaps}. */
@@ -83,11 +84,12 @@ export interface RedisSendCapsOptions {
  * interval.
  *
  * Returns `{'refused', tier, ms until a slot frees, alert}`, `{'quiet'}` or
- * `{'send', pass spent}`. The order is the contract's: the per-IP and
+ * `{'send', pass used}`. The order is the contract's: the per-IP and
  * per-client caps, then the pass, then (unless a known IP or the pass
  * exempts the send) the ceiling or the after-first-factor cap, the
  * address-and-client cap and the quiet address-and-IP tier. Only a send
- * counts, and only then is the pass deleted.
+ * counts. The pass is only read: the start it carries spends it once it
+ * finishes (`spendPass`).
  *
  * Redis runs scripts on Lua 5.1: numbers are doubles, exact for an epoch in
  * ms, and are written with `%.0f` so no score is ever in exponent form;
@@ -187,10 +189,7 @@ if not exempt then
   if hasClient then record(KEYS[4], acWindow) end
   if hasIp then record(KEYS[3], longWindow) end
 end
-if passOk then
-  redis.call('DEL', KEYS[7])
-  return {'send', 1}
-end
+if passOk then return {'send', 1} end
 return {'send', 0}
 `;
 
@@ -291,7 +290,7 @@ function decisionOf(reply: unknown): SendCapDecision {
   if (!Array.isArray(reply)) throw new Error('send caps: the script answered out of shape');
   const [kind, ...rest] = reply as unknown[];
   if (kind === 'quiet') return { kind: 'quiet' };
-  if (kind === 'send') return { kind: 'send', passSpent: Number(rest[0]) === 1 };
+  if (kind === 'send') return { kind: 'send', passUsed: Number(rest[0]) === 1 };
   if (kind === 'refused') {
     const [tier, wait, alert] = rest;
     if (
@@ -445,6 +444,14 @@ export function createRedisSendCaps(
         return undefined;
       }
       return { passHash, addressHmac, flow };
+    },
+
+    async spendPass(realmId: string, passHash: string): Promise<void> {
+      await bounded(
+        redis.del(sendCapKey(realmId, 'pass', part(passHash, 'a pass hash'))),
+        timeoutMs,
+        'a pass spend'
+      );
     },
 
     async claimNotice(input: NoticeMark): Promise<boolean> {

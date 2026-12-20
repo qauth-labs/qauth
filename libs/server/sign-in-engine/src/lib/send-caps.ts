@@ -30,7 +30,10 @@
  *   in the last 30 days, ADR-017 Decision 7) skips every per-address tier;
  * - a pass, mailed with the send-ceiling or password-disabled notice and
  *   bound to its address, takes one reset or registration start past every
- *   per-address tier, and is spent by that start only;
+ *   per-address tier: every code that start mails to the address, a new code
+ *   and a restart included, until the start finishes and spends it
+ *   (`spendPass`). A send never spends it, so a mail that is lost or that
+ *   the transport refuses leaves the owner a way past the ceiling;
  * - a code mailed after a correct first factor in the same transaction skips
  *   the ceiling and counts toward its own per-address cap instead.
  *
@@ -136,17 +139,17 @@ export interface SendCapRequest {
   /** The code follows a correct first factor in the same transaction: the ceiling is skipped. */
   readonly afterFirstFactor: boolean;
   /**
-   * The hash of the pass the start carries. Bound to the address, it skips
-   * every per-address tier and is spent, but only when the send goes
-   * through: a start a per-IP or per-client cap refuses leaves it unspent.
+   * The hash of the pass the start carries. While it lives, bound to the
+   * address, it skips every per-address tier. A send never spends it: the
+   * start it carries does, once it finishes (`SendCapStore.spendPass`).
    */
   readonly passHash?: string;
 }
 
 /** What the caps decided about one send. */
 export type SendCapDecision =
-  /** Send. `passSpent`: the request's pass took it past the per-address tiers and is now spent. */
-  | { readonly kind: 'send'; readonly passSpent: boolean }
+  /** Send. `passUsed`: the request's pass took it past the per-address tiers; it is not spent. */
+  | { readonly kind: 'send'; readonly passUsed: boolean }
   /** The address-and-IP tier is full: answer the same step, drop the mail. */
   | { readonly kind: 'quiet' }
   /**
@@ -192,6 +195,12 @@ export interface SendCapStore {
    * expired.
    */
   peekPass(realmId: string, pass: string): Promise<MailPassBinding | undefined>;
+  /**
+   * Spend a pass by its hash: the reset or registration start it carried
+   * finished. From then on it takes no send past a tier, and its link opens
+   * nothing. Spending a pass that is unknown, spent or expired does nothing.
+   */
+  spendPass(realmId: string, passHash: string): Promise<void>;
   /**
    * Claim the address's notice of `kind` for the next `noticeIntervalMs`:
    * `true` for the first claim in the interval, `false` after it.

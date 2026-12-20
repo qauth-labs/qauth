@@ -42,6 +42,7 @@ function passRedis() {
       values.set(key, value);
       return 'OK' as const;
     }),
+    del: vi.fn(async (key: string) => (values.delete(key) ? 1 : 0)),
   };
 }
 
@@ -91,7 +92,7 @@ describe('GET /auth/pass (a mailed pass link)', () => {
       expect(res.headers['referrer-policy']).toBe('no-referrer');
       expect(started.calls).toEqual([
         {
-          request: { flow, passHash: mailPassHash(pass) },
+          request: { flow, passHash: mailPassHash(pass), addressHmac: 'address-hmac' },
           step: { name: stepUrn(step), params: {}, alternatives: [] },
         },
       ]);
