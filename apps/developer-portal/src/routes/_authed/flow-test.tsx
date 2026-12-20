@@ -1,6 +1,6 @@
 import { Alert, Button, CopyField, FormField, Input } from '@qauth-labs/ui';
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router';
-import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useState, useSyncExternalStore } from 'react';
 
 import { explainFailure, type FlowTestFailure } from '../../components/flow-test-errors';
 import { type StepState, stepStates } from '../../components/flow-test-steps';
@@ -69,7 +69,10 @@ function FlowTestPage() {
       </div>
       {search.returned === 'no_run' ? (
         <div className="mb-6">
-          <Alert variant="warning" title="No run was waiting for that answer.">
+          <Alert
+            variant="warning"
+            title={explainFailure({ stage: 'console', error: 'no_run' }).title}
+          >
             {explainFailure({ stage: 'console', error: 'no_run' }).hint}
           </Alert>
         </div>
@@ -260,7 +263,11 @@ function ClientPicker({ view }: { view: ReadyView }) {
           <CopyField label="redirect URI" value={view.callbackUrl} />
         </div>
       ) : (
-        <SelectedClient client={view.selected} callbackUrl={view.callbackUrl} />
+        <SelectedClient
+          key={view.selected.id}
+          client={view.selected}
+          callbackUrl={view.callbackUrl}
+        />
       )}
     </section>
   );
@@ -388,6 +395,26 @@ function Step({
   );
 }
 
+const noSubscription = () => () => undefined;
+
+/**
+ * A time of day in the reader's own time zone. The server renders it in UTC
+ * and the browser in its zone once hydrated, so the two renders agree and
+ * the page is not rendered again on the client.
+ */
+function LocalTime({ epochSeconds }: { epochSeconds: number }) {
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false
+  );
+  const at = new Date(epochSeconds * 1000);
+  const iso = at.toISOString();
+  return (
+    <time dateTime={iso}>{hydrated ? at.toLocaleTimeString() : `${iso.slice(11, 19)} UTC`}</time>
+  );
+}
+
 /** Steps 2 to 5: the request, the realm's answer and its checks, the exchange and the tokens. */
 function RunPanel({ run, callbackUrl }: { run: FlowTestRunView; callbackUrl: string }) {
   const router = useRouter();
@@ -417,6 +444,20 @@ function RunPanel({ run, callbackUrl }: { run: FlowTestRunView; callbackUrl: str
       }
       if (answer.kind === 'needs-secret') {
         setSecretMissing(true);
+        return;
+      }
+      if (answer.kind === 'no-code') {
+        // The run ended (it expired, or another tab started over): say so
+        // where the picker shows, since this panel goes with the run.
+        await router.navigate({
+          to: '/flow-test',
+          search: { client: run.client.id, returned: 'no_run' },
+        });
+        await router.invalidate();
+        return;
+      }
+      if (answer.kind === 'forbidden') {
+        setFailure({ stage: 'console', error: 'realm_unavailable' });
         return;
       }
       if (answer.kind === 'exchanged') setResponse(answer.response);
@@ -450,7 +491,7 @@ function RunPanel({ run, callbackUrl }: { run: FlowTestRunView; callbackUrl: str
       </div>
       <p className="text-body text-sm">
         <span className="font-mono">{run.client.clientId}</span>, {run.client.environment}. The run
-        ends at {new Date(run.expiresAt * 1000).toLocaleTimeString()}.
+        ends at <LocalTime epochSeconds={run.expiresAt} />.
       </p>
       {shownFailure === null ? null : <FailureAlert failure={shownFailure} />}
       <ol className="space-y-6">

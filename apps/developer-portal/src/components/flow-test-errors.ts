@@ -109,9 +109,8 @@ const CONSOLE: Readonly<Record<ConsoleFailure, FlowTestExplanation>> = {
     hint: 'Start a new run. If it happens again, the realm’s administrators can look at its logs.',
   },
   no_run: {
-    title:
-      'An answer came back, but no run was waiting for it: the run ended, expired or belongs to another session.',
-    hint: 'Start a new run. A run waits ten minutes for the realm’s answer.',
+    title: 'No run was waiting: the run ended, expired or belongs to another session.',
+    hint: 'Start a new run. A run lasts ten minutes from its start.',
   },
   token_unreachable: {
     title: 'The console could not reach the realm’s token endpoint.',
