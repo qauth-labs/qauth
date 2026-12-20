@@ -2427,11 +2427,15 @@ test.describe('the admin console’s scope catalog screens', () => {
 // the queue of the ones waiting for an admin, opens Acme's Reports MCP server from it and approves
 // it: the admin API's preview shows the status change as a loosening security change in the diff,
 // and the save asks for a passkey approval on the approval page. The review says its developer is
-// told by mail, which the admin API sends once the approval runs. After it, the page loads again
-// and says what was done, and the queue no longer holds it.
+// told by mail, which the admin API sends once the approval runs: the fake realm records it, and
+// the check server answers what it recorded. After it, the page loads again and says what was
+// done, and the queue no longer holds it.
 const CONSOLE_RESOURCE_SERVERS = TARGETS.find(
   (target) => target.id === 'admin-console/resource-servers'
 );
+/** Acme's Reports MCP server, which waits for an admin, and Mary, its developer (fake realm). */
+const REPORTS_SERVER_ID = 'f5000000-0000-4000-8000-000000000011';
+const MARY_USER_ID = 'e1000000-0000-4000-8000-000000000011';
 
 test.describe('the admin console’s resource server screens', () => {
   test.skip(
@@ -2480,6 +2484,13 @@ test.describe('the admin console’s resource server screens', () => {
     await page.waitForLoadState('networkidle');
     await expect(page.locator('[data-outcome]')).toContainText('The resource server was approved');
     await expect(page.getByRole('button', { name: 'Disable', exact: true })).toBeVisible();
+    const notices = await page.request.get(`${origin}/__checks/review-notices`);
+    expect(await notices.json()).toContainEqual({
+      realmId: ACME_REALM_ID,
+      resourceServerId: REPORTS_SERVER_ID,
+      owner: MARY_USER_ID,
+      outcome: 'approved',
+    });
 
     await page.goto(`${origin}/resource-servers?realm=${ACME_REALM_ID}`, {
       waitUntil: 'networkidle',
