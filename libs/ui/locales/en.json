@@ -507,6 +507,254 @@
     "message": "Register a resource server",
     "description": "The link from the add-app wizard's step for an MCP server to the page that registers one."
   },
+  "ui.client-secrets.intro": {
+    "message": "A client holds one or two secrets, and either one authenticates it. To rotate a secret with no downtime, add a second secret, move your app to it, wait until the old secret is no longer used, then retire the old one.",
+    "description": "The explanation at the top of a client's secrets, in the developer portal and the admin console."
+  },
+  "ui.client-secrets.loading": {
+    "message": "Loading secrets…",
+    "description": "Shown while a client's secrets load."
+  },
+  "ui.client-secrets.none": {
+    "message": "This client holds no secret.",
+    "description": "Shown when a client holds no secret."
+  },
+  "ui.client-secrets.list-label": {
+    "message": "Client secrets",
+    "description": "The name screen readers give the list of a client's secrets."
+  },
+  "ui.client-secrets.times": {
+    "message": "Created {created} · Last used {used}",
+    "description": "Under a client secret's label: when it was added and when it last authenticated the client. {created} and {used} are dates and times, or the word for never."
+  },
+  "ui.client-secrets.never": {
+    "message": "Never",
+    "description": "In a client secret's times: it never authenticated the client."
+  },
+  "ui.client-secrets.only": {
+    "message": "The only secret: add another before you retire it.",
+    "description": "Beside a client's only secret, in place of its retire button."
+  },
+  "ui.client-secrets.retire": {
+    "message": "Retire",
+    "description": "The button that retires a client secret."
+  },
+  "ui.client-secrets.retire-label": {
+    "message": "Retire {label}",
+    "description": "The name screen readers give a client secret's retire button. {label} is the secret's label."
+  },
+  "ui.client-secrets.full": {
+    "message": "This client holds two secrets. Retire one before you add another.",
+    "description": "Shown in place of the form that adds a secret when a client holds two."
+  },
+  "ui.client-secrets.label": {
+    "message": "Label",
+    "description": "The label of the field that names a new client secret."
+  },
+  "ui.client-secrets.label-help": {
+    "message": "Optional. Names the secret in this list, e.g. where it is deployed.",
+    "description": "The help under the field that names a new client secret."
+  },
+  "ui.client-secrets.label-placeholder": {
+    "message": "e.g. Production, December",
+    "description": "The placeholder of the field that names a new client secret."
+  },
+  "ui.client-secrets.label-too-long": {
+    "message": "The label must be at most {max} characters.",
+    "description": "Shown when a new client secret's label is too long. {max} is the most characters it may hold."
+  },
+  "ui.client-secrets.label-refused": {
+    "message": "The label may not hold control or invisible formatting characters.",
+    "description": "Shown when a new client secret's label holds a control or invisible formatting character."
+  },
+  "ui.client-secrets.add": {
+    "message": "Add a secret",
+    "description": "The button that adds a client secret."
+  },
+  "ui.client-secrets.adding": {
+    "message": "Adding…",
+    "description": "The button that adds a client secret, while it is added."
+  },
+  "ui.client-secrets.confirm-title": {
+    "message": "Retire this secret?",
+    "description": "The title of the dialog that confirms retiring a client secret."
+  },
+  "ui.client-secrets.confirm-body": {
+    "message": "The secret <strong>{label}</strong> stops authenticating this client immediately: an app still using it is refused. It was last used {used}. This cannot be undone.",
+    "description": "The dialog that confirms retiring a client secret. {label} is its label, {used} when it last authenticated the client."
+  },
+  "ui.client-secrets.confirm-body-unused": {
+    "message": "The secret <strong>{label}</strong> stops authenticating this client immediately: an app still using it is refused. It was last used never. This cannot be undone.",
+    "description": "The dialog that confirms retiring a client secret that never authenticated the client. {label} is its label."
+  },
+  "ui.client-secrets.cancel": {
+    "message": "Cancel",
+    "description": "The button that closes the dialog that confirms retiring a client secret, retiring nothing."
+  },
+  "ui.client-secrets.confirm-retire": {
+    "message": "Retire secret",
+    "description": "The button of the dialog that retires a client secret."
+  },
+  "ui.client-secrets.retiring": {
+    "message": "Retiring…",
+    "description": "A client secret's retire button, while it is retired."
+  },
+  "ui.client-secrets.reveal-title": {
+    "message": "New client secret",
+    "description": "The title of the dialog that shows a new client secret once."
+  },
+  "ui.client-secrets.error.full": {
+    "message": "This client holds two secrets already. Retire one before you add another.",
+    "description": "Shown when a secret could not be added because the client holds two already."
+  },
+  "ui.client-secrets.error.only": {
+    "message": "This is the client's only secret. Add another before you retire it.",
+    "description": "Shown when a client's only secret could not be retired."
+  },
+  "ui.client-sessions.intro": {
+    "message": "Who is signed in to this client, and which sign-ins it can still refresh. Ending one signs the user out of this client only: they stay signed in to other apps.",
+    "description": "The explanation at the top of a client's sessions and refresh tokens."
+  },
+  "ui.client-sessions.sessions": {
+    "message": "Signed-in sessions",
+    "description": "The heading of the list of the sessions signed in to a client, and the name screen readers give the list."
+  },
+  "ui.client-sessions.sessions-empty": {
+    "message": "No one is signed in to this client.",
+    "description": "Shown when no session is signed in to a client."
+  },
+  "ui.client-sessions.sessions-loading": {
+    "message": "Loading sessions…",
+    "description": "Shown while a client's sessions load."
+  },
+  "ui.client-sessions.sessions-more": {
+    "message": "Show more sessions",
+    "description": "The button that loads the next page of a client's sessions."
+  },
+  "ui.client-sessions.session-times": {
+    "message": "Signed in {signedIn} · Here since {since} · Ends {ends}",
+    "description": "Under a session's user: when they signed in, when the session first signed them in to this client, and when it ends. Each is a date and time, or the words for not yet."
+  },
+  "ui.client-sessions.end": {
+    "message": "End",
+    "description": "The button that ends a session for a client."
+  },
+  "ui.client-sessions.end-label": {
+    "message": "End the session of {person}",
+    "description": "The name screen readers give a session's end button. {person} is the user's name."
+  },
+  "ui.client-sessions.families": {
+    "message": "Refresh tokens",
+    "description": "The heading of the list of a client's refresh tokens, and the name screen readers give the list."
+  },
+  "ui.client-sessions.families-empty": {
+    "message": "This client holds no active refresh token.",
+    "description": "Shown when a client holds no active refresh token."
+  },
+  "ui.client-sessions.families-loading": {
+    "message": "Loading refresh tokens…",
+    "description": "Shown while a client's refresh tokens load."
+  },
+  "ui.client-sessions.families-more": {
+    "message": "Show more refresh tokens",
+    "description": "The button that loads the next page of a client's refresh tokens."
+  },
+  "ui.client-sessions.family-times": {
+    "message": "Granted {granted} · Last refreshed {refreshed} · Expires {expires}",
+    "description": "Under a refresh token's user: when it was granted, when it was last refreshed and when it expires. Each is a date and time, or the words for not yet."
+  },
+  "ui.client-sessions.revoke": {
+    "message": "Revoke",
+    "description": "The button that revokes a refresh token."
+  },
+  "ui.client-sessions.revoke-label": {
+    "message": "Revoke the refresh token of {person}",
+    "description": "The name screen readers give a refresh token's revoke button. {person} is the user's name."
+  },
+  "ui.client-sessions.not-yet": {
+    "message": "Not yet",
+    "description": "In a session's or refresh token's times: it has not happened yet."
+  },
+  "ui.client-sessions.unnamed": {
+    "message": "Unnamed user",
+    "description": "A user who shared no display name with the client."
+  },
+  "ui.client-sessions.more-loading": {
+    "message": "Loading…",
+    "description": "A list's next-page button, while the page loads."
+  },
+  "ui.client-sessions.all-heading": {
+    "message": "Revoke all access",
+    "description": "The heading of the part that revokes every session and refresh token of a client."
+  },
+  "ui.client-sessions.all-body": {
+    "message": "Ends every session and revokes every refresh token of this client at once: every user must sign in to it again.",
+    "description": "What revoking all access to a client does."
+  },
+  "ui.client-sessions.all-open": {
+    "message": "Revoke all access…",
+    "description": "The button that starts revoking every session and refresh token of a client."
+  },
+  "ui.client-sessions.session-title": {
+    "message": "End this session?",
+    "description": "The title of the dialog that confirms ending a session for a client."
+  },
+  "ui.client-sessions.family-title": {
+    "message": "Revoke this refresh token?",
+    "description": "The title of the dialog that confirms revoking a refresh token."
+  },
+  "ui.client-sessions.all-title": {
+    "message": "Revoke all access to this client?",
+    "description": "The title of the dialog that confirms revoking every session and refresh token of a client."
+  },
+  "ui.client-sessions.cancel": {
+    "message": "Cancel",
+    "description": "The button that closes a confirmation, revoking nothing."
+  },
+  "ui.client-sessions.revoking": {
+    "message": "Revoking…",
+    "description": "A confirmation's button, while it revokes."
+  },
+  "ui.client-sessions.session-confirm": {
+    "message": "End session",
+    "description": "The button of the dialog that ends a session."
+  },
+  "ui.client-sessions.family-confirm": {
+    "message": "Revoke token",
+    "description": "The button of the dialog that revokes a refresh token."
+  },
+  "ui.client-sessions.all-confirm": {
+    "message": "Revoke all access",
+    "description": "The button of the dialog that revokes every session and refresh token of a client."
+  },
+  "ui.client-sessions.session-body": {
+    "message": "<strong>{person}</strong> is signed out of this client: its refresh tokens from this sign-in stop working, and the client is told to end its own session. They stay signed in to other apps and can sign in here again.",
+    "description": "The dialog that confirms ending a session for a client. {person} is the user's name."
+  },
+  "ui.client-sessions.family-body": {
+    "message": "The refresh token of <strong>{person}</strong> stops working at once: the client must ask them to sign in again to get a new one.",
+    "description": "The dialog that confirms revoking a refresh token. {person} is the user's name."
+  },
+  "ui.client-sessions.all-dialog-body": {
+    "message": "Every session of <strong>{client}</strong> ends and every refresh token it holds is revoked: every user must sign in to it again. This cannot be undone.",
+    "description": "The dialog that confirms revoking all access to a client. {client} is its name."
+  },
+  "ui.client-sessions.all-typed": {
+    "message": "Type the client ID, {clientId}, to confirm",
+    "description": "The label of the field where the client ID is typed to confirm revoking all access to a client. {clientId} is the ID."
+  },
+  "ui.client-sessions.revoked-all": {
+    "message": "Revoked {tokens} refresh {tokens, plural, one {token} other {tokens}} and ended {sessions} {sessions, plural, one {session} other {sessions}}. Every user must sign in to this client again.",
+    "description": "Shown once every session and refresh token of a client was revoked. {tokens} and {sessions} are how many."
+  },
+  "ui.client-sessions.error.gone": {
+    "message": "This is no longer active: it ended or was revoked meanwhile.",
+    "description": "Shown when the session or refresh token to revoke ended meanwhile."
+  },
+  "ui.client-sessions.error.mismatch": {
+    "message": "The confirmation did not match the client ID. Nothing was revoked.",
+    "description": "Shown when the client ID typed to revoke all access did not match."
+  },
   "ui.error-page.trace-id-label": {
     "message": "Trace ID",
     "description": "The label of an error page's trace ID, the code support uses to find the request. ui.error-page.trace-id puts it in front of the code."

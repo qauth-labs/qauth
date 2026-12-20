@@ -10,6 +10,7 @@
     "./i18n/testing": "./src/testing/i18n-check.ts",
     "./sdk-snippets": "./src/sdk-snippets/index.ts",
     "./client-wizard": "./src/client-wizard/index.ts",
+    "./client-access": "./src/client-access/index.ts",
     "./styles.css": "./src/styles/index.css",
     "./theme.css": "./src/styles/theme.css",
     "./tailwind-theme.css": "./src/styles/tailwind-theme.css",
