@@ -1,4 +1,5 @@
 import { type ClaimPath, isClaimPath, isJsonObject, readClaimPath } from './claim-path';
+import { isReservedClaim } from './reserved-claims';
 import { ATTRIBUTE_NAME_PATTERN } from './token-mappers';
 import { applyClaimTransform, type ClaimTransform, isClaimTransform } from './transforms';
 
@@ -35,6 +36,7 @@ export type UpstreamClaimMapperProblemCode =
   | 'missing'
   | 'invalid_claim'
   | 'invalid_attribute'
+  | 'reserved_attribute'
   | 'invalid_transform';
 
 /** One problem: the member it is in and why. */
@@ -63,6 +65,11 @@ export function checkUpstreamClaimMapper(input: unknown): UpstreamClaimMapperChe
   if (attribute === undefined) problems.push({ path: ['attribute'], code: 'missing' });
   else if (typeof attribute !== 'string' || !ATTRIBUTE_NAME_PATTERN.test(attribute)) {
     problems.push({ path: ['attribute'], code: 'invalid_attribute' });
+  } else if (isReservedClaim(attribute)) {
+    // An attribute the server reads itself (`email`, `emailVerified`, ...):
+    // no upstream claim writes one, so no mapper output reaches the
+    // attributes an account is found or trusted by.
+    problems.push({ path: ['attribute'], code: 'reserved_attribute' });
   }
   if (transform !== undefined && !isClaimTransform(transform)) {
     problems.push({ path: ['transform'], code: 'invalid_transform' });

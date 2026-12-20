@@ -60,6 +60,15 @@ describe('upstream claim mappers, the language in the other direction (#703)', (
     });
   });
 
+  it('refuses an attribute the server reads itself, as the token mappers do', () => {
+    for (const attribute of ['email', 'emailVerified', 'sub', 'phoneNumberVerified']) {
+      expect(checkUpstreamClaimMapper({ claim: ['email'], attribute })).toEqual({
+        ok: false,
+        problems: [{ path: ['attribute'], code: 'reserved_attribute' }],
+      });
+    }
+  });
+
   it('reads a claim, with each transform, and gives nothing for a missing claim', () => {
     const read = (claim: string[], transform?: 'trim' | 'lowercase' | 'uppercase' | 'first') =>
       applyUpstreamClaimMapper(CLAIMS, {

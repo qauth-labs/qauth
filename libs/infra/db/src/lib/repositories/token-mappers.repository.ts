@@ -97,6 +97,13 @@ export interface TokenMapperSelection {
 }
 
 /** The token mapper repository (#703). Every method takes the realm first. */
+/** Whether `error` is a unique violation, as drizzle wraps the driver's error. */
+function isUniqueViolation(error: unknown): boolean {
+  const cause = (error as { cause?: { code?: unknown } } | null)?.cause;
+  const code = cause?.code ?? (error as { code?: unknown } | null)?.code;
+  return code === '23505';
+}
+
 export interface TokenMappersRepository {
   /** The mappers of one client or one scope of the realm, by name. */
   listByAttachment(
@@ -362,17 +369,24 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
         )
         .limit(1);
       if (clash !== undefined) return refused('name_taken');
-      const [row] = await db
-        .update(tokenMappers)
-        .set({
-          name: check.name,
-          definition: { ...check.mapper },
-          version: sql`${tokenMappers.version} + 1`,
-          updatedAt: EPOCH_MS_NOW,
-        })
-        .where(and(ofRealm(realmId, id), eq(tokenMappers.version, expectedVersion)))
-        .returning();
-      return row === undefined ? refused('not_found') : { ok: true, mapper: row };
+      try {
+        const [row] = await db
+          .update(tokenMappers)
+          .set({
+            name: check.name,
+            definition: { ...check.mapper },
+            version: sql`${tokenMappers.version} + 1`,
+            updatedAt: EPOCH_MS_NOW,
+          })
+          .where(and(ofRealm(realmId, id), eq(tokenMappers.version, expectedVersion)))
+          .returning();
+        return row === undefined ? refused('not_found') : { ok: true, mapper: row };
+      } catch (error) {
+        // A rename that raced another to the same name since the read above:
+        // the attachment's unique name index refuses the second.
+        if (isUniqueViolation(error)) return refused('name_taken');
+        throw error;
+      }
     },
 
     async delete(realmId, id, expectedVersion, tx) {
