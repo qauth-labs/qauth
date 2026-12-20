@@ -26,7 +26,7 @@ const USERS = [
 const CLIENTS = [
   {
     id: 'c1000000-0000-4000-8000-000000000001',
-    clientId: 'docs-app',
+    client_id: 'docs-app',
     name: 'Documentation',
     enabled: true,
   },
@@ -41,7 +41,7 @@ export function searchOf(realmId: string, query: URLSearchParams): object {
   return {
     users: own ? USERS.filter((user) => matches(user.name, user.identifier)).slice(0, limit) : [],
     clients: own
-      ? CLIENTS.filter((client) => matches(client.clientId, client.name)).slice(0, limit)
+      ? CLIENTS.filter((client) => matches(client.client_id, client.name)).slice(0, limit)
       : [],
     sessions:
       own && q === SEARCHED_SESSION_ID
@@ -56,7 +56,7 @@ export function searchOf(realmId: string, query: URLSearchParams): object {
         : [],
     tokens:
       own && q === SEARCHED_TOKEN_ID
-        ? [{ jti: SEARCHED_TOKEN_ID, clientId: 'docs-app', revoked: true }]
+        ? [{ jti: SEARCHED_TOKEN_ID, client_id: 'docs-app', revoked: true }]
         : [],
   };
 }
@@ -80,7 +80,7 @@ export function inspectionOf(text: string): object | undefined {
     tokenType: 'access_token',
     key: { kid: 'operator-2026-12', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
     subject: GRACE_USER_ID,
-    clientId: 'docs-app',
+    client_id: 'docs-app',
     audience: ['https://api.example.com'],
     scopes: ['openid', 'docs:read'],
     jti: SEARCHED_TOKEN_ID,

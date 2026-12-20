@@ -16,7 +16,7 @@ const INSPECTION: TokenInspection = {
   tokenType: 'access_token',
   key: { kid: 'key-1', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
   subject: 'user-1',
-  clientId: 'billing-app',
+  client_id: 'billing-app',
   audience: ['https://api.example.com'],
   scopes: ['openid', 'read'],
   jti: 'jti-1',
@@ -82,7 +82,9 @@ describe('TokenInspector', () => {
 
     expect(await screen.findByText('This token no longer works.')).toBeTruthy();
     expect(
-      screen.getByText('It was revoked. Its session was ended. Its signing key was retired.')
+      screen.getByText(
+        'It was revoked. Its session was revoked. The realm no longer verifies tokens with its signing key.'
+      )
     ).toBeTruthy();
     expect(screen.getByText('Retired')).toBeTruthy();
   });

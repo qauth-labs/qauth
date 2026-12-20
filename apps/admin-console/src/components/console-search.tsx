@@ -65,9 +65,9 @@ export function searchGroups(
         id: client.id,
         label: client.name,
         description: client.enabled
-          ? client.clientId
-          : `${client.clientId} · ${t('admin.search.disabled')}`,
-        href: realmHref(view, '/user-events', { client: client.clientId }),
+          ? client.client_id
+          : `${client.client_id} · ${t('admin.search.disabled')}`,
+        href: realmHref(view, '/user-events', { client: client.client_id }),
       })),
     },
     {
@@ -86,7 +86,7 @@ export function searchGroups(
       results: (result.tokens ?? []).map((token) => ({
         id: token.jti,
         label: token.jti,
-        description: t('admin.search.token-revoked', { client: token.clientId }),
+        description: t('admin.search.token-revoked', { client: token.client_id }),
         href: searchPageHref(view, token.jti),
       })),
     },

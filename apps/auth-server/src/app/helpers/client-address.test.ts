@@ -135,7 +135,12 @@ describe('rate-limit key functions in the app', () => {
   // withFirstPartyBackendPeerCap; every other request there keeps the
   // route's own key, realmRateLimitKey at each call site.
   const PUBLIC_KEY_FUNCTIONS = new Set(['realmRateLimitKey']);
-  const ADMIN_KEY_FUNCTIONS = new Set(['adminAddressRateLimitKey', 'adminSubjectRateLimitKey']);
+  // The admin token inspector (#607) counts each admin in a bucket of its own.
+  const ADMIN_KEY_FUNCTIONS = new Set([
+    'adminAddressRateLimitKey',
+    'adminSubjectRateLimitKey',
+    'adminTokenInspectRateLimitKey',
+  ]);
   const INTERACTION_KEY_FUNCTIONS = new Set([
     'realmRateLimitKey',
     'interactionReadRateLimitKey',
@@ -157,6 +162,11 @@ describe('rate-limit key functions in the app', () => {
   const CIMD_VALIDATE_KEY_FUNCTIONS = new Set([
     'realmRateLimitKey',
     'cimdValidateDeveloperRateLimitKey',
+  ]);
+  // The token inspector (#607) counts each signed-in developer the same way.
+  const TOKEN_INSPECT_KEY_FUNCTIONS = new Set([
+    'realmRateLimitKey',
+    'inspectDeveloperRateLimitKey',
   ]);
 
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
@@ -180,7 +190,9 @@ describe('rate-limit key functions in the app', () => {
                 ? DEVICE_AUTHORIZATION_KEY_FUNCTIONS
                 : file === join('routes', 'developer', 'cimd.ts')
                   ? CIMD_VALIDATE_KEY_FUNCTIONS
-                  : PUBLIC_KEY_FUNCTIONS;
+                  : file === join('routes', 'developer', 'search.ts')
+                    ? TOKEN_INSPECT_KEY_FUNCTIONS
+                    : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(match[1].trim())) offenders.push(`${file}: ${match[0]}`);

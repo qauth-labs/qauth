@@ -344,7 +344,7 @@ function searchResults(query: string) {
       )
       .map((found) => ({
         id: found.id,
-        clientId: found.client_id,
+        client_id: found.client_id,
         name: found.client_name,
         enabled: found.enabled,
       })),
@@ -356,7 +356,7 @@ function searchResults(query: string) {
     })),
     tokens:
       query === REVOKED_JTI
-        ? [{ jti: REVOKED_JTI, clientId: CLIENTS.demo.client.client_id, revoked: true }]
+        ? [{ jti: REVOKED_JTI, client_id: CLIENTS.demo.client.client_id, revoked: true }]
         : [],
   };
 }
@@ -375,7 +375,7 @@ const INSPECTION = {
     state: 'active',
   },
   subject: ADA.id,
-  clientId: CLIENTS.demo.client.client_id,
+  client_id: CLIENTS.demo.client.client_id,
   audience: ['https://files.example.com/api'],
   scopes: ['openid', 'files:read'],
   jti: 'inspected-jti-1',

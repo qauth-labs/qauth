@@ -1394,7 +1394,7 @@ with `Cache-Control: no-store`:
   "clients": [
     {
       "id": "018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f",
-      "clientId": "billing-app",
+      "client_id": "billing-app",
       "name": "Billing",
       "enabled": true
     }
@@ -1405,7 +1405,7 @@ with `Cache-Control: no-store`:
 ```
 
 A session is `{ "sid", "state", "expiresAt", "clientIds" }`, the caller's clients it signed in to; a
-token is `{ "jti", "clientId", "revoked": true }`, since only a revoked access token is held by its
+token is `{ "jti", "client_id", "revoked": true }`, since only a revoked access token is held by its
 `jti`, on the denylist until it would have expired. More groups may be added; a client ignores one
 it does not know. Errors: `400`, `401`, `403`.
 
@@ -1414,11 +1414,13 @@ it does not know. Errors: `400`, `401`, `403`.
 Read a pasted JWT the realm issued to one of the caller's clients. **Body**: `{ "token": "eyJ…" }`, at
 most 16 KiB. **`200 OK`**, with `Cache-Control: no-store`: its type (`access_token`, `id_token`,
 `logout_token`, `id_jag` or `unknown`), the realm key whose signature verified (`kid`, `algorithm`,
-`purpose`, and its `state`: `active`, `next`, `retired` or `compromised`), `subject`, `clientId`,
-`audience`, `scopes`, `jti`, `sid`, `issuedAt`, `expiresAt`, `expired`, and `revocation`: whether
-the token itself was revoked (`token`, `null` for a token nothing revokes by itself), whether the
-session its `sid` names was ended (`session`), and whether its key was retired (`key`). An expired
-token is still read.
+`purpose`, and its `state`: `active`, `next`, `retired` or `compromised`), `subject`, `client_id`,
+`audience`, `scopes`, `jti`, `sid`, `treeId`, `issuedAt`, `expiresAt`, `expired`, and `revocation`:
+whether the token itself was revoked (`token`, `null` for a token nothing revokes by itself), whether
+someone revoked the session its `sid` names (`session`; a session that ran out is not revoked), and
+whether the realm no longer verifies tokens with its key (`key`: compromised, retired past its
+window, or next; a key retired in a rotation verifies until its window ends). An expired token is
+still read.
 
 The signature is verified against the realm's own keys and the issuer must be the realm's. A token
 the realm did not issue, another realm's, a forgery, text that is no JWT, and a token of a client

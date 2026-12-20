@@ -25041,7 +25041,8 @@
         },
         "required": [
           "token"
-        ]
+        ],
+        "additionalProperties": false
       },
       "AdminUserIdJagSubjectLinkRequestInput": {
         "type": "object",
@@ -34855,7 +34856,7 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
-          "clientId": {
+          "client_id": {
             "type": "string"
           },
           "name": {
@@ -34867,7 +34868,7 @@
         },
         "required": [
           "id",
-          "clientId",
+          "client_id",
           "name",
           "enabled"
         ],
@@ -34883,7 +34884,7 @@
           },
           "state": {
             "type": "string",
-            "description": "live; revoked (ended by a sign-out, an admin or a revocation); or expired (past its absolute end). The set may grow.",
+            "description": "live; revoked (ended by a sign-out, an admin or a revocation); or expired (it ran out: past its absolute end, the realm’s maximum lifespan or, for a browser session, the realm’s idle limit). The set may grow.",
             "x-extensible-enum": [
               "live",
               "revoked",
@@ -34915,7 +34916,7 @@
           "jti": {
             "type": "string"
           },
-          "clientId": {
+          "client_id": {
             "type": "string",
             "description": "The client the token was issued to."
           },
@@ -34927,7 +34928,7 @@
         },
         "required": [
           "jti",
-          "clientId",
+          "client_id",
           "revoked"
         ],
         "additionalProperties": false
@@ -35003,7 +35004,7 @@
               },
               "state": {
                 "type": "string",
-                "description": "The key’s state: active, retired (rotated out, published until its window ends), compromised (retired in an emergency: it verifies nothing any more) or next.",
+                "description": "The key’s state: active, retired (rotated out: it verifies until its window ends), compromised (retired in an emergency: it verifies nothing any more) or next (published ahead: it verifies nothing yet).",
                 "x-extensible-enum": [
                   "next",
                   "active",
@@ -35027,7 +35028,7 @@
               "null"
             ]
           },
-          "clientId": {
+          "client_id": {
             "description": "The client it was issued to: its client_id claim, or an ID or logout token’s azp or only audience.",
             "type": [
               "string",
@@ -35059,11 +35060,17 @@
             ]
           },
           "treeId": {
-            "description": "The Authority Tree id (`tree_id`) of an agent’s token; null for any other token.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Authority Tree id (`tree_id`) of an agent’s token; null for any other token."
           },
           "issuedAt": {
             "anyOf": [
@@ -35105,7 +35112,7 @@
                 ]
               },
               "session": {
-                "description": "Whether the session its sid names was revoked; null when it names none, or the realm holds no session by that id.",
+                "description": "Whether the session its sid names was revoked: someone ended it (a sign-out, an admin, a reset). A session that ran out is not revoked. Null when it names none, or the realm holds no session by that id.",
                 "type": [
                   "boolean",
                   "null"
@@ -35113,7 +35120,7 @@
               },
               "key": {
                 "type": "boolean",
-                "description": "Whether the key that signed it was retired, in a rotation or in an emergency."
+                "description": "Whether the realm no longer verifies tokens with the key that signed it: compromised, retired past its window, or next. A key retired in a routine rotation still verifies until its window ends."
               }
             },
             "required": [
@@ -35129,7 +35136,7 @@
           "tokenType",
           "key",
           "subject",
-          "clientId",
+          "client_id",
           "audience",
           "scopes",
           "jti",

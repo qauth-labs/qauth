@@ -24,7 +24,7 @@ export interface TokenInspection {
     readonly state: string;
   };
   readonly subject: string | null;
-  readonly clientId: string | null;
+  readonly client_id: string | null;
   readonly audience: readonly string[];
   readonly scopes: readonly string[];
   readonly jti: string | null;
@@ -196,7 +196,7 @@ export function TokenInspectionPanel({
     {
       key: 'client',
       label: t('ui.token-inspector.field.client'),
-      value: inspection.clientId ?? none,
+      value: inspection.client_id ?? none,
       mono: true,
     },
     {

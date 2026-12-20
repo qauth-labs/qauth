@@ -112,7 +112,7 @@ export function registerDeveloperSearchRoutes(fastify: FastifyInstance): void {
       const developerId = requireDeveloperId(request);
       const realm = requestRealm(request);
       reply.header('Cache-Control', 'no-store');
-      return reply.send(await developerSearch(fastify, realm.id, developerId, request.query));
+      return reply.send(await developerSearch(fastify, realm, developerId, request.query));
     }
   );
 
@@ -149,21 +149,25 @@ export function registerDeveloperSearchRoutes(fastify: FastifyInstance): void {
       }
       // Every answer, a refusal or a failure included, takes at least the
       // minimum: the 404s are not told apart by how far the check got.
+      // The token's client is checked before its revocation state is read: a
+      // token of another developer's client reads neither the denylist nor its
+      // session, so no failure of either tells it from a forgery.
       let inspection: Awaited<ReturnType<typeof inspectRealmToken>>;
-      let owned = false;
       try {
-        inspection = await inspectRealmToken(fastify, realm, request.body.token);
-        if (inspection?.clientId != null) {
-          const client = await fastify.repositories.oauthClients.findByClientId(
-            realm.id,
-            inspection.clientId
-          );
-          owned = client !== undefined && client.developerId === developerId;
-        }
+        inspection = await inspectRealmToken(fastify, realm, request.body.token, {
+          admit: async (clientId) => {
+            if (clientId === null) return false;
+            const client = await fastify.repositories.oauthClients.findByClientId(
+              realm.id,
+              clientId
+            );
+            return client !== undefined && client.developerId === developerId;
+          },
+        });
       } finally {
         await ensureMinimumResponseTime(startedAt, MIN_RESPONSE_TIME_MS.TOKEN_INSPECT);
       }
-      if (inspection === null || !owned) throw notACallerToken();
+      if (inspection === null) throw notACallerToken();
       return reply.send(tokenInspectionBody(inspection));
     }
   );

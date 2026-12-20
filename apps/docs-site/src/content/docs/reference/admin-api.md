@@ -271,8 +271,9 @@ access token by its `jti`, from the denylist that holds it until it would have e
 the signature against the realm's keys, whatever their state, and the issuer against the realm's:
 a token it did not issue is answered `{ "issuedByRealm": false }` and nothing more. Otherwise it
 answers the token's type, the key that signed it (`kid`, algorithm, purpose and state), its
-subject, client, audience, scopes, `jti`, `sid` and times, and whether the token, its session or its
-key was revoked. A hybrid token is read by its classical signature. The token is never logged,
+subject, client, audience, scopes, `jti`, `sid` and times, whether the token or its session was
+revoked, and whether the realm still verifies tokens with its key: a key retired in a rotation does
+until its window ends. A hybrid token is read by its classical signature. The token is never logged,
 stored or answered, and each admin may inspect `TOKEN_INSPECT_RATE_LIMIT` tokens per
 `TOKEN_INSPECT_RATE_WINDOW` seconds.
 

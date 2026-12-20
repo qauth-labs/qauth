@@ -299,12 +299,12 @@ states:
       Fastify checks them before the handler's hooks run. The query is q, trimmed, of 1 to 256 characters and no
       token, and limit, a whole number of 1 to 20, 5 by default. A query that reads as a JWT is refused here, with the
       one message that says a token is inspected, never searched for.
-    source: apps/auth-server/src/app/helpers/search.ts:55
+    source: apps/auth-server/src/app/helpers/search.ts:57
     always:
       - guard: queryIsToken
         target: validation_error.token_query
         say: 'q reads as a JWT: refused, and nothing is read'
-        source: apps/auth-server/src/app/helpers/search.ts:61
+        source: apps/auth-server/src/app/helpers/search.ts:63
       - guard: queryMalformed
         target: validation_error.query
         say: 'the schema refuses the query'
@@ -339,17 +339,17 @@ states:
       a caller with clients.read, also the clients whose client_id or name holds the query and, when the query is
       shaped like a jti, the revoked access token whose denylist entry names this realm. An entry written before #607
       names no realm, and is not found. The query is neither stored nor logged.
-    source: apps/auth-server/src/app/helpers/search.ts:222
+    source: apps/auth-server/src/app/helpers/search.ts:257
     invoke: { external: realmStore }
     on:
       DONE:
         - guard: readsClients
           target: search_answered.all_groups
           say: 'the caller also holds clients.read: the clients and the revoked tokens join the answer'
-          source: apps/auth-server/src/app/helpers/search.ts:273
+          source: apps/auth-server/src/app/helpers/search.ts:309
         - target: search_answered.users_and_sessions
           say: 'the caller does not: the answer holds the accounts and the session alone'
-          source: apps/auth-server/src/app/helpers/search.ts:271
+          source: apps/auth-server/src/app/helpers/search.ts:307
       FAIL.server:
         target: server_error.search
         say: 'a store fails, the account tables or the denylist'
@@ -642,7 +642,7 @@ states:
   search_answered.all_groups:
     type: final
     title: Answer the accounts, clients, sessions and revoked tokens the query finds
-    source: apps/auth-server/src/app/helpers/search.ts:277
+    source: apps/auth-server/src/app/helpers/search.ts:313
     response:
       status: 200
       headers:
@@ -665,7 +665,7 @@ states:
   search_answered.users_and_sessions:
     type: final
     title: Answer the accounts and the session the query finds, to a caller without clients.read
-    source: apps/auth-server/src/app/helpers/search.ts:271
+    source: apps/auth-server/src/app/helpers/search.ts:307
     response:
       status: 200
       headers:
@@ -764,7 +764,7 @@ states:
   validation_error.token_query:
     type: final
     title: Refuse a query that reads as a token, and say a token is inspected, never searched for
-    source: apps/auth-server/src/app/helpers/search.ts:62
+    source: apps/auth-server/src/app/helpers/search.ts:64
     response:
       status: 400
       body:
@@ -803,7 +803,7 @@ states:
   server_error.search:
     type: final
     title: Fail when a store the search reads cannot be read
-    source: apps/auth-server/src/app/helpers/search.ts:222
+    source: apps/auth-server/src/app/helpers/search.ts:257
     response:
       status: 500
       body:
@@ -1115,7 +1115,7 @@ assertions:
   - id: a-token-is-never-searched
     never: "state == 'readingGroups' and query == 'token'"
     say: 'A query that reads as a token is refused before anything is read'
-    source: apps/auth-server/src/app/helpers/search.ts:61
+    source: apps/auth-server/src/app/helpers/search.ts:63
   - id: no-search-without-a-valid-token
     never: "state == 'readingGroups' and token != 'valid'"
     say: 'Nothing is read before the token and its proof are checked'

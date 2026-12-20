@@ -40,7 +40,7 @@ export function searchGroupsOf(answer: SearchAnswer): SearchGroup[] {
       rows: answer.clients.map((client) => ({
         id: client.id,
         label: client.enabled ? client.name : `${client.name} (disabled)`,
-        description: client.clientId,
+        description: client.client_id,
         href: clientPage(client.id),
       })),
     },
@@ -60,8 +60,8 @@ export function searchGroupsOf(answer: SearchAnswer): SearchGroup[] {
       rows: answer.tokens.map((token) => ({
         id: token.jti,
         label: token.jti,
-        description: `Revoked access token issued to ${token.clientId}`,
-        href: pageOf(token.clientId),
+        description: `Revoked access token issued to ${token.client_id}`,
+        href: pageOf(token.client_id),
       })),
     },
   ];

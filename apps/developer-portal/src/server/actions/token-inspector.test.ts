@@ -36,7 +36,7 @@ const INSPECTION: TokenInspection = {
   tokenType: 'access_token',
   key: { kid: 'k1', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
   subject: 'user-1',
-  clientId: 'app-1',
+  client_id: 'app-1',
   audience: [],
   scopes: ['openid'],
   jti: 'jti-1',

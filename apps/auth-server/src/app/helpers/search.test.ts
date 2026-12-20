@@ -1,7 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { adminSearch, developerSearch, looksLikeJwt, searchQuerySchema } from './search';
+// A session's maximum lifespan where its realm sets none (SESSION_COOKIE_TTL).
+vi.mock('../../config/env', () => ({ env: { SESSION_COOKIE_TTL: 86_400 } }));
+
+import {
+  adminSearch,
+  developerSearch,
+  looksLikeJwt,
+  searchQuerySchema,
+  type SearchRealm,
+} from './search';
 
 /**
  * The search box (#607): one query, typed results in groups. The admin search
@@ -12,6 +21,18 @@ import { adminSearch, developerSearch, looksLikeJwt, searchQuerySchema } from '.
 
 const REALM_ID = '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a41';
 const OTHER_REALM_ID = '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a49';
+const REALM: SearchRealm = { id: REALM_ID, ssoMaxLifespan: null, ssoIdleTimeout: null };
+
+interface SessionRow {
+  readonly id: string;
+  readonly userId: string;
+  readonly kind: string;
+  readonly createdAt: number;
+  readonly lastSeenAt: number;
+  readonly revokedAt: number | null;
+  readonly revokedReason: string | null;
+  readonly expiresAt: number;
+}
 const DEVELOPER = '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a51';
 const SID = '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a61';
 const FUTURE = Date.now() + 3_600_000;
@@ -26,7 +47,7 @@ const OWN = [
 ];
 
 function stubServer(options: {
-  session?: { revokedAt: number | null; expiresAt: number } | undefined;
+  session?: Partial<SessionRow> | undefined;
   sessionClients?: readonly string[];
   denylist?: Record<string, string>;
 }) {
@@ -65,7 +86,17 @@ function stubServer(options: {
       findById: vi.fn(async () =>
         options.session === undefined
           ? undefined
-          : { id: SID, userId: '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a81', ...options.session }
+          : {
+              id: SID,
+              userId: '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a81',
+              kind: 'browser',
+              createdAt: Date.now() - 60_000,
+              lastSeenAt: Date.now() - 1_000,
+              revokedAt: null,
+              revokedReason: null,
+              expiresAt: FUTURE,
+              ...options.session,
+            }
       ),
       listClientsForSession: vi.fn(async () =>
         (options.sessionClients ?? []).map((oauthClientId) => ({ sessionId: SID, oauthClientId }))
@@ -97,7 +128,7 @@ describe('searchQuerySchema', () => {
 describe('adminSearch', () => {
   it('reads the realm it names, each account with its primary identifier', async () => {
     const { fastify, repositories } = stubServer({});
-    const result = await adminSearch(fastify, REALM_ID, query('ada'), { includeClients: true });
+    const result = await adminSearch(fastify, REALM, query('ada'), { includeClients: true });
 
     expect(repositories.users.pageForAdmin).toHaveBeenCalledWith(
       REALM_ID,
@@ -125,7 +156,7 @@ describe('adminSearch', () => {
 
   it('leaves the clients and tokens out for a caller without clients.read', async () => {
     const { fastify, repositories } = stubServer({});
-    const result = await adminSearch(fastify, REALM_ID, query('ada'), { includeClients: false });
+    const result = await adminSearch(fastify, REALM, query('ada'), { includeClients: false });
 
     expect(result).not.toHaveProperty('clients');
     expect(result).not.toHaveProperty('tokens');
@@ -135,14 +166,34 @@ describe('adminSearch', () => {
 
   it('finds a session by its whole sid, in its state', async () => {
     const { fastify, repositories } = stubServer({
-      session: { revokedAt: Date.now(), expiresAt: FUTURE },
+      session: { revokedAt: Date.now(), revokedReason: 'admin', expiresAt: FUTURE },
     });
-    const result = await adminSearch(fastify, REALM_ID, query(SID), { includeClients: false });
+    const result = await adminSearch(fastify, REALM, query(SID), { includeClients: false });
 
     expect(repositories.sessions.findById).toHaveBeenCalledWith(REALM_ID, SID, undefined);
     expect(result.sessions).toEqual([
       expect.objectContaining({ sid: SID, state: 'revoked', userId: expect.any(String) }),
     ]);
+  });
+
+  it('reads a session that ran out as expired, whether or not the sweep marked it', async () => {
+    const stateOf = async (session: Partial<SessionRow>, realm = REALM) => {
+      const { fastify } = stubServer({ session });
+      const result = await adminSearch(fastify, realm, query(SID), { includeClients: false });
+      return result.sessions[0]?.state;
+    };
+
+    expect(await stateOf({})).toBe('live');
+    expect(await stateOf({ revokedAt: Date.now(), revokedReason: 'idle' })).toBe('expired');
+    expect(await stateOf({ revokedAt: Date.now(), revokedReason: 'expired' })).toBe('expired');
+    expect(await stateOf({ revokedAt: Date.now(), revokedReason: 'sign_out' })).toBe('revoked');
+    // Not swept yet: past the realm's idle limit, or its maximum lifespan.
+    const strict = { ...REALM, ssoIdleTimeout: 30, ssoMaxLifespan: 3_600 };
+    expect(await stateOf({ lastSeenAt: Date.now() - 31_000 }, strict)).toBe('expired');
+    expect(await stateOf({ createdAt: Date.now() - 3_601_000 }, strict)).toBe('expired');
+    expect(await stateOf({ kind: 'app_sign_in', lastSeenAt: Date.now() - 31_000 }, strict)).toBe(
+      'live'
+    );
   });
 
   it('finds a revoked jti only when the realm issued it', async () => {
@@ -155,10 +206,10 @@ describe('adminSearch', () => {
       'revoked-access-token:jti-old': '1',
     };
     const { fastify } = stubServer({ denylist });
-    const find = (q: string) => adminSearch(fastify, REALM_ID, query(q), { includeClients: true });
+    const find = (q: string) => adminSearch(fastify, REALM, query(q), { includeClients: true });
 
     expect((await find('jti-here')).tokens).toEqual([
-      { jti: 'jti-here', clientId: 'app', revoked: true },
+      { jti: 'jti-here', client_id: 'app', revoked: true },
     ]);
     expect((await find('jti-there')).tokens).toEqual([]);
     expect((await find('jti-old')).tokens).toEqual([]);
@@ -168,11 +219,11 @@ describe('adminSearch', () => {
 describe('developerSearch', () => {
   it('finds only the caller’s own clients, by part of a client_id or name', async () => {
     const { fastify, repositories } = stubServer({});
-    const result = await developerSearch(fastify, REALM_ID, DEVELOPER, query('DASH'));
+    const result = await developerSearch(fastify, REALM, DEVELOPER, query('DASH'));
 
     expect(repositories.oauthClients.listByDeveloper).toHaveBeenCalledWith(REALM_ID, DEVELOPER);
     expect(repositories.oauthClients.pageByRealm).not.toHaveBeenCalled();
-    expect(result.clients.map((row) => row.clientId)).toEqual(['reports']);
+    expect(result.clients.map((row) => row.client_id)).toEqual(['reports']);
   });
 
   it('finds a live session only when it signed in to one of the caller’s clients', async () => {
@@ -180,19 +231,19 @@ describe('developerSearch', () => {
     const own = stubServer({ session: live, sessionClients: [OWN[1].id, 'someone-else'] });
     const others = stubServer({ session: live, sessionClients: ['someone-else'] });
     const ended = stubServer({
-      session: { revokedAt: Date.now(), expiresAt: FUTURE },
+      session: { revokedAt: Date.now(), revokedReason: 'sign_out', expiresAt: FUTURE },
       sessionClients: [OWN[1].id],
     });
 
-    expect((await developerSearch(own.fastify, REALM_ID, DEVELOPER, query(SID))).sessions).toEqual([
+    expect((await developerSearch(own.fastify, REALM, DEVELOPER, query(SID))).sessions).toEqual([
       { sid: SID, state: 'live', expiresAt: expect.any(String), clientIds: ['reports'] },
     ]);
-    expect(
-      (await developerSearch(others.fastify, REALM_ID, DEVELOPER, query(SID))).sessions
-    ).toEqual([]);
-    expect(
-      (await developerSearch(ended.fastify, REALM_ID, DEVELOPER, query(SID))).sessions
-    ).toEqual([]);
+    expect((await developerSearch(others.fastify, REALM, DEVELOPER, query(SID))).sessions).toEqual(
+      []
+    );
+    expect((await developerSearch(ended.fastify, REALM, DEVELOPER, query(SID))).sessions).toEqual(
+      []
+    );
   });
 
   it('finds a revoked jti only when it was issued to one of the caller’s clients', async () => {
@@ -206,9 +257,9 @@ describe('developerSearch', () => {
     };
     const { fastify } = stubServer({ denylist });
     const find = async (q: string) =>
-      (await developerSearch(fastify, REALM_ID, DEVELOPER, query(q))).tokens;
+      (await developerSearch(fastify, REALM, DEVELOPER, query(q))).tokens;
 
-    expect(await find('mine')).toEqual([{ jti: 'mine', clientId: 'billing-app', revoked: true }]);
+    expect(await find('mine')).toEqual([{ jti: 'mine', client_id: 'billing-app', revoked: true }]);
     expect(await find('theirs')).toEqual([]);
     expect(await find('elsewhere')).toEqual([]);
   });

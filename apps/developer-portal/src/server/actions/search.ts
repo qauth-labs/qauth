@@ -10,7 +10,7 @@ import { type SearchAnswer, searchHandler } from './search.server';
  * the server, as for every other portal feature. A query that reads as a token
  * is refused here, so none ever reaches the API or a URL.
  */
-export const searchFn = createServerFn({ method: 'GET' })
+export const searchFn = createServerFn({ method: 'POST' })
   .validator((data: unknown): { q: string; limit?: number } => {
     const input =
       typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};

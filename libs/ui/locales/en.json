@@ -836,12 +836,12 @@
     "description": "One reason a token no longer works: the token itself was revoked."
   },
   "ui.token-inspector.ended.session": {
-    "message": "Its session was ended.",
-    "description": "One reason a token no longer works: the session it names was revoked."
+    "message": "Its session was revoked.",
+    "description": "One reason a token no longer works: someone ended the session it names (a sign-out, an admin). A session that ran out is not revoked."
   },
   "ui.token-inspector.ended.key": {
-    "message": "Its signing key was retired.",
-    "description": "One reason a token no longer works: the key that signed it was retired, in a rotation or in an emergency."
+    "message": "The realm no longer verifies tokens with its signing key.",
+    "description": "One reason a token no longer works: the key that signed it was retired in an emergency, or in a rotation whose window has ended. A key retired in a rotation still verifies until its window ends."
   },
   "ui.token-inspector.ended.expired": {
     "message": "It expired.",
@@ -896,12 +896,12 @@
     "description": "Label in the token details: whether the token itself was revoked."
   },
   "ui.token-inspector.field.session-revoked": {
-    "message": "Session ended",
-    "description": "Label in the token details: whether the session the token names was revoked."
+    "message": "Session revoked",
+    "description": "Label in the token details: whether someone ended the session the token names. A session that ran out is not revoked."
   },
   "ui.token-inspector.field.key-retired": {
-    "message": "Key retired",
-    "description": "Label in the token details: whether the signing key was retired."
+    "message": "Key no longer verifies",
+    "description": "Label in the token details: whether the realm no longer verifies tokens with the key that signed it."
   },
   "ui.token-inspector.type.access-token": {
     "message": "Access token",

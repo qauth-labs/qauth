@@ -117,7 +117,7 @@ describe('POST /actions/inspect-token', () => {
     expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({
       kind: 'inspected',
-      inspection: { clientId: 'docs-app', revocation: { token: true } },
+      inspection: { client_id: 'docs-app', revocation: { token: true } },
     });
     // The token went to the admin API in the call's body, and nowhere else.
     const calls = realm.requests.filter((r) => r.url.includes('/tokens/inspect'));

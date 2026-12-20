@@ -42,7 +42,7 @@ function renderAt(search: SearchPageSearch, loaderData: Result<SearchAnswer> | n
 }
 
 const ANSWER: SearchAnswer = {
-  clients: [{ id: 'row-1', clientId: 'reports-3f9a1c', name: 'Reports dashboard', enabled: true }],
+  clients: [{ id: 'row-1', client_id: 'reports-3f9a1c', name: 'Reports dashboard', enabled: true }],
   sessions: [
     {
       sid: '0190c1b0-0000-7000-8000-000000000001',
@@ -51,7 +51,7 @@ const ANSWER: SearchAnswer = {
       clientIds: ['reports-3f9a1c'],
     },
   ],
-  tokens: [{ jti: 'jti-1', clientId: 'reports-3f9a1c', revoked: true }],
+  tokens: [{ jti: 'jti-1', client_id: 'reports-3f9a1c', revoked: true }],
   clientPages: { 'reports-3f9a1c': 'row-1' },
 };
 

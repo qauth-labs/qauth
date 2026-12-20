@@ -12,7 +12,7 @@
 # - What the realm says of a token the realm issued is a summary, then a list of the token's type, the key that signed
 #   it and that key's state, its subject, client, audience, scopes, jti and sid, when it was issued and expires, and
 #   whether the token was revoked, its session ended and its key retired. The summary says nothing has ended the token,
-#   or that it no longer works and why: it was revoked, its session was ended, its key was retired or it expired. A
+#   or that it no longer works and why: it was revoked, its session was revoked, the realm no longer verifies tokens with its key, or it expired. A
 #   value the token does not carry reads None, and a revocation that does not apply to the token reads Does not apply.
 # - The Authority Tree's slot below the details (#723) is empty here.
 # - Not drawn: the shell (flows/admin/server-info/ui.yaml), the search box in its header (flows/admin/search/ui.yaml),
@@ -28,7 +28,7 @@ locales: [en]
 task: { key: Inspector.task }
 samples:
   realm: Acme
-  reasons: It was revoked. Its signing key was retired.
+  reasons: It was revoked. The realm no longer verifies tokens with its signing key.
   inspection.rows:
     - label: Type
       value: Access token
@@ -54,9 +54,9 @@ samples:
       value: '2026-11-20T09:45:00.000Z'
     - label: Token revoked
       value: 'No'
-    - label: Session ended
+    - label: Session revoked
       value: 'No'
-    - label: Key retired
+    - label: Key no longer verifies
       value: 'No'
 
 nodes:

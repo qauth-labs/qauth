@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
+import { env } from '../../config/env';
 import { revokedTokenOwner } from './token-revocation';
 
 /**
@@ -96,7 +97,7 @@ const searchUserSchema = z
 const searchClientSchema = z
   .object({
     id: z.uuid(),
-    clientId: z.string(),
+    client_id: z.string(),
     name: z.string(),
     enabled: z.boolean(),
   })
@@ -106,7 +107,7 @@ const sessionFields = {
   sid: z.uuid(),
   state: z.string().meta({
     description:
-      'live; revoked (ended by a sign-out, an admin or a revocation); or expired (past its absolute end). The set may grow.',
+      'live; revoked (ended by a sign-out, an admin or a revocation); or expired (it ran out: past its absolute end, the realm’s maximum lifespan or, for a browser session, the realm’s idle limit). The set may grow.',
     'x-extensible-enum': [...SEARCH_SESSION_STATES],
   }),
   expiresAt: timestamp,
@@ -128,7 +129,7 @@ const developerSearchSessionSchema = z
 const searchTokenSchema = z
   .object({
     jti: z.string(),
-    clientId: z.string().meta({ description: 'The client the token was issued to.' }),
+    client_id: z.string().meta({ description: 'The client the token was issued to.' }),
     revoked: z.literal(true).meta({
       description:
         'Always true: only a revoked access token is found, on the denylist that holds it until it would have expired.',
@@ -188,14 +189,47 @@ type Tx = Parameters<Repositories['sessions']['findById']>[2];
 type Session = NonNullable<Awaited<ReturnType<Repositories['sessions']['findById']>>>;
 type OAuthClient = Awaited<ReturnType<Repositories['oauthClients']['listByDeveloper']>>[number];
 
-/** A session's state at `now`. */
-function sessionState(session: Session, now: number): (typeof SEARCH_SESSION_STATES)[number] {
-  if (session.revokedAt !== null) return 'revoked';
-  return session.expiresAt <= now ? 'expired' : 'live';
+/** The realm a search reads, with the settings a session's end is read from. */
+export interface SearchRealm {
+  readonly id: string;
+  readonly ssoMaxLifespan: number | null;
+  readonly ssoIdleTimeout: number | null;
+}
+
+/**
+ * Whether a session's `revokedReason` is one the lapsed-session sweep writes
+ * (`revokeLapsedBatch`): the session ran out, and nobody ended it.
+ */
+export function isLapsedSessionEnd(reason: string | null): boolean {
+  return reason === 'idle' || reason === 'expired';
+}
+
+/**
+ * A session's state at `now`: revoked when someone ended it; expired once it
+ * ran out, by the rules the lapsed-session sweep ends sessions by (its
+ * absolute end, the realm's maximum lifespan and, for a browser session, the
+ * realm's idle limit), whether or not the sweep has marked it yet; live
+ * otherwise.
+ */
+function sessionState(
+  session: Session,
+  realm: SearchRealm,
+  now: number
+): (typeof SEARCH_SESSION_STATES)[number] {
+  if (session.revokedAt !== null) {
+    return isLapsedSessionEnd(session.revokedReason) ? 'expired' : 'revoked';
+  }
+  const maxLifespanMs = (realm.ssoMaxLifespan ?? env.SESSION_COOKIE_TTL) * 1000;
+  const absoluteEnd = Math.min(session.expiresAt, session.createdAt + maxLifespanMs);
+  const idleEnd =
+    session.kind === 'browser' && realm.ssoIdleTimeout !== null
+      ? session.lastSeenAt + realm.ssoIdleTimeout * 1000
+      : Number.POSITIVE_INFINITY;
+  return now < Math.min(absoluteEnd, idleEnd) ? 'live' : 'expired';
 }
 
 function clientResult(client: OAuthClient): z.infer<typeof searchClientSchema> {
-  return { id: client.id, clientId: client.clientId, name: client.name, enabled: client.enabled };
+  return { id: client.id, client_id: client.clientId, name: client.name, enabled: client.enabled };
 }
 
 /**
@@ -210,23 +244,24 @@ async function revokedToken(
   if (!TOKEN_ID.test(query)) return [];
   const owner = await revokedTokenOwner(fastify, query);
   if (owner === undefined || !owns(owner)) return [];
-  return [{ jti: query, clientId: owner.clientId, revoked: true }];
+  return [{ jti: query, client_id: owner.clientId, revoked: true }];
 }
 
 /**
- * The admin API's search of the realm `realmId`: its accounts by part of a
+ * The admin API's search of the realm `realm`: its accounts by part of a
  * name, an address or an id; its clients, with `includeClients`, by part of a
  * `client_id` or name; the session whose `sid` the query is; and, with
  * `includeClients`, the revoked access token whose `jti` it is.
  */
 export async function adminSearch(
   fastify: FastifyInstance,
-  realmId: string,
+  realm: SearchRealm,
   { q, limit }: SearchQuery,
   options: { readonly includeClients: boolean },
   tx?: Tx
 ): Promise<AdminSearchResult> {
   const { repositories } = fastify;
+  const realmId = realm.id;
   const rows = await repositories.users.pageForAdmin(realmId, { limit }, { search: q }, tx);
   const credentials =
     rows.length === 0
@@ -261,7 +296,7 @@ export async function adminSearch(
     if (session !== undefined) {
       sessions.push({
         sid: session.id,
-        state: sessionState(session, Date.now()),
+        state: sessionState(session, realm, Date.now()),
         expiresAt: new Date(session.expiresAt).toISOString(),
         userId: session.userId,
       });
@@ -287,7 +322,7 @@ function clientMatches(client: OAuthClient, query: string): boolean {
 
 /**
  * The developer API's search, for the developer `developerId` of the realm
- * `realmId`: their own clients by part of a `client_id` or name, the live
+ * `realm`: their own clients by part of a `client_id` or name, the live
  * session whose `sid` the query is when it signed in to one of them, and the
  * revoked access token whose `jti` it is when one of them was issued it.
  * Another developer's client, session or token is never found: it is as
@@ -295,11 +330,12 @@ function clientMatches(client: OAuthClient, query: string): boolean {
  */
 export async function developerSearch(
   fastify: FastifyInstance,
-  realmId: string,
+  realm: SearchRealm,
   developerId: string,
   { q, limit }: SearchQuery
 ): Promise<DeveloperSearchResult> {
   const { repositories } = fastify;
+  const realmId = realm.id;
   const own = await repositories.oauthClients.listByDeveloper(realmId, developerId);
   const clients = own
     .filter((client) => clientMatches(client, q))
@@ -317,7 +353,7 @@ export async function developerSearch(
       if (served.length > 0) {
         sessions.push({
           sid: session.id,
-          state: sessionState(session, Date.now()),
+          state: sessionState(session, realm, Date.now()),
           expiresAt: new Date(session.expiresAt).toISOString(),
           clientIds: [...new Set(served)].sort(),
         });

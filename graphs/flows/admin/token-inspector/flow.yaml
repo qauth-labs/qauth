@@ -41,7 +41,7 @@ summary: >-
   inspections. The inspector reads only a JWT the realm itself signed, with one of its keys in any state, for its own
   issuer; for any other it answers that the realm did not issue it, and nothing more. For a token of the realm it
   reports its type, the key that signed it and that key's state, its claims, when it was issued and expires, and
-  whether the token was revoked, its session ended, or its key retired. In the console, the page posts the token once
+  whether the token or its session was revoked, and whether the realm still verifies tokens with its key. In the console, the page posts the token once
   to the console's action and shows the answer, never the token.
 
 scope:
@@ -112,12 +112,13 @@ context:
       otherIssuer: "a JWS one of the realm's keys signed, whose iss is not the realm's issuer, or a realm that has no issuer"
       realmToken: "a JWS one of the realm's keys signed, with the realm's issuer: an access, ID, logout or any other token it issued, even an expired one"
   keyState:
-    values: [active, next, retired, compromised]
+    values: [active, next, retired, retiredPast, compromised]
     initial: any
     say:
       active: "the key that signed it signs the realm's tokens now"
-      next: 'it is published and waits to take over'
-      retired: 'it was rotated out, and is published until its window ends'
+      next: 'it is published and waits to take over: it verifies nothing yet'
+      retired: 'it was rotated out, and still verifies until its window ends'
+      retiredPast: 'it was rotated out, and its window has ended: it verifies nothing any more'
       compromised: 'it was retired in an emergency, and verifies nothing any more'
   # The console's page.
   ended:
@@ -125,7 +126,7 @@ context:
     initial: any
     say:
       none: 'nothing has ended the token the page shows'
-      some: 'it was revoked, its session was ended, its key was retired, or it expired'
+      some: 'it or its session was revoked, the realm no longer verifies tokens with its key, or it expired'
   # The console's action, POST /actions/inspect-token.
   setUp:
     values: [true, false]
@@ -190,7 +191,7 @@ guards:
   notAJwt: "pasted == 'notJwt'"
   noRealmKeyVerifies: "pasted == 'unverified'"
   otherIssuer: "pasted == 'otherIssuer'"
-  keyEnded: "keyState in ['retired', 'compromised']"
+  keyEnded: "keyState in ['next', 'retiredPast', 'compromised']"
   notRealmsToken: "pasted != 'realmToken'"
   notSetUp: 'not setUp'
   foreignOrigin: "origin == 'foreign'"
@@ -248,7 +249,7 @@ states:
       CALL:
         target: guardingToken
         say: 'an admin client sends POST /admin/v1-rc.0/realms/<realmId>/tokens/inspect with { token }'
-        source: apps/auth-server/src/app/admin/search/routes.ts:103
+        source: apps/auth-server/src/app/admin/search/routes.ts:102
       OPEN_PAGE:
         target: inspectorPage
         say: "a signed-in admin opens the console's /token-inspector"
@@ -306,7 +307,7 @@ states:
     description: >-
       Fastify checks them before the handler's hooks run: the realm id is a UUID, and the body is a JSON object with
       one field, token, a string of 1 to 16,384 characters.
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:343
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:381
     always:
       - guard: bodyMalformed
         target: validation_error.body
@@ -332,7 +333,7 @@ states:
         source: apps/auth-server/src/app/admin/pipeline.ts:808
       - target: countingInspections
         say: 'the caller holds it'
-        source: apps/auth-server/src/app/admin/search/routes.ts:109
+        source: apps/auth-server/src/app/admin/search/routes.ts:108
 
   countingInspections:
     title: Count the admin's inspection
@@ -345,7 +346,7 @@ states:
       - guard: overLimit
         target: too_many_requests.inspections
         say: 'the admin has made TOKEN_INSPECT_RATE_LIMIT inspections in the window: 429 with Retry-After'
-        source: apps/auth-server/src/app/admin/search/routes.ts:112
+        source: apps/auth-server/src/app/admin/search/routes.ts:111
       - target: parsingToken
         say: 'the inspection is within the limit'
 
@@ -355,22 +356,22 @@ states:
       Only a compact JWS of three base64url parts goes on, whose header and claims decode, whose algorithm is one of
       EdDSA, ES384, ES256, RS256 and the ML-DSA ones, and whose key id, if it names one, is a string. What is read here
       is not trusted: it only picks the keys to try and the instant to verify at.
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:259
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:293
     always:
       - guard: notAJwt
         target: not_issued.not_a_jwt
         say: 'the string is no JWT the realm could have signed: nothing is read'
-        source: apps/auth-server/src/app/helpers/token-inspection.ts:259
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:293
       - target: readingKeys
         say: 'a compact JWS with an algorithm and a key id the realm may use'
-        source: apps/auth-server/src/app/helpers/token-inspection.ts:277
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:311
 
   readingKeys:
     title: Read the realm's public keys of the token's algorithm
     description: >-
       Every key of the realm for the purpose that signs the token's algorithm, whatever its state. The token's key id
       picks one; a token with none is tried against at most eight.
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:277
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:311
     invoke: { external: realmStore }
     on:
       DONE:
@@ -385,15 +386,15 @@ states:
     description: >-
       Each candidate key verifies the token at an instant inside the token's own validity, so that an expired token's
       signature is checked and the token is not refused as expired. A hybrid token is read by its classical signature.
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:285
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:319
     always:
       - guard: noRealmKeyVerifies
         target: not_issued.unverified
         say: 'none of them verifies it'
-        source: apps/auth-server/src/app/helpers/token-inspection.ts:293
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:327
       - target: checkingIssuer
         say: "one of the realm's keys signed it, whatever that key's state"
-        source: apps/auth-server/src/app/helpers/token-inspection.ts:288
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:322
 
   checkingIssuer:
     title: Check the token's issuer is the realm's
@@ -401,12 +402,12 @@ states:
       The signature held, so the claims are the realm's to read; the issuer must be the realm's too (RFC 9700 §4.4,
       the mix-up defence): a key shared with another issuer would not make another issuer's token this realm's. A
       realm with no issuer issues nothing.
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:300
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:334
     always:
       - guard: otherIssuer
         target: not_issued.other_issuer
         say: "the iss is not the realm's issuer, or the realm has none"
-        source: apps/auth-server/src/app/helpers/token-inspection.ts:300
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:334
       - target: readingRevocation
         say: "the iss is the realm's issuer"
 
@@ -414,19 +415,20 @@ states:
     title: Look up what has ended the token
     description: >-
       For an access token with a jti, whether the jti is on the revocation denylist; for a token that names a session
-      by a sid that is a UUID, whether the realm holds it and whether it was revoked; and whether the key that signed
-      it was retired, in a rotation or in an emergency. The type is read from the token's signed typ and its claims.
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:308
+      by a sid that is a UUID, whether the realm holds it and whether someone revoked it (a session that ran out is
+      not revoked); and whether the realm still verifies tokens with the key that signed it: an active key, or one
+      retired in a rotation until its window ends. The type is read from the token's signed typ and its claims.
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:344
     invoke: { external: realmStore }
     on:
       DONE:
         - guard: keyEnded
-          target: token_read.key_retired
-          say: 'the key that signed it was retired, or retired in an emergency'
-          source: apps/auth-server/src/app/helpers/token-inspection.ts:337
+          target: token_read.key_ended
+          say: 'the realm no longer verifies tokens with the key: compromised, retired past its window, or next'
+          source: apps/auth-server/src/app/helpers/token-inspection.ts:375
         - target: token_read.key_current
-          say: 'the key that signed it is active, or the next to take over'
-          source: apps/auth-server/src/app/helpers/token-inspection.ts:337
+          say: 'the realm still verifies tokens with the key: active, or retired inside its window'
+          source: apps/auth-server/src/app/helpers/token-inspection.ts:375
       FAIL.server:
         target: server_error.revocation
         say: 'the store fails: the denylist or the sessions'
@@ -483,8 +485,8 @@ states:
     title: Show what the realm says of the token
     description: >-
       Whether anything has ended the token, then its type, the signing key and its state, its subject, client,
-      audience, scopes, jti, sid, when it was issued and when it expires, and whether the token was revoked, its session
-      ended and its key retired. The token itself is not shown.
+      audience, scopes, jti, sid, when it was issued and when it expires, whether the token or its session was revoked,
+      and whether the realm no longer verifies tokens with its key. The token itself is not shown.
     source: libs/ui/src/interactive/token-inspector.tsx:365
     on:
       INSPECT:
@@ -611,7 +613,7 @@ states:
   token_read.key_current:
     type: final
     title: Report a token of the realm, signed by a key that is active or next
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:316
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:354
     response:
       status: 200
       headers:
@@ -631,10 +633,10 @@ states:
           session: whether the session its sid names was revoked, null when it names none or the realm holds none by
           that id, key: false }
 
-  token_read.key_retired:
+  token_read.key_ended:
     type: final
-    title: Report a token of the realm, signed by a key that was retired
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:337
+    title: Report a token of the realm, signed by a key the realm no longer verifies tokens with
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:375
     response:
       status: 200
       headers:
@@ -643,7 +645,7 @@ states:
       body:
         issuedByRealm: true
         tokenType: 'access_token, id_token, logout_token or unknown, as for a token of a current key'
-        key: '{ kid, algorithm, purpose, state retired, or compromised for a key retired in an emergency }'
+        key: '{ kid, algorithm, purpose, state: compromised, retired (past its window) or next }'
         claims: 'as for a token of a current key'
         revocation: >-
           { token: as for a token of a current key, session: as for a token of a current key, key: true }; the report
@@ -652,7 +654,7 @@ states:
   not_issued.not_a_jwt:
     type: final
     title: Answer that the realm did not issue a string that is no JWT it could have signed
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:259
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:293
     response:
       status: 200
       headers:
@@ -664,7 +666,7 @@ states:
   not_issued.unverified:
     type: final
     title: Answer that the realm did not issue a token none of its keys signed
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:293
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:327
     response:
       status: 200
       headers:
@@ -676,7 +678,7 @@ states:
   not_issued.other_issuer:
     type: final
     title: Answer that the realm did not issue a token of another issuer
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:300
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:334
     response:
       status: 200
       headers:
@@ -798,7 +800,7 @@ states:
   too_many_requests.inspections:
     type: final
     title: Refuse an inspection past the admin's limit
-    source: apps/auth-server/src/app/admin/search/routes.ts:114
+    source: apps/auth-server/src/app/admin/search/routes.ts:113
     response:
       status: 429
       headers:
@@ -812,7 +814,7 @@ states:
   server_error.keys:
     type: final
     title: Fail when the realm's keys cannot be read
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:277
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:311
     response:
       status: 500
       body:
@@ -824,7 +826,7 @@ states:
   server_error.revocation:
     type: final
     title: Fail when the denylist or the sessions cannot be read
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:309
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:345
     response:
       status: 500
       body:
@@ -1062,19 +1064,19 @@ assertions:
   - id: a-refused-inspection-reads-nothing
     never: "state == 'readingKeys' and inspections == 'overLimit'"
     say: 'An admin past the limit has no key read and no token verified'
-    source: apps/auth-server/src/app/admin/search/routes.ts:109
+    source: apps/auth-server/src/app/admin/search/routes.ts:108
   - id: only-the-realms-tokens-are-reported
-    never: "state in ['token_read.key_current', 'token_read.key_retired'] and pasted != 'realmToken'"
+    never: "state in ['token_read.key_current', 'token_read.key_ended'] and pasted != 'realmToken'"
     say: "Only a token one of the realm's keys signed, with the realm's issuer, is reported: any other is one answer, and nothing of what it claims"
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:293
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:327
   - id: nothing-is-looked-up-for-another-realms-token
     never: "state == 'readingRevocation' and pasted != 'realmToken'"
     say: 'The denylist and the sessions are read only for a token the realm issued, so no one learns from them whether a token is real'
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:308
-  - id: a-retired-key-is-reported-as-retired
-    never: "state == 'token_read.key_current' and keyState in ['retired', 'compromised']"
-    say: 'A token of a retired or compromised key is still read, and its key is reported as retired'
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:337
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:344
+  - id: a-key-that-verifies-nothing-is-reported-as-ended
+    never: "state == 'token_read.key_current' and keyState in ['next', 'retiredPast', 'compromised']"
+    say: 'A token of a key the realm no longer verifies with is still read, and the key is reported as ended; one retired in a rotation is not, until its window ends'
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:375
   - id: the-action-asks-only-after-its-checks
     never: "state == 'callingInspectionApi' and (origin == 'foreign' or csrf == 'wrong' or session != 'live' or contentType != 'json')"
     say: "The admin API is called only for a JSON post from the console's own pages, with the session's check value"

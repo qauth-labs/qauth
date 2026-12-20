@@ -5,8 +5,8 @@ import { searchGroupsOf } from './search-groups';
 
 const ANSWER: SearchAnswer = {
   clients: [
-    { id: 'row-1', clientId: 'reports-3f9a1c', name: 'Reports dashboard', enabled: true },
-    { id: 'row-2', clientId: 'old-77aa', name: 'Old app', enabled: false },
+    { id: 'row-1', client_id: 'reports-3f9a1c', name: 'Reports dashboard', enabled: true },
+    { id: 'row-2', client_id: 'old-77aa', name: 'Old app', enabled: false },
   ],
   sessions: [
     {
@@ -16,7 +16,7 @@ const ANSWER: SearchAnswer = {
       clientIds: ['reports-3f9a1c', 'old-77aa'],
     },
   ],
-  tokens: [{ jti: 'jti-1', clientId: 'old-77aa', revoked: true }],
+  tokens: [{ jti: 'jti-1', client_id: 'old-77aa', revoked: true }],
   clientPages: { 'reports-3f9a1c': 'row-1', 'old-77aa': 'row-2' },
 };
 
@@ -85,7 +85,7 @@ describe('the groups of a search (#607)', () => {
       ...ANSWER,
       clients: [],
       sessions: [],
-      tokens: [{ jti: 'jti-1', clientId: 'constructor', revoked: true }],
+      tokens: [{ jti: 'jti-1', client_id: 'constructor', revoked: true }],
       clientPages: {},
     });
     expect(group?.rows[0]?.href).toBe('/clients');

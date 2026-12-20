@@ -302,7 +302,7 @@ const SAMPLE_INSPECTION: TokenInspection = {
   tokenType: 'access_token',
   key: { kid: 'realm-key-2026-12', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
   subject: '0193f2c4-5d6e-7f80-9a1b-2c3d4e5f6a7b',
-  clientId: 'app-7d1f0c',
+  client_id: 'app-7d1f0c',
   audience: ['https://api.example.com'],
   scopes: ['openid', 'invoices:read'],
   jti: '0193f2c4-8a9b-7c0d-8e1f-2a3b4c5d6e7f',

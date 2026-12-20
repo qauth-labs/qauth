@@ -11,6 +11,7 @@ import { decodeJwt, decodeProtectedHeader } from 'jose';
 import { z } from 'zod';
 
 import { env } from '../../config/env';
+import { isLapsedSessionEnd } from './search';
 import { isJtiRevoked } from './token-revocation';
 
 /**
@@ -34,8 +35,9 @@ import { isJtiRevoked } from './token-revocation';
  * - **Every key the realm holds is tried, whatever its state** (`next`,
  *   `active`, `retired` past its window, `compromised`): a token whose key was
  *   retired, in a rotation or in an emergency, is still the realm's, and the
- *   inspector says the key is retired. That is a report, never an acceptance:
- *   no route takes a token because the inspector read it.
+ *   inspector says the key is retired, and whether the realm still verifies
+ *   tokens with it. That is a report, never an acceptance: no route takes a
+ *   token because the inspector read it.
  * - **An expired token is read too**, after its signature verified: it is
  *   checked at an instant inside its own validity, and its expiry is reported.
  * - **A hybrid token is read by its classical signature**, which no one but
@@ -119,11 +121,17 @@ export interface TokenInspection {
      */
     readonly token: boolean | null;
     /**
-     * Whether the session its `sid` names was revoked; `null` when it names
-     * none, or the realm holds no session by that id.
+     * Whether the session its `sid` names was revoked: someone ended it (a
+     * sign-out, an admin, a reset). A session that ran out is not revoked.
+     * `null` when it names none, or the realm holds no session by that id.
      */
     readonly session: boolean | null;
-    /** Whether the key that signed it was retired, in a rotation or in an emergency. */
+    /**
+     * Whether the key that signed it is out of the realm's verification set
+     * (`verificationKeysOf`): compromised, retired past its window, or a
+     * `next` key that verifies nothing yet. A key retired in a routine
+     * rotation still verifies until its window ends.
+     */
     readonly key: boolean;
   };
 }
@@ -243,9 +251,31 @@ async function signatureVerifies(
 }
 
 /**
+ * Whether the realm verifies tokens with `key` at `at`: the rule of the
+ * signer's verification set (`verificationKeysOf`, #492), an `active` key, or
+ * a `retired` one until its set `unpublishAt`, each once published.
+ */
+function verifiesAt(key: RealmPublicKey, at: number): boolean {
+  if (key.status !== 'active' && key.status !== 'retired') return false;
+  if (key.publishAt > at) return false;
+  if (key.unpublishAt === null) return key.status === 'active';
+  return at < key.unpublishAt;
+}
+
+/** A UUID claim, or `null` for an absent one or one of another shape. */
+function uuidClaim(value: unknown): string | null {
+  return typeof value === 'string' && UUID.test(value) ? value : null;
+}
+
+/**
  * Read `token` for the realm `realm`, or `null` when the realm did not issue
  * it: a string that is no compact JWS, a signature none of the realm's keys
  * makes, or an `iss` other than the realm's.
+ *
+ * `admit`, when given, is asked about the token's client once the signature
+ * and the issuer passed: `false` answers `null` too, before the denylist or
+ * the session is read, so a token the caller may not see costs no more and
+ * fails no differently than a forgery (the developer API's ownership check).
  *
  * Reads the realm's public keys, the denylist and, for a token with a `sid`,
  * the session's row (`tx` for the admin API's transaction).
@@ -254,8 +284,12 @@ export async function inspectRealmToken(
   fastify: FastifyInstance,
   realm: { readonly id: string; readonly issuer: string | null },
   token: string,
-  tx?: Tx
+  options: {
+    readonly tx?: Tx;
+    readonly admit?: (clientId: string | null) => Promise<boolean>;
+  } = {}
 ): Promise<TokenInspection | null> {
+  const { tx, admit } = options;
   if (token.length > MAX_INSPECTED_TOKEN_LENGTH || !COMPACT_JWS.test(token)) return null;
 
   let header: Record<string, unknown>;
@@ -300,6 +334,8 @@ export async function inspectRealmToken(
   if (realm.issuer === null || claims['iss'] !== realm.issuer) return null;
 
   const tokenType = tokenTypeOf(header, claims);
+  const clientId = clientIdOf(tokenType, claims);
+  if (admit !== undefined && !(await admit(clientId))) return null;
   const jti = stringClaim(claims['jti']);
   const sid = stringClaim(claims['sid']);
   const expiresAt = numericClaim(claims['exp']);
@@ -310,7 +346,9 @@ export async function inspectRealmToken(
   let sessionRevoked: boolean | null = null;
   if (sid !== null && UUID.test(sid)) {
     const session = await fastify.repositories.sessions.findById(realm.id, sid, tx);
-    if (session !== undefined) sessionRevoked = session.revokedAt !== null;
+    if (session !== undefined) {
+      sessionRevoked = session.revokedAt !== null && !isLapsedSessionEnd(session.revokedReason);
+    }
   }
 
   return {
@@ -322,26 +360,26 @@ export async function inspectRealmToken(
       state,
     },
     subject: stringClaim(claims['sub']),
-    clientId: clientIdOf(tokenType, claims),
+    clientId,
     audience: audienceOf(claims),
     scopes: scopesOf(claims),
     jti,
     sid,
-    treeId: stringClaim(claims['tree_id']),
+    treeId: uuidClaim(claims['tree_id']),
     issuedAt: numericClaim(claims['iat']),
     expiresAt,
     expired: expiresAt !== null && expiresAt * 1000 <= Date.now(),
     revocation: {
       token: tokenRevoked,
       session: sessionRevoked,
-      key: state === 'retired' || state === 'compromised',
+      key: !verifiesAt(signingKey, Date.now()),
     },
   };
 }
 
 /** The request body of both inspection operations. */
 export const inspectTokenRequestSchema = z
-  .object({
+  .strictObject({
     token: z.string().min(1).max(MAX_INSPECTED_TOKEN_LENGTH).meta({
       description:
         'The JWT to inspect, as it was issued. It is read and dropped: never logged, stored or answered.',
@@ -369,13 +407,13 @@ export const tokenInspectionSchema = z
         }),
         state: z.string().meta({
           description:
-            'The key’s state: active, retired (rotated out, published until its window ends), compromised (retired in an emergency: it verifies nothing any more) or next.',
+            'The key’s state: active, retired (rotated out: it verifies until its window ends), compromised (retired in an emergency: it verifies nothing any more) or next (published ahead: it verifies nothing yet).',
           'x-extensible-enum': [...INSPECTED_KEY_STATES],
         }),
       })
       .meta({ description: 'The realm key whose signature verified.' }),
     subject: z.string().nullable(),
-    clientId: z.string().nullable().meta({
+    client_id: z.string().nullable().meta({
       description:
         'The client it was issued to: its client_id claim, or an ID or logout token’s azp or only audience.',
     }),
@@ -383,7 +421,7 @@ export const tokenInspectionSchema = z
     scopes: z.array(z.string()),
     jti: z.string().nullable(),
     sid: z.string().nullable(),
-    treeId: z.string().nullable().meta({
+    treeId: z.uuid().nullable().meta({
       description:
         'The Authority Tree id (`tree_id`) of an agent’s token; null for any other token.',
     }),
@@ -397,11 +435,11 @@ export const tokenInspectionSchema = z
       }),
       session: z.boolean().nullable().meta({
         description:
-          'Whether the session its sid names was revoked; null when it names none, or the realm holds no session by that id.',
+          'Whether the session its sid names was revoked: someone ended it (a sign-out, an admin, a reset). A session that ran out is not revoked. Null when it names none, or the realm holds no session by that id.',
       }),
       key: z.boolean().meta({
         description:
-          'Whether the key that signed it was retired, in a rotation or in an emergency.',
+          'Whether the realm no longer verifies tokens with the key that signed it: compromised, retired past its window, or next. A key retired in a routine rotation still verifies until its window ends.',
       }),
     }),
   })
@@ -424,7 +462,7 @@ export function tokenInspectionBody(inspection: TokenInspection): TokenInspectio
     tokenType: inspection.tokenType,
     key: { ...inspection.key },
     subject: inspection.subject,
-    clientId: inspection.clientId,
+    client_id: inspection.clientId,
     audience: [...inspection.audience],
     scopes: [...inspection.scopes],
     jti: inspection.jti,

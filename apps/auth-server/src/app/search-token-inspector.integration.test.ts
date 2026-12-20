@@ -86,7 +86,7 @@ interface Inspection {
   issuedByRealm: boolean;
   tokenType?: string;
   key?: { kid: string; state: string };
-  clientId?: string | null;
+  client_id?: string | null;
   jti?: string | null;
   sid?: string | null;
   revocation?: { token: boolean | null; session: boolean | null; key: boolean };
@@ -294,8 +294,8 @@ describe('the search box and the token inspector (#607, real containers)', () =>
       const response = await developerCall('GET', `${DEVELOPER}/search?q=orbit`, mine.token);
 
       expect(response.statusCode, response.body).toBe(200);
-      const body = response.json<{ clients: { clientId: string }[] }>();
-      expect(body.clients.map((client) => client.clientId)).toEqual([own.clientId]);
+      const body = response.json<{ clients: { client_id: string }[] }>();
+      expect(body.clients.map((client) => client.client_id)).toEqual([own.clientId]);
     });
 
     it('refuses a query that is a token, which the inspector reads instead', async () => {
@@ -356,7 +356,7 @@ describe('the search box and the token inspector (#607, real containers)', () =>
       expect(read.json<Inspection>()).toMatchObject({
         issuedByRealm: true,
         tokenType: 'access_token',
-        clientId: own.clientId,
+        client_id: own.clientId,
         revocation: { token: false, key: false },
       });
     });
@@ -388,7 +388,7 @@ describe('the search box and the token inspector (#607, real containers)', () =>
       const adminToken = await realmAdmin(realm.id);
       const byAdmin = await adminSearch(realm.id, adminToken, jti);
       expect(byAdmin.json<{ tokens: unknown[] }>().tokens).toEqual([
-        { jti, clientId: own.clientId, revoked: true },
+        { jti, client_id: own.clientId, revoked: true },
       ]);
       const byOwner = await developerCall('GET', `${DEVELOPER}/search?q=${jti}`, mine.token);
       expect(byOwner.json<{ tokens: unknown[] }>().tokens).toHaveLength(1);
@@ -416,7 +416,7 @@ describe('the search box and the token inspector (#607, real containers)', () =>
       ]);
     });
 
-    it('a retired key shows as retired, and the token is still read', async () => {
+    it('a key retired in a rotation shows as retired, verifying until its window ends', async () => {
       const realm = await tenant();
       const adminToken = await realmAdmin(realm.id);
       const token = await accessToken(realm.id, 'rotated-app');
@@ -428,6 +428,27 @@ describe('the search box and the token inspector (#607, real containers)', () =>
         Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')
       ) as { alg: 'EdDSA' | 'ES384' | 'RS256' };
       await rotateRealmKeys(app(), realm.name, { algorithm: header.alg });
+
+      const after = await adminInspect(realm.id, adminToken, token);
+      expect(after.statusCode, after.body).toBe(200);
+      expect(after.json<Inspection>()).toMatchObject({
+        issuedByRealm: true,
+        key: { kid: signedWith.key?.kid, state: 'retired' },
+        revocation: { key: false },
+      });
+    });
+
+    it('a key retired past its window shows as retired, and as one that verifies nothing', async () => {
+      const realm = await tenant();
+      const adminToken = await realmAdmin(realm.id);
+      const token = await accessToken(realm.id, 'rotated-out-app');
+      const signedWith = (await adminInspect(realm.id, adminToken, token)).json<Inspection>();
+
+      const header = JSON.parse(
+        Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')
+      ) as { alg: 'EdDSA' | 'ES384' | 'RS256' };
+      // No retention: the window ends with the rotation.
+      await rotateRealmKeys(app(), realm.name, { algorithm: header.alg, retiredRetentionMs: 0 });
 
       const after = await adminInspect(realm.id, adminToken, token);
       expect(after.statusCode, after.body).toBe(200);

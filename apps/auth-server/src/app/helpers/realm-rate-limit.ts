@@ -90,3 +90,14 @@ export function adminSubjectRateLimitKey(request: AdminSubjectRateLimitSource): 
   }
   return `admin:subject:${issuer}:${subject}`;
 }
+
+/**
+ * The bucket key of one admin's token inspections (#607): the per-subject key
+ * in a bucket of its own, so inspecting never spends the listener's ceiling,
+ * nor the ceiling the inspections' own.
+ *
+ * @throws {Error} before the token guard, which sets the claims
+ */
+export function adminTokenInspectRateLimitKey(request: AdminSubjectRateLimitSource): string {
+  return `token-inspect:${adminSubjectRateLimitKey(request)}`;
+}

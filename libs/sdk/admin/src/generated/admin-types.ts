@@ -2576,14 +2576,14 @@ export interface SearchUser {
 
 export interface SearchClient {
   id: string;
-  clientId: string;
+  client_id: string;
   name: string;
   enabled: boolean;
 }
 
 export interface AdminSearchSession {
   sid: string;
-  /** live; revoked (ended by a sign-out, an admin or a revocation); or expired (past its absolute end). The set may grow. */
+  /** live; revoked (ended by a sign-out, an admin or a revocation); or expired (it ran out: past its absolute end, the realm’s maximum lifespan or, for a browser session, the realm’s idle limit). The set may grow. */
   state: 'live' | 'revoked' | 'expired' | (string & {});
   expiresAt: string;
   userId: string;
@@ -2592,7 +2592,7 @@ export interface AdminSearchSession {
 export interface SearchToken {
   jti: string;
   /** The client the token was issued to. */
-  clientId: string;
+  client_id: string;
   /** Always true: only a revoked access token is found, on the denylist that holds it until it would have expired. */
   revoked: true;
 }
@@ -2618,12 +2618,12 @@ export interface TokenInspection {
     algorithm: string;
     /** token_signing, or ml_dsa_token_signing for a plain ML-DSA token. */
     purpose: string;
-    /** The key’s state: active, retired (rotated out, published until its window ends), compromised (retired in an emergency: it verifies nothing any more) or next. */
+    /** The key’s state: active, retired (rotated out: it verifies until its window ends), compromised (retired in an emergency: it verifies nothing any more) or next (published ahead: it verifies nothing yet). */
     state: 'next' | 'active' | 'retired' | 'compromised' | (string & {});
   };
   subject: string | null;
   /** The client it was issued to: its client_id claim, or an ID or logout token’s azp or only audience. */
-  clientId: string | null;
+  client_id: string | null;
   audience: string[];
   scopes: string[];
   jti: string | null;
@@ -2638,9 +2638,9 @@ export interface TokenInspection {
   revocation: {
     /** Whether the token was revoked (its jti is on the denylist); null for a token nothing revokes by itself: not an access token, or no jti. */
     token: boolean | null;
-    /** Whether the session its sid names was revoked; null when it names none, or the realm holds no session by that id. */
+    /** Whether the session its sid names was revoked: someone ended it (a sign-out, an admin, a reset). A session that ran out is not revoked. Null when it names none, or the realm holds no session by that id. */
     session: boolean | null;
-    /** Whether the key that signed it was retired, in a rotation or in an emergency. */
+    /** Whether the realm no longer verifies tokens with the key that signed it: compromised, retired past its window, or next. A key retired in a routine rotation still verifies until its window ends. */
     key: boolean;
   };
 }

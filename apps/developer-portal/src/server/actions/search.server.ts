@@ -38,7 +38,7 @@ export async function searchHandler({
   if (found.data.sessions.length > 0 || found.data.tokens.length > 0) {
     const named = new Set([
       ...found.data.sessions.flatMap((session) => session.clientIds),
-      ...found.data.tokens.map((revoked) => revoked.clientId),
+      ...found.data.tokens.map((revoked) => revoked.client_id),
     ]);
     const clients = await authServerClient.listClients(token);
     if (clients.ok) {

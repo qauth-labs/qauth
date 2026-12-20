@@ -980,9 +980,9 @@ describe('authServerClient search and token inspector (#607)', () => {
 
   it('searches with the query in the URL, and reads the three groups', async () => {
     const answer = {
-      clients: [{ id: 'row-1', clientId: 'app-1', name: 'App', enabled: true }],
+      clients: [{ id: 'row-1', client_id: 'app-1', name: 'App', enabled: true }],
       sessions: [],
-      tokens: [{ jti: 'jti-1', clientId: 'app-1', revoked: true }],
+      tokens: [{ jti: 'jti-1', client_id: 'app-1', revoked: true }],
     };
     mockFetches({ status: 200, body: answer });
 
@@ -1019,7 +1019,7 @@ describe('authServerClient search and token inspector (#607)', () => {
       tokenType: 'access_token',
       key: { kid: 'k1', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
       subject: 'user-1',
-      clientId: 'app-1',
+      client_id: 'app-1',
       audience: ['https://api.example.com'],
       scopes: ['openid'],
       jti: 'jti-1',

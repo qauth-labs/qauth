@@ -163,12 +163,12 @@ states:
     description: >-
       The query is trimmed, one to 256 characters, and not a JWT (a JOSE header, then a dot); the limit is one to 20.
       A caller that is not the portal may send what the portal never does.
-    source: apps/auth-server/src/app/helpers/search.ts:55
+    source: apps/auth-server/src/app/helpers/search.ts:57
     always:
       - guard: badQuery
         target: validation_error.query
         say: 'the query is empty, too long or a token'
-        source: apps/auth-server/src/app/helpers/search.ts:61
+        source: apps/auth-server/src/app/helpers/search.ts:63
       - target: searching
         say: 'the query passes'
         source: apps/auth-server/src/app/routes/developer/search.ts:115
@@ -180,17 +180,17 @@ states:
       query is, for a UUID, when it is live and signed in to one of those clients; the revoked access token whose jti
       the query is, when the denylist names one of those clients as its owner. A sid and a jti are matched whole, never
       by a part. What belongs to another developer is filtered out before anything is answered, so it is not found.
-    source: apps/auth-server/src/app/helpers/search.ts:296
+    source: apps/auth-server/src/app/helpers/search.ts:332
     always:
       - guard: nothingOfTheirs
         target: showingNothing
         effect: [search]
         say: "the query names nothing of the developer's: every group is empty"
-        source: apps/auth-server/src/app/helpers/search.ts:296
+        source: apps/auth-server/src/app/helpers/search.ts:332
       - target: showingGroups
         effect: [search, list]
         say: "the query names the developer's own client, session or revoked token"
-        source: apps/auth-server/src/app/helpers/search.ts:334
+        source: apps/auth-server/src/app/helpers/search.ts:371
 
   showingGroups:
     title: 'Show the groups, each row leading to its client'
@@ -237,7 +237,7 @@ states:
   validation_error.query:
     type: final
     title: Refuse a query that is empty, too long or a token
-    source: apps/auth-server/src/app/helpers/search.ts:61
+    source: apps/auth-server/src/app/helpers/search.ts:63
     response:
       status: 400
       body:
@@ -250,11 +250,11 @@ assertions:
   - id: a-token-is-never-searched
     never: "searched and query == 'token'"
     say: 'A query that reads as a token is never searched: the token inspector reads tokens'
-    source: apps/auth-server/src/app/helpers/search.ts:61
+    source: apps/auth-server/src/app/helpers/search.ts:63
   - id: only-a-usable-query-is-searched
     never: "searched and query != 'plain'"
     say: 'Only text of one to 256 characters that is no token is searched'
-    source: apps/auth-server/src/app/helpers/search.ts:55
+    source: apps/auth-server/src/app/helpers/search.ts:57
   - id: an-anonymous-caller-searches-nothing
     never: "searched and caller == 'anonymous'"
     say: 'A caller without an access token never makes the realm search'
@@ -262,4 +262,4 @@ assertions:
   - id: only-their-own-is-listed
     never: "listed and match != 'own'"
     say: "A result is listed only when it is one of the developer's own clients, a session of one, or a token issued to one: another developer's is never found"
-    source: apps/auth-server/src/app/helpers/search.ts:296
+    source: apps/auth-server/src/app/helpers/search.ts:332

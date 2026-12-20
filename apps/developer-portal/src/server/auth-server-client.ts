@@ -300,7 +300,7 @@ export interface CimdValidation {
 export interface SearchClient {
   /** The client's record id, which its page's address holds. */
   id: string;
-  clientId: string;
+  client_id: string;
   name: string;
   enabled: boolean;
 }
@@ -320,7 +320,7 @@ export interface SearchSession {
 export interface SearchToken {
   jti: string;
   /** The `client_id` of the client it was issued to. */
-  clientId: string;
+  client_id: string;
   revoked: true;
 }
 
@@ -346,7 +346,7 @@ export interface TokenInspection {
   tokenType: string;
   key: { kid: string; algorithm: string; purpose: string; state: string };
   subject: string | null;
-  clientId: string | null;
+  client_id: string | null;
   audience: string[];
   scopes: string[];
   jti: string | null;

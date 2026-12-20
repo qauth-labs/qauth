@@ -1,11 +1,11 @@
 import { TooManyRequestsError } from '@qauth-labs/shared-errors';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { operationSchemaExtensions } from '../../helpers/admin-operations';
-import { adminSubjectRateLimitKey } from '../../helpers/realm-rate-limit';
+import { adminTokenInspectRateLimitKey } from '../../helpers/realm-rate-limit';
 import { adminSearch, adminSearchResultSchema, searchQuerySchema } from '../../helpers/search';
 import {
   inspectRealmToken,
@@ -78,7 +78,7 @@ export const searchRoutes: FastifyPluginAsync = async (fastify) => {
         reply.header('cache-control', 'no-store');
         return adminSearch(
           request.server,
-          caller.targetRealm.id,
+          caller.targetRealm,
           request.query,
           { includeClients: caller.permissions.has('clients.read') },
           adminTransaction(request)
@@ -95,8 +95,7 @@ export const searchRoutes: FastifyPluginAsync = async (fastify) => {
         ? fastify.createRateLimit({
             max: env.TOKEN_INSPECT_RATE_LIMIT,
             timeWindow: env.TOKEN_INSPECT_RATE_WINDOW * 1000,
-            keyGenerator: (request: FastifyRequest) =>
-              `token-inspect:${adminSubjectRateLimitKey(request)}`,
+            keyGenerator: adminTokenInspectRateLimitKey,
           })
         : undefined;
 
@@ -129,12 +128,9 @@ export const searchRoutes: FastifyPluginAsync = async (fastify) => {
       async (request, reply) => {
         const realm = requestAdminCaller(request).targetRealm;
         reply.header('cache-control', 'no-store');
-        const inspection = await inspectRealmToken(
-          request.server,
-          realm,
-          request.body.token,
-          adminTransaction(request)
-        );
+        const inspection = await inspectRealmToken(request.server, realm, request.body.token, {
+          tx: adminTransaction(request),
+        });
         return inspection === null
           ? { issuedByRealm: false as const }
           : tokenInspectionBody(inspection);

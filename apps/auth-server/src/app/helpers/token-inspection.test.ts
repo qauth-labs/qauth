@@ -35,7 +35,12 @@ async function signingKey(kid: string): Promise<SigningKey> {
   return { kid, privateKey, publicJwk: { ...(await exportJWK(publicKey)), kid } };
 }
 
-function keyRow(key: SigningKey, status: KeyStatus, purpose = 'token_signing') {
+function keyRow(
+  key: SigningKey,
+  status: KeyStatus,
+  purpose = 'token_signing',
+  unpublishAt: number | null = null
+) {
   return {
     realmId: REALM.id,
     kid: key.kid,
@@ -43,6 +48,8 @@ function keyRow(key: SigningKey, status: KeyStatus, purpose = 'token_signing') {
     algorithm: 'ES384',
     status,
     publicJwk: key.publicJwk,
+    publishAt: Date.now() - 86_400_000,
+    unpublishAt,
   };
 }
 
@@ -75,7 +82,7 @@ function accessClaims(overrides: JWTPayload = {}): JWTPayload {
 function stubServer(options: {
   keys: ReturnType<typeof keyRow>[];
   revokedJtis?: readonly string[];
-  session?: { revokedAt: number | null } | undefined;
+  session?: { revokedAt: number | null; revokedReason?: string | null } | undefined;
 }) {
   const findById = vi.fn(async () =>
     options.session === undefined ? undefined : { id: SESSION_ID, ...options.session }
@@ -131,16 +138,61 @@ describe('inspectRealmToken', () => {
     });
   });
 
-  it('shows a revoked jti, a revoked session and a retired key', async () => {
+  it('shows a revoked jti, a revoked session and a key retired past its window', async () => {
     const { fastify } = stubServer({
-      keys: [keyRow(retired, 'retired')],
+      keys: [keyRow(retired, 'retired', 'token_signing', Date.now() - 1_000)],
       revokedJtis: ['jti-1'],
-      session: { revokedAt: Date.now() },
+      session: { revokedAt: Date.now(), revokedReason: 'admin' },
     });
     const inspection = await inspectRealmToken(fastify, REALM, await sign(retired, accessClaims()));
 
     expect(inspection?.key.state).toBe('retired');
     expect(inspection?.revocation).toEqual({ token: true, session: true, key: true });
+  });
+
+  it('shows a key retired in a rotation as retired, still verifying inside its window', async () => {
+    const { fastify } = stubServer({
+      keys: [keyRow(retired, 'retired', 'token_signing', Date.now() + 86_400_000)],
+    });
+    const inspection = await inspectRealmToken(fastify, REALM, await sign(retired, accessClaims()));
+
+    expect(inspection?.key.state).toBe('retired');
+    expect(inspection?.revocation.key).toBe(false);
+  });
+
+  it('shows a token signed by a next key as one no key of the realm verifies yet', async () => {
+    const { fastify } = stubServer({ keys: [keyRow(active, 'next')] });
+    const inspection = await inspectRealmToken(fastify, REALM, await sign(active, accessClaims()));
+
+    expect(inspection?.key.state).toBe('next');
+    expect(inspection?.revocation.key).toBe(true);
+  });
+
+  it('does not read a session that ran out as revoked', async () => {
+    const { fastify } = stubServer({
+      keys: [keyRow(active, 'active')],
+      session: { revokedAt: Date.now(), revokedReason: 'idle' },
+    });
+    const inspection = await inspectRealmToken(fastify, REALM, await sign(active, accessClaims()));
+
+    expect(inspection?.revocation.session).toBe(false);
+  });
+
+  it('asks admit about the client before it reads the denylist or the session', async () => {
+    const { fastify, findById } = stubServer({
+      keys: [keyRow(active, 'active')],
+      session: { revokedAt: null },
+    });
+    const admit = vi.fn(async () => false);
+    const token = await sign(active, accessClaims());
+
+    expect(await inspectRealmToken(fastify, REALM, token, { admit })).toBeNull();
+    expect(admit).toHaveBeenCalledWith('app');
+    expect(fastify.redis.exists).not.toHaveBeenCalled();
+    expect(findById).not.toHaveBeenCalled();
+
+    admit.mockResolvedValue(true);
+    expect(await inspectRealmToken(fastify, REALM, token, { admit })).not.toBeNull();
   });
 
   it('shows a key retired in an emergency as compromised and retired', async () => {

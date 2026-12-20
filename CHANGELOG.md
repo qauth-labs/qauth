@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   /admin/v1-rc.0/realms/{realmId}/tokens/inspect`, `clients.read`) reads a
   pasted JWT: its type, the realm key that signed it (`kid`, algorithm,
   purpose, state), its subject, client, audience, scopes, `jti`, `sid`,
-  times, and whether it, its session or its key was revoked. The signature
+  times, whether it or its session was revoked, and whether the realm still
+  verifies tokens with its key. The signature
   is verified against the realm's own keys, retired and compromised ones
   included, and the issuer must be the realm's: any other token is answered
   `{ "issuedByRealm": false }` and nothing of what it claims. The developer

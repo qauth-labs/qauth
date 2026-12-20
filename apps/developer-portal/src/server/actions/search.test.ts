@@ -40,7 +40,7 @@ describe('the search server function (#607)', () => {
   it('searches with the portal session token as a Bearer credential, never cached', async () => {
     vi.mocked(readAccessToken).mockResolvedValue('dev-token');
     const answer: SearchResults = {
-      clients: [{ id: 'row-1', clientId: 'app-1', name: 'App', enabled: true }],
+      clients: [{ id: 'row-1', client_id: 'app-1', name: 'App', enabled: true }],
       sessions: [],
       tokens: [],
     };
@@ -90,7 +90,7 @@ describe('the search server function (#607)', () => {
             clientIds: ['app-1', 'app-2'],
           },
         ],
-        tokens: [{ jti: 'jti-1', clientId: 'app-3', revoked: true }],
+        tokens: [{ jti: 'jti-1', client_id: 'app-3', revoked: true }],
       },
     });
     vi.mocked(authServerClient.listClients).mockResolvedValue({
@@ -116,7 +116,7 @@ describe('the search server function (#607)', () => {
     vi.mocked(readAccessToken).mockResolvedValue('dev-token');
     vi.mocked(authServerClient.searchRealm).mockResolvedValue({
       ok: true,
-      data: { ...NO_RESULTS, tokens: [{ jti: 'jti-1', clientId: 'app-3', revoked: true }] },
+      data: { ...NO_RESULTS, tokens: [{ jti: 'jti-1', client_id: 'app-3', revoked: true }] },
     });
     vi.mocked(authServerClient.listClients).mockResolvedValue({
       ok: false,
