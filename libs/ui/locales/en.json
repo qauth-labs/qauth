@@ -731,6 +731,222 @@
     "message": "Sign in again",
     "description": "The link that starts the fresh sign-in."
   },
+  "ui.command-palette.trigger": {
+    "message": "Search",
+    "description": "The text of the button-like link in a console's header that opens the search palette."
+  },
+  "ui.command-palette.shortcut": {
+    "message": "Ctrl K",
+    "description": "The keyboard shortcut shown beside the search trigger: Ctrl+K, or ⌘K on a Mac, opens the palette. Keep it short."
+  },
+  "ui.command-palette.title": {
+    "message": "Search",
+    "description": "The name screen readers give the search palette's dialog."
+  },
+  "ui.command-palette.field": {
+    "message": "Search for an account, a client, a session or a token id",
+    "description": "The name screen readers give the palette's search field."
+  },
+  "ui.command-palette.placeholder": {
+    "message": "Name, address, client ID, sid or jti",
+    "description": "The placeholder of the palette's search field: what may be typed."
+  },
+  "ui.command-palette.results": {
+    "message": "Results",
+    "description": "The name screen readers give the palette's list of results."
+  },
+  "ui.command-palette.searching": {
+    "message": "Searching…",
+    "description": "Announced, and shown, while a search runs."
+  },
+  "ui.command-palette.none": {
+    "message": "No results.",
+    "description": "Announced, and shown, when a search found nothing."
+  },
+  "ui.command-palette.count": {
+    "message": "{count, plural, one {# result} other {# results}}",
+    "description": "Announced when a search found results. {count} is how many."
+  },
+  "ui.command-palette.failed": {
+    "message": "The search failed. Try again.",
+    "description": "Announced, and shown, when the search could not be made."
+  },
+  "ui.command-palette.token": {
+    "message": "That is a token. Tokens are never searched: paste it into the token inspector.",
+    "description": "Announced, and shown, when the query is a pasted token, which the palette never sends anywhere."
+  },
+  "ui.command-palette.inspect-token": {
+    "message": "Open the token inspector",
+    "description": "The row offered when the query is a token: it opens the token inspector page, where the token is pasted again."
+  },
+  "ui.command-palette.all": {
+    "message": "All results",
+    "description": "The last row of the palette: it opens the search page with the query."
+  },
+  "ui.token-inspector.field": {
+    "message": "Token",
+    "description": "The label of the box a token is pasted into."
+  },
+  "ui.token-inspector.help": {
+    "message": "Paste a JWT this realm issued. It is sent once and not kept, shown or logged.",
+    "description": "The help under the paste box."
+  },
+  "ui.token-inspector.submit": {
+    "message": "Inspect",
+    "description": "The button that inspects the pasted token."
+  },
+  "ui.token-inspector.inspecting": {
+    "message": "Inspecting…",
+    "description": "Announced while an inspection runs."
+  },
+  "ui.token-inspector.inspected": {
+    "message": "The token was read.",
+    "description": "Announced when the token's details are shown below."
+  },
+  "ui.token-inspector.not-issued": {
+    "message": "This realm did not issue this token.",
+    "description": "The answer for a token another realm or issuer signed, a forgery, or text that is no token. Nothing of the token is shown."
+  },
+  "ui.token-inspector.limited": {
+    "message": "Too many inspections. Wait a minute and try again.",
+    "description": "The answer when the caller inspected too many tokens in a short time."
+  },
+  "ui.token-inspector.failed": {
+    "message": "The token could not be inspected. Try again.",
+    "description": "The answer when the inspection failed on the server or the network."
+  },
+  "ui.token-inspector.result": {
+    "message": "Token details",
+    "description": "The heading above an inspected token's details."
+  },
+  "ui.token-inspector.valid": {
+    "message": "Nothing has ended this token.",
+    "description": "The first line of the result when the token is not expired and neither it, its session nor its key was revoked."
+  },
+  "ui.token-inspector.ended": {
+    "message": "This token no longer works.",
+    "description": "The first line of the result when the token expired, or it, its session or its key was revoked. The reasons follow."
+  },
+  "ui.token-inspector.ended.token": {
+    "message": "It was revoked.",
+    "description": "One reason a token no longer works: the token itself was revoked."
+  },
+  "ui.token-inspector.ended.session": {
+    "message": "Its session was ended.",
+    "description": "One reason a token no longer works: the session it names was revoked."
+  },
+  "ui.token-inspector.ended.key": {
+    "message": "Its signing key was retired.",
+    "description": "One reason a token no longer works: the key that signed it was retired, in a rotation or in an emergency."
+  },
+  "ui.token-inspector.ended.expired": {
+    "message": "It expired.",
+    "description": "One reason a token no longer works: it is past its expiry."
+  },
+  "ui.token-inspector.field.type": {
+    "message": "Type",
+    "description": "Label in the token details: the kind of token."
+  },
+  "ui.token-inspector.field.key": {
+    "message": "Signing key",
+    "description": "Label in the token details: the realm key (its kid and algorithm) whose signature verified."
+  },
+  "ui.token-inspector.field.key-state": {
+    "message": "Key state",
+    "description": "Label in the token details: the signing key's state."
+  },
+  "ui.token-inspector.field.subject": {
+    "message": "Subject",
+    "description": "Label in the token details: the token's sub claim."
+  },
+  "ui.token-inspector.field.client": {
+    "message": "Client",
+    "description": "Label in the token details: the client_id the token was issued to."
+  },
+  "ui.token-inspector.field.audience": {
+    "message": "Audience",
+    "description": "Label in the token details: the token's aud claim."
+  },
+  "ui.token-inspector.field.scopes": {
+    "message": "Scopes",
+    "description": "Label in the token details: the token's scopes."
+  },
+  "ui.token-inspector.field.jti": {
+    "message": "Token ID (jti)",
+    "description": "Label in the token details: the token's jti claim."
+  },
+  "ui.token-inspector.field.sid": {
+    "message": "Session ID (sid)",
+    "description": "Label in the token details: the token's sid claim."
+  },
+  "ui.token-inspector.field.issued": {
+    "message": "Issued",
+    "description": "Label in the token details: when the token was issued."
+  },
+  "ui.token-inspector.field.expires": {
+    "message": "Expires",
+    "description": "Label in the token details: when the token expires."
+  },
+  "ui.token-inspector.field.token-revoked": {
+    "message": "Token revoked",
+    "description": "Label in the token details: whether the token itself was revoked."
+  },
+  "ui.token-inspector.field.session-revoked": {
+    "message": "Session ended",
+    "description": "Label in the token details: whether the session the token names was revoked."
+  },
+  "ui.token-inspector.field.key-retired": {
+    "message": "Key retired",
+    "description": "Label in the token details: whether the signing key was retired."
+  },
+  "ui.token-inspector.type.access-token": {
+    "message": "Access token",
+    "description": "A token type in the token details."
+  },
+  "ui.token-inspector.type.id-token": {
+    "message": "ID token",
+    "description": "A token type in the token details."
+  },
+  "ui.token-inspector.type.logout-token": {
+    "message": "Logout token",
+    "description": "A token type in the token details: a back-channel logout token."
+  },
+  "ui.token-inspector.type.id-jag": {
+    "message": "Identity assertion grant",
+    "description": "A token type in the token details: an Identity Assertion JWT Authorization Grant (ID-JAG)."
+  },
+  "ui.token-inspector.key-state.active": {
+    "message": "Active",
+    "description": "A signing key's state in the token details: it signs tokens now."
+  },
+  "ui.token-inspector.key-state.next": {
+    "message": "Next",
+    "description": "A signing key's state in the token details: published, and signs nothing yet."
+  },
+  "ui.token-inspector.key-state.retired": {
+    "message": "Retired",
+    "description": "A signing key's state in the token details: rotated out."
+  },
+  "ui.token-inspector.key-state.compromised": {
+    "message": "Retired in an emergency",
+    "description": "A signing key's state in the token details: retired because it was compromised; it verifies nothing any more."
+  },
+  "ui.token-inspector.yes": {
+    "message": "Yes",
+    "description": "A yes/no value in the token details."
+  },
+  "ui.token-inspector.no": {
+    "message": "No",
+    "description": "A yes/no value in the token details."
+  },
+  "ui.token-inspector.not-applicable": {
+    "message": "Does not apply",
+    "description": "A revocation value in the token details for a token nothing revokes that way, such as an ID token's own revocation, or a token that names no session."
+  },
+  "ui.token-inspector.none": {
+    "message": "None",
+    "description": "A value in the token details for a claim the token does not carry."
+  },
   "ui.confirm-dialog.type-label": {
     "message": "Type <code>{phrase}</code> to confirm",
     "description": "The label of a text field in a dialog that confirms an action that cannot be undone, such as deleting a realm. {phrase} is the text to type, such as the realm's name: keep the <code> tags around it."

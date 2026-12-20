@@ -63,9 +63,12 @@ import {
 import {
   type ChangePreviewData,
   Checkbox,
+  CommandPalette,
+  type CommandPaletteGroup,
   ConfirmDialog,
   Dialog,
   DiffBeforeSave,
+  looksLikeToken,
   needsStepUp,
   SecretReveal,
   Select,
@@ -75,6 +78,9 @@ import {
   type StepUpState,
   Switch,
   Tabs,
+  type TokenInspection,
+  TokenInspectionPanel,
+  TokenInspector,
 } from '../../src/interactive/index';
 
 /** The entry point an export comes from. */
@@ -247,6 +253,76 @@ function overlayState(
   overlay: (close: () => void) => ReactNode
 ): GalleryState {
   return { name, overlay, render: () => <OpenOnClick label={label}>{overlay}</OpenOnClick> };
+}
+
+/** The palette's sample results: accounts and clients, as a console's search gives them. */
+const PALETTE_GROUPS: CommandPaletteGroup[] = [
+  {
+    id: 'users',
+    label: 'Accounts',
+    results: [
+      { id: 'u1', label: 'Ada Lovelace', description: 'ada@example.com', href: '#users/u1' },
+      { id: 'u2', label: 'Adam Smith', description: 'adam@example.com', href: '#users/u2' },
+    ],
+  },
+  {
+    id: 'clients',
+    label: 'Clients',
+    results: [{ id: 'c1', label: 'Ada billing', description: 'app-7d1f0c', href: '#clients/c1' }],
+  },
+];
+
+/** The start of a JWT, as a pasted token begins. */
+const PALETTE_TOKEN = 'eyJhbGciOiJFUzM4NCIsImtpZCI6ImsxIn0.eyJzdWIiOiJhZGEifQ.';
+
+/** A palette state shown open, on a page of its own, with `query` searched at once. */
+function paletteState(
+  name: string,
+  label: string,
+  query: string,
+  search: (query: string) => Promise<readonly CommandPaletteGroup[]> = async () => PALETTE_GROUPS
+): GalleryState {
+  return overlayState(name, label, (close) => (
+    <CommandPalette
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+      defaultQuery={query}
+      search={search}
+      onNavigate={() => undefined}
+      searchPageHref="#search"
+      tokenInspectorHref="#token-inspector"
+      shortcut={false}
+    />
+  ));
+}
+
+const SAMPLE_INSPECTION: TokenInspection = {
+  tokenType: 'access_token',
+  key: { kid: 'realm-key-2026-12', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
+  subject: '0193f2c4-5d6e-7f80-9a1b-2c3d4e5f6a7b',
+  clientId: 'app-7d1f0c',
+  audience: ['https://api.example.com'],
+  scopes: ['openid', 'invoices:read'],
+  jti: '0193f2c4-8a9b-7c0d-8e1f-2a3b4c5d6e7f',
+  sid: '0193f2c4-1a2b-7c3d-8e4f-5a6b7c8d9e0f',
+  issuedAt: '2026-12-20T10:00:00.000Z',
+  expiresAt: '2026-12-20T10:15:00.000Z',
+  expired: false,
+  revocation: { token: false, session: false, key: false },
+};
+
+const ENDED_INSPECTION: TokenInspection = {
+  ...SAMPLE_INSPECTION,
+  key: { ...SAMPLE_INSPECTION.key, state: 'retired' },
+  expired: true,
+  revocation: { token: true, session: true, key: true },
+};
+
+/** The sample's inspection: every pasted token reads as the sample. */
+async function inspectSample() {
+  return { kind: 'inspected', inspection: SAMPLE_INSPECTION } as const;
 }
 
 function TokenSwatches() {
@@ -1494,6 +1570,79 @@ export const REGISTRY: readonly GalleryEntry[] = [
       confirmState('failed', 'Open, failed', {
         error: { message: 'The realm still has live sessions.', traceId: '00f067aa0ba902b7' },
       }),
+    ],
+  },
+  {
+    id: 'command-palette',
+    title: 'CommandPalette',
+    entry: 'interactive',
+    exports: ['CommandPalette', 'looksLikeToken'],
+    notes: `Each open state has a page of its own (the links under it). The closed cell is the trigger, a link to the search page that Ctrl+K or ⌘K turns into the palette; only one palette on a page takes the shortcut, so the cells here leave it off. "searching" is the loading state; the palette has no disabled or invalid state. A pasted token is never searched (looksLikeToken("${PALETTE_TOKEN}") is ${String(looksLikeToken(PALETTE_TOKEN))}).`,
+    states: [
+      {
+        name: 'closed',
+        render: () => (
+          <CommandPalette
+            search={async () => PALETTE_GROUPS}
+            onNavigate={() => undefined}
+            searchPageHref="#search"
+            shortcut={false}
+          />
+        ),
+      },
+      paletteState('open', 'Open the palette', ''),
+      paletteState('results', 'Open with results', 'ada'),
+      paletteState('searching', 'Open, searching', 'ada', () => new Promise(() => undefined)),
+      paletteState('no results', 'Open with no results', 'zzz', async () => []),
+      paletteState('failed', 'Open, failed', 'ada', async () => {
+        throw new Error('The search failed.');
+      }),
+      paletteState('token', 'Open with a pasted token', PALETTE_TOKEN),
+    ],
+  },
+  {
+    id: 'token-inspector',
+    title: 'TokenInspector',
+    entry: 'interactive',
+    exports: ['TokenInspector', 'TokenInspectionPanel'],
+    notes:
+      'The paste box and its answer. The token is sent once and forgotten: the answer never shows it. Focus belongs to the field and the button; the button is disabled while an inspection runs; a token another realm issued gets one sentence and nothing more.',
+    states: [
+      { name: 'empty', render: () => <TokenInspector inspect={inspectSample} /> },
+      {
+        name: 'inspected',
+        render: () => (
+          <TokenInspector
+            inspect={inspectSample}
+            defaultAnswer={{ kind: 'inspected', inspection: SAMPLE_INSPECTION }}
+            renderAuthorityTree={() => (
+              <Text size="sm">
+                The Authority Tree beta shows the token's place in its tree here.
+              </Text>
+            )}
+          />
+        ),
+      },
+      {
+        name: 'ended',
+        render: () => <TokenInspectionPanel inspection={ENDED_INSPECTION} />,
+      },
+      {
+        name: 'not issued',
+        render: () => (
+          <TokenInspector inspect={inspectSample} defaultAnswer={{ kind: 'not-issued' }} />
+        ),
+      },
+      {
+        name: 'limited',
+        render: () => (
+          <TokenInspector inspect={inspectSample} defaultAnswer={{ kind: 'limited' }} />
+        ),
+      },
+      {
+        name: 'failed',
+        render: () => <TokenInspector inspect={inspectSample} defaultAnswer={{ kind: 'failed' }} />,
+      },
     ],
   },
   {
