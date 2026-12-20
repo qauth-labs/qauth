@@ -11,8 +11,9 @@
 #   developer API's realm (apps/auth-server/src/app/routes/developer/realm.ts and helpers/sandbox-realm.ts).
 # - The portal's server is the client in the run. `state` and the PKCE code verifier are made there and kept in the
 #   run, beside the portal session, in this process's memory; the authorization code joins them when the realm answers.
-#   None of them is ever in a portal address, a page or a log line, and the code and the verifier leave the run as the
-#   exchange starts, so neither is sent twice. A confidential client's secret is pasted for one exchange, used for that
+#   The verifier is never in an address or a page; `state` goes out in the authorization request, which the page
+#   lists, and comes back to the callback with the code. None of them is ever in a log line, and the code and the
+#   verifier leave the run as the exchange starts, so neither is sent twice. A confidential client's secret is pasted for one exchange, used for that
 #   one request and kept nowhere. A run that stops logs its stage and its error code alone.
 # - The environment rule is the auth server's: `GET /developer/v1-rc.0/realm` answers `flowTestEnvironments`, the
 #   effective environments (ADR-008) whose clients the console runs in this realm: development and staging in a live

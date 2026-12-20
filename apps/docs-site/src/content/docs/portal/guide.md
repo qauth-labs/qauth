@@ -244,9 +244,10 @@ step. The portal's server is the client in the run (`apps/developer-portal/src/s
   `<PORTAL_URL>/flow-test/callback`, which the page shows ready to copy. A `private_key_jwt`
   client cannot run: the portal does not hold its key.
 - **The request.** The server makes the `state` and the code verifier and keeps both in the run,
-  in its own memory beside the portal session (`apps/developer-portal/src/server/flow-test-runs.ts`):
-  never in a portal URL or the page. The page lists the request's parameters and sends the browser
-  to the realm.
+  in its own memory beside the portal session (`apps/developer-portal/src/server/flow-test-runs.ts`).
+  The verifier leaves the server only in the token request. The `state` goes out in the
+  authorization request, whose parameters the page lists, and comes back with the realm's answer;
+  nothing on the page or in its address carries the run. The page sends the browser to the realm.
 - **The answer.** The realm sends the browser to `GET /flow-test/callback`. The server checks
   `state` first, then `iss` (RFC 9207): the realm's issuer, and required when its discovery says it
   sends one. A mismatch stops the run, and its code is never used. The code stays in the run and
