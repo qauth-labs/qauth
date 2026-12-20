@@ -117,6 +117,13 @@ import type {
   AdminServiceAccountDisableRequestInput,
   AdminServiceAccountEnableRequestInput,
   AdminServiceAccountPage,
+  AdminTokenMapper,
+  AdminTokenMapperCreateRequestInput,
+  AdminTokenMapperDeleteRequestInput,
+  AdminTokenMapperDryRun,
+  AdminTokenMapperDryRunRequestInput,
+  AdminTokenMapperPage,
+  AdminTokenMapperPatchInput,
   AdminUser,
   AdminUserConsent,
   AdminUserConsentDeleteRequestInput,
@@ -1524,6 +1531,53 @@ export interface AdminOperations {
   'scopes.preview': {
     request: { path: { realmId: string; scopeId: string }; body: AdminScopePatchInput };
     data: AdminChangePreview;
+    security: false;
+  };
+  /** List the token mappers of a client or a scope */
+  'mappers.list': {
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string; client_id?: string; scope?: string };
+    };
+    data: AdminTokenMapperPage;
+    security: false;
+  };
+  /** Add a token mapper */
+  'mappers.create': {
+    request: { path: { realmId: string }; body: AdminTokenMapperCreateRequestInput };
+    data: AdminTokenMapper;
+    security: true;
+  };
+  /** Read a token mapper */
+  'mappers.get': {
+    request: { path: { realmId: string; mapperId: string } };
+    data: AdminTokenMapper;
+    security: false;
+  };
+  /** Change a token mapper */
+  'mappers.update': {
+    request: {
+      path: { realmId: string; mapperId: string };
+      headers: { 'if-match': string };
+      body: AdminTokenMapperPatchInput;
+    };
+    data: AdminTokenMapper;
+    security: true;
+  };
+  /** Remove a token mapper */
+  'mappers.delete': {
+    request: {
+      path: { realmId: string; mapperId: string };
+      headers: { 'if-match': string };
+      body?: AdminTokenMapperDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Dry-run a token mapper for an account */
+  'mappers.dryRun': {
+    request: { path: { realmId: string }; body: AdminTokenMapperDryRunRequestInput };
+    data: AdminTokenMapperDryRun;
     security: false;
   };
   /** List the roles of a realm */
@@ -3566,6 +3620,108 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'mappers.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/mappers',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor', 'client_id', 'scope'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'mappers.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/mappers',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'mappers.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}',
+    pathParameters: ['realmId', 'mapperId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      mapperId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'mappers.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}',
+    pathParameters: ['realmId', 'mapperId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      mapperId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'mappers.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}',
+    pathParameters: ['realmId', 'mapperId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      mapperId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'mappers.dryRun': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/mappers/dry-run',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
   'roles.list': {
     method: 'GET',
     path: '/admin/v1-rc.0/realms/{realmId}/roles',
@@ -5233,6 +5389,44 @@ export function operationFunctions(call: OperationCaller) {
        */
       preview: (request: AdminOperations['scopes.preview']['request'], init?: CallInit) =>
         call('scopes.preview', request, init),
+    },
+    mappers: {
+      /**
+       * List the token mappers of a client or a scope: `mappers.list`.
+       */
+      list: (request: AdminOperations['mappers.list']['request'], init?: CallInit) =>
+        call('mappers.list', request, init),
+      /**
+       * Add a token mapper: `mappers.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['mappers.create']['request'], init?: SecurityCallInit) =>
+        call('mappers.create', request, init),
+      /**
+       * Read a token mapper: `mappers.get`.
+       */
+      get: (request: AdminOperations['mappers.get']['request'], init?: CallInit) =>
+        call('mappers.get', request, init),
+      /**
+       * Change a token mapper: `mappers.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (request: AdminOperations['mappers.update']['request'], init?: SecurityCallInit) =>
+        call('mappers.update', request, init),
+      /**
+       * Remove a token mapper: `mappers.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['mappers.delete']['request'], init?: SecurityCallInit) =>
+        call('mappers.delete', request, init),
+      /**
+       * Dry-run a token mapper for an account: `mappers.dryRun`.
+       */
+      dryRun: (request: AdminOperations['mappers.dryRun']['request'], init?: CallInit) =>
+        call('mappers.dryRun', request, init),
     },
     roles: {
       /**
