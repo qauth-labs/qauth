@@ -10,6 +10,7 @@ import {
   eventClientIdOfEngineClient,
   IDENTIFIER_STEP,
   interactionRecordSchema,
+  MAILED_PASS_ENGINE_CLIENT_ID,
 } from './interaction-record';
 
 /**
@@ -47,6 +48,16 @@ describe('the rounds of an account interaction', () => {
     expect(eventClientIdOfEngineClient(ACCOUNT_PAGES_ENGINE_CLIENT_ID)).toBeNull();
     expect(eventClientIdOfEngineClient('notes-app')).toBe('notes-app');
     expect(eventClientIdOfEngineClient('x'.repeat(256))).toBeNull();
+  });
+
+  it('bind the start a mailed pass carries to its own engine client, which no event names either (#637)', () => {
+    const state = {
+      purpose: 'mailed_pass',
+      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+    } as unknown as Extract<InteractionState, { purpose: 'mailed_pass' }>;
+    expect(engineClientIdOf(state)).toBe(MAILED_PASS_ENGINE_CLIENT_ID);
+    expect(MAILED_PASS_ENGINE_CLIENT_ID).not.toBe(ACCOUNT_PAGES_ENGINE_CLIENT_ID);
+    expect(eventClientIdOfEngineClient(MAILED_PASS_ENGINE_CLIENT_ID)).toBeNull();
   });
 });
 

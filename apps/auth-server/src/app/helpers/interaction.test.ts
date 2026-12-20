@@ -364,7 +364,8 @@ async function buildHarness(): Promise<Harness> {
       result.purpose === 'admin_enrolment' ||
       result.purpose === 'account_setup' ||
       result.purpose === 'approval' ||
-      result.purpose === 'device'
+      result.purpose === 'device' ||
+      result.purpose === 'mailed_pass'
     ) {
       return result;
     }
@@ -1559,7 +1560,7 @@ describe('the language a person chose (#1365)', () => {
     expect(await recordOf(id)).not.toHaveProperty('locale');
   });
 
-  it('takes a choice on the page a mailed pass opened, which nothing answers yet', async () => {
+  it('takes a choice on the page a mailed pass opened', async () => {
     const owner = new Browser();
     const started = await owner.request('POST', '/start-mailed-pass');
     const { id } = started.json() as { id: string };
@@ -3565,30 +3566,101 @@ describe('an interaction a mailed pass link opened (#637)', () => {
     expect(created?.[3]).toMatchObject({ clientId: null });
   });
 
-  it('refuses its own browser an answer, a cancel and a switch until its start exists, and stays as it was', async () => {
+  it('gives the engine its start, and finishes for the account it reset, with no browser session', async () => {
     const owner = new Browser();
     const id = await startMailedPass(owner);
-    const csrf = await owner.csrf(id);
+    const EMAIL_CODE: InteractionStep = {
+      name: stepUrn('email_code'),
+      params: { purpose: 'recovery', length: 8 },
+      alternatives: [],
+    };
 
+    // The start's next step: the engine saw the start the pass carries.
+    const stepped = await owner.answerWithCsrf(id, await owner.csrf(id), {
+      kind: 'step',
+      step: EMAIL_CODE,
+    });
+    expect(stepped.statusCode, stepped.body).toBe(200);
+    expect(stepped.json()).toMatchObject({ kind: 'step', view: { step: EMAIL_CODE, revision: 1 } });
+    expect(harness.decided[0]).toMatchObject({
+      purpose: 'mailed_pass',
+      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+      step: PASSWORD_RESET,
+    });
+    // No "Not you?" beside it: there is no account to leave.
+    expect(
+      (stepped.json() as { view: { step: { alternatives: string[] } } }).view.step.alternatives
+    ).toEqual([]);
+
+    const finished = await owner.answerWithCsrf(id, await owner.csrf(id), {
+      kind: 'registered',
+      userId: USER_A,
+      sessionEpoch: 3,
+    });
+    expect(finished.statusCode, finished.body).toBe(200);
+    expect(finished.json()).toMatchObject({
+      kind: 'finished',
+      purpose: 'mailed_pass',
+      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+      transaction: { userId: USER_A, amr: [], registered: true, sessionEpoch: 3 },
+    });
+    // Nobody signed in: no session cookie, and the flow secret is gone.
+    expect(owner.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
+    expect(owner.cookies.has(FLOW_COOKIE)).toBe(false);
+    expect((await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`)).statusCode).toBe(410);
+    const answered = vi
+      .mocked(emitUserEvent)
+      .mock.calls.filter(([, type]) => type === 'urn:qauth:event:interaction.answered:v1-rc.0');
+    expect(answered.map(([, , data]) => (data as { outcome: string }).outcome)).toEqual([
+      'next_step',
+      'finished',
+    ]);
+    expect(answered[1]?.[3]).toMatchObject({ clientId: null, userId: USER_A });
+  });
+
+  it('signs nobody in: a sign-in decision changes nothing', async () => {
+    const owner = new Browser();
+    const id = await startMailedPass(owner);
+
+    const refused = await owner.answerWithCsrf(id, await owner.csrf(id), {
+      kind: 'authenticated',
+      userId: USER_A,
+      amr: ['pwd'],
+    });
+    expect(refused.statusCode).toBe(500);
+    expect(owner.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
+    // The turn was given back: the interaction stays at its step.
+    const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`);
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toMatchObject({ step: PASSWORD_RESET, revision: 0 });
+  });
+
+  it('refuses another browser, cancels for its own, and has no user switch', async () => {
+    const owner = new Browser();
+    const id = await startMailedPass(owner);
+    const stranger = new Browser();
     for (const response of [
-      await owner.answer(id, 0, { kind: 'step', step: PASSWORD_STEP }),
-      await owner.answerWithCsrf(id, csrf, { kind: 'step', step: PASSWORD_STEP }),
-      await owner.request('POST', `${INTERACTION_API_PREFIX}/${id}/cancel`),
-      await owner.request('POST', `${INTERACTION_API_PREFIX}/${id}/csrf-cancel`, { csrf }),
-      await owner.request('POST', `${INTERACTION_API_PREFIX}/${id}/switch`),
+      await stranger.answer(id, 0, { kind: 'step', step: PASSWORD_STEP }),
+      await stranger.request('POST', `${INTERACTION_API_PREFIX}/${id}/cancel`),
     ]) {
       expect(response.statusCode).toBe(410);
       expect(response.json()).toMatchObject({ code: 'interaction_expired' });
     }
     expect(harness.decided).toHaveLength(0);
-    // Its turn was never taken: the record and its revision are as they were.
-    const turn = await takeInteractionTurn(
-      harness.redis as unknown as FastifyInstance['redis'],
-      harness.app.log,
-      REALM.id,
-      interactionIdHash(id)
-    );
-    expect(turn).toBe(0);
+
+    const switched = await owner.request('POST', `${INTERACTION_API_PREFIX}/${id}/switch`);
+    expect(switched.statusCode).toBe(410);
+
+    const cancelled = await owner.request('POST', `${INTERACTION_API_PREFIX}/${id}/csrf-cancel`, {
+      csrf: await owner.csrf(id),
+    });
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    expect(cancelled.json()).toEqual({
+      kind: 'cancelled',
+      purpose: 'mailed_pass',
+      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+    });
+    expect(owner.cookies.has(FLOW_COOKIE)).toBe(false);
   });
 });
 

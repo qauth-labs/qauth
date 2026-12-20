@@ -41,11 +41,11 @@ import { firstPartyFlowAllowed } from './first-party-gate';
 import type { InteractionDecision, InteractionState } from './interaction';
 import { InvalidAnswerError } from './interaction-errors';
 import { InteractionExpiredError } from './interaction-expired';
-import { EVENT_CLIENT_ID_MAX_LENGTH } from './interaction-record';
+import { eventClientIdOfEngineClient, MAILED_PASS_ENGINE_CLIENT_ID } from './interaction-record';
 import { createServerPasskeyAccounts, createServerPasskeys } from './passkey-sign-in';
 import { createServerEmailCodeDigest, createServerLadderParts } from './password-attempts';
-import { resetAllowed, signInNotBefore } from './password-reset';
-import { registrationAllowed } from './registration';
+import { mailedPassResetAllowed, resetAllowed, signInNotBefore } from './password-reset';
+import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
 import { createServerPasswordUpdates } from './server-passwords';
@@ -92,6 +92,12 @@ export interface CodeSendSource {
   readonly endUserIp?: string;
   /** The FiPA client the round came through, for the send caps' per-client tier. */
   readonly fipaClientId?: string;
+  /**
+   * The hash of the mailed pass the interaction holds (#637; ADR-017
+   * Decision 5): the start it carries takes its code past every per-address
+   * tier, once, for the address the pass is bound to.
+   */
+  readonly passHash?: string;
 }
 
 /** The engines of a process, one per verified-account policy of a realm (#528). */
@@ -205,6 +211,7 @@ function engineCodeSender(
       afterFirstFactor: mail.afterFirstFactor,
       ...(source.endUserIp === undefined ? {} : { endUserIp: source.endUserIp }),
       ...(source.fipaClientId === undefined ? {} : { fipaClientId: source.fipaClientId }),
+      ...(source.passHash === undefined ? {} : { passHash: source.passHash }),
     });
     return outcome.kind === 'capped'
       ? { kind: 'capped', retryAfterSeconds: outcome.retryAfterSeconds }
@@ -369,7 +376,7 @@ export function createInteractionEngines(
         tx,
         realmId,
         userId,
-        clientId: clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH ? clientId : null,
+        clientId: eventClientIdOfEngineClient(clientId),
         actor: 'user',
       }
     );
@@ -385,6 +392,11 @@ export function createInteractionEngines(
         allowed: async ({ realmId, clientId }) => {
           const realm = await fastify.repositories.realms.findById(realmId);
           if (realm === undefined) return false;
+          // The start a mailed pass carries (#637; ADR-017 Decision 5): on
+          // the hosted pages, for no client, while the realm offers sign-up.
+          if (clientId === MAILED_PASS_ENGINE_CLIENT_ID) {
+            return !fipa && realmOffersRegistration(accountPoliciesOf(fastify, realm));
+          }
           const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
           // The FiPA endpoint (ADR-017 Decision 8): the realm's sign-up
           // switch and the client's first-party `flows`; the hosted pages
@@ -423,6 +435,9 @@ export function createInteractionEngines(
     (work) => fastify.db.transaction(work),
     {
       allowed: async ({ realmId, clientId }) => {
+        // The start a mailed pass carries (#637; ADR-017 Decision 5): on the
+        // hosted pages, for no client.
+        if (clientId === MAILED_PASS_ENGINE_CLIENT_ID) return !fipa && mailedPassResetAllowed();
         const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
         // The FiPA endpoint (ADR-017 Decision 8): the client's first-party
         // `flows` list `reset`.
@@ -443,9 +458,9 @@ export function createInteractionEngines(
             tx,
             realmId,
             userId,
-            // A reset through a link (#1388) ran for no client.
-            clientId:
-              clientId !== null && clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH ? clientId : null,
+            // A reset through a link (#1388) ran for no client, nor did the
+            // start a mailed pass carries (#637).
+            clientId: clientId === null ? null : eventClientIdOfEngineClient(clientId),
             actor: 'user',
           }
         );
@@ -608,12 +623,18 @@ export function createInteractionEngines(
  * for what the request asked for. `linking` is a sign-in to the account an
  * upstream identity joins (#670). A set-up the request asks for
  * (`qauth_action`, #1108) adds a fresh sign-in and the factor it binds, and
- * takes away the switch to a registration.
+ * takes away the switch to a registration. The start a mailed pass carries
+ * (#637) is its flow alone: a reset or a registration, never a sign-in, with
+ * no switch between them.
  */
 export function requestRoundFlagsOf(
-  state: Extract<InteractionState, { readonly purpose: 'authorization' | 'account' }>,
+  state: Extract<
+    InteractionState,
+    { readonly purpose: 'authorization' | 'account' | 'mailed_pass' }
+  >,
   linking: boolean
 ): Pick<RoundContext, 'flow' | 'switchFlows' | 'freshSignIn' | 'withheldUpstream' | 'enrol'> {
+  if (state.purpose === 'mailed_pass') return { flow: state.request.flow };
   // The authorization request, when the interaction is for one; the hosted
   // account page's (#844) is for no client.
   const authorization = state.purpose === 'authorization' ? state.request : undefined;

@@ -341,4 +341,14 @@ describe('requestRoundFlagsOf: what the request asks of every round (#1106)', ()
     >;
     expect(requestRoundFlagsOf(account, false)).toEqual({});
   });
+
+  it('runs the flow a mailed pass carries, with no switch and no fresh sign-in (#637)', () => {
+    const mailedPass = (flow: 'reset' | 'register') =>
+      ({ purpose: 'mailed_pass', request: { flow, passHash: 'h'.repeat(43) } }) as Extract<
+        InteractionState,
+        { purpose: 'mailed_pass' }
+      >;
+    expect(requestRoundFlagsOf(mailedPass('reset'), false)).toEqual({ flow: 'reset' });
+    expect(requestRoundFlagsOf(mailedPass('register'), false)).toEqual({ flow: 'register' });
+  });
 });

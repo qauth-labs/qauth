@@ -28,6 +28,7 @@ import {
   type AccountReturnPath,
   type InteractionPersonalData,
   type InteractionStep,
+  MAILED_PASS_ENGINE_CLIENT_ID,
 } from './interaction-record';
 import { ladderEndUserIp } from './password-attempts';
 import { buildRealmUrl } from './realm-url';
@@ -64,11 +65,19 @@ import { emitUserEvent } from './user-events';
  * fixed path (`ACCOUNT_RETURN_PATHS`); a cancel goes back to it.
  */
 
-/** The engine client id of an interaction's rounds: the request's client, or none for the account page. */
+/**
+ * The engine client id of an interaction's rounds: the request's client, or
+ * none for the account page and for the start a mailed pass carries (#637).
+ */
 export function engineClientIdOf(
-  state: Extract<InteractionState, { readonly purpose: 'authorization' | 'account' }>
+  state: Extract<
+    InteractionState,
+    { readonly purpose: 'authorization' | 'account' | 'mailed_pass' }
+  >
 ): string {
-  return state.purpose === 'account' ? ACCOUNT_PAGES_ENGINE_CLIENT_ID : state.request.client_id;
+  if (state.purpose === 'account') return ACCOUNT_PAGES_ENGINE_CLIENT_ID;
+  if (state.purpose === 'mailed_pass') return MAILED_PASS_ENGINE_CLIENT_ID;
+  return state.request.client_id;
 }
 
 /**

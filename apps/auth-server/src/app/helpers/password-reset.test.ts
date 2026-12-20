@@ -7,6 +7,7 @@ vi.mock('../../config/env', () => ({ env }));
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { NOT_VALID_BEFORE_MARGIN_MS } from './account-validity';
 import {
+  mailedPassResetAllowed,
   PASSWORD_CHANGE_CUTOFF_TTL_MS,
   passwordChangeNotBefore,
   predatesReset,
@@ -39,6 +40,17 @@ describe('resetAllowed', () => {
   it('refuses every client while the hosted pages are off', () => {
     env.INTERACTION_UI_ENABLED = false;
     expect(resetAllowed({ enabled: true })).toBe(false);
+  });
+});
+
+describe('mailedPassResetAllowed (#637)', () => {
+  it('lets the start a mailed pass carries reset while the hosted pages are on, for no client', () => {
+    expect(mailedPassResetAllowed()).toBe(true);
+  });
+
+  it('refuses it while the hosted pages are off', () => {
+    env.INTERACTION_UI_ENABLED = false;
+    expect(mailedPassResetAllowed()).toBe(false);
   });
 });
 

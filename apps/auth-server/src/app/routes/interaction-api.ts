@@ -716,6 +716,15 @@ function decideAccountChoice(
 type SignedInMethod = 'password' | 'upstream' | 'passkey';
 
 /**
+ * How the start a mailed pass carries finished (#637): the address the reset
+ * proved or the registration took, the prefill of the sign-in it goes on to.
+ * Absent for an account registered by passkey alone, which has none (#655).
+ */
+interface MailedPassFinish {
+  readonly loginHint?: string;
+}
+
+/**
  * The method of a completed sign-in: an upstream provider when one proved the
  * account in an earlier round (#639); a passkey when the `amr` holds `pop`,
  * which only a passkey assertion adds (#651), alone or after the password
@@ -769,6 +778,11 @@ async function decideAnswer(
     readonly accountChoice: () => void;
     /** What a device code entry's answer asks for next (#660). */
     readonly device: (outcome: DeviceOutcome) => void;
+    /**
+     * The start a mailed pass carries finished (#637): the address the reset
+     * proved or the registration took, for the sign-in it goes on to.
+     */
+    readonly mailedPass: (finished: MailedPassFinish) => void;
   },
   catalog: UpstreamProviderCatalog,
   setup: AccountSetupDependencies
@@ -832,7 +846,8 @@ async function decideAnswer(
   const read = readAnswer(state.step, answer);
   // The sign-in to the account an upstream identity joins (#670): the
   // person proves the account with its own factors, afresh.
-  const signingInToLink = state.upstreamLink?.state === 'signing_in';
+  const signingInToLink =
+    state.purpose !== 'mailed_pass' && state.upstreamLink?.state === 'signing_in';
   const realmId = requestRealm(request).id;
   // The authorization request, when the interaction is for one; the hosted
   // account page's (#844) is for no client.
@@ -863,19 +878,25 @@ async function decideAnswer(
     // interaction once the round's state is written; the way back from the
     // provider is this ceremony page. On a sign-in to link an upstream
     // account (#670) the callback takes another provider only as proof of an
-    // account that already holds the identity it proves.
-    startUpstream: upstreamStarter(
-      request.server,
-      request,
-      catalog,
-      {
-        interactionId: interactionIdOf(request),
-        revision: state.revision + 1,
-        mode: 'interaction',
-        wayBack: ceremonyPageUrl(request),
-      },
-      answered.upstream
-    ),
+    // account that already holds the identity it proves. The start a mailed
+    // pass carries (#637) is a reset or a registration, which no provider
+    // proves: it offers none.
+    ...(state.purpose === 'mailed_pass'
+      ? {}
+      : {
+          startUpstream: upstreamStarter(
+            request.server,
+            request,
+            catalog,
+            {
+              interactionId: interactionIdOf(request),
+              revision: state.revision + 1,
+              mode: 'interaction',
+              wayBack: ceremonyPageUrl(request),
+            },
+            answered.upstream
+          ),
+        }),
     audit: async (record) => {
       const event = signInAuditEvent(record);
       await emitUserEvent(request, event.type, event.data, {
@@ -886,7 +907,7 @@ async function decideAnswer(
       });
     },
   });
-  if (state.step.name === UPSTREAM_LINK_STEP) {
+  if (state.purpose !== 'mailed_pass' && state.step.name === UPSTREAM_LINK_STEP) {
     // The choice of #670: a new account, or the existing one.
     return decideUpstreamLinkChoice(request.server, request, reply, {
       engine,
@@ -938,6 +959,13 @@ async function decideAnswer(
     answered.signedIn(
       signedInMethodOf(state.signInTransaction?.verified ?? [], result.signIn.amr ?? [])
     );
+  }
+  if (state.purpose === 'mailed_pass' && result.kind === 'complete') {
+    // The start a mailed pass carries finished (#637): the reset or the
+    // registration, which signed nobody in, goes on to a sign-in with the
+    // address it proved.
+    const { identifier } = result.signIn;
+    answered.mailedPass(identifier === undefined ? {} : { loginHint: identifier });
   }
   const decision = decisionOf(reply, result, answer.receivedAt);
   if (notice === undefined || decision.kind !== 'step') return decision;
@@ -1183,6 +1211,7 @@ export default async function (fastify: FastifyInstance) {
       let accountSetup: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }> | undefined;
       let accountChosen = false;
       let device: DeviceOutcome | undefined;
+      let mailedPass: MailedPassFinish | undefined;
       let signedInMethod: SignedInMethod = 'password';
       let target: InteractionAnswerTarget = {
         id: interactionIdOf(request),
@@ -1213,7 +1242,12 @@ export default async function (fastify: FastifyInstance) {
             request,
             reply,
             engine,
-            engines.sendCode(request),
+            // The start a mailed pass carries takes its code past the
+            // per-address send tiers with the pass, once (#637).
+            engines.sendCode(
+              request,
+              state.purpose === 'mailed_pass' ? { passHash: state.request.passHash } : {}
+            ),
             { fields, encoding: parsed.encoding, receivedAt },
             state,
             {
@@ -1246,6 +1280,9 @@ export default async function (fastify: FastifyInstance) {
               },
               device: (outcome) => {
                 device = outcome;
+              },
+              mailedPass: (finished) => {
+                mailedPass = finished;
               },
             },
             catalog,
@@ -1300,6 +1337,23 @@ export default async function (fastify: FastifyInstance) {
                 ...(accountSetup.loginHint === undefined
                   ? {}
                   : { loginHint: accountSetup.loginHint }),
+              }),
+            });
+          }
+          if (result.purpose === 'mailed_pass') {
+            // The start a mailed pass carried finished (#637): the password
+            // is reset, or the account registered, and nobody signed in
+            // (ADR-017 Decisions 5 and 10). The browser goes on to a sign-in
+            // to the account page with the address, as after an account's
+            // set-up (#1388).
+            if (mailedPass === undefined)
+              throw new Error('a mailed pass start finished without its address');
+            return respond(request, reply, parsed.encoding, {
+              location: await ceremonies.start(request, reply, {
+                intent: 'sign_in',
+                returnTo: '/ui/account',
+                secrets: result.continuation.secrets,
+                ...(mailedPass.loginHint === undefined ? {} : { loginHint: mailedPass.loginHint }),
               }),
             });
           }
@@ -1461,7 +1515,11 @@ export default async function (fastify: FastifyInstance) {
                     : result.purpose === 'account_setup'
                       ? // Nothing was stored, and the set-up link works until it expires (#1388).
                         accountSetupEndUrl(request)
-                      : await cancelAuthorization(fastify, request, result.request),
+                      : result.purpose === 'mailed_pass'
+                        ? // Nothing was reset or registered: the account page,
+                          // which a signed-out browser signs in to (#637).
+                          accountSetupEndUrl(request)
+                        : await cancelAuthorization(fastify, request, result.request),
       });
     }
   );
