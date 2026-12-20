@@ -498,8 +498,11 @@ describe('deleting an account', () => {
 });
 
 describe('the step-up function’s writes', () => {
-  it('are the users screens’ writes, a new role and a sealed secret alone: any other write is still refused', async () => {
+  it('are the users and client screens’ writes, a new role and a sealed secret alone: any other write is still refused', async () => {
     expect([...WRITE_OPERATIONS].sort()).toEqual([
+      // One of a client's refresh families revoked, its part of one session ended (#701).
+      'clients.refreshFamilies.delete',
+      'clients.sessions.delete',
       // An action required of every member of a group (#700).
       'groups.requiredActionJobs.create',
       'roles.create',

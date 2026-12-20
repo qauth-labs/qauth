@@ -1,0 +1,22 @@
+{
+  "ClientRoles.task": "See a client's roles, or add one",
+  "ClientRoles.changes": "A client role gives nothing until it is assigned to accounts or groups on the role's page, so adding one saves at once. Only a client an operator manages holds client roles.",
+  "ClientRoles.doneCreated": "The client role was added.",
+  "ClientRoles.heading": "Client roles",
+  "ClientRoles.body": "Roles the client defines for its own permissions. A role gives nothing until it is assigned to accounts or groups on the role's page.",
+  "ClientRoles.none": "This client has no roles.",
+  "ClientRoles.roleName": "{role}",
+  "ClientRoles.newHeading": "New client role",
+  "ClientRoles.required": "Fill this in.",
+  "ClientRoles.name": "Role name",
+  "ClientRoles.description": "Description",
+  "ClientRoles.review": "Review the change",
+  "ClientRoles.notManaged": "Only a client an operator manages holds client roles: a developer's, a self-registered or a metadata document client does not.",
+  "ClientRoles.reviewHeading": "Review the new role",
+  "ClientRoles.effect": "The role is added to this client. It gives nobody anything until it is assigned.",
+  "ClientRoles.changesCaption": "The changes this save makes",
+  "ClientRoles.save": "Save changes",
+  "ClientRoles.backToEditing": "Back to editing",
+  "ClientRoles.refusedChange": "The admin API refused the operation ({errorCode}).",
+  "ClientRoles.signedOut": "Your session ended. Sign in again to go on."
+}

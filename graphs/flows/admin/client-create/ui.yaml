@@ -1,0 +1,379 @@
+# The new-client page of the admin console, /clients/new (#701; ADR-020 §3, DEV-01), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/clients_.new.tsx), with the wizard the developer portal shows too
+# (libs/ui/src/client-wizard/add-app-wizard.tsx) and the change review every administration screen shares
+# (apps/admin-console/src/components/administration.tsx).
+#
+# - The create runs in the page's script, so it needs JavaScript (no `script`).
+# - The wizard's steps are drawn whole by flows/developer/add-app/ui.yaml; here its review step's alert and Create
+#   client, and its last step's two links, stand for it.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - The full form's flows are one checkbox each, as the realm offers them; one stands for them here.
+# - The reveal of a new secret is the design system's SecretReveal, an alert dialog that Escape and the backdrop do not
+#   close; its copy fields and their buttons are not drawn.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), and the client's page that a created client opens
+#   (flows/admin/client-settings/ui.yaml).
+schema: delurio-graph/0
+kind: ui
+id: admin.client-create
+flow: admin.client-create
+status: captured
+title: The new-client page of the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: ClientCreate.task }
+changes: { key: ClientCreate.changes }
+samples:
+  realm: Acme
+  app: Invoices
+  reason: denied
+  errorCode: bad_request
+
+nodes:
+  page:
+    type: page
+    component: Page
+    in:
+      [
+        wizardShown,
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        wizardLeft,
+        revealing,
+        wizardCreated,
+        createUnread,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:82
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientCreate.back }
+    text: { key: ClientCreate.back }
+    emits: NAVIGATE
+    in: [wizardShown, advancedShown, advancedRefused]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:84
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientCreate.heading }
+    in:
+      [
+        wizardShown,
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        wizardLeft,
+        revealing,
+        wizardCreated,
+        createUnread,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:89
+  body:
+    type: text
+    component: Text
+    text: { key: ClientCreate.body, params: { realm: realm } }
+    in:
+      [
+        wizardShown,
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        wizardLeft,
+        revealing,
+        wizardCreated,
+        createUnread,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:90
+
+  # The wizard (flows/developer/add-app/ui.yaml).
+  advancedLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientCreate.useAdvanced }
+    text: { key: ClientCreate.useAdvanced }
+    emits: ADVANCED
+    in: [wizardShown]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:361
+  wizardError:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [ClientCreate.left, ClientCreate.unread] }
+    when: wizard
+    in: [wizardLeft, createUnread]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:730
+  wizardBack:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientCreate.wizardBack }
+    text: { key: ClientCreate.wizardBack }
+    emits: BACK
+    in: [wizardLeft]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1180
+  createButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { oneOf: [ClientCreate.create, ClientCreate.creating] }
+    text: { oneOf: [ClientCreate.create, ClientCreate.creating] }
+    emits: CREATE
+    when: wizard
+    in: [wizardShown, reviewing, steppingUp, notMade, wizardLeft]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:831
+  readyHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientCreate.ready, params: { app: app } }
+    in: [wizardCreated]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:893
+  clientsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientCreate.backToClients }
+    text: { key: ClientCreate.backToClients }
+    in: [wizardCreated]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:947
+  openLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientCreate.open, params: { app: app } }
+    text: { key: ClientCreate.open, params: { app: app } }
+    in: [wizardCreated]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:950
+
+  # The full form.
+  advancedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientCreate.advancedHeading }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, revealing, createUnread]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:286
+  advancedBody:
+    type: text
+    component: Text
+    text: { key: ClientCreate.advancedBody }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, revealing, createUnread]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:288
+  missingAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ClientCreate.missing }
+    in: [advancedRefused]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:289
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ClientCreate.unread }
+    when: advancedForm
+    in: [createUnread]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:292
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientCreate.name }
+    value: { literal: '' }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/clients.tsx:1502
+  descriptionField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientCreate.description }
+    value: { literal: '' }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/clients.tsx:1515
+  methodSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ClientCreate.authMethod }
+    value: { key: ClientCreate.basic }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/clients.tsx:1527
+  grantsLegend:
+    type: text
+    component: Text
+    text: { key: ClientCreate.grants }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    source: apps/admin-console/src/components/clients.tsx:1563
+  grantCheckbox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: ClientCreate.grantCode }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/clients.tsx:1567
+  redirectsField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientCreate.redirects }
+    value: { literal: '' }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/clients.tsx:1581
+  scopesField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientCreate.scopes }
+    value: { literal: 'openid profile email' }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/clients.tsx:1593
+  environmentSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ClientCreate.environment }
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/clients.tsx:1605
+  reviewChange:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientCreate.reviewChange }
+    text: { key: ClientCreate.reviewChange }
+    emits: SUBMIT
+    when: advancedForm
+    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:302
+  wizardLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientCreate.useWizard }
+    text: { key: ClientCreate.useWizard }
+    emits: WIZARD
+    when: advancedForm
+    in: [advancedShown, advancedRefused]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:305
+
+  # The review of the new client, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientCreate.reviewHeading }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: ClientCreate.effect }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: ClientCreate.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientCreate.save }
+    text: { key: ClientCreate.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientCreate.backToEditing }
+    text: { key: ClientCreate.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            ClientCreate.closed,
+            ClientCreate.refusedChange,
+            ClientCreate.signInAgain,
+            ClientCreate.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+  # The new client's secret, once.
+  revealDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: revealTitle }
+    in: [revealing]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:310
+  revealTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientCreate.created }
+    in: [revealing]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:311
+
+edges:
+  - { labelledBy: [revealDialog, revealTitle] }
+
+rules:
+  - id: every-client-through-the-review
+    rule: >-
+      A client is created only through the console's review of every member it sets, and the step-up; leaving the
+      review creates nothing.
+  - id: a-secret-is-shown-once
+    rule: "A new client's secret is shown once, by the wizard's last step or a reveal Escape does not close."

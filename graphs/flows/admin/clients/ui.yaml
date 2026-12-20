@@ -1,0 +1,236 @@
+# The admin console's client list (#701; ADR-020 §3 and §5 criterion 4), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/clients.tsx), with the SDK empty state
+# (apps/admin-console/src/components/sdk-empty-state.tsx), in the shell of every signed-in page (drawn by
+# flows/admin/server-info/ui.yaml).
+#
+# - The list renders on the server and works without JavaScript: the search and the filters are a GET form, a search
+#   landmark named "Search the clients"; each client is a link to its page; the first and next pages are links; Add a
+#   client is a link to /clients/new.
+# - The filters' controls are native `<select>`s: the design system's React Aria select adds a `<style>` element to
+#   the page, which the console's policy (`style-src 'self'`) refuses.
+# - A client's kind, status and environment are said in words, never by colour alone, and its last use in UTC.
+# - A client's nodes are drawn once per client (`repeat`).
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml); the empty state's snippets, each a copy field of code and
+#   one of its install command, and its guide link; the status filter, which the kind filter stands for; and the line
+#   that says how many clients of the page the filters hid, and the paging links.
+schema: delurio-graph/0
+kind: ui
+id: admin.clients
+flow: admin.clients
+status: captured
+title: The admin console's client list
+catalog: catalog/en.json
+locales: [en]
+task: { key: Clients.task }
+changes: { key: Clients.changes }
+samples:
+  realm: Acme
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  clients.rows:
+    - name: Invoices web
+      clientId: invoices-web
+      kind: Confidential
+      status: Enabled
+      environment: Production
+      lastUsed: November 20, 2026 at 9:30 AM
+    - name: Nightly export
+      clientId: nightly-export
+      kind: Machine to machine
+      status: Suspended
+      environment: Staging
+      lastUsed: November 18, 2026 at 2:00 AM
+
+nodes:
+  clientsPage:
+    type: page
+    component: Page
+    in:
+      - clients_page.listed
+      - clients_page.empty
+      - clients_page.no_match
+      - clients_page.refused
+      - clients_page.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:67
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Clients.heading }
+    in:
+      - clients_page.listed
+      - clients_page.empty
+      - clients_page.no_match
+      - clients_page.refused
+      - clients_page.failed
+    source: apps/admin-console/src/components/administration.tsx:473
+  body:
+    type: text
+    component: Text
+    text: { key: Clients.body, params: { realm: realm } }
+    in:
+      - clients_page.listed
+      - clients_page.empty
+      - clients_page.no_match
+      - clients_page.refused
+      - clients_page.failed
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:71
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Clients.refused }
+    in: [clients_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:176
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [Clients.failedWithTrace, Clients.failed] }
+    in: [clients_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:178
+  # The deletion before this page load: a success alert that takes the focus.
+  deletedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Clients.doneDeleted }
+    when: deletedBefore
+    in: [clients_page.listed, clients_page.empty, clients_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:103
+  # A link styled as a button: the new-client page (flows/admin/client-create).
+  addLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Clients.add }
+    text: { key: Clients.add }
+    emits: NAVIGATE
+    in: [clients_page.listed, clients_page.empty, clients_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:106
+
+  # A realm that holds no client: the next step and the code to copy (ADM-16).
+  emptyHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Clients.emptyHeading }
+    in: [clients_page.empty]
+    source: apps/admin-console/src/components/sdk-empty-state.tsx:42
+  emptyBody:
+    type: text
+    component: Text
+    text: { key: Clients.emptyBody }
+    in: [clients_page.empty]
+    source: apps/admin-console/src/components/sdk-empty-state.tsx:45
+
+  # The search form: a GET form to this page.
+  searchField:
+    type: field
+    component: TextField
+    role: searchbox
+    text: { key: Clients.search }
+    value: { literal: '' }
+    in: [clients_page.listed, clients_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:173
+  searchHelp:
+    type: text
+    component: Text
+    text: { key: Clients.searchHelp }
+    in: [clients_page.listed, clients_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:180
+  kindSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Clients.filterKind }
+    value: { key: Clients.filterAny }
+    in: [clients_page.listed, clients_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:186
+  searchButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Clients.searchSubmit }
+    text: { key: Clients.searchSubmit }
+    emits: NAVIGATE
+    in: [clients_page.listed, clients_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:218
+  # Shown while the address names a search or a filter: the list with neither.
+  clearLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Clients.clear }
+    text: { key: Clients.clear }
+    emits: NAVIGATE
+    in: [clients_page.listed, clients_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:222
+
+  # The list.
+  emptyText:
+    type: text
+    component: Text
+    text: { oneOf: [Clients.noMatch, Clients.emptyPage] }
+    in: [clients_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:125
+  clientList:
+    type: list
+    component: List
+    role: list
+    name: { key: Clients.list }
+    in: [clients_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:245
+  # The client's name, a link to its page.
+  rowLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Clients.rowName, params: { name: row.name } }
+    text: { key: Clients.rowName, params: { name: row.name } }
+    emits: NAVIGATE
+    repeat: clients.rows
+    in: [clients_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:258
+  rowClientId:
+    type: text
+    component: Text
+    text: { key: Clients.rowClientId, params: { clientId: row.clientId } }
+    repeat: clients.rows
+    in: [clients_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:261
+  rowFacts:
+    type: text
+    component: Text
+    text:
+      {
+        key: Clients.row,
+        params: { kind: row.kind, status: row.status, environment: row.environment },
+      }
+    repeat: clients.rows
+    in: [clients_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:266
+  rowUsed:
+    type: text
+    component: Text
+    text: { key: Clients.lastUsed, params: { time: row.lastUsed } }
+    repeat: clients.rows
+    in: [clients_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:274
+
+rules:
+  - id: search-without-javascript
+    rule: >-
+      The search and the filters are a GET form to the page, so they work without JavaScript and a filtered list has
+      an address of its own; a value the list does not know is dropped rather than sent.
+  - id: every-client-whoever-registered-it
+    rule: >-
+      The list shows every client of the realm, whoever registered it: a developer, the client itself, its metadata
+      document or an operator.
+  - id: words-not-colour
+    rule: "A client's kind, status and environment are said in words, and its last use with its date and time in UTC."

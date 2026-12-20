@@ -241,6 +241,18 @@ describe('the test locale', () => {
       uri: 'U',
       // #607: the search box.
       query: 'Q',
+      // #701: a client's secrets, sessions and refresh tokens, shared by the portal and the console.
+      created: 'C',
+      signedIn: 'S',
+      since: 'S',
+      granted: 'G',
+      refreshed: 'R',
+      expires: 'E',
+      tokens: 2,
+      sessions: 1,
+      // #701: the admin console's client screens.
+      status: 'S',
+      declared: 'D',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

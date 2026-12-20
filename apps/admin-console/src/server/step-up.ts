@@ -81,6 +81,8 @@ export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Ob
   'realms.policies.update': 'realms.policies.preview',
   // A change of a scope of the realm's catalog (#702).
   'scopes.update': 'scopes.preview',
+  // A change of a client of the realm (#701).
+  'clients.update': 'clients.preview',
 });
 
 /**
@@ -93,7 +95,9 @@ export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Ob
  * sign-in asks for, required of it, of every member of a group, or cleared
  * (#700), which adds a duty and takes no protection away, and a secret sealed for a realm policy
  * (`secrets.seal`, #695): the value encrypted for one member of one security operation in the
- * realm, which sets nothing until that operation runs with its own approval. Each is a write of the admin API
+ * realm, which sets nothing until that operation runs with its own approval, and the end of one
+ * session's part in a client or the revocation of one of its refresh families (#701), each of
+ * which takes one grant of access away. Each is a write of the admin API
  * (`qauth:admin:write`, no approval), which answers it at once; the function
  * takes these and the security operations, and no other operation.
  */
@@ -109,6 +113,8 @@ export const WRITE_OPERATIONS: ReadonlySet<AdminOperationId> = new Set<AdminOper
   'users.requiredActions.delete',
   'groups.requiredActionJobs.create',
   'secrets.seal',
+  'clients.sessions.delete',
+  'clients.refreshFamilies.delete',
 ]);
 
 /** The request of an operation, as the browser sends it: what the admin SDK's `call` takes. */

@@ -28,6 +28,7 @@
  */
 
 import { createFakeBrandLogos } from './fake-brand-logos.ts';
+import { clientsTitleOf, createFakeClients } from './fake-clients.ts';
 import { createFakeEvents } from './fake-events.ts';
 import { createFakeRealmFiles, realmFilesTitleOf } from './fake-realm-files.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
@@ -114,6 +115,8 @@ export interface FakeAdministration {
   ): AdministrationRoute | undefined;
   /** The realm's policies, as `realms.get` answers them. */
   policiesOf(realmId: string): Record<string, unknown>;
+  /** Register a client from `clients.create`'s body (#701): its representation, its secret once. */
+  createClient(realmId: string, body: unknown): Record<string, unknown>;
   /** The realm's stored brand logo of `scheme`, as `realms.brand.logos.list` shows it, or `null`. */
   brandLogoOf(realmId: string, scheme: 'light' | 'dark'): Record<string, unknown> | null;
   /** The realm's ETag, which a policy update names in `If-Match`. */
@@ -510,8 +513,14 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     requireAction: (realmId, userId, action, requestedBy) =>
       users.requireAction(realmId, userId, action, requestedBy),
   });
-  // Every realm's scope catalog, and its clients the client picker lists (#702).
+  // Every realm's scope catalog (#702).
   const scopes = createFakeScopes({ operatorRealmId, tenantRealmId });
+  // Every realm's clients (#701), which the scope catalog's client picker lists too (#702).
+  const clients = createFakeClients({
+    operatorRealmId,
+    tenantRealmId,
+    policiesOf: (realmId) => policies.representation(realmId),
+  });
   // Every realm's realm file, with the paired sandboxes of Acme and Globex (#707).
   const realmFiles = createFakeRealmFiles({ operatorRealmId, tenantRealmId, emptyRealmId });
   // Every realm's events, read only (#706): the second approver is the second security admin.
@@ -984,12 +993,13 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     // A realm's brand logos (#695): writes, which run at once.
     const logo = brandLogos.route(method, rest, realmId, body, headers);
     if (logo !== undefined) return read(logo.operation, logo.run);
-    // A realm's realm file (#707), its events (#706), its scope catalog and its clients (#702),
-    // its roles and groups (#683), then its accounts (#681).
+    // A realm's realm file (#707), its events (#706), its clients (#701), its scope catalog
+    // (#702), its roles and groups (#683), then its accounts (#681).
     return (
       realmFiles.route(method, rest, realmId, body, headers) ??
       events.route(method, rest, realmId, query ?? new URLSearchParams()) ??
-      scopes.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
+      clients.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
+      scopes.route(method, rest, realmId, body, headers) ??
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
       users.route(method, rest, realmId, body, headers, query)
     );
@@ -1036,6 +1046,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
   return {
     route,
     policiesOf,
+    createClient: clients.create,
     brandLogoOf: brandLogos.logoOf,
     etagOf,
     accounts: (realmId) =>
@@ -1051,6 +1062,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         ? TITLES[operation]
         : (rolesGroupsTitleOf(operation) ??
           scopesTitleOf(operation) ??
+          clientsTitleOf(operation) ??
           realmFilesTitleOf(operation)),
     approvalsRequired,
     approverOf,

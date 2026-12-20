@@ -204,7 +204,14 @@ export function ApprovalNotice({ approval }: { readonly approval: ApprovalView }
 }
 
 /** What a finished security operation's page says. */
-export function StepUpOutcome({ result }: { readonly result: StepUpResult }) {
+export function StepUpOutcome({
+  result,
+  labelOf,
+}: {
+  readonly result: StepUpResult;
+  /** The name of the field a refusal's issue points at (`/redirectUris`), when the page has one. */
+  readonly labelOf?: (pointer: string) => string | undefined;
+}) {
   const { t } = useTranslator();
   switch (result.kind) {
     case 'done':
@@ -224,7 +231,27 @@ export function StepUpOutcome({ result }: { readonly result: StepUpResult }) {
       return <Alert variant="warning">{t('admin.step-up.signed-out')}</Alert>;
     case 'refused':
       return (
-        <Alert variant="error">{t('admin.step-up.refused', { errorCode: result.code })}</Alert>
+        <Alert variant="error">
+          {t('admin.step-up.refused', { errorCode: result.code })}
+          {result.issues === undefined || result.issues.length === 0 ? null : (
+            // What the admin API named at fault: its messages name a member, never a value.
+            <ul data-refusal-issues="" className="flex list-disc flex-col gap-1 pt-2 pl-5">
+              {result.issues.map((issue) => {
+                const label = labelOf?.(issue.pointer);
+                return (
+                  <li key={`${issue.pointer}\u0000${issue.message}`}>
+                    {label === undefined ? (
+                      <code className="font-mono">{issue.pointer || '/'}</code>
+                    ) : (
+                      <span className="font-medium">{label}</span>
+                    )}{' '}
+                    {issue.message}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Alert>
       );
     case 'approval':
       return <ApprovalNotice approval={result.approval} />;

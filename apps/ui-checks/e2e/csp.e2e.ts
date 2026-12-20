@@ -1,7 +1,14 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-import { type CDPSession, type Download, expect, type Page, test } from '@playwright/test';
+import {
+  type BrowserContext,
+  type CDPSession,
+  type Download,
+  expect,
+  type Page,
+  test,
+} from '@playwright/test';
 
 import { describeViolations, watchPolicy } from '../src/csp.js';
 import {
@@ -2409,6 +2416,177 @@ test.describe('the admin console’s scope catalog screens', () => {
       'The scope was removed from the catalog.'
     );
     await expect(page.getByRole('link', { name: value, exact: true })).toHaveCount(0);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
+// #701: the client screens, end to end with JavaScript on, under the console's own policy, on
+// Acme, whose clients no registered page shows. An operator-realm admin creates a web app with the
+// type-first wizard (a security change: its diff, the step-up dialog and the approval page), adds
+// a second secret to it and retires the first, then revokes one of Acme portal's refresh tokens,
+// which only takes access away and runs at once. A redirect URI added to Acme's mobile app shows
+// in the admin API's preview, and the save asks for a passkey approval. The operator realm's
+// client registered from its metadata document is read-only. Each run creates a client of its
+// own name, so a retry finds none taken.
+const CONSOLE_CLIENT = TARGETS.find((target) => target.id === 'admin-console/client');
+
+test.describe('the admin console’s client screens', () => {
+  test.skip(CONSOLE_CLIENT === undefined, 'the admin console is not among the apps checked');
+  const client = CONSOLE_CLIENT as NonNullable<typeof CONSOLE_CLIENT>;
+  const ACME_PORTAL = 'c1000000-0000-4000-8000-000000000011';
+  const ACME_MOBILE = 'c1000000-0000-4000-8000-000000000012';
+  const CIMD_CLIENT = 'c1000000-0000-4000-8000-000000000004';
+
+  /** Save the change under review and open its step-up dialog: Continue starts it. */
+  const saveAndContinue = async (page: Page) => {
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    return dialog;
+  };
+
+  /** Approve the change the step-up dialog filed, with the passkey, on the approval page. */
+  const approveWithPasskey = async (page: Page, context: BrowserContext) => {
+    const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+    const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+    await expect(approvalLink).toBeVisible();
+    const [approvalPage] = await Promise.all([context.waitForEvent('page'), approvalLink.click()]);
+    await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+    await expect(approvalPage.getByRole('status')).toContainText('approved');
+    await approvalPage.close();
+  };
+
+  const settled = async (page: Page, done: string) => {
+    await page.waitForURL(new RegExp(`[?&]done=${done}`), { timeout: 30_000 });
+    await page.waitForLoadState('networkidle');
+  };
+
+  test('creates a client with the wizard, rotates its secret and revokes a refresh token', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(150_000);
+    const origin = new URL(client.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const name = `Ledger ${Date.now().toString(36)}`;
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    // The wizard: a web app, its name and redirect URI, then its review and the step-up.
+    await page.goto(`${origin}/clients/new?realm=${ACME_REALM_ID}`, { waitUntil: 'networkidle' });
+    const web = page.getByRole('radio', { name: /^A web app with a backend/ });
+    await web.check();
+    await web.press('Enter');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+    await page
+      .getByRole('textbox', { name: 'Redirect URIs' })
+      .fill('https://ledger.acme.example/callback');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+    await expect(page.getByRole('heading', { level: 2, name: 'Review your client' })).toBeFocused();
+    await page.getByRole('button', { name: 'Create client' }).click();
+    await expect(diff.locator('tr[data-path="name"]')).toContainText(name);
+    await saveAndContinue(page);
+    await approveWithPasskey(page, context);
+    await expect(page.getByRole('heading', { level: 2, name: `${name} is ready` })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Client secret' })).toBeVisible();
+    await page.getByRole('link', { name: `Open ${name}` }).click();
+    await settled(page, 'created');
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+
+    // Its secret, rotated: a second one, shown once, then the first retired.
+    await page.getByRole('link', { name: 'Credentials', exact: true }).click();
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('textbox', { name: 'Label' }).fill('Rotation');
+    await page.getByRole('button', { name: 'Add a secret' }).click();
+    await expect(diff.locator('tr[data-path="secrets"]')).toBeVisible();
+    await saveAndContinue(page);
+    await approveWithPasskey(page, context);
+    const reveal = page.getByRole('dialog', { name: 'New client secret' });
+    await expect(reveal).toBeVisible();
+    await reveal.getByRole('button', { name: "I've stored the secret" }).click();
+    await settled(page, 'secret-added');
+    await page.getByRole('button', { name: 'Retire Initial' }).click();
+    await expect(diff.locator('tr[data-path="secret"]')).toHaveAttribute(
+      'data-direction',
+      'tightening'
+    );
+    await saveAndContinue(page);
+    await settled(page, 'secret-retired');
+    const secrets = page.getByRole('list', { name: 'Client secrets' });
+    await expect(secrets).toContainText('Rotation');
+    await expect(secrets).not.toContainText('Initial');
+
+    // One of Acme portal's refresh tokens: its confirmation, then a write, with no approval.
+    await page.goto(`${origin}/clients/${ACME_PORTAL}?realm=${ACME_REALM_ID}&tab=sessions`, {
+      waitUntil: 'networkidle',
+    });
+    // A retry finds one fewer: it revokes whichever is first.
+    const revoke = page.getByRole('button', { name: /^Revoke the refresh token of / });
+    const before = await revoke.count();
+    expect(before).toBeGreaterThan(0);
+    await revoke.first().click();
+    const confirm = page.getByRole('alertdialog', { name: 'Revoke this refresh token?' });
+    await confirm.getByRole('button', { name: 'Revoke token' }).click();
+    await expect(revoke).toHaveCount(before - 1);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('shows a redirect URI change in the diff and asks for a passkey approval', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(client.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const added = `com.acme.mobile:/callback-${Date.now().toString(36)}`;
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    await page.goto(`${origin}/clients/${ACME_MOBILE}?realm=${ACME_REALM_ID}&tab=access`, {
+      waitUntil: 'networkidle',
+    });
+    const form = page.getByRole('form', { name: 'Access' });
+    const uris = form.getByRole('textbox', { name: 'Redirect URIs', exact: true });
+    await uris.fill(`${await uris.inputValue()}\n${added}`);
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    const row = diff.locator('tr[data-path="redirectUris"]');
+    await expect(row).toContainText(added);
+    await expect(row).toHaveAttribute('data-class', 'security');
+    await expect(row).toHaveAttribute('data-direction', 'loosening');
+    const dialog = await saveAndContinue(page);
+    await expect(dialog.getByRole('link', { name: 'Open the approval page' })).toBeVisible();
+    await approveWithPasskey(page, context);
+    await settled(page, 'updated');
+    await expect(page.locator('[data-outcome]')).toContainText('The client was changed.');
+    expect(
+      await page.getByRole('textbox', { name: 'Redirect URIs', exact: true }).inputValue()
+    ).toContain(added);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('keeps a client registered from its metadata document read-only', async ({ page }) => {
+    const origin = new URL(client.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    for (const tab of ['settings', 'access', 'credentials']) {
+      await page.goto(`${origin}/clients/${CIMD_CLIENT}?tab=${tab}`, { waitUntil: 'networkidle' });
+      await expect(page.getByRole('link', { name: 'Open its metadata document' })).toHaveAttribute(
+        'href',
+        'https://agent.example.com/client.json'
+      );
+      await expect(page.getByRole('button', { name: 'Review the change' })).toBeDisabled();
+      for (const field of await page.locator('main form input, main form textarea').all()) {
+        await expect(field).toBeDisabled();
+      }
+    }
+    await page.goto(`${origin}/clients/${CIMD_CLIENT}?tab=danger`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('button', { name: 'Delete the client' })).toHaveCount(0);
 
     const violations = await policy.read();
     expect(violations, describeViolations(violations)).toEqual([]);

@@ -1,0 +1,353 @@
+# The Danger zone tab of a client's page in the admin console (#701; ADR-020 §3 and §5, ADR-021), as the console draws
+# it (DangerTab in apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), with the design system's
+# ConfirmDialog (libs/ui/src/interactive/confirm-dialog.tsx) and the change review every administration screen shares
+# (apps/admin-console/src/components/administration.tsx).
+#
+# - The changes run in the page's script, so they need JavaScript (no `script`).
+# - The typed confirmation is drawn whole by flows/admin/typed-confirmation/ui.yaml; here its dialog, its title, its
+#   field and its two buttons stand for it.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), and the client's heading, facts and tabs
+#   (flows/admin/client-settings/ui.yaml). A deletion's outcome is drawn on the client list (flows/admin/clients).
+schema: delurio-graph/0
+kind: ui
+id: admin.client-lifecycle
+flow: admin.client-lifecycle
+status: captured
+title: The Danger zone tab of a client's page in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: ClientLifecycle.task }
+changes: { key: ClientLifecycle.changes }
+samples:
+  clientId: invoices-api
+  reason: denied
+  errorCode: conflict
+
+focus:
+  clientSuspended: doneNotice
+  clientEnabled: doneNotice
+
+nodes:
+  tabSection:
+    type: page
+    component: Page
+    in:
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientSuspended,
+        clientEnabled,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:355
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { oneOf: [ClientLifecycle.doneSuspended, ClientLifecycle.doneEnabled] }
+    in: [clientSuspended, clientEnabled]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:980
+  # The client changed since the page loaded: a change was refused (412).
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ClientLifecycle.moved }
+    in: [dangerMoved]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientLifecycle.reload }
+    text: { key: ClientLifecycle.reload }
+    emits: RELOAD
+    in: [dangerMoved]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientLifecycle.heading }
+    in:
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientSuspended,
+        clientEnabled,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:916
+
+  # Suspend, for a client that is not suspended.
+  suspendHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientLifecycle.suspendHeading }
+    when: "status != 'suspended'"
+    in: [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientEnabled]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:920
+  suspendBody:
+    type: text
+    component: Text
+    text: { key: ClientLifecycle.suspendBody }
+    when: "status != 'suspended'"
+    in: [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientEnabled]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:921
+  suspendButton:
+    type: action
+    component: Button
+    role: button
+    tone: danger
+    name: { key: ClientLifecycle.suspend }
+    text: { key: ClientLifecycle.suspend }
+    emits: SUSPEND
+    when: "status != 'suspended'"
+    in: [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientEnabled]
+    disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:923
+
+  # Enable, for a suspended client, or one switched off that no developer owns.
+  enableHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientLifecycle.enableHeading }
+    when: "status == 'suspended' or (status == 'disabled' and not developerOwned)"
+    in:
+      [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientSuspended]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:931
+  enableBody:
+    type: text
+    component: Text
+    text: { key: ClientLifecycle.enableBody }
+    when: "status == 'suspended' or (status == 'disabled' and not developerOwned)"
+    in:
+      [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientSuspended]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:932
+  enableButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: ClientLifecycle.enable }
+    text: { key: ClientLifecycle.enable }
+    emits: ENABLE
+    when: "status == 'suspended' or (status == 'disabled' and not developerOwned)"
+    in:
+      [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientSuspended]
+    disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:934
+
+  # Delete, or for a document's client, that it is not deleted here.
+  deleteHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientLifecycle.deleteHeading }
+    in:
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientSuspended,
+        clientEnabled,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:941
+  deleteBody:
+    type: text
+    component: Text
+    text: { oneOf: [ClientLifecycle.deleteBody, ClientLifecycle.deleteCimd] }
+    in:
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientSuspended,
+        clientEnabled,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:942
+  deleteButton:
+    type: action
+    component: Button
+    role: button
+    tone: danger
+    name: { key: ClientLifecycle.delete }
+    text: { key: ClientLifecycle.delete }
+    emits: DELETE
+    when: 'not cimd'
+    in:
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientSuspended,
+        clientEnabled,
+      ]
+    disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:945
+
+  # The typed confirmation of the deletion (flows/admin/typed-confirmation/ui.yaml).
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:68
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientLifecycle.confirmTitle, params: { clientId: clientId } }
+    in: [confirmingDelete]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:958
+  confirmBody:
+    type: text
+    component: Text
+    text: { key: ClientLifecycle.deleteBody }
+    in: [confirmingDelete]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:964
+  phraseField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientLifecycle.typeLabel, params: { clientId: clientId } }
+    value: { literal: '' }
+    emits: TYPE
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientLifecycle.cancel }
+    text: { key: ClientLifecycle.cancel }
+    emits: CANCEL
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:75
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: ClientLifecycle.confirm }
+    text: { key: ClientLifecycle.confirm }
+    emits: CONFIRM
+    in: [confirmingDelete]
+    disabledWhen: 'not typed'
+    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+
+  # The review of the change, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            ClientLifecycle.suspendReview,
+            ClientLifecycle.enableReview,
+            ClientLifecycle.deleteReview,
+          ],
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [ClientLifecycle.suspendEffect, ClientLifecycle.enableEffect, ClientLifecycle.deleteBody],
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: ClientLifecycle.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientLifecycle.save }
+    text: { key: ClientLifecycle.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientLifecycle.backToEditing }
+    text: { key: ClientLifecycle.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            ClientLifecycle.closed,
+            ClientLifecycle.refusedChange,
+            ClientLifecycle.signInAgain,
+            ClientLifecycle.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+
+rules:
+  - id: a-deletion-is-typed
+    rule: "A client's deletion asks for its client_id, typed, before its review opens."
+  - id: every-change-through-the-review
+    rule: >-
+      Suspending, enabling and deleting a client each open the console's review and the step-up, against the client's
+      version as the page read it.
+  - id: the-owners-switch-stays-theirs
+    rule: >-
+      Enable lifts a suspension, or switches on a client no developer owns; a client its developer switched off is
+      theirs to switch on.

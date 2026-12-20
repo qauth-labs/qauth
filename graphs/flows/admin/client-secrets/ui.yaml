@@ -1,0 +1,353 @@
+# The secrets of a client's Credentials tab in the admin console (#701; ADR-020 §3 and Appendix, DEV-04), as the
+# console draws them (CredentialsTab in apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), with the
+# secrets panel the developer portal shows too (libs/ui/src/client-access/secrets-panel.tsx) and the change review every
+# administration screen shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The changes run in the page's script, so they need JavaScript (no `script`).
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - A secret's row is drawn once per secret (`repeat`): its label and its times, never its value. Its Retire is named by
+#   the secret's label, and shows only beside each of two secrets.
+# - The reveal of a new secret is the design system's SecretReveal, an alert dialog that Escape and the backdrop do not
+#   close; its copy fields and their buttons are not drawn.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the client's heading, facts and tabs
+#   (flows/admin/client-settings/ui.yaml), the tab's key form (flows/admin/client-settings/ui.yaml), and what the panel
+#   says when the secrets could not be read.
+schema: delurio-graph/0
+kind: ui
+id: admin.client-secrets
+flow: admin.client-secrets
+status: captured
+title: The secrets of a client's Credentials tab in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: ClientSecrets.task }
+changes: { key: ClientSecrets.changes }
+samples:
+  max: '64'
+  reason: denied
+  errorCode: conflict
+  secrets.rows:
+    - label: Production
+      created: November 2, 2026 at 8:00 AM
+      used: November 20, 2026 at 9:30 AM
+    - label: December
+      created: December 1, 2026 at 10:00 AM
+      used: Never
+
+focus:
+  secretAdded: doneNotice
+  secretRetired: doneNotice
+
+nodes:
+  tabSection:
+    type: page
+    component: Page
+    in:
+      [
+        secretsShown,
+        addRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        revealing,
+        secretsMoved,
+        secretAdded,
+        secretRetired,
+        addUnread,
+        noSecret,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:355
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { oneOf: [ClientSecrets.doneAdded, ClientSecrets.doneRetired] }
+    in: [secretAdded, secretRetired]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:984
+  # The client changed since the page loaded: a change was refused (412).
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ClientSecrets.moved }
+    in: [secretsMoved]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientSecrets.reload }
+    text: { key: ClientSecrets.reload }
+    emits: RELOAD
+    in: [secretsMoved]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
+  secretsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSecrets.heading }
+    in:
+      [
+        secretsShown,
+        addRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        revealing,
+        secretsMoved,
+        secretAdded,
+        secretRetired,
+        addUnread,
+        noSecret,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:478
+  noSecretText:
+    type: text
+    component: Text
+    text: { key: ClientSecrets.none }
+    in: [noSecret]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:482
+  intro:
+    type: text
+    component: Text
+    text: { key: ClientSecrets.intro }
+    in:
+      [
+        secretsShown,
+        addRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        revealing,
+        secretsMoved,
+        secretAdded,
+        secretRetired,
+        addUnread,
+      ]
+    source: libs/ui/src/client-access/secrets-panel.tsx:129
+  secretList:
+    type: list
+    component: List
+    role: list
+    name: { key: ClientSecrets.listLabel }
+    when: "held != 'none'"
+    in:
+      [
+        secretsShown,
+        addRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        revealing,
+        secretsMoved,
+        secretAdded,
+        secretRetired,
+        addUnread,
+      ]
+    source: libs/ui/src/client-access/secrets-panel.tsx:149
+  secretLabel:
+    type: text
+    component: Text
+    text: { key: ClientSecrets.label, params: { label: row.label } }
+    repeat: secrets.rows
+    when: "held != 'none'"
+    in:
+      [
+        secretsShown,
+        addRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        revealing,
+        secretsMoved,
+        secretAdded,
+        secretRetired,
+        addUnread,
+      ]
+    source: libs/ui/src/client-access/secrets-panel.tsx:161
+  secretTimes:
+    type: text
+    component: Text
+    text: { key: ClientSecrets.times, params: { created: row.created, used: row.used } }
+    repeat: secrets.rows
+    when: "held != 'none'"
+    in:
+      [
+        secretsShown,
+        addRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        revealing,
+        secretsMoved,
+        secretAdded,
+        secretRetired,
+        addUnread,
+      ]
+    source: libs/ui/src/client-access/secrets-panel.tsx:163
+  # Beside each of two secrets, while the page may change the client.
+  retireButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: ClientSecrets.retireLabel, params: { label: row.label } }
+    text: { key: ClientSecrets.retire }
+    emits: RETIRE
+    repeat: secrets.rows
+    when: canRetire
+    in: [secretsShown, addRefused]
+    source: libs/ui/src/client-access/secrets-panel.tsx:172
+  onlyNote:
+    type: text
+    component: Text
+    text: { key: ClientSecrets.only }
+    when: "changeable and held == 'one'"
+    in: [secretsShown, addRefused]
+    source: libs/ui/src/client-access/secrets-panel.tsx:170
+  # The add form, or while the client holds two, a note to retire one first.
+  fullNote:
+    type: text
+    component: Text
+    role: note
+    text: { key: ClientSecrets.full }
+    when: "changeable and held == 'two'"
+    in: [secretsShown]
+    source: libs/ui/src/client-access/secrets-panel.tsx:201
+  addError:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      {
+        oneOf: [ClientSecrets.labelTooLong, ClientSecrets.labelRefused, ClientSecrets.unread],
+        params: { max: max },
+      }
+    in: [addRefused, addUnread]
+    source: libs/ui/src/client-access/secrets-panel.tsx:207
+  labelField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientSecrets.labelField }
+    value: { literal: '' }
+    when: canAdd
+    in: [secretsShown, addRefused, addUnread]
+    source: libs/ui/src/client-access/secrets-panel.tsx:219
+  labelHelp:
+    type: text
+    component: Text
+    text: { key: ClientSecrets.labelHelp }
+    when: canAdd
+    in: [secretsShown, addRefused, addUnread]
+    source: libs/ui/src/client-access/secrets-panel.tsx:217
+  addButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientSecrets.add }
+    text: { key: ClientSecrets.add }
+    emits: ADD
+    when: canAdd
+    in: [secretsShown, addRefused, addUnread]
+    source: libs/ui/src/client-access/secrets-panel.tsx:230
+
+  # The review of a new secret or a retirement, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [ClientSecrets.addReview, ClientSecrets.retireReview] }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text: { oneOf: [ClientSecrets.addEffect, ClientSecrets.retireEffect] }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: ClientSecrets.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientSecrets.save }
+    text: { key: ClientSecrets.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientSecrets.backToEditing }
+    text: { key: ClientSecrets.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            ClientSecrets.closed,
+            ClientSecrets.refusedChange,
+            ClientSecrets.signInAgain,
+            ClientSecrets.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+  # The new secret, once.
+  revealDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: revealTitle }
+    in: [revealing]
+    source: libs/ui/src/client-access/secrets-panel.tsx:288
+  revealTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSecrets.revealTitle }
+    in: [revealing]
+    source: libs/ui/src/client-access/secrets-panel.tsx:289
+
+edges:
+  - { labelledBy: [revealDialog, revealTitle] }
+
+rules:
+  - id: a-secret-is-shown-once
+    rule: >-
+      A new secret's value is shown once, in a dialog Escape and the backdrop do not close, and is dropped when it
+      closes; the list never shows a secret's value.
+  - id: rotation-with-no-downtime
+    rule: >-
+      A client holds one or two secrets: a second is added before the first is retired, the only secret has no Retire,
+      and a client holding two is offered no third.
+  - id: every-change-through-the-review
+    rule: >-
+      Adding and retiring a secret each open the console's review and the step-up, against the client's version as the
+      page read it.

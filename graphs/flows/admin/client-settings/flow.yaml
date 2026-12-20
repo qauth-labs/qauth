@@ -1,0 +1,534 @@
+# A client's page in the admin console and the changes of its settings (#701; ADR-020 §3 and Appendix, ADR-008,
+# ADR-012 Decision 3): /clients/<id>, which shows the client's facts and its tabs, and the three forms that change the
+# client itself through the admin API's preview: the Settings tab (?tab=settings, the default), the Access tab
+# (?tab=access) and the Credentials tab's form of how the client proves who it is (?tab=credentials).
+#
+# - Written with the console's code, so every state cites it (`source:`): the client's page
+#   (apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), its loader (loadClient in
+#   apps/admin-console/src/server/clients.ts), the three forms (ClientSettingsForm, ClientAccessForm and ClientKeysForm
+#   in apps/admin-console/src/components/clients.tsx), the review a part of the page waits on
+#   (apps/admin-console/src/components/client-review.tsx), ChangeReview, which shows a change's diff and runs it
+#   (apps/admin-console/src/components/administration.tsx), the design system's DiffBeforeSave, which decides whether
+#   Save needs the step-up (libs/ui/src/interactive/diff-before-save.tsx), and the preview the step-up function answers
+#   (previewOperation in apps/admin-console/src/components/step-up.tsx; clients.update → clients.preview in
+#   apps/admin-console/src/server/step-up.ts).
+# - The page's other tabs are their own flows: the Credentials tab's secrets (flows/admin/client-secrets), the
+#   Sessions tab (flows/admin/client-sessions), the Roles tab (flows/admin/client-roles) and the Danger zone tab
+#   (flows/admin/client-lifecycle). Each tab is a link that loads the page again (graphs/nav/admin-console).
+# - A change is the admin API's own diff: Review the change asks clients.preview through the step-up function, with
+#   the merge patch of what the form changed alone, and the save names the ETag the preview read (If-Match). A preview
+#   that read another version than the page loaded, or a save the admin API refuses with 412, leaves the page saying
+#   the client changed since it loaded, and it then offers no change until it loads again. A page that holds no
+#   version offers none either.
+# - Whether a change needs the step-up is the preview's word (the admin API's classes of a client's fields): a
+#   security change, such as a redirect URI, a looser environment or a longer lifetime, opens the step-up dialog, a
+#   fresh passkey and an approval (flows/admin/settings-change, flows/admin/console-step-up); a write, such as a new
+#   name or a shorter lifetime, saves at once.
+# - The Settings form checks its draft before anything is asked: a name, whole numbers of 1 or more for the lifetimes
+#   and the introspection budget, and no token lifetime longer than the realm's (the access token's for the
+#   environment the client would run in under the realm's ceiling). The key form takes a JSON Web Key Set of public
+#   keys alone. The Access form checks nothing of its own: the admin API's preview refuses what it does not take, and
+#   the page lists each field the refusal names. The Access form sends the code response type with the authorization
+#   code grant and none without it, as the admin API holds them together.
+# - A client registered from a Client ID Metadata Document is read-only (ADR-012 Decision 3): the page says so, links
+#   its document, and its forms are disabled.
+# - Exits are what the page says once the change ran, named in camelCase: the client's page, loaded again on its tab
+#   with ?done=updated.
+schema: delurio-graph/0
+kind: flow
+id: admin.client-settings
+status: captured
+title: See a client's page, and change its settings, its access and how it proves who it is, from the admin console
+summary: >-
+  A client's page shows its name, its client ID, its kind, its status, its environment with what the realm's ceiling
+  makes of it, its flows, who registered it, when it was created and last used, and its tabs. The Settings tab changes
+  its name and description, its verified domain, its back-channel logout, its environment, its token lifetimes within
+  the realm's, its ID token algorithm and its introspection budget; the Access tab its redirect and post-logout URIs,
+  its flows (the device grant and ID-JAG only where the deployment offers them), its scopes, PKCE and DPoP, its
+  first-party trust and its agent fields; the Credentials tab how it proves who it is and its keys. Each form's Review
+  the change asks the admin API for its preview and shows its diff; Save saves a write at once and runs a security
+  change through the step-up.
+
+scope:
+  shows: "one change of a client made with one of its page's three forms, from the page's opening to the page loaded again"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
+    - "the loader's other answers: a refused read of the client says the admin's role does not let them see it, any
+      other failure that the admin API could not answer, with its trace id; a session that ended sends the browser to
+      the signed-out page. The realm's limits (realms.get) and the grants its discovery advertises are read beside the
+      client: a limit it cannot read leaves the lifetimes to the admin API, a grant it cannot read is not offered"
+    - "the page's other tabs (flows/admin/client-secrets, flows/admin/client-sessions, flows/admin/client-roles and
+      flows/admin/client-lifecycle), and the links between them (graphs/nav/admin-console)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks of a change: the permissions clients.write and clients.security, a client's settings
+      the realm does not allow (422), a client registered from its metadata document (409), the approval and the
+      If-Match"
+    - 'the fields one by one: what each form draws, its help, its documentation link and the value the client holds;
+      here each form is one draft, which passes its checks or not and changes the client or not'
+
+context:
+  found:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the realm holds the client the page is opened for'
+      'false': "it does not: the id is no UUID, the client was deleted, or it is another realm's"
+  form:
+    values: [settings, access, keys]
+    initial: any
+    say:
+      settings: 'the admin changes the Settings tab'
+      access: 'the Access tab'
+      keys: "the Credentials tab's form of how the client proves who it is"
+  cimd:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the client was registered by a developer, by itself, or by an operator'
+      'true': 'it was registered from its Client ID Metadata Document, which is where it changes'
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the client with its version (ETag), which a change names in If-Match'
+      none: 'it gave none: the page says it changes nothing, and offers no change'
+  changedSince:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'nobody saved the client since the page loaded'
+      'true': 'another admin saved it since: a preview reads that newer version'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'nothing told the page the client changed since it loaded'
+      'true': 'a preview read another version, or the admin API refused a save with 412'
+  entry:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: "the form's draft passes its checks"
+      invalid: >-
+        it does not: an empty name or a lifetime or budget that is no whole number of 1 or more (Settings), or a key
+        set that is no JSON Web Key Set of public keys (Credentials); the Access form checks nothing
+  lifetime:
+    values: [within, longer]
+    initial: any
+    say:
+      within: "the Settings draft's token lifetimes are empty or within the realm's"
+      longer: 'one of them is longer than the realm’s'
+  limits:
+    values: [read, unread]
+    initial: any
+    say:
+      read: "the page read the realm's limits (realms.get)"
+      unread: 'it could not: the admin API checks the lifetimes alone'
+  edit:
+    values: [changed, unchanged]
+    initial: any
+    say:
+      changed: "the form's draft differs from the client"
+      unchanged: 'it holds what the client already has: its patch is empty'
+  saidUnchanged:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the form says nothing of the last Review the change'
+      'true': 'the last Review the change found nothing to review: an alert in the form says so, until the next one'
+  saveClass:
+    values: [write, security]
+    initial: any
+    say:
+      write: 'the preview calls the change a write: it tightens what it changes, or names nothing of security'
+      security: 'it calls it a security change, which the step-up runs'
+
+guards:
+  clientGone: 'not found'
+  changeable: "version == 'held' and not moved and not cimd"
+  longerThanRealm: "form == 'settings' and lifetime == 'longer' and limits == 'read'"
+  formInvalid: "form != 'access' and (entry == 'invalid' or longerThanRealm)"
+  nothingChanged: "edit == 'unchanged'"
+  refusedEdit: 'changeable and formInvalid'
+  unchangedEdit: 'changeable and nothingChanged'
+  previewMoved: 'changedSince'
+  stepsUp: "saveClass == 'security'"
+  wasMoved: 'moved'
+
+effects:
+  chooseReview: { set: { saidUnchanged: false } }
+  fixEntry: { set: { entry: valid, lifetime: within } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false, changedSince: false, saidUnchanged: false } }
+  sayUnchanged: { set: { saidUnchanged: true } }
+
+failures:
+  previewing:
+    from: stepUpFunction
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+      ]
+    session: [session_ended]
+    freshSignIn: [insufficient_user_authentication]
+    unanswered: [network, timeout]
+  saving:
+    from: stepUpFunction
+    refused: [forbidden, not_found, bad_request, conflict, server_error, bad_response]
+    unanswered: [network, timeout]
+    moved: [precondition_failed]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+
+# The main story: an admin renames a client, reviews the admin API's preview, and saves the write at once.
+main:
+  given:
+    found: true
+    form: settings
+    cimd: false
+    version: held
+    changedSince: false
+    entry: valid
+    lifetime: within
+    edit: changed
+    saveClass: write
+  events: [REVIEW, DONE, SAVE, DONE]
+
+initial: openingClient
+states:
+  openingClient:
+    title: Open the client's page
+    description: >-
+      clients.get on the realm the pages act on, with the client's version, beside the realm's limits and the grants
+      its discovery advertises; the tab ?tab= names, Settings by default.
+    source: apps/admin-console/src/server/clients.ts:519
+    always:
+      - guard: clientGone
+        target: clientNotFound
+        say: 'the realm holds no client with that id, or the id is no UUID'
+        source: apps/admin-console/src/server/clients.ts:542
+      - target: clientShown
+        say: 'the admin API answers the client'
+        source: apps/admin-console/src/server/clients.ts:528
+
+  clientShown:
+    title: Show the client's page and the tab's form
+    description: >-
+      The client's name; under it, whether it was registered from its metadata document, with a link to the document;
+      that the page holds no version of it; its facts (client ID, kind, status, environment with what the realm's
+      ceiling makes of it, flows, who registered it, when it was created and last used); the tabs; and the tab's form,
+      each field with the value the client holds. The forms are disabled for a client registered from its document
+      and while the page holds no current version. After a Review the change that found nothing to review, an alert
+      in the form says so.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:257
+    on:
+      REVIEW:
+        - guard: refusedEdit
+          target: formRefused
+          say: "the admin presses Review the change with a draft the form's checks refuse"
+          source: apps/admin-console/src/components/clients.tsx:805
+        - guard: unchangedEdit
+          target: clientShown
+          effect: [sayUnchanged]
+          say: 'the admin presses Review the change with the client as it is: no preview is asked, and nothing is sent'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:191
+        - guard: changeable
+          target: previewing
+          effect: [chooseReview]
+          say: 'the admin presses Review the change'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:190
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page: Back to the clients, another tab, or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+
+  formRefused:
+    title: Say what the form's draft gets wrong
+    description: >-
+      An error alert at the top of the Settings form, The form has a problem: each field says what, and under each
+      field that does not pass what it takes: Fill this in, a whole number of 1 or more, or that the lifetime is
+      longer than the realm's, with the realm's seconds; or under the key set, that it takes public keys alone.
+      Nothing is sent.
+    source: apps/admin-console/src/components/clients.tsx:810
+    on:
+      TYPE:
+        target: formRefused
+        effect: [fixEntry]
+        say: 'the admin corrects the draft'
+      REVIEW:
+        - guard: formInvalid
+          target: formRefused
+          say: 'the admin presses Review the change again, with the same draft'
+          source: apps/admin-console/src/components/clients.tsx:805
+        - guard: nothingChanged
+          target: clientShown
+          effect: [sayUnchanged]
+          say: 'the draft passes and holds the client as it is: the errors go, and nothing is sent'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:191
+        - target: previewing
+          effect: [chooseReview]
+          say: 'the admin presses Review the change with a draft that passes'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:190
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+
+  previewing:
+    title: Ask the step-up function for the change's preview
+    description: >-
+      The merge patch of what the form changed, as a change of the client (clients.update): the function asks the
+      admin API's clients.preview, which changes nothing and answers the diff, its class and the client's ETag. While
+      it is on its way, the forms are disabled.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:196
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: previewMoved
+          target: clientMoved
+          effect: [markMoved]
+          say: 'the preview read a version of the client another admin saved after the page loaded: nothing is reviewed'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:218
+        - target: reviewing
+          say: "the function answers the admin API's preview, which read the version the page holds"
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:223
+      FAIL.refused:
+        target: previewFailed
+        say: 'the function or the admin API refuses the preview, with its code, such as for a setting the realm does not allow'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:212
+      FAIL.session:
+        target: previewFailed
+        say: 'the session ended'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:204
+      FAIL.unanswered:
+        target: previewFailed
+        say: 'the console stops answering'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:200
+      FAIL.freshSignIn:
+        target: signInAgain
+        say: 'the sign-in is older than five minutes'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:208
+
+  previewFailed:
+    title: Say the preview could not be had
+    description: >-
+      An error alert over the facts: the refusal with its code and, under it, each field the admin API named with its
+      reason, by the field's name (or its JSON pointer for a member the page does not name), focused so a page
+      scrolled to its form shows it; or the session that ended, or the console that stopped answering. Nothing
+      changed, and the form stays as the admin left it.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:281
+    on:
+      REVIEW:
+        target: previewing
+        guard: changeable
+        effect: [chooseReview]
+        say: 'the admin presses Review the change again'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:190
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+
+  reviewing:
+    title: Review the change of the client before saving it
+    description: >-
+      Review the change, over the facts: that it is the admin API's preview of the change, each field before and
+      after; then the diff, each changed field by its label, marked tightening or loosening and as a security change
+      or a write. The forms are disabled while the review is open, and the review takes the focus.
+    source: apps/admin-console/src/components/client-review.tsx:66
+    on:
+      SAVE:
+        target: choosingSave
+        say: 'the admin presses Save changes'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: clientShown
+        say: 'the admin presses Back to editing: the review closes, nothing is sent, and the form keeps the draft'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  choosingSave:
+    title: Decide whether the save needs the step-up
+    description: 'By the preview alone: a security change opens the step-up dialog, a write saves at once.'
+    source: libs/ui/src/interactive/diff-before-save.tsx:96
+    always:
+      - guard: stepsUp
+        target: steppingUp
+        say: 'a security change: the step-up dialog opens, and its Continue files the approval'
+        source: libs/ui/src/interactive/diff-before-save.tsx:142
+      - target: saving
+        say: 'a write: the page saves it at once, with no passkey'
+        source: libs/ui/src/interactive/diff-before-save.tsx:138
+
+  saving:
+    title: Save the write through the step-up function
+    description: >-
+      clients.update with the merge patch the preview read and If-Match naming the ETag it read, a write the admin
+      API runs at once. Save shows it is busy, and Back to editing waits.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: updated
+        say: 'the change ran: the console loads the page again on its tab with ?done=updated'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:186
+      FAIL.refused:
+        target: notMade
+        say: 'the admin API refuses the change, with its code'
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.unanswered:
+        target: notMade
+        say: 'the console stops answering: the change may have run or not'
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: notMade
+        effect: [markMoved]
+        say: 'the admin API answers 412: the client changed since the page read its version'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:165
+
+  steppingUp:
+    title: Run the security change through the step-up
+    description: >-
+      The page's security operation posts clients.update, with the merge patch the preview read and If-Match naming
+      its ETag, to the console's step-up function, which files its approval; the admin approves it with a passkey on
+      the approval page, a second admin too where the realm's two-admin rule names it, and the change runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: updated
+        say: 'the change ran: the console loads the page again on its tab with ?done=updated'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:186
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
+          than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: notMade
+        effect: [markMoved]
+        say: 'the admin API answers 412: the client changed since the page read its version'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:165
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
+      a link to sign in again, the session that ended, or the console that stopped answering. Nothing changed, and the
+      diff stays. After a 412, the page also says the client changed since it loaded.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: choosingSave
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        - guard: wasMoved
+          target: clientMoved
+          say: 'the admin presses Back to editing after a 412: the review closes, and the forms stay disabled'
+          source: apps/admin-console/src/components/client-review.tsx:70
+        - target: clientShown
+          say: 'the admin presses Back to editing: the review closes'
+          source: apps/admin-console/src/components/client-review.tsx:70
+
+  clientMoved:
+    title: Say the client changed since the page loaded
+    description: >-
+      No review is open, and a warning says the client changed since the page loaded, so nothing was changed, with a
+      link that loads the page again on its tab. Until then every form is disabled.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
+    on:
+      RELOAD:
+        target: clientShown
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the client as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+
+  # The outcomes.
+
+  updated:
+    type: final
+    title: Say the client was changed, on its page loaded again
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:978
+    response:
+      body:
+        outcome: >-
+          updated: the client's page loads again on its tab with ?done=updated, says the client was changed in an
+          alert that takes the focus, and shows it as saved, with its new version
+
+  signInAgain:
+    type: final
+    title: Go to a fresh sign-in
+    description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:209
+    response:
+      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+
+  clientNotFound:
+    type: final
+    title: Say the realm holds no such client
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:101
+    response:
+      body:
+        outcome: >-
+          not found: the page says the realm has no client with this id, which may have been deleted, with the link
+          back to the clients
+
+  left:
+    type: final
+    title: Leave the form with nothing changed
+    response:
+      body: { outcome: 'left: the client is as it was' }
+
+assertions:
+  - id: no-change-of-a-document-client
+    never: "state in ['previewing', 'reviewing', 'choosingSave', 'saving', 'steppingUp', 'notMade', 'updated'] and cimd"
+    say: 'A client registered from its metadata document is never changed here: its document is where it changes'
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:170
+  - id: no-change-without-the-clients-version
+    never: "state in ['previewing', 'reviewing'] and (version == 'none' or moved)"
+    say: 'No change of a client is asked while the page holds no current version of it to name in If-Match'
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:168
+  - id: no-lifetime-longer-than-the-realms
+    never: "state in ['previewing', 'reviewing', 'saving', 'steppingUp', 'updated'] and longerThanRealm"
+    say: >-
+      A token lifetime longer than the realm's is refused in the form, before any preview, wherever the page read the
+      realm's limits
+    source: apps/admin-console/src/components/clients.tsx:652
+  - id: nothing-sent-for-a-refused-draft
+    never: "state in ['previewing', 'reviewing', 'saving', 'steppingUp', 'updated'] and formInvalid"
+    say: "A client is changed only from a draft that passes its form's checks"
+    source: apps/admin-console/src/components/clients.tsx:805
+  - id: a-write-needs-no-passkey
+    never: "state == 'steppingUp' and saveClass == 'write'"
+    say: 'A change the preview calls a write saves at once: only a security change asks for the step-up'
+    source: libs/ui/src/interactive/diff-before-save.tsx:96

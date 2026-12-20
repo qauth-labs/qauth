@@ -45,6 +45,7 @@ import {
 } from 'jose';
 
 import { createFakeAdministration } from './fake-administration.ts';
+import { ADVERTISED_GRANT_TYPES } from './fake-clients.ts';
 import { ACME_SANDBOX_REALM_ID, GLOBEX_SANDBOX_REALM_ID } from './fake-realm-files.ts';
 import { inspectionOf, searchOf } from './fake-search.ts';
 import type { FakeInvitationMail } from './fake-users.ts';
@@ -301,6 +302,8 @@ export async function createFakeOperatorRealm(
     id_token_signing_alg_values_supported: ['ES256'],
     token_endpoint_auth_methods_supported: ['private_key_jwt'],
     dpop_signing_alg_values_supported: ['ES256', 'EdDSA'],
+    // The grants the client screens offer a switch of (#701): the device grant, and no ID-JAG.
+    grant_types_supported: [...ADVERTISED_GRANT_TYPES],
   };
 
   const requests: RecordedRequest[] = [];
@@ -679,7 +682,7 @@ export async function createFakeOperatorRealm(
         text,
         {},
         () => {
-          const created = { id: crypto.randomUUID(), ...(JSON.parse(text) as object) };
+          const created = administration.createClient(pathRealm as string, JSON.parse(text));
           createdClients.push(created);
           return json(201, created);
         }

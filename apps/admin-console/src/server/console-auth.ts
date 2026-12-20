@@ -80,6 +80,12 @@ export interface SignedInAdmin {
   readonly csrf: string;
   /** What the console calls the admin: a name from the ID token, else `null`. */
   readonly displayName: string | null;
+  /**
+   * The grant types the console's realm advertises (`grant_types_supported` of its discovery
+   * document, which the sign-in reads and caches), or `null` when it lists none or cannot be read.
+   * A screen offers a grant the deployment switches off only when it is listed (#701).
+   */
+  readonly grantTypesSupported: () => Promise<readonly string[] | null>;
 }
 
 export interface ConsoleAuth {
@@ -128,6 +134,17 @@ function displayNameOf(claims: Readonly<Record<string, unknown>> | undefined): s
     if (typeof value === 'string' && value.trim() !== '') return value.trim().slice(0, 200);
   }
   return null;
+}
+
+/** The grant types `client`'s realm advertises, or `null` when it lists none or cannot be read. */
+async function grantTypesOf(client: QAuthClient): Promise<readonly string[] | null> {
+  try {
+    const listed = (await client.metadata())['grant_types_supported'];
+    if (!Array.isArray(listed)) return null;
+    return listed.filter((entry): entry is string => typeof entry === 'string');
+  } catch {
+    return null;
+  }
 }
 
 /** The console's sign-in and sessions, as `options` configure them. */
@@ -241,6 +258,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         admin,
         csrf: csrfValue(settings.sessionSecret, session.id),
         displayName: displayNameOf(session.claims as Readonly<Record<string, unknown>> | undefined),
+        grantTypesSupported: () => grantTypesOf(client),
       };
     },
   };

@@ -1,0 +1,522 @@
+# A client's page of the admin console, with its Settings and Access tabs and the Credentials tab's key form (#701;
+# ADR-020 §3 and Appendix), as the console draws them (apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx),
+# with the forms (apps/admin-console/src/components/clients.tsx), the setting rows every settings screen shares
+# (SettingRow in apps/admin-console/src/components/realm-policy.tsx) and the change review every administration screen
+# shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The changes run in the page's script, so they need JavaScript (no `script`). The tabs are links that load the page
+#   again, the current one marked aria-current="page" and named by a navigation landmark, Parts of this client.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them. A write's Save
+#   opens no step-up dialog.
+# - Each field is a setting row: its label, a summary of what it does, a link to its documentation, the value the
+#   client holds and its control; an error under it names what it takes. Here the name, the access token lifetime,
+#   the redirect URIs and the authentication method stand for the fields of the three forms.
+# - The client's facts are a list of terms and values; times are said in UTC.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml); the facts one by one; the other fields of the forms; the
+#   Settings and Access tabs' notes of what is not on the page yet; the Credentials tab's secrets
+#   (flows/admin/client-secrets/ui.yaml); and the focus as a review opens, which goes to the region around it, a node
+#   with no role or name of its own.
+schema: delurio-graph/0
+kind: ui
+id: admin.client-settings
+flow: admin.client-settings
+status: captured
+title: A client's page of the admin console, with its Settings and Access tabs and its key form
+catalog: catalog/en.json
+locales: [en]
+task: { key: ClientSettings.task }
+changes: { key: ClientSettings.changes }
+samples:
+  realm: Acme
+  client: Invoices web
+  errorCode: bad_request
+  reason: denied
+  seconds: '3,600'
+
+focus:
+  updated: doneNotice
+
+nodes:
+  clientPage:
+    type: page
+    component: Page
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+        clientNotFound,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:95
+  # The way back to the list.
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientSettings.back }
+    text: { key: ClientSettings.back }
+    emits: NAVIGATE
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+        clientNotFound,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+  notFoundHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSettings.notFoundHeading }
+    in: [clientNotFound]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:105
+  notFoundBody:
+    type: text
+    component: Text
+    text: { key: ClientSettings.notFoundBody, params: { realm: realm } }
+    in: [clientNotFound]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:106
+  clientHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSettings.name, params: { client: client } }
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:260
+  clientBody:
+    type: text
+    component: Text
+    text: { key: ClientSettings.body, params: { realm: realm } }
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:261
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: ClientSettings.doneUpdated }
+    in: [updated]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:978
+  # A client registered from its metadata document: read-only, with a link to its document when it is https.
+  cimdNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ClientSettings.cimd }
+    when: cimd
+    in: [clientShown]
+    source: apps/admin-console/src/components/clients.tsx:1741
+  cimdLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientSettings.cimdLink }
+    text: { key: ClientSettings.cimdLink }
+    when: cimd
+    in: [clientShown]
+    source: apps/admin-console/src/components/clients.tsx:1746
+  # The page holds no version of the client: it changes nothing.
+  staleNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ClientSettings.stale }
+    when: "version == 'none'"
+    in: [clientShown]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:279
+  # The client changed since the page loaded: a preview read another version, or a save was refused (412).
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ClientSettings.moved }
+    in: [clientMoved]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientSettings.reload }
+    text: { key: ClientSettings.reload }
+    emits: RELOAD
+    in: [clientMoved]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
+  # Why the preview could not be had.
+  previewAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [ClientSettings.lost, ClientSettings.signedOut, ClientSettings.previewRefused] }
+    in: [previewFailed]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:281
+  factsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSettings.facts }
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:292
+  # The tabs: a navigation landmark of links, the current one marked.
+  tabs:
+    type: list
+    component: List
+    role: navigation
+    name: { key: ClientSettings.tabs }
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:336
+
+  # The tab's form: disabled while a preview or a review is open, while the page holds no current version, and for a
+  # client registered from its document.
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            ClientSettings.settingsHeading,
+            ClientSettings.accessHeading,
+            ClientSettings.keysHeading,
+          ],
+      }
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    source: apps/admin-console/src/components/clients.tsx:753
+  problemSummary:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ClientSettings.problemSummary }
+    when: "form == 'settings'"
+    in: [formRefused]
+    source: apps/admin-console/src/components/clients.tsx:810
+  unchangedAlert:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ClientSettings.unchanged }
+    when: saidUnchanged
+    in: [clientShown, formRefused]
+    source: apps/admin-console/src/components/clients.tsx:812
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientSettings.fieldName }
+    value: { key: ClientSettings.name, params: { client: client } }
+    when: "form == 'settings'"
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledWhen: "cimd or version == 'none'"
+    source: apps/admin-console/src/components/clients.tsx:818
+  accessLifetimeField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientSettings.fieldAccessLifetime }
+    value: { literal: '' }
+    when: "form == 'settings'"
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledWhen: "cimd or version == 'none'"
+    source: apps/admin-console/src/components/clients.tsx:907
+  # The realm's lifetime the field may not exceed, or that it is the realm's to say.
+  accessLifetimeHelp:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf: [ClientSettings.lifetimeRealm, ClientSettings.lifetimeUnknown],
+        params: { seconds: seconds },
+      }
+    when: "form == 'settings'"
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    source: apps/admin-console/src/components/clients.tsx:914
+  # Under a field that does not pass, what it takes.
+  fieldError:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            ClientSettings.required,
+            ClientSettings.wholeNumber,
+            ClientSettings.longerThanRealm,
+            ClientSettings.keysInvalid,
+          ],
+        params: { seconds: seconds },
+      }
+    in: [formRefused]
+    source: apps/admin-console/src/components/clients.tsx:384
+  redirectUrisField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientSettings.fieldRedirectUris }
+    value: { literal: '' }
+    when: "form == 'access'"
+    in:
+      [
+        clientShown,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledWhen: "cimd or version == 'none'"
+    source: apps/admin-console/src/components/clients.tsx:1137
+  authMethodSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ClientSettings.fieldAuthMethod }
+    value: { key: ClientSettings.authBasic }
+    when: "form == 'keys'"
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledWhen: "cimd or version == 'none'"
+    source: apps/admin-console/src/components/clients.tsx:1664
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientSettings.review }
+    text: { key: ClientSettings.review }
+    emits: REVIEW
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledWhen: "cimd or version == 'none'"
+    source: apps/admin-console/src/components/clients.tsx:758
+
+  # The review of the change, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSettings.reviewHeading }
+    in: [reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: ClientSettings.reviewNote }
+    in: [reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: ClientSettings.changesCaption }
+    in: [reviewing, saving, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientSettings.save }
+    text: { key: ClientSettings.save }
+    emits: SAVE
+    in: [reviewing, saving, steppingUp, notMade]
+    disabledIn: [saving, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientSettings.backToEditing }
+    text: { key: ClientSettings.backToEditing }
+    emits: CANCEL
+    in: [reviewing, saving, steppingUp, notMade]
+    disabledIn: [saving, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, the session ended, or
+  # the console stopped answering.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            ClientSettings.closed,
+            ClientSettings.refusedChange,
+            ClientSettings.signInAgain,
+            ClientSettings.signedOut,
+            ClientSettings.lost,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+rules:
+  - id: a-change-is-the-admin-apis-diff
+    rule: >-
+      A change of a client shows the admin API's own preview of it before Save, and the save names the version the
+      preview read: a client changed since is refused, never overwritten.
+  - id: security-changes-through-the-step-up
+    rule: >-
+      A change the preview calls a security change runs through the step-up, with a fresh passkey and an approval; a
+      write saves at once.
+  - id: lifetimes-within-the-realms
+    rule: >-
+      A token lifetime longer than the realm's is refused in the form, under its field, before any preview; the field
+      says the realm's lifetime it may not exceed.
+  - id: document-clients-are-read-only
+    rule: >-
+      A client registered from its metadata document is read-only on its page: the page says so and links its
+      document, and its forms are disabled.
