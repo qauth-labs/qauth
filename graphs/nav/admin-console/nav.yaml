@@ -209,7 +209,7 @@ pages:
     title: Nav.clientNew
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:65
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:64
   client:
     route: /clients/{clientId}
     title: Nav.client
@@ -221,31 +221,31 @@ pages:
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:353
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:369
   clientCredentials:
     route: /clients/{clientId}?tab=credentials
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:361
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:377
   clientSessions:
     route: /clients/{clientId}?tab=sessions
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:372
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:388
   clientRoles:
     route: /clients/{clientId}?tab=roles
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:384
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:400
   clientDanger:
     route: /clients/{clientId}?tab=danger
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:393
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:409
   # The realm's scope catalog (#702), and the page of each scope.
   scopes:
     route: /scopes
@@ -984,14 +984,14 @@ entries:
     to: clients
     how: link
     label: Nav.backToClients
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:85
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:84
   # The wizard's last step opens the new client's page (?done=created).
   - from: clientNew
     to: client
     how: link
     label: Nav.openNewClient
     data: true
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:948
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:950
   - from: [client, clientAccess, clientCredentials, clientSessions, clientRoles, clientDanger]
     to: clients
     how: link
@@ -1002,39 +1002,39 @@ entries:
     to: client
     how: link
     label: Nav.settingsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
   - from: [client, clientCredentials, clientSessions, clientRoles, clientDanger]
     to: clientAccess
     how: link
     label: Nav.accessTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
   - from: [client, clientAccess, clientSessions, clientRoles, clientDanger]
     to: clientCredentials
     how: link
     label: Nav.clientCredentialsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
   - from: [client, clientAccess, clientCredentials, clientRoles, clientDanger]
     to: clientSessions
     how: link
     label: Nav.clientSessionsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
   - from: [client, clientAccess, clientCredentials, clientSessions, clientDanger]
     to: clientRoles
     how: link
     label: Nav.clientRolesTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
   - from: [client, clientAccess, clientCredentials, clientSessions, clientRoles]
     to: clientDanger
     how: link
     label: Nav.dangerTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
   # A client role's page: each role of a client's Roles tab opens it.
   - from: clientRoles
     to: role
     how: link
     label: Nav.openRole
     data: true
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:759
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:775
   # A scope's page: each scope of the catalog opens it.
   - from: scopes
     to: scope

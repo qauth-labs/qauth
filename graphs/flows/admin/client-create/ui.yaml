@@ -46,7 +46,7 @@ nodes:
         wizardCreated,
         createUnread,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:83
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:82
   backLink:
     type: action
     component: LinkButton
@@ -55,7 +55,7 @@ nodes:
     text: { key: ClientCreate.back }
     emits: NAVIGATE
     in: [wizardShown, advancedShown, advancedRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:85
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:84
   heading:
     type: text
     component: Heading
@@ -74,7 +74,7 @@ nodes:
         wizardCreated,
         createUnread,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:90
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:89
   body:
     type: text
     component: Text
@@ -92,7 +92,7 @@ nodes:
         wizardCreated,
         createUnread,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:91
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:90
 
   # The wizard (flows/developer/add-app/ui.yaml).
   advancedLink:
@@ -103,7 +103,7 @@ nodes:
     text: { key: ClientCreate.useAdvanced }
     emits: ADVANCED
     in: [wizardShown]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:359
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:361
   wizardError:
     type: alert
     component: Alert
@@ -112,7 +112,7 @@ nodes:
     text: { oneOf: [ClientCreate.left, ClientCreate.unread] }
     when: wizard
     in: [wizardLeft, createUnread]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:728
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:730
   wizardBack:
     type: action
     component: Button
@@ -122,7 +122,7 @@ nodes:
     text: { key: ClientCreate.wizardBack }
     emits: BACK
     in: [wizardLeft]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1178
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1180
   createButton:
     type: action
     component: Button
@@ -134,14 +134,14 @@ nodes:
     when: wizard
     in: [wizardShown, reviewing, steppingUp, notMade, wizardLeft]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:829
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:831
   readyHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ClientCreate.ready, params: { app: app } }
     in: [wizardCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:891
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:893
   clientsLink:
     type: action
     component: LinkButton
@@ -149,7 +149,7 @@ nodes:
     name: { key: ClientCreate.backToClients }
     text: { key: ClientCreate.backToClients }
     in: [wizardCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:945
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:947
   openLink:
     type: action
     component: LinkButton
@@ -157,7 +157,7 @@ nodes:
     name: { key: ClientCreate.open, params: { app: app } }
     text: { key: ClientCreate.open, params: { app: app } }
     in: [wizardCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:948
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:950
 
   # The full form.
   advancedHeading:
@@ -167,14 +167,14 @@ nodes:
     text: { key: ClientCreate.advancedHeading }
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, revealing, createUnread]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:310
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:286
   advancedBody:
     type: text
     component: Text
     text: { key: ClientCreate.advancedBody }
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, revealing, createUnread]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:312
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:288
   missingAlert:
     type: alert
     component: Alert
@@ -182,7 +182,7 @@ nodes:
     tone: danger
     text: { key: ClientCreate.missing }
     in: [advancedRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:313
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:289
   failedAlert:
     type: alert
     component: Alert
@@ -191,7 +191,7 @@ nodes:
     text: { key: ClientCreate.unread }
     when: advancedForm
     in: [createUnread]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:314
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:292
   nameField:
     type: field
     component: TextField
@@ -201,7 +201,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:317
+    source: apps/admin-console/src/components/clients.tsx:1502
   descriptionField:
     type: field
     component: TextField
@@ -211,7 +211,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:327
+    source: apps/admin-console/src/components/clients.tsx:1515
   methodSelect:
     type: field
     component: Select
@@ -221,14 +221,14 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:337
+    source: apps/admin-console/src/components/clients.tsx:1527
   grantsLegend:
     type: text
     component: Text
     text: { key: ClientCreate.grants }
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:352
+    source: apps/admin-console/src/components/clients.tsx:1563
   grantCheckbox:
     type: field
     component: Checkbox
@@ -237,7 +237,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:356
+    source: apps/admin-console/src/components/clients.tsx:1567
   redirectsField:
     type: field
     component: TextField
@@ -247,14 +247,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:379
-  redirectsHelp:
-    type: text
-    component: Text
-    text: { key: ClientCreate.linesHelp }
-    when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:388
+    source: apps/admin-console/src/components/clients.tsx:1581
   scopesField:
     type: field
     component: TextField
@@ -264,7 +257,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:394
+    source: apps/admin-console/src/components/clients.tsx:1593
   environmentSelect:
     type: field
     component: Select
@@ -273,7 +266,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:404
+    source: apps/admin-console/src/components/clients.tsx:1605
   reviewChange:
     type: action
     component: Button
@@ -285,7 +278,7 @@ nodes:
     when: advancedForm
     in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:419
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:302
   wizardLink:
     type: action
     component: LinkButton
@@ -295,7 +288,7 @@ nodes:
     emits: WIZARD
     when: advancedForm
     in: [advancedShown, advancedRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:422
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:305
 
   # The review of the new client, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -365,14 +358,14 @@ nodes:
     role: alertdialog
     name: { labelledBy: revealTitle }
     in: [revealing]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:427
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:310
   revealTitle:
     type: text
     component: Heading
     role: heading
     text: { key: ClientCreate.created }
     in: [revealing]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:428
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:311
 
 edges:
   - { labelledBy: [revealDialog, revealTitle] }

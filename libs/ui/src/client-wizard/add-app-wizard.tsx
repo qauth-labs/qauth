@@ -215,6 +215,8 @@ function problemMessage(t: Translate, problem: DetailsProblem): string {
       return t('ui.client-wizard.problem.scopes-too-many');
     case 'scope-too-long':
       return t('ui.client-wizard.problem.scope-too-long');
+    case 'jwks-uri-required':
+      return t('ui.client-wizard.problem.jwks-uri-required');
     case 'jwks-uri':
       return t('ui.client-wizard.problem.jwks-uri');
   }

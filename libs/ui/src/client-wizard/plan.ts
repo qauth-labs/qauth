@@ -69,6 +69,7 @@ export type DetailsProblemCode =
   | 'scopes-required'
   | 'scopes-too-many'
   | 'scope-too-long'
+  | 'jwks-uri-required'
   | 'jwks-uri';
 
 export interface DetailsProblem {
@@ -233,7 +234,10 @@ export function detailsProblems(
   }
 
   const jwksUri = details.jwksUri.trim();
-  if (keysAsked(type, details, host) && jwksUri.length > 0) {
+  if (keysAsked(type, details, host) && jwksUri.length === 0) {
+    // The admin API registers a private_key_jwt client only with its keys (RFC 7591 §2).
+    problems.push({ field: 'jwksUri', code: 'jwks-uri-required' });
+  } else if (keysAsked(type, details, host)) {
     let url: URL | undefined;
     try {
       url = new URL(jwksUri);
@@ -260,7 +264,10 @@ export function environmentOf(details: AppDetails, host: AppHost): ClientEnviron
     : strictestOf(host.environments);
 }
 
-/** Whether the details step asks for a JWKS URL: a `private_key_jwt` client on a surface that registers keys. */
+/**
+ * Whether the details step asks for a JWKS URL, and needs one: a `private_key_jwt` client on a
+ * surface that registers keys.
+ */
 export function keysAsked(type: AppType, details: AppDetails, host: AppHost): boolean {
   return host.setsKeys && authMethodOf(type, details) === 'private_key_jwt';
 }

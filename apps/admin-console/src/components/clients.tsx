@@ -1061,6 +1061,12 @@ export function accessPatchOf(
     (client.grantTypes as readonly string[]).includes(grant)
   );
   if (!sameValue(grantTypes, heldGrants)) patch['grantTypes'] = grantTypes;
+  // The code response type goes with the authorization_code grant, and only with it: the admin
+  // API refuses one without the other, and derives neither on an update.
+  const responseTypes = grantTypes.includes('authorization_code') ? ['code'] : [];
+  if (!sameValue(responseTypes, [...client.responseTypes])) {
+    patch['responseTypes'] = responseTypes;
+  }
   const scopes = scopesIn(draft.scopes);
   if (!sameValue(scopes, client.scopes)) patch['scopes'] = scopes;
   const machineScopes =
@@ -1408,6 +1414,211 @@ export function keysPatchOf(
     if (!sameValue(keys, client.jwks)) patch['jwks'] = keys;
   }
   return { patch };
+}
+
+/** The full new-client form's draft: the members a new client needs, which its page then changes. */
+export interface NewClientDraft {
+  readonly name: string;
+  readonly description: string;
+  readonly tokenEndpointAuthMethod: AdminSchemas.AdminClient['tokenEndpointAuthMethod'];
+  readonly grantTypes: readonly string[];
+  readonly redirectUris: string;
+  readonly scopes: string;
+  readonly environment: ClientEnvironment;
+  readonly jwksUri: string;
+}
+
+/** What the full form gets wrong before anything is asked, by field. */
+export type NewClientProblems = Partial<
+  Record<'name' | 'grantTypes' | 'jwksUri', ClientFormProblem>
+>;
+
+/**
+ * What the full form refuses before it asks anything: a client with no name or no flow, and a
+ * `private_key_jwt` client with no key set, which the admin API registers only with one
+ * (RFC 7591 §2).
+ */
+export function newClientProblemsOf(draft: NewClientDraft): NewClientProblems {
+  return {
+    ...(draft.name.trim() === '' ? { name: { kind: 'required' } } : {}),
+    ...(draft.grantTypes.length === 0 ? { grantTypes: { kind: 'required' } } : {}),
+    ...(draft.tokenEndpointAuthMethod === 'private_key_jwt' && draft.jwksUri.trim() === ''
+      ? { jwksUri: { kind: 'required' } }
+      : {}),
+  };
+}
+
+/** The body the full form's draft creates a client with: the code response type with its grant. */
+export function newClientBodyOf(draft: NewClientDraft): Record<string, unknown> {
+  const description = draft.description.trim();
+  return {
+    name: draft.name.trim(),
+    ...(description === '' ? {} : { description }),
+    tokenEndpointAuthMethod: draft.tokenEndpointAuthMethod,
+    ...(draft.tokenEndpointAuthMethod === 'private_key_jwt'
+      ? { jwksUri: draft.jwksUri.trim() }
+      : {}),
+    grantTypes: [...draft.grantTypes],
+    responseTypes: draft.grantTypes.includes('authorization_code') ? ['code'] : [],
+    redirectUris: linesIn(draft.redirectUris),
+    scopes: scopesIn(draft.scopes),
+    environment: draft.environment,
+  };
+}
+
+/**
+ * The full new-client form's fields, each with its explanation and docs link as on a client's
+ * page: the name, the authentication method and, for `private_key_jwt`, its key set URL, the
+ * flows the deployment offers, the redirect URIs, the scopes and the environment, within the
+ * realm's ceiling.
+ */
+export function NewClientFields({
+  draft,
+  set,
+  problems,
+  disabled,
+  environments,
+  grants,
+}: {
+  readonly draft: NewClientDraft;
+  readonly set: <K extends keyof NewClientDraft>(key: K, value: NewClientDraft[K]) => void;
+  readonly problems: NewClientProblems;
+  readonly disabled: boolean;
+  readonly environments: readonly ClientEnvironment[];
+  readonly grants: AdvertisedGrants;
+}) {
+  const { t } = useTranslator();
+  const label = useClientFieldLabel();
+  const problemText = useProblemText();
+  const environmentName = useEnvironmentName();
+  const grantName = useGrantName();
+  const error = (field: keyof NewClientProblems) => {
+    const problem = problems[field];
+    return problem === undefined ? {} : { error: problemText(problem) };
+  };
+  return (
+    <>
+      <ClientSettingRow
+        field="name"
+        value={draft.name}
+        {...error('name')}
+        control={(field) => (
+          <TextControl
+            field={field}
+            value={draft.name}
+            onChange={(value) => set('name', value)}
+            disabled={disabled}
+          />
+        )}
+      />
+      <ClientSettingRow
+        field="description"
+        value={draft.description.trim() === '' ? null : draft.description}
+        control={(field) => (
+          <TextControl
+            field={field}
+            value={draft.description}
+            onChange={(value) => set('description', value)}
+            disabled={disabled}
+          />
+        )}
+      />
+      <ClientSettingRow
+        field="tokenEndpointAuthMethod"
+        value={draft.tokenEndpointAuthMethod}
+        control={(field) => (
+          <SelectControl
+            field={field}
+            value={draft.tokenEndpointAuthMethod}
+            onChange={(value) =>
+              set('tokenEndpointAuthMethod', value as NewClientDraft['tokenEndpointAuthMethod'])
+            }
+            disabled={disabled}
+            options={[
+              { value: 'client_secret_basic', label: t('admin.clients.auth.basic') },
+              { value: 'client_secret_post', label: t('admin.clients.auth.post') },
+              { value: 'private_key_jwt', label: t('admin.clients.auth.private-key-jwt') },
+              { value: 'none', label: t('admin.clients.auth.none') },
+            ]}
+          />
+        )}
+      />
+      {draft.tokenEndpointAuthMethod === 'private_key_jwt' ? (
+        <ClientSettingRow
+          field="jwksUri"
+          value={draft.jwksUri.trim() === '' ? null : draft.jwksUri}
+          {...error('jwksUri')}
+          control={(field) => (
+            <TextControl
+              field={field}
+              value={draft.jwksUri}
+              onChange={(value) => set('jwksUri', value)}
+              disabled={disabled}
+              inputMode="url"
+            />
+          )}
+        />
+      ) : null}
+      <ClientSettingRow
+        field="grantTypes"
+        value={draft.grantTypes}
+        {...error('grantTypes')}
+        control={(field) => (
+          <ChoicesControl
+            field={field}
+            legend={label('grantTypes') ?? 'grantTypes'}
+            chosen={draft.grantTypes}
+            onChange={(value) => set('grantTypes', value)}
+            disabled={disabled}
+            options={offeredGrants([], grants).map((grant) => ({
+              value: grant,
+              label: grantName(grant),
+            }))}
+          />
+        )}
+      />
+      <ClientSettingRow
+        field="redirectUris"
+        value={linesIn(draft.redirectUris)}
+        control={(field) => (
+          <LinesControl
+            field={field}
+            value={draft.redirectUris}
+            onChange={(value) => set('redirectUris', value)}
+            disabled={disabled}
+          />
+        )}
+      />
+      <ClientSettingRow
+        field="scopes"
+        value={scopesIn(draft.scopes)}
+        control={(field) => (
+          <TextControl
+            field={field}
+            value={draft.scopes}
+            onChange={(value) => set('scopes', value)}
+            disabled={disabled}
+          />
+        )}
+      />
+      <ClientSettingRow
+        field="environment"
+        value={draft.environment}
+        control={(field) => (
+          <SelectControl
+            field={field}
+            value={draft.environment}
+            onChange={(value) => set('environment', value as ClientEnvironment)}
+            disabled={disabled}
+            options={environments.map((environment) => ({
+              value: environment,
+              label: environmentName(environment),
+            }))}
+          />
+        )}
+      />
+    </>
+  );
 }
 
 /**

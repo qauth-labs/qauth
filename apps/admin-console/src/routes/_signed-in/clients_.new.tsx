@@ -1,4 +1,4 @@
-import { Alert, Button, Heading, Input, Label, Link, Text } from '@qauth-labs/ui';
+import { Alert, Button, Heading, Link, Text } from '@qauth-labs/ui';
 import {
   AddAppWizard,
   type AppHost,
@@ -23,17 +23,16 @@ import {
 import { useAskedReview } from '../../components/client-review';
 import {
   clientPath,
-  linesIn,
-  offeredGrants,
-  scopesIn,
+  newClientBodyOf,
+  type NewClientDraft,
+  NewClientFields,
+  type NewClientProblems,
+  newClientProblemsOf,
   useClientFieldLabel,
-  useEnvironmentName,
-  useGrantName,
 } from '../../components/clients';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
-import { FIELD_CLASS } from '../../components/realm-policy';
 import { usersHref } from '../../components/users';
-import { type ClientEnvironment, loadNewClient, type NewClientView } from '../../server/clients';
+import { loadNewClient, type NewClientView } from '../../server/clients';
 import type { ConsoleView } from '../../server/console-data';
 import { useConsoleView } from '../_signed-in';
 
@@ -213,17 +212,6 @@ function Wizard({
   );
 }
 
-/** The full form's draft: the members a new client needs, which its page then changes. */
-interface AdvancedDraft {
-  readonly name: string;
-  readonly description: string;
-  readonly tokenEndpointAuthMethod: string;
-  readonly grantTypes: readonly string[];
-  readonly redirectUris: string;
-  readonly scopes: string;
-  readonly environment: ClientEnvironment;
-}
-
 /**
  * The full form, for an admin who knows what they want: the name, the authentication method, the
  * grants, the redirect URIs, the scopes and the environment. The client's page sets the rest.
@@ -238,10 +226,9 @@ function AdvancedForm({
   const { t } = useTranslator();
   const id = useId();
   const fields = useCreateFields();
-  const environmentName = useEnvironmentName();
   const host = hostOf(data);
   const review = useAskedReview(view.csrf);
-  const [draft, setDraft] = useState<AdvancedDraft>({
+  const [draft, setDraft] = useState<NewClientDraft>({
     name: '',
     description: '',
     tokenEndpointAuthMethod: 'client_secret_basic',
@@ -249,32 +236,21 @@ function AdvancedForm({
     redirectUris: '',
     scopes: 'openid profile email',
     environment: host.environments[host.environments.length - 1] ?? 'production',
+    jwksUri: '',
   });
-  const [missing, setMissing] = useState(false);
+  const [problems, setProblems] = useState<NewClientProblems>({});
   const [created, setCreated] = useState<CreatedClient | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const set = <K extends keyof AdvancedDraft>(key: K, value: AdvancedDraft[K]) =>
+  const set = <K extends keyof NewClientDraft>(key: K, value: NewClientDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
-  const grantLabel = useGrantName();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setFailed(null);
-    if (draft.name.trim() === '' || draft.grantTypes.length === 0) {
-      setMissing(true);
-      return;
-    }
-    setMissing(false);
-    const body: Record<string, unknown> = {
-      name: draft.name.trim(),
-      ...(draft.description.trim() === '' ? {} : { description: draft.description.trim() }),
-      tokenEndpointAuthMethod: draft.tokenEndpointAuthMethod,
-      grantTypes: [...draft.grantTypes],
-      ...(draft.grantTypes.includes('authorization_code') ? { responseTypes: ['code'] } : {}),
-      redirectUris: linesIn(draft.redirectUris),
-      scopes: scopesIn(draft.scopes),
-      environment: draft.environment,
-    };
+    const found = newClientProblemsOf(draft);
+    setProblems(found);
+    if (Object.keys(found).length > 0) return;
+    const body = newClientBodyOf(draft);
     const result = await review.ask({
       heading: t('admin.clients.create.review'),
       note: t('admin.clients.create.effect'),
@@ -310,111 +286,18 @@ function AdvancedForm({
           {t('admin.clients.advanced.heading')}
         </Heading>
         <Text>{t('admin.clients.advanced.body')}</Text>
-        {missing ? <Alert variant="error">{t('admin.clients.advanced.missing')}</Alert> : null}
+        {Object.keys(problems).length > 0 ? (
+          <Alert variant="error">{t('admin.clients.problem.summary')}</Alert>
+        ) : null}
         {failed === null ? null : <Alert variant="error">{failed}</Alert>}
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={`${id}-name`}>{t('admin.clients.field.name')}</Label>
-          <Input
-            id={`${id}-name`}
-            value={draft.name}
-            onChange={(event) => set('name', event.target.value)}
-            disabled={review.open}
-            className="sm:max-w-96"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={`${id}-description`}>{t('admin.clients.field.description')}</Label>
-          <Input
-            id={`${id}-description`}
-            value={draft.description}
-            onChange={(event) => set('description', event.target.value)}
-            disabled={review.open}
-            className="sm:max-w-96"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={`${id}-method`}>{t('admin.clients.field.auth-method')}</Label>
-          <select
-            id={`${id}-method`}
-            value={draft.tokenEndpointAuthMethod}
-            onChange={(event) => set('tokenEndpointAuthMethod', event.target.value)}
-            disabled={review.open}
-            className={FIELD_CLASS}
-          >
-            <option value="client_secret_basic">{t('admin.clients.auth.basic')}</option>
-            <option value="client_secret_post">{t('admin.clients.auth.post')}</option>
-            <option value="private_key_jwt">{t('admin.clients.auth.private-key-jwt')}</option>
-            <option value="none">{t('admin.clients.auth.none')}</option>
-          </select>
-        </div>
-        <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-          <legend className="text-foreground mb-1 text-sm font-medium">
-            {t('admin.clients.field.grants')}
-          </legend>
-          {offeredGrants([], data.grants).map((grant) => (
-            <div key={grant} className="flex items-start gap-2">
-              <input
-                id={`${id}-grant-${grant}`}
-                type="checkbox"
-                checked={draft.grantTypes.includes(grant)}
-                disabled={review.open}
-                onChange={(event) =>
-                  set(
-                    'grantTypes',
-                    event.target.checked
-                      ? [...draft.grantTypes, grant]
-                      : draft.grantTypes.filter((held) => held !== grant)
-                  )
-                }
-                className="accent-primary mt-0.5 size-5 shrink-0"
-              />
-              <label htmlFor={`${id}-grant-${grant}`} className="text-foreground text-sm">
-                {grantLabel(grant)}
-              </label>
-            </div>
-          ))}
-        </fieldset>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={`${id}-redirects`}>{t('admin.clients.field.redirect-uris')}</Label>
-          <textarea
-            id={`${id}-redirects`}
-            value={draft.redirectUris}
-            onChange={(event) => set('redirectUris', event.target.value)}
-            disabled={review.open}
-            spellCheck={false}
-            aria-describedby={`${id}-redirects-help`}
-            className="rounded-control border-input bg-background text-foreground min-h-24 w-full max-w-full border px-2 py-1 font-mono text-sm sm:max-w-xl"
-          />
-          <p id={`${id}-redirects-help`} className="text-muted-foreground text-sm">
-            {t('admin.clients.lines-help')}
-          </p>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={`${id}-scopes`}>{t('admin.clients.field.scopes')}</Label>
-          <Input
-            id={`${id}-scopes`}
-            value={draft.scopes}
-            onChange={(event) => set('scopes', event.target.value)}
-            disabled={review.open}
-            className="sm:max-w-96"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={`${id}-environment`}>{t('admin.clients.field.environment')}</Label>
-          <select
-            id={`${id}-environment`}
-            value={draft.environment}
-            onChange={(event) => set('environment', event.target.value as ClientEnvironment)}
-            disabled={review.open}
-            className={FIELD_CLASS}
-          >
-            {host.environments.map((environment) => (
-              <option key={environment} value={environment}>
-                {environmentName(environment)}
-              </option>
-            ))}
-          </select>
-        </div>
+        <NewClientFields
+          draft={draft}
+          set={set}
+          problems={problems}
+          disabled={review.open}
+          environments={host.environments}
+          grants={data.grants}
+        />
         <div className="flex flex-wrap gap-4">
           <Button type="submit" disabled={review.open}>
             {t('admin.clients.review')}

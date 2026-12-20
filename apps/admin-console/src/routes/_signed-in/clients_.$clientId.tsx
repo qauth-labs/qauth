@@ -11,7 +11,7 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import {
   ChangeOutcome,
@@ -38,7 +38,7 @@ import {
   useEnvironmentName,
 } from '../../components/clients';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
-import { previewOperation, runSecurityOperation } from '../../components/step-up';
+import { previewOperation, runSecurityOperation, StepUpOutcome } from '../../components/step-up';
 import { usersHref } from '../../components/users';
 import {
   CLIENT_TABS,
@@ -154,6 +154,13 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
   const [moved, setMoved] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  // A change the admin API refused at its preview, with the fields it named: focused, so a page
+  // scrolled down to its form shows why.
+  const [previewRefusal, setPreviewRefusal] = useState<RefusedResult | null>(null);
+  const refusalRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (previewRefusal !== null) refusalRef.current?.focus();
+  }, [previewRefusal]);
   const review = useAskedReview(view.csrf, (result: RefusedResult) => {
     if (result.status === 412) setMoved(true);
   });
@@ -184,6 +191,7 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
     if (Object.keys(patch).length === 0) return false;
     void (async () => {
       setPreviewError(null);
+      setPreviewRefusal(null);
       setPreviewing(true);
       const answer = await previewOperation(
         { operation: 'clients.update', request: { path, body: patch } },
@@ -202,7 +210,7 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
         return;
       }
       if (answer.kind === 'refused') {
-        setPreviewError(t('admin.step-up.refused', { errorCode: answer.code }));
+        setPreviewRefusal(answer);
         return;
       }
       // The preview read the client as it is stored now. One another admin changed since this
@@ -271,6 +279,14 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
         <Alert variant="warning">{t('admin.clients.stale')}</Alert>
       ) : null}
       {previewError === null ? null : <Alert variant="error">{previewError}</Alert>}
+      {previewRefusal === null ? null : (
+        <div ref={refusalRef} tabIndex={-1} className="outline-none">
+          <StepUpOutcome
+            result={previewRefusal}
+            labelOf={(pointer) => fieldLabel(pointer.split('/')[1] ?? '')}
+          />
+        </div>
+      )}
       {review.element}
       <section aria-labelledby="client-facts-heading" className="flex flex-col gap-3">
         <Heading level={2} id="client-facts-heading">

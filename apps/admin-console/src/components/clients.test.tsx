@@ -15,11 +15,16 @@ import {
   httpsHref,
   keysDraftOf,
   keysPatchOf,
+  newClientBodyOf,
+  type NewClientDraft,
+  newClientProblemsOf,
   offeredGrants,
   settingsDraftOf,
   settingsPatchOf,
   settingsProblemsOf,
+  useClientFieldLabel,
 } from './clients';
+import { StepUpOutcome } from './step-up';
 
 /**
  * THE CLIENT FORMS (#701): what each tab's form sends, and what it refuses
@@ -245,6 +250,30 @@ describe('the Access form', () => {
     });
   });
 
+  it('sends the code response type with the authorization code grant, both ways', () => {
+    const draft = accessDraftOf(CLIENT);
+    // A machine client: the code flow, and with it its response type, taken away.
+    expect(accessPatchOf(CLIENT, { ...draft, grantTypes: ['client_credentials'] })).toEqual({
+      grantTypes: ['client_credentials'],
+      responseTypes: [],
+    });
+    // And given back to a client that has neither.
+    const machine: AdminSchemas.AdminClient = {
+      ...CLIENT,
+      grantTypes: ['client_credentials'],
+      responseTypes: [],
+    };
+    expect(
+      accessPatchOf(machine, {
+        ...accessDraftOf(machine),
+        grantTypes: ['authorization_code', 'client_credentials'],
+      })
+    ).toEqual({
+      grantTypes: ['authorization_code', 'client_credentials'],
+      responseTypes: ['code'],
+    });
+  });
+
   it('sends a first-party native app’s policy with its profile and reason', () => {
     expect(
       accessPatchOf(CLIENT, {
@@ -287,5 +316,82 @@ describe('the metadata document link', () => {
     expect(httpsHref('http://agent.example.com/client.json')).toBeUndefined();
     expect(httpsHref('not a url')).toBeUndefined();
     expect(httpsHref(null)).toBeUndefined();
+  });
+});
+
+describe('the full new-client form', () => {
+  const draft: NewClientDraft = {
+    name: ' Ledger ',
+    description: '',
+    tokenEndpointAuthMethod: 'client_secret_basic',
+    grantTypes: ['authorization_code', 'refresh_token'],
+    redirectUris: 'https://ledger.example.com/callback\nhttps://ledger.example.com/callback',
+    scopes: 'openid profile',
+    environment: 'production',
+    jwksUri: 'https://stray.example.com/jwks.json',
+  };
+
+  it('needs a name, a flow, and a key set for a client that signs its tokens', () => {
+    expect(newClientProblemsOf(draft)).toEqual({});
+    expect(newClientProblemsOf({ ...draft, name: ' ', grantTypes: [] })).toEqual({
+      name: { kind: 'required' },
+      grantTypes: { kind: 'required' },
+    });
+    expect(
+      newClientProblemsOf({ ...draft, tokenEndpointAuthMethod: 'private_key_jwt', jwksUri: ' ' })
+    ).toEqual({ jwksUri: { kind: 'required' } });
+  });
+
+  it('creates with the code response type beside its grant, and a key set only with its method', () => {
+    expect(newClientBodyOf(draft)).toEqual({
+      name: 'Ledger',
+      tokenEndpointAuthMethod: 'client_secret_basic',
+      grantTypes: ['authorization_code', 'refresh_token'],
+      responseTypes: ['code'],
+      redirectUris: ['https://ledger.example.com/callback'],
+      scopes: ['openid', 'profile'],
+      environment: 'production',
+    });
+    expect(
+      newClientBodyOf({
+        ...draft,
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        grantTypes: ['client_credentials'],
+      })
+    ).toMatchObject({
+      jwksUri: 'https://stray.example.com/jwks.json',
+      grantTypes: ['client_credentials'],
+      responseTypes: [],
+    });
+  });
+});
+
+describe('a refused change', () => {
+  it('lists the fields the admin API named, by their names where the page has them', () => {
+    function Refusal() {
+      const label = useClientFieldLabel();
+      return (
+        <StepUpOutcome
+          result={{
+            kind: 'refused',
+            status: 422,
+            code: 'unprocessable_content',
+            issues: [
+              { pointer: '/notAField', message: 'is not a member of a client' },
+              { pointer: '/redirectUris', message: 'a redirect URI must be absolute' },
+            ],
+          }}
+          labelOf={(pointer) => label(pointer.split('/')[1] ?? '')}
+        />
+      );
+    }
+    const container = render(<Refusal />);
+    const items = [...container.querySelectorAll('[data-refusal-issues] li')].map(
+      (item) => item.textContent
+    );
+    expect(items).toEqual([
+      '/notAField is not a member of a client',
+      `${en.t('admin.clients.field.redirect-uris')} a redirect URI must be absolute`,
+    ]);
   });
 });

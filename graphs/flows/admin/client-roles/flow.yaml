@@ -85,22 +85,22 @@ states:
       description where it has one, or that the client has no roles. Then New client role, its name and description
       and Review the change, for a client an operator manages; for another, a note that only such a client holds
       client roles. The form is disabled while a review is open.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:746
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:762
     on:
       CREATE:
         - guard: 'canCreate and nameMissing'
           target: createRefused
           say: 'the admin presses Review the change with no name: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:709
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:725
         - guard: canCreate
           target: reviewing
           say: 'the admin presses Review the change'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:719
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:735
       OPEN_ROLE:
         target: left
         guard: "roles == 'some'"
         say: "the admin follows a role's name: its page loads (flows/admin/roles)"
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:759
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:775
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab: another tab, Back to the clients, or the navigation'
@@ -109,7 +109,7 @@ states:
   createRefused:
     title: Say the new role needs a name
     description: 'An error alert over the form, Fill this in. Nothing is sent.'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:781
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:797
     on:
       TYPE:
         target: createRefused
@@ -119,10 +119,10 @@ states:
         - guard: nameMissing
           target: createRefused
           say: 'the admin presses Review the change again, with no name'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:709
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:725
         - target: reviewing
           say: 'the admin presses Review the change with a name'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:719
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:735
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
@@ -157,7 +157,7 @@ states:
       DONE:
         target: roleCreated
         say: 'the role was created: the console loads the tab again with ?done=role-created'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:390
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:406
       FAIL.notRun:
         target: notMade
         say: 'the admin API refuses the role (a name the client holds already among them), or the session ended'
@@ -184,7 +184,7 @@ states:
   roleCreated:
     type: final
     title: Say the client role was added, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:974
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:990
     response:
       body:
         outcome: 'role created: the tab loads again with ?done=role-created, says the role was added, and lists it'
@@ -199,8 +199,8 @@ assertions:
   - id: only-a-managed-client-gets-a-role
     never: "state in ['reviewing', 'savingRole', 'notMade', 'roleCreated'] and not managed"
     say: 'A client role is created only for a client an operator manages'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:771
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:787
   - id: no-role-without-a-name
     never: "state in ['reviewing', 'savingRole', 'notMade', 'roleCreated'] and name == 'empty'"
     say: 'A client role is created only with a name'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:709
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:725

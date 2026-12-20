@@ -111,7 +111,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:252
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:260
   clientBody:
     type: text
     component: Text
@@ -129,7 +129,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:253
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:261
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -138,7 +138,7 @@ nodes:
     tone: success
     text: { key: ClientSettings.doneUpdated }
     in: [updated]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:962
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:978
   # A client registered from its metadata document: read-only, with a link to its document when it is https.
   cimdNotice:
     type: status
@@ -148,7 +148,7 @@ nodes:
     text: { key: ClientSettings.cimd }
     when: cimd
     in: [clientShown]
-    source: apps/admin-console/src/components/clients.tsx:1530
+    source: apps/admin-console/src/components/clients.tsx:1741
   cimdLink:
     type: action
     component: LinkButton
@@ -157,7 +157,7 @@ nodes:
     text: { key: ClientSettings.cimdLink }
     when: cimd
     in: [clientShown]
-    source: apps/admin-console/src/components/clients.tsx:1535
+    source: apps/admin-console/src/components/clients.tsx:1746
   # The page holds no version of the client: it changes nothing.
   staleNotice:
     type: alert
@@ -167,7 +167,7 @@ nodes:
     text: { key: ClientSettings.stale }
     when: "version == 'none'"
     in: [clientShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:271
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:279
   # The client changed since the page loaded: a preview read another version, or a save was refused (412).
   movedNotice:
     type: alert
@@ -176,7 +176,7 @@ nodes:
     tone: warning
     text: { key: ClientSettings.moved }
     in: [clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:258
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
   reloadLink:
     type: action
     component: LinkButton
@@ -185,7 +185,7 @@ nodes:
     text: { key: ClientSettings.reload }
     emits: RELOAD
     in: [clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:260
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -194,7 +194,7 @@ nodes:
     tone: danger
     text: { oneOf: [ClientSettings.lost, ClientSettings.signedOut, ClientSettings.previewRefused] }
     in: [previewFailed]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:273
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:281
   factsHeading:
     type: text
     component: Heading
@@ -213,7 +213,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:276
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:292
   # The tabs: a navigation landmark of links, the current one marked.
   tabs:
     type: list
@@ -233,7 +233,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:320
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:336
 
   # The tab's form: disabled while a preview or a review is open, while the page holds no current version, and for a
   # client registered from its document.
@@ -390,7 +390,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/clients.tsx:1131
+    source: apps/admin-console/src/components/clients.tsx:1137
   authMethodSelect:
     type: field
     component: Select
@@ -413,7 +413,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/clients.tsx:1453
+    source: apps/admin-console/src/components/clients.tsx:1664
   reviewButton:
     type: action
     component: Button

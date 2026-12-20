@@ -240,7 +240,7 @@
     "description": "The label of the URL of the client's public keys. JWKS is the usual abbreviation of \"JSON Web Key Set\": keep it."
   },
   "ui.client-wizard.details.jwks-uri-help": {
-    "message": "Optional. The https URL of the client's public keys. Leave it empty to add the keys on the client's page later.",
+    "message": "The https URL of the client's public keys, which it signs its tokens with. A client that authenticates with a signed token needs one.",
     "description": "The help under the key set URL field."
   },
   "ui.client-wizard.details.dpop": {
@@ -306,6 +306,10 @@
   "ui.client-wizard.problem.scope-too-long": {
     "message": "Use at most 255 characters in each scope.",
     "description": "The error when a scope is too long."
+  },
+  "ui.client-wizard.problem.jwks-uri-required": {
+    "message": "Enter the URL of the client's public keys.",
+    "description": "The problem under the key set URL field when it is empty: a client that authenticates with private_key_jwt needs its keys."
   },
   "ui.client-wizard.problem.jwks-uri": {
     "message": "Enter an https URL with no fragment.",
@@ -8119,10 +8123,6 @@
     "message": "Nothing to review: the form holds what the client already has.",
     "description": "Shown when a client form changes nothing."
   },
-  "admin.clients.lines-help": {
-    "message": "One URI a line.",
-    "description": "The help of a field that takes one URI a line."
-  },
   "admin.clients.cimd.body": {
     "message": "This client was registered from its Client ID Metadata Document, so it is read-only here: its document is where it changes. It can still be suspended.",
     "description": "Shown on the page of a client registered from its metadata document."
@@ -8514,10 +8514,6 @@
   "admin.clients.advanced.body": {
     "message": "What a new client needs. Its page sets the rest once it is created.",
     "description": "Under the heading of the full form of a new client."
-  },
-  "admin.clients.advanced.missing": {
-    "message": "Give the client a name and at least one flow.",
-    "description": "Shown when the full form of a new client lacks a name or a flow."
   },
   "admin.clients.advanced.wizard": {
     "message": "Use the guided setup instead",

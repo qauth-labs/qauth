@@ -144,15 +144,15 @@ initial: openingTab
 states:
   openingTab:
     title: Open the Credentials tab's secrets
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:461
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:477
     always:
       - guard: holdsNoSecret
         target: noSecret
         say: 'the client proves who it is without a secret'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:465
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:481
       - target: secretsShown
         say: 'the client proves who it is with a secret: the panel shows them'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:468
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:484
 
   secretsShown:
     title: List the client's secrets
@@ -172,13 +172,13 @@ states:
           target: reviewing
           effect: [askAdd]
           say: 'the admin presses Add a secret: the page opens the review of the new secret'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:477
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:493
       RETIRE:
         target: reviewing
         guard: canRetire
         effect: [askRetire]
         say: 'the admin presses Retire on one of two secrets: the page opens the review of its retirement'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:508
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:524
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab: another tab, Back to the clients, or the navigation'
@@ -203,7 +203,7 @@ states:
         - target: reviewing
           effect: [askAdd]
           say: 'the admin presses Add a secret with a label that passes'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:477
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:493
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
@@ -244,7 +244,7 @@ states:
         - guard: 'adding and unread'
           target: addUnread
           say: 'the secret was added, but the answer carries no value the page can read: the review closes'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:504
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:520
         - guard: adding
           target: revealing
           say: 'the secret was added: the review closes, and the panel shows its value once'
@@ -262,7 +262,7 @@ states:
         target: notMade
         effect: [markMoved]
         say: 'the admin API answers 412: the client changed since the page read its version'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:158
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:165
 
   notMade:
     title: Say the change was not made
@@ -302,13 +302,13 @@ states:
     description: >-
       No review is open, and a warning says the client changed since the page loaded, so nothing was changed, with a
       link that loads the tab again. Until then the panel shows the secrets alone.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:258
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
     on:
       RELOAD:
         target: secretsShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the client and its secrets as they now stand'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:260
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
@@ -319,7 +319,7 @@ states:
   secretAdded:
     type: final
     title: Say a secret was added, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:968
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:984
     response:
       body:
         outcome: >-
@@ -329,7 +329,7 @@ states:
   secretRetired:
     type: final
     title: Say the secret was retired, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:970
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:986
     response:
       body:
         outcome: 'secret retired: the tab loads again with ?done=secret-retired and no longer lists the secret'
@@ -337,7 +337,7 @@ states:
   addUnread:
     type: final
     title: Say the secret was added but its answer could not be read
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:504
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:520
     response:
       body:
         outcome: >-
@@ -347,7 +347,7 @@ states:
   noSecret:
     type: final
     title: Say the client holds no secret
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:466
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:482
     response:
       body:
         outcome: >-
@@ -372,7 +372,7 @@ assertions:
   - id: no-change-without-the-clients-version
     never: "state in ['reviewing', 'addRefused'] and (not changeable)"
     say: "No secret is added or retired while the page holds no current version of the client, or for a document's client"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:473
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:489
   - id: nothing-sent-for-a-refused-label
     never: "state in ['reviewing', 'steppingUp', 'revealing', 'secretAdded'] and change == 'add' and label == 'refused'"
     say: 'A secret is added only with a label the panel takes'

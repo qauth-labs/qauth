@@ -27,7 +27,9 @@
 # - The Settings form checks its draft before anything is asked: a name, whole numbers of 1 or more for the lifetimes
 #   and the introspection budget, and no token lifetime longer than the realm's (the access token's for the
 #   environment the client would run in under the realm's ceiling). The key form takes a JSON Web Key Set of public
-#   keys alone. The Access form checks nothing of its own: the admin API's preview refuses what it does not take.
+#   keys alone. The Access form checks nothing of its own: the admin API's preview refuses what it does not take, and
+#   the page lists each field the refusal names. The Access form sends the code response type with the authorization
+#   code grant and none without it, as the admin API holds them together.
 # - A client registered from a Client ID Metadata Document is read-only (ADR-012 Decision 3): the page says so, links
 #   its document, and its forms are disabled.
 # - Exits are what the page says once the change ran, named in camelCase: the client's page, loaded again on its tab
@@ -243,7 +245,7 @@ states:
       each field with the value the client holds. The forms are disabled for a client registered from its document
       and while the page holds no current version. After a Review the change that found nothing to review, an alert
       in the form says so.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:249
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:257
     on:
       REVIEW:
         - guard: refusedEdit
@@ -254,12 +256,12 @@ states:
           target: clientShown
           effect: [sayUnchanged]
           say: 'the admin presses Review the change with the client as it is: no preview is asked, and nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:184
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:191
         - guard: changeable
           target: previewing
           effect: [chooseReview]
           say: 'the admin presses Review the change'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:183
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:190
       NAVIGATE:
         target: left
         say: 'the admin leaves the page: Back to the clients, another tab, or the navigation'
@@ -287,11 +289,11 @@ states:
           target: clientShown
           effect: [sayUnchanged]
           say: 'the draft passes and holds the client as it is: the errors go, and nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:184
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:191
         - target: previewing
           effect: [chooseReview]
           say: 'the admin presses Review the change with a draft that passes'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:183
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:190
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
@@ -303,7 +305,7 @@ states:
       The merge patch of what the form changed, as a change of the client (clients.update): the function asks the
       admin API's clients.preview, which changes nothing and answers the diff, its class and the client's ETag. While
       it is on its way, the forms are disabled.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:188
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:196
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -311,40 +313,42 @@ states:
           target: clientMoved
           effect: [markMoved]
           say: 'the preview read a version of the client another admin saved after the page loaded: nothing is reviewed'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:210
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:218
         - target: reviewing
           say: "the function answers the admin API's preview, which read the version the page holds"
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:215
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:223
       FAIL.refused:
         target: previewFailed
         say: 'the function or the admin API refuses the preview, with its code, such as for a setting the realm does not allow'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:204
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:212
       FAIL.session:
         target: previewFailed
         say: 'the session ended'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:196
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:204
       FAIL.unanswered:
         target: previewFailed
         say: 'the console stops answering'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:192
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:200
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:200
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:208
 
   previewFailed:
     title: Say the preview could not be had
     description: >-
-      An error alert over the facts: the refusal with its code, the session that ended or the console that stopped
-      answering. Nothing changed, and the form stays as the admin left it.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:273
+      An error alert over the facts: the refusal with its code and, under it, each field the admin API named with its
+      reason, by the field's name (or its JSON pointer for a member the page does not name), focused so a page
+      scrolled to its form shows it; or the session that ended, or the console that stopped answering. Nothing
+      changed, and the form stays as the admin left it.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:281
     on:
       REVIEW:
         target: previewing
         guard: changeable
         effect: [chooseReview]
         say: 'the admin presses Review the change again'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:183
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:190
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
@@ -391,7 +395,7 @@ states:
       DONE:
         target: updated
         say: 'the change ran: the console loads the page again on its tab with ?done=updated'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:179
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:186
       FAIL.refused:
         target: notMade
         say: 'the admin API refuses the change, with its code'
@@ -404,7 +408,7 @@ states:
         target: notMade
         effect: [markMoved]
         say: 'the admin API answers 412: the client changed since the page read its version'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:158
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:165
 
   steppingUp:
     title: Run the security change through the step-up
@@ -418,7 +422,7 @@ states:
       DONE:
         target: updated
         say: 'the change ran: the console loads the page again on its tab with ?done=updated'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:179
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:186
       FAIL.notRun:
         target: notMade
         say: >-
@@ -429,7 +433,7 @@ states:
         target: notMade
         effect: [markMoved]
         say: 'the admin API answers 412: the client changed since the page read its version'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:158
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:165
 
   notMade:
     title: Say the change was not made
@@ -457,13 +461,13 @@ states:
     description: >-
       No review is open, and a warning says the client changed since the page loaded, so nothing was changed, with a
       link that loads the page again on its tab. Until then every form is disabled.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:258
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
     on:
       RELOAD:
         target: clientShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the page reads the client as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:260
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
@@ -474,7 +478,7 @@ states:
   updated:
     type: final
     title: Say the client was changed, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:962
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:978
     response:
       body:
         outcome: >-
@@ -485,7 +489,7 @@ states:
     type: final
     title: Go to a fresh sign-in
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:201
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:209
     response:
       body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
 
@@ -509,11 +513,11 @@ assertions:
   - id: no-change-of-a-document-client
     never: "state in ['previewing', 'reviewing', 'choosingSave', 'saving', 'steppingUp', 'notMade', 'updated'] and cimd"
     say: 'A client registered from its metadata document is never changed here: its document is where it changes'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:163
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:170
   - id: no-change-without-the-clients-version
     never: "state in ['previewing', 'reviewing'] and (version == 'none' or moved)"
     say: 'No change of a client is asked while the page holds no current version of it to name in If-Match'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:161
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:168
   - id: no-lifetime-longer-than-the-realms
     never: "state in ['previewing', 'reviewing', 'saving', 'steppingUp', 'updated'] and longerThanRealm"
     say: >-

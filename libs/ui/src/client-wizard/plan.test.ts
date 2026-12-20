@@ -181,11 +181,6 @@ describe('each answer’s client payload', () => {
     expect(
       planOf('spa', filled('spa', CONSOLE, { dpop: false }), CONSOLE)?.dpopBoundAccessTokens
     ).toBe(false);
-    // A key set left out for now is registered on the client's page later, by the same admin.
-    expect(planOf('agent', filled('agent', CONSOLE), CONSOLE)).toMatchObject({
-      jwksUri: null,
-      forTheAdmin: [],
-    });
   });
 
   it('keeps the description, and drops repeated and empty lines and scopes', () => {
@@ -357,6 +352,10 @@ describe('the details’ problems', () => {
         CONSOLE
       )
     ).toEqual([{ field: 'jwksUri', code: 'jwks-uri' }]);
+    // The admin API registers a private_key_jwt client only with its keys, so the URL is needed.
+    expect(detailsProblems('agent', filled('agent', CONSOLE), CONSOLE)).toEqual([
+      { field: 'jwksUri', code: 'jwks-uri-required' },
+    ]);
     // The portal asks for none, so a stray value is no problem and never sent.
     const portal = filled('agent', PORTAL, { jwksUri: 'http://k.example.com' });
     expect(detailsProblems('agent', portal, PORTAL)).toEqual([]);
