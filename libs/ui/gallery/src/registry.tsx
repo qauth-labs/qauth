@@ -1577,7 +1577,7 @@ export const REGISTRY: readonly GalleryEntry[] = [
     title: 'CommandPalette',
     entry: 'interactive',
     exports: ['CommandPalette', 'looksLikeToken'],
-    notes: `Each open state has a page of its own (the links under it). The closed cell is the trigger, a link to the search page that Ctrl+K or ⌘K turns into the palette; only one palette on a page takes the shortcut, so the cells here leave it off. "searching" is the loading state; the palette has no disabled or invalid state. A pasted token is never searched (looksLikeToken("${PALETTE_TOKEN}") is ${String(looksLikeToken(PALETTE_TOKEN))}).`,
+    notes: `Each open state has a page of its own (the links under it). The closed cell is the trigger, a link to the search page that Ctrl+K or ⌘K turns into the palette; only one palette on a page takes the shortcut, so the cells here leave it off. "searching" is the loading state; the palette has no disabled or invalid state. A pasted token is never searched (looksLikeToken: ${String(looksLikeToken(PALETTE_TOKEN))} for the token state's query).`,
     states: [
       {
         name: 'closed',

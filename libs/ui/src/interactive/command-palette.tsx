@@ -11,7 +11,6 @@ import {
   Modal,
   ModalOverlay,
   SearchField,
-  Text,
 } from 'react-aria-components';
 
 import { useTranslator } from '../i18n/context';
@@ -352,16 +351,11 @@ export function CommandPalette({
                               )
                             }
                           >
-                            <Text slot="label" className="text-foreground">
-                              {result.label}
-                            </Text>
+                            <span className="text-foreground">{result.label}</span>
                             {result.description ? (
-                              <Text
-                                slot="description"
-                                className="text-muted-foreground font-mono text-xs"
-                              >
+                              <span className="text-muted-foreground font-mono text-xs">
                                 {result.description}
-                              </Text>
+                              </span>
                             ) : null}
                           </ListBoxItem>
                         )}
