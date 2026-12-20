@@ -463,14 +463,17 @@ export function ScreenHeading({
   id,
   heading,
   body,
+  className,
 }: {
   readonly id: string;
   readonly heading: string;
   readonly body: string;
+  /** Classes of the heading, such as `wrap-anywhere` for one that may be a URL. */
+  readonly className?: string;
 }) {
   return (
     <>
-      <Heading level={1} id={id}>
+      <Heading level={1} id={id} className={className}>
         {heading}
       </Heading>
       <Text>{body}</Text>

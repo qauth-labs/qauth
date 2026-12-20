@@ -527,7 +527,7 @@ export function ScopeForm({
 }
 
 /** One native radio button with its label: see `NativeSelect` for why it is native. */
-function Choice({
+export function Choice({
   id,
   name,
   checked,
@@ -558,7 +558,7 @@ function Choice({
 }
 
 /** One text field of a form, with its help and its error. */
-function TextField({
+export function TextField({
   id,
   label,
   value,

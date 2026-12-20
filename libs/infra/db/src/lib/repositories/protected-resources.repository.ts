@@ -102,12 +102,27 @@ export interface ProtectedResourceRegistration extends ProtectedResourceSettings
   readonly ownerUserId?: string;
 }
 
+/** What a page of a realm's protected resources keeps (#705). */
+export interface ProtectedResourceFilter {
+  /** Only the protected resources of this status. */
+  readonly status?: ProtectedResourceStatus;
+}
+
 /** The protected resource repository (#1087). Every method takes the realm first. */
 export interface ProtectedResourcesRepository {
   /** Every protected resource of the realm, by resource indicator. `[]` for an id that is not a UUID. */
   listByRealm(realmId: string, tx?: DbClient): Promise<ProtectedResource[]>;
-  /** One page of the realm's protected resources, newest first by `created_at` and then `id`. */
-  pageByRealm(realmId: string, page: KeysetPage, tx?: DbClient): Promise<ProtectedResource[]>;
+  /**
+   * One page of the realm's protected resources, newest first by `created_at`
+   * and then `id`; with `filter.status`, only those of that status, such as
+   * the queue of the pending ones an admin reviews (#705).
+   */
+  pageByRealm(
+    realmId: string,
+    page: KeysetPage,
+    tx?: DbClient,
+    filter?: ProtectedResourceFilter
+  ): Promise<ProtectedResource[]>;
   /** The protected resource `id` of the realm, or `undefined`. */
   findById(realmId: string, id: string, tx?: DbClient): Promise<ProtectedResource | undefined>;
   /**
@@ -230,7 +245,7 @@ export function createProtectedResourcesRepository(
         .orderBy(asc(protectedResources.resource));
     },
 
-    async pageByRealm(realmId, page, tx) {
+    async pageByRealm(realmId, page, tx, filter) {
       if (!isUuid(realmId)) return [];
       const after = page.after;
       return (tx ?? defaultDb)
@@ -239,6 +254,7 @@ export function createProtectedResourcesRepository(
         .where(
           and(
             eq(protectedResources.realmId, realmId),
+            filter?.status === undefined ? undefined : eq(protectedResources.status, filter.status),
             after === undefined
               ? undefined
               : or(

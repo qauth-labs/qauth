@@ -1,8 +1,9 @@
-# The admin console's realm settings screens (#695, #696; ADR-020 §5), as the console draws them: the pages
+# The admin console's realm settings screens (#695, #696, #705; ADR-020 §5), as the console draws them: the pages
 # (apps/admin-console/src/routes/_signed-in/settings/*.tsx), the login, sessions and tokens, email and event retention
 # screens (apps/admin-console/src/components/realm-settings.tsx), the brand screen (brand-settings.tsx), the
 # localization screen (localization-settings.tsx), the sign-in methods, password policy, brute-force, environment
-# posture and self-registration screens (sign-in-settings.tsx, whose list controls are list-controls.tsx), each value
+# posture, self-registration and resource server approval screens (sign-in-settings.tsx, whose list controls are
+# list-controls.tsx), each value
 # the server fixes in a read-only row there (FactRow), and the form they share (PolicyForm in realm-policy.tsx), each
 # setting in its row (RealmSettingRow, apps/admin-console/src/components/settings.tsx, which draws libs/ui's
 # SettingRow), in the shell of every signed-in page (drawn by flows/admin/server-info/ui.yaml).
@@ -88,6 +89,7 @@ nodes:
             RealmSettings.bruteForceHeading,
             RealmSettings.environmentHeading,
             RealmSettings.selfRegistrationHeading,
+            RealmSettings.resourceServersHeading,
           ],
       }
     in:
@@ -102,7 +104,7 @@ nodes:
       - saved
       - realm_settings_page.refused
       - realm_settings_page.failed
-    source: apps/admin-console/src/components/administration.tsx:473
+    source: apps/admin-console/src/components/administration.tsx:476
   body:
     type: text
     component: Text
@@ -121,6 +123,7 @@ nodes:
             RealmSettings.bruteForceBody,
             RealmSettings.environmentBody,
             RealmSettings.selfRegistrationBody,
+            RealmSettings.resourceServersBody,
           ],
       }
     in:
@@ -2378,6 +2381,66 @@ nodes:
         saved,
       ]
     source: apps/admin-console/src/components/sign-in-settings.tsx:720
+
+  # The resource server approval screen (#705): one setting, whether a developer's new resource server waits for an
+  # admin (the queue of flows/admin/resource-servers).
+  approvalSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ResourceServerSettings.section }
+    when: "screen == 'resourceServers'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:764
+  approvalSectionBody:
+    type: text
+    component: Text
+    text: { key: ResourceServerSettings.sectionBody }
+    when: "screen == 'resourceServers'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:765
+  approvalRequiredBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: ResourceServerSettings.approvalText }
+    checked: true
+    when: "screen == 'resourceServers'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:768
 
   # Under a list the screen refuses (#696).
   choicesError:

@@ -54,13 +54,13 @@ nodes:
     role: heading
     text: { key: Scopes.pageHeading }
     in: [listShown, creating, createRefused, reviewingCreate, savingScope, createNotMade, deleted]
-    source: apps/admin-console/src/components/administration.tsx:473
+    source: apps/admin-console/src/components/administration.tsx:476
   scopesBody:
     type: text
     component: Text
     text: { key: Scopes.pageBody, params: { realm: realm } }
     in: [listShown, creating, createRefused, reviewingCreate, savingScope, createNotMade, deleted]
-    source: apps/admin-console/src/components/administration.tsx:476
+    source: apps/admin-console/src/components/administration.tsx:479
   # The removal before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status

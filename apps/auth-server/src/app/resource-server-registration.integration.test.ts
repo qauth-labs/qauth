@@ -382,6 +382,31 @@ describe("a developer's resource server (#605, real containers)", () => {
     });
   });
 
+  it('keeps a rejected resource server out of every token, and tells its developer (#705)', async () => {
+    const owner = await developer();
+    const created = await register(owner.token, { resource: NOTES });
+    expect(created.statusCode, created.body).toBe(201);
+    const server = created.json<ResourceServerBody>();
+    expect(server.status).toBe('pending');
+    await machineClient(NOTES);
+
+    const rejected = await reviewAsAdmin(server.id, 'rejected');
+    expect(rejected.statusCode, rejected.body).toBe(200);
+    expect(rejected.json()).toMatchObject({ status: 'rejected', owner: owner.userId });
+
+    const refused = await tokenRequest(NOTES);
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json()).toMatchObject({ error: 'invalid_target' });
+    const read = await call('GET', `${RESOURCE_SERVERS}/${server.id}`, owner.token);
+    expect(read.json<ResourceServerBody>().status).toBe('rejected');
+
+    const notice = await mailMatching(({ mail }) => mail.template === 'resource_server_reviewed');
+    expect(notice).toMatchObject({
+      to: owner.email,
+      mail: { template: 'resource_server_reviewed', outcome: 'rejected' },
+    });
+  });
+
   it('refuses an indicator with a fragment, one the realm already registered, and one that is not https in a production realm', async () => {
     const owner = await developer();
     const other = await developer();

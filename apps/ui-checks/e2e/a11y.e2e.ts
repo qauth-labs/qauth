@@ -719,6 +719,60 @@ test('admin-console, the scope catalog screens’ forms, confirmations and revie
   }
 });
 
+// #705: a resource server's page, each form, confirmation and review a press opens: the approval
+// of one waiting for an admin, previewed, with the step-up dialog over its diff; a change of its
+// scopes, with a scope added and opened to listed clients, under review; and its deletion's
+// confirmation. Nothing is saved: the step-up dialog is scanned before Continue, so the fake realm
+// is left as it was.
+const CONSOLE_RESOURCE_SERVER = TARGETS.find(
+  (target) => target.id === 'admin-console/resource-server'
+);
+
+test('admin-console, a resource server’s decisions, form, confirmation and reviews', async ({
+  page,
+}) => {
+  test.skip(
+    CONSOLE_RESOURCE_SERVER === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const shown = CONSOLE_RESOURCE_SERVER as NonNullable<typeof CONSOLE_RESOURCE_SERVER>;
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const stepUp = async (loaded: Page) => {
+    await expect(diff(loaded)).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  const steps: ReadonlyArray<(loaded: Page) => Promise<void>> = [
+    async (loaded) => {
+      await loaded.getByRole('button', { name: 'Approve', exact: true }).click();
+      await stepUp(loaded);
+    },
+    async (loaded) => {
+      const form = loaded.getByRole('form', { name: 'Change the resource server' });
+      await form.getByRole('button', { name: 'Add a scope' }).click();
+      await form.getByLabel('Scope 3', { exact: true }).fill('notes:share');
+      await form.getByLabel('What scope 3 asks to allow', { exact: true }).fill('Share your notes');
+      await form.getByRole('checkbox', { name: 'Scope 3 is sensitive' }).check();
+      await form.getByRole('radio', { name: 'Only the clients listed below' }).check();
+      await form.getByLabel('Find a client', { exact: true }).fill('docs');
+      await form.getByRole('button', { name: 'Add docs-app' }).click();
+      await form.getByRole('button', { name: 'Review the change' }).click();
+      await stepUp(loaded);
+    },
+    async (loaded) => {
+      await loaded.getByRole('button', { name: 'Delete resource server', exact: true }).click();
+      await expect(
+        loaded.getByRole('alertdialog', {
+          name: 'Delete the resource server https://notes.example.com/mcp?',
+        })
+      ).toBeVisible();
+    },
+  ];
+  for (const prepare of steps) {
+    await checkPage(page, shown.url, { id: shown.id, prepare });
+  }
+});
+
 // #701: the client screens, each form, confirmation and review a press opens: a token lifetime
 // longer than the realm's, refused in the form; a change of the environment, previewed, with the
 // step-up dialog over its diff; a new secret's and all access revoked's reviews with the step-up

@@ -70,7 +70,7 @@ nodes:
       - saved
       - two_admin_page.refused
       - two_admin_page.failed
-    source: apps/admin-console/src/components/administration.tsx:473
+    source: apps/admin-console/src/components/administration.tsx:476
   body:
     type: text
     component: Text

@@ -88,7 +88,7 @@ nodes:
       - saved
       - user_profile_page.refused
       - user_profile_page.failed
-    source: apps/admin-console/src/components/administration.tsx:473
+    source: apps/admin-console/src/components/administration.tsx:476
   body:
     type: text
     component: Text

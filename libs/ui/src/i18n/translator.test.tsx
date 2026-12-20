@@ -253,6 +253,9 @@ describe('the test locale', () => {
       // #701: the admin console's client screens.
       status: 'S',
       declared: 'D',
+      // #705: the admin console's resource server screens.
+      consent: 'C',
+      languages: 'L',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

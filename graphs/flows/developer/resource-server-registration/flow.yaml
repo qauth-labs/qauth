@@ -38,8 +38,9 @@ scope:
     - 'the scope check of the token guard: a token without qauth:developer:write is refused with 403 insufficient_scope'
     - "the developer's other operations on their resource servers (list, read, change, delete), each held to its owner
       by owner equality (ADR-012): another developer's, or an operator's, answers 404"
-    - "an administrator's review (the admin API's change of the status, behind an approval), and the mail it sends
-      the owner when a resource server is approved or rejected"
+    - "an administrator's review (the admin API's change of the status, behind an approval, which the admin console's
+      resource server pages make: flows/admin/resource-servers), and the mail it sends the owner when a resource
+      server is approved or rejected"
 
 context:
   caller:

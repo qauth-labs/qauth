@@ -151,6 +151,12 @@ const PAGES = [
       'registration.cimd.deniedDomains',
     ],
   },
+  {
+    path: '/settings/resource-servers',
+    title: en.t('admin.resource-server-settings.title'),
+    nav: en.t('admin.nav.settings-resource-servers'),
+    settings: ['resourceServers.approvalRequired'],
+  },
 ] as const;
 
 async function signedIn(options: Parameters<typeof createSignedInApp>[0] = {}) {
@@ -594,6 +600,38 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
     const started = await save(body);
     expect(started).toMatchObject({ kind: 'approval' });
     expect(await approve(started)).toMatchObject({ kind: 'done' });
+  });
+
+  // #705: turning resource server approval off is a loosening, which waits
+  // for the passkey; turning it back on saves at once.
+  it('show turning resource server approval off as a loosening, which waits for the passkey', async () => {
+    const { preview, save, approve, page } = await signedIn();
+    const off = { resourceServers: { approvalRequired: false } };
+    expect(await preview(off)).toMatchObject({
+      class: 'security',
+      approvalRequired: true,
+      changes: [
+        {
+          path: 'resourceServers.approvalRequired',
+          before: true,
+          after: false,
+          direction: 'loosening',
+          class: 'security',
+          effects: ['token-content'],
+        },
+      ],
+    });
+    expect(await approve(await save(off))).toMatchObject({ kind: 'done' });
+    expect(
+      notDefault(await page('/settings/resource-servers'), 'resourceServers.approvalRequired')
+    ).toBe(true);
+    expect(await page('/resource-servers')).toContain(
+      escaped(en.t('admin.resource-servers.approval.off'))
+    );
+
+    const on = { resourceServers: { approvalRequired: true } };
+    expect(await preview(on)).toMatchObject({ class: 'write', approvalRequired: false });
+    expect(await save(on)).toMatchObject({ kind: 'done', status: 200 });
   });
 
   // Acceptance criterion of #696: tightening the environment ceiling asks

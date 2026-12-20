@@ -2927,6 +2927,10 @@
     "message": "Self-registration",
     "description": "A section of the admin console's navigation: dynamic client registration and the CIMD policy of the realm (#696)."
   },
+  "admin.nav.settings-resource-servers": {
+    "message": "Resource server approval",
+    "description": "A section of the admin console's navigation: whether a resource server a developer registers waits for an admin's approval (#705)."
+  },
   "admin.nav.settings-sessions": {
     "message": "Sessions and tokens",
     "description": "A section of the admin console's navigation: how long the realm's sessions and tokens last (#695)."
@@ -2986,6 +2990,10 @@
   "admin.nav.scopes": {
     "message": "Scopes",
     "description": "A section of the admin console's navigation: the realm's scope catalog, the consent text of each scope and the clients it is open to (#702)."
+  },
+  "admin.nav.resource-servers": {
+    "message": "Resource servers",
+    "description": "A section of the admin console's navigation: the realm's resource servers (MCP servers and APIs), and the queue of the ones a developer registered that wait for an admin (#705)."
   },
   "admin.nav.user-events": {
     "message": "User events",
@@ -9070,6 +9078,430 @@
   "admin.scopes.picker.typed-picked": {
     "message": "The scope lists this client already.",
     "description": "Shown under the client_id field when the client is listed already."
+  },
+  "admin.resource-servers.title": {
+    "message": "Resource servers",
+    "description": "The title of the resource server list page (#705)."
+  },
+  "admin.resource-servers.heading": {
+    "message": "Resource servers",
+    "description": "The heading of the resource server list page."
+  },
+  "admin.resource-servers.body": {
+    "message": "The resource servers of {realm}: the MCP servers and APIs a token may name as its audience, the scopes each defines and who may ask for them. Only an approved one is in force.",
+    "description": "Under the heading of the resource server list page. {realm} is the realm's name."
+  },
+  "admin.resource-servers.refused": {
+    "message": "Your role does not let you see this realm's resource servers.",
+    "description": "Shown when the admin API refuses the resource servers, or one of them, to the signed-in admin."
+  },
+  "admin.resource-servers.approval.on": {
+    "message": "A resource server a developer registers waits here until an admin approves it.",
+    "description": "On the resource server list when the realm asks an admin to approve a developer's new resource server."
+  },
+  "admin.resource-servers.approval.off": {
+    "message": "A resource server a developer registers is in force at once: this realm does not ask an admin to approve it.",
+    "description": "On the resource server list when the realm does not ask an admin to approve a developer's new resource server."
+  },
+  "admin.resource-servers.approval.unknown": {
+    "message": "The console could not read whether this realm asks an admin to approve a developer's new resource server.",
+    "description": "On the resource server list when the realm's approval setting could not be read."
+  },
+  "admin.resource-servers.approval.change": {
+    "message": "Change the approval setting",
+    "description": "The link from the resource server list to the approval setting's page."
+  },
+  "admin.resource-servers.queue.heading": {
+    "message": "Waiting for approval",
+    "description": "The heading of the queue of resource servers that wait for an admin."
+  },
+  "admin.resource-servers.queue.body": {
+    "message": "{count, plural, one {# resource server waits} other {# resource servers wait}} for an admin. No token names one until it is approved.",
+    "description": "Above the queue of resource servers that wait for an admin. {count} is how many the queue shows."
+  },
+  "admin.resource-servers.queue.empty": {
+    "message": "No resource server waits for approval.",
+    "description": "Shown when no resource server waits for an admin."
+  },
+  "admin.resource-servers.queue.list": {
+    "message": "Resource servers waiting for approval",
+    "description": "The accessible name of the queue's list."
+  },
+  "admin.resource-servers.queue.more": {
+    "message": "See every resource server that waits",
+    "description": "The link to the list filtered by the pending status, when more wait than the queue shows."
+  },
+  "admin.resource-servers.all.heading": {
+    "message": "Every resource server",
+    "description": "The heading of the list of the realm's resource servers."
+  },
+  "admin.resource-servers.all.list": {
+    "message": "Resource servers",
+    "description": "The accessible name of the list of the realm's resource servers."
+  },
+  "admin.resource-servers.all.empty": {
+    "message": "This realm has no resource server yet. A developer registers one in the developer portal; an operator, with the admin API or the realm file.",
+    "description": "Shown when the realm has no resource server."
+  },
+  "admin.resource-servers.all.none-match": {
+    "message": "No resource server has this status.",
+    "description": "Shown when the filtered list, or its page, holds no resource server."
+  },
+  "admin.resource-servers.filter.label": {
+    "message": "Filter the resource servers",
+    "description": "The accessible name of the filter form of the resource server list."
+  },
+  "admin.resource-servers.filter.status": {
+    "message": "Status",
+    "description": "The label of the status filter of the resource server list."
+  },
+  "admin.resource-servers.filter.any": {
+    "message": "Any",
+    "description": "The choice of the status filter that filters nothing."
+  },
+  "admin.resource-servers.filter.submit": {
+    "message": "Filter",
+    "description": "The button of the status filter."
+  },
+  "admin.resource-servers.filter.clear": {
+    "message": "Show every status",
+    "description": "The link that shows the resource server list without its filter."
+  },
+  "admin.resource-servers.pages": {
+    "message": "Pages of resource servers",
+    "description": "The accessible name of the paging links of the resource server list."
+  },
+  "admin.resource-servers.first-page": {
+    "message": "First page",
+    "description": "The link to the first page of the resource server list."
+  },
+  "admin.resource-servers.next-page": {
+    "message": "Next page",
+    "description": "The link to the next page of the resource server list."
+  },
+  "admin.resource-servers.registered": {
+    "message": "Registered {time} (UTC)",
+    "description": "When a resource server was registered, in its row. {time} is the date and time."
+  },
+  "admin.resource-servers.owner.developer": {
+    "message": "Registered by",
+    "description": "Before the link to the account of the developer who registered a resource server."
+  },
+  "admin.resource-servers.owner.operator": {
+    "message": "Registered by an operator",
+    "description": "Shown for a resource server an operator registered with the admin API or the realm file."
+  },
+  "admin.resource-servers.owner.operator-alone": {
+    "message": "An operator",
+    "description": "In the Registered by row of a resource server's details, for one an operator registered with the admin API or the realm file."
+  },
+  "admin.resource-servers.status.pending": {
+    "message": "Waiting for approval",
+    "description": "The state of a resource server a developer registered that waits for an admin."
+  },
+  "admin.resource-servers.status.approved": {
+    "message": "Approved",
+    "description": "The state of a resource server that is in force."
+  },
+  "admin.resource-servers.status.rejected": {
+    "message": "Rejected",
+    "description": "The state of a resource server an admin rejected."
+  },
+  "admin.resource-servers.status.disabled": {
+    "message": "Disabled",
+    "description": "The state of a resource server an admin turned off."
+  },
+  "admin.resource-servers.done.deleted": {
+    "message": "The resource server was deleted.",
+    "description": "Shown on the resource server list once a resource server was deleted."
+  },
+  "admin.resource-servers.done.approved": {
+    "message": "The resource server was approved: a token may name it now.",
+    "description": "Shown on a resource server's page once an admin approved it."
+  },
+  "admin.resource-servers.done.rejected": {
+    "message": "The resource server was rejected: no token names it.",
+    "description": "Shown on a resource server's page once an admin rejected it."
+  },
+  "admin.resource-servers.done.disabled": {
+    "message": "The resource server was disabled. No new token names it; tokens issued before keep it until they expire.",
+    "description": "Shown on a resource server's page once an admin disabled it."
+  },
+  "admin.resource-servers.done.updated": {
+    "message": "The resource server was changed.",
+    "description": "Shown on a resource server's page once a change of it ran."
+  },
+  "admin.resource-servers.back": {
+    "message": "Back to the resource servers",
+    "description": "The link from a resource server's page back to the list."
+  },
+  "admin.resource-servers.server.title": {
+    "message": "Resource server",
+    "description": "The title of a resource server's page."
+  },
+  "admin.resource-servers.server.body": {
+    "message": "A resource server of {realm}. Each change here needs an approval.",
+    "description": "Under the heading of a resource server's page. {realm} is the realm's name."
+  },
+  "admin.resource-servers.not-found.heading": {
+    "message": "No such resource server",
+    "description": "The heading of a resource server's page when the realm holds none with its ID."
+  },
+  "admin.resource-servers.not-found.body": {
+    "message": "{realm} has no resource server with this ID. It may have been deleted.",
+    "description": "Under admin.resource-servers.not-found.heading. {realm} is the realm's name."
+  },
+  "admin.resource-servers.moved": {
+    "message": "The resource server changed since this page loaded, so the change was not made. Load the page again to see it as it is now, then make the change again.",
+    "description": "Shown on a resource server's page when it changed since the page read it."
+  },
+  "admin.resource-servers.stale": {
+    "message": "The page holds no version of this resource server, so it changes nothing. Load the page again.",
+    "description": "Shown on a resource server's page when the admin API gave no version of it."
+  },
+  "admin.resource-servers.details": {
+    "message": "Details",
+    "description": "The heading of a resource server's facts."
+  },
+  "admin.resource-servers.field.resource": {
+    "message": "Resource indicator",
+    "description": "The label of a resource server's indicator (RFC 8707), the audience its tokens name. It never changes."
+  },
+  "admin.resource-servers.field.status": {
+    "message": "Status",
+    "description": "The label of where a resource server's registration stands."
+  },
+  "admin.resource-servers.field.owner": {
+    "message": "Registered by",
+    "description": "The label of who registered a resource server."
+  },
+  "admin.resource-servers.field.scopes": {
+    "message": "Scopes",
+    "description": "The label of the scopes a resource server defines."
+  },
+  "admin.resource-servers.field.clients": {
+    "message": "Who may ask",
+    "description": "The label of the clients that may ask for a resource server's scopes."
+  },
+  "admin.resource-servers.field.algorithm": {
+    "message": "Access token algorithm",
+    "description": "The label of the algorithm a resource server's access tokens are signed with."
+  },
+  "admin.resource-servers.field.name": {
+    "message": "Name",
+    "description": "The label of a resource server's name."
+  },
+  "admin.resource-servers.field.id": {
+    "message": "ID",
+    "description": "The label of a resource server's ID."
+  },
+  "admin.resource-servers.field.created": {
+    "message": "Registered (UTC)",
+    "description": "The label of when a resource server was registered."
+  },
+  "admin.resource-servers.field.updated": {
+    "message": "Last changed (UTC)",
+    "description": "The label of when a resource server last changed."
+  },
+  "admin.resource-servers.algorithm.realm": {
+    "message": "The realm's own",
+    "description": "Shown for a resource server whose tokens are signed with the realm's own algorithm."
+  },
+  "admin.resource-servers.clients.any": {
+    "message": "Any client",
+    "description": "Shown for a resource server open to every client of the realm."
+  },
+  "admin.resource-servers.clients.any-option": {
+    "message": "Any client of the realm",
+    "description": "The option of the resource server form that opens its scopes to every client of the realm, whatever the client's own scopes hold."
+  },
+  "admin.resource-servers.scope-entry": {
+    "message": "{scope}: {consent}",
+    "description": "One scope of a resource server, on its page and in a diff. {scope} is the scope's value, {consent} its English consent text."
+  },
+  "admin.resource-servers.scope-entry-sensitive": {
+    "message": "{scope}: {consent} (sensitive)",
+    "description": "One sensitive scope of a resource server, on its page and in a diff. {scope} is the scope's value, {consent} its English consent text."
+  },
+  "admin.resource-servers.decision.heading": {
+    "message": "Decision",
+    "description": "The heading of the section that approves, rejects or disables a resource server."
+  },
+  "admin.resource-servers.decision.pending": {
+    "message": "A developer registered this resource server, and it waits for an admin. No token names it, and its scopes are granted to no one, until it is approved.",
+    "description": "The decision section of a resource server that waits for an admin."
+  },
+  "admin.resource-servers.decision.approved": {
+    "message": "This resource server is in force: a token may name it, and its scopes are granted with the user's consent. Disabling it stops both for every new token at once.",
+    "description": "The decision section of an approved resource server."
+  },
+  "admin.resource-servers.decision.rejected": {
+    "message": "An admin rejected this resource server: no token names it. Approving it puts it in force.",
+    "description": "The decision section of a rejected resource server."
+  },
+  "admin.resource-servers.decision.disabled": {
+    "message": "An admin disabled this resource server: no new token names it. Approving it puts it in force again.",
+    "description": "The decision section of a disabled resource server."
+  },
+  "admin.resource-servers.approve.open": {
+    "message": "Approve",
+    "description": "The button that opens the review of a resource server's approval."
+  },
+  "admin.resource-servers.approve.review": {
+    "message": "Review the approval of the resource server",
+    "description": "The heading of the review of a resource server's approval."
+  },
+  "admin.resource-servers.approve.effect": {
+    "message": "Once approved, a token may name this resource server and its scopes are granted with the user's consent.",
+    "description": "Above the diff of the approval of a resource server an operator registered: what saving it does."
+  },
+  "admin.resource-servers.approve.effect-owner": {
+    "message": "Once approved, a token may name this resource server and its scopes are granted with the user's consent. Its developer is told by mail.",
+    "description": "Above the diff of the approval of a resource server a developer registered: what saving it does."
+  },
+  "admin.resource-servers.reject.open": {
+    "message": "Reject",
+    "description": "The button that opens the review of a resource server's rejection."
+  },
+  "admin.resource-servers.reject.review": {
+    "message": "Review the rejection of the resource server",
+    "description": "The heading of the review of a resource server's rejection."
+  },
+  "admin.resource-servers.reject.effect": {
+    "message": "Once rejected, no token names this resource server.",
+    "description": "Above the diff of the rejection of a resource server an operator registered: what saving it does."
+  },
+  "admin.resource-servers.reject.effect-owner": {
+    "message": "Once rejected, no token names this resource server. Its developer is told by mail.",
+    "description": "Above the diff of the rejection of a resource server a developer registered: what saving it does."
+  },
+  "admin.resource-servers.disable.open": {
+    "message": "Disable",
+    "description": "The button that opens the review of a resource server's disablement."
+  },
+  "admin.resource-servers.disable.review": {
+    "message": "Review the disablement of the resource server",
+    "description": "The heading of the review of a resource server's disablement."
+  },
+  "admin.resource-servers.disable.effect": {
+    "message": "Once disabled, no new token names this resource server. Tokens issued before keep what they carry until they expire.",
+    "description": "Above the diff of a resource server's disablement: what saving it does."
+  },
+  "admin.resource-servers.update.heading": {
+    "message": "Change the resource server",
+    "description": "The heading of the form that changes a resource server's name, scopes and clients."
+  },
+  "admin.resource-servers.update.review": {
+    "message": "Review the change of the resource server",
+    "description": "The heading of the review of a resource server's change."
+  },
+  "admin.resource-servers.update.effect": {
+    "message": "The consent step and new tokens follow the resource server as saved. Tokens issued before keep what they carry until they expire. Its resource indicator never changes: a new one is a new resource server.",
+    "description": "Above the diff of a resource server's change: what saving it does."
+  },
+  "admin.resource-servers.name-help": {
+    "message": "What the admin console and the developer portal call it. Empty, they show its resource indicator.",
+    "description": "The help of a resource server's name."
+  },
+  "admin.resource-servers.name-invalid": {
+    "message": "A name is at most {count} characters of plain text, with no < or >.",
+    "description": "Shown when a resource server's name is too long or holds a character the admin API refuses. {count} is the longest name."
+  },
+  "admin.resource-servers.scopes-help": {
+    "message": "Each scope the resource server defines, with what a person is asked to allow, in English, up to {count} characters. A text in another language is kept as it is.",
+    "description": "The help of a resource server's scopes. {count} is the longest consent text."
+  },
+  "admin.resource-servers.scopes-invalid": {
+    "message": "List one scope at least and {count} at most, each once, with its text. A scope is printable ASCII with no space, quote, backslash, < or >, and never one of QAuth's own (openid, profile, email, offline_access, agent:*, qauth:*).",
+    "description": "Shown when a resource server's scopes are refused by the form. {count} is the most scopes it defines."
+  },
+  "admin.resource-servers.scope.value": {
+    "message": "Scope {count}",
+    "description": "The label of a scope's value in the resource server form. {count} is its number in the list."
+  },
+  "admin.resource-servers.scope.text": {
+    "message": "What scope {count} asks to allow",
+    "description": "The label of a scope's English consent text in the resource server form. {count} is its number in the list."
+  },
+  "admin.resource-servers.scope.sensitive": {
+    "message": "Scope {count} is sensitive",
+    "description": "The label of a scope's sensitive flag in the resource server form. {count} is its number in the list."
+  },
+  "admin.resource-servers.scope.remove": {
+    "message": "Remove",
+    "description": "The button that takes a scope out of the resource server form."
+  },
+  "admin.resource-servers.scope.remove-label": {
+    "message": "Remove scope {count}",
+    "description": "The accessible name of the button that takes a scope out of the resource server form. {count} is its number in the list."
+  },
+  "admin.resource-servers.scope.add": {
+    "message": "Add a scope",
+    "description": "The button that adds a scope to the resource server form."
+  },
+  "admin.resource-servers.scope.other-texts": {
+    "message": "Also in: {languages}",
+    "description": "Under a scope of the resource server form: the other languages its consent text is given in, kept as they are. {languages} is the list of language tags."
+  },
+  "admin.resource-servers.clients-help": {
+    "message": "The clients that may ask for these scopes when they name this resource server.",
+    "description": "The help of who may ask for a resource server's scopes."
+  },
+  "admin.resource-servers.clients-invalid": {
+    "message": "List one client at least, and {count} at most, or open the resource server to any client.",
+    "description": "Shown when a resource server open to listed clients lists none, or too many. {count} is the most it lists."
+  },
+  "admin.resource-servers.delete.heading": {
+    "message": "Delete the resource server",
+    "description": "The heading of the section that deletes a resource server."
+  },
+  "admin.resource-servers.delete.body": {
+    "message": "Deleting the resource server takes its registration off the realm, and its developer no longer sees it. Its indicator is then one no one registered: a request may name it again, and its scopes no longer keep to the clients it was open to. To keep it out of every token, disable it instead. It cannot be undone.",
+    "description": "What deleting a resource server does: on its page, in its confirmation and above its diff."
+  },
+  "admin.resource-servers.delete.open": {
+    "message": "Delete resource server",
+    "description": "The button that opens the confirmation of a resource server's deletion."
+  },
+  "admin.resource-servers.delete.confirm-title": {
+    "message": "Delete the resource server {uri}?",
+    "description": "The title of the confirmation of a resource server's deletion. {uri} is its resource indicator."
+  },
+  "admin.resource-servers.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button of the confirmation that opens the deletion's diff."
+  },
+  "admin.resource-servers.delete.review": {
+    "message": "Review the deletion of the resource server",
+    "description": "The heading of the review of a resource server's deletion."
+  },
+  "admin.resource-server-settings.title": {
+    "message": "Resource server approval",
+    "description": "The title of the resource server approval setting's page (#705)."
+  },
+  "admin.resource-server-settings.heading": {
+    "message": "Resource server approval",
+    "description": "The heading of the resource server approval setting's page."
+  },
+  "admin.resource-server-settings.body": {
+    "message": "Whether a resource server a developer registers in {realm} waits for an admin before any token names it. This value is saved on the realm.",
+    "description": "Under the heading of the resource server approval setting's page. {realm} is the realm's name."
+  },
+  "admin.resource-server-settings.section": {
+    "message": "New resource servers",
+    "description": "The heading of the section that holds the approval setting."
+  },
+  "admin.resource-server-settings.section-body": {
+    "message": "Turning approval off is a security change: after the review, your passkey approves it. Turning it on saves at once. A resource server an operator registers is in force at once either way.",
+    "description": "Under the heading of the approval section: what each kind of change needs."
+  },
+  "admin.resource-server-settings.approval": {
+    "message": "Admin approval",
+    "description": "The name of the setting resourceServers.approvalRequired on its page and in its diff."
+  },
+  "admin.resource-server-settings.approval-text": {
+    "message": "A developer's new resource server waits for an admin to approve it",
+    "description": "Beside the checkbox of the approval setting: what ticking it does."
   },
   "admin.user-profile.title": {
     "message": "User profile",
