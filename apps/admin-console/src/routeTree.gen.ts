@@ -20,8 +20,10 @@ import { Route as SignedInGroupsRouteImport } from './routes/_signed-in/groups'
 import { Route as SignedInRealmFileRouteImport } from './routes/_signed-in/realm-file'
 import { Route as SignedInRolesRouteImport } from './routes/_signed-in/roles'
 import { Route as SignedInScopesRouteImport } from './routes/_signed-in/scopes'
+import { Route as SignedInSearchRouteImport } from './routes/_signed-in/search'
 import { Route as SignedInServerInfoRouteImport } from './routes/_signed-in/server-info'
 import { Route as SignedInServiceAccountsRouteImport } from './routes/_signed-in/service-accounts'
+import { Route as SignedInTokenInspectorRouteImport } from './routes/_signed-in/token-inspector'
 import { Route as SignedInTwoAdminRouteImport } from './routes/_signed-in/two-admin'
 import { Route as SignedInUserEventsRouteImport } from './routes/_signed-in/user-events'
 import { Route as SignedInUsersRouteImport } from './routes/_signed-in/users'
@@ -98,6 +100,11 @@ const SignedInScopesRoute = SignedInScopesRouteImport.update({
   path: '/scopes',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInSearchRoute = SignedInSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => SignedInRoute,
+} as any)
 const SignedInServerInfoRoute = SignedInServerInfoRouteImport.update({
   id: '/server-info',
   path: '/server-info',
@@ -106,6 +113,11 @@ const SignedInServerInfoRoute = SignedInServerInfoRouteImport.update({
 const SignedInServiceAccountsRoute = SignedInServiceAccountsRouteImport.update({
   id: '/service-accounts',
   path: '/service-accounts',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInTokenInspectorRoute = SignedInTokenInspectorRouteImport.update({
+  id: '/token-inspector',
+  path: '/token-inspector',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInTwoAdminRoute = SignedInTwoAdminRouteImport.update({
@@ -234,8 +246,10 @@ export interface FileRoutesByFullPath {
   '/realm-file': typeof SignedInRealmFileRoute
   '/roles': typeof SignedInRolesRoute
   '/scopes': typeof SignedInScopesRoute
+  '/search': typeof SignedInSearchRoute
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
+  '/token-inspector': typeof SignedInTokenInspectorRoute
   '/two-admin': typeof SignedInTwoAdminRoute
   '/user-events': typeof SignedInUserEventsRoute
   '/users': typeof SignedInUsersRoute
@@ -268,8 +282,10 @@ export interface FileRoutesByTo {
   '/realm-file': typeof SignedInRealmFileRoute
   '/roles': typeof SignedInRolesRoute
   '/scopes': typeof SignedInScopesRoute
+  '/search': typeof SignedInSearchRoute
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
+  '/token-inspector': typeof SignedInTokenInspectorRoute
   '/two-admin': typeof SignedInTwoAdminRoute
   '/user-events': typeof SignedInUserEventsRoute
   '/users': typeof SignedInUsersRoute
@@ -305,8 +321,10 @@ export interface FileRoutesById {
   '/_signed-in/realm-file': typeof SignedInRealmFileRoute
   '/_signed-in/roles': typeof SignedInRolesRoute
   '/_signed-in/scopes': typeof SignedInScopesRoute
+  '/_signed-in/search': typeof SignedInSearchRoute
   '/_signed-in/server-info': typeof SignedInServerInfoRoute
   '/_signed-in/service-accounts': typeof SignedInServiceAccountsRoute
+  '/_signed-in/token-inspector': typeof SignedInTokenInspectorRoute
   '/_signed-in/two-admin': typeof SignedInTwoAdminRoute
   '/_signed-in/user-events': typeof SignedInUserEventsRoute
   '/_signed-in/users': typeof SignedInUsersRoute
@@ -343,8 +361,10 @@ export interface FileRouteTypes {
     | '/realm-file'
     | '/roles'
     | '/scopes'
+    | '/search'
     | '/server-info'
     | '/service-accounts'
+    | '/token-inspector'
     | '/two-admin'
     | '/user-events'
     | '/users'
@@ -377,8 +397,10 @@ export interface FileRouteTypes {
     | '/realm-file'
     | '/roles'
     | '/scopes'
+    | '/search'
     | '/server-info'
     | '/service-accounts'
+    | '/token-inspector'
     | '/two-admin'
     | '/user-events'
     | '/users'
@@ -413,8 +435,10 @@ export interface FileRouteTypes {
     | '/_signed-in/realm-file'
     | '/_signed-in/roles'
     | '/_signed-in/scopes'
+    | '/_signed-in/search'
     | '/_signed-in/server-info'
     | '/_signed-in/service-accounts'
+    | '/_signed-in/token-inspector'
     | '/_signed-in/two-admin'
     | '/_signed-in/user-events'
     | '/_signed-in/users'
@@ -523,6 +547,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInScopesRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/search': {
+      id: '/_signed-in/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SignedInSearchRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/server-info': {
       id: '/_signed-in/server-info'
       path: '/server-info'
@@ -535,6 +566,13 @@ declare module '@tanstack/react-router' {
       path: '/service-accounts'
       fullPath: '/service-accounts'
       preLoaderRoute: typeof SignedInServiceAccountsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/token-inspector': {
+      id: '/_signed-in/token-inspector'
+      path: '/token-inspector'
+      fullPath: '/token-inspector'
+      preLoaderRoute: typeof SignedInTokenInspectorRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/two-admin': {
@@ -696,8 +734,10 @@ interface SignedInRouteChildren {
   SignedInRealmFileRoute: typeof SignedInRealmFileRoute
   SignedInRolesRoute: typeof SignedInRolesRoute
   SignedInScopesRoute: typeof SignedInScopesRoute
+  SignedInSearchRoute: typeof SignedInSearchRoute
   SignedInServerInfoRoute: typeof SignedInServerInfoRoute
   SignedInServiceAccountsRoute: typeof SignedInServiceAccountsRoute
+  SignedInTokenInspectorRoute: typeof SignedInTokenInspectorRoute
   SignedInTwoAdminRoute: typeof SignedInTwoAdminRoute
   SignedInUserEventsRoute: typeof SignedInUserEventsRoute
   SignedInUsersRoute: typeof SignedInUsersRoute
@@ -731,8 +771,10 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInRealmFileRoute: SignedInRealmFileRoute,
   SignedInRolesRoute: SignedInRolesRoute,
   SignedInScopesRoute: SignedInScopesRoute,
+  SignedInSearchRoute: SignedInSearchRoute,
   SignedInServerInfoRoute: SignedInServerInfoRoute,
   SignedInServiceAccountsRoute: SignedInServiceAccountsRoute,
+  SignedInTokenInspectorRoute: SignedInTokenInspectorRoute,
   SignedInTwoAdminRoute: SignedInTwoAdminRoute,
   SignedInUserEventsRoute: SignedInUserEventsRoute,
   SignedInUsersRoute: SignedInUsersRoute,

@@ -8650,5 +8650,101 @@
   "admin.environment-switch.promote": {
     "message": "Promote to live",
     "description": "The link beside the Sandbox/Live switch that opens the review of the sandbox’s promotion to its live realm."
+  },
+  "admin.nav.token-inspector": {
+    "message": "Token inspector",
+    "description": "The navigation link to the token inspector, where an admin pastes a token to see what the realm says of it."
+  },
+  "admin.search.title": {
+    "message": "Search",
+    "description": "The search page's title, in the browser tab."
+  },
+  "admin.search.heading": {
+    "message": "Search the realm",
+    "description": "The search page's heading."
+  },
+  "admin.search.field": {
+    "message": "Account, client, session ID or token ID",
+    "description": "The label of the search page's field: what may be searched."
+  },
+  "admin.search.submit": {
+    "message": "Search",
+    "description": "The search page's button."
+  },
+  "admin.search.empty": {
+    "message": "Search the realm's accounts by name or address, its clients by name or client ID, a session by its ID (sid) and a revoked token by its ID (jti). Press Ctrl+K or ⌘K on any page to search from there.",
+    "description": "Shown on the search page before anything is searched."
+  },
+  "admin.search.token": {
+    "message": "That is a token. Tokens are never searched, so they never land in an address or a log: paste it into the token inspector instead.",
+    "description": "Shown when the query on the search page is a token."
+  },
+  "admin.search.open-inspector": {
+    "message": "Open the token inspector",
+    "description": "The link from the search page to the token inspector."
+  },
+  "admin.search.refused": {
+    "message": "Your role does not let you search this realm.",
+    "description": "Shown when the admin API refuses the search to the admin."
+  },
+  "admin.search.none": {
+    "message": "Nothing in this realm matches “{query}”.",
+    "description": "Shown when the search found nothing. {query} is what the admin searched for."
+  },
+  "admin.search.group.users": {
+    "message": "Accounts",
+    "description": "The heading of the accounts a search found."
+  },
+  "admin.search.group.clients": {
+    "message": "Clients",
+    "description": "The heading of the clients a search found. Each opens the user events of that client."
+  },
+  "admin.search.group.sessions": {
+    "message": "Sessions",
+    "description": "The heading of the session a search found by its ID."
+  },
+  "admin.search.group.tokens": {
+    "message": "Revoked tokens",
+    "description": "The heading of the revoked access token a search found by its ID (jti)."
+  },
+  "admin.search.disabled": {
+    "message": "disabled",
+    "description": "Beside an account or a client a search found, when it is disabled."
+  },
+  "admin.search.session.live": {
+    "message": "Live",
+    "description": "A session's state in the search results: still signed in."
+  },
+  "admin.search.session.revoked": {
+    "message": "Ended",
+    "description": "A session's state in the search results: ended by a sign-out, an admin or a revocation."
+  },
+  "admin.search.session.expired": {
+    "message": "Expired",
+    "description": "A session's state in the search results: past its absolute end."
+  },
+  "admin.search.token-revoked": {
+    "message": "Revoked · issued to {client}",
+    "description": "Under a revoked token in the search results. {client} is the client_id it was issued to."
+  },
+  "admin.token-inspector.title": {
+    "message": "Token inspector",
+    "description": "The token inspector's title, in the browser tab."
+  },
+  "admin.token-inspector.heading": {
+    "message": "Token inspector",
+    "description": "The token inspector's heading."
+  },
+  "admin.token-inspector.intro": {
+    "message": "Paste a token the realm {realm} issued to see its key, its claims and whether anything ended it. The token is sent once and never kept, shown again or logged.",
+    "description": "The token inspector's first paragraph. {realm} is the name of the realm the console acts on."
+  },
+  "admin.token-inspector.needs-script": {
+    "message": "The token inspector needs JavaScript: a token is never sent in an address.",
+    "description": "Shown on the token inspector when the browser runs no JavaScript."
+  },
+  "admin.token-inspector.not-issued": {
+    "message": "This realm did not issue this token.",
+    "description": "The answer for a token another realm or issuer signed, a forgery, or text that is no token. Nothing of the token is shown."
   }
 }

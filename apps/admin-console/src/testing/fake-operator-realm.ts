@@ -7,7 +7,8 @@
  *   admin in at once: the passkey ceremony is the realm's, not the console's),
  *   the token endpoint (PKCE S256, `private_key_jwt` with the console's key,
  *   DPoP-bound tokens, refresh rotation), revocation and end-session.
- * - The admin API: `realms.get`, `realms.list`, `serverInfo.get`, the
+ * - The admin API: `realms.get`, `realms.list`, `serverInfo.get`,
+ *   `search.run` and `tokens.inspect` (`fake-search.ts`, #607), the
  *   security operation `clients.create`, which answers `403
  *   approval_required` until an approval it names is approved, and
  *   `approvals.create`, `approvals.get`, `approvals.list` (each request with
@@ -45,6 +46,7 @@ import {
 
 import { createFakeAdministration } from './fake-administration.ts';
 import { ACME_SANDBOX_REALM_ID, GLOBEX_SANDBOX_REALM_ID } from './fake-realm-files.ts';
+import { inspectionOf, searchOf } from './fake-search.ts';
 import type { FakeInvitationMail } from './fake-users.ts';
 
 /** The id of the operator realm the fake serves. */
@@ -642,6 +644,14 @@ export async function createFakeOperatorRealm(
           },
         ],
       });
+    }
+    // The search box and the token inspector (#607).
+    if (route === 'GET search') return json(200, searchOf(pathRealm as string, url.searchParams));
+    if (route === 'POST tokens/inspect') {
+      const inspection = inspectionOf(text);
+      return inspection === undefined
+        ? problem(400, 'invalid_request', 'Bad Request')
+        : json(200, inspection);
     }
     if (route === 'POST approvals') return fileApproval(pathRealm as string, text, held.subject);
     if (route === 'GET approvals') return listApprovals(pathRealm as string, url, held.subject);

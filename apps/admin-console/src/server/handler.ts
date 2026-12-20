@@ -19,6 +19,13 @@ import { consoleLogger, type Logger } from './log';
 import { answerRealmFileDownload, realmImportInputOf, runRealmImport } from './realm-file';
 import { REALM_FILE_DOWNLOAD_PATH, REALM_IMPORT_ACTION_PATH } from './realm-file-path';
 import { runInRequest } from './request-context';
+import { inspectInputOf, runSearch, runTokenInspection, searchInputOf } from './search';
+import {
+  INSPECT_TOKEN_ACTION_PATH,
+  MAX_INSPECT_TOKEN_BODY_BYTES,
+  MAX_SEARCH_BODY_BYTES,
+  SEARCH_ACTION_PATH,
+} from './search-path';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
 import { createStepUp, previewInputOf, type StepUp, stepUpInputOf } from './step-up';
 import { answerUserExport } from './user-export';
@@ -102,9 +109,10 @@ export function reachesServerFunctions(pathname: string): boolean {
 }
 
 /**
- * The largest request body the console accepts: 1 MiB. It reads four: the
+ * The largest request body the console accepts: 1 MiB. It reads six: the
  * sign-out form, the step-up function's JSON, which takes 64 KiB at most,
- * the brand logo's, 352 KiB at most, and a realm-file import's, 1 MiB.
+ * the brand logo's, 352 KiB at most, a realm-file import's, 1 MiB, and the
+ * search's and the token inspection's, 4 KiB and 20 KiB.
  * A body declared larger gets `413` and the connection closes; a `POST`
  * anywhere else gets `405`, and a `GET`'s body is discarded unread.
  */
@@ -183,7 +191,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  * 1. A body declared larger than 1 MiB gets `413`, before anything reads it
  *    (srvx also stops a body that streams past the limit).
  * 2. A `POST` is taken at the sign-out route, the step-up function's, the
- *    brand logo's and the realm-file import's only; any other method but
+ *    brand logo's, the realm-file import's, the search's and the token
+ *    inspection's only; any other method but
  *    `GET` and `HEAD` gets `405`.
  * 3. `GET /health` answers `200` for the container's health check.
  * 4. A path under `/assets/` is a file of the client build, served
@@ -204,6 +213,10 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    (`realm-file.ts`, #707): the same rules, with JSON of 1 MiB at most; it
  *    plans the import of a realm file or a promotion, and applies one through
  *    the step-up function.
+ *    `POST /actions/search` and `POST /actions/inspect-token` (`search.ts`,
+ *    #607): the same rules, with JSON of 4 KiB and 20 KiB at most; the
+ *    command palette's search and the token inspector's inspection, which
+ *    neither logs nor answers the token.
  * 9. `GET /users/<id>/export`, an account's data as a JSON file
  *    (`user-export.ts`, #699), `GET /realm-file/download`, the realm's file
  *    (`realm-file.ts`, #707), and `GET /settings/brand/logo/<scheme>`, a
@@ -290,7 +303,9 @@ export function createConsoleHandler(
       pathname === LOGOUT_PATH ||
       pathname === STEP_UP_PATH ||
       pathname === BRAND_LOGO_ACTION_PATH ||
-      pathname === REALM_IMPORT_ACTION_PATH;
+      pathname === REALM_IMPORT_ACTION_PATH ||
+      pathname === SEARCH_ACTION_PATH ||
+      pathname === INSPECT_TOKEN_ACTION_PATH;
     if (request.method === 'POST' && posts) {
       return pathname === LOGOUT_PATH
         ? signOut(request, traceId, locale, signedIn)
@@ -402,7 +417,11 @@ export function createConsoleHandler(
         ? MAX_BRAND_LOGO_BODY_BYTES
         : pathname === REALM_IMPORT_ACTION_PATH
           ? MAX_REALM_IMPORT_BODY_BYTES
-          : MAX_STEP_UP_BODY_BYTES;
+          : pathname === SEARCH_ACTION_PATH
+            ? MAX_SEARCH_BODY_BYTES
+            : pathname === INSPECT_TOKEN_ACTION_PATH
+              ? MAX_INSPECT_TOKEN_BODY_BYTES
+              : MAX_STEP_UP_BODY_BYTES;
     if (auth === undefined) return json(404, { kind: 'refused', status: 404, code: 'not_found' });
     if (!fromOwnPages(request, auth.settings.publicOrigin)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
@@ -433,6 +452,9 @@ export function createConsoleHandler(
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
     }
     if (pathname === BRAND_LOGO_ACTION_PATH) return brandLogo(body, admin, traceId);
+    if (pathname === SEARCH_ACTION_PATH || pathname === INSPECT_TOKEN_ACTION_PATH) {
+      return search(pathname, body, admin, traceId);
+    }
     // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
     const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
     if (pathname === REALM_IMPORT_ACTION_PATH) return realmImport(body, admin, returnTo, traceId);
@@ -514,6 +536,38 @@ export function createConsoleHandler(
       });
     }
     return json(200, result);
+  }
+
+  /**
+   * `POST /actions/search` and `POST /actions/inspect-token`, their checks passed: the palette's
+   * search, and the token inspector's inspection. A failure is logged by its name alone: the body,
+   * which holds the query or the token, is never logged.
+   */
+  async function search(
+    pathname: string,
+    body: object,
+    admin: SignedInAdmin,
+    traceId: string
+  ): Promise<Response> {
+    const inspecting = pathname === INSPECT_TOKEN_ACTION_PATH;
+    const input = inspecting ? inspectInputOf(body) : searchInputOf(body);
+    if (input === undefined) {
+      return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
+    }
+    try {
+      return json(
+        200,
+        'token' in input
+          ? await runTokenInspection(admin.admin, input)
+          : await runSearch(admin.admin, input)
+      );
+    } catch (error) {
+      log('error', inspecting ? 'a token inspection failed' : 'a search failed', {
+        traceId,
+        error: error instanceof Error ? error.name : 'a non-error value',
+      });
+      return json(200, { kind: 'failed' });
+    }
   }
 
   /** `POST /actions/brand-logo`, its checks passed: the upload or the removal of a logo. */
