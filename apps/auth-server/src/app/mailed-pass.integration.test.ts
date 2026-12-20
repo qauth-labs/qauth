@@ -1,5 +1,6 @@
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { ladderCounterKey } from '@qauth-labs/fastify-plugin-sign-in-engine';
+import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -82,6 +83,7 @@ const PASSWORD = stepUrn('password');
 const PASSWORD_RESET = stepUrn('password_reset');
 const EMAIL_CODE = stepUrn('email_code');
 const NEW_PASSWORD = stepUrn('new_password');
+const CAPTCHA = stepUrn('captcha');
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 /** A post from a page of the realm origin, as the ceremony page sends it. */
 const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
@@ -387,6 +389,28 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     return row.credential_data['password_hash'];
   }
 
+  /**
+   * Answer `type`; when the answer brings the bot challenge, as an account
+   * past its free failures meets it, the page's solver answers it, and `type`
+   * is answered again once it resumes.
+   */
+  async function answerPastChallenge(
+    flow: Flow,
+    type: string,
+    fields: Record<string, string>
+  ): Promise<LightMyRequestResponse> {
+    const first = await answer(flow, type, fields);
+    const offered = await read(flow.id);
+    if (offered.step !== CAPTCHA) return first;
+    const solution = await solveProofOfWork(
+      offered.params?.[CAPTCHA] as unknown as ProofOfWorkParams
+    );
+    const solved = await answer(flow, CAPTCHA, { captcha_token: solution });
+    expect(solved.statusCode, solved.body).toBe(303);
+    expect((await read(flow.id)).step).toBe(type);
+    return answer(flow, type, fields);
+  }
+
   /** The `disabled_at` of `email`'s password credential: the failure ladder's mark. */
   async function disabledAtOf(email: string): Promise<unknown> {
     const [row] = await query<{ disabled_at: unknown }>(
@@ -491,9 +515,11 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
 
     const jar = new CookieJar();
     const atSignIn: Flow = { jar, id: interactionIdOf(await authorize(jar)) };
-    expect((await answer(atSignIn, IDENTIFIER, { login_hint: OWNER })).statusCode).toBe(303);
+    // Past its free failures, the account meets the bot challenge.
+    const identified = await answerPastChallenge(atSignIn, IDENTIFIER, { login_hint: OWNER });
+    expect(identified.statusCode, identified.body).toBe(303);
     expect((await read(atSignIn.id)).step).toBe(PASSWORD);
-    const wrong = await answer(atSignIn, PASSWORD, { password: 'not-the-password' });
+    const wrong = await answerPastChallenge(atSignIn, PASSWORD, { password: 'not-the-password' });
     expect(wrong.statusCode, wrong.body).toBe(303);
     expect(await read(atSignIn.id)).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
 
@@ -508,7 +534,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     // Past the wait, the right password is refused as a wrong one, and a
     // failure past the ceiling sends no second notice.
     await server().redis.hset(counter, { until: '0' });
-    const refused = await answer(atSignIn, PASSWORD, { password: E2E_PASSWORD });
+    const refused = await answerPastChallenge(atSignIn, PASSWORD, { password: E2E_PASSWORD });
     expect(refused.statusCode, refused.body).toBe(303);
     expect(await read(atSignIn.id)).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
     expect(atSignIn.jar.header() ?? '').not.toContain('__Host-qauth_session=');
@@ -517,7 +543,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     // The notice's link opens the reset, and the reset ends the disable.
     const flow = await openPass(pass);
     expect((await read(flow.id)).step).toBe(PASSWORD_RESET);
-    const started = await answer(flow, PASSWORD_RESET, { login_hint: OWNER });
+    const started = await answerPastChallenge(flow, PASSWORD_RESET, { login_hint: OWNER });
     expect(started.statusCode, started.body).toBe(303);
     expect((await read(flow.id)).step).toBe(EMAIL_CODE);
     const coded = await answer(flow, EMAIL_CODE, { otp: await codeTo(OWNER, 0) });
