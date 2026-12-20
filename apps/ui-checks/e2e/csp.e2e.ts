@@ -2422,6 +2422,75 @@ test.describe('the admin console’s scope catalog screens', () => {
   });
 });
 
+// #705: the resource server screens, end to end with JavaScript on, under the console's own
+// policy, on Acme, whose resource servers no registered page lists. An operator-realm admin opens
+// the queue of the ones waiting for an admin, opens Acme's Reports MCP server from it and approves
+// it: the admin API's preview shows the status change as a loosening security change in the diff,
+// and the save asks for a passkey approval on the approval page. The review says its developer is
+// told by mail, which the admin API sends once the approval runs. After it, the page loads again
+// and says what was done, and the queue no longer holds it.
+const CONSOLE_RESOURCE_SERVERS = TARGETS.find(
+  (target) => target.id === 'admin-console/resource-servers'
+);
+
+test.describe('the admin console’s resource server screens', () => {
+  test.skip(
+    CONSOLE_RESOURCE_SERVERS === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const servers = CONSOLE_RESOURCE_SERVERS as NonNullable<typeof CONSOLE_RESOURCE_SERVERS>;
+
+  test('approves a pending resource server with a diff and a passkey', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(servers.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    await page.goto(`${origin}/resource-servers?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Resource servers' })).toBeVisible();
+    const queue = page.getByRole('list', { name: 'Resource servers waiting for approval' });
+    await queue.getByRole('link', { name: 'Reports MCP', exact: true }).click();
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('heading', { level: 1, name: 'Reports MCP' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    const status = diff.locator('tr[data-path="status"]');
+    await expect(status).toContainText('Waiting for approval');
+    await expect(status).toContainText('Approved');
+    await expect(status).toHaveAttribute('data-class', 'security');
+    await expect(status).toHaveAttribute('data-direction', 'loosening');
+    await expect(page.getByText('Its developer is told by mail.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+    await expect(approvalLink).toBeVisible();
+    const [approvalPage] = await Promise.all([context.waitForEvent('page'), approvalLink.click()]);
+    await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+    await expect(approvalPage.getByRole('status')).toContainText('approved');
+    await approvalPage.close();
+    await page.waitForURL(/[?&]done=approved/, { timeout: 30_000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-outcome]')).toContainText('The resource server was approved');
+    await expect(page.getByRole('button', { name: 'Disable', exact: true })).toBeVisible();
+
+    await page.goto(`${origin}/resource-servers?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(queue.getByRole('link', { name: 'Reports MCP', exact: true })).toHaveCount(0);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #701: the client screens, end to end with JavaScript on, under the console's own policy, on
 // Acme, whose clients no registered page shows. An operator-realm admin creates a web app with the
 // type-first wizard (a security change: its diff, the step-up dialog and the approval page), adds
