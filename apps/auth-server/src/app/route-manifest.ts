@@ -146,6 +146,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'roles',
       'serviceAccounts',
+      // The state of a token mapper change and of a realm-file import that
+      // reads the realm's mappers (#704).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
