@@ -1375,6 +1375,60 @@ document cache is neither read nor written. Each call is counted per address
 
 ---
 
+### Search and the token inspector
+
+The developer portal's search box and token inspector (#607). Both read only the caller's own
+clients: any other client, and any token issued to one, is answered as if it did not exist
+(ADR-012). Reads: `qauth:developer:read`.
+
+### `GET /developer/v1-rc.0/search`
+
+Search the caller's clients by name or `client_id` (`q`, 1 to 256 characters; `limit`, 1 to 20, 5 by
+default). A `q` that is a UUID also finds a live session of the realm that signed in to one of the
+caller's clients, by its `sid`, and a `q` that is a token id finds a revoked access token one of
+their clients was issued, by its `jti`. A `q` that reads as a JWT is refused with `400`: a token is never put in a URL. **`200 OK`**,
+with `Cache-Control: no-store`:
+
+```json
+{
+  "clients": [
+    {
+      "id": "018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f",
+      "clientId": "billing-app",
+      "name": "Billing",
+      "enabled": true
+    }
+  ],
+  "sessions": [],
+  "tokens": []
+}
+```
+
+A session is `{ "sid", "state", "expiresAt", "clientIds" }`, the caller's clients it signed in to; a
+token is `{ "jti", "clientId", "revoked": true }`, since only a revoked access token is held by its
+`jti`, on the denylist until it would have expired. More groups may be added; a client ignores one
+it does not know. Errors: `400`, `401`, `403`.
+
+### `POST /developer/v1-rc.0/tokens/inspect`
+
+Read a pasted JWT the realm issued to one of the caller's clients. **Body**: `{ "token": "eyJ…" }`, at
+most 16 KiB. **`200 OK`**, with `Cache-Control: no-store`: its type (`access_token`, `id_token`,
+`logout_token`, `id_jag` or `unknown`), the realm key whose signature verified (`kid`, `algorithm`,
+`purpose`, and its `state`: `active`, `next`, `retired` or `compromised`), `subject`, `clientId`,
+`audience`, `scopes`, `jti`, `sid`, `issuedAt`, `expiresAt`, `expired`, and `revocation`: whether
+the token itself was revoked (`token`, `null` for a token nothing revokes by itself), whether the
+session its `sid` names was ended (`session`), and whether its key was retired (`key`). An expired
+token is still read.
+
+The signature is verified against the realm's own keys and the issuer must be the realm's. A token
+the realm did not issue, another realm's, a forgery, text that is no JWT, and a token of a client
+the caller does not own all get the same `404`, after the same minimum time, so the answer tells
+nothing of any of them. The token is never logged, stored or answered. Each caller may inspect
+`TOKEN_INSPECT_RATE_LIMIT` tokens (30) per `TOKEN_INSPECT_RATE_WINDOW` seconds (60). Errors: `400`,
+`401`, `403`, `404`, `429`.
+
+---
+
 ### Resource servers
 
 A developer registers the MCP server (or any API) their tokens are for as a resource server of the
