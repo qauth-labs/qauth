@@ -16,11 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Five types: an attribute of the user profile schema, the account's
   realm or client roles, its groups, a constant value, and an audience
   mapper, which adds a resource the realm registered and approved to
-  the access token's `aud`. The authorization code, device code,
+  the access token's `aud` when the request named no resource, and
+  which the consent step lists. The authorization code, device code,
   refresh, token exchange and JWT bearer grants and the userinfo
   response apply them through one claim step, reading the mappers and
   the account again each time. A mapper never writes a claim the
-  server sets itself (`sub`, `email`, `sid`, `aud` and the rest),
+  server sets itself (`sub`, `email`, `sid`, `aud`, `scp`, `events`
+  and the rest),
   checked when it is saved and again when it applies, never replaces a
   claim the server set, and no mapper output is used to find an
   account. There are no script mappers. The mapper language,

@@ -61,14 +61,19 @@ once.
 
 A mapper never writes a claim the server sets itself: `iss`, `sub`, `aud`, `exp`, `nbf`, `iat`,
 `jti`, `typ`, `token_use`, `sid`, `tree_id`, `act`, `may_act`, `cnf`, `client_id`, `client_name`,
-`azp`, `scope`, `authorization_details`, `amr`, `acr`, `auth_time`, `nonce`, `at_hash`, `c_hash`,
-`s_hash`, `email`, `email_verified`, `_claim_names`, `_claim_sources` and `qauth_upstream`, nor
+`azp`, `scope`, `scp`, `authorization_details`, `amr`, `acr`, `auth_time`, `nonce`, `at_hash`,
+`c_hash`, `s_hash`, `email`, `email_verified`, `phone_number_verified`, `events`, `_claim_names`,
+`_claim_sources` and `qauth_upstream`, nor
 any name of QAuth's own namespace (one that starts with `qauth` or `urn:qauth:`). The names are
 compared without case, `_` or `-`, so `Email` and `auth-time` are refused too. An `attribute`
 mapper may not copy `email` either.
 
 The rule holds twice: a mapper that breaks it is refused when it is saved, and a stored one is
 checked again each time it applies, so one saved before the list grew adds nothing.
+
+An `attribute` mapper reads the value of the field's editor only. A field the person edits gives a
+claim the person typed, never verified: map one only into a claim no resource reads as a grant. A
+value the person wrote before an admin took the field over is not read.
 
 An `audience` mapper adds only a resource the realm registered and approved, and never a QAuth
 API's audience. A resource the realm removes, or no longer approves, stops being added.
@@ -77,8 +82,9 @@ API's audience. A resource the realm removes, or no longer approves, stops being
 
 The authorization code, device code, refresh, token exchange and JWT bearer grants apply the
 mappers once their own claims are decided, and the userinfo endpoint applies them to every
-response. The client credentials grant, the workload token exchange and QAuth's own admin and
-sign-in tokens name no account, and apply none.
+response. The client credentials grant and the workload token exchange name no account, and
+QAuth's own admin and sign-in tokens are QAuth's: none of them applies a mapper, and userinfo
+adds none to the developer portal's sign-in token either.
 
 - The mappers are read again each time, so a changed role, group or attribute reaches the next
   token, and the userinfo response at once.
@@ -90,10 +96,16 @@ sign-in tokens name no account, and apply none.
 - An account with no value for a mapper (no such attribute, no role, no group) gets no claim.
 
 An audience mapper adds its resource to the access token of the authorization code, device code
-and refresh grants, after the token's own audience. It adds nothing when the resource is open
-only to other clients, when the resource or the token is signed with another algorithm than the
-realm's own, or when the token is for one of QAuth's own APIs. The token exchange keeps the
-audience it narrowed to, and the JWT bearer grant the assertion's one resource.
+and refresh grants, after the token's own audience, only when the request (or, for a refresh,
+the grant it continues) named no resource. A token whose request named a resource with the RFC
+8707 `resource` parameter is for that resource alone, as the user consented. The mapper adds
+nothing either when the resource is open only to other clients, when the resource or the token
+is signed with another algorithm than the realm's own, when the resource defines one of the
+token's scopes (that scope was granted to the client, never to the resource), or when the token
+is for one of QAuth's own APIs. The token exchange keeps the audience it narrowed to, and the JWT
+bearer grant the assertion's one resource. The consent step lists the resources the mappers of
+the client and of the scopes asked for add, beside the client's own audience, so the screen
+still names every place the token may be used.
 
 No mapper output is used to find or match an account: every claim QAuth reads back from a token
 to find an account, a session or a client is one no mapper writes.
