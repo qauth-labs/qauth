@@ -10,6 +10,7 @@
     "@qauth-labs/admin": "workspace:*",
     "@qauth-labs/node": "workspace:*",
     "@qauth-labs/shared-admin-settings": "workspace:*",
+    "@qauth-labs/shared-claim-mappers": "workspace:*",
     "@qauth-labs/shared-user-profile": "workspace:*",
     "@qauth-labs/ui": "workspace:*",
     "@tanstack/react-router": "catalog:",
