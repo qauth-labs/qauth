@@ -1,8 +1,8 @@
 /**
  * TEST SUPPORT: a realm's scope catalog (#702) as the fake operator realm
  * (`fake-operator-realm.ts`, through `fake-administration.ts`) answers it, for
- * the console's scope catalog screens: `scopes.*` with the update's preview,
- * and the realm's clients the client picker lists (`clients.list`). Every
+ * the console's scope catalog screens: `scopes.*` with the update's preview.
+ * The realm's clients the client picker lists are `fake-clients.ts`'s. Every
  * realm's catalog holds the seven system scopes; the operator realm and Acme
  * hold a few more, with fixed dates, so a screen reads the same on every run.
  *
@@ -34,21 +34,14 @@ interface FakeScope {
   updatedAt: string;
 }
 
-interface FakeClient {
-  readonly id: string;
-  readonly client_id: string;
-  readonly name: string;
-}
-
 export interface FakeScopes {
-  /** The scope catalog or client list request `method` `rest` is, on `realmId`, or `undefined`. */
+  /** The scope catalog request `method` `rest` is, on `realmId`, or `undefined`. */
   route(
     method: string,
     rest: readonly string[],
     realmId: string,
     body: unknown,
-    headers: Headers,
-    query: URLSearchParams
+    headers: Headers
   ): AdministrationRoute | undefined;
 }
 
@@ -85,34 +78,6 @@ export const CALENDAR_SCOPE_ID = 'f4000000-0000-4000-8000-000000000012';
 export const REPORTS_SCOPE_ID = 'f4000000-0000-4000-8000-000000000111';
 /** The client registered from a Client ID Metadata Document that `invoices:read` is open to. */
 export const CIMD_CLIENT_ID = 'https://agent.example.com/client.json';
-
-/** The clients of each realm `clients.list` answers, by the realm's place. */
-const CLIENTS: {
-  readonly operator: readonly FakeClient[];
-  readonly tenant: readonly FakeClient[];
-} = {
-  operator: [
-    { id: 'c1000000-0000-4000-8000-000000000001', client_id: 'docs-app', name: 'Documentation' },
-    {
-      id: 'c1000000-0000-4000-8000-000000000002',
-      client_id: 'billing-portal',
-      name: 'Billing portal',
-    },
-    {
-      id: 'c1000000-0000-4000-8000-000000000003',
-      client_id: 'admin-console',
-      name: 'Admin console',
-    },
-  ],
-  tenant: [
-    { id: 'c1000000-0000-4000-8000-000000000011', client_id: 'acme-portal', name: 'Acme portal' },
-    {
-      id: 'c1000000-0000-4000-8000-000000000012',
-      client_id: 'acme-mobile',
-      name: 'Acme mobile app',
-    },
-  ],
-};
 
 /** The admin API's rules on a catalog entry (`@qauth-labs/shared-validation`). */
 const SCOPE_VALUE = /^[!#$%&'()+,\-./0-9:;=?@A-Z[\]^_`a-z|~]{1,128}$/;
@@ -270,13 +235,6 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
   };
 
   const scopeEtag = (held: FakeScope) => `"scope-${held.id}-${held.version}"`;
-  const clientsOf = (realmId: string): readonly FakeClient[] =>
-    realmId === operatorRealmId
-      ? CLIENTS.operator
-      : realmId === tenantRealmId
-        ? CLIENTS.tenant
-        : [];
-
   function scopeView(held: FakeScope): Record<string, unknown> {
     return {
       id: held.id,
@@ -348,8 +306,7 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
     rest: readonly string[],
     realmId: string,
     body: unknown,
-    headers: Headers,
-    query: URLSearchParams
+    headers: Headers
   ): AdministrationRoute | undefined {
     const [resource, id, sub] = rest;
     const read = (operation: string, run: () => Response): AdministrationRoute => ({
@@ -373,23 +330,6 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
       check,
       run: () => check() ?? run(),
     });
-
-    if (resource === 'clients' && id === undefined && method === 'GET') {
-      return read('clients.list', () => {
-        const q = query.get('q')?.toLowerCase() ?? '';
-        return json(200, {
-          items: clientsOf(realmId)
-            .filter(
-              (client) =>
-                q === '' ||
-                client.client_id.toLowerCase().includes(q) ||
-                client.name.toLowerCase().includes(q)
-            )
-            .map((client) => ({ ...client })),
-          nextCursor: null,
-        });
-      });
-    }
 
     if (resource !== 'scopes') return undefined;
     seedSystemScopes(realmId);
