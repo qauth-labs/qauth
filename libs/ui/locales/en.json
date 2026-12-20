@@ -9759,6 +9759,10 @@
     "message": "A resource the realm registered and approved: it is added to the access token's aud.",
     "description": "The help of the resource of an audience mapper."
   },
+  "admin.mappers.attribute-pick": {
+    "message": "Pick a profile field",
+    "description": "The first choice of the profile field of an attribute mapper, before one is picked."
+  },
   "admin.mappers.resource-pick": {
     "message": "Pick a resource",
     "description": "The first choice of the resource of an audience mapper, before one is picked."
@@ -9880,7 +9884,7 @@
     "description": "The heading of the preview of a mapper on a Mappers tab."
   },
   "admin.mappers.preview.body": {
-    "message": "Run a mapper for an account of the realm: the preview shows the claims it would add to the access token, the ID token and userinfo, and the audience it would add. It shows claims, never a token, and changes nothing.",
+    "message": "Run a mapper for an account of the realm: the preview shows the claims it would add to the access token, the ID token and userinfo, and the audience it names. An access token gets that audience only when the resource fits the token's client and scopes. It shows claims, never a token, and changes nothing.",
     "description": "The explanation of the preview of a mapper."
   },
   "admin.mappers.preview.needs-script": {
@@ -9964,7 +9968,7 @@
     "description": "Shown when the preview could not reach the admin API."
   },
   "admin.mappers.preview.forbidden": {
-    "message": "Your role does not let you preview a mapper: it reads the account, so it needs the right to read accounts too.",
+    "message": "Your role does not let you preview a mapper: it reads the account, its roles and its groups, so it needs the right to read each of them too.",
     "description": "Shown when the admin API refuses the preview to the signed-in admin."
   },
   "admin.mappers.preview.gone": {

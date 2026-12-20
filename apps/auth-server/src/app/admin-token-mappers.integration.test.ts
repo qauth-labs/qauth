@@ -34,7 +34,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  *   whoever calls it: before an approval is filed, at the write, and by the
  *   repository.
  * - The dry run answers the claims a mapper gives an account of the realm,
- *   and never a token.
+ *   and never a token, to a caller that may read the account, its roles and
+ *   its groups.
  * - A mapper, a client, a scope or an account of another realm answers 404.
  * - A group mapper added with an approval reaches the account's tokens, and
  *   each write leaves its audit row and its `admin.change_applied` event.
@@ -410,6 +411,22 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       definition: { type: 'audience', resource: 'https://api.example.com/orders' },
     });
     expect(unregistered.statusCode, unregistered.body).toBe(422);
+
+    // It shows the account's roles and groups: a role that may not read them
+    // runs no dry run, of any type.
+    const narrow = await app().repositories.adminRoles.create({
+      realmId: realm.id,
+      name: 'mapper-reader',
+      permissionIds: ['mappers.read', 'users.read'],
+    });
+    const narrowReader = await adminWith({ roleId: narrow.id }, 'qauth:admin:read');
+    for (const definition of [GROUPS, { type: 'role', claim: ['roles'], tokens: ['id_token'] }]) {
+      const refused = await send('POST', `${mappersPath()}/dry-run`, narrowReader.token, {
+        userId: account,
+        definition,
+      });
+      expect(refused.statusCode, refused.body).toBe(403);
+    }
   });
 
   it('answers 404 for a mapper, a client, a scope and an account of another realm', async () => {

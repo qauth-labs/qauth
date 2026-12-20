@@ -130,9 +130,11 @@ mapper. A mapper, a client, a scope or an account of another realm is not found 
 
 `mappers.dryRun` runs one mapper's document for an account of the realm through the claim step
 itself, as a token issued now would, and answers the claims it adds to the access token, the ID
-token and the userinfo response, and the resource an audience mapper adds. It answers claims
-only: it issues, signs and writes nothing. A real token gets what the dry run shows only where
-the server and the mappers that apply before it set nothing.
+token and the userinfo response, and the resource an audience mapper names when the realm
+registered and approved it. It answers claims only: it issues, signs and writes nothing. A real
+token gets what the dry run shows only where the server and the mappers that apply before it set
+nothing, and an access token gets the resource only where it fits the token's client, algorithm
+and scopes ([When a mapper applies](#when-a-mapper-applies)): the dry run names no client.
 
 The admin console shows a client's mappers and a scope's mappers on a Mappers tab of their pages,
 with an editor that refuses a reserved claim before it calls the API, showing the list, and a

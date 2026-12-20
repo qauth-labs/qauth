@@ -1308,7 +1308,7 @@ export interface AdminTokenMapperDryRun {
   userinfo: {
     [key: string]: unknown;
   };
-  /** The resource an audience mapper adds to the aud of an access token whose request named no resource: a resource the realm registered and approved. Empty for any other mapper. */
+  /** The resource an audience mapper names, when the realm registered and approved it. Empty for any other mapper. An access token gets it in its aud only when its request named no resource, the resource is open to the client, signs with the realm’s algorithm and defines none of the token’s scopes: the dry run names no client, so it does not apply that fit. */
   audiences: string[];
 }
 

@@ -379,8 +379,10 @@ Mappers are documents, never code.
   value) finds accounts by name or address (`{ realmId, q }`: `users.list`, the first 10, service
   accounts left out), and dry-runs the mapper for the one picked (`{ realmId, userId, definition }`:
   `mappers.dryRun`). It shows the claims the mapper would add to the access token, the ID token and
-  userinfo, and the audience it would add: claims, never a token, and nothing is written. The
-  preview needs `users.read` as well as `mappers.read`, and needs JavaScript.
+  userinfo, and the audience it names (a token gets it only where the resource fits its client and
+  scopes): claims, never a token, and nothing is written. The
+  preview needs `users.read`, `roles.read` and `groups.read` as well as `mappers.read`, and needs
+  JavaScript.
 - Once a change ran the tab loads again (`?tab=mappers&done=<what it did>`).
 
 ### Realm file

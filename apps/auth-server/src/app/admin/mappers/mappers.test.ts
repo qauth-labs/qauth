@@ -92,7 +92,7 @@ function pipelineRequest(found: TokenMapperRecord | undefined, registered: strin
 }
 
 describe('the token mapper operations in the registry (#704)', () => {
-  it('reads with mappers.read, dry-runs with users.read beside it, and writes as security operations with token-content', () => {
+  it('reads with mappers.read, dry-runs with what reading an account needs beside it, and writes as security operations with token-content', () => {
     const shape = Object.values(MAPPER_OPERATION_IDS).map((id) => {
       const entry = operation(id);
       return [entry.id, entry.class, entry.effects, entry.permissions];
@@ -103,7 +103,7 @@ describe('the token mapper operations in the registry (#704)', () => {
       ['mappers.create', 'security', ['token-content'], ['mappers.security']],
       ['mappers.update', 'security', ['token-content'], ['mappers.security']],
       ['mappers.delete', 'security', ['token-content'], ['mappers.security']],
-      ['mappers.dryRun', 'read', [], ['mappers.read', 'users.read']],
+      ['mappers.dryRun', 'read', [], ['mappers.read', 'users.read', 'roles.read', 'groups.read']],
     ]);
     expect(OPERATION_REGISTRY.permissions.get('mappers.read')?.class).toBe('read');
     expect(OPERATION_REGISTRY.permissions.get('mappers.security')?.class).toBe('security');

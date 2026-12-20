@@ -42,8 +42,9 @@ import {
  * - `mappers.dryRun` is a read too: it runs one mapper's document against
  *   one account of the realm, through the claim step's own engine
  *   (`applyMappersFor`), and answers the claims it gives, never a token. It
- *   reads the account's attributes, roles and groups, so it needs
- *   `users.read` beside `mappers.read`.
+ *   can show the account's attributes, its roles and its groups, so it needs
+ *   what reading each of them needs: `users.read`, `roles.read` and
+ *   `groups.read` beside `mappers.read`, whatever type the mapper is.
  * - `mappers.update` takes a JSON Merge Patch: `name` and `definition`
  *   replace the stored value whole. What a mapper is attached to never
  *   changes (422): another client or scope takes another mapper.
@@ -425,7 +426,7 @@ export const MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     id: MAPPER_OPERATION_IDS.dryRun,
     class: 'read',
     effects: [],
-    permissions: ['mappers.read', 'users.read'],
+    permissions: ['mappers.read', 'users.read', 'roles.read', 'groups.read'],
     description:
       'Dry-run a token mapper’s document for an account of the realm: the claims it would add to its access token, its ID token and its userinfo response, and the resource an audience mapper would add, read through the claim step itself; claims only, never a token, and nothing is written.',
   },

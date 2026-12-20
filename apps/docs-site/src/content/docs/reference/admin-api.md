@@ -382,9 +382,9 @@ effect `token-content`: `mappers.create`, `mappers.update` and `mappers.delete` 
 `qauth:admin:write` changes nothing. A mapper that writes a reserved claim is refused before an
 approval is filed (400), and an audience mapper for a resource the realm has not registered and
 approved at the write (422). A change and a deletion name the mapper's ETag in `If-Match`; a name
-its client or scope already holds is 409. `mappers.dryRun` needs `mappers.read` and `users.read`:
-it reads the account's attributes, roles and groups through the claim step and answers the claims
-only.
+its client or scope already holds is 409. `mappers.dryRun` needs `mappers.read`, `users.read`,
+`roles.read` and `groups.read`: it reads the account's attributes, roles and groups through the
+claim step and answers the claims only.
 
 The realm file holds the mappers of the clients the operator manages and of the catalog's scopes
 in its [`mappers` section](/reference/realm-file/#mappers): the export writes them, and an import
