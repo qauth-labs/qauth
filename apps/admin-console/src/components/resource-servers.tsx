@@ -492,11 +492,9 @@ export function ResourceServerOwner({
   if (owner === null) {
     return (
       <>
-        {t(
-          labelled
-            ? 'admin.resource-servers.owner.operator'
-            : 'admin.resource-servers.owner.operator-alone'
-        )}
+        {labelled
+          ? t('admin.resource-servers.owner.operator')
+          : t('admin.resource-servers.owner.operator-alone')}
       </>
     );
   }

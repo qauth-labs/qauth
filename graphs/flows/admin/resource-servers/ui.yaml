@@ -212,7 +212,7 @@ nodes:
     text: { key: ResourceServers.ownerAccount, params: { account: account } }
     emits: NAVIGATE
     in: [listShown]
-    source: apps/admin-console/src/components/resource-servers.tsx:506
+    source: apps/admin-console/src/components/resource-servers.tsx:504
 
   # A resource server's page.
   serverPage:
@@ -452,7 +452,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:506
+    source: apps/admin-console/src/components/resource-servers.tsx:504
   ownerOperator:
     type: text
     component: Text
@@ -474,7 +474,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:498
+    source: apps/admin-console/src/components/resource-servers.tsx:497
 
   # The decision its status allows: disabled while a preview or a review is open, and while the page holds no current
   # version.
