@@ -43,6 +43,7 @@ most, and end sooner if the realm stops refreshing them.
 | `PORTAL_URL`             | Sign-in  | —        | The portal's public origin: callback `<origin>/auth/callback`, sign-out return `<origin>/login` |
 | `PORTAL_CLIENT_ID`       | No       | `system` | The system client's `client_id`: the auth server's `SYSTEM_CLIENT_ID`                           |
 | `PORTAL_TRUST_PROXY`     | No       | —        | Proxy in front of the portal allowed to report the client address; single IPs, comma-separated  |
+| `PORTAL_TWIN_URL`        | No       | —        | Origin of the other realm's portal of a sandbox pair, which the flow test console links to      |
 
 The three sign-in variables go together, all or none. With none, the portal
 starts with sign-in not set up, and its sign-in page says so. With them, it

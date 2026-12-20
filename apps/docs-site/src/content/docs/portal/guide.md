@@ -3,7 +3,7 @@ title: Portal guide
 description: The developer portal's session model, required environment variables, and every flow it implements, each traced to its route and server action.
 sidebar:
   order: 1
-lastVerified: '2026-12-15'
+lastVerified: '2026-12-20'
 ---
 
 `apps/developer-portal` (Nx project `developer-portal`) is a TanStack Start + React 19
@@ -103,6 +103,7 @@ settings in `apps/developer-portal/src/server/settings.ts`, `PORTAL_TRUST_PROXY`
 | `PORTAL_URL`             | Sign-in  | —        | The portal's public origin, with no path: the callback is `<origin>/auth/callback`, and a sign-out returns to `<origin>/login`.                                                                                                            |
 | `PORTAL_CLIENT_ID`       | No       | `system` | The system client's `client_id`: the auth server's `SYSTEM_CLIENT_ID`.                                                                                                                                                                     |
 | `PORTAL_TRUST_PROXY`     | No       | —        | Proxy addresses (single IPs, comma-separated) allowed to report the client address. Parsed at `apps/developer-portal/src/server/trust-proxy.ts`; an invalid value stops the server at startup (`apps/developer-portal/src/node-entry.ts`). |
+| `PORTAL_TWIN_URL`        | No       | —        | The origin of the portal of the other realm of a sandbox pair: the paired sandbox's on a live realm's portal, the live realm's on the sandbox's. The flow test console's Sandbox/Live switch links to it.                                  |
 
 `AUTH_SERVER_URL` is enforced at startup: `config.ts` throws if it is missing, but only when
 running server-side (`import.meta.env.SSR`) — this module can be pulled into a client bundle
@@ -224,6 +225,46 @@ An MCP server, or any API that takes the realm's access tokens, is registered as
   was not found.
 
 The developer is told by mail when an admin approves or rejects one of their resource servers.
+
+### The flow test console
+
+`/flow-test` (`apps/developer-portal/src/routes/_authed/flow-test.tsx`, #715) runs the
+authorization code flow with PKCE (S256) against one of the developer's own clients and shows each
+step. The portal's server is the client in the run (`apps/developer-portal/src/server/flow-test.ts`):
+
+- **Which client may run.** The page reads the realm through the developer API
+  (`GET /developer/v1-rc.0/realm`): its name and issuer, whether it is a paired sandbox, and
+  `flowTestEnvironments`, the effective environments (ADR-008) whose clients the console runs
+  there. A live realm runs development and staging clients; its sandbox (ADR-019 Decision 11) runs
+  production clients too. So the console never makes a live realm's production tokens, which that
+  realm's resource servers accept. The portal's server checks the rule when a run starts and again
+  before the code is exchanged, whatever the page shows. The client must also be on, take the
+  authorization code grant, authenticate with no secret or a client secret
+  (`client_secret_basic`, `client_secret_post`), and list the console's redirect URI,
+  `<PORTAL_URL>/flow-test/callback`, which the page shows ready to copy. A `private_key_jwt`
+  client cannot run: the portal does not hold its key.
+- **The request.** The server makes the `state` and the code verifier and keeps both in the run,
+  in its own memory beside the portal session (`apps/developer-portal/src/server/flow-test-runs.ts`):
+  never in a portal URL or the page. The page lists the request's parameters and sends the browser
+  to the realm.
+- **The answer.** The realm sends the browser to `GET /flow-test/callback`. The server checks
+  `state` first, then `iss` (RFC 9207): the realm's issuer, and required when its discovery says it
+  sends one. A mismatch stops the run, and its code is never used. The code stays in the run and
+  the browser goes on to `/flow-test`.
+- **The exchange.** The code and the verifier leave the run as the exchange starts, so each is
+  sent once. A confidential client's secret is pasted for this run: it goes to the token endpoint
+  in that one request and is kept and logged nowhere.
+- **The tokens.** The token response goes to the page once and is not kept. The page decodes the
+  access token and the ID token in the browser (`apps/developer-portal/src/components/jwt-decode.ts`),
+  each labelled as a test token with a copy button; no signature is checked there.
+- **Failures.** Each refusal and each OAuth error the realm answers is shown with its code and a
+  hint (`apps/developer-portal/src/components/flow-test-errors.ts`). Log lines name the stage and
+  the error code alone.
+
+A run lasts ten minutes. A new run replaces the last; signing out, or a new sign-in in the same
+browser, drops it. The page shows the active realm and, on a realm of a sandbox pair, the
+Sandbox/Live switch, which links to the other realm's portal (`PORTAL_TWIN_URL`): each realm of a
+pair has a portal of its own, since the two share no users.
 
 ### The one-time secret reveal and the Credentials section
 
