@@ -16,6 +16,7 @@ import { CHANGE_DIRECTIONS, scopesOf } from '../change-preview';
 import { CLIENTS_SECTION } from './clients-section';
 import { GROUPS_SECTION } from './groups-section';
 import { POLICIES_SECTION } from './policies-section';
+import { RESOURCES_SECTION } from './resources-section';
 import { ROLES_SECTION } from './roles-section';
 import { SCOPES_SECTION } from './scopes-section';
 import {
@@ -78,6 +79,7 @@ import {
 export const IMPORT_SECTIONS: readonly ImportSection[] = Object.freeze([
   POLICIES_SECTION,
   CLIENTS_SECTION,
+  RESOURCES_SECTION,
   SCOPES_SECTION,
   ROLES_SECTION,
   GROUPS_SECTION,

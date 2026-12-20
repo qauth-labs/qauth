@@ -50,6 +50,8 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
     scopes: [],
     roles: [],
     groups: [],
+    resources: [],
+    unmanagedResources: new Map(),
     reservedClientId: () => undefined,
     ...edit,
   };

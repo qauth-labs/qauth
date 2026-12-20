@@ -1,7 +1,9 @@
 import {
   ANY_CLIENT,
   PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS,
+  PROTECTED_RESOURCE_STATUSES,
   protectedResourceAccessTokenAlgSchema,
+  protectedResourceStatusSchema,
 } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -19,6 +21,10 @@ import { rfc3339 } from '../../api-conventions/time';
  * sensitive, who may ask for the scopes (`any_client` or the listed
  * `client_id`s), the algorithm its access tokens are signed with when it is
  * not the realm's own (#1177), and the row's version, which is its `ETag`.
+ * Since #605 it shows the name the resource server goes by, the account of
+ * the developer who registered it through the developer API (`owner`,
+ * `null` for one an operator registered), and where its registration stands
+ * (`status`): only an approved resource server is in force.
  *
  * Kept apart from the definitions (`./operations.ts`), which the operation
  * registry imports, and from the routes: it imports no environment.
@@ -60,6 +66,18 @@ export const adminResourceServerSchema = z
       description:
         'The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place.',
     }),
+    name: z.string().nullable().meta({
+      description:
+        'The name the developer portal and the admin console show for the resource server; null when none was given.',
+    }),
+    owner: z.uuid().nullable().meta({
+      description:
+        'The id of the account of the developer who registered the resource server through the developer API, which may read, change and delete it there; null for one an operator registered, or once that account is deleted.',
+    }),
+    status: protectedResourceStatusSchema.meta({
+      description:
+        'Where the registration stands: pending, waiting for an admin (a developer registered it while the realm asks for approval), approved, rejected or disabled. Only an approved resource server is in force: any other binds no scope, and a request that names it is refused (invalid_target). An admin approves, rejects or disables one with resourceServers.update; the developer is told by mail when it is approved or rejected.',
+    }),
     version: z.int().min(1).meta({
       description: 'Raised by one with every change: the resource server’s ETag.',
     }),
@@ -91,6 +109,9 @@ export function adminResourceServerOf(row: ProtectedResourceRecord): AdminResour
     })),
     clients: row.anyClient ? ANY_CLIENT : [...row.clientIds],
     accessTokenSigningAlg: signingAlgOfRow(row.accessTokenSigningAlg),
+    name: row.name,
+    owner: row.ownerUserId,
+    status: statusOfRow(row.status),
     version: row.version,
     createdAt: rfc3339(row.createdAt),
     updatedAt: rfc3339(row.updatedAt),
@@ -109,4 +130,12 @@ export function adminResourceServerVersion(server: Pick<AdminResourceServer, 've
 /** A stored algorithm (#1177, #1241): anything but a value the column takes is the realm's own. */
 function signingAlgOfRow(value: unknown): AdminResourceServer['accessTokenSigningAlg'] {
   return PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS.find((algorithm) => algorithm === value) ?? null;
+}
+
+/**
+ * A stored status (#605): one the column takes, and `disabled` for anything
+ * else, so a value no release writes is never read as in force.
+ */
+function statusOfRow(value: unknown): AdminResourceServer['status'] {
+  return PROTECTED_RESOURCE_STATUSES.find((status) => status === value) ?? 'disabled';
 }

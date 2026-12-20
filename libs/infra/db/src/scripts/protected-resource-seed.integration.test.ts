@@ -2,7 +2,8 @@
  * The seed manifest's `resources` section against real Postgres (#1087):
  * an entry registers its resource, converges a registration that differs,
  * leaves one that holds it alone, and never touches a resource it does not
- * list or another realm's.
+ * list or another realm's, nor a resource server a developer registered
+ * (#605).
  *
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
@@ -11,6 +12,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createProtectedResourcesRepository, createRealmsRepository } from '../lib/repositories';
 import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
+import { users } from '../lib/schema';
 import { applyResourceEntry } from './protected-resource-seed';
 import type { ResourceSpec } from './seed-manifest';
 
@@ -106,5 +108,30 @@ describe('applyResourceEntry (real Postgres)', () => {
     await applyResourceEntry(db(), alpha.id, ENTRY);
     expect(await repo.findById(alpha.id, other?.id ?? '')).toMatchObject({ version: 1 });
     expect(await repo.listByRealm(beta.id)).toEqual([]);
+  });
+
+  it('refuses an entry whose indicator a developer registered, and leaves it as it is (#605)', async () => {
+    const alpha = await realm('alpha');
+    const [ann] = await db()
+      .insert(users)
+      .values({ realmId: alpha.id })
+      .returning({ id: users.id });
+    const repo = createProtectedResourcesRepository(db());
+    const anns = await repo.create(alpha.id, RESOURCE, {
+      scopes: [{ scope: 'x', text: { en: 'X' }, sensitive: false }],
+      anyClient: true,
+      clientIds: [],
+      accessTokenSigningAlg: null,
+      status: 'pending',
+      ownerUserId: ann.id,
+    });
+    await expect(applyResourceEntry(db(), alpha.id, ENTRY)).rejects.toThrow(
+      /a developer registered this resource server/
+    );
+    expect(await repo.findById(alpha.id, anns?.id ?? '')).toMatchObject({
+      version: 1,
+      status: 'pending',
+      ownerUserId: ann.id,
+    });
   });
 });

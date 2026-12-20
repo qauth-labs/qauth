@@ -23,6 +23,9 @@ import { Route as AuthLogoutRouteImport } from './routes/auth/logout'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients.index'
 import { Route as AuthedClientsClientIdRouteImport } from './routes/_authed/clients.$clientId'
 import { Route as AuthedClientsNewRouteImport } from './routes/_authed/clients.new'
+import { Route as AuthedResourceServersIndexRouteImport } from './routes/_authed/resource-servers.index'
+import { Route as AuthedResourceServersResourceServerIdRouteImport } from './routes/_authed/resource-servers.$resourceServerId'
+import { Route as AuthedResourceServersNewRouteImport } from './routes/_authed/resource-servers.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -93,6 +96,24 @@ const AuthedClientsNewRoute = AuthedClientsNewRouteImport.update({
   path: '/clients/new',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedResourceServersIndexRoute =
+  AuthedResourceServersIndexRouteImport.update({
+    id: '/resource-servers/',
+    path: '/resource-servers/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedResourceServersResourceServerIdRoute =
+  AuthedResourceServersResourceServerIdRouteImport.update({
+    id: '/resource-servers/$resourceServerId',
+    path: '/resource-servers/$resourceServerId',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedResourceServersNewRoute =
+  AuthedResourceServersNewRouteImport.update({
+    id: '/resource-servers/new',
+    path: '/resource-servers/new',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -107,7 +128,10 @@ export interface FileRoutesByFullPath {
   '/auth/logout': typeof AuthLogoutRoute
   '/clients/$clientId': typeof AuthedClientsClientIdRoute
   '/clients/new': typeof AuthedClientsNewRoute
+  '/resource-servers/$resourceServerId': typeof AuthedResourceServersResourceServerIdRoute
+  '/resource-servers/new': typeof AuthedResourceServersNewRoute
   '/clients/': typeof AuthedClientsIndexRoute
+  '/resource-servers/': typeof AuthedResourceServersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -122,7 +146,10 @@ export interface FileRoutesByTo {
   '/auth/logout': typeof AuthLogoutRoute
   '/clients/$clientId': typeof AuthedClientsClientIdRoute
   '/clients/new': typeof AuthedClientsNewRoute
+  '/resource-servers/$resourceServerId': typeof AuthedResourceServersResourceServerIdRoute
+  '/resource-servers/new': typeof AuthedResourceServersNewRoute
   '/clients': typeof AuthedClientsIndexRoute
+  '/resource-servers': typeof AuthedResourceServersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -139,7 +166,10 @@ export interface FileRoutesById {
   '/auth/logout': typeof AuthLogoutRoute
   '/_authed/clients/$clientId': typeof AuthedClientsClientIdRoute
   '/_authed/clients/new': typeof AuthedClientsNewRoute
+  '/_authed/resource-servers/$resourceServerId': typeof AuthedResourceServersResourceServerIdRoute
+  '/_authed/resource-servers/new': typeof AuthedResourceServersNewRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
+  '/_authed/resource-servers/': typeof AuthedResourceServersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -156,7 +186,10 @@ export interface FileRouteTypes {
     | '/auth/logout'
     | '/clients/$clientId'
     | '/clients/new'
+    | '/resource-servers/$resourceServerId'
+    | '/resource-servers/new'
     | '/clients/'
+    | '/resource-servers/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -171,7 +204,10 @@ export interface FileRouteTypes {
     | '/auth/logout'
     | '/clients/$clientId'
     | '/clients/new'
+    | '/resource-servers/$resourceServerId'
+    | '/resource-servers/new'
     | '/clients'
+    | '/resource-servers'
   id:
     | '__root__'
     | '/'
@@ -187,7 +223,10 @@ export interface FileRouteTypes {
     | '/auth/logout'
     | '/_authed/clients/$clientId'
     | '/_authed/clients/new'
+    | '/_authed/resource-servers/$resourceServerId'
+    | '/_authed/resource-servers/new'
     | '/_authed/clients/'
+    | '/_authed/resource-servers/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -301,6 +340,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedClientsNewRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/resource-servers/': {
+      id: '/_authed/resource-servers/'
+      path: '/resource-servers'
+      fullPath: '/resource-servers/'
+      preLoaderRoute: typeof AuthedResourceServersIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/resource-servers/$resourceServerId': {
+      id: '/_authed/resource-servers/$resourceServerId'
+      path: '/resource-servers/$resourceServerId'
+      fullPath: '/resource-servers/$resourceServerId'
+      preLoaderRoute: typeof AuthedResourceServersResourceServerIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/resource-servers/new': {
+      id: '/_authed/resource-servers/new'
+      path: '/resource-servers/new'
+      fullPath: '/resource-servers/new'
+      preLoaderRoute: typeof AuthedResourceServersNewRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
@@ -310,7 +370,10 @@ interface AuthedRouteChildren {
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedClientsClientIdRoute: typeof AuthedClientsClientIdRoute
   AuthedClientsNewRoute: typeof AuthedClientsNewRoute
+  AuthedResourceServersResourceServerIdRoute: typeof AuthedResourceServersResourceServerIdRoute
+  AuthedResourceServersNewRoute: typeof AuthedResourceServersNewRoute
   AuthedClientsIndexRoute: typeof AuthedClientsIndexRoute
+  AuthedResourceServersIndexRoute: typeof AuthedResourceServersIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -319,7 +382,11 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedClientsClientIdRoute: AuthedClientsClientIdRoute,
   AuthedClientsNewRoute: AuthedClientsNewRoute,
+  AuthedResourceServersResourceServerIdRoute:
+    AuthedResourceServersResourceServerIdRoute,
+  AuthedResourceServersNewRoute: AuthedResourceServersNewRoute,
   AuthedClientsIndexRoute: AuthedClientsIndexRoute,
+  AuthedResourceServersIndexRoute: AuthedResourceServersIndexRoute,
 }
 
 const AuthedRouteWithChildren =

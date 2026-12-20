@@ -523,8 +523,9 @@ const authorizeChallengeAddresses = () => ({
  *   (`unmet_authentication_requirements`); `prompt_unsupported`,
  *   `prompt_none` (`login_required`), `create_without_openid`;
  *   `agent_scope_mode_exceeded` (`invalid_scope`);
- *   `resource_outside_client_audience`, `audience_algorithm_conflict`,
- *   `reserved_audience_not_listed` (`invalid_target`);
+ *   `resource_outside_client_audience`, `resource_not_approved` (#605),
+ *   `audience_algorithm_conflict`, `reserved_audience_not_listed`
+ *   (`invalid_target`);
  * - `sign_in_unavailable`: a store the sign-in round needs failed (503, fail
  *   closed).
  */
@@ -562,6 +563,7 @@ export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'audience_algorithm_conflict',
   'reserved_audience_not_listed',
   'sign_in_unavailable',
+  'resource_not_approved',
 ] as const;
 
 export const authorizeChallengeRequestRejected = defineEventType({
@@ -577,7 +579,7 @@ export const authorizeChallengeRequestRejected = defineEventType({
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
-      'Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `unsupported_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.'
+      'Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `unsupported_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `resource_not_approved`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.'
     ),
     ...authorizeChallengeAddresses(),
   }),

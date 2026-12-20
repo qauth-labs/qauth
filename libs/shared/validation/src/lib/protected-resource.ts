@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isLoopbackHost } from './redirect-target';
 import { isReservedAudience } from './reserved-audiences';
 import { isReservedQauthScope } from './reserved-scopes';
 
@@ -224,6 +225,77 @@ export type ProtectedResourceAccessTokenAlg = z.infer<typeof protectedResourceAc
 /** The algorithms {@link protectedResourceAccessTokenAlgSchema} takes, in its order. */
 export const PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS: readonly ProtectedResourceAccessTokenAlg[] =
   Object.freeze([...protectedResourceAccessTokenAlgSchema.options]);
+
+/**
+ * Where a protected resource's registration stands (#605): a resource a
+ * developer registers through the developer API waits for an admin
+ * (`pending`) when the realm's `resourceServers.approvalRequired` policy says
+ * so, and is `approved` otherwise; an admin approves it, rejects it
+ * (`rejected`), or turns any resource off (`disabled`). Only an `approved`
+ * resource is in force: one in any other state binds no scope and is the
+ * audience of no token (`invalid_target`). Every resource an operator
+ * registers (the admin API, the realm file) is `approved`.
+ */
+export const PROTECTED_RESOURCE_STATUSES = Object.freeze([
+  'pending',
+  'approved',
+  'rejected',
+  'disabled',
+] as const);
+
+/** A status of {@link PROTECTED_RESOURCE_STATUSES}. */
+export type ProtectedResourceStatus = (typeof PROTECTED_RESOURCE_STATUSES)[number];
+
+/** A status of {@link PROTECTED_RESOURCE_STATUSES}. */
+export const protectedResourceStatusSchema = z.enum(PROTECTED_RESOURCE_STATUSES);
+
+/** The longest name of a resource server, as the column holds it (#605). */
+export const PROTECTED_RESOURCE_NAME_MAX_LENGTH = 200;
+
+/**
+ * A resource server's name (#605): what the developer portal and the admin
+ * console show for it, a display value as a consent text is (no `<` or `>`,
+ * no control or invisible character, no space at its start or end).
+ */
+export const protectedResourceNameSchema = z
+  .string()
+  .min(1)
+  .max(PROTECTED_RESOURCE_NAME_MAX_LENGTH)
+  .regex(
+    CONSENT_TEXT,
+    'a name holds no < or >, no control or invisible character, and no space at its start or end'
+  );
+
+/**
+ * What is wrong with `value` as the indicator of a resource server a
+ * developer registers (#605), beyond {@link protectedResourceIndicatorProblem}:
+ * it is an `https` URL, or, in a development realm only (`loopbackAllowed`),
+ * a plain `http` URL of a loopback host, where a developer runs a server on
+ * their own machine. `undefined` when nothing is.
+ */
+export function developerResourceIndicatorProblem(
+  value: string,
+  options: { readonly loopbackAllowed: boolean }
+): string | undefined {
+  const problem = protectedResourceIndicatorProblem(value);
+  if (problem !== undefined) return problem;
+  const url = new URL(value);
+  if (url.protocol === 'http:' && isLoopbackHost(url.hostname)) {
+    if (!options.loopbackAllowed) {
+      return 'is a plain http URL, which only a development realm takes, and only for a loopback host: use https';
+    }
+  } else if (url.protocol !== 'https:') {
+    return options.loopbackAllowed
+      ? 'is not an https URL, nor an http URL of a loopback host (localhost, 127.0.0.1, ::1)'
+      : 'is not an https URL';
+  }
+  // @qauth-labs/resource-guard takes a trailing slash off its `resource`, and
+  // accepts only a token whose audience is the value without it.
+  if (value.endsWith('/')) {
+    return 'ends with a slash: write it without one (https://mcp.example.com, not https://mcp.example.com/), as @qauth-labs/resource-guard serves it';
+  }
+  return undefined;
+}
 
 /** A scope a protected resource defines, as the schemas above take it. */
 export type ProtectedResourceScopeInput = z.infer<typeof protectedResourceScopeSchema>;

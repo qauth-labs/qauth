@@ -2,7 +2,7 @@ import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
 import type { AccessTokenSigningAlgorithm } from '@qauth-labs/fastify-plugin-jwt';
 import { isReservedAudience } from '@qauth-labs/shared-validation';
 
-import type { RegisteredResources } from './protected-resources';
+import { isInForce, type RegisteredResources } from './protected-resources';
 
 /**
  * THE ALGORITHM OF AN ACCESS TOKEN (#1177, ADR-001 as amended 2026-12-06).
@@ -64,7 +64,10 @@ function algorithmOfAudience(
 ): AccessTokenSigningAlgorithm | null {
   if (isReservedAudience(audience)) return null;
   const resource = registered.find((candidate) => candidate.resource === audience);
-  const algorithm = resource?.accessTokenSigningAlg;
+  // A registration not in force (#605) asks for nothing: no token is issued
+  // for it at all (`withheldResources`).
+  const algorithm =
+    resource !== undefined && isInForce(resource) ? resource.accessTokenSigningAlg : undefined;
   return algorithm === 'RS256' || isMlDsaAlgorithm(algorithm) ? algorithm : null;
 }
 

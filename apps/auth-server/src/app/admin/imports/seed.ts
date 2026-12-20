@@ -58,9 +58,11 @@ import {
  *   provisioned by the operator, and converges it. An entry whose stored
  *   client limits `client_credentials_scopes` and that lists none is refused
  *   too (#891): converging it would lift the limit.
- * - **The other sections** (`cimd_clients`, `resources`, `system_client`),
- *   which the import does not plan yet, are applied as the seed always
- *   applied them, each entry converged on the file.
+ * - **The other sections** (`cimd_clients`, `resources`, `system_client`)
+ *   are applied as the seed always applied them, each entry converged on the
+ *   file. The import plans `resources` too (#605), but the seed keeps its
+ *   own step, which neither removes a resource nor reads the others. It
+ *   refuses an entry whose indicator a developer registered.
  * - **A secret no entry uses is retired.** A client converged onto a method
  *   without a secret gets a hash no secret matches in place of its old one
  *   (#1138): `--rotate` writes one for every such client, `--sync` for each

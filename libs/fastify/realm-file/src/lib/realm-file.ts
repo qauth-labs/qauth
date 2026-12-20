@@ -55,6 +55,9 @@ export type RealmFileRole = z.output<typeof realmFileRoleSchema>;
 /** A `groups` entry, as parsed. */
 export type RealmFileGroup = z.output<typeof realmFileGroupSchema>;
 
+/** A `resources` entry (#1087), as a parsed file holds it. */
+export type RealmFileResource = ResourceSpec;
+
 /** A parsed realm file: defaults filled, in the shape of {@link realmFileSchema}. */
 export interface RealmFile {
   readonly format: typeof REALM_FILE_FORMAT;

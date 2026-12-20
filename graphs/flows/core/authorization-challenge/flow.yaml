@@ -138,6 +138,7 @@ context:
       - promptNone
       - createWithoutOpenid
       - agentScope
+      - resourceNotApproved
       - resource
       - promptConsent
       - notAdministrative
@@ -155,6 +156,7 @@ context:
       promptNone: 'prompt is none'
       createWithoutOpenid: 'prompt=create without the openid scope'
       agentScope: 'a scope beyond the agent scope mode the client may have'
+      resourceNotApproved: 'a resource the request names is registered in the realm but not approved: pending, rejected or disabled (#605)'
       resource: 'a resource the client may not be issued a token for'
       promptConsent: 'prompt asks for consent'
       notAdministrative: "a granted scope is dangerous, or one only the user's consent covers"
@@ -484,6 +486,9 @@ states:
       - guard: "request == 'agentScope'"
         target: invalid_scope.agent_scope_mode_exceeded
         say: 'an agent-mode scope'
+      - guard: "request == 'resourceNotApproved'"
+        target: invalid_target.resource_not_approved
+        say: 'a registered resource the realm has not approved (pending, rejected or disabled), checked before the other resource refusals'
       - guard: "request == 'resource'"
         target: invalid_target.resource
         say: 'a resource the client may not have'
@@ -997,6 +1002,14 @@ states:
     response:
       status: 400
       body: { error: invalid_scope, iss: "the realm's issuer" }
+
+  invalid_target.resource_not_approved:
+    type: final
+    title: Refuse a registered resource the realm has not approved
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:308
+    response:
+      status: 400
+      body: { error: invalid_target, iss: "the realm's issuer" }
 
   invalid_target.resource:
     type: final

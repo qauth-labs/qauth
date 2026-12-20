@@ -300,6 +300,45 @@ export interface ClientListData {
   clients: OAuthClient[];
 }
 
+/**
+ * Where a developer's resource server stands (#605): while the realm asks
+ * for an administrator's approval it starts `pending`, and no token names it
+ * until it is `approved`; an administrator may also reject or disable it.
+ */
+export type ResourceServerStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
+
+/** One scope a resource server defines, with its consent text by locale. */
+export interface ResourceServerScope {
+  scope: string;
+  text: Record<string, string>;
+  sensitive: boolean;
+}
+
+/** A resource server the developer registered, as the portal shows it. */
+export interface ResourceServer {
+  id: string;
+  /** Its resource indicator (RFC 8707): the audience of the tokens it takes. */
+  resource: string;
+  /** Absent from one an administrator registered before names were kept. */
+  name: string | null;
+  scopes: ResourceServerScope[];
+  status: ResourceServerStatus;
+  /** Epoch milliseconds. */
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ResourceServerListData {
+  resourceServers: ResourceServer[];
+}
+
+/** What the register form sends. */
+export interface CreateResourceServerInput {
+  resource: string;
+  name: string;
+  scopes: { scope: string; text: Record<string, string>; sensitive?: boolean }[];
+}
+
 export interface CreateClientInput {
   name: string;
   description?: string | null;
@@ -693,6 +732,17 @@ interface WireConsent {
  */
 const UNKNOWN_CONSENT_CLIENT: ConsentClient = { kind: 'unverified', newClient: false };
 
+/** A resource server as the developer API represents it (#605). */
+interface WireResourceServer {
+  id: string;
+  resource: string;
+  name: string | null;
+  scopes: ResourceServerScope[];
+  status: ResourceServerStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** One page of a developer API list. */
 interface WirePage<Item> {
   items: Item[];
@@ -886,6 +936,27 @@ async function listAll<Item>(path: string, accessToken: string): Promise<Result<
   };
 }
 
+function fromWireResourceServer(wire: WireResourceServer): ResourceServer {
+  return {
+    id: wire.id,
+    resource: wire.resource,
+    name: wire.name,
+    scopes: wire.scopes.map((entry) => ({
+      scope: entry.scope,
+      text: { ...entry.text },
+      sensitive: entry.sensitive === true,
+    })),
+    status: wire.status,
+    createdAt: epochMs(wire.createdAt),
+    updatedAt: epochMs(wire.updatedAt),
+  };
+}
+
+/** The developer API path of one resource server (#605). */
+function resourceServerPath(id: string): string {
+  return `${DEVELOPER_API}/resource-servers/${encodeURIComponent(id)}`;
+}
+
 /** The developer API path of one client. */
 function clientPath(id: string): string {
   return `${DEVELOPER_API}/clients/${encodeURIComponent(id)}`;
@@ -970,6 +1041,40 @@ export const authServerClient = {
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ url }),
     });
+  },
+
+  /** The developer's resource servers (#605), newest first. */
+  async listResourceServers(accessToken: string): Promise<Result<ResourceServerListData>> {
+    const result = await listAll<WireResourceServer>(
+      `${DEVELOPER_API}/resource-servers`,
+      accessToken
+    );
+    return result.ok
+      ? { ok: true, data: { resourceServers: result.data.map(fromWireResourceServer) } }
+      : result;
+  },
+
+  /** One of the developer's resource servers; another developer's is `NOT_FOUND`. */
+  async getResourceServer(accessToken: string, id: string): Promise<Result<ResourceServer>> {
+    const result = await apiRequest<WireResourceServer>(resourceServerPath(id), {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      skipContentType: true,
+    });
+    return result.ok ? { ok: true, data: fromWireResourceServer(result.data) } : result;
+  },
+
+  /** Register a resource server: pending while the realm asks for an approval. */
+  async createResourceServer(
+    accessToken: string,
+    input: CreateResourceServerInput
+  ): Promise<Result<ResourceServer>> {
+    const result = await apiRequest<WireResourceServer>(`${DEVELOPER_API}/resource-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(input),
+    });
+    return result.ok ? { ok: true, data: fromWireResourceServer(result.data) } : result;
   },
 
   /** One client, with its `ETag` for a later update. */

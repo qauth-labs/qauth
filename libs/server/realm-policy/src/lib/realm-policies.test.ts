@@ -46,6 +46,7 @@ const TABLE_DEFAULTS: RealmPolicies = {
   botChallenge: { requiredAtSignUp: false, difficulty: 18 },
   passkeys: { offerAfterSignIn: true },
   ceremonyApp: { errorPage: null },
+  resourceServers: { approvalRequired: true },
   registration: {
     dynamicRegistrationEnabled: true,
     dynamicRegistrationAllowedScopes: ['openid', 'profile', 'email', 'offline_access'],

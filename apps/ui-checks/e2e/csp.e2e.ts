@@ -2965,3 +2965,61 @@ test.describe('the developer portal’s CIMD validator', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #605: a developer registers an MCP server as a resource server, end to end with JavaScript on,
+// under the portal's own policy. The add-app wizard's MCP server answer leads to the form; the
+// stub developer API answers the registration with a pending resource server, as a realm that
+// asks for an administrator's approval does, and keeps it for the run. Its page says it is
+// pending and that no token names it yet, and gives the metadata it publishes and the
+// resource-guard configuration that publishes it, each with a copy button.
+const PORTAL_REGISTER = TARGETS.find(
+  (target) => target.id === 'developer-portal/client-new/mcp-server'
+);
+
+test.describe('the developer portal’s resource server registration', () => {
+  test.skip(PORTAL_REGISTER === undefined, 'the developer portal is not among the apps checked');
+  const wizard = PORTAL_REGISTER as NonNullable<typeof PORTAL_REGISTER>;
+
+  test('registers an MCP server and shows it pending, with its metadata and snippet', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(wizard.url, { waitUntil: 'networkidle' });
+    await page.getByRole('link', { name: 'Register a resource server' }).click();
+
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Register a resource server' })
+    ).toBeVisible();
+    await page.getByRole('textbox', { name: 'Server URL' }).fill('https://mcp.example.com/tasks');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Tasks MCP server');
+    await page
+      .getByRole('textbox', { name: 'Scopes' })
+      .fill('tasks:read Read your tasks\ntasks:write Change your tasks');
+    await page.getByRole('button', { name: 'Register', exact: true }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Tasks MCP server' })).toBeVisible();
+    await expect(page).toHaveURL(/\/resource-servers\/created-\d+$/);
+    await expect(page.getByRole('status').filter({ hasText: 'Pending approval' })).toContainText(
+      'invalid_target'
+    );
+
+    const url = page.getByRole('group', { name: 'Metadata URL' });
+    await expect(url).toContainText(
+      'https://mcp.example.com/.well-known/oauth-protected-resource/tasks'
+    );
+    await expect(url.getByRole('button', { name: 'Copy Metadata URL' })).toBeVisible();
+    const metadata = page.getByRole('group', { name: 'Metadata document' });
+    await expect(metadata).toContainText('"resource": "https://mcp.example.com/tasks"');
+    await expect(metadata).toContainText('"tasks:write"');
+    await expect(metadata.getByRole('button', { name: 'Copy Metadata document' })).toBeVisible();
+    const code = page.getByRole('group', { name: 'Configure @qauth-labs/resource-guard' });
+    await expect(code).toContainText("resource: 'https://mcp.example.com/tasks'");
+    await expect(code).toContainText("scopesSupported: ['tasks:read', 'tasks:write']");
+    await expect(
+      code.getByRole('button', { name: 'Copy Configure @qauth-labs/resource-guard' })
+    ).toBeVisible();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

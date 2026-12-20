@@ -14,7 +14,8 @@
 #   the answer in ?type=. The client's secret is a prop of the last step and is gone when the page leaves it.
 # - The six answers are the variable `answer`: a web app with a backend (web), a single-page app (spa), a mobile or
 #   desktop app (native), an MCP server (mcpServer), an agent (agent) and a machine client (machine). An MCP server
-#   makes no client: its answer opens the resource server step, which explains and shows a snippet and creates nothing.
+#   makes no client: its answer opens the resource server step, which explains, shows a snippet and creates nothing;
+#   its link opens the portal's resource server registration (#605, flows/developer/resource-server-registration).
 # - The portal is a host that sets only what its developer API takes: every client is made in production, with no DPoP,
 #   no agent flag and no key set. What the answer asks of those is named for the realm's admin on the review and on the
 #   last step (apps/developer-portal/src/components/add-app.ts, PORTAL_HOST). The environment, DPoP and key set fields
@@ -293,11 +294,15 @@ states:
     title: Explain that an MCP server is a resource server, not a client
     description: >-
       Step 2 of two, the only other step: an MCP server accepts the access tokens agents bring and checks them, so QAuth
-      knows it as a resource server named by its URL. The portal cannot register one yet, so the step says so, links
-      the MCP quickstart and shows the code that protects the server, with its install command. It makes no client.
-      Back returns to the first step with the answer still picked.
+      knows it as a resource server named by its URL. The step shows the code that protects the server, with its install
+      command, and links the portal's resource server registration (#605), where the developer registers its URL and
+      scopes. It makes no client. Back returns to the first step with the answer still picked.
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:968
     on:
+      REGISTER:
+        target: resourceServerRegistrationOpened
+        say: 'the developer follows Register a resource server'
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:987
       BACK:
         target: choosingType
         say: 'the developer presses Back: the first step, with An MCP server still picked'
@@ -520,6 +525,16 @@ states:
     response:
       body:
         outcome: "advanced: the browser goes to /clients/new?form=advanced, the portal's older form; nothing was created"
+
+  resourceServerRegistrationOpened:
+    type: final
+    title: Open the resource server registration for an MCP server
+    source: apps/developer-portal/src/components/add-app.ts:70
+    response:
+      body:
+        outcome: >-
+          resource server: the browser goes to /resource-servers/new, where the developer registers the MCP server
+          (#605); nothing was created
 
 assertions:
   - id: a-client-is-made-only-from-accepted-details

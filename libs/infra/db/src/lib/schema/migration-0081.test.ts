@@ -66,7 +66,8 @@ describe('migration 0081 (the protected resources of a realm)', () => {
       'CONSTRAINT "protected_resources_realm_resource" UNIQUE("realm_id","resource")'
     );
     expect(statements[0]).toContain('CONSTRAINT "protected_resources_any_client_lists_none"');
+    // 0081's one key, the realm's; 0116 (#605) added the owner's, to users.
     const config = getTableConfig(protectedResources);
-    expect(config.foreignKeys.map((fk) => fk.reference().foreignTable)).toHaveLength(1);
+    expect(config.foreignKeys.map((fk) => fk.reference().foreignTable)).toHaveLength(2);
   });
 });

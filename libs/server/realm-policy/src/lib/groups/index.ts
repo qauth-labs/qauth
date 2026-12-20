@@ -38,6 +38,7 @@ import { PASSKEYS_POLICY_GROUP } from './passkeys';
 import { PASSWORD_POLICY_GROUP } from './password';
 import { POSTURE_POLICY_GROUP } from './posture';
 import { REGISTRATION_POLICY_GROUP } from './registration';
+import { RESOURCE_SERVERS_POLICY_GROUP } from './resource-servers';
 import { RETENTION_POLICY_GROUP } from './retention';
 import { SESSIONS_POLICY_GROUP } from './sessions';
 import {
@@ -84,6 +85,7 @@ export {
   POSTURE_POLICY_GROUP,
   PROTECTED_OVERRIDE_SCREENS,
   REGISTRATION_POLICY_GROUP,
+  RESOURCE_SERVERS_POLICY_GROUP,
   RETENTION_POLICY_GROUP,
   SESSIONS_POLICY_GROUP,
   SIGN_IN_METHODS,
@@ -114,6 +116,7 @@ export const BUILT_IN_POLICY_GROUPS = Object.freeze({
   passkeys: PASSKEYS_POLICY_GROUP,
   ceremonyApp: CEREMONY_APP_POLICY_GROUP,
   registration: REGISTRATION_POLICY_GROUP,
+  resourceServers: RESOURCE_SERVERS_POLICY_GROUP,
   mail: MAIL_POLICY_GROUP,
   posture: POSTURE_POLICY_GROUP,
   retention: RETENTION_POLICY_GROUP,

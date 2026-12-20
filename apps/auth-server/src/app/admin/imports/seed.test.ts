@@ -64,6 +64,8 @@ function stateOf(
     scopes: [],
     roles: [],
     groups: [],
+    resources: [],
+    unmanagedResources: new Map(),
     reservedClientId: (clientId) =>
       clientId === 'system'
         ? 'the system client, which the system_client section describes'

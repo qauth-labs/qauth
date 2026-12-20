@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { RealmPolicyChange } from '@qauth-labs/fastify-plugin-realm-policy';
-import { urlCredentialPaths } from '@qauth-labs/realm-file';
+import { realmFileResourceSchema, urlCredentialPaths } from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
@@ -27,6 +27,13 @@ import {
   type StoredGroupRole,
 } from './groups-section';
 import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
+import {
+  realmFileResourceOf as realmFileResourceOfStored,
+  RESOURCE_CHANGE_MEMBERS,
+  type ResourceChangeMember,
+  type StoredResource,
+  storedResourceOf,
+} from './resources-section';
 import { type StoredRole, storedRoleKey, storedRoleOf } from './roles-section';
 import {
   SCOPE_CHANGE_MEMBERS,
@@ -35,7 +42,13 @@ import {
   storedScopeOf,
 } from './scopes-section';
 import type { ImportChangeDraft } from './section';
-import { normalizedClientOf, realmFileGroupOf, realmFileRoleOf, realmFileScopeOf } from './state';
+import {
+  normalizedClientOf,
+  realmFileGroupOf,
+  realmFileResourceOf,
+  realmFileRoleOf,
+  realmFileScopeOf,
+} from './state';
 
 /**
  * APPLYING AN IMPORT PLAN (ADR-019 Decision 11, issue #531): the writes a
@@ -61,6 +74,12 @@ import { normalizedClientOf, realmFileGroupOf, realmFileRoleOf, realmFileScopeOf
  *   stored, logged or audited: only its Argon2id hash is stored. Every
  *   written client is read back as a realm file would list it, and must be
  *   what the plan says, so a second import of the same file plans nothing.
+ * - **Then the resources the operator registers** (#1087), in the plan's
+ *   order. Each one the plan changes or removes is locked and read again,
+ *   and must still be the operator's and hold what the plan replaces. Its
+ *   name and status are the file's (#605): one the file states none of is
+ *   approved, as the admin API's are. A resource server a developer
+ *   registered is never written.
  * - **Then the scope catalog** (#702), in the plan's order. Each scope the
  *   plan changes or removes is locked and read again, and must still hold
  *   what the plan replaces. A system scope's text alone is written, and a
@@ -150,7 +169,7 @@ export type ImportClientEvent =
 export interface ApplyPlanDependencies {
   readonly repositories: Pick<
     FastifyInstance['repositories'],
-    'oauthClients' | 'refreshTokens' | 'realmScopes' | 'roles' | 'groups'
+    'oauthClients' | 'refreshTokens' | 'realmScopes' | 'roles' | 'groups' | 'protectedResources'
   >;
   readonly policyStore: Pick<FastifyInstance['policyStore'], 'update'>;
   /** The stored hash of a client secret: Argon2id, as the server verifies it. */
@@ -426,6 +445,40 @@ const scopeColumnsOf = (scope: StoredScope) => ({
   clientIds: scope.clients === 'any_client' ? [] : [...scope.clients],
 });
 
+/** A protected resource row as the plan compares it. */
+type ResourceRow = Awaited<
+  ReturnType<ApplyPlanDependencies['repositories']['protectedResources']['listByRealm']>
+>[number];
+
+const storedResourceOfRow = (row: ResourceRow): StoredResource =>
+  storedResourceOf(realmFileResourceOf(row));
+
+/**
+ * The resource `key` the plan's `after` describes, as the format takes it:
+ * `undefined` when it is no resource the format accepts.
+ */
+function plannedResource(key: string, value: unknown): StoredResource | undefined {
+  if (!isRecord(value) || value['resource'] !== key) return undefined;
+  let entry: ReturnType<typeof realmFileResourceOfStored>;
+  try {
+    entry = realmFileResourceOfStored(value as unknown as StoredResource);
+  } catch {
+    return undefined;
+  }
+  const parsed = realmFileResourceSchema.safeParse(entry);
+  return parsed.success ? storedResourceOf(parsed.data) : undefined;
+}
+
+/** The settings of `protected_resources` a resource is stored with. */
+const resourceSettingsOf = (resource: StoredResource) => ({
+  scopes: resource.scopes.map((entry) => ({ ...entry, text: { ...entry.text } })),
+  anyClient: resource.clients === 'any_client',
+  clientIds: resource.clients === 'any_client' ? [] : [...resource.clients],
+  accessTokenSigningAlg: resource.access_token_signing_alg as ResourceRow['accessTokenSigningAlg'],
+  name: resource.name,
+  status: resource.status,
+});
+
 /** A stored role of the plan's `after`, as a create gives it. */
 function plannedRole(key: string, value: unknown): StoredRole {
   if (
@@ -527,6 +580,90 @@ class PlanApplication {
       if (whole[0]?.op === 'create') await this.create(clientId, whole[0]);
       else if (whole[0]?.op === 'delete') await this.delete(clientId, whole[0]);
       else await this.update(clientId, changes);
+    }
+  }
+
+  async resources(): Promise<void> {
+    const byKey = changesByKey(this.plan, 'resources');
+    if (byKey.size === 0) return;
+    const repository = this.deps.repositories.protectedResources;
+    for (const [key, changes] of byKey) {
+      const whole = changes.filter((change) => change.op !== 'update');
+      if (whole.length > 0 && changes.length > 1) {
+        throw new ImportApplyError(
+          `The plan registers or removes the resource ${key} and changes it too`
+        );
+      }
+      if (whole[0]?.op === 'create') {
+        assertNoCredentials(whole[0].after, `The resource ${key}`);
+        const resource = plannedResource(key, whole[0].after);
+        if (resource === undefined) {
+          throw new ImportApplyError(
+            `The plan registers the resource ${key} with no resource to store`
+          );
+        }
+        const row = await repository.create(
+          this.realmId,
+          key,
+          resourceSettingsOf(resource),
+          this.tx
+        );
+        if (row === undefined) {
+          throw new PlanChangedError(`a resource ${key} was registered meanwhile`);
+        }
+        continue;
+      }
+      const found = await repository.findByResource(this.realmId, key, this.tx);
+      const row =
+        found === undefined
+          ? undefined
+          : await repository.findByIdForUpdate(this.realmId, found.id, this.tx);
+      if (row === undefined) throw new PlanChangedError(`the resource ${key} is not registered`);
+      if (row.ownerUserId !== null) {
+        throw new PlanChangedError(`the resource ${key} is a developer's resource server`);
+      }
+      const current = storedResourceOfRow(row);
+      if (whole[0]?.op === 'delete') {
+        if (!isDeepStrictEqual(maskUrlCredentials(current), whole[0].before)) {
+          throw new PlanChangedError(`the resource ${key} changed`);
+        }
+        if (!(await repository.delete(this.realmId, row.id, row.version, this.tx))) {
+          throw new PlanChangedError(`the resource ${key} changed`);
+        }
+        continue;
+      }
+      const next: Record<ResourceChangeMember, unknown> = {
+        scopes: current.scopes,
+        clients: current.clients,
+        access_token_signing_alg: current.access_token_signing_alg,
+        name: current.name,
+        status: current.status,
+      };
+      for (const change of changes) {
+        const member = RESOURCE_CHANGE_MEMBERS.find((name) => name === change.path);
+        if (member === undefined) {
+          throw new ImportApplyError(
+            `The plan changes the resource ${key}'s ${change.path}, no resource field`
+          );
+        }
+        if (!isDeepStrictEqual(maskUrlCredentials(current[member]), change.before)) {
+          throw new PlanChangedError(`the resource ${key}'s ${member} changed`);
+        }
+        assertNoCredentials(change.after, `The change of the resource ${key}'s ${member}`);
+        next[member] = change.after;
+      }
+      const resource = plannedResource(key, { resource: key, ...next });
+      if (resource === undefined) {
+        throw new ImportApplyError(`The plan gives the resource ${key} a value it cannot store`);
+      }
+      const updated = await repository.update(
+        this.realmId,
+        row.id,
+        resourceSettingsOf(resource),
+        row.version,
+        this.tx
+      );
+      if (updated === undefined) throw new PlanChangedError(`the resource ${key} changed`);
     }
   }
 
@@ -1082,7 +1219,7 @@ class PlanApplication {
 
 /**
  * Apply `plan` in `tx`, as `actor`: the realm's policies, then its clients,
- * then its scope catalog, then its roles and its groups, each against the value the plan replaces,
+ * then the resources the operator registers, then its scope catalog, then its roles and its groups, each against the value the plan replaces,
  * and nothing when any of it no longer holds or fails.
  *
  * @throws PlanChangedError when the realm moved since the plan was made
@@ -1097,6 +1234,7 @@ export async function applyPlan(
   const application = new PlanApplication(tx, plan, actor, dependencies);
   await application.policies();
   await application.clients();
+  await application.resources();
   await application.scopes();
   await application.roles();
   await application.groups();

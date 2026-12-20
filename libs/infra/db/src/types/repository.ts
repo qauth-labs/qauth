@@ -995,6 +995,30 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
   countByDeveloper(realmId: string, developerId: string, tx?: DbClient): Promise<number>;
 
   /**
+   * Whether a client of the realm that `developerId` does not own names
+   * `value` as one of its audiences or as its `client_id` (a CIMD client's is
+   * an `https` URL) (#605). A token of such a client is issued for `value`
+   * today, so a developer may not register it as their resource server.
+   */
+  namesAudienceOfOthers(
+    realmId: string,
+    developerId: string,
+    value: string,
+    tx?: DbClient
+  ): Promise<boolean>;
+
+  /**
+   * The scopes of `scopes` that a client of the realm `developerId` does not
+   * own lists among its own (#605), each once, in no order.
+   */
+  scopesListedByOthers(
+    realmId: string,
+    developerId: string,
+    scopes: readonly string[],
+    tx?: DbClient
+  ): Promise<string[]>;
+
+  /**
    * Idempotently materialise a Client ID Metadata Document (CIMD) client.
    *
    * CIMD clients are keyed by their (realm_id, client_id) URL. On conflict

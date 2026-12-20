@@ -12,7 +12,7 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { realms } from '../schema';
+import { realms, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 import {
   createProtectedResourcesRepository,
@@ -176,6 +176,87 @@ describe('protected resources (real Postgres, #1087)', () => {
         )
       ).rejects.toMatchObject({ constraint: 'protected_resources_access_token_signing_alg' });
     }
+  });
+
+  /** A user of the realm, the developer who registers a resource (#605). */
+  async function developer(realmId: string): Promise<string> {
+    const [row] = await database().db.insert(users).values({ realmId }).returning({ id: users.id });
+    return row.id;
+  }
+
+  it('registers an operator resource approved, with no name and no owner (#605)', async () => {
+    const alpha = await realm('alpha');
+    expect(await repo.create(alpha, RESOURCE, SETTINGS)).toMatchObject({
+      name: null,
+      ownerUserId: null,
+      status: 'approved',
+    });
+  });
+
+  it("keeps a developer's resources to the developer, and the status as written (#605)", async () => {
+    const alpha = await realm('alpha');
+    const beta = await realm('beta');
+    const ann = await developer(alpha);
+    const bob = await developer(alpha);
+    const operators = await repo.create(alpha, 'https://ops.example/mcp', SETTINGS);
+    const anns = await repo.create(alpha, RESOURCE, {
+      ...SETTINGS,
+      name: 'Ann’s files',
+      status: 'pending',
+      ownerUserId: ann,
+    });
+    if (anns === undefined || operators === undefined) throw new Error('not created');
+    expect(anns).toMatchObject({ name: 'Ann’s files', ownerUserId: ann, status: 'pending' });
+
+    // The owner's list and reads: never another developer's, never an operator's.
+    const page = { limit: 10 };
+    expect((await repo.pageByOwner(alpha, ann, page)).map((row) => row.id)).toEqual([anns.id]);
+    expect(await repo.pageByOwner(alpha, bob, page)).toEqual([]);
+    expect(await repo.pageByOwner(beta, ann, page)).toEqual([]);
+    expect(await repo.countByOwner(alpha, ann)).toBe(1);
+    expect(await repo.countByOwner(alpha, bob)).toBe(0);
+    expect(await repo.findOwned(alpha, ann, anns.id)).toMatchObject({ id: anns.id });
+    expect(await repo.findOwned(alpha, bob, anns.id)).toBeUndefined();
+    expect(await repo.findOwned(alpha, ann, operators.id)).toBeUndefined();
+    expect(await repo.findOwned(beta, ann, anns.id)).toBeUndefined();
+    expect(await repo.findOwned(alpha, 'not-a-uuid', anns.id)).toBeUndefined();
+
+    // A change that names no status or name keeps them; one that does writes them.
+    const kept = await repo.update(alpha, anns.id, SETTINGS, 1);
+    expect(kept).toMatchObject({ name: 'Ann’s files', status: 'pending', version: 2 });
+    const approved = await repo.update(alpha, anns.id, { ...SETTINGS, status: 'approved' }, 2);
+    expect(approved).toMatchObject({ status: 'approved', ownerUserId: ann, version: 3 });
+    const unnamed = await repo.update(alpha, anns.id, { ...SETTINGS, name: null }, 3);
+    expect(unnamed).toMatchObject({ name: null, status: 'approved' });
+
+    // A locked read inside a transaction sees the same row.
+    await database().db.transaction(async (tx) => {
+      expect(await repo.findOwned(alpha, ann, anns.id, tx, { forUpdate: true })).toMatchObject({
+        id: anns.id,
+      });
+    });
+  });
+
+  it('refuses a status or a name the column does not take (#605)', async () => {
+    const alpha = await realm('alpha');
+    await repo.create(alpha, RESOURCE, SETTINGS);
+    await expect(
+      database().pool.query(`UPDATE protected_resources SET status = 'live' WHERE realm_id = $1`, [
+        alpha,
+      ])
+    ).rejects.toMatchObject({ constraint: 'protected_resources_status' });
+    await expect(
+      database().pool.query(`UPDATE protected_resources SET name = '' WHERE realm_id = $1`, [alpha])
+    ).rejects.toMatchObject({ constraint: 'protected_resources_name_form' });
+  });
+
+  it("leaves a deleted developer's resource to the operator (#605)", async () => {
+    const alpha = await realm('alpha');
+    const ann = await developer(alpha);
+    const anns = await repo.create(alpha, RESOURCE, { ...SETTINGS, ownerUserId: ann });
+    if (anns === undefined) throw new Error('not created');
+    await database().pool.query('DELETE FROM users WHERE id = $1', [ann]);
+    expect(await repo.findById(alpha, anns.id)).toMatchObject({ ownerUserId: null });
   });
 
   it('goes with its realm', async () => {

@@ -746,6 +746,29 @@
           },
           "additionalProperties": false
         },
+        "resourceServers": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "approvalRequired": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a resource server a developer registers through the developer API waits for an admin to approve it before any token names it; off, it is in force as it is registered.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#resourceservers",
+                "seedEnv": null,
+                "direction": "true-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "token-content"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "mail": {
           "default": {},
           "type": "object",
@@ -2329,6 +2352,31 @@
               "type": "string",
               "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
             }
+          },
+          "name": {
+            "description": "What the consoles call the resource server (#605). Left out, an import stores none; the seed keeps the stored name.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "status": {
+            "description": "Where the resource server stands (#605): approved, the only status in force, or pending, rejected or disabled, in which it binds no scope and no token names it (invalid_target). Left out, an import makes it approved, as an export leaves out an approved one; the seed registers it approved and keeps a stored status.",
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "disabled"
+            ],
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
           }
         },
         "required": [
@@ -2338,7 +2386,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "The realm's protected resources: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource."
+      "description": "The realm's protected resources the operator registers: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, the algorithm of its access tokens when it is not the realm's own, its name and its approval status, matched by resource. A resource server a developer registered is never in a file."
     },
     "scopes": {
       "type": "array",

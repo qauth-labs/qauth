@@ -6,6 +6,20 @@
   "tags": ["scope:ui", "type:ui"],
   "// targets": "to see all targets run: nx show project ui --web",
   "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        "{workspaceRoot}/libs/sdk/resource-guard/src/**/*",
+        { "externalDependencies": ["vitest"] },
+        { "env": "CI" },
+        { "dependentTasksOutputFiles": "**/*.js", "transitive": true }
+      ],
+      "metadata": {
+        "description": "The inferred Vitest run, with the resource-guard SDK's sources among its inputs: the resource server metadata test (src/sdk-snippets/protected-resource-metadata.test.ts, #605) loads the SDK from libs/sdk/resource-guard/src by path, since a library of the consoles may not depend on an SDK. CI selects this target by its inputs, so a change of the SDK runs it."
+      }
+    },
     "typecheck": {
       "options": {
         "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p gallery/tsconfig.json --noEmit"

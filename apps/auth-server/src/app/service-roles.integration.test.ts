@@ -185,6 +185,12 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /pqc/signature',
   // The developer API's CIMD validator (#604).
   'POST /developer/v1-rc.0/cimd/validate',
+  // The developer API's resource servers (#605).
+  'GET /developer/v1-rc.0/resource-servers',
+  'POST /developer/v1-rc.0/resource-servers',
+  'GET /developer/v1-rc.0/resource-servers/:resourceServerId',
+  'PATCH /developer/v1-rc.0/resource-servers/:resourceServerId',
+  'DELETE /developer/v1-rc.0/resource-servers/:resourceServerId',
 ];
 
 /** The routes removed since: the metrics moved to the internal listener (#500). */

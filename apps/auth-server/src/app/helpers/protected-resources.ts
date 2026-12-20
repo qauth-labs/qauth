@@ -30,6 +30,13 @@ import { isShowableConsentText } from './consent-text';
  * Every other scope keeps the client's own `scopes` list as its ceiling. With
  * no registered resource, the rule is the client list alone, as before.
  *
+ * Only a registration in force counts (#605): an `approved` one. A resource a
+ * developer registered that waits for an admin (`pending`), one an admin
+ * `rejected` and one an admin `disabled` bind no scope, and no token is
+ * issued for them: a request that names one is refused, `invalid_target`
+ * ({@link withheldResources}). A resource no one registered is not refused:
+ * it is no registration at all.
+ *
  * The code grant applies the rule again to a code's scopes at the resources
  * the token is issued for, and the refresh grant to the family's at the
  * resources of the refresh, so a narrowed audience drops the scopes of the
@@ -61,6 +68,11 @@ export interface RegisteredResource {
    * `access-token-algorithm.ts`; the scope rule does not read it.
    */
   readonly accessTokenSigningAlg?: string | null;
+  /**
+   * Where the registration stands (#605): only `approved` is in force.
+   * Absent, it is in force, as every registration was before.
+   */
+  readonly status?: string;
 }
 
 /** The client the rule asks about: its `client_id` and its own scope list. */
@@ -91,14 +103,51 @@ export async function registeredResourcesOf(
   return fastify.repositories.protectedResources.listByRealm(realmId, tx);
 }
 
+/**
+ * Whether a registration is in force (#605): `approved`, or one that states
+ * no status. A pending, rejected or disabled resource binds no scope, takes
+ * no algorithm of its own, and is the audience of no token.
+ */
+export function isInForce(resource: RegisteredResource): boolean {
+  return resource.status === undefined || resource.status === 'approved';
+}
+
+/**
+ * The audiences of `aud` that name a registered resource not in force
+ * (#605): one a developer registered that waits for an admin, one an admin
+ * rejected, one an admin disabled. Every path that issues a token, or starts
+ * a request for one, refuses such a request (`invalid_target`): a resource
+ * the realm has not approved is the audience of no token. A resource no one
+ * registered is not among them. Compared exactly, as a resource is matched.
+ */
+export function withheldResources(
+  aud: string | readonly string[],
+  registered: RegisteredResources
+): string[] {
+  return [aud]
+    .flat()
+    .filter((audience) =>
+      registered.some((resource) => resource.resource === audience && !isInForce(resource))
+    );
+}
+
+/** The reason of the failure event of a request for a resource not in force (#605). */
+export const RESOURCE_NOT_APPROVED_REASON = 'resource_not_approved';
+
+/** What a client is told when it asks for a resource not in force (#605). */
+export const RESOURCE_NOT_APPROVED_DESCRIPTION =
+  'the requested resource is registered in this realm but not approved';
+
 /** Whether the resource is open to the client: every client, or one it lists. */
 function openTo(resource: RegisteredResource, clientId: string): boolean {
   return resource.anyClient || resource.clientIds.includes(clientId);
 }
 
-/** Whether some registered resource defines `scope`. */
+/** Whether some registered resource in force defines `scope`. */
 export function isResourceBoundScope(scope: string, registered: RegisteredResources): boolean {
-  return registered.some((resource) => resource.scopes.some((entry) => entry.scope === scope));
+  return registered.some(
+    (resource) => isInForce(resource) && resource.scopes.some((entry) => entry.scope === scope)
+  );
 }
 
 /**
@@ -119,7 +168,9 @@ export function grantingEntry(
   let sensitive = false;
   for (const indicator of resources) {
     const resource = registered.find((candidate) => candidate.resource === indicator);
-    if (resource === undefined || !openTo(resource, client.clientId)) return undefined;
+    if (resource === undefined || !isInForce(resource) || !openTo(resource, client.clientId)) {
+      return undefined;
+    }
     const entry = resource.scopes.find((candidate) => candidate.scope === scope);
     if (entry === undefined) return undefined;
     granting ??= entry;
@@ -228,7 +279,7 @@ export function scopeCeilingAt(
   );
   // Only a scope the first named resource defines can be granted at all.
   const first = registered.find((resource) => resource.resource === resources[0]);
-  for (const entry of first?.scopes ?? []) {
+  for (const entry of first !== undefined && isInForce(first) ? first.scopes : []) {
     if (
       grantingEntry(entry.scope, client, resources, registered) !== undefined &&
       (client.catalogOpens?.(entry.scope) ?? true)

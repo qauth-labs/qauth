@@ -1,20 +1,21 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { ANY_CLIENT } from '@qauth-labs/shared-validation';
-
 import {
   classifyRequest,
   type OperationClassification,
   type OperationRegistry,
   operationStateVersion,
 } from '../../helpers/admin-operations';
-import type { ChangeDirection, PreviewedChange } from '../change-preview';
+import type { PreviewedChange } from '../change-preview';
+import { clientsDirection, scopesDirection, statusDirection } from './directions';
 import {
   applyResourceServerPatch,
   RESOURCE_SERVER_OPERATION_IDS,
   type ResourceServerSettings,
 } from './operations';
 import type { AdminResourceServer } from './representation';
+
+export { clientsDirection, scopesDirection, statusDirection };
 
 /**
  * THE PREVIEW OF A RESOURCE SERVER UPDATE (ADR-019 Decision 7, issue #1087):
@@ -43,41 +44,11 @@ import type { AdminResourceServer } from './representation';
  * reads the registry.
  */
 
-/** Which way a change of the scopes moves. */
-export function scopesDirection(
-  before: AdminResourceServer['scopes'],
-  after: AdminResourceServer['scopes']
-): ChangeDirection {
-  const was = new Map(before.map((entry) => [entry.scope, entry]));
-  const now = new Map(after.map((entry) => [entry.scope, entry]));
-  let tightened = false;
-  for (const entry of after) {
-    const old = was.get(entry.scope);
-    if (old === undefined) return 'loosening';
-    if (old.sensitive && !entry.sensitive) return 'loosening';
-    if (!isDeepStrictEqual(old.text, entry.text)) return 'loosening';
-    if (!old.sensitive && entry.sensitive) tightened = true;
-  }
-  if (before.some((entry) => !now.has(entry.scope))) tightened = true;
-  return tightened ? 'tightening' : 'neutral';
-}
-
-/** Which way a change of who may ask for the scopes moves. */
-export function clientsDirection(
-  before: AdminResourceServer['clients'],
-  after: AdminResourceServer['clients']
-): ChangeDirection {
-  if (before === ANY_CLIENT) return after === ANY_CLIENT ? 'neutral' : 'tightening';
-  if (after === ANY_CLIENT) return 'loosening';
-  if (after.some((clientId) => !before.includes(clientId))) return 'loosening';
-  return before.some((clientId) => !after.includes(clientId)) ? 'tightening' : 'neutral';
-}
-
 /** What a resource server patch would change and need. */
 export interface ResourceServerPatchPreview {
   /** The patch, as `resourceServers.update` classifies it against `state`. */
   readonly classification: OperationClassification;
-  /** Each member it changes: `scopes`, `clients`, then `accessTokenSigningAlg`. */
+  /** Each member it changes: `status`, `scopes`, `clients`, `accessTokenSigningAlg`, then `name`. */
   readonly changes: readonly PreviewedChange[];
 }
 
@@ -113,6 +84,17 @@ export function previewResourceServerPatch(
     permissions: [...update.permissions],
   };
   const changes: PreviewedChange[] = [];
+  if (state.status !== settings.status) {
+    changes.push({
+      path: 'status',
+      before: state.status,
+      after: settings.status,
+      direction: statusDirection(state.status, settings.status),
+      classification: declared,
+      secret: false,
+      environmentBound: false,
+    });
+  }
   if (!isDeepStrictEqual(state.scopes, settings.scopes)) {
     changes.push({
       path: 'scopes',
@@ -140,6 +122,17 @@ export function previewResourceServerPatch(
       path: 'accessTokenSigningAlg',
       before: state.accessTokenSigningAlg,
       after: settings.accessTokenSigningAlg,
+      direction: 'neutral',
+      classification: declared,
+      secret: false,
+      environmentBound: false,
+    });
+  }
+  if (state.name !== settings.name) {
+    changes.push({
+      path: 'name',
+      before: state.name,
+      after: settings.name,
       direction: 'neutral',
       classification: declared,
       secret: false,

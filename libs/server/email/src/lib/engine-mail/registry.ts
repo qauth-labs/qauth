@@ -37,6 +37,10 @@ import {
   RecoveryCodeUsedEmail,
 } from '../templates/engine/recovery-codes';
 import {
+  RESOURCE_SERVER_REVIEWED_SUBJECTS,
+  ResourceServerReviewedEmail,
+} from '../templates/engine/resource-server-reviewed';
+import {
   SECOND_FACTOR_DISABLED_SUBJECT,
   SECOND_FACTOR_FAILED_SUBJECT,
   SecondFactorDisabledEmail,
@@ -184,6 +188,11 @@ export type EngineMail =
         | 'wallet_unlinked'
         | 'id_jag_subject_linked'
         | 'id_jag_subject_unlinked';
+    }
+  | {
+      readonly template: 'resource_server_reviewed';
+      /** What an administrator decided about a developer's resource server (#605). */
+      readonly outcome: 'approved' | 'rejected';
     };
 
 /** The name of an engine mail template. */
@@ -510,6 +519,24 @@ export const ENGINE_MAIL_TEMPLATES: {
         throw new EngineMailError('not a change an administrator makes');
       }
       return createElement(AdminAccountChangeEmail, { brand, baseUrl, change: mail.change });
+    },
+  }),
+  resource_server_reviewed: Object.freeze({
+    realmMaySwitchOff: false,
+    carriesPass: false,
+    carriesCode: () => false,
+    subject: (mail: MailOf<'resource_server_reviewed'>) => {
+      const subject = (RESOURCE_SERVER_REVIEWED_SUBJECTS as Record<string, string | undefined>)[
+        mail.outcome
+      ];
+      if (subject === undefined) throw new EngineMailError('not an outcome of a review');
+      return subject;
+    },
+    element: (mail: MailOf<'resource_server_reviewed'>, { baseUrl, brand }: EngineMailContext) => {
+      if (!Object.hasOwn(RESOURCE_SERVER_REVIEWED_SUBJECTS, mail.outcome)) {
+        throw new EngineMailError('not an outcome of a review');
+      }
+      return createElement(ResourceServerReviewedEmail, { brand, baseUrl, outcome: mail.outcome });
     },
   }),
   invitation: Object.freeze({

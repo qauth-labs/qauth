@@ -65,6 +65,8 @@ const state = (): ImportState => ({
   scopes: [],
   roles: [],
   groups: [],
+  resources: [],
+  unmanagedResources: new Map(),
   reservedClientId: () => undefined,
 });
 

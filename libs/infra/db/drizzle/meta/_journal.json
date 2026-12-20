@@ -813,6 +813,13 @@
       "when": 1797668078895,
       "tag": "0115_event_viewer_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1797712860657,
+      "tag": "0116_protected_resources_registration",
+      "breakpoints": true
     }
   ]
 }

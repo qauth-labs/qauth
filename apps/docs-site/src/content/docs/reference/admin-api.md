@@ -276,6 +276,28 @@ realm holds no active key of it (`token_signing` for RS256,
 issued only to a client whose `audience` lists it. See
 [Access tokens for a resource that verifies RSA only](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only).
 
+A resource server also has a `name`, an `owner` and a `status` (#605). `owner` is the developer
+who registered it through the developer API, or `null` for one an operator registered (the admin
+API, the realm file, the seed). `status` is `approved`, `pending`, `rejected` or `disabled`, and
+only `approved` is in force: a resource server in any other status binds no scope and is the
+audience of no token, so a request that names it is refused with `invalid_target`. One a
+developer registers is `pending` while the realm's `resourceServers.approvalRequired` policy is
+on, as it is by default, and `approved` otherwise; one an admin registers is `approved`.
+`resourceServers.update` sets `status` and `name`, and a change of `status` goes through the
+approval of a `security` change, which shows every scope, every consent text, the clients and the
+algorithm of the resource server it approves. When a developer's resource server is approved or
+rejected, its owner is told by mail (`resource_server_reviewed`); the mail names no URL.
+
+A developer cannot register a URL the realm registers, or one a client the developer does not own
+names as its `audience` or `client_id`. A URL that clients name only in a request's `resource`, such
+as an MCP server the realm does not register, is stored nowhere, so a developer can register it,
+and while that registration is not approved no token names the URL. Register the realm's own
+resource servers (this API, the realm file or the seed), so no developer can. To remove a
+registration that was not the developer's to make, and keep them from making it again, disable
+their account, which the developer API refuses at once, then delete the registration with
+`resourceServers.delete`; deleting the account instead leaves its resource servers to the operator
+(`owner` becomes `null`).
+
 ## Scope catalog
 
 | Operation                                                       | `operationId`    | What it does                                    |

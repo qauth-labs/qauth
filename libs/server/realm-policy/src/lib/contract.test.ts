@@ -101,6 +101,9 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   'registration.cimd.trustPolicy': ['CIMD_TRUST_POLICY', 'ordered', 'loosening'],
   'registration.cimd.trustedDomains': ['CIMD_TRUSTED_DOMAINS', 'subset-is-stricter', 'loosening'],
   'registration.cimd.deniedDomains': [null, 'superset-is-stricter', 'loosening'],
+  // #605: off lets a developer bind scopes and have tokens issued for a
+  // resource with no admin looking first, a `token-content` loosening.
+  'resourceServers.approvalRequired': [null, 'true-is-stricter', 'loosening'],
   'mail.provider': ['EMAIL_PROVIDER', 'opaque', 'any-change'],
   'mail.fromAddress': ['EMAIL_FROM_ADDRESS', 'opaque', 'any-change'],
   'mail.fromName': ['EMAIL_FROM_NAME', 'opaque', 'any-change'],
@@ -152,6 +155,8 @@ const GROUP_EFFECTS: Readonly<Record<string, readonly string[]>> = {
   bruteForce: ['credential-path'],
   botChallenge: ['credential-path'],
   registration: ['token-content'],
+  // #605: the realm's approval of a developer's resource server.
+  resourceServers: ['token-content'],
   mail: ['credential-path'],
   posture: ['posture-loosening'],
   retention: ['posture-loosening'],

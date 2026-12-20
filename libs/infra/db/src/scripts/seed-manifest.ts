@@ -28,7 +28,9 @@ import {
   protectedResourceAccessTokenAlgSchema,
   protectedResourceClientsSchema,
   protectedResourceIndicatorSchema,
+  protectedResourceNameSchema,
   protectedResourceScopesSchema,
+  protectedResourceStatusSchema,
   redirectTarget,
 } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
@@ -559,6 +561,19 @@ export const resourceSpecSchema = z
       .optional()
       .describe(
         "The algorithm the resource's access tokens are signed with in place of the realm's own: RS256, with the realm's active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS with no classical signature, with the realm's active ml_dsa_token_signing key of the set (#1241). Left out, they are signed with the realm's classical key, EdDSA or ES384. A token is issued for one algorithm: a request that names this resource beside an audience of the other is refused (invalid_target)."
+      ),
+    // #605: what the consoles call the resource server, and where it
+    // stands. An import reads either left out as none and approved, as an
+    // export leaves them out; the seed leaves a stored one as it is.
+    name: protectedResourceNameSchema
+      .optional()
+      .describe(
+        'What the consoles call the resource server (#605). Left out, an import stores none; the seed keeps the stored name.'
+      ),
+    status: protectedResourceStatusSchema
+      .optional()
+      .describe(
+        'Where the resource server stands (#605): approved, the only status in force, or pending, rejected or disabled, in which it binds no scope and no token names it (invalid_target). Left out, an import makes it approved, as an export leaves out an approved one; the seed registers it approved and keeps a stored status.'
       ),
   })
   .strict();

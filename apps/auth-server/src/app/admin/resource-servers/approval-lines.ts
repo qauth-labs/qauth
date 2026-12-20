@@ -107,6 +107,17 @@ function algorithmLine(algorithm: string | null | undefined): string {
     : REALM_ALGORITHM_LINE;
 }
 
+/** What a line shows for each status of a resource server (#605). */
+const STATUS_LINES: Readonly<Record<AdminResourceServer['status'], string>> = Object.freeze({
+  pending: 'pending: waiting for an admin, not in force',
+  approved: 'approved: in force, its scopes bound to it and tokens issued for it',
+  rejected: 'rejected: not in force, no token issued for it',
+  disabled: 'disabled: not in force, no token issued for it',
+});
+
+/** What a line shows for a resource server with no name (#605). */
+const NO_NAME_LINE = 'none';
+
 /** One refused member: a JSON Pointer into the body, and why. */
 export interface ResourceServerLineProblem {
   readonly pointer: string;
@@ -207,9 +218,11 @@ export function resourceServerCreateLines(body: unknown, headerLines: number): R
     scopes?: unknown;
     clients?: unknown;
     accessTokenSigningAlg?: unknown;
+    name?: unknown;
   };
   const lines = new LineCollector();
   if (typeof named.resource === 'string') lines.resource(named.resource);
+  if (typeof named.name === 'string') lines.add('/name', { label: 'name', value: named.name });
   const scopes = Array.isArray(named.scopes) ? (named.scopes as ScopeEntry[]) : [];
   scopes.forEach((entry, index) => addScope(lines, `/scopes/${index}`, entry, 'scope'));
   if (named.clients === ANY_CLIENT || Array.isArray(named.clients)) {
@@ -226,7 +239,10 @@ export function resourceServerCreateLines(body: unknown, headerLines: number): R
 
 /**
  * The lines of a change from `state` to `next`, after `headerLines` lines:
- * the resource it acts on; each scope removed, each one added whole, and for
+ * the resource it acts on; its status and its name beside the ones they
+ * replace (#605), and for a change that approves it, all it then grants,
+ * each scope whole and who may ask, in place of what changed; each scope
+ * removed, each one added whole, and for
  * a scope kept its sensitive flag and each consent text it changes, beside
  * the value it replaces; who may ask, each client removed and added; and the
  * algorithm of its access tokens beside the one it replaces (#1177).
@@ -237,11 +253,45 @@ export function resourceServerChangeLines(
     readonly scopes: readonly ScopeEntry[];
     readonly clients: Clients;
     readonly accessTokenSigningAlg?: AdminResourceServer['accessTokenSigningAlg'];
+    readonly name?: AdminResourceServer['name'];
+    readonly status?: AdminResourceServer['status'];
   },
   headerLines: number
 ): ResourceServerLines {
   const lines = new LineCollector();
   lines.resource(state.resource);
+  // Where it stands first (#605): an approval is what puts a developer's
+  // resource server in force.
+  const status = next.status ?? state.status;
+  if (status !== state.status) {
+    lines.add('/status', {
+      label: 'status',
+      before: STATUS_LINES[state.status],
+      value: STATUS_LINES[status],
+    });
+  }
+  const name = next.name === undefined ? state.name : next.name;
+  if (name !== state.name) {
+    lines.add('/name', {
+      label: 'name',
+      before: state.name ?? NO_NAME_LINE,
+      value: name ?? NO_NAME_LINE,
+    });
+  }
+  if (status === 'approved' && state.status !== 'approved') {
+    // An approval puts the whole resource server in force: the approver is
+    // shown all it grants, as for a registration, not what changed.
+    next.scopes.forEach((entry, index) => addScope(lines, `/scopes/${index}`, entry, 'scope'));
+    addClients(lines, next.clients, 'client');
+    const algorithm = next.accessTokenSigningAlg ?? null;
+    if (algorithm !== null) {
+      lines.add('/accessTokenSigningAlg', {
+        label: ALGORITHM_LABEL,
+        value: algorithmLine(algorithm),
+      });
+    }
+    return lines.done(headerLines);
+  }
 
   const before = new Map(state.scopes.map((entry) => [entry.scope, entry]));
   const after = new Map(next.scopes.map((entry) => [entry.scope, entry]));
@@ -343,6 +393,7 @@ export function resourceServerDeleteLines(state: AdminResourceServer): readonly 
   lines.resource(state.resource);
   return [
     ...lines.fields,
+    { label: 'status', value: STATUS_LINES[state.status] },
     listLine(
       'scopes',
       state.scopes.map((entry) => entry.scope),

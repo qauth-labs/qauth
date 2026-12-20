@@ -102,7 +102,10 @@ import { resolveProfileClaimsForScopes } from '../../helpers/profile-claims';
 import {
   type RegisteredResources,
   registeredResourcesOf,
+  RESOURCE_NOT_APPROVED_DESCRIPTION,
+  RESOURCE_NOT_APPROVED_REASON,
   scopeCeilingAt,
+  withheldResources,
   withoutUngrantedResourceScopes,
 } from '../../helpers/protected-resources';
 import {
@@ -1123,6 +1126,12 @@ async function assertReservedAudiencesListed(
  *   any other client is refused, RFC 8707 §2 `invalid_target`, with the
  *   reason `client_credentials` gives a resource outside the client's
  *   audience, before the key is looked for.
+ * - A registered resource the realm has not approved (#605: one a developer
+ *   registered that waits for an admin, or one an admin rejected or
+ *   disabled) is the audience of no token: a grant whose audience names one
+ *   is refused, RFC 8707 §2 `invalid_target`, whichever grant and client it
+ *   is ({@link withheldResources}). Checked first, so a token is never
+ *   issued for it, nor a grant spent on it.
  *
  * @param registered - The realm's registered resources, when the grant read
  *   them already. Read here otherwise, unless every audience is a QAuth API
@@ -1141,6 +1150,10 @@ async function accessTokenSigningFor(
   const resources =
     registered ??
     (needsRegisteredResources(aud) ? await registeredResourcesOf(ctx.fastify, ctx.realmId) : []);
+  if (withheldResources(aud, resources).length > 0) {
+    await emitRequestFailed(ctx, 'invalid_target', RESOURCE_NOT_APPROVED_REASON, userId);
+    throw new InvalidTargetError(RESOURCE_NOT_APPROVED_DESCRIPTION);
+  }
   const choice = accessTokenAlgorithmOf(aud, resources);
   if (choice.kind === 'conflict') {
     await emitRequestFailed(ctx, 'invalid_target', AUDIENCE_ALGORITHM_CONFLICT_REASON, userId);

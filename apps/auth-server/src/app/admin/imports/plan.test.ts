@@ -69,6 +69,8 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
     scopes: [],
     roles: [],
     groups: [],
+    resources: [],
+    unmanagedResources: new Map(),
     reservedClientId: (clientId) =>
       clientId === 'portal-system'
         ? 'the system client, which the system_client section describes'
@@ -227,13 +229,7 @@ describe('the plan of a fixture state and file (#518)', () => {
 
   it('refuses a section it does not plan yet, naming it', () => {
     const file = fileOf({
-      resources: [
-        {
-          resource: 'https://api.example.com/mcp',
-          scopes: [{ scope: 'x:read', text: { en: 'Read' } }],
-          clients: 'any_client',
-        },
-      ],
+      cimd_clients: [{ client_id: 'https://agent.example.com/client.json', scopes: [] }],
     });
     expect(() => planImport(stateOf(), file)).toThrow(ImportPlanError);
     try {
@@ -241,9 +237,9 @@ describe('the plan of a fixture state and file (#518)', () => {
     } catch (error) {
       expect((error as ImportPlanError).issues).toEqual([
         {
-          pointer: '/resources',
+          pointer: '/cimd_clients',
           message:
-            'this server does not import the resources section yet: leave it out of the file, and change it through its own operations',
+            'this server does not import the cimd_clients section yet: leave it out of the file, and change it through its own operations',
         },
       ]);
     }

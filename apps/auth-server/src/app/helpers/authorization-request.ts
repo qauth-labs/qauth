@@ -52,7 +52,10 @@ import {
 import {
   grantRequestedScopes,
   registeredResourcesOf,
+  RESOURCE_NOT_APPROVED_DESCRIPTION,
+  RESOURCE_NOT_APPROVED_REASON,
   scopesOnlyAResourceGrants,
+  withheldResources,
 } from './protected-resources';
 import { realmIssuer } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
@@ -333,15 +336,19 @@ export async function checkAuthorizationRequest(
   const resources = query.resource ?? [];
   if (resources.length > 0 && needsRegisteredResources(resources)) {
     const registered = await registeredResourcesOf(fastify, realm.id);
+    // #605: a registered resource the realm has not approved is the audience
+    // of no token, so no one signs in or consents for one.
     const refusal =
-      unlistedAlgorithmResources(client.audience, resources, registered).length > 0
-        ? { reason: RESOURCE_NOT_LISTED_REASON, description: RESOURCE_NOT_LISTED_DESCRIPTION }
-        : accessTokenAlgorithmOf(resources, registered).kind === 'conflict'
-          ? {
-              reason: AUDIENCE_ALGORITHM_CONFLICT_REASON,
-              description: AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
-            }
-          : undefined;
+      withheldResources(resources, registered).length > 0
+        ? { reason: RESOURCE_NOT_APPROVED_REASON, description: RESOURCE_NOT_APPROVED_DESCRIPTION }
+        : unlistedAlgorithmResources(client.audience, resources, registered).length > 0
+          ? { reason: RESOURCE_NOT_LISTED_REASON, description: RESOURCE_NOT_LISTED_DESCRIPTION }
+          : accessTokenAlgorithmOf(resources, registered).kind === 'conflict'
+            ? {
+                reason: AUDIENCE_ALGORITHM_CONFLICT_REASON,
+                description: AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
+              }
+            : undefined;
     if (refusal !== undefined) {
       await emitUserEvent(
         request,

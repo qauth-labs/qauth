@@ -3,7 +3,7 @@ title: First-party login (FiPA)
 description: The experimental authorization challenge endpoint, POST /oauth/authorize-challenge, for a native app's backend — who may call it, the checks every request passes, a sign-in round by round, what each answer means and the settings that govern it.
 sidebar:
   order: 11
-lastVerified: '2026-12-18'
+lastVerified: '2026-12-19'
 experimental: true
 ---
 
@@ -334,7 +334,8 @@ Each answer is an event ([Reading events](/integrate/reading-events/)):
   `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`,
   `prompt_unsupported`, `prompt_none`, `create_without_openid`,
   `agent_scope_mode_exceeded`, `resource_outside_client_audience`,
-  `audience_algorithm_conflict`, `reserved_audience_not_listed`);
+  `resource_not_approved`, `audience_algorithm_conflict`,
+  `reserved_audience_not_listed`);
 - `authorize_challenge.client_rejected` — refused by the first-party gate, with
   the `reason` (`cimd_client` for a CIMD client, which names no client;
   `code_response_type_missing` for a client without the `code` response type;

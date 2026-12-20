@@ -22,7 +22,9 @@ import { isRedirectUriAllowedForPolicy, redirectUriMatchesRegistered } from './o
 import {
   grantRequestedScopes,
   registeredResourcesOf,
+  RESOURCE_NOT_APPROVED_REASON,
   scopesOnlyAResourceGrants,
+  withheldResources,
 } from './protected-resources';
 import type { RealmRow } from './request-realm';
 import { scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
@@ -167,6 +169,7 @@ export type ChallengeRequestRefusalReason =
   | 'create_without_openid'
   | 'agent_scope_mode_exceeded'
   | typeof RESOURCE_NOT_LISTED_REASON
+  | typeof RESOURCE_NOT_APPROVED_REASON
   | typeof AUDIENCE_ALGORITHM_CONFLICT_REASON
   | 'reserved_audience_not_listed';
 
@@ -299,6 +302,11 @@ export async function checkChallengeRequest(
       ? await registeredResourcesOf(fastify, realm.id)
       : [];
   if (resources.length > 0 && needsRegisteredResources(resources)) {
+    // #605: a registered resource the realm has not approved is the audience
+    // of no token.
+    if (withheldResources(resources, registered).length > 0) {
+      return refuse('invalid_target', RESOURCE_NOT_APPROVED_REASON);
+    }
     if (unlistedAlgorithmResources(client.audience, resources, registered).length > 0) {
       return refuse('invalid_target', RESOURCE_NOT_LISTED_REASON);
     }

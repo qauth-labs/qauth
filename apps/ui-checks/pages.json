@@ -942,7 +942,7 @@
     },
     {
       "project": "developer-portal",
-      "description": "The developer portal (#625): a signed-in developer's pages, which every link on them leads to: the client list, a new client's add-app wizard (#603) at its first question and at each answer's details, and the full form, a client's page with its sessions and refresh tokens (and a client with none), the apps the developer authorized, and the CIMD validator (#604) empty and with a document refused, one that cannot be read now and one accepted. Served from a production build, signed in through the portal's own redirect sign-in to a fake realm (#710), behind a front that sends that session's cookie and fails the run on any answer that carries a token, reading a stub developer API that takes only the realm's live access token and answers a create with the client it asks for, storing nothing; the portal's own headers come back unchanged (apps/developer-portal/checks/serve.mts).",
+      "description": "The developer portal (#625): a signed-in developer's pages, which every link on them leads to: the client list, a new client's add-app wizard (#603) at its first question and at each answer's details, and the full form, a client's page with its sessions and refresh tokens (and a client with none), the apps the developer authorized, the CIMD validator (#604) empty and with a document refused, one that cannot be read now and one accepted, and the developer's resource servers (#605): their list, the registration form, and a server's page with its metadata and resource-guard configuration, pending an administrator's approval and approved. Served from a production build, signed in through the portal's own redirect sign-in to a fake realm (#710), behind a front that sends that session's cookie and fails the run on any answer that carries a token, reading a stub developer API that takes only the realm's live access token and answers a create with the client it asks for, storing nothing, and a resource server's registration with a pending one it keeps for the run but never lists; the portal's own headers come back unchanged (apps/developer-portal/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
         "cwd": "apps/developer-portal",
@@ -986,6 +986,13 @@
               "path": "/cimd?url=https%3A%2F%2Fgood.example.com%2Foauth%2Fclient.json"
             }
           ]
+        },
+        { "id": "resource-servers", "path": "/resource-servers" },
+        { "id": "resource-server-new", "path": "/resource-servers/new" },
+        {
+          "id": "resource-server",
+          "path": "/resource-servers/notes",
+          "states": [{ "name": "approved", "path": "/resource-servers/files" }]
         }
       ]
     }

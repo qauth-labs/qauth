@@ -6,8 +6,9 @@
 #
 # - Every control is a native radio button, field, button or link, but the steps are one React component that keeps its
 #   state in the page: without JavaScript a form would post to nothing, so no page here says `script`.
-# - A control that leaves the page sends NAVIGATE (the header's Back to clients, the quickstart and guide links, and the
-#   last step's two links), unless the flow takes it up with an event of its own (Cancel, Use the full form).
+# - A control that leaves the page sends NAVIGATE (the header's Back to clients, the guide links, and the last step's two
+#   links), unless the flow takes it up with an event of its own (Cancel, Use the full form, Register a resource
+#   server).
 # - The step list numbers its items by position, so each item's catalog message holds its number ("2. Details"); the
 #   MCP server's step shows the first two only.
 # - A radio's accessible name is its label, which holds the answer's title and its description; the graph names it by
@@ -357,22 +358,6 @@ nodes:
     text: { key: AddApp.resourceServer.explanation }
     in: [resourceServer]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:972
-  # The portal gives the wizard no link to a resource server registration yet, so it says so.
-  resourceNotYet:
-    type: text
-    component: Text
-    text: { key: AddApp.resourceServer.notYet }
-    in: [resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:975
-  quickstartLink:
-    type: action
-    component: LinkButton
-    role: link
-    name: { key: AddApp.resourceServer.quickstart }
-    text: { key: AddApp.resourceServer.quickstart }
-    emits: NAVIGATE
-    in: [resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:976
   resourceBackButton:
     type: action
     component: Button
@@ -383,6 +368,18 @@ nodes:
     emits: BACK
     in: [resourceServer]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:983
+  # The portal gives the wizard its resource server registration (#605), so the step links it, and says nothing of a
+  # registration it cannot make (the not-yet line and the quickstart link are another host's).
+  registerResourceServerLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: confirm
+    name: { key: AddApp.resourceServer.register }
+    text: { key: AddApp.resourceServer.register }
+    emits: REGISTER
+    in: [resourceServer]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:987
 
   # Step 2: the details, with the answer's defaults.
   detailsHeading:

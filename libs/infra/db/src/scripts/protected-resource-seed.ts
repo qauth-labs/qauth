@@ -10,6 +10,10 @@
  * so dropping an entry removes nothing; the admin API's
  * `resourceServers.delete` does.
  *
+ * An entry never takes over a resource server a developer registered
+ * through the developer API (#605): its indicator is refused, and nothing
+ * of the run is applied.
+ *
  * The manifest is the operator's own file, run with the database's
  * credentials, as the first-party profile of a `clients` entry is: the admin
  * API's approval does not apply to it. The report says, per resource, what
@@ -60,6 +64,10 @@ export function settingsOf(spec: ResourceSpec): ProtectedResourceSettings {
     // Left out, the realm's own algorithm (#1177): a run with an entry
     // that no longer names it returns the resource to it.
     accessTokenSigningAlg: spec.access_token_signing_alg ?? null,
+    // #605: left out, a registration stores no name and is approved, and a
+    // run keeps the stored ones: an admin's disabling outlives the seed.
+    ...(spec.name === undefined ? {} : { name: spec.name }),
+    ...(spec.status === undefined ? {} : { status: spec.status }),
   };
 }
 
@@ -105,6 +113,17 @@ export function resourceChanges(
   } else if (before.accessTokenSigningAlg !== after.accessTokenSigningAlg) {
     lines.push(`access tokens: ${accessTokenAlgorithmOf(before)} -> ${algorithm}`);
   }
+  // #605: only a name or a status the entry states is compared.
+  if (after.name !== undefined && after.name !== null && before?.name !== after.name) {
+    lines.push(before?.name ? `name: ${before.name} -> ${after.name}` : `name: ${after.name}`);
+  }
+  if (after.status !== undefined && (before?.status ?? 'approved') !== after.status) {
+    lines.push(
+      before === undefined
+        ? `status: ${after.status}`
+        : `status: ${before.status ?? 'approved'} -> ${after.status}`
+    );
+  }
   return lines;
 }
 
@@ -132,6 +151,8 @@ function settingsOfRow(row: ProtectedResource): ProtectedResourceSettings {
     anyClient: row.anyClient,
     clientIds: row.clientIds,
     accessTokenSigningAlg: row.accessTokenSigningAlg,
+    name: row.name,
+    status: row.status,
   };
 }
 
@@ -168,6 +189,11 @@ export async function applyResourceEntry(
       found === undefined ? await repository.findByResource(realmId, spec.resource, client) : found;
     if (current === undefined) {
       throw new Error(`${spec.resource}: the registration went away while the seed ran`);
+    }
+    if (current.ownerUserId !== null) {
+      throw new Error(
+        `${spec.resource}: a developer registered this resource server, and a seed never takes it over`
+      );
     }
     const locked = await repository.findByIdForUpdate(realmId, current.id, client);
     if (locked === undefined) {
