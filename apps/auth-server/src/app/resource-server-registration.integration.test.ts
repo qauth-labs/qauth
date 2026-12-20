@@ -320,12 +320,18 @@ describe("a developer's resource server (#605, real containers)", () => {
       server.id,
     ]);
 
-    const missing = await call(
-      'GET',
-      `${RESOURCE_SERVERS}/018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e81`,
-      other.token
-    );
+    const missingId = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e81';
+    const missing = await call('GET', `${RESOURCE_SERVERS}/${missingId}`, other.token);
     expect(missing.statusCode).toBe(404);
+    // The same answer as for an id that does not exist: only the id the
+    // request named and the request's own trace id differ.
+    const asMissing = (body: Record<string, unknown>) => ({
+      ...(JSON.parse(JSON.stringify(body).replaceAll(server.id, missingId)) as Record<
+        string,
+        unknown
+      >),
+      trace_id: 'trace',
+    });
     const answers = [
       await call('GET', path, other.token),
       await call('PATCH', path, other.token, {
@@ -336,7 +342,7 @@ describe("a developer's resource server (#605, real containers)", () => {
     ];
     for (const answer of answers) {
       expect(answer.statusCode, answer.body).toBe(404);
-      expect(answer.json()).toEqual(missing.json());
+      expect(asMissing(answer.json())).toEqual(asMissing(missing.json()));
     }
     const otherList = await call('GET', RESOURCE_SERVERS, other.token);
     expect(otherList.statusCode, otherList.body).toBe(200);
