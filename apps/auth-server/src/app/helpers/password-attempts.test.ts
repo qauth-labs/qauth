@@ -1,16 +1,20 @@
 import {
+  createHardActionArming,
   createPasswordAttempts,
+  createPasswordHardAction,
+  PASSWORD_DISABLED_ALERT,
   type PasswordAttempts,
   type PasswordAttemptsDependencies,
+  type PasswordDisabledNotices,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   clientAddressKey,
   type ClientAddressSource,
   UNKNOWN_CLIENT_ADDRESS,
 } from './client-address';
-import { ladderEndUserIp } from './password-attempts';
+import { ladderEndUserIp, serverHardActionArming } from './password-attempts';
 
 const REALM_ID = 'realm-1';
 const IDENTIFIER = 'user@example.com';
@@ -120,5 +124,94 @@ describe('the failure ladder’s known-IP exemption (#615) for a request with no
     for (const request of ADDRESS_LESS) {
       expect(await reserveFrom(gate, request)).toEqual({ kind: 'wait', retryAfterSeconds: 8 });
     }
+  });
+});
+
+/** A password-disabled notice whose `canSend` answers `canSend`. */
+function noticesThat(canSend: boolean) {
+  return {
+    canSend: vi.fn<PasswordDisabledNotices['canSend']>(async () => canSend),
+    passwordDisabled: vi.fn<PasswordDisabledNotices['passwordDisabled']>(async () => undefined),
+  };
+}
+
+describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
+  it('arms the password’s hard action while the hosted pages are on and the notice can be sent', async () => {
+    const notices = noticesThat(true);
+    const armed = createHardActionArming(serverHardActionArming({ notices, hostedPages: true }));
+    expect(await armed(REALM_ID)).toBe(true);
+    expect(notices.canSend).toHaveBeenCalledWith(REALM_ID);
+  });
+
+  it('leaves it unarmed while the hosted pages are off, where the owner has no reset', async () => {
+    const notices = noticesThat(true);
+    const armed = createHardActionArming(serverHardActionArming({ notices, hostedPages: false }));
+    expect(await armed(REALM_ID)).toBe(false);
+  });
+
+  it('leaves it unarmed while the notice cannot be sent, asked at every call', async () => {
+    const notices = noticesThat(false);
+    const armed = createHardActionArming(serverHardActionArming({ notices, hostedPages: true }));
+    expect(await armed(REALM_ID)).toBe(false);
+    notices.canSend.mockResolvedValue(true);
+    expect(await armed(REALM_ID)).toBe(true);
+  });
+
+  it('sends the notice that armed it', () => {
+    const notices = noticesThat(true);
+    expect(serverHardActionArming({ notices, hostedPages: true }).notices).toBe(notices);
+  });
+
+  describe('at the 100th consecutive failure', () => {
+    const INPUT = { realmId: REALM_ID, userId: 'user-1', identifier: IDENTIFIER };
+
+    function hardActionWith(hostedPages: boolean) {
+      const notices = noticesThat(true);
+      const credentials = {
+        // A password whose address the mailbox proved: one the reset reaches.
+        findByRealmProviderSub: vi.fn(async () => ({
+          credentialData: { password_hash: 'a-hash', email_verified: true },
+        })),
+        setDisabledAt: vi.fn(async () => ({ id: 'credential-1' })),
+        clearDisabledAt: vi.fn(async () => undefined),
+      };
+      const log = { warn: vi.fn(), error: vi.fn() };
+      const hardAction = createPasswordHardAction({
+        credentials,
+        arming: serverHardActionArming({ notices, hostedPages }),
+        log,
+        now: () => 1_700_000_000_000,
+      });
+      return { hardAction, notices, credentials, log };
+    }
+
+    it('disables the password, alerts the operator and tells the owner, with the hosted pages on', async () => {
+      const { hardAction, notices, credentials, log } = hardActionWith(true);
+      await hardAction.ceilingReached(INPUT);
+      expect(credentials.setDisabledAt).toHaveBeenCalledWith(
+        REALM_ID,
+        'password',
+        IDENTIFIER,
+        1_700_000_000_000
+      );
+      expect(log.error).toHaveBeenCalledWith(
+        { realmId: REALM_ID, userId: 'user-1', credentialId: 'credential-1' },
+        PASSWORD_DISABLED_ALERT
+      );
+      await vi.waitFor(() => expect(notices.passwordDisabled).toHaveBeenCalledWith(INPUT));
+      expect(log.warn).not.toHaveBeenCalled();
+    });
+
+    it('disables nothing and only warns, with the hosted pages off', async () => {
+      const { hardAction, notices, credentials, log } = hardActionWith(false);
+      await hardAction.ceilingReached(INPUT);
+      expect(credentials.setDisabledAt).not.toHaveBeenCalled();
+      expect(notices.passwordDisabled).not.toHaveBeenCalled();
+      expect(log.error).not.toHaveBeenCalled();
+      expect(log.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'hard_action_unarmed' }),
+        expect.any(String)
+      );
+    });
   });
 });

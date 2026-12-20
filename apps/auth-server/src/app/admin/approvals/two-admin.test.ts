@@ -343,7 +343,14 @@ describe('what moves the window (#521)', () => {
     const setDisabledAt = vi.fn(async () => ({ id: 'cred-1' }));
     // The server's hard action, armed, past the failure ceiling.
     const action = createPasswordHardAction({
-      credentials: { setDisabledAt, clearDisabledAt: vi.fn(async () => ({ id: 'cred-1' })) },
+      credentials: {
+        // A password whose address the mailbox proved: one the hard action reaches.
+        findByRealmProviderSub: vi.fn(async () => ({
+          credentialData: { password_hash: 'a-hash', email_verified: true },
+        })),
+        setDisabledAt,
+        clearDisabledAt: vi.fn(async () => ({ id: 'cred-1' })),
+      },
       arming: {
         hostedReset: () => true,
         notices: { canSend: async () => true, passwordDisabled: async () => undefined },

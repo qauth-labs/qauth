@@ -300,7 +300,10 @@ export function createInteractionEngines(
 ): InteractionEngines {
   const fipa = options.transport === 'fipa';
   const mailer = createEngineMailer(fastify, options.tasks);
-  const ladder = createServerLadderParts(fastify, mailer.passwordDisabledNotices);
+  const ladder = createServerLadderParts(fastify, {
+    notices: mailer.passwordDisabledNotices,
+    hostedPages: env.INTERACTION_UI_ENABLED === true,
+  });
   // The round limits (#636): the end-user IP's and its bucket's. The
   // Interaction API's client is not authenticated, so no client row; the
   // FiPA endpoint's is (ADR-017 Decision 7).

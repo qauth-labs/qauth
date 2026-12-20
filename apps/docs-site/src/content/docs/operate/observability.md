@@ -216,13 +216,22 @@ does not depend on the realm's `bruteForce` policy: a realm whose lock is off
 - **The hard action.** At 100 consecutive counted failures the password is
   disabled (`user_credentials.disabled_at`), the owner is notified and the
   operator alerted with the `error` log `password disabled by the failure
-  ladder`. It is armed only while the realm's hosted password reset is on and
-  the deployment can send the password-disabled notice; the hosted reset does
-  not ship yet, so today every
-  failure from the 100th on only logs the warning `password failure ladder reached its hard
-  ceiling; the hard action is unarmed, so the password stays usable`, with the
-  realm and the user. A mark found while the hard action is unarmed is
-  ignored, and the next successful sign-in clears it and logs a warning.
+  ladder`. Every sign-in surface then refuses the password as a wrong one.
+  The notice carries a single-use pass to the hosted password reset, which
+  goes past the per-address send caps, so someone who keeps the address at
+  its send ceiling cannot keep the owner out; the reset ends the disable.
+  Only the attempt that disabled it alerts and notifies, not the failures
+  after it. It is armed only while the hosted pages are on
+  (`INTERACTION_UI_ENABLED`), where that reset runs, and the deployment can
+  send the password-disabled notice (a mail transport; the `mock` one only
+  outside production). Otherwise every failure from the 100th on only logs
+  the warning `password failure ladder reached its hard ceiling; the hard
+  action is unarmed, so the password stays usable`, with the realm and the
+  user. Armed, it reaches only a password whose address its mailbox proved:
+  the reset by mail refuses any other, such as an account an operator
+  verified, so that account keeps the waits alone, and each failure from the
+  100th on logs a warning with `reason: "address_unproved"`. A mark found while the hard action is unarmed is ignored, and the
+  next successful sign-in clears it and logs a warning.
 - **Recovery codes.** Wrong recovery codes have a counter of their own, keyed
   on the account (`sign-in-ladder:{<realm id>:user:<user id>}:recovery_code`),
   so every transaction and address shares it and a right password does not
