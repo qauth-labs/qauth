@@ -241,28 +241,29 @@ states:
   registering:
     title: "Count the developer's resource servers, then register this one"
     description: >-
-      In one transaction: the developer's count; whether a client the developer does not own names the URL as its
-      audience or client_id; whether a scope is already the realm's for someone else; then the row, owned by the
-      developer, open to every client of the realm, with no algorithm of its own, and pending while the realm asks for an
-      administrator's approval. The realm's unique URL refuses one it already registers, whoever registered it.
+      In one transaction: the developer's count; whether the realm already registers the URL, whoever registered it;
+      whether a client the developer does not own names the URL as its audience or client_id; whether a scope is
+      already the realm's for someone else; then the row, owned by the developer, open to every client of the realm,
+      with no algorithm of its own, and pending while the realm asks for an administrator's approval. The realm's
+      unique URL still refuses one a concurrent request registered first.
     source: apps/auth-server/src/app/routes/developer/resource-servers.ts:290
     always:
       - guard: limitReached
         target: forbidden.limit
         say: 'the developer registered 20 already'
         source: apps/auth-server/src/app/routes/developer/resource-servers.ts:290
+      - guard: alreadyRegistered
+        target: already_exists.resource
+        say: 'the realm already registers this URL, or a concurrent request registered it first'
+        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:182
       - guard: audienceInUse
         target: already_exists.resource
         say: "another party's client names this URL as its audience or client_id"
-        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:178
+        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:185
       - guard: scopeInUse
         target: unprocessable_content.scope
         say: "a scope is already the realm's for someone else"
-        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:223
-      - guard: alreadyRegistered
-        target: already_exists.resource
-        say: 'the realm already registers this URL'
-        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:318
+        source: apps/auth-server/src/app/helpers/resource-server-registration.ts:230
       - guard: approvalAsked
         target: created.pending
         effect: [registerPending]
@@ -377,7 +378,7 @@ states:
   unprocessable_content.not_showable:
     type: final
     title: Refuse a resource server an approval could not show whole
-    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:258
+    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:265
     response:
       status: 422
       body:
@@ -392,7 +393,7 @@ states:
   unprocessable_content.scope:
     type: final
     title: Refuse a scope the realm already holds for someone else
-    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:223
+    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:230
     response:
       status: 422
       body:
@@ -435,7 +436,7 @@ assertions:
     say:
       "A developer never registers a URL another party's client is issued tokens for, nor a scope the realm already holds
       for someone else"
-    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:178
+    source: apps/auth-server/src/app/helpers/resource-server-registration.ts:185
   - id: one-registration-a-url
     never: "status != 'none' and taken"
     say: 'A URL the realm already registers is never registered twice, whoever registered it first'

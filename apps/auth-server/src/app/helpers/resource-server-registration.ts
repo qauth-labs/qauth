@@ -147,7 +147,7 @@ export interface RegistrationUseSources {
   >;
   readonly protectedResources: Pick<
     FastifyInstance['repositories']['protectedResources'],
-    'listByRealm'
+    'findByResource' | 'listByRealm'
   >;
   readonly realmScopes: Pick<FastifyInstance['repositories']['realmScopes'], 'listByRealm'>;
 }
@@ -161,11 +161,15 @@ export function indicatorTaken(): UniqueConstraintError {
 }
 
 /**
- * Refuse an indicator a client of the realm the developer does not own
- * already names as an audience or as its `client_id` (#605): its tokens name
- * it today, and a pending registration would stop them.
+ * Refuse an indicator the realm already registers, whoever registered it, and
+ * one a client of the realm the developer does not own already names as an
+ * audience or as its `client_id` (#605): its tokens name it today, and a
+ * pending registration would stop them. A registered indicator is refused
+ * before any scope is looked at, so a second registration of one URL answers
+ * 409 whatever its scopes; the realm's unique index still refuses one a
+ * concurrent request registered first.
  *
- * @throws UniqueConstraintError (409), as for an indicator the realm registers
+ * @throws UniqueConstraintError (409), one answer for both
  */
 export async function assertIndicatorUnused(
   repositories: RegistrationUseSources,
@@ -174,6 +178,9 @@ export async function assertIndicatorUnused(
   resource: string,
   tx: ReadTransaction
 ): Promise<void> {
+  if ((await repositories.protectedResources.findByResource(realmId, resource, tx)) !== undefined) {
+    throw indicatorTaken();
+  }
   if (await repositories.oauthClients.namesAudienceOfOthers(realmId, developerId, resource, tx)) {
     throw indicatorTaken();
   }

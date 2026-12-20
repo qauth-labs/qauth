@@ -135,6 +135,7 @@ describe('what a developer may not take from the realm (#605)', () => {
 
   function sources(options: {
     audiences?: string[];
+    registered?: string[];
     listed?: string[];
     catalog?: string[];
     registrations?: { ownerUserId: string | null; scopes: string[] }[];
@@ -151,6 +152,12 @@ describe('what a developer may not take from the realm (#605)', () => {
         },
       },
       protectedResources: {
+        findByResource: async (realmId, resource, tx) => {
+          expect([realmId, tx]).toEqual([REALM, TX]);
+          return (options.registered ?? []).includes(resource)
+            ? ({ resource, ownerUserId: OTHER } as never)
+            : undefined;
+        },
         listByRealm: async () =>
           (options.registrations ?? []).map((row) => ({
             ownerUserId: row.ownerUserId,
@@ -163,11 +170,17 @@ describe('what a developer may not take from the realm (#605)', () => {
     };
   }
 
-  it('refuses an indicator a client it does not own names: 409, as a registered one', async () => {
-    const used = sources({ audiences: ['https://api.example.com'] });
-    await expect(
-      assertIndicatorUnused(used, REALM, OWNER, 'https://api.example.com', TX)
-    ).rejects.toMatchObject({ statusCode: 409, constraint: 'protected_resources_realm_resource' });
+  it('refuses an indicator the realm registers, and one a client it does not own names: 409 for both', async () => {
+    const used = sources({
+      audiences: ['https://api.example.com'],
+      registered: ['https://notes.example.com/mcp'],
+    });
+    for (const resource of ['https://api.example.com', 'https://notes.example.com/mcp']) {
+      await expect(assertIndicatorUnused(used, REALM, OWNER, resource, TX)).rejects.toMatchObject({
+        statusCode: 409,
+        constraint: 'protected_resources_realm_resource',
+      });
+    }
     await expect(
       assertIndicatorUnused(used, REALM, OWNER, 'https://mcp.example.com', TX)
     ).resolves.toBeUndefined();
