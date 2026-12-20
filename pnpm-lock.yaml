@@ -2510,6 +2510,12 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
 
+  libs/shared/claim-mappers:
+    dependencies:
+      tslib:
+        specifier: 'catalog:'
+        version: 2.9.1
+
   libs/shared/errors:
     dependencies:
       tslib:
