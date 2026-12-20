@@ -14,6 +14,8 @@ vi.mock('../server/actions/current-user', () => ({
   currentUserFn: vi.fn(),
 }));
 
+vi.mock('../server/actions/search', () => ({ searchFn: vi.fn() }));
+
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>();
   return {
@@ -116,5 +118,21 @@ describe('AuthedLayout component', () => {
     expect(html).toContain('href="/clients"');
     expect(html).toContain('href="/consents"');
     expect(html).toContain('Authorized apps');
+  });
+
+  it('renders the search box, whose trigger is a link to the search page, and the token inspector link (#607)', () => {
+    // The trigger is an anchor, so the search works without JavaScript; the
+    // palette itself opens only in the browser.
+    const html = renderToString(
+      <RouterContextProvider router={fakeRouter}>
+        <PageComponent />
+      </RouterContextProvider>
+    );
+    expect(html).toMatch(/<a [^>]*href="\/search"[^>]*>\s*<span>Search<\/span>/);
+    expect(html).toContain('aria-keyshortcuts="Control+K Meta+K"');
+    expect(html).toContain('href="/token-inspector"');
+    expect(html).toContain('Token inspector');
+    // Closed, it holds no dialog.
+    expect(html).not.toContain('role="dialog"');
   });
 });

@@ -27,7 +27,14 @@
  *   Two resource servers of the developer's (#605), `notes` pending an
  *   administrator's approval and `files` approved; a registration answers a
  *   pending one and is kept for this run, answered by its id and never
- *   listed, so the list every check reads stays the same.
+ *   listed, so the list every check reads stays the same. A search (#607)
+ *   answers as the API does, by the query: part of a client's name or
+ *   `client_id` finds that client, the sid of `demo`'s first session finds
+ *   that session, the jti `revoked-jti-1` finds a revoked token issued to
+ *   `demo`, and anything else finds nothing; a query that is a token is
+ *   refused (400). A token inspection answers by what the token ends with:
+ *   `.not-issued` is the one 404, `.limited` a 429, any other an inspection
+ *   of an expired access token of `demo`. The answer never holds the token.
  * - `127.0.0.1:4461`, the portal: `dist/apps/developer-portal/server/index.mjs`,
  *   which the command in `pages.json` builds first, with a client key made
  *   for this run alone. Its public URL is the front's. Before it starts, the
@@ -316,6 +323,70 @@ function cimdValidation(url: unknown) {
   return { verdict: 'accepted', findings: [] };
 }
 
+/** The jti of the revoked token the stub developer API's search finds (#607). */
+const REVOKED_JTI = 'revoked-jti-1';
+
+/**
+ * The developer API's search (#607), as its helper answers it: the developer's
+ * clients by part of a `client_id` or name, the live session whose sid the
+ * query is, and the revoked token whose jti it is.
+ */
+function searchResults(query: string) {
+  const needle = query.toLowerCase();
+  const sessions = CLIENTS.demo.sessions.filter((session) => session.sessionId === query);
+  return {
+    clients: Object.values(CLIENTS)
+      .map((stub) => stub.client)
+      .filter(
+        (found) =>
+          found.client_id.toLowerCase().includes(needle) ||
+          found.client_name.toLowerCase().includes(needle)
+      )
+      .map((found) => ({
+        id: found.id,
+        clientId: found.client_id,
+        name: found.client_name,
+        enabled: found.enabled,
+      })),
+    sessions: sessions.map((session) => ({
+      sid: session.sessionId,
+      state: 'live',
+      expiresAt: session.expiresAt,
+      clientIds: [CLIENTS.demo.client.client_id],
+    })),
+    tokens:
+      query === REVOKED_JTI
+        ? [{ jti: REVOKED_JTI, clientId: CLIENTS.demo.client.client_id, revoked: true }]
+        : [],
+  };
+}
+
+/** Whether a query reads as a JWT, or the start of one: a JOSE header, then a dot. The API refuses it (400). */
+const looksLikeJwt = (query: string): boolean => /^\s*eyJ[A-Za-z0-9_-]*\./.test(query);
+
+/** The developer API's reading of a token (#607): an access token of `demo`, expired and not revoked. */
+const INSPECTION = {
+  issuedByRealm: true,
+  tokenType: 'access_token',
+  key: {
+    kid: 'ui-checks-key-1',
+    algorithm: 'ECDSA P-384 + ML-DSA-87 + SLH-DSA-SHA2-128f',
+    purpose: 'token_signing',
+    state: 'active',
+  },
+  subject: ADA.id,
+  clientId: CLIENTS.demo.client.client_id,
+  audience: ['https://files.example.com/api'],
+  scopes: ['openid', 'files:read'],
+  jti: 'inspected-jti-1',
+  sid: CLIENTS.demo.sessions[0].sessionId,
+  treeId: null,
+  issuedAt: '2026-12-14T07:30:00.000Z',
+  expiresAt: '2026-12-14T07:45:00.000Z',
+  expired: true,
+  revocation: { token: false, session: false, key: false },
+};
+
 /** A string array member of a create's body, empty when it is not one. */
 function strings(value: unknown): string[] {
   return Array.isArray(value)
@@ -446,6 +517,40 @@ const api = createServer((request, response) => {
       .then((input) =>
         json(response, 200, cimdValidation(input['url']), { 'cache-control': 'no-store' })
       )
+      .catch(() => {
+        response.destroy();
+      });
+    return;
+  }
+  if (path === `${DEVELOPER}/search` && request.method === 'GET') {
+    const query = new URL(request.url ?? '/', `http://${HOST}`).searchParams.get('q')?.trim() ?? '';
+    if (query === '' || looksLikeJwt(query)) {
+      problem(response, 400, 'bad_request', 'Bad Request');
+    } else {
+      json(response, 200, searchResults(query), { 'cache-control': 'no-store' });
+    }
+    return;
+  }
+  if (path === `${DEVELOPER}/tokens/inspect` && request.method === 'POST') {
+    body(request)
+      .then((input) => {
+        const token = typeof input['token'] === 'string' ? input['token'] : '';
+        if (token.endsWith('.not-issued')) problem(response, 404, 'not_found', 'Not Found');
+        else if (token.endsWith('.limited')) {
+          response.writeHead(429, {
+            'content-type': 'application/problem+json',
+            'retry-after': '60',
+          });
+          response.end(
+            JSON.stringify({
+              type: 'about:blank',
+              title: 'Too Many Requests',
+              status: 429,
+              code: 'too_many_requests',
+            })
+          );
+        } else json(response, 200, INSPECTION, { 'cache-control': 'no-store' });
+      })
       .catch(() => {
         response.destroy();
       });

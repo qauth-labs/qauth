@@ -975,6 +975,98 @@ describe('authServerClient CIMD validator (#604)', () => {
   });
 });
 
+describe('authServerClient search and token inspector (#607)', () => {
+  const TOKEN = 'eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
+
+  it('searches with the query in the URL, and reads the three groups', async () => {
+    const answer = {
+      clients: [{ id: 'row-1', clientId: 'app-1', name: 'App', enabled: true }],
+      sessions: [],
+      tokens: [{ jti: 'jti-1', clientId: 'app-1', revoked: true }],
+    };
+    mockFetches({ status: 200, body: answer });
+
+    const result = await authServerClient.searchRealm('at', 'a b&c', 7);
+
+    expect(result).toEqual({ ok: true, data: answer });
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.0/search?q=a+b%26c&limit=7'
+    );
+    expect(fetchCall()[1].method).toBe('GET');
+    expect(fetchCall()[1].headers).toMatchObject({ Authorization: 'Bearer at' });
+  });
+
+  it('leaves out the limit when none is given, and treats a group the answer lacks as empty', async () => {
+    mockFetches({ status: 200, body: { clients: [] } });
+
+    const result = await authServerClient.searchRealm('at', 'app');
+
+    expect(result).toEqual({ ok: true, data: { clients: [], sessions: [], tokens: [] } });
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/search?q=app');
+  });
+
+  it('maps a refused query to VALIDATION_ERROR', async () => {
+    mockProblem(400, 'bad_request');
+
+    const result = await authServerClient.searchRealm('at', 'app');
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR', status: 400 } });
+  });
+
+  it('posts the token in the body only, with the portal token as Bearer', async () => {
+    const inspection = {
+      issuedByRealm: true,
+      tokenType: 'access_token',
+      key: { kid: 'k1', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
+      subject: 'user-1',
+      clientId: 'app-1',
+      audience: ['https://api.example.com'],
+      scopes: ['openid'],
+      jti: 'jti-1',
+      sid: null,
+      treeId: null,
+      issuedAt: '2026-12-01T10:00:00.000Z',
+      expiresAt: '2026-12-01T10:15:00.000Z',
+      expired: true,
+      revocation: { token: false, session: null, key: false },
+    };
+    mockFetches({ status: 200, body: inspection });
+
+    const result = await authServerClient.inspectToken('at', TOKEN);
+
+    expect(result).toEqual({ ok: true, data: inspection });
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/tokens/inspect');
+    expect(fetchCall()[0]).not.toContain(TOKEN);
+    expect(fetchCall()[1].method).toBe('POST');
+    expect(fetchCall()[1].headers).toMatchObject({
+      Authorization: 'Bearer at',
+      'Content-Type': 'application/json',
+    });
+    expect(JSON.parse(fetchCall()[1].body as string)).toEqual({ token: TOKEN });
+  });
+
+  it('maps the one 404 to NOT_FOUND and a 429 to RATE_LIMITED, with no token in either error', async () => {
+    mockProblem(404, 'not_found');
+    const notIssued = await authServerClient.inspectToken('at', TOKEN);
+    expect(notIssued).toMatchObject({ ok: false, error: { code: 'NOT_FOUND', status: 404 } });
+
+    mockProblem(429, 'too_many_requests');
+    const limited = await authServerClient.inspectToken('at', TOKEN);
+    expect(limited).toMatchObject({ ok: false, error: { code: 'RATE_LIMITED', status: 429 } });
+
+    expect(JSON.stringify([notIssued, limited])).not.toContain(TOKEN);
+  });
+
+  it('keeps the token out of the error of a call that could not be made', async () => {
+    global.fetch = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed'));
+
+    const result = await authServerClient.inspectToken('at', TOKEN);
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'NETWORK_ERROR' } });
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
+});
+
 describe('authServerClient resource servers (#605)', () => {
   const wire = {
     id: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0b01',

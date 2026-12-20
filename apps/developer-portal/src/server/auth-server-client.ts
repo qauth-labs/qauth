@@ -296,6 +296,69 @@ export interface CimdValidation {
   findings: CimdFinding[];
 }
 
+/** One of the developer's clients, as the developer API's search finds it (#607). */
+export interface SearchClient {
+  /** The client's record id, which its page's address holds. */
+  id: string;
+  clientId: string;
+  name: string;
+  enabled: boolean;
+}
+
+/** A live session that signed in to one of the developer's clients (#607). */
+export interface SearchSession {
+  sid: string;
+  /** `live`, `revoked` or `expired`; the set may grow. */
+  state: string;
+  /** RFC 3339. */
+  expiresAt: string;
+  /** The developer's clients the session signed in to, by `client_id`. */
+  clientIds: string[];
+}
+
+/** A revoked access token issued to one of the developer's clients (#607). */
+export interface SearchToken {
+  jti: string;
+  /** The `client_id` of the client it was issued to. */
+  clientId: string;
+  revoked: true;
+}
+
+/**
+ * The answer of the developer API's search (`GET /developer/v1-rc.0/search`,
+ * #607): the groups it knows, each possibly empty. A group the API adds later
+ * is ignored here.
+ */
+export interface SearchResults {
+  clients: SearchClient[];
+  sessions: SearchSession[];
+  tokens: SearchToken[];
+}
+
+/**
+ * What the developer API's token inspector reads of a token a realm issued
+ * to one of the developer's clients (`POST /developer/v1-rc.0/tokens/inspect`,
+ * #607). Never the token.
+ */
+export interface TokenInspection {
+  issuedByRealm: true;
+  /** `access_token`, `id_token`, `logout_token`, `id_jag` or `unknown`. */
+  tokenType: string;
+  key: { kid: string; algorithm: string; purpose: string; state: string };
+  subject: string | null;
+  clientId: string | null;
+  audience: string[];
+  scopes: string[];
+  jti: string | null;
+  sid: string | null;
+  treeId: string | null;
+  /** RFC 3339. */
+  issuedAt: string | null;
+  expiresAt: string | null;
+  expired: boolean;
+  revocation: { token: boolean | null; session: boolean | null; key: boolean };
+}
+
 export interface ClientListData {
   clients: OAuthClient[];
 }
@@ -1040,6 +1103,54 @@ export const authServerClient = {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ url }),
+    });
+  },
+
+  /**
+   * Search the developer's own clients, the live sessions that signed in to
+   * them and the revoked tokens issued to them for `query` (#607). The
+   * developer API refuses a query that reads as a token (400), and the caller
+   * never sends one.
+   */
+  async searchRealm(
+    accessToken: string,
+    query: string,
+    limit?: number
+  ): Promise<Result<SearchResults>> {
+    const params = new URLSearchParams({ q: query });
+    if (limit !== undefined) params.set('limit', String(limit));
+    const result = await apiRequest<Partial<SearchResults>>(
+      `${DEVELOPER_API}/search?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        skipContentType: true,
+      }
+    );
+    return result.ok
+      ? {
+          ok: true,
+          data: {
+            clients: result.data.clients ?? [],
+            sessions: result.data.sessions ?? [],
+            tokens: result.data.tokens ?? [],
+          },
+        }
+      : result;
+  },
+
+  /**
+   * Read a token the realm issued to one of the developer's clients (#607).
+   * The token rides in the request body only: it is neither in the URL nor in
+   * the error of a failed call, which holds the auth-server's own words. A
+   * token of another developer's client, one the realm did not issue and a
+   * string that is no token are one `NOT_FOUND`.
+   */
+  inspectToken(accessToken: string, token: string): Promise<Result<TokenInspection>> {
+    return apiRequest<TokenInspection>(`${DEVELOPER_API}/tokens/inspect`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ token }),
     });
   },
 

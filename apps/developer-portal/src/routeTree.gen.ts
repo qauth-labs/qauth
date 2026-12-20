@@ -17,6 +17,8 @@ import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as AuthedCimdRouteImport } from './routes/_authed/cimd'
 import { Route as AuthedConsentsRouteImport } from './routes/_authed/consents'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
+import { Route as AuthedSearchRouteImport } from './routes/_authed/search'
+import { Route as AuthedTokenInspectorRouteImport } from './routes/_authed/token-inspector'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthLogoutRouteImport } from './routes/auth/logout'
@@ -64,6 +66,16 @@ const AuthedConsentsRoute = AuthedConsentsRouteImport.update({
 const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedSearchRoute = AuthedSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedTokenInspectorRoute = AuthedTokenInspectorRouteImport.update({
+  id: '/token-inspector',
+  path: '/token-inspector',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -123,6 +135,8 @@ export interface FileRoutesByFullPath {
   '/cimd': typeof AuthedCimdRoute
   '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/search': typeof AuthedSearchRoute
+  '/token-inspector': typeof AuthedTokenInspectorRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
@@ -141,6 +155,8 @@ export interface FileRoutesByTo {
   '/cimd': typeof AuthedCimdRoute
   '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/search': typeof AuthedSearchRoute
+  '/token-inspector': typeof AuthedTokenInspectorRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
@@ -161,6 +177,8 @@ export interface FileRoutesById {
   '/_authed/cimd': typeof AuthedCimdRoute
   '/_authed/consents': typeof AuthedConsentsRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
+  '/_authed/search': typeof AuthedSearchRoute
+  '/_authed/token-inspector': typeof AuthedTokenInspectorRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
@@ -181,6 +199,8 @@ export interface FileRouteTypes {
     | '/cimd'
     | '/consents'
     | '/dashboard'
+    | '/search'
+    | '/token-inspector'
     | '/auth/callback'
     | '/auth/login'
     | '/auth/logout'
@@ -199,6 +219,8 @@ export interface FileRouteTypes {
     | '/cimd'
     | '/consents'
     | '/dashboard'
+    | '/search'
+    | '/token-inspector'
     | '/auth/callback'
     | '/auth/login'
     | '/auth/logout'
@@ -218,6 +240,8 @@ export interface FileRouteTypes {
     | '/_authed/cimd'
     | '/_authed/consents'
     | '/_authed/dashboard'
+    | '/_authed/search'
+    | '/_authed/token-inspector'
     | '/auth/callback'
     | '/auth/login'
     | '/auth/logout'
@@ -298,6 +322,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDashboardRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/search': {
+      id: '/_authed/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof AuthedSearchRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/token-inspector': {
+      id: '/_authed/token-inspector'
+      path: '/token-inspector'
+      fullPath: '/token-inspector'
+      preLoaderRoute: typeof AuthedTokenInspectorRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/auth/callback'
@@ -368,6 +406,8 @@ interface AuthedRouteChildren {
   AuthedCimdRoute: typeof AuthedCimdRoute
   AuthedConsentsRoute: typeof AuthedConsentsRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
+  AuthedSearchRoute: typeof AuthedSearchRoute
+  AuthedTokenInspectorRoute: typeof AuthedTokenInspectorRoute
   AuthedClientsClientIdRoute: typeof AuthedClientsClientIdRoute
   AuthedClientsNewRoute: typeof AuthedClientsNewRoute
   AuthedResourceServersResourceServerIdRoute: typeof AuthedResourceServersResourceServerIdRoute
@@ -380,6 +420,8 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCimdRoute: AuthedCimdRoute,
   AuthedConsentsRoute: AuthedConsentsRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
+  AuthedSearchRoute: AuthedSearchRoute,
+  AuthedTokenInspectorRoute: AuthedTokenInspectorRoute,
   AuthedClientsClientIdRoute: AuthedClientsClientIdRoute,
   AuthedClientsNewRoute: AuthedClientsNewRoute,
   AuthedResourceServersResourceServerIdRoute:
