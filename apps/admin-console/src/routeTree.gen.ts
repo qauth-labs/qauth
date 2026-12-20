@@ -19,6 +19,7 @@ import { Route as SignedInApprovalsRouteImport } from './routes/_signed-in/appro
 import { Route as SignedInClientsRouteImport } from './routes/_signed-in/clients'
 import { Route as SignedInGroupsRouteImport } from './routes/_signed-in/groups'
 import { Route as SignedInRealmFileRouteImport } from './routes/_signed-in/realm-file'
+import { Route as SignedInResourceServersRouteImport } from './routes/_signed-in/resource-servers'
 import { Route as SignedInRolesRouteImport } from './routes/_signed-in/roles'
 import { Route as SignedInScopesRouteImport } from './routes/_signed-in/scopes'
 import { Route as SignedInSearchRouteImport } from './routes/_signed-in/search'
@@ -32,6 +33,7 @@ import { Route as SignedInClientsClientIdRouteImport } from './routes/_signed-in
 import { Route as SignedInClientsNewRouteImport } from './routes/_signed-in/clients_.new'
 import { Route as SignedInGroupsGroupIdRouteImport } from './routes/_signed-in/groups_.$groupId'
 import { Route as SignedInRealmFileImportRouteImport } from './routes/_signed-in/realm-file_.import'
+import { Route as SignedInResourceServersResourceServerIdRouteImport } from './routes/_signed-in/resource-servers_.$resourceServerId'
 import { Route as SignedInRolesRoleIdRouteImport } from './routes/_signed-in/roles_.$roleId'
 import { Route as SignedInScopesScopeIdRouteImport } from './routes/_signed-in/scopes_.$scopeId'
 import { Route as SignedInSettingsBrandRouteImport } from './routes/_signed-in/settings/brand'
@@ -41,6 +43,7 @@ import { Route as SignedInSettingsEnvironmentRouteImport } from './routes/_signe
 import { Route as SignedInSettingsLocalizationRouteImport } from './routes/_signed-in/settings/localization'
 import { Route as SignedInSettingsLoginRouteImport } from './routes/_signed-in/settings/login'
 import { Route as SignedInSettingsPasswordRouteImport } from './routes/_signed-in/settings/password'
+import { Route as SignedInSettingsResourceServersRouteImport } from './routes/_signed-in/settings/resource-servers'
 import { Route as SignedInSettingsRetentionRouteImport } from './routes/_signed-in/settings/retention'
 import { Route as SignedInSettingsSecurityHeadersRouteImport } from './routes/_signed-in/settings/security-headers'
 import { Route as SignedInSettingsSelfRegistrationRouteImport } from './routes/_signed-in/settings/self-registration'
@@ -96,6 +99,11 @@ const SignedInGroupsRoute = SignedInGroupsRouteImport.update({
 const SignedInRealmFileRoute = SignedInRealmFileRouteImport.update({
   id: '/realm-file',
   path: '/realm-file',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInResourceServersRoute = SignedInResourceServersRouteImport.update({
+  id: '/resource-servers',
+  path: '/resource-servers',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInRolesRoute = SignedInRolesRouteImport.update({
@@ -163,6 +171,12 @@ const SignedInRealmFileImportRoute = SignedInRealmFileImportRouteImport.update({
   path: '/realm-file/import',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInResourceServersResourceServerIdRoute =
+  SignedInResourceServersResourceServerIdRouteImport.update({
+    id: '/resource-servers_/$resourceServerId',
+    path: '/resource-servers/$resourceServerId',
+    getParentRoute: () => SignedInRoute,
+  } as any)
 const SignedInRolesRoleIdRoute = SignedInRolesRoleIdRouteImport.update({
   id: '/roles_/$roleId',
   path: '/roles/$roleId',
@@ -210,6 +224,12 @@ const SignedInSettingsPasswordRoute =
   SignedInSettingsPasswordRouteImport.update({
     id: '/settings/password',
     path: '/settings/password',
+    getParentRoute: () => SignedInRoute,
+  } as any)
+const SignedInSettingsResourceServersRoute =
+  SignedInSettingsResourceServersRouteImport.update({
+    id: '/settings/resource-servers',
+    path: '/settings/resource-servers',
     getParentRoute: () => SignedInRoute,
   } as any)
 const SignedInSettingsRetentionRoute =
@@ -263,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/clients': typeof SignedInClientsRoute
   '/groups': typeof SignedInGroupsRoute
   '/realm-file': typeof SignedInRealmFileRoute
+  '/resource-servers': typeof SignedInResourceServersRoute
   '/roles': typeof SignedInRolesRoute
   '/scopes': typeof SignedInScopesRoute
   '/search': typeof SignedInSearchRoute
@@ -276,6 +297,7 @@ export interface FileRoutesByFullPath {
   '/clients/new': typeof SignedInClientsNewRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
   '/realm-file/import': typeof SignedInRealmFileImportRoute
+  '/resource-servers/$resourceServerId': typeof SignedInResourceServersResourceServerIdRoute
   '/roles/$roleId': typeof SignedInRolesRoleIdRoute
   '/scopes/$scopeId': typeof SignedInScopesScopeIdRoute
   '/settings/brand': typeof SignedInSettingsBrandRoute
@@ -285,6 +307,7 @@ export interface FileRoutesByFullPath {
   '/settings/localization': typeof SignedInSettingsLocalizationRoute
   '/settings/login': typeof SignedInSettingsLoginRoute
   '/settings/password': typeof SignedInSettingsPasswordRoute
+  '/settings/resource-servers': typeof SignedInSettingsResourceServersRoute
   '/settings/retention': typeof SignedInSettingsRetentionRoute
   '/settings/security-headers': typeof SignedInSettingsSecurityHeadersRoute
   '/settings/self-registration': typeof SignedInSettingsSelfRegistrationRoute
@@ -302,6 +325,7 @@ export interface FileRoutesByTo {
   '/clients': typeof SignedInClientsRoute
   '/groups': typeof SignedInGroupsRoute
   '/realm-file': typeof SignedInRealmFileRoute
+  '/resource-servers': typeof SignedInResourceServersRoute
   '/roles': typeof SignedInRolesRoute
   '/scopes': typeof SignedInScopesRoute
   '/search': typeof SignedInSearchRoute
@@ -316,6 +340,7 @@ export interface FileRoutesByTo {
   '/clients/new': typeof SignedInClientsNewRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
   '/realm-file/import': typeof SignedInRealmFileImportRoute
+  '/resource-servers/$resourceServerId': typeof SignedInResourceServersResourceServerIdRoute
   '/roles/$roleId': typeof SignedInRolesRoleIdRoute
   '/scopes/$scopeId': typeof SignedInScopesScopeIdRoute
   '/settings/brand': typeof SignedInSettingsBrandRoute
@@ -325,6 +350,7 @@ export interface FileRoutesByTo {
   '/settings/localization': typeof SignedInSettingsLocalizationRoute
   '/settings/login': typeof SignedInSettingsLoginRoute
   '/settings/password': typeof SignedInSettingsPasswordRoute
+  '/settings/resource-servers': typeof SignedInSettingsResourceServersRoute
   '/settings/retention': typeof SignedInSettingsRetentionRoute
   '/settings/security-headers': typeof SignedInSettingsSecurityHeadersRoute
   '/settings/self-registration': typeof SignedInSettingsSelfRegistrationRoute
@@ -344,6 +370,7 @@ export interface FileRoutesById {
   '/_signed-in/clients': typeof SignedInClientsRoute
   '/_signed-in/groups': typeof SignedInGroupsRoute
   '/_signed-in/realm-file': typeof SignedInRealmFileRoute
+  '/_signed-in/resource-servers': typeof SignedInResourceServersRoute
   '/_signed-in/roles': typeof SignedInRolesRoute
   '/_signed-in/scopes': typeof SignedInScopesRoute
   '/_signed-in/search': typeof SignedInSearchRoute
@@ -358,6 +385,7 @@ export interface FileRoutesById {
   '/_signed-in/clients_/new': typeof SignedInClientsNewRoute
   '/_signed-in/groups_/$groupId': typeof SignedInGroupsGroupIdRoute
   '/_signed-in/realm-file_/import': typeof SignedInRealmFileImportRoute
+  '/_signed-in/resource-servers_/$resourceServerId': typeof SignedInResourceServersResourceServerIdRoute
   '/_signed-in/roles_/$roleId': typeof SignedInRolesRoleIdRoute
   '/_signed-in/scopes_/$scopeId': typeof SignedInScopesScopeIdRoute
   '/_signed-in/settings/brand': typeof SignedInSettingsBrandRoute
@@ -367,6 +395,7 @@ export interface FileRoutesById {
   '/_signed-in/settings/localization': typeof SignedInSettingsLocalizationRoute
   '/_signed-in/settings/login': typeof SignedInSettingsLoginRoute
   '/_signed-in/settings/password': typeof SignedInSettingsPasswordRoute
+  '/_signed-in/settings/resource-servers': typeof SignedInSettingsResourceServersRoute
   '/_signed-in/settings/retention': typeof SignedInSettingsRetentionRoute
   '/_signed-in/settings/security-headers': typeof SignedInSettingsSecurityHeadersRoute
   '/_signed-in/settings/self-registration': typeof SignedInSettingsSelfRegistrationRoute
@@ -387,6 +416,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/groups'
     | '/realm-file'
+    | '/resource-servers'
     | '/roles'
     | '/scopes'
     | '/search'
@@ -400,6 +430,7 @@ export interface FileRouteTypes {
     | '/clients/new'
     | '/groups/$groupId'
     | '/realm-file/import'
+    | '/resource-servers/$resourceServerId'
     | '/roles/$roleId'
     | '/scopes/$scopeId'
     | '/settings/brand'
@@ -409,6 +440,7 @@ export interface FileRouteTypes {
     | '/settings/localization'
     | '/settings/login'
     | '/settings/password'
+    | '/settings/resource-servers'
     | '/settings/retention'
     | '/settings/security-headers'
     | '/settings/self-registration'
@@ -426,6 +458,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/groups'
     | '/realm-file'
+    | '/resource-servers'
     | '/roles'
     | '/scopes'
     | '/search'
@@ -440,6 +473,7 @@ export interface FileRouteTypes {
     | '/clients/new'
     | '/groups/$groupId'
     | '/realm-file/import'
+    | '/resource-servers/$resourceServerId'
     | '/roles/$roleId'
     | '/scopes/$scopeId'
     | '/settings/brand'
@@ -449,6 +483,7 @@ export interface FileRouteTypes {
     | '/settings/localization'
     | '/settings/login'
     | '/settings/password'
+    | '/settings/resource-servers'
     | '/settings/retention'
     | '/settings/security-headers'
     | '/settings/self-registration'
@@ -467,6 +502,7 @@ export interface FileRouteTypes {
     | '/_signed-in/clients'
     | '/_signed-in/groups'
     | '/_signed-in/realm-file'
+    | '/_signed-in/resource-servers'
     | '/_signed-in/roles'
     | '/_signed-in/scopes'
     | '/_signed-in/search'
@@ -481,6 +517,7 @@ export interface FileRouteTypes {
     | '/_signed-in/clients_/new'
     | '/_signed-in/groups_/$groupId'
     | '/_signed-in/realm-file_/import'
+    | '/_signed-in/resource-servers_/$resourceServerId'
     | '/_signed-in/roles_/$roleId'
     | '/_signed-in/scopes_/$scopeId'
     | '/_signed-in/settings/brand'
@@ -490,6 +527,7 @@ export interface FileRouteTypes {
     | '/_signed-in/settings/localization'
     | '/_signed-in/settings/login'
     | '/_signed-in/settings/password'
+    | '/_signed-in/settings/resource-servers'
     | '/_signed-in/settings/retention'
     | '/_signed-in/settings/security-headers'
     | '/_signed-in/settings/self-registration'
@@ -574,6 +612,13 @@ declare module '@tanstack/react-router' {
       path: '/realm-file'
       fullPath: '/realm-file'
       preLoaderRoute: typeof SignedInRealmFileRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/resource-servers': {
+      id: '/_signed-in/resource-servers'
+      path: '/resource-servers'
+      fullPath: '/resource-servers'
+      preLoaderRoute: typeof SignedInResourceServersRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/roles': {
@@ -667,6 +712,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInRealmFileImportRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/resource-servers_/$resourceServerId': {
+      id: '/_signed-in/resource-servers_/$resourceServerId'
+      path: '/resource-servers/$resourceServerId'
+      fullPath: '/resource-servers/$resourceServerId'
+      preLoaderRoute: typeof SignedInResourceServersResourceServerIdRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/roles_/$roleId': {
       id: '/_signed-in/roles_/$roleId'
       path: '/roles/$roleId'
@@ -730,6 +782,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInSettingsPasswordRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/settings/resource-servers': {
+      id: '/_signed-in/settings/resource-servers'
+      path: '/settings/resource-servers'
+      fullPath: '/settings/resource-servers'
+      preLoaderRoute: typeof SignedInSettingsResourceServersRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/settings/retention': {
       id: '/_signed-in/settings/retention'
       path: '/settings/retention'
@@ -790,6 +849,7 @@ interface SignedInRouteChildren {
   SignedInClientsRoute: typeof SignedInClientsRoute
   SignedInGroupsRoute: typeof SignedInGroupsRoute
   SignedInRealmFileRoute: typeof SignedInRealmFileRoute
+  SignedInResourceServersRoute: typeof SignedInResourceServersRoute
   SignedInRolesRoute: typeof SignedInRolesRoute
   SignedInScopesRoute: typeof SignedInScopesRoute
   SignedInSearchRoute: typeof SignedInSearchRoute
@@ -804,6 +864,7 @@ interface SignedInRouteChildren {
   SignedInClientsNewRoute: typeof SignedInClientsNewRoute
   SignedInGroupsGroupIdRoute: typeof SignedInGroupsGroupIdRoute
   SignedInRealmFileImportRoute: typeof SignedInRealmFileImportRoute
+  SignedInResourceServersResourceServerIdRoute: typeof SignedInResourceServersResourceServerIdRoute
   SignedInRolesRoleIdRoute: typeof SignedInRolesRoleIdRoute
   SignedInScopesScopeIdRoute: typeof SignedInScopesScopeIdRoute
   SignedInSettingsBrandRoute: typeof SignedInSettingsBrandRoute
@@ -813,6 +874,7 @@ interface SignedInRouteChildren {
   SignedInSettingsLocalizationRoute: typeof SignedInSettingsLocalizationRoute
   SignedInSettingsLoginRoute: typeof SignedInSettingsLoginRoute
   SignedInSettingsPasswordRoute: typeof SignedInSettingsPasswordRoute
+  SignedInSettingsResourceServersRoute: typeof SignedInSettingsResourceServersRoute
   SignedInSettingsRetentionRoute: typeof SignedInSettingsRetentionRoute
   SignedInSettingsSecurityHeadersRoute: typeof SignedInSettingsSecurityHeadersRoute
   SignedInSettingsSelfRegistrationRoute: typeof SignedInSettingsSelfRegistrationRoute
@@ -830,6 +892,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInClientsRoute: SignedInClientsRoute,
   SignedInGroupsRoute: SignedInGroupsRoute,
   SignedInRealmFileRoute: SignedInRealmFileRoute,
+  SignedInResourceServersRoute: SignedInResourceServersRoute,
   SignedInRolesRoute: SignedInRolesRoute,
   SignedInScopesRoute: SignedInScopesRoute,
   SignedInSearchRoute: SignedInSearchRoute,
@@ -844,6 +907,8 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInClientsNewRoute: SignedInClientsNewRoute,
   SignedInGroupsGroupIdRoute: SignedInGroupsGroupIdRoute,
   SignedInRealmFileImportRoute: SignedInRealmFileImportRoute,
+  SignedInResourceServersResourceServerIdRoute:
+    SignedInResourceServersResourceServerIdRoute,
   SignedInRolesRoleIdRoute: SignedInRolesRoleIdRoute,
   SignedInScopesScopeIdRoute: SignedInScopesScopeIdRoute,
   SignedInSettingsBrandRoute: SignedInSettingsBrandRoute,
@@ -853,6 +918,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInSettingsLocalizationRoute: SignedInSettingsLocalizationRoute,
   SignedInSettingsLoginRoute: SignedInSettingsLoginRoute,
   SignedInSettingsPasswordRoute: SignedInSettingsPasswordRoute,
+  SignedInSettingsResourceServersRoute: SignedInSettingsResourceServersRoute,
   SignedInSettingsRetentionRoute: SignedInSettingsRetentionRoute,
   SignedInSettingsSecurityHeadersRoute: SignedInSettingsSecurityHeadersRoute,
   SignedInSettingsSelfRegistrationRoute: SignedInSettingsSelfRegistrationRoute,

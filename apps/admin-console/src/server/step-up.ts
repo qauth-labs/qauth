@@ -83,6 +83,8 @@ export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Ob
   'scopes.update': 'scopes.preview',
   // A change of a client of the realm (#701).
   'clients.update': 'clients.preview',
+  // A change of a resource server of the realm: its review, its scopes, who may ask (#705).
+  'resourceServers.update': 'resourceServers.preview',
 });
 
 /**

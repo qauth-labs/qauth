@@ -47,6 +47,7 @@ import {
 import { createFakeAdministration } from './fake-administration.ts';
 import { ADVERTISED_GRANT_TYPES } from './fake-clients.ts';
 import { ACME_SANDBOX_REALM_ID, GLOBEX_SANDBOX_REALM_ID } from './fake-realm-files.ts';
+import type { FakeReviewNotice } from './fake-resource-servers.ts';
 import { inspectionOf, searchOf } from './fake-search.ts';
 import type { FakeInvitationMail } from './fake-users.ts';
 
@@ -219,6 +220,8 @@ export interface FakeOperatorRealm {
   readonly userAccounts: (realmId: string) => readonly Record<string, unknown>[];
   /** The set-up mails `users.create` sent, oldest first: whom to, never the link. */
   readonly invitationMails: () => readonly FakeInvitationMail[];
+  /** The mails the admin API sent developers on an approval or a rejection (#705), oldest first. */
+  readonly reviewNotices: () => readonly FakeReviewNotice[];
   /** The realm file `realmId` holds now (#707), as `realms.export` answers it. */
   readonly realmFileOf: (realmId: string) => Record<string, unknown> | undefined;
   /** The bodies of the realm-file imports that ran (#707), oldest first. */
@@ -1197,6 +1200,7 @@ export async function createFakeOperatorRealm(
     adminAccounts: (id) => administration.accounts(id),
     userAccounts: (id) => administration.userAccounts(id),
     invitationMails: () => administration.invitationMails(),
+    reviewNotices: () => administration.reviewNotices(),
     realmFileOf: (id) => administration.realmFileOf(id),
     appliedImports: () => administration.appliedImports(),
     brandLogoOf: (id, scheme) => administration.brandLogoOf(id, scheme),

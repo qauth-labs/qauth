@@ -32,13 +32,21 @@ import { clientsTitleOf, createFakeClients } from './fake-clients.ts';
 import { createFakeEvents } from './fake-events.ts';
 import { createFakeRealmFiles, realmFilesTitleOf } from './fake-realm-files.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
+import {
+  createFakeResourceServers,
+  type FakeReviewNotice,
+  resourceServersTitleOf,
+} from './fake-resource-servers.ts';
 import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
 import { createFakeScopes, scopesTitleOf } from './fake-scopes.ts';
 import {
+  ALAN_USER_ID,
   createFakeUsers,
   type FakeInvitationMail,
   type FakeProfileField,
   type FakeUsers,
+  GRACE_USER_ID,
+  MARY_USER_ID,
 } from './fake-users.ts';
 
 /** A role, as a grant names it. */
@@ -127,6 +135,8 @@ export interface FakeAdministration {
   userAccounts(realmId: string): readonly Record<string, unknown>[];
   /** The set-up mails `users.create` sent, oldest first. */
   invitationMails(): readonly FakeInvitationMail[];
+  /** The mails the admin API sent developers on an approval or a rejection (#705), oldest first. */
+  reviewNotices(): readonly FakeReviewNotice[];
   /** The realm file `realmId` holds now (#707), as `realms.export` answers it. */
   realmFileOf(realmId: string): Record<string, unknown> | undefined;
   /** The bodies of the realm-file imports that ran (#707), oldest first. */
@@ -292,6 +302,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   groupId: 'Group',
   scopeId: 'Scope',
   serviceAccountId: 'Service account',
+  resourceServerId: 'Resource server',
 };
 
 /** The administration's state, seeded with fixed dates. */
@@ -515,6 +526,13 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
   });
   // Every realm's scope catalog (#702).
   const scopes = createFakeScopes({ operatorRealmId, tenantRealmId });
+  // Every realm's resource servers (#705): Grace's and Alan's in the operator realm, Mary's in Acme.
+  const resourceServers = createFakeResourceServers({
+    operatorRealmId,
+    tenantRealmId,
+    operatorDevelopers: [GRACE_USER_ID, ALAN_USER_ID],
+    tenantDeveloper: MARY_USER_ID,
+  });
   // Every realm's clients (#701), which the scope catalog's client picker lists too (#702).
   const clients = createFakeClients({
     operatorRealmId,
@@ -994,12 +1012,13 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     const logo = brandLogos.route(method, rest, realmId, body, headers);
     if (logo !== undefined) return read(logo.operation, logo.run);
     // A realm's realm file (#707), its events (#706), its clients (#701), its scope catalog
-    // (#702), its roles and groups (#683), then its accounts (#681).
+    // (#702), its resource servers (#705), its roles and groups (#683), then its accounts (#681).
     return (
       realmFiles.route(method, rest, realmId, body, headers) ??
       events.route(method, rest, realmId, query ?? new URLSearchParams()) ??
       clients.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       scopes.route(method, rest, realmId, body, headers) ??
+      resourceServers.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
       users.route(method, rest, realmId, body, headers, query)
     );
@@ -1057,11 +1076,13 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     realmFileOf: (realmId) => realmFiles.fileOf(realmId),
     appliedImports: () => realmFiles.applied(),
     invitationMails: () => users.mails(),
+    reviewNotices: () => resourceServers.notices(),
     titleOf: (operation) =>
       Object.hasOwn(TITLES, operation)
         ? TITLES[operation]
         : (rolesGroupsTitleOf(operation) ??
           scopesTitleOf(operation) ??
+          resourceServersTitleOf(operation) ??
           clientsTitleOf(operation) ??
           realmFilesTitleOf(operation)),
     approvalsRequired,

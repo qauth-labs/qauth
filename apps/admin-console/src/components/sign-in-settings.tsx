@@ -734,3 +734,50 @@ export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
     </PolicyForm>
   );
 }
+
+/**
+ * The resource server screen (#705): whether a resource server a developer registers through the
+ * developer API waits for an admin to approve it before any token names it. Turning it on saves
+ * at once; turning it off is a security operation, with the diff, the passkey and, where the
+ * realm's two-admin rule names the operation, a second admin. An operator's own registrations,
+ * through the admin API or the realm file, are in force at once either way.
+ */
+export function ResourceServersSettingsScreen({ data, view }: PolicyScreenProps) {
+  const { t } = useTranslator();
+  const labels = {
+    'resourceServers.approvalRequired': t('admin.resource-server-settings.approval'),
+  };
+  const editor = usePolicyEditor({
+    csrf: view.csrf,
+    realmId: data.realm.id,
+    policies: data.policies,
+    labels,
+  });
+  return (
+    <PolicyForm
+      editor={editor}
+      csrf={view.csrf}
+      reviewHeading={t('admin.realm-settings.review-heading')}
+      savedText={t('admin.realm-settings.saved')}
+    >
+      <SettingsSection
+        heading={t('admin.resource-server-settings.section')}
+        body={t('admin.resource-server-settings.section-body')}
+      >
+        <RealmSettingRow
+          path="resourceServers.approvalRequired"
+          label={labels['resourceServers.approvalRequired']}
+          value={editor.saved('resourceServers.approvalRequired')}
+          control={(field) => (
+            <BooleanControl
+              field={field}
+              value={editor.value('resourceServers.approvalRequired')}
+              onChange={(value) => editor.set('resourceServers.approvalRequired', value)}
+              text={t('admin.resource-server-settings.approval-text')}
+            />
+          )}
+        />
+      </SettingsSection>
+    </PolicyForm>
+  );
+}

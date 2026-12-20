@@ -15,6 +15,7 @@ export type ConsoleSection =
   | 'groups'
   | 'clients'
   | 'scopes'
+  | 'resource-servers'
   | 'user-events'
   | 'admin-events'
   | 'token-inspector'
@@ -29,6 +30,7 @@ export type ConsoleSection =
   | 'settings-brute-force'
   | 'settings-environment'
   | 'settings-self-registration'
+  | 'settings-resource-servers'
   | 'settings-sessions'
   | 'settings-email'
   | 'settings-retention'
@@ -55,6 +57,8 @@ const SECTIONS: ReadonlyArray<{
   { id: 'clients', path: '/clients', operatorOnly: false },
   // The realm's scope catalog (#702).
   { id: 'scopes', path: '/scopes', operatorOnly: false },
+  // The realm's resource servers, and the queue of the ones waiting for an admin (#705).
+  { id: 'resource-servers', path: '/resource-servers', operatorOnly: false },
   // The realm's user events and admin events (#706).
   { id: 'user-events', path: '/user-events', operatorOnly: false },
   { id: 'admin-events', path: '/admin-events', operatorOnly: false },
@@ -75,6 +79,8 @@ const SECTIONS: ReadonlyArray<{
   { id: 'settings-brute-force', path: '/settings/brute-force', operatorOnly: false },
   { id: 'settings-environment', path: '/settings/environment', operatorOnly: false },
   { id: 'settings-self-registration', path: '/settings/self-registration', operatorOnly: false },
+  // Whether a developer's new resource server waits for an admin (#705).
+  { id: 'settings-resource-servers', path: '/settings/resource-servers', operatorOnly: false },
   { id: 'settings-sessions', path: '/settings/sessions', operatorOnly: false },
   { id: 'settings-email', path: '/settings/email', operatorOnly: false },
   { id: 'settings-retention', path: '/settings/retention', operatorOnly: false },
@@ -103,6 +109,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.clients');
     case 'scopes':
       return t('admin.nav.scopes');
+    case 'resource-servers':
+      return t('admin.nav.resource-servers');
     case 'user-events':
       return t('admin.nav.user-events');
     case 'admin-events':
@@ -131,6 +139,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.settings-environment');
     case 'settings-self-registration':
       return t('admin.nav.settings-self-registration');
+    case 'settings-resource-servers':
+      return t('admin.nav.settings-resource-servers');
     case 'settings-sessions':
       return t('admin.nav.settings-sessions');
     case 'settings-email':

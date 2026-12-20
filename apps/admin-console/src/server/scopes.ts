@@ -94,7 +94,8 @@ export type ScopeView =
   | { readonly kind: 'not-found' }
   | ListFailure;
 
-type Admin = Awaited<ReturnType<typeof requireSignedIn>>['admin'];
+/** The admin API client of the signed-in admin. */
+export type Admin = Awaited<ReturnType<typeof requireSignedIn>>['admin'];
 
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(value: string | null | undefined): string | undefined {
@@ -114,7 +115,7 @@ function doneOf(url: URL | undefined): ScopesDone | null {
  * client picker; `null` when the admin API refuses them or fails: the picker then takes a typed
  * client_id alone.
  */
-async function clientChoices(admin: Admin, realmId: string): Promise<ClientChoices | null> {
+export async function clientChoices(admin: Admin, realmId: string): Promise<ClientChoices | null> {
   try {
     const clients: ClientChoice[] = [];
     let cursor: string | undefined;
