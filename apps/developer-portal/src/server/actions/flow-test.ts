@@ -19,8 +19,13 @@ export type {
   FlowTestStartAnswer,
 } from '../flow-test';
 
-/** A UUID: the developer API's id of a client. */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * The developer API's id of a client (a UUID there), as the portal's other
+ * client actions take it: a bounded string the developer API reads as a path
+ * segment, encoded (`developerApiOver`), and answers 404 when it is no client
+ * of the developer's.
+ */
+const CLIENT_ROW_ID = /^[A-Za-z0-9._~-]{1,64}$/;
 
 const record = (data: unknown): Record<string, unknown> =>
   typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
@@ -29,7 +34,9 @@ const record = (data: unknown): Record<string, unknown> =>
 export const flowTestConsoleFn = createServerFn({ method: 'GET' })
   .validator((data: unknown): { client?: string | undefined } => {
     const client = record(data)['client'];
-    return { client: typeof client === 'string' && UUID.test(client) ? client : undefined };
+    return {
+      client: typeof client === 'string' && CLIENT_ROW_ID.test(client) ? client : undefined,
+    };
   })
   .handler(flowTestConsoleHandler);
 
@@ -44,7 +51,7 @@ export const startFlowTestFn = createServerFn({ method: 'POST' })
     const input = record(data);
     const clientId = input['clientId'];
     const scopes = input['scopes'];
-    if (typeof clientId !== 'string' || !UUID.test(clientId)) {
+    if (typeof clientId !== 'string' || !CLIENT_ROW_ID.test(clientId)) {
       throw new Error('Invalid input: expected a client id');
     }
     if (

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { checkPage } from '../src/axe.js';
+import { settle } from '../src/page.js';
 import { HOSTED_HCAPTCHA, standInProviders } from '../src/hosted-challenge.js';
 import { inLocaleOf, TARGETS } from './targets.js';
 
@@ -196,6 +197,45 @@ for (const [name, opener, typed] of [
     });
   });
 }
+
+// #715: the flow test console's whole run, which presses reach: the authorization request built,
+// the realm's answer back with its checks, the code exchanged and the tokens decoded in the
+// browser, labelled as test tokens, scanned once shown, in light and dark. The run is the
+// development public client's against the fake realm, in a developer session of its own (the
+// front's `ui_checks_session=flow-test`), so no other check sees it.
+const FLOW_TEST = TARGETS.find((target) => target.id === 'developer-portal/flow-test');
+test('developer-portal/flow-test, a whole run to its decoded tokens', async ({ page }) => {
+  test.skip(FLOW_TEST === undefined, 'the developer portal is not among the apps checked');
+  const target = FLOW_TEST as NonNullable<typeof FLOW_TEST>;
+  const ready = new URL('/flow-test?client=flowtest', target.url).href;
+  await page
+    .context()
+    .addCookies([{ name: 'ui_checks_session', value: 'flow-test', url: target.url }]);
+  await checkPage(page, target.url, {
+    id: target.id,
+    prepare: async (loaded) => {
+      // Each scheme runs a flow of its own; the first one's run is still in the session.
+      await loaded.goto(ready, { waitUntil: 'load' });
+      await loaded.waitForLoadState('networkidle');
+      await settle(loaded);
+      const over = loaded.getByRole('button', { name: 'Start over' });
+      if (await over.isVisible()) {
+        await over.click();
+        await expect(loaded.getByRole('heading', { name: '1. Pick a client' })).toBeVisible();
+      }
+      await loaded.getByRole('button', { name: 'Build the authorization request' }).click();
+      // To the fake realm, which answers at once, and back through the console's callback.
+      await loaded.getByRole('link', { name: 'Go to the realm' }).click();
+      await loaded.waitForURL(new URL('/flow-test', target.url).href);
+      await loaded.waitForLoadState('networkidle');
+      await settle(loaded);
+      await loaded.getByRole('button', { name: 'Exchange the code' }).click();
+      await expect(loaded.getByRole('region', { name: 'Test token: access token' })).toBeVisible();
+      await expect(loaded.getByRole('region', { name: 'Test token: ID token' })).toBeVisible();
+      await expect(loaded.getByText('"client_id": "flowtest-3f9a1c"').first()).toBeVisible();
+    },
+  });
+});
 
 // #684: the account console's dark mode switch. The pages follow the system (the scans above), and
 // the person can pick the other mode by hand: pressed, the page turns to it, keeps it across a

@@ -147,7 +147,7 @@ function RealmPanel({ realm, twinUrl }: { realm: FlowTestRealm; twinUrl: string 
           data-environment-switch={realm.sandbox ? 'sandbox' : 'live'}
           className="flex flex-wrap items-center gap-3"
         >
-          <ul className="rounded-control border-border flex overflow-hidden border">
+          <ul className="rounded-control border-border flex max-w-full flex-wrap overflow-hidden border">
             <li>
               {realm.sandbox ? (
                 other('Live')

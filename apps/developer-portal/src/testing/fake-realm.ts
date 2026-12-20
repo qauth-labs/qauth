@@ -7,7 +7,9 @@
  * in at once: the sign-in ceremony is the realm's, not the portal's), the
  * token endpoint (PKCE S256, `private_key_jwt` with the system client's key,
  * Bearer tokens, refresh rotation), revocation (RFC 7009: `200` for any token
- * once the client is authenticated) and end-session.
+ * once the client is authenticated) and end-session. For the flow test
+ * console (#715) it also runs the code + PKCE flow of public test clients,
+ * whose signed tokens it keeps apart from the system client's.
  *
  * It records every request it is sent and every token it issues.
  * {@link FakeRealm.handle} answers a `Request`, so `checks/serve.mts` serves
@@ -42,6 +44,8 @@ export interface RecordedRequest {
 }
 
 interface IssuedCode {
+  /** The `client_id` of the authorization request. */
+  readonly clientId: string;
   readonly challenge: string;
   readonly nonce: string;
   readonly redirectUri: string;
@@ -65,6 +69,13 @@ export interface FakeRealmOptions {
    * refuses any other with a 400, as QAuth does. Any by default.
    */
   readonly redirectUris?: readonly string[];
+  /**
+   * The `client_id`s of public clients a developer tests with the flow test
+   * console (#715): the realm runs the code + PKCE flow for them with no
+   * client authentication, and issues them signed JWTs. Their tokens are
+   * {@link FakeRealm.issuedTestTokens}, apart from the system client's.
+   */
+  readonly testClients?: readonly string[];
 }
 
 export interface FakeRealm {
@@ -76,8 +87,10 @@ export interface FakeRealm {
   handle(request: Request): Promise<Response>;
   /** The authorization endpoint's answer to `authorizationUrl`: the portal's callback URL. */
   authorize(authorizationUrl: string): string;
-  /** Every token the realm issued: access, refresh and ID tokens. */
+  /** Every token the realm issued the system client: access, refresh and ID tokens. */
   readonly issuedTokens: () => readonly string[];
+  /** Every token the realm issued a test client of {@link FakeRealmOptions.testClients}. */
+  readonly issuedTestTokens: () => readonly string[];
   /** The refresh tokens revoked so far. */
   readonly revokedTokens: () => readonly string[];
   /** The subject of a live access token, or `undefined`. */
@@ -132,6 +145,8 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
   const refreshTokens = new Map<string, { subject: string; scope: string; used: boolean }>();
   const usedAssertions = new Set<string>();
   const issued: string[] = [];
+  const testClients = new Set(options.testClients ?? []);
+  const testIssued: string[] = [];
   const revoked: string[] = [];
   const endSessions: URLSearchParams[] = [];
   let counter = 0;
@@ -178,8 +193,61 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     };
   }
 
+  /** A code + PKCE exchange of a public test client: a signed access token and ID token. */
+  async function testToken(body: URLSearchParams): Promise<Response> {
+    const testClient = body.get('client_id') ?? '';
+    const code = codes.get(body.get('code') ?? '');
+    const verifier = body.get('code_verifier') ?? '';
+    const challenge = base64url.encode(
+      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+    );
+    if (
+      body.get('grant_type') !== 'authorization_code' ||
+      code === undefined ||
+      code.used ||
+      code.clientId !== testClient ||
+      code.redirectUri !== body.get('redirect_uri') ||
+      challenge !== code.challenge
+    ) {
+      return json(400, { error: 'invalid_grant' });
+    }
+    code.used = true;
+    const now = Math.floor(Date.now() / 1000);
+    const sign = (claims: Record<string, unknown>, audience: string, typ: string) =>
+      new SignJWT(claims)
+        .setProtectedHeader({ alg: 'ES256', typ, kid: 'fake-realm-key' })
+        .setIssuer(issuer)
+        .setSubject(DEVELOPER_SUBJECT)
+        .setAudience(audience)
+        .setIssuedAt(now)
+        .setExpirationTime(now + accessTokenSeconds)
+        .setJti(crypto.randomUUID())
+        .sign(privateKey);
+    const accessToken = await sign(
+      { client_id: testClient, scope: code.scope },
+      `${issuer}/userinfo`,
+      'at+jwt'
+    );
+    testIssued.push(accessToken);
+    const scopes = code.scope.split(' ');
+    const idToken = scopes.includes('openid')
+      ? await sign({ auth_time: now, amr: ['pwd'] }, testClient, 'JWT')
+      : undefined;
+    if (idToken !== undefined) testIssued.push(idToken);
+    return json(200, {
+      access_token: accessToken,
+      token_type: 'Bearer',
+      expires_in: accessTokenSeconds,
+      scope: code.scope,
+      ...(idToken === undefined ? {} : { id_token: idToken }),
+    });
+  }
+
   async function token(text: string): Promise<Response> {
     const body = new URLSearchParams(text);
+    if (body.get('client_assertion') === null && testClients.has(body.get('client_id') ?? '')) {
+      return testToken(body);
+    }
     if (!(await clientAuthenticated(body))) return json(401, { error: 'invalid_client' });
     if (body.get('grant_type') === 'refresh_token') {
       const presented = refreshTokens.get(body.get('refresh_token') ?? '');
@@ -195,6 +263,8 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     if (
       code === undefined ||
       code.used ||
+      // A test client's code is never the system client's.
+      testClients.has(code.clientId) ||
       code.redirectUri !== body.get('redirect_uri') ||
       challenge !== code.challenge
     ) {
@@ -226,6 +296,7 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     const code = `fake-code-${counter}-${crypto.randomUUID()}`;
     const redirectUri = query.get('redirect_uri') ?? '';
     codes.set(code, {
+      clientId: query.get('client_id') ?? '',
       challenge: query.get('code_challenge') ?? '',
       nonce: query.get('nonce') ?? '',
       redirectUri,
@@ -298,6 +369,7 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     handle,
     authorize,
     issuedTokens: () => [...issued],
+    issuedTestTokens: () => [...testIssued],
     revokedTokens: () => [...revoked],
     liveAccessToken(presented) {
       const held = accessTokens.get(presented);
