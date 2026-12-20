@@ -11,9 +11,9 @@ A realm turns an account's data into the claims of its tokens with **token mappe
 document, never code: there are no script mappers, because a script would run an administrator's
 code in the process that signs tokens. Custom logic is written as a plugin instead.
 
-The admin operations and screens that write mappers, the realm file's `mappers` section and the
-preview of a token are not built yet (#704). What ships is the mapper language, where mappers are
-stored, and the step that applies them to every token that names an account.
+An admin adds, changes and removes mappers through the admin API and the admin console, carries
+them in the realm file's `mappers` section, and dry-runs one for an account before it is saved
+([Managing mappers](#managing-mappers)).
 
 ## Where a mapper is attached
 
@@ -109,6 +109,35 @@ still names every place the token may be used.
 
 No mapper output is used to find or match an account: every claim QAuth reads back from a token
 to find an account, a session or a client is one no mapper writes.
+
+## Managing mappers
+
+The admin API lists, reads, adds, changes and removes a realm's mappers (#704,
+[Admin API](/reference/admin-api/#token-mappers)): `mappers.list` names the client by its
+`client_id` or the scope by its value, and every other operation names a mapper by its id. A mapper
+decides what every matching token asserts, so adding, changing and removing one are security
+operations with the effect `token-content`: `mappers.create`, `mappers.update` and
+`mappers.delete` need `qauth:admin:security`, the permission `mappers.security` and an approval,
+and `qauth:admin:write` reaches none of them, whatever role holds it. The approver is shown what
+the mapper is attached to, its name and every member of its document in full; a change with a
+value too long to show whole is refused before an approval is filed.
+
+The server checks every mapper itself, whoever calls it: a mapper that writes a
+[reserved claim](#the-claims-no-mapper-writes) is refused before an approval is filed for it (400),
+and an audience mapper for a resource the realm has not registered and approved is refused at the
+write (422). What a mapper is attached to never changes: another client or scope takes another
+mapper. A mapper, a client, a scope or an account of another realm is not found (404).
+
+`mappers.dryRun` runs one mapper's document for an account of the realm through the claim step
+itself, as a token issued now would, and answers the claims it adds to the access token, the ID
+token and the userinfo response, and the resource an audience mapper adds. It answers claims
+only: it issues, signs and writes nothing. A real token gets what the dry run shows only where
+the server and the mappers that apply before it set nothing.
+
+The admin console shows a client's mappers and a scope's mappers on a Mappers tab of their pages,
+with an editor that refuses a reserved claim before it calls the API, showing the list, and a
+dry run for an account. The realm file holds a realm's mappers in its `mappers` section
+([Realm file](/reference/realm-file/)).
 
 ## Identity-provider mappers
 

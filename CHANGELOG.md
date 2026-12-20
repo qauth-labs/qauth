@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Token mapper operations and screens** ([#704], ADR-020 §2 E,
+  ADR-019 Decision 7). The admin API lists, reads, adds, changes and
+  removes a realm's token mappers (`mappers.*`): a mapper is attached
+  to a client by its `client_id` or to a catalog scope by its value,
+  and never moves. Adding, changing and removing one are security
+  operations with the effect `token-content`, which need
+  `qauth:admin:security`, the permission `mappers.security` and an
+  approval that shows the mapper whole; `qauth:admin:write` reaches
+  none of them, through a custom role either. The server refuses a
+  reserved claim itself, before an approval is filed, whoever calls.
+  `mappers.dryRun` runs one mapper for an account of the realm through
+  the claim step and answers the claims it adds, never a token. The
+  admin console edits a client's and a scope's mappers on a Mappers
+  tab, refusing a reserved claim before the call with the list shown,
+  through a diff and a passkey approval, and dry-runs one for an
+  account; the realm file holds them in its `mappers` section.
+
 - **The resource server approval queue in the admin console** ([#705],
   ADR-020 §3, ADR-019 Decision 7). `/resource-servers` lists a realm's
   resource servers, leading with the queue of those waiting for an
@@ -41,8 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   claim the server set, and no mapper output is used to find an
   account. There are no script mappers. The mapper language,
   `@qauth-labs/shared-claim-mappers`, also holds the direction the
-  identity-provider mappers (#713) need. The admin operations and
-  screens that write mappers are #704's.
+  identity-provider mappers (#713) need.
 
 - **A flow test console in the developer portal** ([#715], ADR-008,
   ADR-019 Decision 11). `/flow-test` runs the authorization code flow
@@ -8960,6 +8976,7 @@ It adds migrations 0068 and 0069.
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
 [#703]: https://github.com/qauth-labs/qauth/issues/703
+[#704]: https://github.com/qauth-labs/qauth/issues/704
 [#705]: https://github.com/qauth-labs/qauth/issues/705
 [#706]: https://github.com/qauth-labs/qauth/issues/706
 [#707]: https://github.com/qauth-labs/qauth/issues/707
