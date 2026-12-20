@@ -24,10 +24,12 @@ import { usersHref } from '../../components/users';
 import {
   CLIENT_KINDS,
   CLIENT_STATUSES,
+  type ClientEnvironment,
   clientKindOf,
   clientStatusOf,
   type ClientsView,
   loadClients,
+  stricterEnvironment,
 } from '../../server/clients';
 import type { ConsoleView } from '../../server/console-data';
 import { useConsoleView } from '../_signed-in';
@@ -124,7 +126,7 @@ function ClientsScreen({
               {searched ? t('admin.clients.none-match') : t('admin.clients.none-on-page')}
             </Text>
           ) : (
-            <ClientList clients={data.clients} view={view} />
+            <ClientList clients={data.clients} ceiling={data.ceiling} view={view} />
           )}
           {data.read > data.clients.length ? (
             <Text className="text-muted-foreground text-sm">
@@ -227,9 +229,11 @@ function ClientSearch({ data, view }: { readonly data: ShownClients; readonly vi
 /** The clients, one a row: a list that reads on a phone as on a wide screen. */
 function ClientList({
   clients,
+  ceiling,
   view,
 }: {
   readonly clients: readonly AdminSchemas.AdminClient[];
+  readonly ceiling: ClientEnvironment | null;
   readonly view: ConsoleView;
 }) {
   const { t } = useTranslator();
@@ -241,10 +245,13 @@ function ClientList({
     <ul aria-label={t('admin.clients.list')} className="divide-border divide-y">
       {clients.map((client) => {
         const status = clientStatusOf(client);
+        const environment =
+          ceiling === null ? client.environment : stricterEnvironment(client.environment, ceiling);
         return (
           <li
             key={client.id}
             data-client={client.client_id}
+            data-effective-environment={environment}
             className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
           >
             <div className="flex min-w-0 flex-col gap-0.5">
@@ -259,7 +266,7 @@ function ClientList({
               {t('admin.clients.row', {
                 kind: kindName(clientKindOf(client)),
                 status: statusName(status),
-                environment: environmentName(client.environment),
+                environment: environmentName(environment),
               })}
               <br />
               {client.lastUsedAt === null

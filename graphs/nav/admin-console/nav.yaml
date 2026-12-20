@@ -203,7 +203,7 @@ pages:
     title: Nav.clients
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:49
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:51
   clientNew:
     route: /clients/new
     title: Nav.clientNew
@@ -974,12 +974,12 @@ entries:
     how: link
     label: Nav.openClient
     data: true
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:251
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:258
   - from: clients
     to: clientNew
     how: link
     label: Nav.addClient
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:104
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:106
   - from: clientNew
     to: clients
     how: link

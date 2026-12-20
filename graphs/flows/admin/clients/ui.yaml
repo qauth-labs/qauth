@@ -51,7 +51,7 @@ nodes:
       - clients_page.refused
       - clients_page.failed
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:65
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:67
   heading:
     type: text
     component: Heading
@@ -74,7 +74,7 @@ nodes:
       - clients_page.no_match
       - clients_page.refused
       - clients_page.failed
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:69
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:71
   refusedNotice:
     type: status
     component: Status
@@ -101,7 +101,7 @@ nodes:
     text: { key: Clients.doneDeleted }
     when: deletedBefore
     in: [clients_page.listed, clients_page.empty, clients_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:101
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:103
   # A link styled as a button: the new-client page (flows/admin/client-create).
   addLink:
     type: action
@@ -111,7 +111,7 @@ nodes:
     text: { key: Clients.add }
     emits: NAVIGATE
     in: [clients_page.listed, clients_page.empty, clients_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:104
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:106
 
   # A realm that holds no client: the next step and the code to copy (ADM-16).
   emptyHeading:
@@ -136,13 +136,13 @@ nodes:
     text: { key: Clients.search }
     value: { literal: '' }
     in: [clients_page.listed, clients_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:171
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:173
   searchHelp:
     type: text
     component: Text
     text: { key: Clients.searchHelp }
     in: [clients_page.listed, clients_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:178
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:180
   kindSelect:
     type: field
     component: Select
@@ -150,7 +150,7 @@ nodes:
     text: { key: Clients.filterKind }
     value: { key: Clients.filterAny }
     in: [clients_page.listed, clients_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:184
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:186
   searchButton:
     type: action
     component: Button
@@ -160,7 +160,7 @@ nodes:
     text: { key: Clients.searchSubmit }
     emits: NAVIGATE
     in: [clients_page.listed, clients_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:216
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:218
   # Shown while the address names a search or a filter: the list with neither.
   clearLink:
     type: action
@@ -170,7 +170,7 @@ nodes:
     text: { key: Clients.clear }
     emits: NAVIGATE
     in: [clients_page.listed, clients_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:220
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:222
 
   # The list.
   emptyText:
@@ -178,14 +178,14 @@ nodes:
     component: Text
     text: { oneOf: [Clients.noMatch, Clients.emptyPage] }
     in: [clients_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:123
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:125
   clientList:
     type: list
     component: List
     role: list
     name: { key: Clients.list }
     in: [clients_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:241
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:245
   # The client's name, a link to its page.
   rowLink:
     type: action
@@ -196,14 +196,14 @@ nodes:
     emits: NAVIGATE
     repeat: clients.rows
     in: [clients_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:251
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:258
   rowClientId:
     type: text
     component: Text
     text: { key: Clients.rowClientId, params: { clientId: row.clientId } }
     repeat: clients.rows
     in: [clients_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:254
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:261
   rowFacts:
     type: text
     component: Text
@@ -214,14 +214,14 @@ nodes:
       }
     repeat: clients.rows
     in: [clients_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:259
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:266
   rowUsed:
     type: text
     component: Text
     text: { key: Clients.lastUsed, params: { time: row.lastUsed } }
     repeat: clients.rows
     in: [clients_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:267
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:274
 
 rules:
   - id: search-without-javascript

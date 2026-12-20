@@ -26,7 +26,8 @@ title: List and search a realm's clients in the admin console
 summary: >-
   The client list shows the clients of the realm the pages act on, newest first: each client's name, which links to
   its page, its client ID, its kind (confidential, public, machine to machine, agent or metadata document), its status
-  (enabled, switched off or suspended), its environment and when it was last used, in UTC. A search box finds a client
+  (enabled, switched off or suspended), the environment it runs in (the stricter of its own and the realm's ceiling,
+  or its own when the realm cannot be read) and when it was last used, in UTC. A search box finds a client
   by its name or client ID, and two filters keep one kind or one status. Add a client opens the new-client page. A
   realm that holds no client shows the next step and the SDK code to copy, with the realm's issuer and id filled in.
 
@@ -82,28 +83,29 @@ initial: idle
 states:
   idle:
     title: Wait for the client list to open
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:49
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:51
     on:
       OPEN_PAGE:
         target: readingClients
         say: >-
           a signed-in admin opens the console's /clients, with a search, a kind, a status or a cursor in its query, or
           none
-        source: apps/admin-console/src/routes/_signed-in/clients.tsx:50
+        source: apps/admin-console/src/routes/_signed-in/clients.tsx:52
 
   readingClients:
     title: Read the realm's clients through the admin API, as the admin
     description: >-
       clients.list on the realm the pages act on, a page at a time, newest first, with the search and the cursor the
       address names; a search past 200 characters is cut, and a cursor the admin API would refuse is left out. The
-      kind and status filters then keep the clients of the page that match them.
-    source: apps/admin-console/src/server/clients.ts:391
+      kind and status filters then keep the clients of the page that match them. Before it, realms.get reads the
+      realm's environment ceiling; a refused or failed read leaves each row to the client's own environment.
+    source: apps/admin-console/src/server/clients.ts:397
     invoke: { external: adminApi }
     on:
       DONE:
         target: choosingView
         say: 'the admin API answers a page of clients'
-        source: apps/admin-console/src/server/clients.ts:399
+        source: apps/admin-console/src/server/clients.ts:405
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
@@ -119,26 +121,26 @@ states:
 
   choosingView:
     title: Choose what the page shows
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:92
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:94
     always:
       - guard: realmEmpty
         target: clients_page.empty
         say: 'no client, and nothing narrowed the list: the realm holds none'
-        source: apps/admin-console/src/routes/_signed-in/clients.tsx:111
+        source: apps/admin-console/src/routes/_signed-in/clients.tsx:113
       - guard: nothingMatches
         target: clients_page.no_match
         say: 'no client of the page matches the search and the filters, or the page is past the last'
-        source: apps/admin-console/src/routes/_signed-in/clients.tsx:122
+        source: apps/admin-console/src/routes/_signed-in/clients.tsx:124
       - target: clients_page.listed
         say: 'clients to list'
-        source: apps/admin-console/src/routes/_signed-in/clients.tsx:127
+        source: apps/admin-console/src/routes/_signed-in/clients.tsx:129
 
   # The loader's answers, as the page shows them.
 
   clients_page.listed:
     type: final
     title: List the realm's clients
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:241
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:245
     response:
       status: 200
       headers:
@@ -152,7 +154,7 @@ states:
   clients_page.empty:
     type: final
     title: Show the next step and the SDK code to copy, the realm holding no client yet
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:112
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:114
     response:
       status: 200
       headers:
@@ -165,7 +167,7 @@ states:
   clients_page.no_match:
     type: final
     title: Say no client of the page matches the search and the filters
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:124
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:126
     response:
       status: 200
       headers:
@@ -178,7 +180,7 @@ states:
   clients_page.refused:
     type: final
     title: Tell an admin their role does not let them see the clients
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:76
     response:
       status: 200
       headers:
@@ -189,7 +191,7 @@ states:
   clients_page.failed:
     type: final
     title: Say the clients could not be read
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:76
     response:
       status: 200
       headers:
@@ -212,4 +214,4 @@ assertions:
     never: "state == 'clients_page.empty' and answer != 'emptyRealm'"
     say: >-
       The page shows the SDK empty state only when the list, with no search, no filter and no cursor, holds no client
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:92
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:94

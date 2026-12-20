@@ -313,7 +313,7 @@ states:
   clientDeleted:
     type: final
     title: Say the client was deleted, on the client list
-    source: apps/admin-console/src/routes/_signed-in/clients.tsx:101
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:103
     response:
       body:
         outcome: 'deleted: the client list loads with ?done=deleted, says the client was deleted, and no longer lists it'

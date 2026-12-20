@@ -220,6 +220,11 @@ export type ClientsView =
       readonly nextCursor: string | null;
       readonly firstPage: boolean;
       readonly filters: ClientFilters;
+      /**
+       * The realm's environment ceiling, each row showing the stricter of it and the client's
+       * own; `null` when the realm could not be read, and each row shows the client's own.
+       */
+      readonly ceiling: ClientEnvironment | null;
       /** What the change before this page load did: a client deleted. */
       readonly done: 'deleted' | null;
       readonly security: SecurityMap;
@@ -386,6 +391,7 @@ export async function loadClients(): Promise<ClientsView> {
   const { url } = currentRequest();
   const realmId = view.selected.id;
   const filters = clientFiltersOf(url);
+  const limits = await limitsOf(admin, realmId);
   try {
     const cursor = cursorOf(url?.searchParams.get('cursor'));
     const page = await admin.clients.list({
@@ -404,6 +410,7 @@ export async function loadClients(): Promise<ClientsView> {
       nextCursor: page.data.nextCursor,
       firstPage: cursor === undefined,
       filters,
+      ceiling: limits?.ceiling ?? null,
       done: doneOf(url) === 'deleted' ? 'deleted' : null,
       security: securityOf(CLIENTS_OPERATIONS),
     };

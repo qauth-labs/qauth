@@ -224,15 +224,15 @@ states:
     description: >-
       clients.get on the realm the pages act on, with the client's version, beside the realm's limits and the grants
       its discovery advertises; the tab ?tab= names, Settings by default.
-    source: apps/admin-console/src/server/clients.ts:512
+    source: apps/admin-console/src/server/clients.ts:519
     always:
       - guard: clientGone
         target: clientNotFound
         say: 'the realm holds no client with that id, or the id is no UUID'
-        source: apps/admin-console/src/server/clients.ts:535
+        source: apps/admin-console/src/server/clients.ts:542
       - target: clientShown
         say: 'the admin API answers the client'
-        source: apps/admin-console/src/server/clients.ts:521
+        source: apps/admin-console/src/server/clients.ts:528
 
   clientShown:
     title: Show the client's page and the tab's form
