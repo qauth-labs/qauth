@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { checkPage } from '../src/axe.js';
-import { settle } from '../src/page.js';
 import { HOSTED_HCAPTCHA, standInProviders } from '../src/hosted-challenge.js';
+import { settle } from '../src/page.js';
 import { inLocaleOf, TARGETS } from './targets.js';
 
 // WCAG 2.2 A and AA rules of axe-core on every registered page and state, in light and dark.

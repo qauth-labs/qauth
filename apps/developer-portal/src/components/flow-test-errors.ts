@@ -48,8 +48,6 @@ export const CONSOLE_FAILURES = [
   'iss_missing',
   'code_missing',
   'no_run',
-  'run_expired',
-  'secret_required',
   'token_unreachable',
   'token_unreadable',
   'realm_unavailable',
@@ -114,14 +112,6 @@ const CONSOLE: Readonly<Record<ConsoleFailure, FlowTestExplanation>> = {
     title:
       'An answer came back, but no run was waiting for it: the run ended, expired or belongs to another session.',
     hint: 'Start a new run. A run waits ten minutes for the realm’s answer.',
-  },
-  run_expired: {
-    title: 'The run waited longer than ten minutes and expired.',
-    hint: 'Start a new run.',
-  },
-  secret_required: {
-    title: 'This client authenticates with a client secret, and none was given.',
-    hint: 'Paste the client secret for this run. It is used once for the code exchange and not kept.',
   },
   token_unreachable: {
     title: 'The console could not reach the realm’s token endpoint.',
