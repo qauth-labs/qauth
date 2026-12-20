@@ -1055,10 +1055,11 @@ async function rejectCodeReplay(
     await emitFamilyRevoked(ctx, 'code_replay', authCode.userId, revoked, tx);
     return revoked.familyId;
   });
-  await revokeGrantAccessTokens(fastify, {
-    authorizationCodeId: authCode.id,
-    refreshFamilyId: family,
-  });
+  await revokeGrantAccessTokens(
+    fastify,
+    { authorizationCodeId: authCode.id, refreshFamilyId: family },
+    { realmId: ctx.realmId, clientId: ctx.client.clientId }
+  );
   throw new InvalidGrantError(UNUSABLE_CODE);
 }
 
@@ -1919,10 +1920,11 @@ async function rejectDeviceCodeReplay(
       await emitFamilyRevoked(ctx, 'device_code_replay', userId, { familyId, revokedCount }, tx);
     }
   });
-  await revokeGrantAccessTokens(fastify, {
-    deviceAuthorizationId: found.record.id,
-    refreshFamilyId: familyId,
-  });
+  await revokeGrantAccessTokens(
+    fastify,
+    { deviceAuthorizationId: found.record.id, refreshFamilyId: familyId },
+    { realmId: ctx.realmId, clientId: ctx.client.clientId }
+  );
   throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
 }
 
@@ -2533,7 +2535,11 @@ async function rejectRefreshTokenReplay(
       tx
     );
   });
-  await revokeGrantAccessTokens(fastify, { refreshFamilyId: storedToken.familyId });
+  await revokeGrantAccessTokens(
+    fastify,
+    { refreshFamilyId: storedToken.familyId },
+    { realmId: ctx.realmId, clientId: ctx.client.clientId }
+  );
   throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
 }
 

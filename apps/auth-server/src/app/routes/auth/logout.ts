@@ -205,7 +205,14 @@ export default async function (fastify: FastifyInstance) {
         // ends one presented to it: otherwise it keeps working at the
         // management API until it expires. An expired token is already inert.
         if (!isExpired && claims.jti && claims.exp !== undefined) {
-          await revokeJti(fastify, claims.jti, claims.exp - Math.floor(Date.now() / 1000));
+          await revokeJti(
+            fastify,
+            claims.jti,
+            claims.exp - Math.floor(Date.now() / 1000),
+            typeof claims.clientId === 'string'
+              ? { realmId: realm.id, clientId: claims.clientId }
+              : undefined
+          );
         }
 
         // Record the sign-out

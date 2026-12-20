@@ -243,6 +243,6 @@ async function tryRevokeAccessToken(
       ? undefined
       : await fastify.repositories.users.findById(realm.id, payload.sub);
   const remainingSeconds = payload.exp - Math.floor(Date.now() / 1000);
-  await revokeJti(fastify, payload.jti, remainingSeconds);
+  await revokeJti(fastify, payload.jti, remainingSeconds, { realmId: realm.id, clientId });
   return { userId: user?.id ?? null, recorded: false };
 }

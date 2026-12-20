@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
-import { revokeJti } from './token-revocation';
+import { type RevokedTokenOwner, revokeJti } from './token-revocation';
 
 /**
  * THE ACCESS TOKENS A GRANT ISSUED (#627, ADR-017 Decision 10).
@@ -116,7 +116,8 @@ export async function recordGrantAccessToken(
  */
 export async function revokeGrantAccessTokens(
   fastify: FastifyInstance,
-  grant: AccessTokenGrant
+  grant: AccessTokenGrant,
+  owner?: RevokedTokenOwner
 ): Promise<number | undefined> {
   const keys = recordKeys(grant);
   try {
@@ -129,7 +130,7 @@ export async function revokeGrantAccessTokens(
         if (Number.isFinite(remaining) && remaining > 0) live.set(jti, remaining);
       }
     }
-    for (const [jti, remaining] of live) await revokeJti(fastify, jti, remaining);
+    for (const [jti, remaining] of live) await revokeJti(fastify, jti, remaining, owner);
     return live.size;
   } catch (err) {
     fastify.log.error(
