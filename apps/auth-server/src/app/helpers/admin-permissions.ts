@@ -446,6 +446,20 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
       "Add, change and remove a scope of a realm's catalog: its consent texts, its sensitive flag and the clients it is open to decide what a token asserts and what a user consents to (#702).",
   }),
   definePermission({
+    id: 'mappers.read',
+    class: 'read',
+    resource: 'mappers',
+    description:
+      "List and read the token mappers of a realm's clients and catalog scopes, and dry-run one for an account (#704).",
+  }),
+  definePermission({
+    id: 'mappers.security',
+    class: 'security',
+    resource: 'mappers',
+    description:
+      "Add, change and remove a token mapper of a realm's client or catalog scope: a mapper decides the claims and audiences every matching token asserts (#704).",
+  }),
+  definePermission({
     id: 'roles.read',
     class: 'read',
     resource: 'roles',

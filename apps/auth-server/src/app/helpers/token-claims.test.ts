@@ -2,7 +2,12 @@ import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import { mappedAudiencesFor } from './mapped-audiences';
-import { NO_MAPPED_CLAIMS, resolveMappedClaims, withMappedAudiences } from './token-claims';
+import {
+  applyMappersFor,
+  NO_MAPPED_CLAIMS,
+  resolveMappedClaims,
+  withMappedAudiences,
+} from './token-claims';
 
 const REALM = '018f0000-0000-7000-8000-000000000001';
 const USER = '018f0000-0000-7000-8000-000000000002';
@@ -119,7 +124,11 @@ describe('resolveMappedClaims (#703)', () => {
       orders_roles: ['order-editor'],
     });
     expect(mapped.userinfo).toEqual({ groups: ['berlin', 'staff'] });
-    expect(server.repositories.roles.effectiveAccessOf).toHaveBeenCalledWith(REALM, USER);
+    expect(server.repositories.roles.effectiveAccessOf).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      undefined
+    );
     expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
   });
 
@@ -205,6 +214,29 @@ describe('resolveMappedClaims (#703)', () => {
     });
     expect(mapped.audiences).toEqual([RESOURCE]);
     expect(server.repositories.protectedResources.listByRealm).not.toHaveBeenCalled();
+  });
+});
+
+describe('applyMappersFor, the engine a dry run shares (#704)', () => {
+  it('applies the mappers it is given to the account, reading in the transaction, and lists no token mapper', async () => {
+    const { server, fastify } = stub({ mappers: [] });
+    const { output } = await applyMappersFor(fastify, {
+      realmId: REALM,
+      userId: USER,
+      mappers: [
+        { id: 'dry-run', definition: { type: 'group', claim: ['groups'], tokens: ['id_token'] } },
+      ],
+      tx: 'tx' as never,
+    });
+    expect(output.claims).toEqual({
+      access_token: {},
+      id_token: { groups: ['berlin', 'staff'] },
+      userinfo: {},
+    });
+    expect(server.repositories.roles.effectiveAccessOf).toHaveBeenCalledWith(REALM, USER, 'tx');
+    expect(server.repositories.protectedResources.listByRealm).toHaveBeenCalledWith(REALM, 'tx');
+    expect(server.repositories.tokenMappers.listForToken).not.toHaveBeenCalled();
+    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
   });
 });
 

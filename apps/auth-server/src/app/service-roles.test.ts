@@ -193,6 +193,8 @@ describe('what each role loads (the boot-time list)', () => {
       // The role and group operations (#1324).
       'roles',
       'groups',
+      // The token mapper operations (#704).
+      'tokenMappers',
       // Whether a caller, or a would-be approver, is a service account (#522).
       'serviceAccounts',
       // The webhook subscription operations (#537).

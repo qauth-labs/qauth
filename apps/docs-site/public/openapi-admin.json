@@ -131,6 +131,8 @@
           "resourceServers.security",
           "scopes.read",
           "scopes.security",
+          "mappers.read",
+          "mappers.security",
           "roles.read",
           "roles.write",
           "roles.security",
@@ -1606,6 +1608,8 @@
           "resourceServers.security",
           "scopes.read",
           "scopes.security",
+          "mappers.read",
+          "mappers.security",
           "roles.read",
           "roles.write",
           "roles.security",
@@ -16231,6 +16235,903 @@
         }
       }
     },
+    "/admin/v1-rc.0/realms/{realmId}/mappers": {
+      "get": {
+        "operationId": "mappers.list",
+        "summary": "List the token mappers of a client or a scope",
+        "description": "The mappers of the client the client_id names, or of the catalog scope the scope names (exactly one), in the order the claim step applies them, one page at a time. A client or a scope the realm does not hold is 404.",
+        "parameters": [
+          {
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "description": "The client_id of the client of the realm the mapper is attached to: it applies to every token of the client that names an account. Exactly one of client_id and scope."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "description": "The scope of the realm’s catalog the mapper is attached to: it applies only to a token the scope is granted to, of any client. Exactly one of client_id and scope."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "mappers.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTokenMapperPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "mappers.create",
+        "summary": "Add a token mapper",
+        "description": "Attaches a mapper to a client of the realm (client_id) or to a scope of its catalog (scope): an attribute, role, group, constant or audience mapper, under a name unique among the mappers of its client or scope. A mapper that writes a claim the server sets itself, compared without case, _ or -, is refused (400), as is any other fault the mapper language finds; an audience mapper for a resource the realm has not registered and approved is 422. A security operation: it needs mappers.security and an approval, filed with approvals.create for this body; an addition an approver could not be shown in full is refused (400). A client or a scope the realm does not hold is 404, a name taken 409, and a client or scope that holds 50 mappers 422.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTokenMapperCreateRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "mappers.security",
+        "x-qauth-effects": [
+          "token-content"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTokenMapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}": {
+      "get": {
+        "operationId": "mappers.get",
+        "summary": "Read a token mapper",
+        "description": "The ETag is the version of the mapper: an update and a deletion name it in If-Match.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "mapperId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "mappers.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTokenMapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "mappers.update",
+        "summary": "Change a token mapper",
+        "description": "A JSON Merge Patch (RFC 7396) of the mapper: name and definition, when named, replace the stored value whole; null removes neither (422). What the mapper is attached to never changes (422). A document the mapper language refuses is 400, and one that names a resource the realm has not registered and approved 422. A security operation: it needs mappers.security and an approval, and a change an approver could not be shown in full is refused (422). If-Match names the ETag of the mapper (428 without it, 412 when it moved). A name its client or scope already holds is 409.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/merge-patch+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTokenMapperPatchInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "mapperId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "mappers.security",
+        "x-qauth-effects": [
+          "token-content"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTokenMapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "mappers.delete",
+        "summary": "Remove a token mapper",
+        "description": "Removes the mapper: tokens issued from now on no longer carry what it wrote, and tokens already issued keep it until they expire. A security operation: it needs mappers.security and an approval, filed against the mapper as it stands; If-Match names its ETag (428 without it, 412 when it moved).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTokenMapperDeleteRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "mapperId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "mappers.security",
+        "x-qauth-effects": [
+          "token-content"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "204": {
+            "description": "The mapper is removed."
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/mappers/dry-run": {
+      "post": {
+        "operationId": "mappers.dryRun",
+        "summary": "Dry-run a token mapper for an account",
+        "description": "Runs one mapper’s document for an account of the realm through the claim step itself, as a token issued now would: the claims it would add to the access token, the ID token and the userinfo response, and for an audience mapper the resource it would add to an access token’s aud. It answers claims only, never a token, signs nothing and writes nothing. What it adds a real token only where the server and the mappers that apply before it set nothing. The document is refused as a save refuses it (400, and 422 for an audience the realm has not registered and approved); an account the realm does not hold is 404. It reads the account’s attributes, roles and groups, so it needs users.read beside mappers.read.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTokenMapperDryRunRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": [
+          "mappers.read",
+          "users.read"
+        ],
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTokenMapperDryRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1-rc.0/realms/{realmId}/roles": {
       "get": {
         "operationId": "roles.list",
@@ -24074,6 +24975,238 @@
         },
         "additionalProperties": false
       },
+      "AdminTokenMapperAttributeInput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "attribute"
+          },
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"orders-app\", \"roles\"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -."
+          },
+          "tokens": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "access_token",
+                "id_token",
+                "userinfo"
+              ]
+            },
+            "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response)."
+          },
+          "attribute": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "A field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$): its value, as the field's editor set it, is the claim. Never email."
+          },
+          "transform": {
+            "description": "How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is.",
+            "type": "string",
+            "enum": [
+              "trim",
+              "lowercase",
+              "uppercase",
+              "first"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "claim",
+          "tokens",
+          "attribute"
+        ],
+        "additionalProperties": false,
+        "description": "The value of the account's attribute, a field of the realm's user profile schema, as the claim."
+      },
+      "AdminTokenMapperRoleInput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "role"
+          },
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"orders-app\", \"roles\"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -."
+          },
+          "tokens": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "access_token",
+                "id_token",
+                "userinfo"
+              ]
+            },
+            "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response)."
+          },
+          "client": {
+            "description": "The client_id whose client roles are written. Left out: the realm roles.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "type",
+          "claim",
+          "tokens"
+        ],
+        "additionalProperties": false,
+        "description": "The names of the account's realm roles, or of its roles of one client, held directly or through a group, as a list in name order."
+      },
+      "AdminTokenMapperGroupInput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "group"
+          },
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"orders-app\", \"roles\"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -."
+          },
+          "tokens": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "access_token",
+                "id_token",
+                "userinfo"
+              ]
+            },
+            "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response)."
+          }
+        },
+        "required": [
+          "type",
+          "claim",
+          "tokens"
+        ],
+        "additionalProperties": false,
+        "description": "The names of the account's groups, as a list in name order."
+      },
+      "AdminTokenMapperConstantInput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "constant"
+          },
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"orders-app\", \"roles\"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -."
+          },
+          "tokens": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "access_token",
+                "id_token",
+                "userinfo"
+              ]
+            },
+            "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response)."
+          },
+          "value": {
+            "description": "One JSON value, the same in every token: a string, a number, a boolean, a list or an object, at most 1024 characters as JSON and nesting at most 4 lists or objects. null is not a value."
+          }
+        },
+        "required": [
+          "type",
+          "claim",
+          "tokens",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "One JSON value, the same in every token."
+      },
+      "AdminTokenMapperAudienceInput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "audience"
+          },
+          "resource": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The resource indicator (RFC 8707) of a resource the realm registered and approved: it is added to the access token's aud. Never a QAuth API's audience."
+          }
+        },
+        "required": [
+          "type",
+          "resource"
+        ],
+        "additionalProperties": false,
+        "description": "A resource the realm registered and approved, added to the access token's aud."
+      },
+      "AdminTokenMapperDefinitionInput": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperAttributeInput"
+          },
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperRoleInput"
+          },
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperGroupInput"
+          },
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperConstantInput"
+          },
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperAudienceInput"
+          }
+        ],
+        "description": "The mapper, a document of the mapper language, never code: attribute, role, group, constant or audience (the token mappers reference page)."
+      },
       "AdminRoleReferenceInput": {
         "anyOf": [
           {
@@ -24899,6 +26032,122 @@
         "additionalProperties": false
       },
       "AdminResourceServerDeleteRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminTokenMapperCreateRequestInput": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "description": "The client_id of the client of the realm the mapper is attached to: it applies to every token of the client that names an account. Exactly one of client_id and scope.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "scope": {
+            "description": "The scope of the realm’s catalog the mapper is attached to: it applies only to a token the scope is granted to, of any client. Exactly one of client_id and scope.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token."
+          },
+          "definition": {
+            "$ref": "#/components/schemas/AdminTokenMapperDefinitionInput"
+          }
+        },
+        "required": [
+          "name",
+          "definition"
+        ],
+        "additionalProperties": false
+      },
+      "AdminTokenMapperPatchInput": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminTokenMapperDefinitionInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminTokenMapperDryRunRequestInput": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The account of the realm the mapper is run for: its attributes, roles and groups are read as a token’s would be."
+          },
+          "definition": {
+            "$ref": "#/components/schemas/AdminTokenMapperDefinitionInput"
+          }
+        },
+        "required": [
+          "userId",
+          "definition"
+        ],
+        "additionalProperties": false
+      },
+      "AdminTokenMapperDeleteRequestInput": {
         "description": "No body, or an empty object.",
         "anyOf": [
           {
@@ -28371,6 +29620,340 @@
         "required": [
           "groups",
           "roles"
+        ],
+        "additionalProperties": false
+      },
+      "AdminTokenMapperAttribute": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "attribute"
+          },
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"orders-app\", \"roles\"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -."
+          },
+          "tokens": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "access_token",
+                "id_token",
+                "userinfo"
+              ]
+            },
+            "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response)."
+          },
+          "attribute": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "A field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$): its value, as the field's editor set it, is the claim. Never email."
+          },
+          "transform": {
+            "description": "How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is.",
+            "type": "string",
+            "enum": [
+              "trim",
+              "lowercase",
+              "uppercase",
+              "first"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "claim",
+          "tokens",
+          "attribute"
+        ],
+        "additionalProperties": false,
+        "description": "The value of the account's attribute, a field of the realm's user profile schema, as the claim."
+      },
+      "AdminTokenMapperRole": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "role"
+          },
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"orders-app\", \"roles\"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -."
+          },
+          "tokens": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "access_token",
+                "id_token",
+                "userinfo"
+              ]
+            },
+            "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response)."
+          },
+          "client": {
+            "description": "The client_id whose client roles are written. Left out: the realm roles.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "type",
+          "claim",
+          "tokens"
+        ],
+        "additionalProperties": false,
+        "description": "The names of the account's realm roles, or of its roles of one client, held directly or through a group, as a list in name order."
+      },
+      "AdminTokenMapperGroup": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "group"
+          },
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"orders-app\", \"roles\"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -."
+          },
+          "tokens": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "access_token",
+                "id_token",
+                "userinfo"
+              ]
+            },
+            "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response)."
+          }
+        },
+        "required": [
+          "type",
+          "claim",
+          "tokens"
+        ],
+        "additionalProperties": false,
+        "description": "The names of the account's groups, as a list in name order."
+      },
+      "AdminTokenMapperConstant": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "constant"
+          },
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"orders-app\", \"roles\"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -."
+          },
+          "tokens": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "access_token",
+                "id_token",
+                "userinfo"
+              ]
+            },
+            "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response)."
+          },
+          "value": {
+            "description": "One JSON value, the same in every token: a string, a number, a boolean, a list or an object, at most 1024 characters as JSON and nesting at most 4 lists or objects. null is not a value."
+          }
+        },
+        "required": [
+          "type",
+          "claim",
+          "tokens",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "One JSON value, the same in every token."
+      },
+      "AdminTokenMapperAudience": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "audience"
+          },
+          "resource": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The resource indicator (RFC 8707) of a resource the realm registered and approved: it is added to the access token's aud. Never a QAuth API's audience."
+          }
+        },
+        "required": [
+          "type",
+          "resource"
+        ],
+        "additionalProperties": false,
+        "description": "A resource the realm registered and approved, added to the access token's aud."
+      },
+      "AdminTokenMapperDefinition": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperAttribute"
+          },
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperRole"
+          },
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperGroup"
+          },
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperConstant"
+          },
+          {
+            "$ref": "#/components/schemas/AdminTokenMapperAudience"
+          }
+        ],
+        "description": "The mapper, a document of the mapper language, never code: attribute, role, group, constant or audience (the token mappers reference page)."
+      },
+      "AdminTokenMapper": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the mapper by."
+          },
+          "client_id": {
+            "description": "The client_id of the client the mapper is attached to: it applies to every token of the client that names an account. null for a scope's mapper.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "The scope of the realm's catalog the mapper is attached to: it applies only to a token that scope was granted to, of any client. null for a client's mapper.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "What an admin calls the mapper, unique among the mappers of its client or its scope."
+          },
+          "definition": {
+            "$ref": "#/components/schemas/AdminTokenMapperDefinition"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change: the mapper’s ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "scope",
+          "name",
+          "definition",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminTokenMapperDryRun": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "description": "The claims the mapper adds to the account's access tokens: empty when it writes none there, or the account has no value for it."
+          },
+          "idToken": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "description": "The claims the mapper adds to the account's ID tokens."
+          },
+          "userinfo": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "description": "The claims the mapper adds to the userinfo response."
+          },
+          "audiences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The resource an audience mapper adds to the aud of an access token whose request named no resource: a resource the realm registered and approved. Empty for any other mapper."
+          }
+        },
+        "required": [
+          "accessToken",
+          "idToken",
+          "userinfo",
+          "audiences"
         ],
         "additionalProperties": false
       },
@@ -34804,6 +36387,28 @@
           "roleId",
           "held",
           "changed"
+        ],
+        "additionalProperties": false
+      },
+      "AdminTokenMapperPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminTokenMapper"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ],
         "additionalProperties": false
       },

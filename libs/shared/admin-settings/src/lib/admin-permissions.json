@@ -226,6 +226,22 @@
       "retiredIn": null
     },
     {
+      "id": "mappers.read",
+      "class": "read",
+      "resource": "mappers",
+      "description": "List and read the token mappers of a realm's clients and catalog scopes, and dry-run one for an account (#704).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "mappers.security",
+      "class": "security",
+      "resource": "mappers",
+      "description": "Add, change and remove a token mapper of a realm's client or catalog scope: a mapper decides the claims and audiences every matching token asserts (#704).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
       "id": "roles.read",
       "class": "read",
       "resource": "roles",
@@ -333,6 +349,7 @@
         "clients.read",
         "resourceServers.read",
         "scopes.read",
+        "mappers.read",
         "roles.read",
         "groups.read",
         "webhooks.read",
@@ -365,6 +382,7 @@
         "clients.write",
         "resourceServers.read",
         "scopes.read",
+        "mappers.read",
         "roles.read",
         "roles.write",
         "groups.read",
@@ -410,6 +428,8 @@
         "resourceServers.security",
         "scopes.read",
         "scopes.security",
+        "mappers.read",
+        "mappers.security",
         "roles.read",
         "roles.write",
         "roles.security",

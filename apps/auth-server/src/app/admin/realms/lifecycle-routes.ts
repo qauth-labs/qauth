@@ -4,7 +4,6 @@ import {
   PreconditionFailedError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
-import { eventRequest, type JsonObject } from '@qauth-labs/shared-events';
 import { InvalidRealmHostError, normaliseRealmHost } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -22,11 +21,11 @@ import type { RealmRow } from '../../helpers/request-realm';
 import { createSandboxRealm, type SandboxRealmTransaction } from '../../helpers/sandbox-realm';
 import { requestClassification } from '../../plugins/admin-operations';
 import { TWO_ADMIN_WINDOW_MS } from '../approvals/two-admin';
+import { emitAdminChangeEvent } from '../change-event';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminCaller,
   type AdminChange,
-  adminEventActor,
   adminTransaction,
   afterAdminCommit,
   recordAdminChange,
@@ -348,26 +347,6 @@ function recordedOf(summary: RealmSummary | RealmDeletionState): RecordedRealm {
 }
 
 /**
- * The approvals a change ran on, as its `admin.change_applied` event shows
- * them. Who made the approver an admin is the account that created its
- * grant; `null` there, the operator CLI or QAuth itself, or an account
- * deleted since, reads as `system`: the record does not tell them apart.
- */
-function eventApprovals(request: FastifyRequest) {
-  const consumed = request.adminPipeline?.consumedApproval;
-  if (consumed === undefined) return [];
-  return consumed.approvals.map((given) => ({
-    approverId: given.approverId,
-    credentialId: given.credentialId,
-    approverCreatedBy:
-      typeof given.approverCreatedBy === 'string'
-        ? { type: 'user' as const, id: given.approverCreatedBy }
-        : { type: 'system' as const },
-    approvedAt: new Date(given.approvedAt).toISOString(),
-  }));
-}
-
-/**
  * Record a lifecycle change: the call's audit row diff, and its
  * `admin.change_applied` event in `chainRealmId`'s chain, in the call's
  * transaction, after the rows it changed.
@@ -393,22 +372,12 @@ async function emitRealmChangeEvent(
   before: RecordedRealm | Record<string, unknown> | null,
   after: RecordedRealm | Record<string, unknown> | null
 ): Promise<void> {
-  const caller = requestAdminCaller(request);
-  const userAgent = request.headers['user-agent'];
-  const requestMember = eventRequest({
-    traceId: request.id,
-    ip: request.ip,
-    userAgent: typeof userAgent === 'string' ? userAgent : undefined,
-  });
-  await request.server.repositories.events.emitAdminEvent(adminTransaction(request), {
+  await emitAdminChangeEvent(request, {
     realm: chainRealmId,
-    actor: adminEventActor(caller),
     operation: operationId,
     target: { type: 'realm', id: targetRealmId },
-    before: before as JsonObject | null,
-    after: after as JsonObject | null,
-    approvals: eventApprovals(request),
-    ...(requestMember === undefined ? {} : { request: requestMember }),
+    before,
+    after,
   });
 }
 
