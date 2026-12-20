@@ -247,8 +247,24 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     readonly jar: CookieJar;
   }
 
+  const developers = new Map<string, Promise<Developer>>();
+
+  /**
+   * The developer of the realm at `host`, one per realm for the whole file:
+   * `/auth/register` is limited per address, and every request here comes
+   * from the same one. Each test makes clients of its own.
+   */
+  function developer(host: string): Promise<Developer> {
+    let dev = developers.get(host);
+    if (dev === undefined) {
+      dev = signUp(host);
+      developers.set(host, dev);
+    }
+    return dev;
+  }
+
   /** A verified account of the realm at `host`, signed in as the portal and as a browser. */
-  async function developer(host: string): Promise<Developer> {
+  async function signUp(host: string): Promise<Developer> {
     const email = `flow-test-${++accounts}@example.com`;
     const userId = await registerPasswordAccount(app(), email, E2E_PASSWORD, { host });
     const login = await app().inject({
