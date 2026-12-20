@@ -557,6 +557,10 @@ services:
       PORTAL_CLIENT_KEY_FILE:
       PORTAL_URL:
       PORTAL_CLIENT_ID: ${SYSTEM_CLIENT_ID:-system}
+      # The origin of the other realm's portal of a sandbox pair, which the
+      # flow test console's Sandbox/Live switch links to (#715). Bare form:
+      # omitted when unset.
+      PORTAL_TWIN_URL:
       # Removed in 0.3.1 (#710) and forwarded only so that a value left in
       # .env stops the portal with a message naming what replaces it, instead
       # of being dropped here unnoticed. Blank is unset.

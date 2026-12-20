@@ -102,7 +102,7 @@ function FlowTestConsole({ view }: { view: ReadyView }) {
       {view.run === null ? (
         <ClientPicker view={view} />
       ) : (
-        <RunPanel run={view.run} callbackUrl={view.callbackUrl} />
+        <RunPanel key={view.run.authorizationUrl} run={view.run} callbackUrl={view.callbackUrl} />
       )}
     </div>
   );
