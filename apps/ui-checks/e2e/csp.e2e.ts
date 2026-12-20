@@ -2502,6 +2502,80 @@ test.describe('the admin console’s resource server screens', () => {
   });
 });
 
+// #704: the token mapper screens, end to end with JavaScript on, under the console's own policy,
+// on the Mappers tab of Acme's mobile app, which no registered page shows. An operator-realm admin
+// adds a group-to-claim mapper: its diff, the step-up dialog and the approval page. After it, the
+// tab loads again and says it was added, and the preview runs the mapper for Mary, a member of
+// Acme's Auditors, whose name it shows in the access token's claims, and never a token. Each run
+// adds a mapper of its own name, so a retry finds none taken.
+const CONSOLE_CLIENT_MAPPERS = TARGETS.find(
+  (target) => target.id === 'admin-console/client/mappers'
+);
+
+test.describe('the admin console’s token mapper screens', () => {
+  test.skip(
+    CONSOLE_CLIENT_MAPPERS === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const mappers = CONSOLE_CLIENT_MAPPERS as NonNullable<typeof CONSOLE_CLIENT_MAPPERS>;
+  const ACME_MOBILE = 'c1000000-0000-4000-8000-000000000012';
+
+  test('adds a group-to-claim mapper with a diff and a passkey, and previews it', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(mappers.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const name = `Groups ${Date.now().toString(36)}`;
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    await page.goto(`${origin}/clients/${ACME_MOBILE}?realm=${ACME_REALM_ID}&tab=mappers`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByRole('heading', { level: 2, name: 'Token mappers' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add a mapper', exact: true }).click();
+    const form = page.getByRole('form', { name: 'New mapper' });
+    await form.getByLabel('Name', { exact: true }).fill(name);
+    await form.getByLabel('Type', { exact: true }).selectOption('group');
+    await form.getByLabel('Claim', { exact: true }).fill('groups');
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    const claim = diff.locator('tr[data-path="claim"]');
+    await expect(claim).toContainText('groups');
+    await expect(claim).toHaveAttribute('data-class', 'security');
+    await expect(claim).toHaveAttribute('data-direction', 'loosening');
+
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+    await expect(approvalLink).toBeVisible();
+    const [approvalPage] = await Promise.all([context.waitForEvent('page'), approvalLink.click()]);
+    await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+    await expect(approvalPage.getByRole('status')).toContainText('approved');
+    await approvalPage.close();
+    await page.waitForURL(/[?&]done=mapper-created/, { timeout: 30_000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-outcome]')).toContainText('The mapper was added.');
+    await expect(page.getByRole('heading', { level: 3, name: new RegExp(name) })).toBeVisible();
+
+    // The preview: the new mapper, for Mary, claims only.
+    const preview = page.locator('[data-mapper-preview]');
+    await preview.getByLabel('Mapper to preview', { exact: true }).selectOption({ label: name });
+    await preview.getByLabel('Find an account', { exact: true }).fill('Mary');
+    await preview.getByRole('button', { name: 'Find accounts', exact: true }).click();
+    await preview.getByRole('radio', { name: /^Mary/ }).first().check();
+    await preview.getByRole('button', { name: 'Preview the claims', exact: true }).click();
+    await expect(preview.locator('[data-preview-token="access_token"]')).toContainText('Auditors');
+    await expect(preview.locator('[data-preview-token="id_token"]')).toContainText('Auditors');
+    await expect(preview.locator('[data-preview-token="userinfo"]')).toContainText('Adds nothing.');
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #701: the client screens, end to end with JavaScript on, under the console's own policy, on
 // Acme, whose clients no registered page shows. An operator-realm admin creates a web app with the
 // type-first wizard (a security change: its diff, the step-up dialog and the approval page), adds

@@ -773,6 +773,77 @@ test('admin-console, a resource server’s decisions, form, confirmation and rev
   }
 });
 
+// #704: the Mappers tab of a client's page, each form, confirmation, review and answer a press
+// opens: the editor refusing a reserved claim, with the list of the claims no mapper writes open;
+// a new group mapper and a change of a mapper, each with the step-up dialog over its diff; a
+// mapper's deletion's confirmation; and the preview's claims for an account. Nothing is saved: the
+// step-up dialog is scanned before Continue, and a preview writes nothing, so the fake realm is
+// left as it was.
+const CONSOLE_CLIENT_MAPPERS = TARGETS.find(
+  (target) => target.id === 'admin-console/client/mappers'
+);
+
+test('admin-console, the token mappers’ editor, reviews, confirmation and preview', async ({
+  page,
+}) => {
+  test.skip(
+    CONSOLE_CLIENT_MAPPERS === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const shown = CONSOLE_CLIENT_MAPPERS as NonNullable<typeof CONSOLE_CLIENT_MAPPERS>;
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const stepUp = async (loaded: Page) => {
+    await expect(diff(loaded)).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  const steps: ReadonlyArray<(loaded: Page) => Promise<void>> = [
+    async (loaded) => {
+      await loaded.getByRole('button', { name: 'Add a mapper', exact: true }).click();
+      const form = loaded.getByRole('form', { name: 'New mapper' });
+      await form.getByLabel('Name', { exact: true }).fill('Mail');
+      await form.getByLabel('Claim', { exact: true }).fill('E-mail');
+      await form.getByRole('button', { name: 'Review the change' }).click();
+      await expect(form.getByRole('list', { name: 'Reserved claims' })).toBeVisible();
+    },
+    async (loaded) => {
+      await loaded.getByRole('button', { name: 'Add a mapper', exact: true }).click();
+      const form = loaded.getByRole('form', { name: 'New mapper' });
+      await form.getByLabel('Name', { exact: true }).fill('Groups');
+      await form.getByLabel('Type', { exact: true }).selectOption('group');
+      await form.getByLabel('Claim', { exact: true }).fill('groups');
+      await form.getByRole('button', { name: 'Review the change' }).click();
+      await stepUp(loaded);
+    },
+    async (loaded) => {
+      await loaded.getByRole('button', { name: 'Edit Department', exact: true }).click();
+      const form = loaded.getByRole('form', { name: 'Change the mapper Department' });
+      await form.getByRole('button', { name: 'Add a member' }).click();
+      await form.getByLabel('Member 1 inside it', { exact: true }).fill('name');
+      await form.getByLabel('Transform', { exact: true }).selectOption('uppercase');
+      await form.getByRole('button', { name: 'Review the change' }).click();
+      await stepUp(loaded);
+    },
+    async (loaded) => {
+      await loaded.getByRole('button', { name: 'Delete Department', exact: true }).click();
+      await expect(
+        loaded.getByRole('alertdialog', { name: 'Delete the mapper Department?' })
+      ).toBeVisible();
+    },
+    async (loaded) => {
+      const preview = loaded.locator('[data-mapper-preview]');
+      await preview.getByLabel('Find an account', { exact: true }).fill('Grace');
+      await preview.getByRole('button', { name: 'Find accounts', exact: true }).click();
+      await preview.getByRole('radio').first().check();
+      await preview.getByRole('button', { name: 'Preview the claims', exact: true }).click();
+      await expect(preview.locator('[data-preview-claims]')).toBeVisible();
+    },
+  ];
+  for (const prepare of steps) {
+    await checkPage(page, shown.url, { id: shown.id, prepare });
+  }
+});
+
 // #701: the client screens, each form, confirmation and review a press opens: a token lifetime
 // longer than the realm's, refused in the form; a change of the environment, previewed, with the
 // step-up dialog over its diff; a new secret's and all access revoked's reviews with the step-up
