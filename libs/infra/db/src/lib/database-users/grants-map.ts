@@ -53,7 +53,9 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  * - `roles`, `user_roles`, `groups`, `group_members` and `group_roles`: only
  *   the admin API writes them (#1324). An account created on any path joins
  *   its realm's default groups through the trigger of migration 0099, as the
- *   table's owner, so no other role holds anything on `group_members`.
+ *   table's owner, so no other role writes `group_members`. `api` reads them,
+ *   for the role and group mappers of the token and userinfo endpoints'
+ *   claim step (#703), and nothing more.
  * - No role holds `TRUNCATE`, `REFERENCES` or `TRIGGER`, owns a table, or can
  *   create one: only the migration runner's user, the owner, changes the
  *   schema.
@@ -176,10 +178,12 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // A realm's flat groups, their accounts and the roles they carry (#1324):
   // the admin API writes and reads them. An account created on any path joins
   // the realm's default groups through migration 0099's trigger, as the
-  // table's owner. Nothing updates a membership or a group's role.
-  group_members: { admin: SID },
-  group_roles: { admin: SID },
-  groups: { admin: SIUD },
+  // table's owner. Nothing updates a membership or a group's role. The claim
+  // step of the token and userinfo endpoints, on `api`, reads an account's
+  // groups and the roles they carry for the role and group mappers (#703).
+  group_members: { api: S, admin: SID },
+  group_roles: { api: S, admin: SID },
+  groups: { api: S, admin: SIUD },
   // A client's secrets (#606): `api` reads them to authenticate a client and
   // records each one's last use, and with `admin` adds and retires them (the
   // developer and admin APIs). `web` authenticates no client; a client it
@@ -241,8 +245,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   required_action_jobs: { admin: SIU },
   // A realm's roles (#1324): the admin API creates, changes, deletes and
   // lists them, and its user list filters by the role an account holds
-  // (#1322).
-  roles: { admin: SIUD },
+  // (#1322). The claim step, on `api`, reads an account's for the role
+  // mappers (#703).
+  roles: { api: S, admin: SIUD },
   // The service accounts of the admin API (#522): the token endpoint, on
   // `api`, reads a client's service account for every `client_credentials`
   // request, and the admin API, on `admin`, reads a caller's on every call.
@@ -270,6 +275,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // The SSF streams (#410): managed on `api`, read by the delivery route.
   ssf_stream_subjects: { api: SID },
   ssf_streams: { api: SIUD, delivery: S },
+  // A realm's token mappers (#703): the claim step of the token and userinfo
+  // endpoints, on `api`, reads the ones that apply to a token. No service
+  // role writes them yet: the admin operations that will are #704's.
+  token_mappers: { api: S },
   // The admin API reads a realm's attributes for its user list's attribute
   // filter and its read of one account (#1322); it writes none.
   user_attributes: { web: SIU, api: SIU, admin: S },
@@ -307,8 +316,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   user_required_actions: { web: SID, api: SID, admin: SID },
   // Which account holds which role directly (#1324): the admin API assigns
   // and removes a role, and its user list filters by it (#1322). Nothing
-  // updates a row.
-  user_roles: { admin: SID },
+  // updates a row. The claim step, on `api`, reads an account's for the role
+  // mappers (#703).
+  user_roles: { api: S, admin: SID },
   // Each user's session epoch (#642): the owner's password reset advances it
   // (an upsert: `INSERT … ON CONFLICT DO UPDATE`), on `web` and, at the
   // authorization challenge endpoint (#665), on `api`; the browser-session

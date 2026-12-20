@@ -461,10 +461,22 @@ describe('the grants map (#498)', () => {
     for (const table of ['user_roles', 'group_members', 'group_roles']) {
       expect(privilegesOf('admin', table), table).toEqual(['SELECT', 'INSERT', 'DELETE']);
     }
+    // `api` reads them for the role and group mappers of the claim step
+    // (#703), and writes none; no other role holds anything on them.
     for (const table of ['roles', 'user_roles', 'groups', 'group_members', 'group_roles']) {
-      for (const role of DATABASE_ROLES.filter((candidate) => candidate !== 'admin')) {
+      expect(privilegesOf('api', table), table).toEqual(['SELECT']);
+      for (const role of DATABASE_ROLES.filter(
+        (candidate) => candidate !== 'admin' && candidate !== 'api'
+      )) {
         expect(privilegesOf(role, table), `${table}: ${role}`).toEqual([]);
       }
+    }
+  });
+
+  it('lets the claim step read the token mappers, and no role write them before #704 (#703)', () => {
+    expect(privilegesOf('api', 'token_mappers')).toEqual(['SELECT']);
+    for (const role of DATABASE_ROLES.filter((candidate) => candidate !== 'api')) {
+      expect(privilegesOf(role, 'token_mappers'), role).toEqual([]);
     }
   });
 

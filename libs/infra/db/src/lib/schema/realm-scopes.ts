@@ -72,6 +72,9 @@ export const realmScopes = pgTable(
   (t) => [
     // Also the index of a realm's list: `realm_id` leads it.
     unique('realm_scopes_realm_scope').on(t.realmId, t.scope),
+    // The target of the composite foreign key that keeps a token mapper of
+    // the scope in its realm (#703).
+    unique('realm_scopes_id_realm_id_unique').on(t.id, t.realmId),
     check('realm_scopes_scope_not_empty', sql`${t.scope} <> ''`),
     check('realm_scopes_scope_not_qauth', sql`${t.scope} !~ '^[qQ][aA][uU][tT][hH]:'`),
     // `->` gives NULL for a text without `en`, and a CHECK passes on NULL:

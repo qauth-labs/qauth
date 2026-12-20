@@ -24,6 +24,7 @@ export * from './service-accounts';
 export * from './sessions';
 export * from './sql-helpers';
 export * from './ssf';
+export * from './token-mappers';
 export * from './tokens';
 export * from './upstream-providers';
 export * from './user-invitations';

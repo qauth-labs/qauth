@@ -5,6 +5,7 @@
   "main": "src/index.ts",
   "dependencies": {
     "@qauth-labs/core-crypto": "workspace:*",
+    "@qauth-labs/shared-claim-mappers": "workspace:*",
     "@qauth-labs/shared-errors": "workspace:*",
     "jose": "catalog:",
     "tslib": "catalog:",
