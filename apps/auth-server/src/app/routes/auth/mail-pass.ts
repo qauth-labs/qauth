@@ -27,10 +27,12 @@ import { uiStylesheetLink } from '../../helpers/ui-assets';
  * `identifier`.
  *
  * Opening the link never spends the pass: it is only read here, and the
- * start it carries spends it (the send caps' reserve). So a mail gateway's
+ * start it carries spends it once that start finishes. So a mail gateway's
  * link scanner or a browser prefetch that opens the link spends nothing, and
  * opening it twice starts two interactions that hold the same pass, of which
- * one start can use it. The mailed code is still required.
+ * one start can finish with it. The interaction holds the address HMAC the
+ * pass is bound to, and mails no other address. The mailed code is still
+ * required.
  *
  * A pass the send caps do not hold may be the token of a set-up or reset
  * link an admin mailed or copied (#1322, #1323): it starts an interaction of
@@ -125,7 +127,11 @@ export default async function (fastify: FastifyInstance) {
       }
 
       const started = await startMailedPassInteraction(request, reply, {
-        request: { flow: binding.flow, passHash: binding.passHash },
+        request: {
+          flow: binding.flow,
+          passHash: binding.passHash,
+          addressHmac: binding.addressHmac,
+        },
         step: firstStep(binding.flow),
       });
       reply.header('Cache-Control', 'no-store');

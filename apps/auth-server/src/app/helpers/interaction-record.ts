@@ -438,12 +438,15 @@ export const MAILED_PASS_FLOWS = ['reset', 'register'] as const;
 
 /**
  * What a `mailed_pass` interaction holds (#637): the start its pass is for,
- * and the pass's hash (`mailPassHash`, base64url SHA-256), never the pass.
- * The start (#642, #644) hands the hash to the send caps, which spend it.
+ * the pass's hash (`mailPassHash`, base64url SHA-256), never the pass, and
+ * the address HMAC the pass is bound to, never the address. The start hands
+ * the hash to the send caps on every code it mails, and mails only that
+ * address; once it finishes, the pass is spent.
  */
 export const mailedPassRequestSchema = z.strictObject({
   flow: z.enum(MAILED_PASS_FLOWS),
   passHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  addressHmac: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
 });
 
 export type MailedPassRequest = z.infer<typeof mailedPassRequestSchema>;
@@ -753,9 +756,6 @@ export type ApprovalInteractionRecord = Extract<InteractionRecord, { purpose: 'a
 /** A record of a device code entry's interaction (#660). */
 export type DeviceInteractionRecord = Extract<InteractionRecord, { purpose: 'device' }>;
 
-/** A record an answer, a cancel or a user switch may act on: not a mailed pass's (#637). */
-export type AnswerableInteractionRecord = Exclude<InteractionRecord, MailedPassInteractionRecord>;
-
 /** What {@link requestClientIdOf} reads: a record's request, or one shaped like it. */
 type RequestHolder = {
   readonly request:
@@ -797,12 +797,26 @@ export const EVENT_CLIENT_ID_MAX_LENGTH = 255;
 export const ACCOUNT_PAGES_ENGINE_CLIENT_ID = 'urn:qauth:account-pages';
 
 /**
+ * The client the sign-in engine binds the transactions of an interaction a
+ * mailed pass link opened to (#637; ADR-017 Decision 5): the reset or
+ * registration start the pass carries runs on the hosted pages for no OAuth
+ * client. A URN, as {@link ACCOUNT_PAGES_ENGINE_CLIENT_ID} is, so no client's
+ * settings ever apply to it. Its gates are the hosted pages' own: the reset's
+ * while they are on, the registration's while the realm offers sign-up too
+ * (`interaction-engines.ts`). No event names it.
+ */
+export const MAILED_PASS_ENGINE_CLIENT_ID = 'urn:qauth:mailed-pass';
+
+/**
  * The client an event names for the client a sign-in engine round ran for:
- * none for the account page's ({@link ACCOUNT_PAGES_ENGINE_CLIENT_ID}), and
- * none for an id longer than an event carries.
+ * none for the account page's ({@link ACCOUNT_PAGES_ENGINE_CLIENT_ID}) and a
+ * mailed pass's ({@link MAILED_PASS_ENGINE_CLIENT_ID}), and none for an id
+ * longer than an event carries.
  */
 export function eventClientIdOfEngineClient(clientId: string): string | null {
-  if (clientId === ACCOUNT_PAGES_ENGINE_CLIENT_ID) return null;
+  if (clientId === ACCOUNT_PAGES_ENGINE_CLIENT_ID || clientId === MAILED_PASS_ENGINE_CLIENT_ID) {
+    return null;
+  }
   return clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH ? clientId : null;
 }
 

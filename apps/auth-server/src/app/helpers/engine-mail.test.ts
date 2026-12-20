@@ -60,7 +60,7 @@ function harness(
   const caps: SendCapStore = {
     async reserve(request) {
       reserved.push(request);
-      return options.decision ?? { kind: 'send', passSpent: false };
+      return options.decision ?? { kind: 'send', passUsed: false };
     },
     async mintPass(binding: Omit<MailPassBinding, 'passHash'> & { realmId: string }) {
       claims.push(`mint:${binding.flow}:${binding.addressHmac}`);
@@ -68,6 +68,9 @@ function harness(
     },
     async peekPass() {
       return undefined;
+    },
+    async spendPass(realmId, passHash) {
+      claims.push(`spend:${realmId}:${passHash}`);
     },
     async claimNotice(input) {
       claims.push(`claim:${input.kind}:${input.addressHmac}`);
@@ -130,7 +133,7 @@ describe('the engine mail and its send caps (#637)', () => {
       flow: 'reset',
     });
 
-    expect(outcome).toEqual({ kind: 'accepted', passSpent: false });
+    expect(outcome).toEqual({ kind: 'accepted', passUsed: false });
     // Dispatched in the background: nothing is sent before the caller answers.
     expect(h.sent).toEqual([]);
     await h.settle();
@@ -325,7 +328,7 @@ describe('the engine mail and its send caps (#637)', () => {
   });
 
   it('hands the caps the FiPA client, the asserted IP, the first factor and the pass', async () => {
-    const h = harness({ decision: { kind: 'send', passSpent: true } });
+    const h = harness({ decision: { kind: 'send', passUsed: true } });
     const outcome = await createCappedMailer(h.deps).sendCode(requestFrom('192.0.2.7'), {
       realm: REALM,
       address: ADDRESS,
@@ -337,7 +340,7 @@ describe('the engine mail and its send caps (#637)', () => {
       passHash: 'h'.repeat(43),
     });
 
-    expect(outcome).toEqual({ kind: 'accepted', passSpent: true });
+    expect(outcome).toEqual({ kind: 'accepted', passUsed: true });
     expect(h.reserved[0]).toEqual({
       realmId: REALM.id,
       addressHmac: `id-${ADDRESS.length}`,
@@ -347,6 +350,41 @@ describe('the engine mail and its send caps (#637)', () => {
       afterFirstFactor: true,
       passHash: 'h'.repeat(43),
     });
+  });
+
+  it('mails the page a pass opened only for the pass’s own address, and spends the pass (#637)', async () => {
+    const h = harness({ decision: { kind: 'send', passUsed: true } });
+    const mailer = createCappedMailer(h.deps);
+    const bound = `id-${ADDRESS.length}`;
+
+    // Another address: answered as one that gets no mail; nothing counted or sent.
+    const other = await mailer.sendCode(requestFrom('192.0.2.7'), {
+      realm: REALM,
+      address: 'someone-else-entirely@example.com',
+      mail: CODE_MAIL,
+      flow: 'register',
+      passHash: 'h'.repeat(43),
+      passAddressHmac: bound,
+    });
+    expect(other).toEqual({ kind: 'accepted', passUsed: false });
+    expect(h.reserved).toEqual([]);
+
+    // Its own address goes to the caps with the pass.
+    const own = await mailer.sendCode(requestFrom('192.0.2.7'), {
+      realm: REALM,
+      address: ADDRESS,
+      mail: CODE_MAIL,
+      flow: 'register',
+      passHash: 'h'.repeat(43),
+      passAddressHmac: bound,
+    });
+    expect(own).toEqual({ kind: 'accepted', passUsed: true });
+    expect(h.reserved).toHaveLength(1);
+    await h.settle();
+    expect(h.sent.map((mail) => mail.to)).toEqual([ADDRESS]);
+
+    await mailer.spendPass(REALM.id, 'h'.repeat(43));
+    expect(h.claims).toEqual([`spend:${REALM.id}:${'h'.repeat(43)}`]);
   });
 
   it('fails closed when the caps cannot decide', async () => {
@@ -537,7 +575,7 @@ describe('the engine mail and its send caps (#637)', () => {
     });
     await h.settle();
 
-    expect(outcome).toEqual({ kind: 'accepted', passSpent: false });
+    expect(outcome).toEqual({ kind: 'accepted', passUsed: false });
     expect(h.failed.map((failure) => failure.label)).toEqual(['a mailed code was not sent']);
   });
 

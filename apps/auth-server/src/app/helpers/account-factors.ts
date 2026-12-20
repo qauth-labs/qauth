@@ -85,7 +85,10 @@ export function createAccountFactors(
   mailer: EngineMailer
 ): AccountFactors {
   const requests = new AsyncLocalStorage<FastifyRequest>();
-  const ladder = createServerLadderParts(fastify, mailer.passwordDisabledNotices);
+  const ladder = createServerLadderParts(fastify, {
+    notices: mailer.passwordDisabledNotices,
+    hostedPages: env.INTERACTION_UI_ENABLED === true,
+  });
   const realmOf = async (realmId: string) => {
     const realm = await fastify.repositories.realms.findById(realmId);
     if (realm === undefined) throw new Error('a notice for a realm that does not exist');

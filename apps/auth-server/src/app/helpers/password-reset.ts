@@ -47,6 +47,15 @@ export function resetAllowed(client: ResettingClient | null | undefined): boolea
 }
 
 /**
+ * Whether the start a mailed pass carries may reset a password (#637;
+ * ADR-017 Decision 5): the hosted pages are on. The pass's start runs there
+ * for no client, so no client's status applies.
+ */
+export function mailedPassResetAllowed(): boolean {
+  return env.INTERACTION_UI_ENABLED === true;
+}
+
+/**
  * Whether something issued at `issuedAtMs` (epoch ms) predates the user's
  * last reset, `lastReset` (`fastify.sessionEpochs.lastReset`): issued no
  * later than it, with the margin.

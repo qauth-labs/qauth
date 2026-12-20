@@ -20,8 +20,17 @@ const USER = '0199fa20-5e1a-7000-8000-000000000001';
 const IDENTIFIER = 'alice@example.com';
 const TARGET = { realmId: REALM, userId: USER, identifier: IDENTIFIER };
 
-function credentials(marked = true) {
+/** A password credential's `credential_data`, its address proved or not. */
+const passwordData = (emailVerified: boolean) => ({
+  password_hash: '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA',
+  email_verified: emailVerified,
+});
+
+function credentials(marked = true, addressProved = true) {
   return {
+    findByRealmProviderSub: vi.fn<HardActionCredentials['findByRealmProviderSub']>(async () => ({
+      credentialData: passwordData(addressProved),
+    })),
     setDisabledAt: vi.fn<HardActionCredentials['setDisabledAt']>(async () =>
       marked ? { id: 'cred-1' } : undefined
     ),
@@ -132,6 +141,45 @@ describe('the password hard action', () => {
     expect(sink.error).toHaveBeenCalledTimes(1);
     expect(notice.passwordDisabled).toHaveBeenCalledTimes(1);
     expect(logged(sink)).not.toContain(IDENTIFIER);
+  });
+
+  it('changes nothing for a password whose address was never proved, and warns, while armed', async () => {
+    // An operator verified the account, but its mailbox never proved the
+    // address: the reset by mail refuses it (`address_unproved`), so the
+    // owner would have no way back of their own.
+    for (const credentialData of [passwordData(false), { not: 'a password' }]) {
+      const stores = credentials();
+      stores.findByRealmProviderSub.mockResolvedValueOnce({ credentialData });
+      const notice = notices();
+      const sink = log();
+      const action = createPasswordHardAction({
+        credentials: stores,
+        arming: { hostedReset: () => true, notices: notice },
+        log: sink,
+      });
+      await action.ceilingReached(TARGET);
+      expect(stores.findByRealmProviderSub).toHaveBeenCalledWith(REALM, 'password', IDENTIFIER);
+      expect(stores.setDisabledAt).not.toHaveBeenCalled();
+      expect(notice.passwordDisabled).not.toHaveBeenCalled();
+      expect(sink.error).not.toHaveBeenCalled();
+      expect(sink.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ realmId: REALM, userId: USER, reason: 'address_unproved' }),
+        expect.any(String)
+      );
+      expect(logged(sink)).not.toContain(IDENTIFIER);
+    }
+  });
+
+  it('changes nothing for a credential that is gone', async () => {
+    const stores = credentials();
+    stores.findByRealmProviderSub.mockResolvedValueOnce(undefined);
+    const action = createPasswordHardAction({
+      credentials: stores,
+      arming: { hostedReset: () => true, notices: notices() },
+      log: log(),
+    });
+    await action.ceilingReached(TARGET);
+    expect(stores.setDisabledAt).not.toHaveBeenCalled();
   });
 
   it('alerts a notice that could not be sent, and keeps the mark', async () => {

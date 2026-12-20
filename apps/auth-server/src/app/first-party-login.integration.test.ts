@@ -63,8 +63,9 @@ import { createServerDigests } from './helpers/password-attempts';
  * - The abuse controls: 200 parallel wrong passwords, the client's failure
  *   ratio counting each account once, its absolute failure budget, a third
  *   party spending the send tiers up to the address's ceiling across three
- *   apps, the disable ceiling while its hard action is unarmed, and an MFA
- *   policy that needs a second factor.
+ *   apps, the disable ceiling while its hard action is unarmed (the hosted
+ *   pages are off here; `mailed-pass.integration.test.ts` proves it armed),
+ *   and an MFA policy that needs a second factor.
  * - The first mailbox proof of an unclaimed account through the endpoint.
  *
  * The switch-off discovery documents are held to the stored snapshot by
@@ -985,7 +986,8 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     expectStep(await signIn(ACCOUNT, WRONG_PASSWORD, '198.18.9.1'), PASSWORD);
 
     // The ceiling is reached, and the password stays usable: the hard action
-    // is armed only while the owner has a way back a third party cannot stop.
+    // is armed only while the owner has a way back a third party cannot stop,
+    // the hosted reset, and this suite runs without the hosted pages.
     expect(log).toContainEqual(
       expect.objectContaining({
         level: WARN,

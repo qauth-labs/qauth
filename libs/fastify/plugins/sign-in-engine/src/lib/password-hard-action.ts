@@ -1,4 +1,7 @@
-import { PASSWORD_PROVIDER_TYPE } from '@qauth-labs/server-federation';
+import {
+  PASSWORD_PROVIDER_TYPE,
+  passwordCredentialDataSchema,
+} from '@qauth-labs/server-federation';
 import type {
   PasswordHardAction,
   PasswordHardActionInput,
@@ -14,11 +17,20 @@ import type {
  * can block, so it is armed only while that reset is on and the deployment
  * can send the owner the notice (#637). Both are asked at run time, in the
  * realm, every time: an operator who turns either off disarms it at once,
- * and the lookup then ignores every mark it left.
+ * and the lookup then ignores every mark it left. And it reaches only a
+ * password whose address the mailbox proved (`email_verified`): the reset by
+ * mail refuses any other (`address_unproved`), so such an account keeps the
+ * ladder's waits alone.
  */
 
-/** The `user_credentials` writes the hard action makes, by shape (the auth server's repository). */
+/** The `user_credentials` reads and writes the hard action makes, by shape (the auth server's repository). */
 export interface HardActionCredentials {
+  /** The credential `(realm, provider type, external_sub)` names: its data says whether its address is proved. */
+  findByRealmProviderSub(
+    realmId: string,
+    providerType: string,
+    externalSub: string
+  ): Promise<{ readonly credentialData: unknown } | undefined>;
   /** Mark the credential disabled, only where it holds no mark yet; the row when this call marked it. */
   setDisabledAt(
     realmId: string,
@@ -36,8 +48,8 @@ export interface HardActionCredentials {
 
 /**
  * The notice that tells the owner the password was disabled and how to reset
- * it (the template of PRO-14, #637). No implementation exists yet, so no
- * deployment arms the hard action.
+ * it (the template of PRO-14, #637): the auth server's engine mail sends it,
+ * with a pass that takes the owner's reset past the per-address send caps.
  */
 export interface PasswordDisabledNotices {
   /** Whether the realm's deployment can send the notice now (a mail transport, a template). */
@@ -56,7 +68,8 @@ export interface HardActionLog {
 export interface HardActionArmingSources {
   /**
    * Whether the owner's hosted password reset (#642) is on in the realm: the
-   * only way back from the disable. Nothing turns it on yet.
+   * only way back from the disable. The auth server's is on while its hosted
+   * pages are (`INTERACTION_UI_ENABLED`).
    */
   readonly hostedReset: (realmId: string) => boolean | Promise<boolean>;
   /** The owner's notice, or `undefined` while the deployment has none (#637). */
@@ -99,8 +112,10 @@ export const PASSWORD_DISABLED_ALERT = 'password disabled by the failure ladder'
  * The hard action over the auth server's credentials.
  *
  * - `ceilingReached`: unarmed, it changes nothing and logs a warning (the
- *   account is being guessed at, and nothing stops it but the wait); armed, it
- *   marks the password, and only the call that marked it alerts the operator
+ *   account is being guessed at, and nothing stops it but the wait). Armed,
+ *   it changes nothing either for a password whose address the mailbox never
+ *   proved, which no reset by mail reaches, and logs a warning that says so;
+ *   otherwise it marks the password, and only the call that marked it alerts the operator
  *   and sends the notice, so a run of failures past the ceiling sends one.
  *   The notice is sent without being awaited: a slow mail transport must not
  *   lengthen the refused attempt's answer, which would tell an account that
@@ -121,6 +136,21 @@ export function createPasswordHardAction(deps: PasswordHardActionDependencies): 
         deps.log.warn(
           { ...subject, reason: 'hard_action_unarmed' },
           'password failure ladder reached its hard ceiling; the hard action is unarmed, so the password stays usable'
+        );
+        return;
+      }
+      // Only a password the owner can reset by mail: one whose address the
+      // mailbox proved. Any other keeps the ladder's waits alone.
+      const credential = await deps.credentials.findByRealmProviderSub(
+        input.realmId,
+        PASSWORD_PROVIDER_TYPE,
+        input.identifier
+      );
+      const data = passwordCredentialDataSchema.safeParse(credential?.credentialData);
+      if (!data.success || data.data.email_verified !== true) {
+        deps.log.warn(
+          { ...subject, reason: 'address_unproved' },
+          'password failure ladder reached its hard ceiling; the address is not proved, so no reset by mail reaches the account and the password stays usable'
         );
         return;
       }

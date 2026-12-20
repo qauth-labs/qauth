@@ -479,6 +479,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A mailed pass now takes its owner past the send ceiling**
+  ([#637], ADR-017 Decisions 5 and 7). A third party who sends an address
+  30 codes a day holds it at its per-address send ceiling, so the owner's
+  own reset code stops too; the owner then gets the send-ceiling or
+  password-disabled notice, whose link carries a single-use pass. The page
+  that link opens (`GET /auth/pass`) could be read but not answered, so the
+  owner had no way past the ceiling for 24 hours. It now runs the reset or
+  registration the pass carries on the hosted pages, for no client, and
+  mails only the address the pass is bound to. Every code of that start goes
+  past the per-address send caps while the pass lives: a send no longer
+  spends the pass, so a lost or refused mail leaves the owner a way through.
+  The start spends it once it finishes. A reset needs the hosted pages on,
+  and a registration needs the realm to offer sign-up too. When it finishes,
+  nobody is signed in, and the browser goes on to the account page's sign-in
+  with the address filled in. A registration whose address an account holds
+  by then creates nothing and goes on to that sign-in once the code proves
+  the mailbox. A cancel goes to the account page and spends nothing.
+- **A password is disabled after 100 wrong attempts in a row while the
+  hosted pages are on** ([#615], ADR-017 Decision 7, NIST SP 800-63B-4
+  §3.2.2). The per-account failure ladder already made each attempt wait
+  from the fifth failure, up to 15 minutes; its hard action, which disables
+  the password at the 100th consecutive counted failure, now runs where the
+  owner has a way back that a third party cannot block. With
+  `INTERACTION_UI_ENABLED` on and a realm that can send mail, the 100th
+  failure marks the password disabled (`user_credentials.disabled_at`),
+  logs the operator alert `password disabled by the failure ladder` and
+  mails the owner the password-disabled notice, whose pass takes the
+  hosted reset past the per-address send caps. Until the reset, every
+  sign-in surface refuses the password as a wrong one, and the reset ends
+  the disable. It reaches only a password whose address its mailbox
+  proved: the reset by mail refuses any other, such as an account an
+  operator verified, so that account keeps the waits alone. Without the
+  hosted pages, or a realm that cannot send the notice, nothing changes:
+  the 100th failure only logs a warning, as before. An operator upgrading with the hosted pages on gets the disable
+  at once; a password guessed at for weeks may be disabled by its next
+  wrong attempt. The authenticator app's hard action already ran only
+  while the hosted pages are on.
 - **User event and admin event viewers in the admin console** ([#706],
   ADR-020 §3, ADR-019 Decision 7). `/user-events` lists a realm's user
   events, filtered by user, client, IP address, type and days;
