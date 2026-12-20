@@ -13,6 +13,7 @@ export type ConsoleSection =
   | 'users'
   | 'roles'
   | 'groups'
+  | 'clients'
   | 'scopes'
   | 'user-events'
   | 'admin-events'
@@ -50,6 +51,8 @@ const SECTIONS: ReadonlyArray<{
   // The realm's roles and flat groups (#683).
   { id: 'roles', path: '/roles', operatorOnly: false },
   { id: 'groups', path: '/groups', operatorOnly: false },
+  // The realm's clients (#701).
+  { id: 'clients', path: '/clients', operatorOnly: false },
   // The realm's scope catalog (#702).
   { id: 'scopes', path: '/scopes', operatorOnly: false },
   // The realm's user events and admin events (#706).
@@ -96,6 +99,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.roles');
     case 'groups':
       return t('admin.nav.groups');
+    case 'clients':
+      return t('admin.nav.clients');
     case 'scopes':
       return t('admin.nav.scopes');
     case 'user-events':

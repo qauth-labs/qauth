@@ -20,7 +20,14 @@ describe('the realm policy settings the admin console renders', () => {
   const extraction = extractRenderedSettings(
     [import.meta.dirname],
     join(import.meta.dirname, '../../..'),
-    { glue: ['apps/admin-console/src/components/settings.tsx'] }
+    {
+      glue: [
+        'apps/admin-console/src/components/settings.tsx',
+        // A client's fields (#701): not realm policy settings. Each has its explanation and docs
+        // link by type, which clients.test.ts holds to the docs pattern.
+        'apps/admin-console/src/components/clients.tsx',
+      ],
+    }
   );
 
   it('each have an explanation and a docs link in the metadata', () => {

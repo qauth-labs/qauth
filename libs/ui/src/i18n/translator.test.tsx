@@ -250,6 +250,9 @@ describe('the test locale', () => {
       expires: 'E',
       tokens: 2,
       sessions: 1,
+      // #701: the admin console's client screens.
+      status: 'S',
+      declared: 'D',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

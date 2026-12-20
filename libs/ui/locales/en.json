@@ -2975,6 +2975,10 @@
     "message": "Groups",
     "description": "A section of the admin console's navigation: the realm's flat groups (#683)."
   },
+  "admin.nav.clients": {
+    "message": "Clients",
+    "description": "A section of the admin console's navigation: the realm's OAuth clients, their settings, credentials and sessions (#701)."
+  },
   "admin.nav.scopes": {
     "message": "Scopes",
     "description": "A section of the admin console's navigation: the realm's scope catalog, the consent text of each scope and the clients it is open to (#702)."
@@ -7822,6 +7826,930 @@
   "admin.localization.invalid": {
     "message": "An override cannot be saved yet: see the message under it.",
     "description": "Under the overrides setting when one of its overrides has a problem."
+  },
+  "admin.clients.title": {
+    "message": "Clients",
+    "description": "The title of the client list page (#701)."
+  },
+  "admin.clients.heading": {
+    "message": "Clients",
+    "description": "The heading of the client list page."
+  },
+  "admin.clients.body": {
+    "message": "The OAuth clients of {realm}, whoever registered them: the apps that ask the realm for tokens. Open one to change its settings, its access, its credentials and its sessions.",
+    "description": "Under the heading of the client list. {realm} is the realm's name."
+  },
+  "admin.clients.refused": {
+    "message": "Your role does not let you see this realm's clients.",
+    "description": "Shown when the admin API refuses the client list, or one client, to the signed-in admin."
+  },
+  "admin.clients.add": {
+    "message": "Add a client",
+    "description": "The link from the client list to the page that creates a client."
+  },
+  "admin.clients.list": {
+    "message": "Clients of this realm",
+    "description": "The accessible name of the list of the realm's clients."
+  },
+  "admin.clients.search": {
+    "message": "Search",
+    "description": "The label of the search box of the client list."
+  },
+  "admin.clients.search-help": {
+    "message": "A client's name or client ID, or part of one.",
+    "description": "The help under the search box of the client list."
+  },
+  "admin.clients.search.label": {
+    "message": "Search the clients",
+    "description": "The accessible name of the search form of the client list."
+  },
+  "admin.clients.search.submit": {
+    "message": "Search",
+    "description": "The button of the search form of the client list."
+  },
+  "admin.clients.search.clear": {
+    "message": "Clear the search",
+    "description": "The link that shows the client list without its search and filters."
+  },
+  "admin.clients.filter.kind": {
+    "message": "Kind",
+    "description": "The label of the filter of the client list by kind of client."
+  },
+  "admin.clients.filter.status": {
+    "message": "Status",
+    "description": "The label of the filter of the client list by status."
+  },
+  "admin.clients.filter.any": {
+    "message": "Any",
+    "description": "The choice of a client-list filter that filters nothing."
+  },
+  "admin.clients.none-match": {
+    "message": "No client on this page matches the search.",
+    "description": "Shown when the search and the filters leave no client on the page."
+  },
+  "admin.clients.none-on-page": {
+    "message": "This page holds no clients.",
+    "description": "Shown on a later page of the client list that holds none."
+  },
+  "admin.clients.filtered-page": {
+    "message": "{count, plural, one {One client on this page is hidden by the filters.} other {# clients on this page are hidden by the filters.}}",
+    "description": "Under the client list when the kind or status filter hid clients of the page. {count} is how many."
+  },
+  "admin.clients.pages": {
+    "message": "Pages of clients",
+    "description": "The accessible name of the paging links of the client list."
+  },
+  "admin.clients.first-page": {
+    "message": "First page",
+    "description": "The link to the first page of the client list."
+  },
+  "admin.clients.next-page": {
+    "message": "Next page",
+    "description": "The link to the next page of the client list."
+  },
+  "admin.clients.row": {
+    "message": "{kind} · {status} · {environment}",
+    "description": "A client's kind, status and environment in its row of the client list."
+  },
+  "admin.clients.never-used": {
+    "message": "Not used yet",
+    "description": "Shown for a client that never asked for a token."
+  },
+  "admin.clients.last-used": {
+    "message": "Last used {time}",
+    "description": "When the client last asked for a token. {time} is a date and time in UTC."
+  },
+  "admin.clients.back": {
+    "message": "Back to the clients",
+    "description": "The link from a client's page, or the new-client page, back to the client list."
+  },
+  "admin.clients.kind.confidential": {
+    "message": "Confidential",
+    "description": "A kind of client: one that keeps a secret or a key on a server."
+  },
+  "admin.clients.kind.public": {
+    "message": "Public",
+    "description": "A kind of client: one that holds no secret, such as a browser or mobile app."
+  },
+  "admin.clients.kind.machine": {
+    "message": "Machine to machine",
+    "description": "A kind of client: one that only gets tokens for itself (client credentials)."
+  },
+  "admin.clients.kind.agent": {
+    "message": "Agent",
+    "description": "A kind of client: an AI agent that acts for people through delegation."
+  },
+  "admin.clients.kind.cimd": {
+    "message": "Metadata document",
+    "description": "A kind of client: one registered from its Client ID Metadata Document (CIMD)."
+  },
+  "admin.clients.status.enabled": {
+    "message": "Enabled",
+    "description": "A status of a client: it may ask for tokens."
+  },
+  "admin.clients.status.disabled": {
+    "message": "Switched off",
+    "description": "A status of a client: its owner switched it off."
+  },
+  "admin.clients.status.suspended": {
+    "message": "Suspended",
+    "description": "A status of a client: an admin suspended it, so it gets no token."
+  },
+  "admin.clients.environment.development": {
+    "message": "Development",
+    "description": "An environment of a client."
+  },
+  "admin.clients.environment.staging": {
+    "message": "Staging",
+    "description": "An environment of a client."
+  },
+  "admin.clients.environment.production": {
+    "message": "Production",
+    "description": "An environment of a client."
+  },
+  "admin.clients.grant.code": {
+    "message": "Authorization code with PKCE",
+    "description": "A flow a client may use: the browser sign-in."
+  },
+  "admin.clients.grant.refresh": {
+    "message": "Refresh tokens",
+    "description": "A flow a client may use: refreshing its access."
+  },
+  "admin.clients.grant.client-credentials": {
+    "message": "Client credentials (machine to machine)",
+    "description": "A flow a client may use: tokens for the client itself."
+  },
+  "admin.clients.grant.token-exchange": {
+    "message": "Token exchange (on behalf of a person)",
+    "description": "A flow a client may use: RFC 8693 token exchange."
+  },
+  "admin.clients.grant.id-jag": {
+    "message": "Identity assertion grant (ID-JAG)",
+    "description": "A flow a client may use: a JWT bearer grant of an identity assertion."
+  },
+  "admin.clients.grant.device": {
+    "message": "Device grant (code on another screen)",
+    "description": "A flow a client may use: the OAuth 2.0 device authorization grant."
+  },
+  "admin.clients.effective.same": {
+    "message": "Runs as {environment}.",
+    "description": "What the client's environment comes to under the realm's ceiling, when it is the client's own. {environment} is its name."
+  },
+  "admin.clients.effective.ceiling": {
+    "message": "Runs as {environment}: the realm allows nothing laxer, so the {declared} the client declares does not apply.",
+    "description": "What the client's environment comes to when the realm's ceiling is stricter. {environment} is the effective one, {declared} the client's own."
+  },
+  "admin.clients.client.title": {
+    "message": "Client",
+    "description": "The title of a client's page."
+  },
+  "admin.clients.client.body": {
+    "message": "A client of {realm}: what it may ask for, how it proves who it is, and who is signed in to it.",
+    "description": "Under the heading of a client's page, the client's name. {realm} is the realm's name."
+  },
+  "admin.clients.not-found.heading": {
+    "message": "No such client",
+    "description": "The heading of a client's page when the realm holds no such client."
+  },
+  "admin.clients.not-found.body": {
+    "message": "{realm} has no client with this ID. It may have been deleted.",
+    "description": "Shown on a client's page when the realm holds no such client. {realm} is the realm's name."
+  },
+  "admin.clients.moved": {
+    "message": "The client changed since this page loaded, so nothing was changed. Load the page again to see it as it is now, then make the change again.",
+    "description": "Shown on a client's page when the admin API refused a change because the client changed since the page loaded."
+  },
+  "admin.clients.stale": {
+    "message": "The admin API did not say which version of this client it read, so this page cannot change it. Load the page again.",
+    "description": "Shown on a client's page when the admin API answered no version of the client."
+  },
+  "admin.clients.facts": {
+    "message": "About this client",
+    "description": "The heading of a client's facts."
+  },
+  "admin.clients.fact.client-id": {
+    "message": "Client ID",
+    "description": "A client's fact: its OAuth client_id."
+  },
+  "admin.clients.fact.kind": {
+    "message": "Kind",
+    "description": "A client's fact: its kind."
+  },
+  "admin.clients.fact.status": {
+    "message": "Status",
+    "description": "A client's fact: whether it may ask for tokens."
+  },
+  "admin.clients.fact.environment": {
+    "message": "Environment",
+    "description": "A client's fact: the environment it runs in."
+  },
+  "admin.clients.fact.grants": {
+    "message": "Flows",
+    "description": "A client's fact: the flows it may use."
+  },
+  "admin.clients.fact.owner": {
+    "message": "Registered by",
+    "description": "A client's fact: who registered it."
+  },
+  "admin.clients.fact.created": {
+    "message": "Created",
+    "description": "A client's fact: when it was created, in UTC."
+  },
+  "admin.clients.fact.used": {
+    "message": "Last used",
+    "description": "A client's fact: when it last asked for a token, in UTC."
+  },
+  "admin.clients.fact.environments": {
+    "message": "The client declares {declared}. It runs in the stricter of that and the realm's ceiling.",
+    "description": "Under a client's facts. {declared} is the environment the client declares."
+  },
+  "admin.clients.owner.developer": {
+    "message": "A developer (account {accountId})",
+    "description": "Who registered a client: a developer, by account id."
+  },
+  "admin.clients.owner.document": {
+    "message": "Its Client ID Metadata Document",
+    "description": "Who registered a client: its metadata document."
+  },
+  "admin.clients.owner.self": {
+    "message": "Itself, through dynamic registration",
+    "description": "Who registered a client: the client, through RFC 7591 dynamic registration."
+  },
+  "admin.clients.owner.operator": {
+    "message": "An operator",
+    "description": "Who registered a client: an operator, through the realm file, the seed or the admin API."
+  },
+  "admin.clients.owner.none": {
+    "message": "Nobody on record",
+    "description": "Who registered a client, when its owner was deleted."
+  },
+  "admin.clients.tabs": {
+    "message": "Parts of this client",
+    "description": "The accessible name of the tabs of a client's page."
+  },
+  "admin.clients.tab.settings": {
+    "message": "Settings",
+    "description": "A tab of a client's page."
+  },
+  "admin.clients.tab.access": {
+    "message": "Access",
+    "description": "A tab of a client's page."
+  },
+  "admin.clients.tab.credentials": {
+    "message": "Credentials",
+    "description": "A tab of a client's page."
+  },
+  "admin.clients.tab.sessions": {
+    "message": "Sessions",
+    "description": "A tab of a client's page."
+  },
+  "admin.clients.tab.roles": {
+    "message": "Roles",
+    "description": "A tab of a client's page."
+  },
+  "admin.clients.tab.danger": {
+    "message": "Danger zone",
+    "description": "A tab of a client's page: suspending, enabling and deleting it."
+  },
+  "admin.clients.review": {
+    "message": "Review the change",
+    "description": "The button of a client form, which shows the change's diff before anything is saved."
+  },
+  "admin.clients.unchanged": {
+    "message": "Nothing to review: the form holds what the client already has.",
+    "description": "Shown when a client form changes nothing."
+  },
+  "admin.clients.lines-help": {
+    "message": "One URI a line.",
+    "description": "The help of a field that takes one URI a line."
+  },
+  "admin.clients.cimd.body": {
+    "message": "This client was registered from its Client ID Metadata Document, so it is read-only here: its document is where it changes. It can still be suspended.",
+    "description": "Shown on the page of a client registered from its metadata document."
+  },
+  "admin.clients.cimd.link": {
+    "message": "Open its metadata document",
+    "description": "The link to a CIMD client's metadata document."
+  },
+  "admin.clients.settings.heading": {
+    "message": "Settings",
+    "description": "The heading of the Settings tab of a client."
+  },
+  "admin.clients.settings.not-yet": {
+    "message": "Not on this page yet",
+    "description": "The heading of the note on what a client tab does not set yet."
+  },
+  "admin.clients.settings.missing": {
+    "message": "A logo, web origins and sign-in policy overrides for one client are not in the admin API yet. The realm's sign-in policy applies to every client.",
+    "description": "What the Settings tab of a client does not set yet."
+  },
+  "admin.clients.lifetime.realm": {
+    "message": "The realm's lifetime is {seconds} seconds. Leave empty to use it.",
+    "description": "Under a client's token lifetime field. {seconds} is the realm's lifetime."
+  },
+  "admin.clients.lifetime.unknown": {
+    "message": "Leave empty to use the realm's lifetime.",
+    "description": "Under a client's token lifetime field when the realm's is unknown."
+  },
+  "admin.clients.id-token-alg.realm": {
+    "message": "The realm's algorithm",
+    "description": "The choice of the ID token algorithm that leaves it to the realm."
+  },
+  "admin.clients.logout-session.check": {
+    "message": "Put the session ID (sid) in the logout token",
+    "description": "The checkbox of the back-channel logout session field."
+  },
+  "admin.clients.access.heading": {
+    "message": "Access",
+    "description": "The heading of the Access tab of a client."
+  },
+  "admin.clients.access.not-yet": {
+    "message": "Not on this page yet",
+    "description": "The heading of the note on what the Access tab does not set yet."
+  },
+  "admin.clients.access.par-jar": {
+    "message": "Requiring pushed authorization requests (PAR) and signed request objects (JAR) comes with federation.",
+    "description": "What the Access tab of a client does not set yet."
+  },
+  "admin.clients.pkce.check": {
+    "message": "Require PKCE (S256) on every authorization request",
+    "description": "The checkbox of the PKCE field."
+  },
+  "admin.clients.dpop.check": {
+    "message": "Bind every access token to the client's key (DPoP)",
+    "description": "The checkbox of the DPoP field."
+  },
+  "admin.clients.first-party.none": {
+    "message": "Not first-party",
+    "description": "A choice of the first-party field."
+  },
+  "admin.clients.first-party.web": {
+    "message": "First-party web app (redirect)",
+    "description": "A choice of the first-party field: the web_redirect profile."
+  },
+  "admin.clients.first-party.native": {
+    "message": "First-party native app (direct sign-in)",
+    "description": "A choice of the first-party field: the native_backend profile."
+  },
+  "admin.clients.first-party.flow-login": {
+    "message": "Sign in",
+    "description": "A flow a first-party native app may run: signing in."
+  },
+  "admin.clients.first-party.flow-register": {
+    "message": "Register",
+    "description": "A flow a first-party native app may run: registering."
+  },
+  "admin.clients.first-party.flow-reset": {
+    "message": "Reset a password",
+    "description": "A flow a first-party native app may run: resetting a password."
+  },
+  "admin.clients.first-party.email-code": {
+    "message": "Ask for an email code after the password",
+    "description": "A first-party direct sign-in setting."
+  },
+  "admin.clients.first-party.pkce": {
+    "message": "Require PKCE on direct sign-in",
+    "description": "A first-party direct sign-in setting."
+  },
+  "admin.clients.agent.check": {
+    "message": "This client is an AI agent",
+    "description": "The checkbox of the agent field."
+  },
+  "admin.clients.agent-mode.none": {
+    "message": "No ceiling",
+    "description": "A choice of the agent mode ceiling: none."
+  },
+  "admin.clients.agent-mode.readonly": {
+    "message": "Read only",
+    "description": "A choice of the agent mode ceiling."
+  },
+  "admin.clients.agent-mode.admin": {
+    "message": "Admin",
+    "description": "A choice of the agent mode ceiling."
+  },
+  "admin.clients.agent-mode.exec": {
+    "message": "Execute",
+    "description": "A choice of the agent mode ceiling."
+  },
+  "admin.clients.keys.heading": {
+    "message": "How the client proves who it is",
+    "description": "The heading of the authentication form of the Credentials tab."
+  },
+  "admin.clients.auth.basic": {
+    "message": "Client secret, in HTTP Basic",
+    "description": "A client authentication method: client_secret_basic."
+  },
+  "admin.clients.auth.post": {
+    "message": "Client secret, in the request body",
+    "description": "A client authentication method: client_secret_post."
+  },
+  "admin.clients.auth.private-key-jwt": {
+    "message": "A JWT signed with the client's key (private_key_jwt)",
+    "description": "A client authentication method: private_key_jwt."
+  },
+  "admin.clients.auth.none": {
+    "message": "None: a public client",
+    "description": "A client authentication method: none."
+  },
+  "admin.clients.secrets.heading": {
+    "message": "Client secrets",
+    "description": "The heading of the secrets of the Credentials tab."
+  },
+  "admin.clients.secrets.none": {
+    "message": "This client does not prove who it is with a secret, so it holds none.",
+    "description": "Shown on the Credentials tab of a client that takes no secret."
+  },
+  "admin.clients.secrets.refused": {
+    "message": "Your role does not let you see this client's secrets.",
+    "description": "Shown when the admin API refuses a client's secrets to the signed-in admin."
+  },
+  "admin.clients.secrets.add-review": {
+    "message": "Review the new secret",
+    "description": "The heading of the review of a new client secret."
+  },
+  "admin.clients.secrets.add-effect": {
+    "message": "A new secret is made and shown once. The current one keeps working until you retire it, so the app can move to the new one first.",
+    "description": "What adding a client secret does, in its review."
+  },
+  "admin.clients.secrets.retire-review": {
+    "message": "Review retiring the secret",
+    "description": "The heading of the review of retiring a client secret."
+  },
+  "admin.clients.secrets.retire-effect": {
+    "message": "An app that still sends this secret is refused from then on.",
+    "description": "What retiring a client secret does, in its review."
+  },
+  "admin.clients.secrets.field": {
+    "message": "Active secrets",
+    "description": "The field of the review of a new secret: how many the client holds."
+  },
+  "admin.clients.secrets.field-one": {
+    "message": "Secret",
+    "description": "The field of the review of retiring a secret: its label."
+  },
+  "admin.clients.sessions.heading": {
+    "message": "Sessions and refresh tokens",
+    "description": "The heading of the Sessions tab of a client."
+  },
+  "admin.clients.sessions.refused": {
+    "message": "Your role does not let you see this client's sessions.",
+    "description": "Shown when the admin API refuses a client's sessions to the signed-in admin."
+  },
+  "admin.clients.sessions.all-review": {
+    "message": "Review revoking all of the client's access",
+    "description": "The heading of the review of revoking all of a client's sessions and refresh tokens."
+  },
+  "admin.clients.sessions.all-effect": {
+    "message": "Every refresh token of this client is revoked and its part of every session ends, so its users sign in to it again. Access tokens already issued run out within their lifetime.",
+    "description": "What revoking all of a client's access does, in its review."
+  },
+  "admin.clients.sessions.all-field": {
+    "message": "Access",
+    "description": "The field of the review of revoking all of a client's access."
+  },
+  "admin.clients.sessions.all-before": {
+    "message": "Sessions and refresh tokens",
+    "description": "Before revoking all of a client's access: what it holds."
+  },
+  "admin.clients.sessions.all-after": {
+    "message": "None",
+    "description": "After revoking all of a client's access: what it holds."
+  },
+  "admin.clients.roles.heading": {
+    "message": "Client roles",
+    "description": "The heading of the Roles tab of a client."
+  },
+  "admin.clients.roles.body": {
+    "message": "Roles the client defines for its own permissions. A role gives nothing until it is assigned to accounts or groups on the role's page.",
+    "description": "Under the heading of the Roles tab of a client."
+  },
+  "admin.clients.roles.none": {
+    "message": "This client has no roles.",
+    "description": "Shown when a client has no client roles."
+  },
+  "admin.clients.roles.refused": {
+    "message": "Your role does not let you see this realm's roles.",
+    "description": "Shown when the admin API refuses a client's roles to the signed-in admin."
+  },
+  "admin.clients.roles.new": {
+    "message": "New client role",
+    "description": "The heading of the form that adds a client role."
+  },
+  "admin.clients.roles.name": {
+    "message": "Role name",
+    "description": "The field of a client role's name."
+  },
+  "admin.clients.roles.description": {
+    "message": "Description",
+    "description": "The field of a client role's description."
+  },
+  "admin.clients.roles.review": {
+    "message": "Review the new role",
+    "description": "The heading of the review of a new client role."
+  },
+  "admin.clients.roles.effect": {
+    "message": "The role is added to this client. It gives nobody anything until it is assigned.",
+    "description": "What adding a client role does, in its review."
+  },
+  "admin.clients.roles.not-managed": {
+    "message": "Only a client an operator manages holds client roles: a developer's, a self-registered or a metadata document client does not.",
+    "description": "Shown on the Roles tab of a client that cannot hold client roles."
+  },
+  "admin.clients.roles.not-yet": {
+    "message": "Not on this page yet",
+    "description": "The heading of the note on what the Roles tab does not show yet."
+  },
+  "admin.clients.roles.service-account": {
+    "message": "The roles of a client's service account are not in the admin API yet.",
+    "description": "What the Roles tab of a client does not show yet."
+  },
+  "admin.clients.danger.heading": {
+    "message": "Danger zone",
+    "description": "The heading of the Danger zone tab of a client."
+  },
+  "admin.clients.suspend.heading": {
+    "message": "Suspend the client",
+    "description": "The heading of suspending a client."
+  },
+  "admin.clients.suspend.body": {
+    "message": "A suspended client gets no token, and every token and code it was issued before is refused, also once the suspension is lifted. Its owner cannot lift it.",
+    "description": "What suspending a client does."
+  },
+  "admin.clients.suspend.open": {
+    "message": "Suspend the client",
+    "description": "The button that reviews suspending a client."
+  },
+  "admin.clients.suspend.review": {
+    "message": "Review suspending the client",
+    "description": "The heading of the review of suspending a client."
+  },
+  "admin.clients.suspend.effect": {
+    "message": "The client gets no token from now on, and its users sign in through it again once it is enabled.",
+    "description": "What suspending a client does, in its review."
+  },
+  "admin.clients.enable.heading": {
+    "message": "Enable the client",
+    "description": "The heading of enabling a client."
+  },
+  "admin.clients.enable.body": {
+    "message": "Enabling lifts the suspension and switches on a client no developer owns. A developer's own switch stays theirs.",
+    "description": "What enabling a client does."
+  },
+  "admin.clients.enable.open": {
+    "message": "Enable the client",
+    "description": "The button that reviews enabling a client."
+  },
+  "admin.clients.enable.review": {
+    "message": "Review enabling the client",
+    "description": "The heading of the review of enabling a client."
+  },
+  "admin.clients.enable.effect": {
+    "message": "The client may ask for tokens again. Nothing it was issued before comes back.",
+    "description": "What enabling a client does, in its review."
+  },
+  "admin.clients.delete.heading": {
+    "message": "Delete the client",
+    "description": "The heading of deleting a client."
+  },
+  "admin.clients.delete.body": {
+    "message": "Deleting removes the client with its codes, refresh tokens, consents and roles for good. Access tokens it was issued run out on their own.",
+    "description": "What deleting a client does."
+  },
+  "admin.clients.delete.cimd": {
+    "message": "A client registered from its metadata document is not deleted here. Suspend it to refuse it.",
+    "description": "Shown on the Danger zone of a CIMD client instead of the delete button."
+  },
+  "admin.clients.delete.open": {
+    "message": "Delete the client",
+    "description": "The button that opens the confirmation of deleting a client."
+  },
+  "admin.clients.delete.review": {
+    "message": "Review deleting the client",
+    "description": "The heading of the review of deleting a client."
+  },
+  "admin.clients.delete.confirm-title": {
+    "message": "Delete {clientId}?",
+    "description": "The title of the confirmation of deleting a client. {clientId} is its client ID."
+  },
+  "admin.clients.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button of the confirmation of deleting a client, which opens its review."
+  },
+  "admin.clients.done.created": {
+    "message": "The client was created.",
+    "description": "Shown on a client's page once it was created."
+  },
+  "admin.clients.done.updated": {
+    "message": "The client was changed.",
+    "description": "Shown on a client's page once a change was saved."
+  },
+  "admin.clients.done.deleted": {
+    "message": "The client was deleted.",
+    "description": "Shown on the client list once a client was deleted."
+  },
+  "admin.clients.done.enabled": {
+    "message": "The client was enabled.",
+    "description": "Shown on a client's page once it was enabled."
+  },
+  "admin.clients.done.disabled": {
+    "message": "The client was suspended.",
+    "description": "Shown on a client's page once it was suspended."
+  },
+  "admin.clients.done.secret-added": {
+    "message": "A new secret was added. Move the app to it, then retire the old one.",
+    "description": "Shown on a client's page once a secret was added."
+  },
+  "admin.clients.done.secret-retired": {
+    "message": "The secret was retired.",
+    "description": "Shown on a client's page once a secret was retired."
+  },
+  "admin.clients.done.access-revoked": {
+    "message": "The client's sessions and refresh tokens were revoked.",
+    "description": "Shown on a client's page once all of its access was revoked."
+  },
+  "admin.clients.done.role-created": {
+    "message": "The client role was added.",
+    "description": "Shown on a client's page once a client role was added."
+  },
+  "admin.clients.update.review": {
+    "message": "Review the change",
+    "description": "The heading of the review of a change of a client."
+  },
+  "admin.clients.update.effect": {
+    "message": "The admin API's preview of the change: each field before and after.",
+    "description": "Under the heading of the review of a change of a client."
+  },
+  "admin.clients.create.review": {
+    "message": "Review the new client",
+    "description": "The heading of the review of a new client."
+  },
+  "admin.clients.create.effect": {
+    "message": "A new client is registered with these settings. A secret, if it takes one, is shown once.",
+    "description": "What creating a client does, in its review."
+  },
+  "admin.clients.create.left": {
+    "message": "The client was not created: the review was left.",
+    "description": "Shown by the wizard when the admin left the review of a new client."
+  },
+  "admin.clients.create.unread": {
+    "message": "The change was made, but the page could not read its answer. Load the client list to see where it stands.",
+    "description": "Shown when a change ran but its answer could not be read."
+  },
+  "admin.clients.new.title": {
+    "message": "New client",
+    "description": "The title of the new-client page."
+  },
+  "admin.clients.new.heading": {
+    "message": "Add a client",
+    "description": "The heading of the new-client page."
+  },
+  "admin.clients.new.body": {
+    "message": "A new OAuth client of {realm}. Say what you are building, and the setup picks the settings.",
+    "description": "Under the heading of the new-client page. {realm} is the realm's name."
+  },
+  "admin.clients.advanced.heading": {
+    "message": "Full form",
+    "description": "The heading of the full form of a new client."
+  },
+  "admin.clients.advanced.body": {
+    "message": "What a new client needs. Its page sets the rest once it is created.",
+    "description": "Under the heading of the full form of a new client."
+  },
+  "admin.clients.advanced.missing": {
+    "message": "Give the client a name and at least one flow.",
+    "description": "Shown when the full form of a new client lacks a name or a flow."
+  },
+  "admin.clients.advanced.wizard": {
+    "message": "Use the guided setup instead",
+    "description": "The link from the full form back to the wizard."
+  },
+  "admin.clients.advanced.created": {
+    "message": "Client created",
+    "description": "The title of the one-time secret display after the full form created a client."
+  },
+  "admin.clients.problem.required": {
+    "message": "Fill this in.",
+    "description": "Shown under a required field left empty."
+  },
+  "admin.clients.problem.whole-number": {
+    "message": "Give a whole number of 1 or more, or leave it empty.",
+    "description": "Shown under a number field that holds no whole number."
+  },
+  "admin.clients.problem.longer-than-realm": {
+    "message": "Longer than the realm's {seconds} seconds. A client's lifetime may only be shorter.",
+    "description": "Shown under a client's token lifetime longer than the realm's. {seconds} is the realm's lifetime."
+  },
+  "admin.clients.problem.keys": {
+    "message": "Paste a JSON Web Key Set of public keys only.",
+    "description": "Shown under the key set field when it holds no public key set."
+  },
+  "admin.clients.problem.summary": {
+    "message": "The form has a problem: each field says what.",
+    "description": "Shown above a client form that found something wrong."
+  },
+  "admin.clients.field.name": {
+    "message": "Name",
+    "description": "The name of a client's field: Name."
+  },
+  "admin.clients.summary.name": {
+    "message": "The name people see on the consent and sign-in screens.",
+    "description": "The explanation of a client's field Name."
+  },
+  "admin.clients.field.description": {
+    "message": "Description",
+    "description": "The name of a client's field: Description."
+  },
+  "admin.clients.summary.description": {
+    "message": "A note for admins on what the client is. People never see it.",
+    "description": "The explanation of a client's field Description."
+  },
+  "admin.clients.field.verified-domain": {
+    "message": "Verified domain",
+    "description": "The name of a client's field: Verified domain."
+  },
+  "admin.clients.summary.verified-domain": {
+    "message": "The domain an operator verified for the client, which every screen that names it shows first. Only a client an operator provisioned takes one.",
+    "description": "The explanation of a client's field Verified domain."
+  },
+  "admin.clients.field.logout-uri": {
+    "message": "Back-channel logout URI",
+    "description": "The name of a client's field: Back-channel logout URI."
+  },
+  "admin.clients.summary.logout-uri": {
+    "message": "Where the realm posts a logout token when a person signs out (Back-Channel Logout 1.0). Empty: the client is not told.",
+    "description": "The explanation of a client's field Back-channel logout URI."
+  },
+  "admin.clients.field.logout-session": {
+    "message": "Logout session ID",
+    "description": "The name of a client's field: Logout session ID."
+  },
+  "admin.clients.summary.logout-session": {
+    "message": "Whether the logout token carries the session ID, for a client that ends one session rather than every session of the person.",
+    "description": "The explanation of a client's field Logout session ID."
+  },
+  "admin.clients.field.environment": {
+    "message": "Environment",
+    "description": "The name of a client's field: Environment."
+  },
+  "admin.clients.summary.environment": {
+    "message": "Development and staging relax some checks; production enforces them all. The realm's ceiling can make it stricter, never laxer.",
+    "description": "The explanation of a client's field Environment."
+  },
+  "admin.clients.field.access-lifetime": {
+    "message": "Access token lifetime (seconds)",
+    "description": "The name of a client's field: Access token lifetime (seconds)."
+  },
+  "admin.clients.summary.access-lifetime": {
+    "message": "How long this client's access tokens last: only shorter than the realm's. Empty uses the realm's.",
+    "description": "The explanation of a client's field Access token lifetime (seconds)."
+  },
+  "admin.clients.field.refresh-lifetime": {
+    "message": "Refresh token lifetime (seconds)",
+    "description": "The name of a client's field: Refresh token lifetime (seconds)."
+  },
+  "admin.clients.summary.refresh-lifetime": {
+    "message": "How long this client's refresh tokens last: only shorter than the realm's. Empty uses the realm's.",
+    "description": "The explanation of a client's field Refresh token lifetime (seconds)."
+  },
+  "admin.clients.field.id-token-alg": {
+    "message": "ID token signing algorithm",
+    "description": "The name of a client's field: ID token signing algorithm."
+  },
+  "admin.clients.summary.id-token-alg": {
+    "message": "The algorithm the realm signs this client's ID tokens with. Empty uses the realm's.",
+    "description": "The explanation of a client's field ID token signing algorithm."
+  },
+  "admin.clients.field.introspection": {
+    "message": "Introspection budget",
+    "description": "The name of a client's field: Introspection budget."
+  },
+  "admin.clients.summary.introspection": {
+    "message": "The most token introspection requests the client may make in each of the deployment's rate windows. Empty uses the deployment's budget.",
+    "description": "The explanation of a client's field Introspection budget."
+  },
+  "admin.clients.field.redirect-uris": {
+    "message": "Redirect URIs",
+    "description": "The name of a client's field: Redirect URIs."
+  },
+  "admin.clients.summary.redirect-uris": {
+    "message": "Where the realm may send a person back with a code. Each must match exactly.",
+    "description": "The explanation of a client's field Redirect URIs."
+  },
+  "admin.clients.field.post-logout-uris": {
+    "message": "Post-logout redirect URIs",
+    "description": "The name of a client's field: Post-logout redirect URIs."
+  },
+  "admin.clients.summary.post-logout-uris": {
+    "message": "Where the realm may send a person after they sign out from this client.",
+    "description": "The explanation of a client's field Post-logout redirect URIs."
+  },
+  "admin.clients.field.grants": {
+    "message": "Flows",
+    "description": "The name of a client's field: Flows."
+  },
+  "admin.clients.summary.grants": {
+    "message": "The flows the client may use. The device grant and ID-JAG show only where this server offers them.",
+    "description": "The explanation of a client's field Flows."
+  },
+  "admin.clients.field.scopes": {
+    "message": "Scopes",
+    "description": "The name of a client's field: Scopes."
+  },
+  "admin.clients.summary.scopes": {
+    "message": "The scopes the client may ask for. The realm's scope catalog can narrow them.",
+    "description": "The explanation of a client's field Scopes."
+  },
+  "admin.clients.field.machine-scopes": {
+    "message": "Client credentials scopes",
+    "description": "The name of a client's field: Client credentials scopes."
+  },
+  "admin.clients.summary.machine-scopes": {
+    "message": "The scopes a token for the client itself may carry. Empty: any of the client's scopes.",
+    "description": "The explanation of a client's field Client credentials scopes."
+  },
+  "admin.clients.field.pkce": {
+    "message": "PKCE",
+    "description": "The name of a client's field: PKCE."
+  },
+  "admin.clients.summary.pkce": {
+    "message": "Whether the client sends a PKCE challenge (S256) with every authorization request.",
+    "description": "The explanation of a client's field PKCE."
+  },
+  "admin.clients.field.dpop": {
+    "message": "DPoP",
+    "description": "The name of a client's field: DPoP."
+  },
+  "admin.clients.summary.dpop": {
+    "message": "Whether every access token of the client is bound to its DPoP key, so a stolen token is useless without the key.",
+    "description": "The explanation of a client's field DPoP."
+  },
+  "admin.clients.field.first-party": {
+    "message": "First-party trust",
+    "description": "The name of a client's field: First-party trust."
+  },
+  "admin.clients.summary.first-party": {
+    "message": "A first-party app skips the consent step. Setting it is a security operation.",
+    "description": "The explanation of a client's field First-party trust."
+  },
+  "admin.clients.field.first-party-reason": {
+    "message": "Why it is first-party",
+    "description": "The name of a client's field: Why it is first-party."
+  },
+  "admin.clients.summary.first-party-reason": {
+    "message": "The written reason the client is trusted as first-party, kept for the audit.",
+    "description": "The explanation of a client's field Why it is first-party."
+  },
+  "admin.clients.field.first-party-policy": {
+    "message": "Direct sign-in policy",
+    "description": "The name of a client's field: Direct sign-in policy."
+  },
+  "admin.clients.summary.first-party-policy": {
+    "message": "What a first-party native app may do through direct sign-in, and how.",
+    "description": "The explanation of a client's field Direct sign-in policy."
+  },
+  "admin.clients.field.agent": {
+    "message": "Agent",
+    "description": "The name of a client's field: Agent."
+  },
+  "admin.clients.summary.agent": {
+    "message": "An agent client acts for people through delegation, within the agent's own limits.",
+    "description": "The explanation of a client's field Agent."
+  },
+  "admin.clients.field.agent-mode": {
+    "message": "Agent mode ceiling",
+    "description": "The name of a client's field: Agent mode ceiling."
+  },
+  "admin.clients.summary.agent-mode": {
+    "message": "The most an agent may do for a person. Empty: no ceiling beyond its scopes.",
+    "description": "The explanation of a client's field Agent mode ceiling."
+  },
+  "admin.clients.field.auth-method": {
+    "message": "Authentication method",
+    "description": "The name of a client's field: Authentication method."
+  },
+  "admin.clients.summary.auth-method": {
+    "message": "How the client proves who it is at the token endpoint. An agent uses a signed JWT.",
+    "description": "The explanation of a client's field Authentication method."
+  },
+  "admin.clients.field.jwks-uri": {
+    "message": "Key set URL (jwks_uri)",
+    "description": "The name of a client's field: Key set URL (jwks_uri)."
+  },
+  "admin.clients.summary.jwks-uri": {
+    "message": "Where the realm fetches the client's public keys for private_key_jwt.",
+    "description": "The explanation of a client's field Key set URL (jwks_uri)."
+  },
+  "admin.clients.field.jwks": {
+    "message": "Public keys (JWKS)",
+    "description": "The name of a client's field: Public keys (JWKS)."
+  },
+  "admin.clients.summary.jwks": {
+    "message": "The client's public keys as a JSON Web Key Set. The form refuses a private key.",
+    "description": "The explanation of a client's field Public keys (JWKS)."
+  },
+  "admin.clients.field.response-types": {
+    "message": "Response types",
+    "description": "The name of a client's field: its OAuth response types."
   },
   "admin.scopes.title": {
     "message": "Scopes",
