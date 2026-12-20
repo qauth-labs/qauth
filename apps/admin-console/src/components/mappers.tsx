@@ -1108,7 +1108,15 @@ function MapperSource({
           label={t('admin.mappers.field.attribute')}
           value={state.attribute}
           onChange={(attribute) => set({ attribute })}
-          options={fields.map((field) => ({ value: field, label: field }))}
+          options={[
+            // No field picked yet (a mapper of another type switched to
+            // attribute): a placeholder, so the first field is never shown
+            // as chosen while none is.
+            ...(state.attribute === ''
+              ? [{ value: '', label: t('admin.mappers.attribute-pick'), disabled: true }]
+              : []),
+            ...fields.map((field) => ({ value: field, label: field })),
+          ]}
           description={t('admin.mappers.attribute-help')}
           {...(errors.attribute === undefined ? {} : { error: errors.attribute })}
         />
