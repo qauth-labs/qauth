@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Token mappers** ([#703], ADR-020 §2 E). A realm turns an account's
+  data into the claims of its tokens with mappers attached to a client,
+  for every token of the client, or to a scope of its catalog, for a
+  token that scope was granted to (`token_mappers`, migration 0117).
+  Five types: an attribute of the user profile schema, the account's
+  realm or client roles, its groups, a constant value, and an audience
+  mapper, which adds a resource the realm registered and approved to
+  the access token's `aud`. The authorization code, device code,
+  refresh, token exchange and JWT bearer grants and the userinfo
+  response apply them through one claim step, reading the mappers and
+  the account again each time. A mapper never writes a claim the
+  server sets itself (`sub`, `email`, `sid`, `aud` and the rest),
+  checked when it is saved and again when it applies, never replaces a
+  claim the server set, and no mapper output is used to find an
+  account. There are no script mappers. The mapper language,
+  `@qauth-labs/shared-claim-mappers`, also holds the direction the
+  identity-provider mappers (#713) need. The admin operations and
+  screens that write mappers are #704's.
+
 - **A flow test console in the developer portal** ([#715], ADR-008,
   ADR-019 Decision 11). `/flow-test` runs the authorization code flow
   with PKCE against one of the developer's own clients, a step at a

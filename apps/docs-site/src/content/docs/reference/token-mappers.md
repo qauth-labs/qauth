@@ -1,0 +1,105 @@
+---
+title: Token mappers
+description: How a realm turns an account's data into the claims of its tokens, the five mapper types, the claims no mapper writes, and when a mapper applies.
+sidebar:
+  order: 8
+lastVerified: '2026-12-20'
+---
+
+A realm turns an account's data into the claims of its tokens with **token mappers**
+([ADR-020](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/) §2 E). A mapper is a
+document, never code: there are no script mappers, because a script would run an administrator's
+code in the process that signs tokens. Custom logic is written as a plugin instead.
+
+The admin operations and screens that write mappers, the realm file's `mappers` section and the
+preview of a token are not built yet (#704). What ships is the mapper language, where mappers are
+stored, and the step that applies them to every token that names an account.
+
+## Where a mapper is attached
+
+A mapper is attached to one client or to one scope of the realm's
+[scope catalog](/reference/admin-api/), never both:
+
+- A **client's** mapper applies to every token the client is issued that names an account.
+- A **scope's** mapper applies only to a token that scope was granted to, whichever client asked
+  for it.
+
+A client or a scope holds at most 50 mappers, each with a name unique among them. Deleting the
+client or the scope deletes its mappers.
+
+## The five types
+
+| Type        | What it adds                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `attribute` | The account's value of a field of the realm's [user profile schema](/reference/realm-policies/#userprofile), as a claim.       |
+| `role`      | The names of the account's realm roles, or of its roles of one client (`client`), held directly or through a group, as a list. |
+| `group`     | The names of the account's groups, as a list.                                                                                  |
+| `constant`  | One JSON value: a string, a number, a boolean, a list or an object. `null` is not a value.                                     |
+| `audience`  | A resource the realm registered and approved, added to the access token's `aud`.                                               |
+
+Every type but `audience` names where it writes:
+
+- `claim`: the claim path, a list of one to four member names. `["roles"]` writes the claim
+  `roles`; `["resource_access", "orders-app", "roles"]` writes the member `roles` of the member
+  `orders-app` of the claim `resource_access`. A name may hold a dot, as
+  `["https://example.com/roles"]` does.
+- `tokens`: the tokens it writes to, one or more of `access_token`, `id_token` and `userinfo` (the
+  userinfo response).
+
+An `attribute` mapper may change the value with one `transform`: `trim`, `lowercase`, `uppercase`
+or `first` (the first item of a list). A role or group list is written in name order, each name
+once.
+
+```json
+{ "type": "role", "claim": ["roles"], "tokens": ["access_token", "id_token"] }
+{ "type": "attribute", "claim": ["department"], "tokens": ["id_token", "userinfo"], "attribute": "department", "transform": "trim" }
+{ "type": "constant", "claim": ["tier"], "tokens": ["access_token"], "value": "gold" }
+{ "type": "audience", "resource": "https://api.example.com/orders" }
+```
+
+## The claims no mapper writes
+
+A mapper never writes a claim the server sets itself: `iss`, `sub`, `aud`, `exp`, `nbf`, `iat`,
+`jti`, `typ`, `token_use`, `sid`, `tree_id`, `act`, `may_act`, `cnf`, `client_id`, `client_name`,
+`azp`, `scope`, `authorization_details`, `amr`, `acr`, `auth_time`, `nonce`, `at_hash`, `c_hash`,
+`s_hash`, `email`, `email_verified`, `_claim_names`, `_claim_sources` and `qauth_upstream`, nor
+any name of QAuth's own namespace (one that starts with `qauth` or `urn:qauth:`). The names are
+compared without case, `_` or `-`, so `Email` and `auth-time` are refused too. An `attribute`
+mapper may not copy `email` either.
+
+The rule holds twice: a mapper that breaks it is refused when it is saved, and a stored one is
+checked again each time it applies, so one saved before the list grew adds nothing.
+
+An `audience` mapper adds only a resource the realm registered and approved, and never a QAuth
+API's audience. A resource the realm removes, or no longer approves, stops being added.
+
+## When a mapper applies
+
+The authorization code, device code, refresh, token exchange and JWT bearer grants apply the
+mappers once their own claims are decided, and the userinfo endpoint applies them to every
+response. The client credentials grant, the workload token exchange and QAuth's own admin and
+sign-in tokens name no account, and apply none.
+
+- The mappers are read again each time, so a changed role, group or attribute reaches the next
+  token, and the userinfo response at once.
+- A mapper only adds. A claim the server set, or an earlier mapper set, is kept: the client's
+  mappers apply first, then the scopes', each in the order it was created. Two lists at one path
+  are joined.
+- A mapper that fails its check when it applies adds nothing and is logged; the token is still
+  issued.
+- An account with no value for a mapper (no such attribute, no role, no group) gets no claim.
+
+An audience mapper adds its resource to the access token of the authorization code, device code
+and refresh grants, after the token's own audience. It adds nothing when the resource is open
+only to other clients, when the resource or the token is signed with another algorithm than the
+realm's own, or when the token is for one of QAuth's own APIs. The token exchange keeps the
+audience it narrowed to, and the JWT bearer grant the assertion's one resource.
+
+No mapper output is used to find or match an account: every claim QAuth reads back from a token
+to find an account, a session or a client is one no mapper writes.
+
+## Identity-provider mappers
+
+The same language runs in the other direction for the identity-provider mappers (#713): an
+upstream provider's claim, read at a claim path and changed by the same transforms, written as
+an account's attribute.
