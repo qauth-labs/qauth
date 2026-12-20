@@ -587,13 +587,17 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     forged.searchParams.set('state', 'forged');
     await p.console.callback(new Request(forged.href));
 
-    const secrets = [c.secret ?? '', verifier, state, code, ...tokens];
+    // No log line carries any of them. The run keeps its state, which is in
+    // the authorization request the page shows, and none of the others.
+    const secrets = [c.secret ?? '', verifier, code, ...tokens];
     const log = p.logged.join('\n');
     expect(p.logged.length).toBeGreaterThan(0);
     const stopped = JSON.stringify(p.runs.get(SESSION));
-    for (const value of secrets) {
+    for (const value of [...secrets, state]) {
       expect(value.length).toBeGreaterThan(8);
       expect(log).not.toContain(value);
+    }
+    for (const value of secrets) {
       expect(finished).not.toContain(value);
       expect(stopped).not.toContain(value);
     }
