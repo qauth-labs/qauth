@@ -1,8 +1,9 @@
 # The realm settings screens of the admin console (#695, #696; ADR-020 §5, ADR-019 Decision 7): /settings/login,
 # /settings/sessions, /settings/email, /settings/retention, /settings/brand and /settings/localization, and the sign-in
 # policy screens /settings/sign-in, /settings/password, /settings/brute-force, /settings/environment and
-# /settings/self-registration (#696), each of which edits some of the realm's policies and saves a change through the
-# admin API's preview, the diff and, for a security change, the step-up.
+# /settings/self-registration (#696), and the resource server approval screen /settings/resource-servers (#705), each of
+# which edits some of the realm's policies and saves a change through the admin API's preview, the diff and, for a
+# security change, the step-up.
 #
 # - Written with the console's code, so every state cites it (`source:`): the pages
 #   (apps/admin-console/src/routes/_signed-in/settings/*.tsx, which differ only in the screen they draw), their loader
@@ -11,7 +12,7 @@
 #   sign-in-settings.tsx), and
 #   the editor they share (usePolicyEditor and PolicyForm in apps/admin-console/src/components/realm-policy.tsx), which
 #   saves through ChangeReview (apps/admin-console/src/components/administration.tsx).
-# - One graph for the eleven screens, since they share one editor and one way to save; the screen is a fact of the
+# - One graph for the twelve screens, since they share one editor and one way to save; the screen is a fact of the
 #   context (`screen`), and ui.yaml beside this file draws each screen's settings under it. The read-only security
 #   headers page is flows/admin/security-headers.
 # - The drafts make a JSON Merge Patch (RFC 7396) of the settings that changed. The diff, and whether the save is a
@@ -46,9 +47,10 @@ summary: >-
   and no expiry; Brute force the failed sign-in thresholds within their floor and the bot challenge, with the floor,
   the failure ladder and the provider read-only; Environment the laxest environment profile a client may get; and
   Self-registration whether clients may register themselves, the scopes they may hold and the CIMD trust policy with
-  its allowed and denied domains. A draft the screen refuses keeps Review the change disabled. Review asks the
-  admin API for the change's preview and shows its diff; Save saves a write at once and runs a security change
-  through the step-up.
+  its allowed and denied domains; and Resource server approval whether a resource server a developer registers waits for
+  an admin to approve it, which the resource server list's queue then holds. A draft the screen refuses keeps Review
+  the change disabled. Review asks the admin API for the change's preview and shows its diff; Save saves a write at
+  once and runs a security change through the step-up.
 
 scope:
   shows: "one opening of one of the console's realm settings screens, and one change of its settings made on it"
@@ -78,6 +80,7 @@ context:
         bruteForce,
         environment,
         selfRegistration,
+        resourceServers,
       ]
     initial: any
     say:
@@ -92,6 +95,7 @@ context:
       bruteForce: 'the brute-force screen, /settings/brute-force'
       environment: 'the environment posture screen, /settings/environment'
       selfRegistration: 'the self-registration screen, /settings/self-registration'
+      resourceServers: 'the resource server approval screen, /settings/resource-servers (#705)'
   edit:
     values: [none, valid, invalid]
     initial: any
@@ -197,7 +201,7 @@ initial: idle
 states:
   idle:
     title: Wait for a realm settings page to open
-    description: 'Each of the eleven pages is a route of its own, with the same loader; /settings/login stands for them.'
+    description: 'Each of the twelve pages is a route of its own, with the same loader; /settings/login stands for them.'
     source: apps/admin-console/src/routes/_signed-in/settings/login.tsx:17
     on:
       OPEN_PAGE:
@@ -499,13 +503,16 @@ assertions:
   - id: sign-in-loosening-never-saved-without-passkey
     never: >-
       state == 'saving' and saveClass == 'security' and screen in ['signIn', 'passwordPolicy', 'bruteForce',
-      'environment', 'selfRegistration']
+      'environment', 'selfRegistration', 'resourceServers']
     say: >-
-      A change that loosens the sign-in policy, the password policy, the brute-force thresholds, the environment ceiling
-      or self-registration is never saved without the admin's passkey (#696)
+      A change that loosens the sign-in policy, the password policy, the brute-force thresholds, the environment ceiling,
+      self-registration or the resource server approval is never saved without the admin's passkey (#696, #705)
   - id: tighter-ceiling-never-steps-up
     never: "state == 'steppingUp' and screen == 'environment' and saveClass == 'write'"
     say: 'Tightening the environment ceiling never asks for a passkey (#696)'
+  - id: approval-on-never-steps-up
+    never: "state == 'steppingUp' and screen == 'resourceServers' and saveClass == 'write'"
+    say: "Turning on the approval of a developer's new resource servers never asks for a passkey (#705)"
   - id: brand-never-steps-up
     never: "state == 'steppingUp' and screen in ['brand', 'localization']"
     say: 'A change of the brand or the localization never asks for a passkey'

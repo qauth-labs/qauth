@@ -163,6 +163,8 @@ routes:
       }
     GET /scopes: { flow: [console-sign-in, scopes] }
     GET /scopes/{scopeId}: { flow: [console-sign-in, scopes] }
+    GET /resource-servers: { flow: [console-sign-in, resource-servers] }
+    GET /resource-servers/{resourceServerId}: { flow: [console-sign-in, resource-servers] }
     GET /user-events: { flow: [console-sign-in, events] }
     GET /admin-events: { flow: [console-sign-in, events] }
     GET /search: { flow: [console-sign-in, search] }
@@ -180,6 +182,7 @@ routes:
     GET /settings/brute-force: { flow: [console-sign-in, realm-settings] }
     GET /settings/environment: { flow: [console-sign-in, realm-settings] }
     GET /settings/self-registration: { flow: [console-sign-in, realm-settings] }
+    GET /settings/resource-servers: { flow: [console-sign-in, realm-settings] }
     GET /settings/sessions: { flow: [console-sign-in, realm-settings] }
     GET /settings/email: { flow: [console-sign-in, realm-settings] }
     GET /settings/retention: { flow: [console-sign-in, realm-settings] }
@@ -219,6 +222,7 @@ routes:
             user-profile,
             user-profile-values,
             scopes,
+            resource-servers,
             realm-file,
             client-create,
             client-settings,

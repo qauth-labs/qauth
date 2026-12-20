@@ -323,15 +323,15 @@ states:
     description: >-
       scopes.get on the realm the pages act on, with the scope's version, and, for a scope that is not a system scope,
       the realm's clients for the client picker.
-    source: apps/admin-console/src/server/scopes.ts:174
+    source: apps/admin-console/src/server/scopes.ts:175
     always:
       - guard: scopeGone
         target: scopeNotFound
         say: "the realm's catalog holds no scope with that id"
-        source: apps/admin-console/src/server/scopes.ts:196
+        source: apps/admin-console/src/server/scopes.ts:197
       - target: scopeShown
         say: 'the admin API answers the scope'
-        source: apps/admin-console/src/server/scopes.ts:185
+        source: apps/admin-console/src/server/scopes.ts:186
 
   scopeShown:
     title: Show the scope's page
