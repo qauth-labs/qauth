@@ -4,7 +4,7 @@ import {
   type TokenMapper,
   type TokenMapperProblem,
 } from '@qauth-labs/shared-claim-mappers';
-import { and, asc, count, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { oauthClients } from '../schema/core';
@@ -109,6 +109,17 @@ export interface TokenMappersRepository {
   listByAttachment(
     realmId: string,
     attachment: TokenMapperAttachment,
+    tx?: DbClient
+  ): Promise<TokenMapperRecord[]>;
+  /**
+   * One page of the mappers of one client or one scope of the realm (#704),
+   * in the order the claim step applies them: by creation, then by id. Reads
+   * `limit` rows after the position `after` names.
+   */
+  pageByAttachment(
+    realmId: string,
+    attachment: TokenMapperAttachment,
+    page: { readonly limit: number; readonly after?: { readonly at: number; readonly id: string } },
     tx?: DbClient
   ): Promise<TokenMapperRecord[]>;
   /** The mapper `id` of the realm, or `undefined`. */
@@ -264,6 +275,32 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
         .from(tokenMappers)
         .where(and(eq(tokenMappers.realmId, realmId), ofAttachment(attachment)))
         .orderBy(asc(tokenMappers.name), asc(tokenMappers.id));
+    },
+
+    async pageByAttachment(realmId, attachment, page, tx) {
+      if (!isUuid(realmId)) return [];
+      const id = attachment.oauthClientId ?? attachment.realmScopeId;
+      if (!isUuid(id)) return [];
+      const after = page.after;
+      if (after !== undefined && !isUuid(after.id)) return [];
+      if (!Number.isSafeInteger(page.limit) || page.limit < 1) return [];
+      return (tx ?? defaultDb)
+        .select()
+        .from(tokenMappers)
+        .where(
+          and(
+            eq(tokenMappers.realmId, realmId),
+            ofAttachment(attachment),
+            after === undefined
+              ? undefined
+              : or(
+                  gt(tokenMappers.createdAt, after.at),
+                  and(eq(tokenMappers.createdAt, after.at), gt(tokenMappers.id, after.id))
+                )
+          )
+        )
+        .orderBy(asc(tokenMappers.createdAt), asc(tokenMappers.id))
+        .limit(page.limit);
     },
 
     async findById(realmId, id, tx) {

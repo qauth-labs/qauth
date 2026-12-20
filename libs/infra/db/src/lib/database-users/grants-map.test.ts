@@ -473,11 +473,17 @@ describe('the grants map (#498)', () => {
     }
   });
 
-  it('lets the claim step and the consent pages read the token mappers, and no role write them before #704 (#703)', () => {
+  it('lets the claim step and the consent pages read the token mappers, and only the admin API write them (#703, #704)', () => {
     expect(privilegesOf('api', 'token_mappers')).toEqual(['SELECT']);
     expect(privilegesOf('web', 'token_mappers')).toEqual(['SELECT']);
+    expect(privilegesOf('admin', 'token_mappers')).toEqual([
+      'SELECT',
+      'INSERT',
+      'UPDATE',
+      'DELETE',
+    ]);
     for (const role of DATABASE_ROLES.filter(
-      (candidate) => candidate !== 'api' && candidate !== 'web'
+      (candidate) => candidate !== 'api' && candidate !== 'web' && candidate !== 'admin'
     )) {
       expect(privilegesOf(role, 'token_mappers'), role).toEqual([]);
     }
