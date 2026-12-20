@@ -375,6 +375,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sandbox, every value that describes its environment unselected until the
   admin selects it. The approvals inbox marks a request a service account
   filed, such as an import from CI.
+- **Client screens in the admin console** ([#701], ADR-020 §3 and §5).
+  `/clients` lists a realm's clients with a search box and filters by kind
+  and status that work without JavaScript; a realm with none shows the next
+  step and a copyable snippet. `/clients/new` creates one with the same
+  add-app wizard as the developer portal, offering the realm's environments
+  within its ceiling and the settings only an admin sets (DPoP, the agent
+  flag, keys), or with the full form. A client's page shows the effective
+  environment, the stricter of the client's and the realm's ceiling, and has
+  six tabs: Settings (names, the verified domain of a client the operator
+  manages, the logout URIs, the token lifetimes, which the form refuses
+  longer than the realm's before any call, the agent mode and the
+  introspection budget), Access (redirect and post-logout URIs, the grants,
+  the device grant and ID-JAG only when the server advertises them,
+  first-party trust, scopes and DPoP), Credentials (secrets rotated two at a
+  time, or `private_key_jwt` keys and `jwks_uri`), Sessions (the client's
+  sessions and refresh tokens, one revoked at once or all after an
+  approval), Roles, and a danger zone that suspends, enables and deletes it
+  behind its `client_id` typed. Every setting has its explanation and a docs
+  link. A security change shows the admin API's own diff and goes through
+  the step-up, a fresh passkey and an approval, under the ETag the page read
+  (`If-Match`). A client registered from its metadata document is read-only
+  and links to it. The secrets and sessions components are shared with the
+  developer portal (`@qauth-labs/ui/client-access`). The admin API holds no
+  logo, web origins, per-client sign-in policy, PAR or JAR requirement or
+  service-account roles for a client yet, and the screens say so.
 - **Resource server registration in the developer portal and the developer
   API, with an admin's approval** ([#605], ADR-020 §3, ADR-012). A developer
   registers an MCP server, or any API that takes the realm's tokens, by its
@@ -449,8 +474,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   client: it says an MCP server is registered as a resource server, and leads
   to that registration ([#605]).
   `?form=advanced` keeps the full form. The wizard is
-  `@qauth-labs/ui/client-wizard`, for the admin console to show the same one
-  once its client screens are built ([#701]).
+  `@qauth-labs/ui/client-wizard`, and the admin console's client screens
+  show the same one ([#701]).
 
 ### Security
 
