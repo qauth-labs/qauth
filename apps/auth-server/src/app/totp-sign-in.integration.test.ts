@@ -339,7 +339,10 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
         return realm;
       },
       recoveryCodes: recoveryCodes(),
-      ladder: createServerLadderParts(server(), mailer.passwordDisabledNotices).ladder,
+      ladder: createServerLadderParts(server(), {
+        notices: mailer.passwordDisabledNotices,
+        hostedPages,
+      }).ladder,
       hostedPages,
       passkeys: false,
       // No round runs here: nothing it does binds a TOTP.

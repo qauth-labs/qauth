@@ -470,9 +470,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nobody is signed in, and the browser goes on to the account page's sign-in
   with the address filled in. A registration whose address an account holds
   by then creates nothing and goes on to that sign-in once the code proves
-  the mailbox. A cancel goes to the account page and spends nothing. The
-  password's hard action at 100 failures stays off: arming it is a decision
-  of its own.
+  the mailbox. A cancel goes to the account page and spends nothing.
+- **A password is disabled after 100 wrong attempts in a row while the
+  hosted pages are on** ([#615], ADR-017 Decision 7, NIST SP 800-63B-4
+  §3.2.2). The per-account failure ladder already made each attempt wait
+  from the fifth failure, up to 15 minutes; its hard action, which disables
+  the password at the 100th consecutive counted failure, now runs where the
+  owner has a way back that a third party cannot block. With
+  `INTERACTION_UI_ENABLED` on and a realm that can send mail, the 100th
+  failure marks the password disabled (`user_credentials.disabled_at`),
+  logs the operator alert `password disabled by the failure ladder` and
+  mails the owner the password-disabled notice, whose pass takes the
+  hosted reset past the per-address send caps. Until the reset, every
+  sign-in surface refuses the password as a wrong one, and the reset ends
+  the disable. Without the hosted pages, or a realm that cannot send the
+  notice, nothing changes: the 100th failure only logs a warning, as
+  before. An operator upgrading with the hosted pages on gets the disable
+  at once; a password guessed at for weeks may be disabled by its next
+  wrong attempt. The authenticator app's hard action already ran only
+  while the hosted pages are on.
 - **User event and admin event viewers in the admin console** ([#706],
   ADR-020 §3, ADR-019 Decision 7). `/user-events` lists a realm's user
   events, filtered by user, client, IP address, type and days;

@@ -36,8 +36,8 @@ export interface HardActionCredentials {
 
 /**
  * The notice that tells the owner the password was disabled and how to reset
- * it (the template of PRO-14, #637). No implementation exists yet, so no
- * deployment arms the hard action.
+ * it (the template of PRO-14, #637): the auth server's engine mail sends it,
+ * with a pass that takes the owner's reset past the per-address send caps.
  */
 export interface PasswordDisabledNotices {
   /** Whether the realm's deployment can send the notice now (a mail transport, a template). */
@@ -56,7 +56,8 @@ export interface HardActionLog {
 export interface HardActionArmingSources {
   /**
    * Whether the owner's hosted password reset (#642) is on in the realm: the
-   * only way back from the disable. Nothing turns it on yet.
+   * only way back from the disable. The auth server's is on while its hosted
+   * pages are (`INTERACTION_UI_ENABLED`).
    */
   readonly hostedReset: (realmId: string) => boolean | Promise<boolean>;
   /** The owner's notice, or `undefined` while the deployment has none (#637). */

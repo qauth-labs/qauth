@@ -1265,11 +1265,16 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // (#637) reads `users` and `realms`, which every login route that needs the
   // plugin reads anyway (the route manifest lists them). The notice goes
   // through the engine's mail, which reads the mail service when it sends:
-  // the plugin brings the email plugin with it (`service-roles.ts`).
+  // the plugin brings the email plugin with it (`service-roles.ts`). The hard
+  // action is armed while the hosted pages, where the owner's reset runs, are
+  // on (`serverHardActionArming`).
   if (plugins.has('failureLadder')) {
     fastify.decorate(
       'passwordAttempts',
-      createServerPasswordAttempts(fastify, createEngineMailer(fastify).passwordDisabledNotices)
+      createServerPasswordAttempts(fastify, {
+        notices: createEngineMailer(fastify).passwordDisabledNotices,
+        hostedPages: env.INTERACTION_UI_ENABLED === true,
+      })
     );
   }
 

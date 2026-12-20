@@ -1,4 +1,5 @@
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
+import { ladderCounterKey } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -13,6 +14,7 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
+  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -22,6 +24,7 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/account-validity';
+import { createServerDigests } from './helpers/password-attempts';
 
 /**
  * THE START A MAILED PASS CARRIES, ON THE PAGE ITS LINK OPENS (#637; ADR-017
@@ -49,6 +52,11 @@ import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/account-validity';
  * - A registration pass registers its address while the realm offers sign-up,
  *   and nothing once it stops; an address an account holds by then is handed
  *   over to a sign-in to that account, and nothing is created.
+ * - The failure ladder's hard action is armed while these pages are on
+ *   (ADR-017 Decision 7): the 100th consecutive wrong password disables the
+ *   password and mails the owner the password-disabled notice, whose pass
+ *   takes the owner's reset through the same page, and the reset ends the
+ *   disable.
  *
  * The third party's sends are spent through the app's own engine mailer from
  * a stand-in route (`send-caps.integration.test.ts` proves the caps on it);
@@ -94,6 +102,7 @@ interface StepView {
   readonly csrf: string;
   readonly revision: number;
   readonly params?: Record<string, unknown>;
+  readonly error?: string;
 }
 
 /** A browser at an interaction. */
@@ -378,6 +387,16 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     return row.credential_data['password_hash'];
   }
 
+  /** The `disabled_at` of `email`'s password credential: the failure ladder's mark. */
+  async function disabledAtOf(email: string): Promise<unknown> {
+    const [row] = await query<{ disabled_at: unknown }>(
+      "SELECT disabled_at FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
+      [email]
+    );
+    if (row === undefined) throw new Error(`no password credential for ${email}`);
+    return row.disabled_at;
+  }
+
   /** The client each event of `type` for `userId` names. */
   async function eventClientsOf(type: string, userId: string): Promise<(string | null)[]> {
     const rows = await query<{ client_id: string | null }>(
@@ -457,6 +476,65 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
 
     // The finished reset spent the pass: the link opens nothing now.
     expect((await openLink(pass)).statusCode).toBe(400);
+  }, 180_000);
+
+  it('disables the password at its 100th consecutive failure, and the pass the owner is mailed takes the reset that ends it', async () => {
+    const userId = await registerPasswordAccount(server(), OWNER);
+    // A run of 99 counted failures, its wait over, as a slow campaign leaves
+    // one: the next is the 100th.
+    const counter = ladderCounterKey(
+      realmId,
+      await createServerDigests(server()).identifierDigest({ realmId, identifier: OWNER }),
+      'password'
+    );
+    await server().redis.hset(counter, { n: '99', until: '0', run: 'a-slow-campaign' });
+
+    const jar = new CookieJar();
+    const atSignIn: Flow = { jar, id: interactionIdOf(await authorize(jar)) };
+    expect((await answer(atSignIn, IDENTIFIER, { login_hint: OWNER })).statusCode).toBe(303);
+    expect((await read(atSignIn.id)).step).toBe(PASSWORD);
+    const wrong = await answer(atSignIn, PASSWORD, { password: 'not-the-password' });
+    expect(wrong.statusCode, wrong.body).toBe(303);
+    expect(await read(atSignIn.id)).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
+
+    // The hosted pages are on, so the hard action is armed: the password is
+    // disabled and the owner is mailed the notice with its pass.
+    expect(await disabledAtOf(OWNER)).not.toBeNull();
+    const [notice] = await settle(OWNER, 'password_disabled', 1);
+    if (notice?.mail.template !== 'password_disabled')
+      throw new Error('no notice went to the owner');
+    const pass = notice.mail.pass;
+
+    // Past the wait, the right password is refused as a wrong one, and a
+    // failure past the ceiling sends no second notice.
+    await server().redis.hset(counter, { until: '0' });
+    const refused = await answer(atSignIn, PASSWORD, { password: E2E_PASSWORD });
+    expect(refused.statusCode, refused.body).toBe(303);
+    expect(await read(atSignIn.id)).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
+    expect(atSignIn.jar.header() ?? '').not.toContain('__Host-qauth_session=');
+    expect(await settle(OWNER, 'password_disabled', 2)).toHaveLength(1);
+
+    // The notice's link opens the reset, and the reset ends the disable.
+    const flow = await openPass(pass);
+    expect((await read(flow.id)).step).toBe(PASSWORD_RESET);
+    const started = await answer(flow, PASSWORD_RESET, { login_hint: OWNER });
+    expect(started.statusCode, started.body).toBe(303);
+    expect((await read(flow.id)).step).toBe(EMAIL_CODE);
+    const coded = await answer(flow, EMAIL_CODE, { otp: await codeTo(OWNER, 0) });
+    expect(coded.statusCode, coded.body).toBe(303);
+    expect((await read(flow.id)).step).toBe(NEW_PASSWORD);
+    const done = await answer(flow, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    const next: Flow = { jar: flow.jar, id: interactionIdOf(done) };
+    expect(await disabledAtOf(OWNER)).toBeNull();
+    expect(await eventClientsOf('user.password_reset', userId)).toEqual([null]);
+
+    // The new password signs in, once the reset's margin has passed.
+    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
+    expect((await answer(next, IDENTIFIER, { login_hint: OWNER })).statusCode).toBe(303);
+    expect((await read(next.id)).step).toBe(PASSWORD);
+    const signedIn = await answer(next, PASSWORD, { password: NEW_PASSWORD_VALUE });
+    expect(locationOf(signedIn).startsWith('/ui/account'), locationOf(signedIn)).toBe(true);
+    expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
   }, 180_000);
 
   it('mails only the address its pass is bound to, and is not spent by another', async () => {
