@@ -244,7 +244,7 @@ states:
       OPEN_CONSOLE_PAGE:
         target: consolePage
         say: 'a signed-in admin is on a page of the console, whose header holds the search box'
-        source: apps/admin-console/src/components/console-shell.tsx:208
+        source: apps/admin-console/src/components/console-shell.tsx:213
       POST_SEARCH:
         target: checkingPost
         say: "a console page posts JSON to the console's POST /actions/search"

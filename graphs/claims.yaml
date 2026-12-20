@@ -147,6 +147,20 @@ routes:
     GET /roles/{roleId}: { flow: [console-sign-in, roles] }
     GET /groups: { flow: [console-sign-in, groups] }
     GET /groups/{groupId}: { flow: [console-sign-in, groups, user-required-actions] }
+    GET /clients: { flow: [console-sign-in, clients] }
+    GET /clients/new: { flow: [console-sign-in, client-create] }
+    GET /clients/{clientId}:
+      {
+        flow:
+          [
+            console-sign-in,
+            client-settings,
+            client-secrets,
+            client-sessions,
+            client-roles,
+            client-lifecycle,
+          ],
+      }
     GET /scopes: { flow: [console-sign-in, scopes] }
     GET /scopes/{scopeId}: { flow: [console-sign-in, scopes] }
     GET /user-events: { flow: [console-sign-in, events] }
@@ -206,6 +220,12 @@ routes:
             user-profile-values,
             scopes,
             realm-file,
+            client-create,
+            client-settings,
+            client-secrets,
+            client-sessions,
+            client-roles,
+            client-lifecycle,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept

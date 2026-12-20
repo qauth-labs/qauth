@@ -3,7 +3,9 @@
 # after typing the client's client_id.
 #
 # - Written with the operations, so every state cites the code (`source:`): the portal's Sessions section
-#   (apps/developer-portal/src/components/client-sessions-section.tsx), the developer API's routes
+#   (apps/developer-portal/src/components/client-sessions-section.tsx), which calls the developer API, and the panel it
+#   wraps, which the admin console shows too and which holds the lists, the buttons and the confirm dialogs
+#   (libs/ui/src/client-access/sessions-panel.tsx, #701), the developer API's routes
 #   (apps/auth-server/src/app/routes/developer/client-sessions.ts), the service both APIs call
 #   (apps/auth-server/src/app/helpers/client-sessions.ts), the repositories
 #   (libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts and sessions.repository.ts) and the token
@@ -100,7 +102,7 @@ states:
     description: >-
       The portal lists the sessions signed in to the client and its live refresh families, each with its user's
       display name and opaque id and its times.
-    source: apps/developer-portal/src/components/client-sessions-section.tsx:232
+    source: apps/developer-portal/src/components/client-sessions-section.tsx:148
     on:
       LIST:
         target: resolvingLists
@@ -110,17 +112,17 @@ states:
         target: askingFamily
         effect: [clearAnswer]
         say: 'the developer presses Revoke on a refresh family'
-        source: apps/developer-portal/src/components/client-sessions-section.tsx:306
+        source: libs/ui/src/client-access/sessions-panel.tsx:216
       END_SESSION:
         target: askingSession
         effect: [clearAnswer]
         say: 'the developer presses End on a session'
-        source: apps/developer-portal/src/components/client-sessions-section.tsx:273
+        source: libs/ui/src/client-access/sessions-panel.tsx:179
       REVOKE_ALL:
         target: askingAll
         effect: [clearAnswer]
         say: 'the developer presses Revoke all access'
-        source: apps/developer-portal/src/components/client-sessions-section.tsx:320
+        source: libs/ui/src/client-access/sessions-panel.tsx:235
       REFRESH:
         target: refreshing
         say: "the client's app sends a refresh_token grant with the family's refresh token"
@@ -145,7 +147,7 @@ states:
   askingFamily:
     title: Ask before a refresh family is revoked
     description: "A dialog names the family's user and says the client must ask them to sign in again."
-    source: apps/developer-portal/src/components/client-sessions-section.tsx:327
+    source: libs/ui/src/client-access/sessions-panel.tsx:248
     on:
       CONFIRM:
         target: revokingFamily
@@ -159,7 +161,7 @@ states:
     description: >-
       A dialog names the session's user, and says they are signed out of this client only and stay signed in to other
       apps.
-    source: apps/developer-portal/src/components/client-sessions-section.tsx:327
+    source: libs/ui/src/client-access/sessions-panel.tsx:248
     on:
       CONFIRM:
         target: endingSession
@@ -173,7 +175,7 @@ states:
     description: >-
       A dialog says every user must sign in to the client again and that it cannot be undone, and asks for the
       client's client_id. Its button is enabled only once the typed text is the client_id.
-    source: apps/developer-portal/src/components/client-sessions-section.tsx:351
+    source: libs/ui/src/client-access/sessions-panel.tsx:272
     on:
       CONFIRM:
         target: revokingAll
@@ -181,7 +183,7 @@ states:
         say:
           'the developer presses Revoke all access: POST /developer/v1-rc.0/clients/:clientId/sessions/revoke-all
           with what was typed as its confirm'
-        source: apps/developer-portal/src/components/client-sessions-section.tsx:204
+        source: apps/developer-portal/src/components/client-sessions-section.tsx:182
       CANCEL:
         target: clientPage
         say: 'the developer presses Cancel: nothing is revoked'
@@ -321,7 +323,7 @@ assertions:
   - id: revoking-all-passes-its-confirmation
     never: 'revokedAll and not confirmedAll'
     say: "All of a client's access is never revoked without passing through its confirmation"
-    source: apps/developer-portal/src/components/client-sessions-section.tsx:351
+    source: libs/ui/src/client-access/sessions-panel.tsx:272
   - id: revoking-all-needs-the-client-id
     never: "revokedAll and typed != 'clientId'"
     say: "All of a client's access is never revoked unless the client's client_id was typed"

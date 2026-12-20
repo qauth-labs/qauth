@@ -1,0 +1,463 @@
+# The Sessions tab of a client's page in the admin console (#701; ADR-020 §3 and Appendix, DEV-05), as the console
+# draws it (SessionsTab in apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), with the sessions panel
+# the developer portal shows too (libs/ui/src/client-access/sessions-panel.tsx) and the change review every
+# administration screen shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The changes run in the page's script, so they need JavaScript (no `script`).
+# - The panel's confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx),
+#   labelled by its title; it traps the focus, and cannot be dismissed while its write runs. In the console the
+#   revocation of all opens no dialog of the panel's: its confirmation is the console's review.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - A row is drawn once per session or refresh token (`repeat`): the user's display name (or Unnamed user) and opaque
+#   id, and its times; never a token, a hash or an address. Its button is named by what it ends and whose it is.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the client's heading, facts and tabs
+#   (flows/admin/client-settings/ui.yaml), the lists' next-page buttons, what the panel says when a list is empty or
+#   could not be read, and a refresh token's scopes.
+schema: delurio-graph/0
+kind: ui
+id: admin.client-sessions
+flow: admin.client-sessions
+status: captured
+title: The Sessions tab of a client's page in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: ClientSessions.task }
+changes: { key: ClientSessions.changes }
+samples:
+  person: Grace Hopper
+  reason: denied
+  errorCode: forbidden
+  sessions.rows:
+    - person: Grace Hopper
+      id: e1000000-0000-4000-8000-000000000001
+      signedIn: December 1, 2026 at 8:00 AM
+      since: December 1, 2026 at 8:01 AM
+      ends: December 2, 2026 at 8:00 AM
+  families.rows:
+    - person: Ada Lovelace
+      id: e1000000-0000-4000-8000-000000000002
+      granted: November 30, 2026 at 9:00 AM
+      refreshed: December 1, 2026 at 9:00 AM
+      expires: December 30, 2026 at 9:00 AM
+
+focus:
+  accessRevoked: doneNotice
+
+nodes:
+  tabSection:
+    type: page
+    component: Page
+    in:
+      [
+        tabShown,
+        askingSession,
+        askingFamily,
+        sending,
+        sendFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        tabMoved,
+        accessChanged,
+        endedMeanwhile,
+        accessRevoked,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:339
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: ClientSessions.doneRevoked }
+    in: [accessRevoked]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:972
+  # The client changed since the page loaded: the revocation of all was refused (412).
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ClientSessions.moved }
+    in: [tabMoved]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:258
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientSessions.reload }
+    text: { key: ClientSessions.reload }
+    emits: RELOAD
+    in: [tabMoved]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:260
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSessions.heading }
+    in:
+      [
+        tabShown,
+        askingSession,
+        askingFamily,
+        sending,
+        sendFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        tabMoved,
+        accessChanged,
+        endedMeanwhile,
+        accessRevoked,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:614
+  intro:
+    type: text
+    component: Text
+    text: { key: ClientSessions.intro }
+    in:
+      [
+        tabShown,
+        askingSession,
+        askingFamily,
+        sending,
+        sendFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        tabMoved,
+        accessChanged,
+        endedMeanwhile,
+        accessRevoked,
+      ]
+    source: libs/ui/src/client-access/sessions-panel.tsx:143
+
+  # Signed-in sessions.
+  sessionsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSessions.sessions }
+    in:
+      [
+        tabShown,
+        askingSession,
+        askingFamily,
+        sending,
+        sendFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        tabMoved,
+        accessChanged,
+        endedMeanwhile,
+        accessRevoked,
+      ]
+    source: libs/ui/src/client-access/sessions-panel.tsx:154
+  sessionName:
+    type: text
+    component: Text
+    text: { key: ClientSessions.person, params: { person: row.person } }
+    repeat: sessions.rows
+    when: "sessions == 'some'"
+    in:
+      [
+        tabShown,
+        askingSession,
+        askingFamily,
+        sending,
+        sendFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        tabMoved,
+      ]
+    source: libs/ui/src/client-access/sessions-panel.tsx:166
+  sessionTimes:
+    type: text
+    component: Text
+    text:
+      {
+        key: ClientSessions.sessionTimes,
+        params: { signedIn: row.signedIn, since: row.since, ends: row.ends },
+      }
+    repeat: sessions.rows
+    when: "sessions == 'some'"
+    in:
+      [
+        tabShown,
+        askingSession,
+        askingFamily,
+        sending,
+        sendFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        tabMoved,
+      ]
+    source: libs/ui/src/client-access/sessions-panel.tsx:167
+  # Beside each session, while the page may change the client.
+  endButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: ClientSessions.endLabel, params: { person: row.person } }
+    text: { key: ClientSessions.end }
+    emits: END
+    repeat: sessions.rows
+    when: canEnd
+    in: [tabShown]
+    source: libs/ui/src/client-access/sessions-panel.tsx:174
+
+  # Refresh tokens.
+  familiesHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSessions.families }
+    in:
+      [
+        tabShown,
+        askingSession,
+        askingFamily,
+        sending,
+        sendFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        tabMoved,
+        accessChanged,
+        endedMeanwhile,
+        accessRevoked,
+      ]
+    source: libs/ui/src/client-access/sessions-panel.tsx:188
+  familyName:
+    type: text
+    component: Text
+    text: { key: ClientSessions.person, params: { person: row.person } }
+    repeat: families.rows
+    when: "families == 'some'"
+    in:
+      [
+        tabShown,
+        askingSession,
+        askingFamily,
+        sending,
+        sendFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        tabMoved,
+      ]
+    source: libs/ui/src/client-access/sessions-panel.tsx:200
+  familyTimes:
+    type: text
+    component: Text
+    text:
+      {
+        key: ClientSessions.familyTimes,
+        params: { granted: row.granted, refreshed: row.refreshed, expires: row.expires },
+      }
+    repeat: families.rows
+    when: "families == 'some'"
+    in:
+      [
+        tabShown,
+        askingSession,
+        askingFamily,
+        sending,
+        sendFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        tabMoved,
+      ]
+    source: libs/ui/src/client-access/sessions-panel.tsx:201
+  revokeButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: ClientSessions.revokeLabel, params: { person: row.person } }
+    text: { key: ClientSessions.revoke }
+    emits: REVOKE
+    repeat: families.rows
+    when: canRevoke
+    in: [tabShown]
+    source: libs/ui/src/client-access/sessions-panel.tsx:209
+
+  # Revoke all access, while the page may change the client.
+  allHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSessions.allHeading }
+    when: changeable
+    in: [tabShown]
+    source: libs/ui/src/client-access/sessions-panel.tsx:227
+  allBody:
+    type: text
+    component: Text
+    text: { key: ClientSessions.allBody }
+    when: changeable
+    in: [tabShown]
+    source: libs/ui/src/client-access/sessions-panel.tsx:230
+  allButton:
+    type: action
+    component: Button
+    role: button
+    tone: danger
+    name: { key: ClientSessions.allOpen }
+    text: { key: ClientSessions.allOpen }
+    emits: REVOKE_ALL
+    when: changeable
+    in: [tabShown]
+    source: libs/ui/src/client-access/sessions-panel.tsx:231
+
+  # The panel's confirmation of one session or one refresh token.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    in: [askingSession, askingFamily, sending, sendFailed]
+    source: libs/ui/src/client-access/sessions-panel.tsx:248
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [ClientSessions.sessionTitle, ClientSessions.familyTitle] }
+    in: [askingSession, askingFamily, sending, sendFailed]
+    source: libs/ui/src/client-access/sessions-panel.tsx:250
+  confirmBody:
+    type: text
+    component: Text
+    text:
+      { oneOf: [ClientSessions.sessionBody, ClientSessions.familyBody], params: { person: person } }
+    in: [askingSession, askingFamily, sending, sendFailed]
+    source: libs/ui/src/client-access/sessions-panel.tsx:286
+  sendError:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      {
+        oneOf:
+          [
+            ClientSessions.refused,
+            ClientSessions.signedOut,
+            ClientSessions.lost,
+            ClientSessions.gone,
+          ],
+      }
+    in: [sendFailed, endedMeanwhile]
+    source: libs/ui/src/client-access/sessions-panel.tsx:327
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientSessions.cancel }
+    text: { key: ClientSessions.cancel }
+    emits: CANCEL
+    in: [askingSession, askingFamily, sending, sendFailed]
+    disabledIn: [sending]
+    source: libs/ui/src/client-access/sessions-panel.tsx:261
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name:
+      {
+        oneOf:
+          [ClientSessions.sessionConfirm, ClientSessions.familyConfirm, ClientSessions.revoking],
+      }
+    text:
+      {
+        oneOf:
+          [ClientSessions.sessionConfirm, ClientSessions.familyConfirm, ClientSessions.revoking],
+      }
+    emits: CONFIRM
+    in: [askingSession, askingFamily, sending, sendFailed]
+    disabledIn: [sending]
+    source: libs/ui/src/client-access/sessions-panel.tsx:269
+
+  # The review of revoking all, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientSessions.allReview }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: ClientSessions.allEffect }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: ClientSessions.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientSessions.save }
+    text: { key: ClientSessions.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientSessions.backToEditing }
+    text: { key: ClientSessions.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            ClientSessions.closed,
+            ClientSessions.refused,
+            ClientSessions.signInAgain,
+            ClientSessions.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+
+rules:
+  - id: one-at-a-time-asks-first
+    rule: >-
+      Ending one session or revoking one refresh token asks first in an alert dialog that names the user, and runs at
+      once: the user stays signed in to other apps.
+  - id: all-through-the-review
+    rule: >-
+      Revoking all of a client's access opens the console's review and the step-up, against the client's version as
+      the page read it.
+  - id: no-token-shown
+    rule: 'A session or a refresh token is shown by its user and its times, never by a token, a hash or an address.'

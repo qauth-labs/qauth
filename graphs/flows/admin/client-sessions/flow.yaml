@@ -1,0 +1,388 @@
+# A client's sessions and refresh tokens in the admin console (#701; ADR-020 §3 and Appendix, DEV-05, ADR-019
+# Decision 3): the Sessions tab of a client's page (?tab=sessions) lists who is signed in to the client and which
+# sign-ins it can still refresh, ends one session's part in the client, revokes one refresh token, and revokes all of
+# the client's access at once.
+#
+# - Written with the console's code, so every state cites it (`source:`): the client's page and its Sessions tab
+#   (SessionsTab in apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), the sessions panel the developer
+#   portal shows too (libs/ui/src/client-access/sessions-panel.tsx), the review the panel waits on
+#   (apps/admin-console/src/components/client-review.tsx), ChangeReview, which shows a change's diff and runs it
+#   (apps/admin-console/src/components/administration.tsx), and the step-up function, which runs the console's writes
+#   at once (runSecurityOperation in apps/admin-console/src/components/step-up.tsx; WRITE_OPERATIONS in
+#   apps/admin-console/src/server/step-up.ts).
+# - The panel is the portal's (flows/developer/client-sessions draws the service both APIs call). Ending one session
+#   (clients.sessions.delete) and revoking one refresh token (clients.refreshFamilies.delete) are writes of the admin
+#   API, each of which takes one grant of access away: the panel's alert dialog asks first, and its button runs the
+#   write at once through the step-up function, with no approval, no fresh sign-in and no If-Match.
+# - Revoking all of the client's access (clients.sessions.revokeAll) is a security operation: the console's review is
+#   its confirmation, so the panel asks no typed client ID, and Save opens the step-up dialog, a fresh passkey and an
+#   approval (flows/admin/settings-change, flows/admin/console-step-up). It names the client's version (If-Match): a
+#   client that changed since is refused with 412, and the page then says so.
+# - The tab offers no change while the page holds no current version of the client: the panel shows the lists alone.
+# - Exits are what the page says once the change ran, named in camelCase: the client's page, loaded again on the
+#   Sessions tab, with ?done=access-revoked after the revocation of all.
+schema: delurio-graph/0
+kind: flow
+id: admin.client-sessions
+status: captured
+title: End a client's sessions and revoke its refresh tokens from the admin console
+summary: >-
+  The Sessions tab of a client lists the sessions signed in to it, each user by their display name and opaque id with
+  when they signed in, since when the session is the client's and when it ends, and the client's live refresh tokens,
+  each with its user, when it was granted, last refreshed and expires, and its scopes; never a token, a hash or an
+  address. End asks first, then ends that session's part in the client at once: the user stays signed in to other
+  apps. Revoke asks first, then revokes that refresh token at once. Revoke all access opens the review of revoking
+  every session and refresh token of the client, and its step-up. The tab then loads again.
+
+scope:
+  shows: "one change made on a client's Sessions tab, from its button to the tab the console loads after it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "opening the client's page: clients.get with its version, a client the realm does not hold
+      (flows/admin/client-settings), and the reads of its sessions and refresh tokens (clients.sessions.list and
+      clients.refreshFamilies.list): a refused or failed read is said in place of its list"
+    - "each list's next page, Show more sessions or Show more refresh tokens, which loads the tab again with
+      ?sessions=<cursor> or ?families=<cursor>"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks and what each revocation does (flows/developer/client-sessions draws the service
+      both APIs call): the permissions, a session or a refresh token that is not the client's (404), the back-channel
+      logout, the events, the approval and the If-Match"
+
+context:
+  sessions:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'a session is signed in to the client'
+      none: 'none is'
+  families:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the client holds a live refresh token'
+      none: 'it holds none'
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the client with its version (ETag), which the revocation of all names in If-Match'
+      none: 'it gave none: the panel shows the lists alone'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old version'
+      'true': 'the admin API refused the revocation of all with 412: the client changed since the page loaded'
+  change:
+    values: [none, endSession, revokeFamily, revokeAll]
+    initial: none
+    say:
+      none: 'no change is asked yet'
+      endSession: "the admin ends one session's part in the client (clients.sessions.delete)"
+      revokeFamily: 'they revoke one refresh token (clients.refreshFamilies.delete)'
+      revokeAll: "they revoke all of the client's access (clients.sessions.revokeAll)"
+
+guards:
+  changeable: "version == 'held' and not moved"
+  canEnd: "changeable and sessions == 'some'"
+  canRevoke: "changeable and families == 'some'"
+  wasMoved: 'moved'
+
+effects:
+  askEnd: { set: { change: endSession } }
+  askRevoke: { set: { change: revokeFamily } }
+  askAll: { set: { change: revokeAll } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false, change: none } }
+
+failures:
+  sending:
+    from: stepUpFunction
+    gone: [not_found]
+    refused: [forbidden, bad_request, conflict, server_error, bad_response]
+    session: [session_ended]
+    freshSignIn: [insufficient_user_authentication]
+    unanswered: [network, timeout]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+
+# The main story: an admin revokes one refresh token, and the tab loads again without it.
+main:
+  given:
+    families: some
+    version: held
+  events: [REVOKE, CONFIRM, DONE]
+
+initial: tabShown
+states:
+  tabShown:
+    title: List the client's sessions and refresh tokens
+    description: >-
+      Under Sessions and refresh tokens, what ending one does; Signed-in sessions, each with its user and times and
+      End; Refresh tokens, each with its user, times and scopes and Revoke; and Revoke all access, with what it does.
+      While the page holds no current version of the client, or a review is open, the panel shows the lists alone.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:617
+    on:
+      END:
+        target: askingSession
+        guard: canEnd
+        effect: [askEnd]
+        say: 'the admin presses End on a session'
+        source: libs/ui/src/client-access/sessions-panel.tsx:179
+      REVOKE:
+        target: askingFamily
+        guard: canRevoke
+        effect: [askRevoke]
+        say: 'the admin presses Revoke on a refresh token'
+        source: libs/ui/src/client-access/sessions-panel.tsx:216
+      REVOKE_ALL:
+        target: reviewing
+        guard: changeable
+        effect: [askAll]
+        say: "the admin presses Revoke all access…: the panel asks the page's review at once, with no dialog of its own"
+        source: libs/ui/src/client-access/sessions-panel.tsx:103
+      NAVIGATE:
+        target: left
+        say: "the admin leaves the tab: a list's next page, another tab, Back to the clients, or the navigation"
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:627
+
+  askingSession:
+    title: Ask before a session's part in the client ends
+    description: >-
+      An alert dialog, End this session?, naming the user: they are signed out of this client, its refresh tokens
+      from this sign-in stop working and the client is told to end its own session; they stay signed in to other apps.
+    source: libs/ui/src/client-access/sessions-panel.tsx:248
+    on:
+      CONFIRM:
+        target: sending
+        say: 'the admin presses End session'
+        source: libs/ui/src/client-access/sessions-panel.tsx:273
+      CANCEL:
+        target: tabShown
+        say: 'Cancel or Escape close the dialog: nothing is ended'
+        source: libs/ui/src/client-access/sessions-panel.tsx:265
+
+  askingFamily:
+    title: Ask before a refresh token is revoked
+    description: >-
+      An alert dialog, Revoke this refresh token?, naming the user: the token stops working at once, and the client
+      must ask them to sign in again.
+    source: libs/ui/src/client-access/sessions-panel.tsx:248
+    on:
+      CONFIRM:
+        target: sending
+        say: 'the admin presses Revoke token'
+        source: libs/ui/src/client-access/sessions-panel.tsx:273
+      CANCEL:
+        target: tabShown
+        say: 'Cancel or Escape close the dialog: nothing is revoked'
+        source: libs/ui/src/client-access/sessions-panel.tsx:265
+
+  sending:
+    title: Run the write at once through the step-up function
+    description: >-
+      clients.sessions.delete for the session, or clients.refreshFamilies.delete for the refresh token, posted to the
+      console's step-up function, which runs the write at once: no step-up dialog, no approval, no If-Match. The
+      dialog's buttons read Revoking… and it cannot be dismissed meanwhile.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:601
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: accessChanged
+        say: 'the write ran: the dialog closes, and the console loads the tab again'
+        source: libs/ui/src/client-access/sessions-panel.tsx:128
+      FAIL.gone:
+        target: endedMeanwhile
+        say: 'the admin API answers 404: the session or the refresh token ended or was revoked meanwhile'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:561
+      FAIL.refused:
+        target: sendFailed
+        say: 'the function or the admin API refuses the write, with its code'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:563
+      FAIL.session:
+        target: sendFailed
+        say: 'the session ended'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:555
+      FAIL.unanswered:
+        target: sendFailed
+        say: 'the console stops answering: the write may have run or not'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:607
+      FAIL.freshSignIn:
+        target: signInAgain
+        say: 'the admin API asks for a sign-in from the last five minutes'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:558
+
+  sendFailed:
+    title: Say in the dialog why the write did not run
+    description: >-
+      An alert in the dialog: the admin API refused the operation, with its code; the session ended; or the console
+      stopped answering, so it may have run or not. The dialog stays open.
+    source: libs/ui/src/client-access/sessions-panel.tsx:327
+    on:
+      CONFIRM:
+        target: sending
+        say: "the admin presses the dialog's button again"
+        source: libs/ui/src/client-access/sessions-panel.tsx:273
+      CANCEL:
+        target: tabShown
+        say: 'Cancel or Escape close the dialog'
+        source: libs/ui/src/client-access/sessions-panel.tsx:265
+
+  reviewing:
+    title: Review revoking all of the client's access before it runs
+    description: >-
+      Over the client's facts, the review the panel waits on: every refresh token of the client is revoked and its
+      part of every session ends, so its users sign in to it again, while access tokens already issued run out within
+      their lifetime; and its diff, Access, from sessions and refresh tokens to none, marked tightening. It is a
+      security operation, so the review says it needs the step-up. The review takes the focus.
+    source: apps/admin-console/src/components/client-review.tsx:66
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: tabShown
+        say: 'the admin presses Back to editing: the review closes, and nothing is revoked'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  steppingUp:
+    title: Run the revocation of all through the step-up
+    description: >-
+      The page's security operation posts clients.sessions.revokeAll, with If-Match naming the client's version, to
+      the console's step-up function, which files its approval; the admin approves it with a passkey on the approval
+      page, and the revocation runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: accessRevoked
+        say: 'every session and refresh token of the client was revoked: the console loads the tab again with ?done=access-revoked'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:625
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses it, the sign-in is older than
+          five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: notMade
+        effect: [markMoved]
+        say: 'the admin API answers 412: the client changed since the page read its version'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:158
+
+  notMade:
+    title: Say the revocation of all did not run
+    description: >-
+      Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
+      a link to sign in again, or that the session ended. Nothing was revoked, and the diff stays. After a 412, the page
+      also says the client changed since it loaded.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        - guard: wasMoved
+          target: tabMoved
+          say: 'the admin presses Back to editing after a 412: the review closes'
+          source: apps/admin-console/src/components/client-review.tsx:70
+        - target: tabShown
+          say: 'the admin presses Back to editing: the review closes'
+          source: apps/admin-console/src/components/client-review.tsx:70
+
+  tabMoved:
+    title: Say the client changed since the page loaded
+    description: >-
+      No review is open, and a warning says the client changed since the page loaded, so nothing was changed, with a
+      link that loads the tab again. Until then the panel shows the lists alone.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:258
+    on:
+      RELOAD:
+        target: tabShown
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the client and its lists as they now stand'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:260
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+
+  # The outcomes.
+
+  accessChanged:
+    type: final
+    title: Show the tab again without the session or the refresh token
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:625
+    response:
+      body:
+        outcome: >-
+          ended: the tab loads again with no notice, and no longer lists the session's part in the client or the
+          refresh token
+
+  endedMeanwhile:
+    type: final
+    title: Show the tab again, the session or the refresh token having ended meanwhile
+    source: libs/ui/src/client-access/sessions-panel.tsx:136
+    response:
+      body:
+        outcome: >-
+          gone: the dialog says it is no longer active, as it ended or was revoked meanwhile, and the tab loads again
+          without it
+
+  accessRevoked:
+    type: final
+    title: Say the client's sessions and refresh tokens were revoked, on the tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:972
+    response:
+      body:
+        outcome: >-
+          revoked: the tab loads again with ?done=access-revoked, says the client's sessions and refresh tokens were
+          revoked, and lists none
+
+  signInAgain:
+    type: final
+    title: Go to a fresh sign-in
+    description: "The page goes to the console's sign-in, which comes back to this page (flows/admin/console-sign-in)."
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:558
+    response:
+      body: { outcome: 'not run: the browser goes to the sign-in, and nothing was revoked' }
+
+  left:
+    type: final
+    title: Leave the tab with nothing changed
+    response:
+      body: { outcome: "left: the client's sessions and refresh tokens are as they were" }
+
+assertions:
+  - id: one-revocation-asks-first
+    never: "state == 'sending' and change == 'revokeAll'"
+    say: "Only one session or one refresh token runs at once, after the panel's dialog: revoking all goes through the review"
+    source: libs/ui/src/client-access/sessions-panel.tsx:102
+  - id: revoking-all-through-the-step-up
+    never: "state in ['steppingUp', 'notMade', 'accessRevoked'] and change != 'revokeAll'"
+    say: "All of a client's access is revoked only through the console's review and the step-up"
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:637
+  - id: no-change-without-the-clients-version
+    never: "state in ['askingSession', 'askingFamily', 'reviewing'] and (version == 'none' or moved)"
+    say: 'The tab ends and revokes nothing while the page holds no current version of the client'
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:378

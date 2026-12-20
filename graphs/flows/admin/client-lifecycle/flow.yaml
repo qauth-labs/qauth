@@ -1,0 +1,343 @@
+# Suspending, enabling and deleting a client from the admin console (#701; ADR-020 §3 and §5, ADR-012 Decision 3,
+# ADR-021's rule that a destructive action passes through a confirm state): the Danger zone tab of a client's page
+# (?tab=danger).
+#
+# - Written with the console's code, so every state cites it (`source:`): the client's page and its Danger zone tab
+#   (DangerTab in apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), the design system's ConfirmDialog
+#   (libs/ui/src/interactive/confirm-dialog.tsx, drawn by flows/admin/typed-confirmation), the review the tab waits on
+#   (apps/admin-console/src/components/client-review.tsx) and ChangeReview, which shows a change's diff and runs it
+#   through the step-up (apps/admin-console/src/components/administration.tsx).
+# - clients.disable (the operator's suspension), clients.enable and clients.delete are security operations of the
+#   admin API's document: Save opens the step-up dialog (flows/admin/settings-change, flows/admin/console-step-up),
+#   and the admin API files its approval, which the admin approves with a passkey, or runs at once a suspension it
+#   classes as a write (that of a client that holds no admin scope).
+# - The deletion asks first, through the typed confirmation: the admin types the client's client_id. A suspension and
+#   an enabling ask no confirmation of their own: the review is it.
+# - A suspension is the operator's, and its owner cannot lift it; the owner's own switch is the developer's. So the tab
+#   offers Suspend for a client that is not suspended, and Enable for a suspended client, or for one switched off that
+#   no developer owns.
+# - A client registered from its Client ID Metadata Document can be suspended and enabled, as its suspension is not in
+#   its document, but it is not deleted here: the tab says so (ADR-012 Decision 3).
+# - Each names the client's version as the page read it (If-Match): a client that changed since is refused with 412,
+#   and the page then offers no change until it loads again. A page that holds no version offers none either.
+# - Exits are what the console says once the change ran, named in camelCase: the client's page loaded again on the
+#   tab with ?done=, or the client list after a deletion with ?done=deleted.
+schema: delurio-graph/0
+kind: flow
+id: admin.client-lifecycle
+status: captured
+title: Suspend, enable and delete a client from the admin console
+summary: >-
+  The Danger zone tab of a client offers Suspend the client, which stops it getting a token and refuses every token
+  and code it was issued before; Enable the client, which lifts a suspension or switches on a client no developer
+  owns; and Delete the client, which removes it with its codes, refresh tokens, consents and roles for good, behind
+  its client_id typed. Each opens its review and the step-up; the page then says what was done. A client registered
+  from its metadata document is not deleted here.
+
+scope:
+  shows: "one change made on a client's Danger zone tab, from its button to the page the console loads after it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "opening the client's page: clients.get with its version, and a client the realm does not hold
+      (flows/admin/client-settings)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks and what each change does: the permissions, a document client's deletion (409), the
+      approval, the If-Match, and the tokens, codes, consents and roles a suspension refuses or a deletion removes"
+    - 'the client list the deletion leads to (flows/admin/clients)'
+
+context:
+  status:
+    values: [enabled, disabled, suspended]
+    initial: any
+    say:
+      enabled: 'the client may ask for tokens'
+      disabled: 'its owner switched it off'
+      suspended: 'an admin suspended it'
+  developerOwned:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'no developer owns the client'
+      'true': 'a developer owns it: its own switch is theirs'
+  cimd:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the client was registered by a developer, by itself, or by an operator'
+      'true': 'it was registered from its Client ID Metadata Document'
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the client with its version (ETag), which a change names in If-Match'
+      none: 'it gave none: the tab offers no change'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old version'
+      'true': 'the admin API refused a change with 412: the client changed since the page loaded'
+  change:
+    values: [none, suspend, enable, delete]
+    initial: none
+    say:
+      none: 'no change is chosen yet'
+      suspend: 'the admin suspends the client (clients.disable)'
+      enable: 'they enable it (clients.enable)'
+      delete: 'they delete it (clients.delete)'
+  typed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': "the deletion dialog's field does not hold the client's client_id"
+      'true': 'it holds it exactly, but for spaces around it'
+
+guards:
+  changeable: "version == 'held' and not moved"
+  suspendable: "changeable and status != 'suspended'"
+  enableable: "changeable and (status == 'suspended' or (status == 'disabled' and not developerOwned))"
+  deletable: 'changeable and not cimd'
+  phraseTyped: 'typed'
+  deleting: "change == 'delete'"
+  suspending: "change == 'suspend'"
+  wasMoved: 'moved'
+
+effects:
+  chooseSuspend: { set: { change: suspend } }
+  chooseEnable: { set: { change: enable } }
+  chooseDelete: { set: { change: delete, typed: false } }
+  typePhrase: { set: { typed: true } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false, change: none, typed: false } }
+
+failures:
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+
+# The main story: an admin deletes a client, types its client_id, reviews the deletion and approves it, and the client
+# list says it was deleted.
+main:
+  given:
+    cimd: false
+    version: held
+  events: [DELETE, TYPE, CONFIRM, SAVE, DONE]
+
+initial: dangerShown
+states:
+  dangerShown:
+    title: Show the Danger zone
+    description: >-
+      Under Danger zone: Suspend the client, with what a suspension does, for a client that is not suspended; Enable
+      the client, with what enabling does, for a suspended client or one switched off that no developer owns; and
+      Delete the client, with what a deletion removes, or for a client registered from its metadata document that it
+      is not deleted here and may be suspended. The buttons are disabled while a review is open and while the page
+      holds no current version of the client.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:898
+    on:
+      SUSPEND:
+        target: reviewing
+        guard: suspendable
+        effect: [chooseSuspend]
+        say: 'the admin presses Suspend the client: its review opens'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:907
+      ENABLE:
+        target: reviewing
+        guard: enableable
+        effect: [chooseEnable]
+        say: 'the admin presses Enable the client: its review opens'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:918
+      DELETE:
+        target: confirmingDelete
+        guard: deletable
+        effect: [chooseDelete]
+        say: 'the admin presses Delete the client'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:933
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab: another tab, Back to the clients, or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+
+  confirmingDelete:
+    title: Ask for the client's client_id, typed
+    description: >-
+      The design system's typed confirmation (flows/admin/typed-confirmation): an alert dialog titled Delete
+      <client_id>?, which says the deletion removes the client with its codes, refresh tokens, consents and roles for
+      good, and a field for the phrase, the client's client_id. Review the deletion stays disabled until the field
+      holds it.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:941
+    on:
+      TYPE:
+        target: confirmingDelete
+        effect: [typePhrase]
+        say: "the admin types the client's client_id"
+        source: libs/ui/src/interactive/confirm-dialog.tsx:105
+      CONFIRM:
+        target: reviewing
+        guard: phraseTyped
+        say: 'the admin presses Review the deletion with the client_id typed: the dialog closes, and nothing is sent yet'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:945
+      CANCEL:
+        target: dangerShown
+        say: 'Cancel or Escape close the dialog: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:946
+
+  reviewing:
+    title: Review the suspension, the enabling or the deletion before it runs
+    description: >-
+      Over the client's facts, the review the tab waits on: what the change does, and its diff as the console
+      describes it: the status from what it is to suspended, marked tightening, or to enabled, marked loosening; or the
+      client ID from the client's to none, marked tightening. Each is a security operation, so the review says it needs
+      the step-up. The review takes the focus.
+    source: apps/admin-console/src/components/client-review.tsx:66
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: dangerShown
+        say: 'the admin presses Back to editing: the review closes, and nothing is sent'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The page's security operation posts clients.disable, clients.enable or clients.delete, with If-Match naming the
+      client's version, to the console's step-up function; the admin API files its approval, which the admin approves
+      with a passkey on the approval page, or runs at once a suspension it classes as a write, and the change runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: deleting
+          target: clientDeleted
+          say: 'the client was deleted: the console loads the client list with ?done=deleted'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:402
+        - guard: suspending
+          target: clientSuspended
+          say: 'the client was suspended: the console loads the tab again with ?done=disabled'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:407
+        - target: clientEnabled
+          say: 'the client was enabled: the console loads the tab again with ?done=enabled'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:407
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
+          than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: notMade
+        effect: [markMoved]
+        say: 'the admin API answers 412: the client changed since the page read its version'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:158
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
+      a link to sign in again, or that the session ended. Nothing changed, and the diff stays. After a 412, the page
+      also says the client changed since it loaded.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        - guard: wasMoved
+          target: dangerMoved
+          say: 'the admin presses Back to editing after a 412: the review closes'
+          source: apps/admin-console/src/components/client-review.tsx:70
+        - target: dangerShown
+          say: 'the admin presses Back to editing: the review closes'
+          source: apps/admin-console/src/components/client-review.tsx:70
+
+  dangerMoved:
+    title: Say the client changed since the page loaded
+    description: >-
+      No review is open, and a warning says the client changed since the page loaded, so nothing was changed, with a
+      link that loads the tab again. Until then the tab's buttons are disabled.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:258
+    on:
+      RELOAD:
+        target: dangerShown
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the client as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:260
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+
+  # The outcomes, each of which takes the focus.
+
+  clientSuspended:
+    type: final
+    title: Say the client was suspended, on the tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:966
+    response:
+      body:
+        outcome: >-
+          suspended: the tab loads again with ?done=disabled, says the client was suspended, and offers Enable the
+          client in place of Suspend
+
+  clientEnabled:
+    type: final
+    title: Say the client was enabled, on the tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:964
+    response:
+      body:
+        {
+          outcome: 'enabled: the tab loads again with ?done=enabled, and says the client was enabled',
+        }
+
+  clientDeleted:
+    type: final
+    title: Say the client was deleted, on the client list
+    source: apps/admin-console/src/routes/_signed-in/clients.tsx:101
+    response:
+      body:
+        outcome: 'deleted: the client list loads with ?done=deleted, says the client was deleted, and no longer lists it'
+
+  left:
+    type: final
+    title: Leave the tab with nothing changed
+    response:
+      body: { outcome: 'left: the client is as it was' }
+
+assertions:
+  - id: never-deletes-untyped
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'clientDeleted'] and change == 'delete' and not typed"
+    say: "A client's deletion is reviewed, and run, only once its client_id is typed"
+    source: libs/ui/src/interactive/confirm-dialog.tsx:91
+  - id: never-deletes-a-document-client
+    never: "state in ['confirmingDelete', 'reviewing', 'steppingUp', 'notMade', 'clientDeleted'] and change == 'delete' and cimd"
+    say: 'A client registered from its metadata document is not deleted here: it may be suspended'
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:927
+  - id: the-owners-switch-stays-theirs
+    never: "state in ['reviewing', 'steppingUp', 'clientEnabled'] and change == 'enable' and status == 'disabled' and developerOwned"
+    say: "Enabling lifts a suspension, or switches on a client no developer owns: a developer's own switch stays theirs"
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:896
+  - id: no-change-without-the-clients-version
+    never: "state in ['confirmingDelete', 'reviewing'] and (version == 'none' or moved)"
+    say: 'No change of a client is asked while the page holds no current version of it to name in If-Match'
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:396

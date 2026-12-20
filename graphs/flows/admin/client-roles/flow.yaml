@@ -1,0 +1,206 @@
+# A client's roles in the admin console (#701; ADR-020 §2 D and §3, ADM-13): the Roles tab of a client's page
+# (?tab=roles) lists the client roles the client defines, each linking to its role's page, and creates one for a client
+# an operator manages.
+#
+# - Written with the console's code, so every state cites it (`source:`): the client's page and its Roles tab
+#   (RolesTab in apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), the review the tab waits on
+#   (apps/admin-console/src/components/client-review.tsx) and ChangeReview, which shows a change's diff and runs it
+#   (apps/admin-console/src/components/administration.tsx).
+# - Only a client an operator manages holds client roles: one the realm's file, the seed or the admin API made, which
+#   no developer owns, that did not register itself and has no metadata document. Any other client's tab lists its
+#   roles and offers no new one.
+# - roles.create is a write of the admin API (roles.write): a role no account holds asserts nothing in a token. The
+#   page posts it to the console's step-up function, which runs it at once (flows/admin/console-step-up); Save opens no
+#   step-up dialog. It names no version of the client.
+# - A role is changed, assigned and deleted on its own page (flows/admin/roles), which each role of the tab links to.
+# - Exits are what the page says once the change ran, named in camelCase: the client's page, loaded again on the Roles
+#   tab with ?done=role-created.
+schema: delurio-graph/0
+kind: flow
+id: admin.client-roles
+status: captured
+title: List a client's roles and create one from the admin console
+summary: >-
+  The Roles tab of a client says that the roles a client defines give nothing until they are assigned on the role's
+  page, and lists them, each by its name, linking to its page, with its description. For a client an operator manages,
+  New client role takes a name and a description; Review the change opens the new role's diff, and Save creates it at
+  once. Another client's tab says only a client an operator manages holds client roles.
+
+scope:
+  shows: "one opening of a client's Roles tab, and a client role created from it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "opening the client's page: clients.get, a client the realm does not hold (flows/admin/client-settings), and the
+      read of its roles (roles.list with its client_id): a refused or failed read is said in place of the list"
+    - "a role's page and what it changes (flows/admin/roles)"
+    - "the admin API's own checks of a new role: the permission roles.write, the name's rule, a name the client holds
+      already (409) and the client_id"
+    - "the tab's note that a client's service account's roles are not in the admin API yet"
+
+context:
+  managed:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'an operator manages the client: no developer owns it, it did not register itself, and no document governs it'
+      'false': 'a developer owns it, it registered itself, or its metadata document governs it'
+  roles:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the client defines a role'
+      none: 'it defines none'
+  name:
+    values: [given, empty]
+    initial: any
+    say:
+      given: "the new role's name holds more than spaces"
+      empty: 'it is empty'
+
+guards:
+  canCreate: 'managed'
+  nameMissing: "name == 'empty'"
+
+effects:
+  fixName: { set: { name: given } }
+
+failures:
+  savingRole:
+    from: stepUpFunction
+    notRun: [forbidden, not_found, bad_request, conflict, server_error, bad_response, session_ended]
+
+# The main story: an admin creates a client role, reviews it and saves it, and the tab says it was added.
+main:
+  given:
+    managed: true
+    name: given
+  events: [CREATE, SAVE, DONE]
+
+initial: rolesShown
+states:
+  rolesShown:
+    title: List the client's roles
+    description: >-
+      Under Client roles, what a client role is, and the client's roles, each by its name, a link to its page, with its
+      description where it has one, or that the client has no roles. Then New client role, its name and description
+      and Review the change, for a client an operator manages; for another, a note that only such a client holds
+      client roles. The form is disabled while a review is open.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:746
+    on:
+      CREATE:
+        - guard: 'canCreate and nameMissing'
+          target: createRefused
+          say: 'the admin presses Review the change with no name: nothing is sent'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:709
+        - guard: canCreate
+          target: reviewing
+          say: 'the admin presses Review the change'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:719
+      OPEN_ROLE:
+        target: left
+        guard: "roles == 'some'"
+        say: "the admin follows a role's name: its page loads (flows/admin/roles)"
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:759
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab: another tab, Back to the clients, or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+
+  createRefused:
+    title: Say the new role needs a name
+    description: 'An error alert over the form, Fill this in. Nothing is sent.'
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:781
+    on:
+      TYPE:
+        target: createRefused
+        effect: [fixName]
+        say: 'the admin types a name'
+      CREATE:
+        - guard: nameMissing
+          target: createRefused
+          say: 'the admin presses Review the change again, with no name'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:709
+        - target: reviewing
+          say: 'the admin presses Review the change with a name'
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:719
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+
+  reviewing:
+    title: Review the new client role before saving it
+    description: >-
+      Over the client's facts, the review the tab waits on: the role is added to this client and gives nobody anything
+      until it is assigned; and its diff, the role's name and the client ID, each from none. roles.create is a write, so
+      the review says Save saves it at once. The review takes the focus.
+    source: apps/admin-console/src/components/client-review.tsx:66
+    on:
+      SAVE:
+        target: savingRole
+        say: 'the admin presses Save changes: no step-up dialog opens'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: rolesShown
+        say: 'the admin presses Back to editing: the review closes, nothing is sent, and the form keeps what was typed'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  savingRole:
+    title: Create the role through the step-up function
+    description: >-
+      The page posts roles.create, with the name and the description, both trimmed, and the client's client_id, to the
+      console's step-up function, which sends it to the admin API as the admin. A write files no approval: the admin
+      API creates the role in the call.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: roleCreated
+        say: 'the role was created: the console loads the tab again with ?done=role-created'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:390
+      FAIL.notRun:
+        target: notMade
+        say: 'the admin API refuses the role (a name the client holds already among them), or the session ended'
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  notMade:
+    title: Say the role was not created
+    description: >-
+      Under the diff, what the step-up function answered: the refusal with its code and trace id, or that the session
+      ended. Nothing was created, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: savingRole
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: rolesShown
+        say: 'the admin presses Back to editing: the review closes'
+        source: apps/admin-console/src/components/client-review.tsx:70
+
+  # The outcomes.
+
+  roleCreated:
+    type: final
+    title: Say the client role was added, on the tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:974
+    response:
+      body:
+        outcome: 'role created: the tab loads again with ?done=role-created, says the role was added, and lists it'
+
+  left:
+    type: final
+    title: Leave the tab with nothing created
+    response:
+      body: { outcome: "left: the client's roles are as they were" }
+
+assertions:
+  - id: only-a-managed-client-gets-a-role
+    never: "state in ['reviewing', 'savingRole', 'notMade', 'roleCreated'] and not managed"
+    say: 'A client role is created only for a client an operator manages'
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:771
+  - id: no-role-without-a-name
+    never: "state in ['reviewing', 'savingRole', 'notMade', 'roleCreated'] and name == 'empty'"
+    say: 'A client role is created only with a name'
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:709

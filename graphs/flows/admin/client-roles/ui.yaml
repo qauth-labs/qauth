@@ -1,0 +1,191 @@
+# The Roles tab of a client's page in the admin console (#701; ADR-020 §2 D and §3, ADM-13), as the console draws it
+# (RolesTab in apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), with the change review every
+# administration screen shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The creation runs in the page's script, so it needs JavaScript (no `script`). Each role is a link to its page.
+# - The diff is the design system's DiffBeforeSave, drawn by flows/admin/settings-change/ui.yaml; here its table and
+#   its two buttons stand for it. A write's Save opens no step-up dialog.
+# - A role of the list is drawn once, by its name: each role links to its page.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the client's heading, facts and tabs
+#   (flows/admin/client-settings/ui.yaml), a role's description, what the tab says when the roles could not be read,
+#   and its note that a service account's roles are not in the admin API yet.
+schema: delurio-graph/0
+kind: ui
+id: admin.client-roles
+flow: admin.client-roles
+status: captured
+title: The Roles tab of a client's page in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: ClientRoles.task }
+changes: { key: ClientRoles.changes }
+samples:
+  role: invoices.approver
+  errorCode: conflict
+
+focus:
+  roleCreated: doneNotice
+
+nodes:
+  tabSection:
+    type: page
+    component: Page
+    in: [rolesShown, createRefused, reviewing, savingRole, notMade, roleCreated]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:339
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: ClientRoles.doneCreated }
+    in: [roleCreated]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:974
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientRoles.heading }
+    in: [rolesShown, createRefused, reviewing, savingRole, notMade, roleCreated]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:747
+  body:
+    type: text
+    component: Text
+    text: { key: ClientRoles.body }
+    in: [rolesShown, createRefused, reviewing, savingRole, notMade, roleCreated]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:750
+  noneText:
+    type: text
+    component: Text
+    text: { key: ClientRoles.none }
+    when: "roles == 'none'"
+    in: [rolesShown, createRefused, reviewing, savingRole, notMade]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:754
+  roleLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientRoles.roleName, params: { role: role } }
+    text: { key: ClientRoles.roleName, params: { role: role } }
+    emits: OPEN_ROLE
+    when: "roles == 'some'"
+    in: [rolesShown]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:759
+
+  # The new client role's form, for a client an operator manages.
+  newHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientRoles.newHeading }
+    when: managed
+    in: [rolesShown, createRefused, reviewing, savingRole, notMade]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:778
+  missingAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ClientRoles.required }
+    in: [createRefused]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:781
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientRoles.name }
+    value: { literal: '' }
+    when: managed
+    in: [rolesShown, createRefused, reviewing, savingRole, notMade]
+    disabledIn: [reviewing, savingRole, notMade]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:784
+  descriptionField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientRoles.description }
+    value: { literal: '' }
+    when: managed
+    in: [rolesShown, createRefused, reviewing, savingRole, notMade]
+    disabledIn: [reviewing, savingRole, notMade]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:794
+  createButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientRoles.review }
+    text: { key: ClientRoles.review }
+    emits: CREATE
+    when: managed
+    in: [rolesShown, createRefused, reviewing, savingRole, notMade]
+    disabledIn: [reviewing, savingRole, notMade]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:803
+  notManagedNote:
+    type: text
+    component: Text
+    text: { key: ClientRoles.notManaged }
+    when: 'not managed'
+    in: [rolesShown]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:810
+
+  # The review of the new role (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientRoles.reviewHeading }
+    in: [reviewing, savingRole, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: ClientRoles.effect }
+    in: [reviewing, savingRole, notMade]
+    source: apps/admin-console/src/components/client-review.tsx:77
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: ClientRoles.changesCaption }
+    in: [reviewing, savingRole, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ClientRoles.save }
+    text: { key: ClientRoles.save }
+    emits: SAVE
+    in: [reviewing, savingRole, notMade]
+    disabledIn: [savingRole]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientRoles.backToEditing }
+    text: { key: ClientRoles.backToEditing }
+    emits: CANCEL
+    in: [reviewing, savingRole, notMade]
+    disabledIn: [savingRole]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [ClientRoles.refusedChange, ClientRoles.signedOut] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+rules:
+  - id: a-role-gives-nothing-until-assigned
+    rule: >-
+      A new client role gives nobody anything until it is assigned on its page, so it is a write: Save creates it at
+      once, with no passkey.
+  - id: only-managed-clients-hold-roles
+    rule: 'Only a client an operator manages is offered a new client role; another says why it holds none.'
