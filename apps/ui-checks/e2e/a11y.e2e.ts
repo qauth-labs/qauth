@@ -719,6 +719,109 @@ test('admin-console, the scope catalog screens’ forms, confirmations and revie
   }
 });
 
+// #701: the client screens, each form, confirmation and review a press opens: a token lifetime
+// longer than the realm's, refused in the form; a change of the environment, previewed, with the
+// step-up dialog over its diff; a new secret's and all access revoked's reviews with the step-up
+// dialog; a session's end and the client's deletion, each asked first; and the full form's new
+// client under review. Nothing is saved: every step-up dialog is scanned before Continue, so the
+// fake realm is left as it was.
+const CONSOLE_CLIENT = TARGETS.find((target) => target.id === 'admin-console/client');
+const CONSOLE_CLIENT_CREDENTIALS = TARGETS.find(
+  (target) => target.id === 'admin-console/client/credentials'
+);
+const CONSOLE_CLIENT_SESSIONS = TARGETS.find(
+  (target) => target.id === 'admin-console/client/sessions'
+);
+const CONSOLE_CLIENT_DANGER = TARGETS.find((target) => target.id === 'admin-console/client/danger');
+const CONSOLE_NEW_CLIENT_FORM = TARGETS.find(
+  (target) => target.id === 'admin-console/new-client/advanced'
+);
+
+test('admin-console, the client screens’ forms, confirmations and reviews', async ({ page }) => {
+  test.skip(CONSOLE_CLIENT === undefined, 'the admin console is not among the apps checked');
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const stepUp = async (loaded: Page) => {
+    await expect(diff(loaded)).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  const checks: ReadonlyArray<{
+    readonly target: (typeof TARGETS)[number] | undefined;
+    readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
+  }> = [
+    {
+      target: CONSOLE_CLIENT,
+      steps: [
+        async (loaded) => {
+          await loaded
+            .getByRole('textbox', { name: 'Access token lifetime (seconds)', exact: true })
+            .fill('999999');
+          await loaded.getByRole('button', { name: 'Review the change' }).click();
+          await expect(loaded.getByText(/lifetime may only be shorter/)).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded
+            .getByRole('combobox', { name: 'Environment', exact: true })
+            .selectOption('staging');
+          await loaded.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_CLIENT_CREDENTIALS,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Add a secret' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_CLIENT_SESSIONS,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Revoke all access…' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'End the session of Ada Lovelace' }).click();
+          await expect(loaded.getByRole('alertdialog')).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_CLIENT_DANGER,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete the client' }).click();
+          await expect(loaded.getByRole('alertdialog', { name: 'Delete docs-app?' })).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Suspend the client' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_NEW_CLIENT_FORM,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('textbox', { name: 'Name', exact: true }).fill('Ledger');
+          await loaded.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+  ];
+  for (const { target, steps } of checks) {
+    const shown = target as NonNullable<typeof target>;
+    for (const prepare of steps) {
+      await checkPage(page, shown.url, { id: shown.id, prepare });
+    }
+  }
+});
+
 // #707: the review of a realm file's import, which its script shows once a file is picked: the
 // plan's table (a client created, a security change), then the step-up dialog over it. Nothing is
 // applied: the dialog is scanned before Continue, so the fake realm is left as it was. The

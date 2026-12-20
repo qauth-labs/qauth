@@ -5,12 +5,10 @@ import { csrfValue } from './server/csrf';
 import {
   ACME_MOBILE_ID,
   ACME_PORTAL_ID,
-  ADMIN_CONSOLE_CLIENT_ID,
   BILLING_PORTAL_ID,
   CIMD_CLIENT_ID,
   CIMD_CLIENT_UUID,
   DOCS_APP_ID,
-  NIGHTLY_EXPORT_ID,
   REPORT_AGENT_ID,
 } from './testing/fake-clients';
 import { EMPTY_REALM_ID, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
@@ -73,14 +71,7 @@ describe('the client list', () => {
     const html = await page('/clients');
     expect(html).toContain('<title>Clients · Admin console</title>');
     expect(html).toContain('href="/clients" aria-current="page"');
-    for (const id of [
-      DOCS_APP_ID,
-      BILLING_PORTAL_ID,
-      ADMIN_CONSOLE_CLIENT_ID,
-      CIMD_CLIENT_UUID,
-      REPORT_AGENT_ID,
-      NIGHTLY_EXPORT_ID,
-    ]) {
+    for (const id of [DOCS_APP_ID, BILLING_PORTAL_ID, CIMD_CLIENT_UUID, REPORT_AGENT_ID]) {
       expect(html, id).toContain(`href="/clients/${id}"`);
     }
     // Another realm's clients are not listed.
@@ -90,6 +81,9 @@ describe('the client list', () => {
     expect(html).toContain(en.t('admin.clients.status.suspended'));
     expect(html).toContain('href="/clients/new"');
     expect(html).toContain('role="search"');
+    // Each row shows the environment the client runs in: the operator realm's ceiling makes the
+    // report agent's declared development production.
+    expect(html).toContain('data-client="report-agent" data-effective-environment="production"');
   });
 
   it('searches by name or client ID, and filters by kind and status', async () => {
@@ -104,7 +98,7 @@ describe('the client list', () => {
     expect(agents).not.toContain(`href="/clients/${DOCS_APP_ID}"`);
 
     const suspended = await page('/clients?status=suspended');
-    expect(suspended).toContain(`href="/clients/${NIGHTLY_EXPORT_ID}"`);
+    expect(suspended).toContain(`href="/clients/${BILLING_PORTAL_ID}"`);
     expect(suspended).not.toContain(`href="/clients/${REPORT_AGENT_ID}"`);
 
     const none = await page('/clients?q=nothing-matches-this');
@@ -126,6 +120,8 @@ describe('the client list', () => {
     const html = await page(`/clients?realm=${TENANT_REALM_ID}`);
     expect(html).toContain(`href="/clients/${ACME_PORTAL_ID}?realm=${TENANT_REALM_ID}"`);
     expect(html).toContain(`href="/clients/${ACME_MOBILE_ID}?realm=${TENANT_REALM_ID}"`);
+    // Acme's ceiling is development, so a staging client stays staging.
+    expect(html).toContain('data-client="acme-portal" data-effective-environment="staging"');
   });
 });
 
@@ -163,8 +159,8 @@ describe('a client’s page', () => {
 
   it('shows the environment the realm’s ceiling makes stricter', async () => {
     const { page } = await signedIn();
-    // The nightly export declares development; the operator realm allows nothing laxer than production.
-    const html = await page(`/clients/${NIGHTLY_EXPORT_ID}`);
+    // The report agent declares development; the operator realm allows nothing laxer than production.
+    const html = await page(`/clients/${REPORT_AGENT_ID}`);
     expect(html).toContain('data-effective-environment="production"');
     // On Acme, whose ceiling is development, a staging client runs as staging.
     const acme = await page(`/clients/${ACME_PORTAL_ID}?realm=${TENANT_REALM_ID}`);

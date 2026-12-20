@@ -26,10 +26,8 @@ export { CIMD_CLIENT_ID };
 /** The operator realm's clients, by their id in the admin API. */
 export const DOCS_APP_ID = 'c1000000-0000-4000-8000-000000000001';
 export const BILLING_PORTAL_ID = 'c1000000-0000-4000-8000-000000000002';
-export const ADMIN_CONSOLE_CLIENT_ID = 'c1000000-0000-4000-8000-000000000003';
 export const CIMD_CLIENT_UUID = 'c1000000-0000-4000-8000-000000000004';
 export const REPORT_AGENT_ID = 'c1000000-0000-4000-8000-000000000005';
-export const NIGHTLY_EXPORT_ID = 'c1000000-0000-4000-8000-000000000006';
 /** Acme's clients, which the end-to-end checks change: no registered page shows them. */
 export const ACME_PORTAL_ID = 'c1000000-0000-4000-8000-000000000011';
 export const ACME_MOBILE_ID = 'c1000000-0000-4000-8000-000000000012';
@@ -359,7 +357,8 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
         name: 'Billing portal',
         developerId: 'a7000000-0000-4000-8000-000000000001',
         provisionedByOperator: false,
-        enabled: false,
+        suspended: true,
+        suspendedAt: '2026-11-16T08:00:00.000Z',
         redirectUris: ['https://billing.example.com/callback'],
         scopes: ['openid', 'profile', 'email'],
         environment: 'staging',
@@ -376,28 +375,6 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
         ),
         secret('d3000000-0000-4000-8000-000000000003', 'New', '2026-11-15T08:00:00.000Z', null),
       ],
-      sessions: [],
-      families: [],
-    },
-    {
-      id: ADMIN_CONSOLE_CLIENT_ID,
-      realmId: op,
-      fields: fieldsOf({
-        id: ADMIN_CONSOLE_CLIENT_ID,
-        client_id: 'admin-console',
-        name: 'Admin console',
-        tokenEndpointAuthMethod: 'private_key_jwt',
-        jwksUri: 'https://console.example.com/.well-known/jwks.json',
-        redirectUris: ['https://console.example.com/auth/callback'],
-        scopes: ['openid', 'qauth:admin:read', 'qauth:admin:security'],
-        dpopBoundAccessTokens: true,
-        idTokenSignedResponseAlg: 'ES384',
-        createdAt: '2026-11-01T08:00:00.000Z',
-        updatedAt: '2026-11-01T08:00:00.000Z',
-        lastUsedAt: '2026-11-20T08:00:00.000Z',
-      }),
-      version: 1,
-      secrets: [],
       sessions: [],
       families: [],
     },
@@ -447,36 +424,12 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
         isAgent: true,
         maxAgentMode: 'readonly',
         dpopBoundAccessTokens: true,
+        environment: 'development',
         createdAt: '2026-11-07T08:00:00.000Z',
         updatedAt: '2026-11-07T08:00:00.000Z',
       }),
       version: 1,
       secrets: [],
-      sessions: [],
-      families: [],
-    },
-    {
-      id: NIGHTLY_EXPORT_ID,
-      realmId: op,
-      fields: fieldsOf({
-        id: NIGHTLY_EXPORT_ID,
-        client_id: 'nightly-export',
-        name: 'Nightly export',
-        grantTypes: ['client_credentials'],
-        responseTypes: [],
-        redirectUris: [],
-        scopes: ['reports:read'],
-        clientCredentialsScopes: ['reports:read'],
-        suspended: true,
-        suspendedAt: '2026-11-15T08:00:00.000Z',
-        environment: 'development',
-        createdAt: '2026-11-03T08:00:00.000Z',
-        updatedAt: '2026-11-15T08:00:00.000Z',
-      }),
-      version: 2,
-      secrets: [
-        secret('d3000000-0000-4000-8000-000000000004', 'Job', '2026-11-03T08:00:00.000Z', null),
-      ],
       sessions: [],
       families: [],
     },
