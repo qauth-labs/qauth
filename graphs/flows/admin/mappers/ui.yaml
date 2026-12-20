@@ -68,7 +68,7 @@ nodes:
         deleted,
       ]
     frame: never
-    source: apps/admin-console/src/components/mappers.tsx:688
+    source: apps/admin-console/src/components/mappers.tsx:685
   heading:
     type: text
     component: Heading
@@ -90,7 +90,7 @@ nodes:
         updated,
         deleted,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:689
+    source: apps/admin-console/src/components/mappers.tsx:686
   body:
     type: text
     component: Text
@@ -112,7 +112,7 @@ nodes:
         updated,
         deleted,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:693
+    source: apps/admin-console/src/components/mappers.tsx:690
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -121,7 +121,7 @@ nodes:
     tone: success
     text: { oneOf: [Mappers.doneCreated, Mappers.doneUpdated, Mappers.doneDeleted] }
     in: [created, updated, deleted]
-    source: apps/admin-console/src/components/mappers.tsx:697
+    source: apps/admin-console/src/components/mappers.tsx:694
   # A change was refused because a mapper changed or went since the tab loaded (412 or 404).
   movedNotice:
     type: alert
@@ -131,7 +131,7 @@ nodes:
     text: { key: Mappers.moved }
     when: moved
     in: [notMade, movedNotMade, mapperMoved]
-    source: apps/admin-console/src/components/mappers.tsx:699
+    source: apps/admin-console/src/components/mappers.tsx:696
   reloadLink:
     type: action
     component: LinkButton
@@ -141,7 +141,7 @@ nodes:
     emits: RELOAD
     when: moved
     in: [notMade, movedNotMade, mapperMoved]
-    source: apps/admin-console/src/components/mappers.tsx:700
+    source: apps/admin-console/src/components/mappers.tsx:697
 
   # The list, in the order the mappers apply.
   noneText:
@@ -163,7 +163,7 @@ nodes:
         created,
         deleted,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:705
+    source: apps/admin-console/src/components/mappers.tsx:702
   mapperList:
     type: list
     component: List
@@ -186,7 +186,7 @@ nodes:
         updated,
         deleted,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:707
+    source: apps/admin-console/src/components/mappers.tsx:704
   entryHeading:
     type: text
     component: Heading
@@ -209,7 +209,7 @@ nodes:
         updated,
         deleted,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:790
+    source: apps/admin-console/src/components/mappers.tsx:787
   editButton:
     type: action
     component: Button
@@ -232,7 +232,7 @@ nodes:
         mapperMoved,
       ]
     disabledIn: [reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
-    source: apps/admin-console/src/components/mappers.tsx:803
+    source: apps/admin-console/src/components/mappers.tsx:800
   deleteButton:
     type: action
     component: Button
@@ -255,7 +255,7 @@ nodes:
         mapperMoved,
       ]
     disabledIn: [reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
-    source: apps/admin-console/src/components/mappers.tsx:812
+    source: apps/admin-console/src/components/mappers.tsx:809
   # Shown while the editor is closed.
   addButton:
     type: action
@@ -268,14 +268,14 @@ nodes:
     in: [listShown, confirmingDelete, reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
     disabledIn: [reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
     disabledWhen: "mappers == 'full'"
-    source: apps/admin-console/src/components/mappers.tsx:724
+    source: apps/admin-console/src/components/mappers.tsx:721
   fullNote:
     type: text
     component: Text
     text: { key: Mappers.full, params: { count: count } }
     when: "editor == 'closed' and mappers == 'full'"
     in: [listShown, confirmingDelete, reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
-    source: apps/admin-console/src/components/mappers.tsx:730
+    source: apps/admin-console/src/components/mappers.tsx:727
 
   # The editor: its buttons are disabled while a review is open or a mapper moved.
   editorHeading:
@@ -296,7 +296,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:929
+    source: apps/admin-console/src/components/mappers.tsx:926
   nameField:
     type: field
     component: TextField
@@ -316,7 +316,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:934
+    source: apps/admin-console/src/components/mappers.tsx:931
   nameHelp:
     type: text
     component: Text
@@ -334,7 +334,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:940
+    source: apps/admin-console/src/components/mappers.tsx:937
   typeSelect:
     type: field
     component: Select
@@ -354,7 +354,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:943
+    source: apps/admin-console/src/components/mappers.tsx:940
   typeHelp:
     type: text
     component: Text
@@ -372,7 +372,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:948
+    source: apps/admin-console/src/components/mappers.tsx:945
   claimLegend:
     type: text
     component: Text
@@ -390,7 +390,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:954
+    source: apps/admin-console/src/components/mappers.tsx:951
   claimHelp:
     type: text
     component: Text
@@ -408,7 +408,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:957
+    source: apps/admin-console/src/components/mappers.tsx:954
   claimField:
     type: field
     component: TextField
@@ -428,7 +428,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:961
+    source: apps/admin-console/src/components/mappers.tsx:958
   # The claim the server sets itself, named as it matched, under the claim's field.
   reservedError:
     type: text
@@ -439,7 +439,7 @@ nodes:
         params: { claim: claim, reserved: reserved },
       }
     in: [reservedRefused]
-    source: apps/admin-console/src/components/mappers.tsx:970
+    source: apps/admin-console/src/components/mappers.tsx:967
   addMemberButton:
     type: action
     component: Button
@@ -459,7 +459,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:1008
+    source: apps/admin-console/src/components/mappers.tsx:1005
   # The claims no mapper writes: folded, and opened when the editor refuses one of them.
   reservedSummary:
     type: text
@@ -478,26 +478,26 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:833
+    source: apps/admin-console/src/components/mappers.tsx:830
   reservedBody:
     type: text
     component: Text
     text: { key: Mappers.reservedBody }
     in: [reservedRefused]
-    source: apps/admin-console/src/components/mappers.tsx:836
+    source: apps/admin-console/src/components/mappers.tsx:833
   reservedList:
     type: list
     component: List
     role: list
     name: { key: Mappers.reservedList }
     in: [reservedRefused]
-    source: apps/admin-console/src/components/mappers.tsx:837
+    source: apps/admin-console/src/components/mappers.tsx:834
   reservedPrefixes:
     type: text
     component: Text
     text: { key: Mappers.reservedPrefixes, params: { prefixes: prefixes } }
     in: [reservedRefused]
-    source: apps/admin-console/src/components/mappers.tsx:848
+    source: apps/admin-console/src/components/mappers.tsx:845
   tokensLegend:
     type: text
     component: Text
@@ -515,7 +515,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:1029
+    source: apps/admin-console/src/components/mappers.tsx:1026
   tokensHelp:
     type: text
     component: Text
@@ -533,7 +533,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:1033
+    source: apps/admin-console/src/components/mappers.tsx:1030
   accessTokenBox:
     type: field
     component: Checkbox
@@ -552,7 +552,7 @@ nodes:
         movedNotMade,
         mapperMoved,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:1039
+    source: apps/admin-console/src/components/mappers.tsx:1036
   # Under each field that does not pass, what it takes.
   entryError:
     type: text
@@ -563,7 +563,7 @@ nodes:
         params: { count: count },
       }
     in: [entryRefused]
-    source: apps/admin-console/src/components/mappers.tsx:911
+    source: apps/admin-console/src/components/mappers.tsx:908
   # The last Review the change found the mapper as it is.
   unchangedStatus:
     type: status
@@ -573,7 +573,7 @@ nodes:
     text: { key: Mappers.unchanged }
     when: saidUnchanged
     in: [editing, reservedRefused, entryRefused, confirmingDelete]
-    source: apps/admin-console/src/components/mappers.tsx:1070
+    source: apps/admin-console/src/components/mappers.tsx:1067
   reviewButton:
     type: action
     component: Button
@@ -596,7 +596,7 @@ nodes:
         mapperMoved,
       ]
     disabledIn: [reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
-    source: apps/admin-console/src/components/mappers.tsx:1075
+    source: apps/admin-console/src/components/mappers.tsx:1072
   cancelButton:
     type: action
     component: Button
@@ -619,7 +619,7 @@ nodes:
         mapperMoved,
       ]
     disabledIn: [reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
-    source: apps/admin-console/src/components/mappers.tsx:1078
+    source: apps/admin-console/src/components/mappers.tsx:1075
 
   # The typed confirmation.
   confirmDialog:
@@ -636,13 +636,13 @@ nodes:
     role: heading
     text: { key: Mappers.confirmTitle, params: { mapper: mapper } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/components/mappers.tsx:754
+    source: apps/admin-console/src/components/mappers.tsx:751
   confirmBody:
     type: text
     component: Text
     text: { key: Mappers.deleteEffect }
     in: [confirmingDelete]
-    source: apps/admin-console/src/components/mappers.tsx:760
+    source: apps/admin-console/src/components/mappers.tsx:757
   phraseField:
     type: field
     component: TextField

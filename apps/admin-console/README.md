@@ -370,8 +370,9 @@ Mappers are documents, never code.
   claims and QAuth's own prefixes is shown.
 - Every change is a security operation (`mappers.security`), through its diff and the step-up:
   adding a mapper, changing it and removing it. The page describes each diff itself, as the admin
-  API previews none: an addition loosens, a removal tightens, a change of the tokens loosens when it
-  adds one and tightens when it drops one. A change and a removal name the version the page read
+  API previews none. A relying party may grant or refuse on any claim, so every change of what a
+  mapper writes loosens, its removal too, as the server counts it; only a renaming is neutral. A
+  change and a removal name the version the page read
   (`If-Match`); one refused with 412 or 404 leaves the tab saying the mapper changed, and it
   changes nothing until it is loaded again.
 - The preview runs a mapper, the one in the editor or a saved one, for an account of the realm:

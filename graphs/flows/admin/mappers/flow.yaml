@@ -207,26 +207,26 @@ states:
       then the mappers, in that order, each headed by its place and its name, with what it writes, to which tokens and
       from what, and Edit and Delete; or that there is none. Under them, Add a mapper, disabled with a note once the
       client or the scope holds 50; and the preview.
-    source: apps/admin-console/src/components/mappers.tsx:688
+    source: apps/admin-console/src/components/mappers.tsx:685
     on:
       ADD:
         target: editing
         guard: canAdd
         effect: [openNew]
         say: 'the admin presses Add a mapper: the editor opens, empty, and takes the focus'
-        source: apps/admin-console/src/components/mappers.tsx:724
+        source: apps/admin-console/src/components/mappers.tsx:721
       EDIT:
         target: editing
         guard: hasMappers
         effect: [openMapper]
         say: "the admin presses a mapper's Edit: the editor opens with the mapper"
-        source: apps/admin-console/src/components/mappers.tsx:807
+        source: apps/admin-console/src/components/mappers.tsx:804
       DELETE:
         target: confirmingDelete
         guard: hasMappers
         effect: [chooseDelete]
         say: "the admin presses a mapper's Delete"
-        source: apps/admin-console/src/components/mappers.tsx:816
+        source: apps/admin-console/src/components/mappers.tsx:813
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab: another tab, the way back to the list, or the navigation'
@@ -240,7 +240,7 @@ states:
       for; the claim path, its claim first and up to four names, with what it writes and the claims no mapper writes,
       folded; the tokens it writes to; and Review the change and Cancel. The list stays, its Edit and Delete enabled.
       After a Review the change that found the mapper as it is, a status says nothing changed.
-    source: apps/admin-console/src/components/mappers.tsx:920
+    source: apps/admin-console/src/components/mappers.tsx:917
     on:
       REVIEW:
         - guard: entryReserved
@@ -252,38 +252,38 @@ states:
           target: entryRefused
           effect: [showInvalid]
           say: 'the admin presses Review the change with a mapper the admin API would refuse: nothing is sent'
-          source: apps/admin-console/src/components/mappers.tsx:913
+          source: apps/admin-console/src/components/mappers.tsx:910
         - guard: unchangedUpdate
           target: editing
           effect: [sayUnchanged]
           say: 'the admin presses Review the change with the mapper as it is: nothing is sent, and the editor says so'
-          source: apps/admin-console/src/components/mappers.tsx:624
+          source: apps/admin-console/src/components/mappers.tsx:622
         - guard: editingNew
           target: reviewing
           effect: [reviewNew]
           say: "the admin presses Review the change: the new mapper's review opens"
-          source: apps/admin-console/src/components/mappers.tsx:604
+          source: apps/admin-console/src/components/mappers.tsx:602
         - target: reviewing
           effect: [reviewMapper]
           say: "the admin presses Review the change: the change's review opens"
-          source: apps/admin-console/src/components/mappers.tsx:631
+          source: apps/admin-console/src/components/mappers.tsx:628
       EDIT:
         target: editing
         guard: hasMappers
         effect: [openMapper]
         say: "the admin presses another mapper's Edit: the editor opens again with that mapper"
-        source: apps/admin-console/src/components/mappers.tsx:807
+        source: apps/admin-console/src/components/mappers.tsx:804
       DELETE:
         target: confirmingDelete
         guard: hasMappers
         effect: [chooseDelete]
         say: "the admin presses a mapper's Delete: the editor stays open behind the dialog"
-        source: apps/admin-console/src/components/mappers.tsx:816
+        source: apps/admin-console/src/components/mappers.tsx:813
       CANCEL:
         target: listShown
         effect: [closeEditor]
         say: 'the admin presses Cancel: the editor closes, and nothing is sent'
-        source: apps/admin-console/src/components/mappers.tsx:1078
+        source: apps/admin-console/src/components/mappers.tsx:1075
 
   reservedRefused:
     title: Refuse a claim the server sets itself, with the list of those claims
@@ -292,7 +292,7 @@ states:
       with a name of QAuth's own, and that no mapper writes it; the claim's field is marked invalid, and the claims no
       mapper writes open under it: the list of them and QAuth's own prefixes. Any other fault is said under its field
       too. Nothing is sent.
-    source: apps/admin-console/src/components/mappers.tsx:1023
+    source: apps/admin-console/src/components/mappers.tsx:1020
     on:
       TYPE:
         target: reservedRefused
@@ -307,40 +307,40 @@ states:
           target: reviewing
           effect: [reviewNew]
           say: 'the admin presses Review the change with a mapper that passes'
-          source: apps/admin-console/src/components/mappers.tsx:604
+          source: apps/admin-console/src/components/mappers.tsx:602
         - guard: unchangedUpdate
           target: editing
           effect: [sayUnchanged]
           say: 'the mapper passes and holds the mapper as it is: the errors go, and nothing is sent'
-          source: apps/admin-console/src/components/mappers.tsx:624
+          source: apps/admin-console/src/components/mappers.tsx:622
         - target: reviewing
           effect: [reviewMapper]
           say: 'the admin presses Review the change with a mapper that passes'
-          source: apps/admin-console/src/components/mappers.tsx:631
+          source: apps/admin-console/src/components/mappers.tsx:628
       EDIT:
         target: editing
         guard: hasMappers
         effect: [openMapper]
         say: "the admin presses a mapper's Edit: the editor opens again with that mapper, and its faults go"
-        source: apps/admin-console/src/components/mappers.tsx:807
+        source: apps/admin-console/src/components/mappers.tsx:804
       DELETE:
         target: confirmingDelete
         guard: hasMappers
         effect: [chooseDelete]
         say: "the admin presses a mapper's Delete: the editor stays open behind the dialog, its faults shown"
-        source: apps/admin-console/src/components/mappers.tsx:816
+        source: apps/admin-console/src/components/mappers.tsx:813
       CANCEL:
         target: listShown
         effect: [closeEditor]
         say: 'the admin presses Cancel: the editor closes, and nothing is sent'
-        source: apps/admin-console/src/components/mappers.tsx:1078
+        source: apps/admin-console/src/components/mappers.tsx:1075
 
   entryRefused:
     title: Say what the mapper lacks
     description: >-
       Under each field that does not pass, what it takes, as the mapper language says it: the name, a name of the
       claim path, the tokens, the profile field, the client_id, the JSON value or the resource. Nothing is sent.
-    source: apps/admin-console/src/components/mappers.tsx:911
+    source: apps/admin-console/src/components/mappers.tsx:908
     on:
       TYPE:
         target: entryRefused
@@ -350,38 +350,38 @@ states:
         - guard: entryInvalid
           target: entryRefused
           say: 'the admin presses Review the change again, with the same mapper'
-          source: apps/admin-console/src/components/mappers.tsx:913
+          source: apps/admin-console/src/components/mappers.tsx:910
         - guard: editingNew
           target: reviewing
           effect: [reviewNew]
           say: 'the admin presses Review the change with a mapper that passes'
-          source: apps/admin-console/src/components/mappers.tsx:604
+          source: apps/admin-console/src/components/mappers.tsx:602
         - guard: unchangedUpdate
           target: editing
           effect: [sayUnchanged]
           say: 'the mapper passes and holds the mapper as it is: the errors go, and nothing is sent'
-          source: apps/admin-console/src/components/mappers.tsx:624
+          source: apps/admin-console/src/components/mappers.tsx:622
         - target: reviewing
           effect: [reviewMapper]
           say: 'the admin presses Review the change with a mapper that passes'
-          source: apps/admin-console/src/components/mappers.tsx:631
+          source: apps/admin-console/src/components/mappers.tsx:628
       EDIT:
         target: editing
         guard: hasMappers
         effect: [openMapper]
         say: "the admin presses a mapper's Edit: the editor opens again with that mapper, and its faults go"
-        source: apps/admin-console/src/components/mappers.tsx:807
+        source: apps/admin-console/src/components/mappers.tsx:804
       DELETE:
         target: confirmingDelete
         guard: hasMappers
         effect: [chooseDelete]
         say: "the admin presses a mapper's Delete: the editor stays open behind the dialog, its faults shown"
-        source: apps/admin-console/src/components/mappers.tsx:816
+        source: apps/admin-console/src/components/mappers.tsx:813
       CANCEL:
         target: listShown
         effect: [closeEditor]
         say: 'the admin presses Cancel: the editor closes, and nothing is sent'
-        source: apps/admin-console/src/components/mappers.tsx:1078
+        source: apps/admin-console/src/components/mappers.tsx:1075
 
   # The deletion.
 
@@ -392,7 +392,7 @@ states:
       name, which says tokens issued from then on no longer carry what it wrote, those issued before keep it until they
       expire, and a passkey approval runs it; and a field for the phrase, the mapper's name. Review the deletion stays
       disabled until the field holds it.
-    source: apps/admin-console/src/components/mappers.tsx:753
+    source: apps/admin-console/src/components/mappers.tsx:750
     on:
       TYPE:
         target: confirmingDelete
@@ -403,23 +403,23 @@ states:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the deletion with the name typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/components/mappers.tsx:757
+        source: apps/admin-console/src/components/mappers.tsx:754
       CANCEL:
         - guard: "errorsShown == 'reserved'"
           target: reservedRefused
           say: 'Cancel or Escape close the dialog: nothing is sent, and the editor still refuses its claim'
-          source: apps/admin-console/src/components/mappers.tsx:758
+          source: apps/admin-console/src/components/mappers.tsx:755
         - guard: "errorsShown == 'invalid'"
           target: entryRefused
           say: 'Cancel or Escape close the dialog: nothing is sent, and the editor still says what it lacks'
-          source: apps/admin-console/src/components/mappers.tsx:758
+          source: apps/admin-console/src/components/mappers.tsx:755
         - guard: editorOpen
           target: editing
           say: 'Cancel or Escape close the dialog: nothing is sent, and the editor is as it was'
-          source: apps/admin-console/src/components/mappers.tsx:758
+          source: apps/admin-console/src/components/mappers.tsx:755
         - target: listShown
           say: 'Cancel or Escape close the dialog: nothing is sent'
-          source: apps/admin-console/src/components/mappers.tsx:758
+          source: apps/admin-console/src/components/mappers.tsx:755
 
   # The review and the step-up.
 
@@ -428,9 +428,10 @@ states:
     description: >-
       Over the list, the review the tab waits on, which takes the focus: what the change does, and its diff, as the
       console describes it, line by line as the approval page shows them too. An addition's lines are the client or the
-      scope it is attached to, its name, its type, its claim, its tokens and its source, each from none, those that
-      widen a token marked loosening; a change's are the lines that differ, the tokens marked by which way they move; a
-      deletion's are the mapper's lines, each to none, marked tightening. Each is a security operation, so the review
+      scope it is attached to, its name, its type, its claim, its tokens and its source, each from none; a change's are
+      the lines that differ; a deletion's are the mapper's lines, each to none. Every line but the name and the
+      attachment is marked loosening, as the server counts a mapper's change: a relying party may grant or refuse on
+      any claim, so a claim taken away can open as much as one added. Each is a security operation, so the review
       says it needs the step-up. The list, the editor and Add a mapper are disabled while the review is open.
     source: apps/admin-console/src/components/client-review.tsx:66
     on:
@@ -510,7 +511,7 @@ states:
         guard: moved
         effect: [readAgain]
         say: 'the admin follows Load the page again, shown since an earlier answer said the mapper moved'
-        source: apps/admin-console/src/components/mappers.tsx:700
+        source: apps/admin-console/src/components/mappers.tsx:697
 
   movedNotMade:
     title: Say the mapper changed since the tab loaded, under the refused change
@@ -518,7 +519,7 @@ states:
       Over the review, a warning that a mapper changed since the page loaded, so what it shows may be out of date and
       no change runs until it loads again, with a link that loads the tab again; under the diff, the refusal with its
       code. The list, the editor and Add a mapper are disabled.
-    source: apps/admin-console/src/components/mappers.tsx:698
+    source: apps/admin-console/src/components/mappers.tsx:695
     on:
       SAVE:
         target: steppingUp
@@ -532,20 +533,20 @@ states:
         target: listShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the mappers as they now stand'
-        source: apps/admin-console/src/components/mappers.tsx:700
+        source: apps/admin-console/src/components/mappers.tsx:697
 
   mapperMoved:
     title: Say a mapper changed since the tab loaded
     description: >-
       No review is open, and the tab says a mapper changed since the page loaded, with a link that loads it again.
       Until then Edit, Delete, Add a mapper and the editor's buttons are disabled.
-    source: apps/admin-console/src/components/mappers.tsx:698
+    source: apps/admin-console/src/components/mappers.tsx:695
     on:
       RELOAD:
         target: listShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the mappers as they now stand'
-        source: apps/admin-console/src/components/mappers.tsx:700
+        source: apps/admin-console/src/components/mappers.tsx:697
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
@@ -555,7 +556,7 @@ states:
   created:
     type: final
     title: Say the mapper was added, on the tab loaded again
-    source: apps/admin-console/src/components/mappers.tsx:1242
+    source: apps/admin-console/src/components/mappers.tsx:1239
     response:
       body:
         outcome: >-
@@ -564,7 +565,7 @@ states:
   updated:
     type: final
     title: Say the mapper was changed, on the tab loaded again
-    source: apps/admin-console/src/components/mappers.tsx:1244
+    source: apps/admin-console/src/components/mappers.tsx:1241
     response:
       body:
         outcome: >-
@@ -573,7 +574,7 @@ states:
   deleted:
     type: final
     title: Say the mapper was deleted, on the tab loaded again
-    source: apps/admin-console/src/components/mappers.tsx:1246
+    source: apps/admin-console/src/components/mappers.tsx:1243
     response:
       body:
         outcome: >-
@@ -601,15 +602,15 @@ assertions:
       state in ['reviewing', 'steppingUp', 'notMade', 'movedNotMade', 'created', 'updated'] and change in ['create',
       'update'] and entry == 'invalid'
     say: 'A mapper is added or changed only from an editor whose mapper passes the mapper language’s check'
-    source: apps/admin-console/src/components/mappers.tsx:913
+    source: apps/admin-console/src/components/mappers.tsx:910
   - id: no-review-of-a-change-said-to-be-none
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'movedNotMade', 'updated'] and change == 'update' and edit == 'unchanged'"
     say: 'A change of a mapper is reviewed only when its name or its document differs from the mapper’s'
-    source: apps/admin-console/src/components/mappers.tsx:624
+    source: apps/admin-console/src/components/mappers.tsx:622
   - id: no-addition-past-the-limit
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'movedNotMade', 'created'] and change == 'create' and mappers == 'full'"
     say: 'A client or a scope that holds 50 mappers is offered no new one'
-    source: apps/admin-console/src/components/mappers.tsx:724
+    source: apps/admin-console/src/components/mappers.tsx:721
   - id: nothing-offered-once-moved
     never: "state in ['editing', 'reservedRefused', 'entryRefused', 'confirmingDelete', 'reviewing'] and moved"
     say: 'Once a change was refused because a mapper changed since, the tab offers no change until it loads again'

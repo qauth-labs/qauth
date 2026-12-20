@@ -266,15 +266,15 @@ function useMapperLines(): (input: {
   };
 }
 
-/** Which way a change of the tokens a mapper writes to moves: to more tokens loosens. */
-function tokensDirection(before: unknown, after: unknown): DescribedField['direction'] {
-  const was = new Set(Array.isArray(before) ? before : []);
-  const now = new Set(Array.isArray(after) ? after : []);
-  const adds = [...now].some((target) => !was.has(target));
-  const drops = [...was].some((target) => !now.has(target));
-  if (adds && !drops) return 'loosening';
-  if (drops && !adds) return 'tightening';
-  return 'neutral';
+/**
+ * Which way a changed line of a mapper moves. What a mapper writes is never
+ * known to narrow access: a relying party may grant or refuse on any claim,
+ * so a claim taken away can open as much as one added. Every change of what
+ * it writes is a loosening, as the server counts it (the realm file's
+ * `mappers` section); only its name and its attachment are neutral.
+ */
+function mapperLineDirection(path: LinePath): DescribedField['direction'] {
+  return path === 'name' || path === 'attached' ? 'neutral' : 'loosening';
 }
 
 /** Whether two documents hold the same, member by member, whatever their members' order. */
@@ -598,9 +598,7 @@ function ShownMappers({
     definition: Definition
   ) => {
     if (mapper === null) {
-      const fields = fieldsOf([], lines({ attachment, name, definition }), (path) =>
-        path === 'name' || path === 'attached' ? 'neutral' : 'loosening'
-      );
+      const fields = fieldsOf([], lines({ attachment, name, definition }), mapperLineDirection);
       reviewThenReload(
         {
           heading: t('admin.mappers.create.review'),
@@ -625,8 +623,7 @@ function ShownMappers({
     const fields = fieldsOf(
       lines({ name: mapper.name, definition: stored }),
       lines({ name, definition }),
-      (path) =>
-        path === 'tokens' ? tokensDirection(stored['tokens'], definition['tokens']) : 'neutral'
+      mapperLineDirection
     );
     reviewThenReload(
       {
@@ -657,7 +654,7 @@ function ShownMappers({
         definition: mapper.definition as unknown as Definition,
       }),
       [],
-      (path) => (path === 'name' || path === 'attached' ? 'neutral' : 'tightening')
+      mapperLineDirection
     );
     reviewThenReload(
       {
