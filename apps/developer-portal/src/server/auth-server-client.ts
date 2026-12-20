@@ -644,7 +644,7 @@ const IPV4_MAPPED = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
  * Anything that is not an IP address (for example `host:port`) is not sent:
  * the auth-server then keys the request on the portal's own address.
  */
-function forwardedFor(): string | undefined {
+export function forwardedFor(): string | undefined {
   try {
     const client = getRequestIP();
     if (!client) return undefined;

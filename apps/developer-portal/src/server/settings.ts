@@ -28,6 +28,15 @@ export const CLIENT_KEY_FILE_VARIABLE = 'PORTAL_CLIENT_KEY_FILE';
  */
 export const CLIENT_ID_VARIABLE = 'PORTAL_CLIENT_ID';
 
+/**
+ * The public origin of the portal of the other realm of this portal's realm
+ * pair (#715, ADR-019 Decision 11): a live realm's paired sandbox, or a
+ * sandbox's live realm. Each realm of a pair has a portal of its own, signed
+ * in as that realm's system client, since the two share no users; the flow
+ * test console's Sandbox/Live switch links to it. Optional.
+ */
+export const TWIN_URL_VARIABLE = 'PORTAL_TWIN_URL';
+
 /** The system client's `client_id` when {@link CLIENT_ID_VARIABLE} is not set: the auth server's default. */
 export const DEFAULT_CLIENT_ID = 'system';
 
@@ -123,6 +132,8 @@ export interface PortalSettings {
   readonly clientKey: ClientKey;
   /** {@link PUBLIC_URL_VARIABLE}: an origin, with no path. */
   readonly publicOrigin: string;
+  /** The origin of the portal of the other realm of the pair ({@link TWIN_URL_VARIABLE}), if set. */
+  readonly twinOrigin?: string;
 }
 
 /** The raw values {@link readPortalSettings} checks, by variable. */
@@ -131,6 +142,7 @@ export interface RawPortalSettings {
   readonly clientId: string | undefined;
   readonly clientKeyFile: string | undefined;
   readonly publicUrl: string | undefined;
+  readonly twinUrl?: string | undefined;
 }
 
 /**
@@ -144,6 +156,7 @@ export function rawPortalSettings(): RawPortalSettings {
     clientId: process.env['PORTAL_CLIENT_ID'],
     clientKeyFile: process.env['PORTAL_CLIENT_KEY_FILE'],
     publicUrl: process.env['PORTAL_URL'],
+    twinUrl: process.env['PORTAL_TWIN_URL'],
   };
 }
 
@@ -177,6 +190,15 @@ export function readPortalSettings(
       `${CLIENT_KEY_FILE_VARIABLE} is not set: the portal signs in as a private_key_jwt client, and needs the file of its private JWK.`
     );
   }
+  // The other realm's portal (#715): an origin, as PORTAL_URL is.
+  let twinOrigin: string | undefined;
+  if ((raw.twinUrl?.trim() ?? '') !== '') {
+    const twinUrl = secureUrl(TWIN_URL_VARIABLE, raw.twinUrl);
+    if (twinUrl.pathname !== '/') {
+      throw new Error(`${TWIN_URL_VARIABLE} is the other portal's origin, with no path.`);
+    }
+    twinOrigin = twinUrl.origin;
+  }
   let text: string;
   try {
     text = readFile(keyFile);
@@ -188,6 +210,7 @@ export function readPortalSettings(
     clientId,
     clientKey: parseClientKey(text),
     publicOrigin: publicUrl.origin,
+    ...(twinOrigin === undefined ? {} : { twinOrigin }),
   };
 }
 

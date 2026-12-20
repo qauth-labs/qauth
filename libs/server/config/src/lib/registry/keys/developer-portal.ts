@@ -61,6 +61,16 @@ export const DEVELOPER_PORTAL_KEYS = defineKeys([
     docs: "The developer portal's public origin, such as `https://portal.example.com`, with no path: its callback is `<origin>/auth/callback` and a sign-out returns to `<origin>/login`, both of which the system client's row must list.",
   },
   {
+    name: 'PORTAL_TWIN_URL',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'developer-portal',
+    default: null,
+    since: '0.3.2',
+    docs: "The public origin of the developer portal of the other realm of this portal's realm pair (ADR-019 Decision 11), such as `https://sandbox-portal.example.com`, with no path: the paired sandbox's portal on a live realm's portal and the live realm's on the sandbox's, which the flow test console's Sandbox/Live switch links to, and unset, the switch names the other realm without a link.",
+  },
+  {
     name: 'PORTAL_TRUST_PROXY',
     tier: 'advanced',
     role: 'deployment',

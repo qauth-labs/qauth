@@ -17,11 +17,13 @@ import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as AuthedCimdRouteImport } from './routes/_authed/cimd'
 import { Route as AuthedConsentsRouteImport } from './routes/_authed/consents'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
+import { Route as AuthedFlowTestRouteImport } from './routes/_authed/flow-test'
 import { Route as AuthedSearchRouteImport } from './routes/_authed/search'
 import { Route as AuthedTokenInspectorRouteImport } from './routes/_authed/token-inspector'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthLogoutRouteImport } from './routes/auth/logout'
+import { Route as FlowTestCallbackRouteImport } from './routes/flow-test/callback'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients.index'
 import { Route as AuthedClientsClientIdRouteImport } from './routes/_authed/clients.$clientId'
 import { Route as AuthedClientsNewRouteImport } from './routes/_authed/clients.new'
@@ -68,6 +70,11 @@ const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedFlowTestRoute = AuthedFlowTestRouteImport.update({
+  id: '/flow-test',
+  path: '/flow-test',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedSearchRoute = AuthedSearchRouteImport.update({
   id: '/search',
   path: '/search',
@@ -91,6 +98,11 @@ const AuthLoginRoute = AuthLoginRouteImport.update({
 const AuthLogoutRoute = AuthLogoutRouteImport.update({
   id: '/auth/logout',
   path: '/auth/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FlowTestCallbackRoute = FlowTestCallbackRouteImport.update({
+  id: '/flow-test/callback',
+  path: '/flow-test/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthedClientsIndexRoute = AuthedClientsIndexRouteImport.update({
@@ -135,11 +147,13 @@ export interface FileRoutesByFullPath {
   '/cimd': typeof AuthedCimdRoute
   '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/flow-test': typeof AuthedFlowTestRoute
   '/search': typeof AuthedSearchRoute
   '/token-inspector': typeof AuthedTokenInspectorRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
+  '/flow-test/callback': typeof FlowTestCallbackRoute
   '/clients/$clientId': typeof AuthedClientsClientIdRoute
   '/clients/new': typeof AuthedClientsNewRoute
   '/resource-servers/$resourceServerId': typeof AuthedResourceServersResourceServerIdRoute
@@ -155,11 +169,13 @@ export interface FileRoutesByTo {
   '/cimd': typeof AuthedCimdRoute
   '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/flow-test': typeof AuthedFlowTestRoute
   '/search': typeof AuthedSearchRoute
   '/token-inspector': typeof AuthedTokenInspectorRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
+  '/flow-test/callback': typeof FlowTestCallbackRoute
   '/clients/$clientId': typeof AuthedClientsClientIdRoute
   '/clients/new': typeof AuthedClientsNewRoute
   '/resource-servers/$resourceServerId': typeof AuthedResourceServersResourceServerIdRoute
@@ -177,11 +193,13 @@ export interface FileRoutesById {
   '/_authed/cimd': typeof AuthedCimdRoute
   '/_authed/consents': typeof AuthedConsentsRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
+  '/_authed/flow-test': typeof AuthedFlowTestRoute
   '/_authed/search': typeof AuthedSearchRoute
   '/_authed/token-inspector': typeof AuthedTokenInspectorRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/logout': typeof AuthLogoutRoute
+  '/flow-test/callback': typeof FlowTestCallbackRoute
   '/_authed/clients/$clientId': typeof AuthedClientsClientIdRoute
   '/_authed/clients/new': typeof AuthedClientsNewRoute
   '/_authed/resource-servers/$resourceServerId': typeof AuthedResourceServersResourceServerIdRoute
@@ -199,11 +217,13 @@ export interface FileRouteTypes {
     | '/cimd'
     | '/consents'
     | '/dashboard'
+    | '/flow-test'
     | '/search'
     | '/token-inspector'
     | '/auth/callback'
     | '/auth/login'
     | '/auth/logout'
+    | '/flow-test/callback'
     | '/clients/$clientId'
     | '/clients/new'
     | '/resource-servers/$resourceServerId'
@@ -219,11 +239,13 @@ export interface FileRouteTypes {
     | '/cimd'
     | '/consents'
     | '/dashboard'
+    | '/flow-test'
     | '/search'
     | '/token-inspector'
     | '/auth/callback'
     | '/auth/login'
     | '/auth/logout'
+    | '/flow-test/callback'
     | '/clients/$clientId'
     | '/clients/new'
     | '/resource-servers/$resourceServerId'
@@ -240,11 +262,13 @@ export interface FileRouteTypes {
     | '/_authed/cimd'
     | '/_authed/consents'
     | '/_authed/dashboard'
+    | '/_authed/flow-test'
     | '/_authed/search'
     | '/_authed/token-inspector'
     | '/auth/callback'
     | '/auth/login'
     | '/auth/logout'
+    | '/flow-test/callback'
     | '/_authed/clients/$clientId'
     | '/_authed/clients/new'
     | '/_authed/resource-servers/$resourceServerId'
@@ -262,6 +286,7 @@ export interface RootRouteChildren {
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthLogoutRoute: typeof AuthLogoutRoute
+  FlowTestCallbackRoute: typeof FlowTestCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -322,6 +347,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDashboardRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/flow-test': {
+      id: '/_authed/flow-test'
+      path: '/flow-test'
+      fullPath: '/flow-test'
+      preLoaderRoute: typeof AuthedFlowTestRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/search': {
       id: '/_authed/search'
       path: '/search'
@@ -355,6 +387,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/logout'
       fullPath: '/auth/logout'
       preLoaderRoute: typeof AuthLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/flow-test/callback': {
+      id: '/flow-test/callback'
+      path: '/flow-test/callback'
+      fullPath: '/flow-test/callback'
+      preLoaderRoute: typeof FlowTestCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authed/clients/': {
@@ -406,6 +445,7 @@ interface AuthedRouteChildren {
   AuthedCimdRoute: typeof AuthedCimdRoute
   AuthedConsentsRoute: typeof AuthedConsentsRoute
   AuthedDashboardRoute: typeof AuthedDashboardRoute
+  AuthedFlowTestRoute: typeof AuthedFlowTestRoute
   AuthedSearchRoute: typeof AuthedSearchRoute
   AuthedTokenInspectorRoute: typeof AuthedTokenInspectorRoute
   AuthedClientsClientIdRoute: typeof AuthedClientsClientIdRoute
@@ -420,6 +460,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCimdRoute: AuthedCimdRoute,
   AuthedConsentsRoute: AuthedConsentsRoute,
   AuthedDashboardRoute: AuthedDashboardRoute,
+  AuthedFlowTestRoute: AuthedFlowTestRoute,
   AuthedSearchRoute: AuthedSearchRoute,
   AuthedTokenInspectorRoute: AuthedTokenInspectorRoute,
   AuthedClientsClientIdRoute: AuthedClientsClientIdRoute,
@@ -443,6 +484,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthCallbackRoute: AuthCallbackRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthLogoutRoute: AuthLogoutRoute,
+  FlowTestCallbackRoute: FlowTestCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

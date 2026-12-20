@@ -52,6 +52,10 @@ function AuthedLayout() {
               <Link to="/token-inspector" className="text-body hover:text-foreground text-sm">
                 Token inspector
               </Link>
+              {/* #715: a code + PKCE run against one of the developer's clients. */}
+              <Link to="/flow-test" className="text-body hover:text-foreground text-sm">
+                Flow test
+              </Link>
             </nav>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
