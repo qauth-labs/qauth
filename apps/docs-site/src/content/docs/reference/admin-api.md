@@ -312,6 +312,9 @@ on, as it is by default, and `approved` otherwise; one an admin registers is `ap
 approval of a `security` change, which shows every scope, every consent text, the clients and the
 algorithm of the resource server it approves. When a developer's resource server is approved or
 rejected, its owner is told by mail (`resource_server_reviewed`); the mail names no URL.
+`resourceServers.list` takes `?status=` to list the resource servers of one status alone, such as
+`pending`, the queue an admin reviews (#705); the admin console's `/resource-servers` page leads
+with it.
 
 A developer cannot register a URL the realm registers, or one a client the developer does not own
 names as its `audience` or `client_id`. A URL that clients name only in a request's `resource`, such

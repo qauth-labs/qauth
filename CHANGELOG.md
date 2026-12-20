@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The resource server approval queue in the admin console** ([#705],
+  ADR-020 §3, ADR-019 Decision 7). `/resource-servers` lists a realm's
+  resource servers, leading with the queue of those waiting for an
+  admin, each with its status and the developer who registered it, and
+  filters them by status; `resourceServers.list` takes `?status=` for
+  it. A resource server's page approves or rejects one waiting,
+  disables one in force or approves one again, changes its name, its
+  scopes and who may ask for them, and deletes it, each through its
+  diff and the passkey approval of a security change; the developer is
+  told by mail when theirs is approved or rejected. Its resource
+  indicator stays as registered. `/settings/resource-servers` edits the
+  realm's `resourceServers.approvalRequired` policy: turning it off is a
+  loosening security change.
+
 - **Token mappers** ([#703], ADR-020 §2 E). A realm turns an account's
   data into the claims of its tokens with mappers attached to a client,
   for every token of the client, or to a scope of its catalog, for a
@@ -8946,6 +8960,7 @@ It adds migrations 0068 and 0069.
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
 [#703]: https://github.com/qauth-labs/qauth/issues/703
+[#705]: https://github.com/qauth-labs/qauth/issues/705
 [#706]: https://github.com/qauth-labs/qauth/issues/706
 [#707]: https://github.com/qauth-labs/qauth/issues/707
 [#708]: https://github.com/qauth-labs/qauth/issues/708
