@@ -1,0 +1,1191 @@
+# The developer portal's flow test console (#715; ADR-020 §3, ADR-008, ADR-019 Decision 11): on /flow-test a
+# signed-in developer picks one of their own clients and its scopes, and the portal's server runs the authorization
+# code flow with PKCE (S256) against the realm the portal signs in to, a step at a time: it builds the authorization
+# request, sends the browser to the realm, takes the realm's answer at /flow-test/callback, exchanges the code at the
+# token endpoint and shows the token response on the page, where the tokens are decoded in the browser as test tokens.
+#
+# - Written with the code, so every state cites it (`source:`): the console's server
+#   (apps/developer-portal/src/server/flow-test.ts) and its runs (src/server/flow-test-runs.ts), the server functions
+#   and the callback's answer (src/server/actions/flow-test.server.ts and flow-test.ts, src/routes/flow-test/callback.ts),
+#   the page (src/routes/_authed/flow-test.tsx), the end of a run with its session (src/server/portal-auth.ts), and the
+#   developer API's realm (apps/auth-server/src/app/routes/developer/realm.ts and helpers/sandbox-realm.ts).
+# - The portal's server is the client in the run. `state` and the PKCE code verifier are made there and kept in the
+#   run, beside the portal session, in this process's memory; the authorization code joins them when the realm answers.
+#   None of them is ever in a portal address, a page or a log line, and the code and the verifier leave the run as the
+#   exchange starts, so neither is sent twice. A confidential client's secret is pasted for one exchange, used for that
+#   one request and kept nowhere. A run that stops logs its stage and its error code alone.
+# - The environment rule is the auth server's: `GET /developer/v1-rc.0/realm` answers `flowTestEnvironments`, the
+#   effective environments (ADR-008) whose clients the console runs in this realm: development and staging in a live
+#   realm, and production too in a paired sandbox (ADR-019 Decision 11). The server holds a client to it at the start
+#   and again before the exchange; the page only shows it.
+# - The realm's own steps are out of view: its authorization endpoint, its sign-in and consent pages and its token
+#   endpoint have their flows (flows/core/authorize, flows/core/token). Here the realm is the place the browser goes to
+#   and comes back from, and the endpoints the portal's server calls are `external` effects: the developer API's reads,
+#   the realm's discovery document and its token endpoint. The domain graph holds no entity for them.
+# - The page's states are named in camelCase. Where a request of this flow answers the browser itself (the callback's
+#   303s, a refused sign-in), the state carries the `response`; the final ones are named `<error>.<cause>` or after what
+#   happened (graphs/README.md, "Protocol exits"). A server function answers JSON to the page's script, which then
+#   moves the page: such a state says what the page does.
+# - The gate of the signed-in pages runs before this page's loader (flows/developer/portal-sign-in): a browser with no
+#   session, or on a portal with no sign-in settings, is sent to /login before the console is asked anything. So the
+#   page's own `not-set-up` answer (flow-test.server.ts) is never shown and is not drawn.
+# - The page's screens are ui.yaml beside this file.
+schema: delurio-graph/0
+kind: flow
+id: developer.flow-test
+status: captured
+title: Run the authorization code flow against one of the developer's clients from the flow test console
+summary: >-
+  The developer opens the flow test console, which names the active realm, what it runs (development and staging
+  clients, and production clients too in a sandbox realm) and, for a realm paired with a sandbox, a Sandbox/Live switch
+  to the other realm's portal. They pick one of their clients, see whether it may run and the redirect URI it must
+  list, and build the authorization request with the scopes they keep. The server reads the client and the realm with
+  the developer's token and refuses a client whose environment the realm does not run, a client that is off, takes no
+  authorization code grant, authenticates with a key, or does not list the console's redirect URI, and a scope the
+  client does not hold. Otherwise it makes a state and a code verifier, keeps them, and answers the request, which
+  carries the state and the S256 challenge. The browser goes to the realm, signs in, and comes back to
+  /flow-test/callback: the answer's state is checked first in constant time, then its iss (RFC 9207), and a mismatch
+  stops the run without the code ever being used; a realm's error stops it too, with that error. The code stays on the
+  server and the browser goes on to /flow-test. Exchange the code sends it once to the token endpoint with the
+  verifier, after the client and the realm are checked again, and with a confidential client's secret pasted for this
+  run; the token response is shown on the page once, each token decoded in the browser and labelled a test token. Each
+  stop is shown with its error code and a hint. A run lasts ten minutes, and it ends when the developer starts over,
+  signs out or signs in again.
+
+scope:
+  shows: >-
+    one developer's browser at /flow-test and /flow-test/callback: the page, the console's three server functions
+    (start, exchange, start over) and the realm's answer
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the realm's authorization endpoint, its sign-in and consent pages and its token endpoint, which have their own
+      flows; here the browser's visit to the realm is one step, and the token endpoint answers tokens, an OAuth error,
+      something else, or nothing"
+    - 'the gate of every signed-in page (flows/developer/portal-sign-in), which sends a browser with no session, or on a
+      portal with no sign-in settings, to /login before the page is read; and the sign-out and the sign-in themselves,
+      of which this flow draws only that they drop the run'
+    - "the schema checks of the server functions' input (actions/flow-test.ts): a client id that is no bounded path
+      segment, more than 50 scopes or one that is no scope token, and a secret longer than 512 characters are refused
+      before the console is asked, with an error that names no value"
+    - "the store's bound: past 10,000 runs at once the oldest is dropped (flow-test-runs.ts), which this flow reads as
+      that run expiring"
+    - 'a page read while the exchange is under way, which finds the run in its `exchanging` step: step 4 is shown as
+      current, with no form'
+    - 'a second tab of the same session: one run per session, so a run started in one tab replaces the run the other
+      tab shows'
+    - 'the decoding of the tokens in the browser (components/jwt-decode.ts): a compact JWS shows its header and claims,
+      a JWE its header only, anything else is called no JWT; no signature is checked, and the page says so'
+    - "the client id the developer API answers at the exchange being another than the run's, which stops the run with
+      client_not_found (flow-test.ts): the developer API never answers another client for the same row"
+
+context:
+  setUp:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the portal is given its sign-in settings, so its console has a realm and a callback'
+      'false': 'it is given none: nobody signs in, and the callback answers 404'
+  session:
+    values: [live, none]
+    initial: any
+    say:
+      live: "the browser's session cookie names a live portal session, whose access token the developer API takes"
+      none: 'it names none: no cookie, a session that ended or expired, or one whose refresh the realm refused'
+  origin:
+    values: [own, foreign]
+    initial: any
+    say:
+      own: "a server function's post comes from the portal's own pages (Sec-Fetch-Site same-origin, or the portal's Origin)"
+      foreign: 'it comes from another site, or carries neither header'
+  clients:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the developer has clients in this realm'
+      none: 'they have none yet'
+  pick:
+    values: [none, own, notTheirs]
+    initial: any
+    say:
+      none: 'the address names no client: ?client is missing, or the picker was left on Choose a client'
+      own: "it names one of the developer's clients"
+      notTheirs: "it names a client that is not in the developer's list"
+  environment:
+    values: [development, staging, production]
+    initial: any
+    say:
+      development: "the client's effective environment (ADR-008), as the developer API resolves it, is development"
+      staging: 'it is staging'
+      production: 'it is production'
+  pairing:
+    values: [unpaired, live, sandbox]
+    initial: any
+    say:
+      unpaired: 'the realm is a live realm with no sandbox: the console runs development and staging clients'
+      live: 'it is a live realm paired with a sandbox: the console runs development and staging clients'
+      sandbox: 'it is a paired sandbox (ADR-019 Decision 11): the console runs production clients too'
+  twin:
+    values: [linked, unlinked]
+    initial: any
+    say:
+      linked: "the portal is given the other realm's portal (PORTAL_TWIN_URL)"
+      unlinked: 'it is given none'
+  realm:
+    values: [same, other]
+    initial: any
+    say:
+      same: "the developer API's realm has the issuer the portal signs in to (PORTAL_ISSUER)"
+      other: 'it has another: AUTH_SERVER_URL and PORTAL_ISSUER name two realms'
+  settings:
+    values: [runnable, disabled, noCodeGrant, keyAuth, noRedirect]
+    initial: any
+    say:
+      runnable: >-
+        the client is on and not suspended, takes the authorization code grant and the code response type,
+        authenticates with none, client_secret_basic or client_secret_post, and lists <PORTAL_URL>/flow-test/callback
+      disabled: 'it is turned off, or suspended'
+      noCodeGrant: 'it lacks the authorization_code grant type or the code response type'
+      keyAuth: 'it authenticates with private_key_jwt, whose assertion the console cannot sign'
+      noRedirect: "it does not list the console's redirect URI"
+  auth:
+    values: [public, confidential]
+    initial: any
+    say:
+      public: 'the client authenticates with none'
+      confidential: 'it authenticates with client_secret_basic or client_secret_post'
+  scopes:
+    values: [registered, unregistered]
+    initial: any
+    say:
+      registered: "every scope asked for is one of the client's; the page offers no other"
+      unregistered: "a scope asked for is not the client's, which only a request not sent by the page carries"
+  secret:
+    values: [pasted, empty]
+    initial: any
+    say:
+      pasted: 'the exchange carries a client secret pasted for this run'
+      empty: 'it carries none'
+  issSupported:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "the realm's discovery document says it names itself in every authorization answer (authorization_response_iss_parameter_supported)"
+      'false': 'it does not say so'
+  answer:
+    values: [code, wrongState, otherIssuer, noIss, realmError, noCode]
+    initial: any
+    say:
+      code: "the realm's answer carries the run's state, the realm's issuer as iss, and a code"
+      wrongState: "its state is not the run's: missing, of another request, or forged"
+      otherIssuer: "its state is the run's, and its iss names another issuer"
+      noIss: "its state is the run's, and it carries a code and no iss"
+      realmError: "its state and iss are the run's, and it carries an OAuth error, such as access_denied, instead of a code"
+      noCode: "its state and iss are the run's, and it carries neither a code nor an error"
+  run:
+    values: [none, authorizing, codeReceived, exchanging, finished, failed]
+    initial: none
+    say:
+      none: 'the session has no run: none started, it expired, it was started over, or its session ended'
+      authorizing: "the request is built, and the run waits for the realm's answer"
+      codeReceived: 'the realm answered a code, which the run keeps with the verifier'
+      exchanging: 'the exchange started: the code and the verifier left the run'
+      finished: 'the token endpoint answered tokens, which went to the page once'
+      failed: 'the run stopped: it keeps its stage and its error, and neither code nor verifier'
+  returnedNoRun:
+    values: [false, true]
+    initial: false
+    say:
+      'true': 'the page was sent ?returned=no_run by a callback that found no run waiting'
+
+guards:
+  notSetUp: 'not setUp'
+  noSession: "session == 'none'"
+  foreignOrigin: "origin == 'foreign'"
+  noClients: "clients == 'none'"
+  noPick: "pick == 'none'"
+  notTheirs: "pick == 'notTheirs'"
+  otherRealm: "realm == 'other'"
+  environmentRefused: "environment == 'production' and pairing != 'sandbox'"
+  disabled: "settings == 'disabled'"
+  noCodeGrant: "settings == 'noCodeGrant'"
+  keyAuth: "settings == 'keyAuth'"
+  noRedirect: "settings == 'noRedirect'"
+  notRunnable: "settings != 'runnable'"
+  unregisteredScope: "scopes == 'unregistered'"
+  noSecret: "auth == 'confidential' and secret == 'empty'"
+  runAuthorizing: "run == 'authorizing'"
+  runCodeReceived: "run == 'codeReceived'"
+  runFailed: "run == 'failed'"
+  runFinished: "run == 'finished'"
+  noRunWaiting: "session == 'none' or run != 'authorizing'"
+  noCodeWaiting: "run != 'codeReceived'"
+  stateMismatch: "answer == 'wrongState'"
+  issMismatch: "answer == 'otherIssuer'"
+  issMissing: "answer == 'noIss' and issSupported"
+  realmAnsweredError: "answer == 'realmError'"
+  codeMissing: "answer == 'noCode'"
+
+effects:
+  # Picking a client by the GET form: another client, with its own settings, or none.
+  openClient: { set: { returnedNoRun: false }, havoc: [pick, environment, settings, auth] }
+  # What the start and the exchange read again from the developer API with the developer's token: the session may
+  # have ended, and the client and the realm's answer may have changed since the page read them.
+  # A post to a server function may come from another site's page as well as from the portal's own.
+  readAgain: { havoc: [session, origin, environment, settings, realm] }
+  # The exchange's form: the developer pastes the secret, or does not.
+  exchangeAgain: { havoc: [session, origin, environment, settings, realm, secret] }
+  postAgain: { havoc: [origin] }
+  startRun: { set: { run: authorizing } }
+  keepCode: { set: { run: codeReceived } }
+  takeCode: { set: { run: exchanging } }
+  finishRun: { set: { run: finished } }
+  stopRun: { set: { run: failed } }
+  dropRun: { set: { run: none } }
+  showNoRun: { set: { returnedNoRun: true } }
+  forgetNoRun: { set: { returnedNoRun: false } }
+
+failures:
+  readingPage:
+    from: developerApi
+    unauthenticated: [unauthenticated]
+    unavailable: [unavailable]
+  readingClientAndRealm:
+    from: developerApi
+    unauthenticated: [unauthenticated]
+    notFound: [not_found]
+    unavailable: [unavailable]
+  readingMetadata: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
+  rereadingClientAndRealm:
+    from: developerApi
+    unauthenticated: [unauthenticated]
+    notFound: [not_found]
+    unavailable: [unavailable]
+  exchangingCode:
+    from: realmTokenEndpoint
+    refused:
+      [
+        invalid_client,
+        invalid_grant,
+        unauthorized_client,
+        unsupported_grant_type,
+        invalid_request,
+        invalid_scope,
+        invalid_target,
+        invalid_dpop_proof,
+        use_dpop_nonce,
+        server_error,
+        temporarily_unavailable,
+      ]
+    unreadable: [token_unreadable]
+    unreachable: [token_unreachable]
+
+# The main story: the developer picks a public development client, builds the request, signs in at the realm, comes
+# back with a code, exchanges it and reads the test tokens.
+main:
+  given:
+    setUp: true
+    session: live
+    origin: own
+    clients: some
+    pick: own
+    environment: development
+    pairing: unpaired
+    twin: unlinked
+    realm: same
+    settings: runnable
+    auth: public
+    scopes: registered
+    secret: empty
+    issSupported: true
+    answer: code
+  events: [OPEN, DONE, START, DONE, DONE, GO_TO_REALM, CALLBACK, FOLLOW, DONE, EXCHANGE, DONE, DONE]
+
+initial: browser
+states:
+  browser:
+    title: A browser at the developer portal
+    description: 'The developer opens the console, or the realm sends a browser to its callback.'
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:33
+    on:
+      OPEN:
+        target: opening
+        say: 'the browser asks for /flow-test, with ?client=<id> when a client is picked'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:36
+      CALLBACK:
+        target: takingCallback
+        say: 'a browser comes to GET /flow-test/callback with an answer that no run of this walk asked for'
+        source: apps/developer-portal/src/routes/flow-test/callback.ts:13
+
+  # The page.
+
+  opening:
+    title: Load the console for the signed-in developer
+    description: >-
+      The page's loader asks the server for its view (flowTestConsoleFn), which reads the developer's access token
+      from the portal session first. Every answer is no-store.
+    source: apps/developer-portal/src/server/actions/flow-test.server.ts:120
+    always:
+      - guard: notSetUp
+        target: sign_in_required.not_set_up
+        say: 'the portal has no sign-in settings: no request has an access token, and the gate of the signed-in pages sends the browser to /login first'
+        source: apps/developer-portal/src/server/actions/session.server.ts:16
+      - guard: noSession
+        target: sign_in_required.no_session
+        say: 'no live session, so no access token'
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:127
+      - target: readingPage
+        say: "a live session, with the developer's access token"
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:132
+
+  readingPage:
+    title: "Read the realm, the developer's clients and the session's run"
+    description: >-
+      Three reads at once: the realm from GET /developer/v1-rc.0/realm and the developer's clients from GET
+      /developer/v1-rc.0/clients, both with the developer's token, and the session's run from the console's store,
+      which is gone once its ten minutes are up.
+    source: apps/developer-portal/src/server/actions/flow-test.server.ts:132
+    invoke: { external: developerApi }
+    on:
+      DONE:
+        target: routingPage
+        say: 'the developer API answers the realm and the clients'
+      FAIL.unauthenticated:
+        target: sign_in_required.token_refused
+        say: 'the developer API answers 401 to either read: the loader sends the browser to /login'
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:137
+      FAIL.unavailable:
+        target: console_page.unavailable
+        say: 'either read fails otherwise: an error, an answer that is no realm, or no answer'
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:139
+
+  routingPage:
+    title: Show the session's run, or the client picker
+    description: >-
+      A session with a run is shown its run, steps 1 to 5. Without one the page shows the client picker and, when the
+      address names one of the developer's clients, that client, judged as the start will judge it, without scopes.
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:99
+    always:
+      - guard: runAuthorizing
+        target: authorizing
+        say: "the run waits for the realm's answer"
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:102
+      - guard: runCodeReceived
+        target: codeReceived
+        say: 'the run holds a code'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:102
+      - guard: runFailed
+        target: runStopped
+        say: 'the run stopped'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:102
+      - guard: runFinished
+        target: runFinished
+        say: 'the run exchanged its code'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:102
+      - guard: noClients
+        target: console_page.no_clients
+        say: 'no run, and the developer has no client'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:199
+      - guard: noPick
+        target: pickingClient
+        say: 'no run, and no client named'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:255
+      - guard: notTheirs
+        target: clientNotFound
+        say: "the address names a client that is not in the developer's list"
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:146
+      - guard: otherRealm
+        target: clientRefused
+        say: "the developer API's realm is not the portal's: realm_mismatch"
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:152
+      - guard: environmentRefused
+        target: clientRefused
+        say: "the client's environment is production and the realm is live: environment_refused"
+        source: apps/developer-portal/src/server/flow-test.ts:244
+      - guard: notRunnable
+        target: clientRefused
+        say: 'the client is off, takes no authorization code grant, authenticates with a key, or lacks the redirect URI'
+        source: apps/developer-portal/src/server/flow-test.ts:246
+      - target: clientReady
+        say: 'the client may run here'
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:151
+
+  pickingClient:
+    title: Ask which client to run
+    description: >-
+      Step 1, Pick a client: a GET form to /flow-test with a select of the developer's clients (each with its client
+      ID and environment) and Open, and the console's redirect URI to copy, which the client must list.
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:213
+    on:
+      OPEN_CLIENT:
+        target: opening
+        effect: [openClient]
+        say: 'the developer picks a client and presses Open: the browser asks for /flow-test?client=<id>'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:218
+
+  clientNotFound:
+    title: Say the address names no client of the developer's
+    description: 'The picker, with client_not_found and its hint: the page shows nothing of a client that is not theirs.'
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:253
+    on:
+      OPEN_CLIENT:
+        target: opening
+        effect: [openClient]
+        say: 'the developer picks one of their clients'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:218
+
+  clientRefused:
+    title: Show the picked client, and why it may not run
+    description: >-
+      The client's ID, environment, authentication and whether it lists the redirect URI, the refusal with its error
+      code and its hint, and the scopes and the build button turned off. A client that does not list the redirect URI
+      gets a link to its page to add it.
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:339
+    on:
+      OPEN_CLIENT:
+        target: opening
+        effect: [openClient]
+        say: 'the developer picks another client'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:218
+
+  clientReady:
+    title: Show the picked client, ready to run
+    description: >-
+      The client's facts, the console's redirect URI, and its scopes as checkboxes, all checked, with Build the
+      authorization request. A client with no scopes says the run asks for none.
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:340
+    on:
+      OPEN_CLIENT:
+        target: opening
+        effect: [openClient]
+        say: 'the developer picks another client'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:218
+      START:
+        target: checkingStart
+        effect: [readAgain]
+        say: 'the developer presses Build the authorization request: the page posts startFlowTestFn with the client and the scopes kept'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:291
+
+  startRefused:
+    title: Say why the run did not start
+    description: >-
+      The client stays shown, with the refusal the start answered, its error code and its hint, and the build button
+      on again: nothing was kept.
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:297
+    on:
+      START:
+        target: checkingStart
+        effect: [readAgain]
+        say: 'the developer presses Build the authorization request again'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:291
+      OPEN_CLIENT:
+        target: opening
+        effect: [openClient]
+        say: 'the developer picks another client'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:218
+
+  # The start.
+
+  checkingStart:
+    title: Check the start's post
+    description: >-
+      The server function reads the developer's access token, then the console checks the post comes from the
+      portal's own pages and finds the session's id, which the run is kept under.
+    source: apps/developer-portal/src/server/actions/flow-test.server.ts:185
+    always:
+      - guard: noSession
+        target: sign_in_required.start
+        say: 'the session ended: the start answers unauthenticated'
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:192
+      - guard: foreignOrigin
+        target: startRefused
+        say: "the post is not from the portal's pages: the start answers forbidden, which the page shows as realm_unavailable"
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:301
+      - target: readingClientAndRealm
+        say: "the post is the portal's own, with a live session"
+        source: apps/developer-portal/src/server/flow-test.ts:392
+
+  readingClientAndRealm:
+    title: Read the client and the realm with the developer's token
+    description: >-
+      GET /developer/v1-rc.0/clients/{id} and GET /developer/v1-rc.0/realm, at once, with the developer's access token:
+      the client's effective environment and settings as the auth server resolves them, and the realm's
+      flowTestEnvironments.
+    source: apps/developer-portal/src/server/flow-test.ts:341
+    invoke: { external: developerApi }
+    on:
+      DONE:
+        target: admittingClient
+        say: 'the developer API answers the client and the realm'
+      FAIL.unauthenticated:
+        target: sign_in_required.start_token_refused
+        say: 'the developer API answers 401 to either read: the start answers unauthenticated'
+        source: apps/developer-portal/src/server/flow-test.ts:394
+      FAIL.notFound:
+        target: startRefused
+        say: "the client is no client of the developer's (404): client_not_found, logged as the refusal's error alone"
+        source: apps/developer-portal/src/server/flow-test.ts:395
+      FAIL.unavailable:
+        target: startRefused
+        say: "either read fails otherwise: realm_unavailable, logged as the refusal's error alone"
+        source: apps/developer-portal/src/server/flow-test.ts:395
+
+  admittingClient:
+    title: Hold the client to the realm's rule and to what the console can run
+    description: >-
+      The realm must be the one the portal signs in to. Then the environment rule comes first, so no change of the
+      client's settings lifts it in a live realm: the client's effective environment must be one of the realm's
+      flowTestEnvironments. Then the client must be on and not suspended, take the authorization code grant and the
+      code response type, authenticate with none or a client secret, list the console's redirect URI, and hold every
+      scope asked for. Each refusal is logged with its error code alone.
+    source: apps/developer-portal/src/server/flow-test.ts:399
+    always:
+      - guard: otherRealm
+        target: startRefused
+        say: "the developer API's realm is not the portal's: realm_mismatch"
+        source: apps/developer-portal/src/server/flow-test.ts:367
+      - guard: environmentRefused
+        target: startRefused
+        say: 'a production client in a live realm: environment_refused'
+        source: apps/developer-portal/src/server/flow-test.ts:244
+      - guard: disabled
+        target: startRefused
+        say: 'the client is off or suspended: client_disabled'
+        source: apps/developer-portal/src/server/flow-test.ts:246
+      - guard: noCodeGrant
+        target: startRefused
+        say: 'no authorization code grant or code response type: grant_missing'
+        source: apps/developer-portal/src/server/flow-test.ts:248
+      - guard: keyAuth
+        target: startRefused
+        say: 'it authenticates with private_key_jwt: client_authentication_unsupported'
+        source: apps/developer-portal/src/server/flow-test.ts:251
+      - guard: noRedirect
+        target: startRefused
+        say: "it does not list the console's redirect URI: redirect_uri_missing"
+        source: apps/developer-portal/src/server/flow-test.ts:253
+      - guard: unregisteredScope
+        target: startRefused
+        say: "a scope asked for is not the client's: scope_not_registered"
+        source: apps/developer-portal/src/server/flow-test.ts:255
+      - target: readingMetadata
+        say: 'the client may run, with these scopes'
+        source: apps/developer-portal/src/server/flow-test.ts:405
+
+  readingMetadata:
+    title: "Read the realm's authorization endpoint"
+    description: "The realm's discovery document, from the portal's cached copy: its issuer, its authorization and token endpoints, and whether it names itself in every answer."
+    source: apps/developer-portal/src/server/flow-test.ts:407
+    invoke: { external: realmDiscovery }
+    on:
+      DONE:
+        target: authorizing
+        effect: [startRun]
+        say: >-
+          the server makes a random 32-byte state and a code verifier, builds the request (response_type=code, the
+          client_id, the console's redirect_uri, the scopes, the state, the S256 code_challenge) and keeps the run under
+          the session's id, in place of its last one; the page reloads its view
+        source: apps/developer-portal/src/server/flow-test.ts:450
+      FAIL.unavailable:
+        target: startRefused
+        say: 'the discovery document cannot be read: realm_unavailable, with no log line'
+        source: apps/developer-portal/src/server/flow-test.ts:409
+
+  # The run.
+
+  authorizing:
+    title: Show the authorization request, and send the browser to the realm
+    description: >-
+      The run panel: step 1 done, with every parameter of the request (the state and the challenge among them, never
+      the verifier), and step 2 current, with Go to the realm, a link to the request. The run's end time is shown.
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:484
+    on:
+      GO_TO_REALM:
+        target: atRealm
+        say: "the developer follows Go to the realm: the browser asks for the realm's /oauth/authorize"
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:491
+      RELOAD:
+        target: opening
+        say: 'the developer reloads the page, or comes back to /flow-test'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:36
+      EXPIRE:
+        target: authorizing
+        effect: [dropRun]
+        say: 'ten minutes pass from the start: the run is gone from the store, and the page does not know it yet'
+        source: apps/developer-portal/src/server/flow-test-runs.ts:122
+      START_OVER:
+        target: discarding
+        effect: [postAgain]
+        say: 'the developer presses Start over'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:447
+      SIGN_OUT:
+        target: signed_out.run_dropped
+        say: "the developer presses Log out in the portal's header"
+        source: apps/developer-portal/src/server/portal-auth.ts:336
+
+  atRealm:
+    title: The browser at the realm
+    description: >-
+      The realm signs a user of it in, asks for consent where it does, and sends the browser back to the console's
+      redirect URI with its answer. The realm's pages have their own flows.
+    source: apps/developer-portal/src/server/flow-test.ts:414
+    on:
+      CALLBACK:
+        target: takingCallback
+        say: 'the realm sends the browser to GET /flow-test/callback with its answer'
+        source: apps/developer-portal/src/routes/flow-test/callback.ts:13
+      EXPIRE:
+        target: atRealm
+        effect: [dropRun]
+        say: 'ten minutes pass before the realm answers: the run is gone'
+        source: apps/developer-portal/src/server/flow-test-runs.ts:122
+      SIGN_IN_AGAIN:
+        target: atRealm
+        effect: [dropRun]
+        say: "a new sign-in to the portal replaces the session meanwhile, as in another tab: the old session's run is dropped"
+        source: apps/developer-portal/src/server/portal-auth.ts:309
+
+  # The realm's answer: GET /flow-test/callback.
+
+  takingCallback:
+    title: Check the realm's answer belongs to the session's run
+    description: >-
+      The answer is checked against the run of the session the cookie names, in this order: a run must wait for it;
+      its state must be the run's, compared in constant time, before anything else of it is read; its iss must be the
+      realm's (RFC 9207), and a realm that says it sends iss must send it, an error answer included; then an error
+      stops the run with that error, and otherwise there must be a code. A stopped run drops its verifier, never uses
+      the code, and logs its stage and its error code alone.
+    source: apps/developer-portal/src/server/flow-test.ts:454
+    always:
+      - guard: notSetUp
+        target: not_found.sign_in_not_set_up
+        say: 'the portal has no sign-in settings'
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:228
+      - guard: noRunWaiting
+        target: callbackNoRun
+        say: 'no session, no run, or a run that waits for no answer: logged as a line with no fields'
+        source: apps/developer-portal/src/server/flow-test.ts:457
+      - guard: stateMismatch
+        target: callbackStateMismatch
+        effect: [stopRun]
+        say: "the state is not the run's: state_mismatch"
+        source: apps/developer-portal/src/server/flow-test.ts:465
+      - guard: issMismatch
+        target: callbackIssMismatch
+        effect: [stopRun]
+        say: 'iss names another issuer: iss_mismatch'
+        source: apps/developer-portal/src/server/flow-test.ts:478
+      - guard: issMissing
+        target: callbackIssMissing
+        effect: [stopRun]
+        say: 'no iss from a realm that says it always sends one: iss_missing'
+        source: apps/developer-portal/src/server/flow-test.ts:474
+      - guard: realmAnsweredError
+        target: callbackRealmError
+        effect: [stopRun]
+        say: "the realm answered an error: the run stops at the authorization stage with that error and the realm's description, cut to 300 printable characters"
+        source: apps/developer-portal/src/server/flow-test.ts:485
+      - guard: codeMissing
+        target: callbackCodeMissing
+        effect: [stopRun]
+        say: 'neither a code nor an error: code_missing'
+        source: apps/developer-portal/src/server/flow-test.ts:495
+      - target: callbackCodeKept
+        effect: [keepCode]
+        say: "the answer is the run's, with a code: the run keeps it, and notes whether iss was sent"
+        source: apps/developer-portal/src/server/flow-test.ts:499
+
+  callbackNoRun:
+    title: Send an answer that no run waits for to the console, saying so
+    source: apps/developer-portal/src/server/flow-test.ts:459
+    response:
+      status: 303
+      headers:
+        Location: /flow-test?returned=no_run
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+    on:
+      FOLLOW:
+        target: opening
+        effect: [showNoRun]
+        say: 'the browser asks for /flow-test?returned=no_run'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:70
+
+  callbackStateMismatch:
+    title: Stop the run on an answer whose state is not the run's
+    source: apps/developer-portal/src/server/flow-test.ts:467
+    response:
+      status: 303
+      headers:
+        Location: /flow-test
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+    on:
+      FOLLOW:
+        target: opening
+        effect: [forgetNoRun]
+        say: 'the browser asks for /flow-test, with nothing of the answer in its address'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:36
+
+  callbackIssMismatch:
+    title: Stop the run on an answer that names another issuer
+    source: apps/developer-portal/src/server/flow-test.ts:480
+    response:
+      status: 303
+      headers:
+        Location: /flow-test
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+    on:
+      FOLLOW:
+        target: opening
+        effect: [forgetNoRun]
+        say: 'the browser asks for /flow-test'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:36
+
+  callbackIssMissing:
+    title: Stop the run on an answer without iss from a realm that sends it
+    source: apps/developer-portal/src/server/flow-test.ts:476
+    response:
+      status: 303
+      headers:
+        Location: /flow-test
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+    on:
+      FOLLOW:
+        target: opening
+        effect: [forgetNoRun]
+        say: 'the browser asks for /flow-test'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:36
+
+  callbackRealmError:
+    title: Stop the run on the realm's error
+    source: apps/developer-portal/src/server/flow-test.ts:492
+    response:
+      status: 303
+      headers:
+        Location: /flow-test
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+    on:
+      FOLLOW:
+        target: opening
+        effect: [forgetNoRun]
+        say: 'the browser asks for /flow-test'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:36
+
+  callbackCodeMissing:
+    title: Stop the run on an answer with neither a code nor an error
+    source: apps/developer-portal/src/server/flow-test.ts:497
+    response:
+      status: 303
+      headers:
+        Location: /flow-test
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+    on:
+      FOLLOW:
+        target: opening
+        effect: [forgetNoRun]
+        say: 'the browser asks for /flow-test'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:36
+
+  callbackCodeKept:
+    title: Keep the code, and send the browser to the console
+    source: apps/developer-portal/src/server/flow-test.ts:501
+    response:
+      status: 303
+      headers:
+        Location: /flow-test
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+    on:
+      FOLLOW:
+        target: opening
+        effect: [forgetNoRun]
+        say: 'the browser asks for /flow-test, with neither the code nor the state in its address'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:36
+
+  # The exchange.
+
+  codeReceived:
+    title: Show the answer's checks, and offer the exchange
+    description: >-
+      Steps 1 to 3 done: the state matched, iss named the realm or the realm sends none, and a code came back, which
+      stays on the server. Step 4 is current: Exchange the code, with a password field for a confidential client's
+      secret, for this run only.
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:521
+    on:
+      EXCHANGE:
+        target: checkingExchange
+        effect: [exchangeAgain]
+        say: 'the developer presses Exchange the code: the field is emptied at once, and the page posts exchangeFlowTestFn with the secret in its body'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:413
+      EXPIRE:
+        target: codeReceived
+        effect: [dropRun]
+        say: 'ten minutes pass from the start: the run and its code are gone'
+        source: apps/developer-portal/src/server/flow-test-runs.ts:122
+      START_OVER:
+        target: discarding
+        effect: [postAgain]
+        say: 'the developer presses Start over: the code is never used'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:447
+      SIGN_OUT:
+        target: signed_out.run_dropped
+        say: "the developer presses Log out in the portal's header"
+        source: apps/developer-portal/src/server/portal-auth.ts:336
+
+  secretMissing:
+    title: Ask for the client secret
+    description: 'The exchange answered that the client needs its secret: the field says to paste it. The run still waits, its code unused.'
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:529
+    on:
+      EXCHANGE:
+        target: checkingExchange
+        effect: [exchangeAgain]
+        say: 'the developer pastes the secret and presses Exchange the code'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:413
+      START_OVER:
+        target: discarding
+        effect: [postAgain]
+        say: 'the developer presses Start over'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:447
+
+  checkingExchange:
+    title: Check the exchange's post, and that a code waits
+    description: >-
+      The server function reads the developer's access token; the console checks the post is the portal's own, finds
+      the session's run, and takes the exchange only for a run that holds a code. A confidential client's exchange
+      needs a secret.
+    source: apps/developer-portal/src/server/actions/flow-test.server.ts:202
+    always:
+      - guard: noSession
+        target: sign_in_required.exchange
+        say: 'the session ended: the exchange answers unauthenticated'
+        source: apps/developer-portal/src/server/actions/flow-test.server.ts:209
+      - guard: foreignOrigin
+        target: codeReceived
+        say: "the post is not from the portal's pages: the exchange answers forbidden, and the page reloads its view, which is unchanged"
+        source: apps/developer-portal/src/server/flow-test.ts:505
+      - guard: noCodeWaiting
+        target: opening
+        say: 'no run holds a code: it expired, so the exchange answers no-code, and the page reloads its view'
+        source: apps/developer-portal/src/server/flow-test.ts:509
+      - guard: noSecret
+        target: secretMissing
+        say: 'a confidential client and no secret: the exchange answers needs-secret, and the run still waits'
+        source: apps/developer-portal/src/server/flow-test.ts:519
+      - target: rereadingClientAndRealm
+        effect: [takeCode]
+        say: 'the code and the verifier leave the run before anything is awaited, so a second exchange finds neither'
+        source: apps/developer-portal/src/server/flow-test.ts:523
+
+  rereadingClientAndRealm:
+    title: Read the client and the realm again
+    description: 'The rule holds where the tokens are made: whatever changed since the start, the client and the realm are read again first.'
+    source: apps/developer-portal/src/server/flow-test.ts:530
+    invoke: { external: developerApi }
+    on:
+      DONE:
+        target: readmittingClient
+        say: 'the developer API answers the client and the realm'
+      FAIL.unauthenticated:
+        target: sign_in_required.exchange_token_refused
+        effect: [stopRun]
+        say: 'the developer API answers 401: the run stops, logged as realm_unavailable, and the exchange answers unauthenticated'
+        source: apps/developer-portal/src/server/flow-test.ts:533
+      FAIL.notFound:
+        target: runStopped
+        effect: [stopRun]
+        say: 'the client is gone: client_not_found, at the console stage'
+        source: apps/developer-portal/src/server/flow-test.ts:536
+      FAIL.unavailable:
+        target: runStopped
+        effect: [stopRun]
+        say: 'either read fails otherwise: realm_unavailable, at the console stage'
+        source: apps/developer-portal/src/server/flow-test.ts:536
+
+  readmittingClient:
+    title: Hold the client to the realm's rule again
+    description: 'The same rule as at the start, the realm and the environment first, without the scopes. A refusal stops the run, and its code is never sent.'
+    source: apps/developer-portal/src/server/flow-test.ts:539
+    always:
+      - guard: otherRealm
+        target: runStopped
+        effect: [stopRun]
+        say: "the developer API's realm is not the portal's: realm_mismatch"
+        source: apps/developer-portal/src/server/flow-test.ts:536
+      - guard: environmentRefused
+        target: runStopped
+        effect: [stopRun]
+        say: 'the client is a production client of a live realm now: environment_refused'
+        source: apps/developer-portal/src/server/flow-test.ts:541
+      - guard: notRunnable
+        target: runStopped
+        effect: [stopRun]
+        say: 'the client was turned off, lost the grant or the redirect URI, or now authenticates with a key'
+        source: apps/developer-portal/src/server/flow-test.ts:541
+      - target: exchangingCode
+        say: 'the client may still run'
+        source: apps/developer-portal/src/server/flow-test.ts:549
+
+  exchangingCode:
+    title: Exchange the code at the realm's token endpoint
+    description: >-
+      One POST to the token endpoint, with a 10-second limit and no redirect followed: grant_type=authorization_code,
+      the code, the console's redirect_uri and the code verifier. A public client sends its client_id; a
+      client_secret_basic client sends the pasted secret in Basic, each part form-encoded; a client_secret_post client
+      sends it in the body. The secret goes nowhere else. Up to 64 KiB of the answer is read.
+    source: apps/developer-portal/src/server/flow-test.ts:570
+    invoke: { external: realmTokenEndpoint }
+    on:
+      DONE:
+        target: tokensShown
+        effect: [finishRun]
+        say: 'the token endpoint answers a JSON object with an access_token and a token_type: its string, number and boolean members go to the page once, and the run keeps none of them'
+        source: apps/developer-portal/src/server/flow-test.ts:611
+      FAIL.refused:
+        target: runStopped
+        effect: [stopRun]
+        say: "the token endpoint answers an OAuth error: the run stops at the token stage with that error and the realm's description"
+        source: apps/developer-portal/src/server/flow-test.ts:587
+      FAIL.unreadable:
+        target: runStopped
+        effect: [stopRun]
+        say: 'it answers an error with no OAuth error code, or a success that is no token response: token_unreadable'
+        source: apps/developer-portal/src/server/flow-test.ts:602
+      FAIL.unreachable:
+        target: runStopped
+        effect: [stopRun]
+        say: 'it cannot be reached, or does not answer within 10 seconds: token_unreachable'
+        source: apps/developer-portal/src/server/flow-test.ts:578
+
+  tokensShown:
+    title: Show the token response, with each token as a test token
+    description: >-
+      Steps 1 to 5 done. The page warns that these are test tokens, real tokens of the client decoded in the browser
+      with no signature checked, shows the response's other members, and each token (access, ID, refresh) with Test
+      token beside it, to copy, and its header and claims when it is a JWT. The page alone holds them.
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:552
+    on:
+      RELOAD:
+        target: opening
+        say: 'the developer reloads the page: the tokens are not read again'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:36
+      START_OVER:
+        target: discarding
+        effect: [postAgain]
+        say: 'the developer presses Start over'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:447
+      SIGN_OUT:
+        target: signed_out.run_dropped
+        say: "the developer presses Log out in the portal's header"
+        source: apps/developer-portal/src/server/portal-auth.ts:336
+
+  runFinished:
+    title: Show a finished run, whose tokens were shown once
+    description: 'The page was read again after the exchange: the tokens are gone, and step 5 says to start over for new ones.'
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:553
+    on:
+      START_OVER:
+        target: discarding
+        effect: [postAgain]
+        say: 'the developer presses Start over'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:447
+      SIGN_OUT:
+        target: signed_out.run_dropped
+        say: "the developer presses Log out in the portal's header"
+        source: apps/developer-portal/src/server/portal-auth.ts:336
+
+  runStopped:
+    title: Show where the run stopped, and why
+    description: >-
+      The run panel with the failure: its error code, the realm's description when it sent one, what it means and
+      how to fix it. The steps before the stop are done, the stopped one is marked, and the rest never came.
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:455
+    on:
+      START_OVER:
+        target: discarding
+        effect: [postAgain]
+        say: 'the developer presses Start over'
+        source: apps/developer-portal/src/routes/_authed/flow-test.tsx:447
+      SIGN_OUT:
+        target: signed_out.run_dropped
+        say: "the developer presses Log out in the portal's header"
+        source: apps/developer-portal/src/server/portal-auth.ts:336
+
+  discarding:
+    title: Drop the session's run, and open the client again
+    description: >-
+      The page posts discardFlowTestFn, then opens /flow-test?client=<the run's client> whatever it answered. The run
+      is dropped only for the portal's own post.
+    source: apps/developer-portal/src/server/flow-test.ts:615
+    always:
+      - guard: foreignOrigin
+        target: opening
+        effect: [forgetNoRun]
+        say: "the post is not from the portal's pages: the run stays, and the page shows it again"
+        source: apps/developer-portal/src/server/flow-test.ts:616
+      - target: opening
+        effect: [dropRun, forgetNoRun]
+        say: 'the run is dropped: its state, its verifier and any code go with it'
+        source: apps/developer-portal/src/server/flow-test.ts:619
+
+  # The answers.
+
+  sign_in_required.not_set_up:
+    type: final
+    title: Send a browser to the sign-in page while the portal cannot sign anyone in
+    source: apps/developer-portal/src/routes/_authed.tsx:12
+    response:
+      status: 307
+      headers:
+        Location: /login
+
+  sign_in_required.no_session:
+    type: final
+    title: Send a browser without a session to the sign-in page
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:38
+    response:
+      status: 307
+      headers:
+        Location: /login
+
+  sign_in_required.token_refused:
+    type: final
+    title: 'Send a browser whose token the developer API refused to the sign-in page'
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:38
+    response:
+      status: 307
+      headers:
+        Location: /login
+
+  sign_in_required.start:
+    type: final
+    title: Answer a start with no session as unauthenticated
+    description: 'The server function answers JSON; the page then goes to /login.'
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:293
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        kind: unauthenticated
+        page: 'the page goes to /login'
+
+  sign_in_required.start_token_refused:
+    type: final
+    title: 'Answer a start whose token the developer API refused as unauthenticated'
+    description: 'Nothing is kept. The server function answers JSON; the page then goes to /login.'
+    source: apps/developer-portal/src/server/flow-test.ts:394
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        kind: unauthenticated
+        page: 'the page goes to /login'
+
+  sign_in_required.exchange:
+    type: final
+    title: Answer an exchange with no session as unauthenticated
+    description: 'The run is left as it is, its code unused, until it expires. The page then goes to /login.'
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:415
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        kind: unauthenticated
+        page: 'the page goes to /login'
+
+  sign_in_required.exchange_token_refused:
+    type: final
+    title: "Stop the run whose developer's token was refused, and answer unauthenticated"
+    description: 'The code already left the run and is never sent. The page then goes to /login.'
+    source: apps/developer-portal/src/server/flow-test.ts:534
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        kind: unauthenticated
+        page: 'the page goes to /login'
+
+  signed_out.run_dropped:
+    type: final
+    title: Drop the run as its session signs out
+    description: >-
+      The portal's sign-out drops the session's run before it ends the session, and answers as
+      flows/developer/portal-sign-in draws it.
+    source: apps/developer-portal/src/server/portal-auth.ts:506
+    response:
+      status: 303
+      headers:
+        Location: "the realm's end-session endpoint, or /login when the realm publishes none"
+        Set-Cookie: the session cookie cleared
+        Cache-Control: no-store
+
+  console_page.no_clients:
+    type: final
+    title: Say the developer has no client to run yet
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:199
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the console's realm panel, and step 1: You have no client yet, a link to register one with the authorization
+        code grant and the redirect URI, and the redirect URI to copy
+
+  console_page.unavailable:
+    type: final
+    title: Say the realm could not be read
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:82
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the console with the alert The realm could not be read, and to try again in a moment'
+
+  not_found.sign_in_not_set_up:
+    type: final
+    title: Answer the callback as missing while the portal has no sign-in settings
+    source: apps/developer-portal/src/server/actions/flow-test.server.ts:229
+    response:
+      status: 404
+      headers:
+        Content-Type: text/plain; charset=utf-8
+        Cache-Control: no-store
+      body: Sign-in is not set up on this portal.
+
+assertions:
+  - id: no-live-production-run
+    never: "state in ['authorizing', 'exchangingCode'] and environment == 'production' and pairing != 'sandbox'"
+    say: "The console never asks a live realm for a production client's code, and never exchanges one there: only a sandbox runs production clients"
+    source: apps/developer-portal/src/server/flow-test.ts:243
+  - id: no-code-from-an-unchecked-answer
+    never: >-
+      state == 'callbackCodeKept' and (answer in ['wrongState', 'otherIssuer', 'realmError', 'noCode'] or
+      (answer == 'noIss' and issSupported))
+    say: "A code is kept only from an answer with the run's state and, where the realm sends it, the realm's iss"
+    source: apps/developer-portal/src/server/flow-test.ts:465
+  - id: exchange-only-a-kept-code
+    never: "state == 'exchangingCode' and run != 'exchanging'"
+    say: 'The token endpoint is asked only with a code the callback kept, which left the run as the exchange started'
+    source: apps/developer-portal/src/server/flow-test.ts:523
+  - id: no-confidential-exchange-without-a-secret
+    never: "state == 'exchangingCode' and auth == 'confidential' and secret == 'empty'"
+    say: "A confidential client's code is never sent without the secret pasted for the run"
+    source: apps/developer-portal/src/server/flow-test.ts:519
+  - id: no-run-without-a-session
+    never: "state in ['authorizing', 'exchangingCode'] and session == 'none'"
+    say: 'A run starts and exchanges only for a live portal session'
+    source: apps/developer-portal/src/server/flow-test.ts:390
+  - id: refused-clients-never-run
+    never: "state == 'exchangingCode' and (settings != 'runnable' or realm == 'other')"
+    say: 'The code of a client the console cannot run, or of another realm, is never exchanged'
+    source: apps/developer-portal/src/server/flow-test.ts:539

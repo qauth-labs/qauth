@@ -114,6 +114,7 @@ operations:
   GET /developer/v1-rc.0/search: { flow: [portal-search] }
   POST /developer/v1-rc.0/tokens/inspect: { flow: [token-inspection] }
   POST /developer/v1-rc.0/resource-servers: { flow: [resource-server-registration] }
+  GET /developer/v1-rc.0/realm: { flow: [flow-test] }
 
 # The routes of the admin console (apps/admin-console, #677), by app: the console answers on its own origin, so its
 # paths are kept apart from the auth server's operations above, some of which they repeat (POST /auth/logout).
@@ -240,3 +241,5 @@ routes:
     GET /resource-servers/new: { flow: [portal-sign-in, resource-server-registration] }
     GET /resource-servers/{resourceServerId}:
       { flow: [portal-sign-in, resource-server-registration] }
+    GET /flow-test: { flow: [portal-sign-in, flow-test] }
+    GET /flow-test/callback: { flow: [flow-test] }
