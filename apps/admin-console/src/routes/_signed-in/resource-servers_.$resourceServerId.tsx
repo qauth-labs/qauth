@@ -284,9 +284,10 @@ function ResourceServerScreen({
             label: label('resource') ?? 'resource',
             before: held.resource,
             after: null,
-            // One in force is the audience of no token from then on; one that is not changes
-            // nothing a token carries.
-            direction: held.status === 'approved' ? 'tightening' : 'neutral',
+            // Its indicator is then one no one registered, which a request may name again (a
+            // pending, rejected or disabled one is refused until then), and its scopes no longer
+            // keep to the clients it was open to: whatever its status, a deletion loosens.
+            direction: 'loosening',
           },
         ]
       ),

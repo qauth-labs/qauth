@@ -286,7 +286,7 @@ states:
       scopes and its indicator off the realm and cannot be undone. The decisions, the form and the deletion are
       disabled while the page holds no current version of it. After a Review the change that found it as it is, a
       status under the form says nothing changed.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:296
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:297
     on:
       APPROVE:
         target: previewing
@@ -328,7 +328,7 @@ states:
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete resource server'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:432
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:433
       NAVIGATE:
         target: left
         say: "the admin leaves the page, by Back to the resource servers, the developer's account or the navigation"
@@ -384,7 +384,7 @@ states:
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete resource server'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:432
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:433
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
@@ -431,7 +431,7 @@ states:
     description: >-
       An error alert over the facts: the refusal with its code, the session that ended or the console that stopped
       answering. Nothing changed, and the form stays as the admin left it.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:314
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:315
     on:
       APPROVE:
         target: previewing
@@ -471,7 +471,7 @@ states:
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete resource server'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:432
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:433
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
@@ -484,7 +484,7 @@ states:
       resource indicator, which says the deletion takes the resource server's scopes and its indicator off the realm,
       so no token names it and its developer no longer sees it, and that it cannot be undone; and a field for the
       phrase, the resource indicator. Review the deletion stays disabled until the field holds it.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:439
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:440
     on:
       TYPE:
         target: confirmingDelete
@@ -495,22 +495,23 @@ states:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the deletion with the indicator typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:443
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:444
       CANCEL:
         target: serverShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:444
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:445
 
   reviewing:
     title: Review the decision, the change or the deletion before saving it
     description: >-
       A decision's and a change's diff is the admin API's preview: the status, the name, the scopes and who may ask,
       each from what it is to what it becomes, in words, marked tightening or loosening. A deletion's diff is the
-      console's: the resource indicator, from its value to none, marked tightening for one in force. Above it, what
+      console's: the resource indicator, from its value to none, marked loosening, since a request may name it again
+      once no one registers it. Above it, what
       the save does: an approval or a rejection of one a developer registered says the developer is told by mail.
       Each is a security operation, so the page says it needs the step-up. The decisions, the form and the deletion
       are disabled while the review is open.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:317
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:318
     on:
       SAVE:
         target: steppingUp
@@ -519,7 +520,7 @@ states:
       CANCEL:
         target: serverShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:321
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:322
 
   steppingUp:
     title: Run the decision, the change or the deletion through the step-up
@@ -580,14 +581,14 @@ states:
       CANCEL:
         target: serverShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:321
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:322
 
   serverMoved:
     title: Say the resource server changed since the page loaded
     description: >-
       No review is open, and the page says the resource server changed since it loaded, so the change was not made,
       with a link that loads the page again. Until then the decisions, the form and the deletion are disabled.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:307
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:308
     on:
       RELOAD:
         target: serverShown
@@ -595,7 +596,7 @@ states:
         say: >-
           the admin follows Load the page again: the page reads the resource server as it now stands, its status and
           its version
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:309
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:310
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
@@ -606,7 +607,7 @@ states:
   approved:
     type: final
     title: Say the resource server was approved, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:488
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:489
     response:
       body:
         outcome: >-
@@ -616,7 +617,7 @@ states:
   rejected:
     type: final
     title: Say the resource server was rejected, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:490
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:491
     response:
       body:
         outcome: >-
@@ -626,7 +627,7 @@ states:
   disabled:
     type: final
     title: Say the resource server was disabled, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:492
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:493
     response:
       body:
         outcome: >-
@@ -636,7 +637,7 @@ states:
   updated:
     type: final
     title: Say the resource server was changed, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:494
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:495
     response:
       body:
         outcome: >-

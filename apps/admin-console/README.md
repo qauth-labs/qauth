@@ -334,7 +334,9 @@ tokens, registered by its resource indicator. Only one `approved` is in force: o
   `resourceServers.preview`, and names the version the page read (`If-Match`); a preview that read
   another version, or a save refused with 412, leaves the page saying the resource server changed,
   and it changes nothing until it is loaded again. A deletion has no preview: the page describes
-  its diff itself, a tightening for one in force.
+  its diff itself, as a loosening: the indicator is then one no one registered, which a request may
+  name again, and its scopes no longer keep to the clients it was open to. Disabling one keeps it out
+  of every token; deleting it does not.
 - When a developer's resource server is approved or rejected, the admin API tells its developer by
   mail; the review says so before the save. An operator's resource server has no developer.
 - The resource indicator stays as registered: the admin API refuses a change of it, and the form

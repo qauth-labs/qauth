@@ -68,7 +68,7 @@
   "ResourceServers.unchanged": "Nothing changed: change a value first.",
   "ResourceServers.review": "Review the change",
   "ResourceServers.deleteHeading": "Delete the resource server",
-  "ResourceServers.deleteBody": "Deleting the resource server takes its scopes and its indicator off the realm: no token names it from then on, and its developer no longer sees it. It cannot be undone.",
+  "ResourceServers.deleteBody": "Deleting the resource server takes its registration off the realm, and its developer no longer sees it. Its indicator is then one no one registered: a request may name it again, and its scopes no longer keep to the clients it was open to. To keep it out of every token, disable it instead. It cannot be undone.",
   "ResourceServers.deleteOpen": "Delete resource server",
   "ResourceServers.confirmTitle": "Delete the resource server {uri}?",
   "ResourceServers.typeLabel": "Type {phrase} to confirm",

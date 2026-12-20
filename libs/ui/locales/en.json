@@ -9448,7 +9448,7 @@
     "description": "The heading of the section that deletes a resource server."
   },
   "admin.resource-servers.delete.body": {
-    "message": "Deleting the resource server takes its scopes and its indicator off the realm: no token names it from then on, and its developer no longer sees it. It cannot be undone.",
+    "message": "Deleting the resource server takes its registration off the realm, and its developer no longer sees it. Its indicator is then one no one registered: a request may name it again, and its scopes no longer keep to the clients it was open to. To keep it out of every token, disable it instead. It cannot be undone.",
     "description": "What deleting a resource server does: on its page, in its confirmation and above its diff."
   },
   "admin.resource-servers.delete.open": {
