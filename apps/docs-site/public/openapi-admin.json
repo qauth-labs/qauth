@@ -14436,7 +14436,7 @@
       "get": {
         "operationId": "resourceServers.list",
         "summary": "List the resource servers of a realm",
-        "description": "Every resource server (protected resource, RFC 8707 and RFC 9728) the realm registers, newest first, one page at a time, each with the scopes it defines, their consent texts by locale and who may ask for them.",
+        "description": "Every resource server (protected resource, RFC 8707 and RFC 9728) the realm registers, newest first, one page at a time, each with the scopes it defines, their consent texts by locale and who may ask for them. `status` keeps those of one status, such as the pending ones that wait for an admin.",
         "parameters": [
           {
             "schema": {
@@ -14458,6 +14458,21 @@
             "in": "query",
             "name": "cursor",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "disabled"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "description": "Only the resource servers with this status: `pending` is the queue of the ones a developer registered that wait for an admin."
           },
           {
             "schema": {

@@ -65,6 +65,7 @@ interface ResourceServerBody {
   scopes: { scope: string; text: Record<string, string>; sensitive: boolean }[];
   clients: 'any_client' | string[];
   accessTokenSigningAlg: 'RS256' | null;
+  status: 'pending' | 'approved' | 'rejected' | 'disabled';
   version: number;
 }
 
@@ -169,16 +170,21 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     return { userId, token, approver: { realmId: realm.id, accountId: userId } };
   }
 
-  /** A resource server stored as the seed manifest stores one. */
+  /**
+   * A resource server stored as the seed manifest stores one; with `status`,
+   * one that stands as a developer's registration may (#605).
+   */
   async function storedResourceServer(
     realmId: string,
-    resource = `https://${randomUUID()}.example.com/mcp`
+    resource = `https://${randomUUID()}.example.com/mcp`,
+    status?: 'pending' | 'approved' | 'rejected' | 'disabled'
   ) {
     const row = await app().repositories.protectedResources.create(realmId, resource, {
       scopes: [{ ...NOTES_READ, sensitive: false }],
       anyClient: false,
       clientIds: ['notes-app'],
       accessTokenSigningAlg: null,
+      ...(status === undefined ? {} : { status }),
     });
     if (row === undefined) throw new Error('the resource server was not stored');
     return row;
@@ -340,6 +346,93 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     expect(
       (await app().repositories.protectedResources.findById(realm.id, stored.id))?.version
     ).toBe(1);
+  });
+
+  it('lists the pending ones alone when the list names status=pending, the queue an admin reviews (#705)', async () => {
+    const realm = await defaultRealm();
+    const pending = await storedResourceServer(realm.id, undefined, 'pending');
+    const approved = await storedResourceServer(realm.id);
+    const rejected = await storedResourceServer(realm.id, undefined, 'rejected');
+    const elsewhere = await storedResourceServer(await otherRealm(), undefined, 'pending');
+    const viewer = await adminWith('viewer', 'qauth:admin:read');
+
+    const queue = await send(
+      'GET',
+      `${serversPath(realm.id)}?status=pending&limit=100`,
+      viewer.token
+    );
+    expect(queue.statusCode, queue.body).toBe(200);
+    const items = queue.json<{ items: ResourceServerBody[] }>().items;
+    expect(items.map((item) => item.id)).toContain(pending.id);
+    expect(items.map((item) => item.id)).not.toContain(approved.id);
+    expect(items.map((item) => item.id)).not.toContain(rejected.id);
+    expect(items.map((item) => item.id)).not.toContain(elsewhere.id);
+    expect(items.every((item) => item.status === 'pending')).toBe(true);
+
+    const unknown = await send('GET', `${serversPath(realm.id)}?status=waiting`, viewer.token);
+    expect(unknown.statusCode, unknown.body).toBe(400);
+  });
+
+  it('refuses qauth:admin:write the approval and the rejection of a pending resource server: both are security operations (#705)', async () => {
+    const realm = await defaultRealm();
+    const pending = await storedResourceServer(realm.id, undefined, 'pending');
+    // A security admin's role holds every permission; its token's scopes stop at write.
+    const writer = await adminWith('security-admin', 'qauth:admin:read qauth:admin:write');
+    const etag = await etagOf(realm.id, pending.id, writer);
+
+    for (const status of ['approved', 'rejected']) {
+      const response = await patchServer(realm.id, pending.id, writer, { status }, etag);
+      expect(response.statusCode, response.body).toBe(403);
+      expect(response.headers['www-authenticate']).toContain('error="insufficient_scope"');
+      expect(response.headers['www-authenticate']).toContain('qauth:admin:security');
+    }
+    expect(
+      await app().repositories.protectedResources.findById(realm.id, pending.id)
+    ).toMatchObject({ status: 'pending', version: 1 });
+
+    // Under qauth:admin:security the preview says so, and the approval runs
+    // once a passkey approval names it.
+    const securityAdmin = await adminWith('security-admin');
+    const preview = await send(
+      'POST',
+      `${serverPath(realm.id, pending.id)}/preview`,
+      securityAdmin.token,
+      JSON.stringify({ status: 'approved' }),
+      { 'content-type': MERGE_PATCH }
+    );
+    expect(preview.statusCode, preview.body).toBe(200);
+    expect(preview.json()).toMatchObject({
+      etag,
+      class: 'security',
+      approvalRequired: true,
+      changes: [{ path: 'status', before: 'pending', after: 'approved' }],
+    });
+    const unapproved = await patchServer(
+      realm.id,
+      pending.id,
+      securityAdmin,
+      { status: 'approved' },
+      etag
+    );
+    expect(unapproved.statusCode).toBe(403);
+    expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
+    const approvalId = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'resourceServers.update',
+      { resourceServerId: pending.id },
+      { status: 'approved' }
+    );
+    const approved = await patchServer(
+      realm.id,
+      pending.id,
+      securityAdmin,
+      { status: 'approved' },
+      etag,
+      { 'qauth-approval': approvalId }
+    );
+    expect(approved.statusCode, approved.body).toBe(200);
+    expect(approved.json<ResourceServerBody>()).toMatchObject({ status: 'approved', version: 2 });
   });
 
   it('registers a resource server once approved, and refuses a second one for the same indicator with 409', async () => {

@@ -103,6 +103,14 @@ const RESOURCE_SERVER_LIST = 'admin.resourceServers';
 const REALM_RESOURCE_CONSTRAINT = 'protected_resources_realm_resource';
 
 const realmParams = z.object({ realmId: z.uuid() });
+
+/** The list's query: a page, and the status the queue of pending ones names (#705). */
+const listQuery = pageQuerySchema.extend({
+  status: protectedResourceStatusSchema.optional().meta({
+    description:
+      'Only the resource servers with this status: `pending` is the queue of the ones a developer registered that wait for an admin.',
+  }),
+});
 const resourceServerParams = z.object({ realmId: z.uuid(), resourceServerId: z.uuid() });
 
 /** A JSON Pointer of the lines' problems as a Zod issue path. */
@@ -306,17 +314,17 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'List the resource servers of a realm',
         description:
-          'Every resource server (protected resource, RFC 8707 and RFC 9728) the realm registers, newest first, one page at a time, each with the scopes it defines, their consent texts by locale and who may ask for them.',
+          'Every resource server (protected resource, RFC 8707 and RFC 9728) the realm registers, newest first, one page at a time, each with the scopes it defines, their consent texts by locale and who may ask for them. `status` keeps those of one status, such as the pending ones that wait for an admin.',
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
-        querystring: pageQuerySchema,
+        querystring: listQuery,
         response: { 200: resourceServerPageSchema },
       },
     },
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const { limit, cursor } = request.query;
+      const { limit, cursor, status } = request.query;
       const page = await readPage(
         {
           list: RESOURCE_SERVER_LIST,
@@ -325,7 +333,13 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
           position: (row: ProtectedResourceRecord) => ({ at: row.createdAt, id: row.id }),
           item: adminResourceServerOf,
         },
-        (keyset) => request.server.repositories.protectedResources.pageByRealm(realmId, keyset, tx)
+        (keyset) =>
+          request.server.repositories.protectedResources.pageByRealm(
+            realmId,
+            keyset,
+            tx,
+            status === undefined ? undefined : { status }
+          )
       );
       reply.header('cache-control', 'no-store');
       return page;
