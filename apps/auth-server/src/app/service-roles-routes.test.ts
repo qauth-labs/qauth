@@ -232,6 +232,9 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // The developer API's search box and token inspector (#607).
   'GET /developer/v1-rc.0/search',
   'POST /developer/v1-rc.0/tokens/inspect',
+  // The realm the developer works in, which the portal's flow test console
+  // reads (#715).
+  'GET /developer/v1-rc.0/realm',
 ];
 
 /**

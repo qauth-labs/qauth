@@ -99,6 +99,17 @@ describe('readPortalSettings (#710)', () => {
     expect(problemOf({ issuer: 'not a url' })).toBe('PORTAL_ISSUER is not a URL.');
   });
 
+  it("reads the other realm's portal as an origin, and refuses one with a path (#715)", () => {
+    expect(readPortalSettings(SIGN_IN, readKey)?.twinOrigin).toBeUndefined();
+    expect(readPortalSettings({ ...SIGN_IN, twinUrl: ' ' }, readKey)?.twinOrigin).toBeUndefined();
+    expect(
+      readPortalSettings({ ...SIGN_IN, twinUrl: 'https://sandbox-portal.example.com' }, readKey)
+        ?.twinOrigin
+    ).toBe('https://sandbox-portal.example.com');
+    expect(problemOf({ twinUrl: 'https://sandbox-portal.example.com/x' })).toContain('no path');
+    expect(problemOf({ twinUrl: 'http://sandbox-portal.example.com' })).toContain('must use https');
+  });
+
   it('names a key file it cannot read, and never prints the key', () => {
     expect(
       problemOf({}, () => {

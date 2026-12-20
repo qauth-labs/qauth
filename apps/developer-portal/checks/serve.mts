@@ -10,7 +10,11 @@
  *   portal's own pages, headers and server functions are what they read. It
  *   answers `502` until the sign-in is done, and Playwright waits for it.
  *   Every answer is inspected on its way: one that carries a token the realm
- *   issued, in a header or its body, stops the run.
+ *   issued the portal, in a header or its body, stops the run, and so does
+ *   a test client's token anywhere but in the answer to a POST (the flow test
+ *   console's exchange, #715). A request with the cookie
+ *   `ui_checks_session=flow-test` goes with a second developer session, so
+ *   the check that runs a flow keeps its run apart from every other check.
  * - `127.0.0.1:4463`, the fake realm (`src/testing/fake-realm.ts`): its
  *   OpenID endpoints, which check the system client's key, PKCE and the code
  *   as QAuth does.
@@ -35,6 +39,11 @@
  *   refused (400). A token inspection answers by what the token ends with:
  *   `.not-issued` is the one 404, `.limited` a 429, any other an inspection
  *   of an expired access token of `demo`. The answer never holds the token.
+ *   The realm (#715) is a live realm paired with a sandbox, whose console runs
+ *   development and staging clients: `flowtest`, a development public client
+ *   the fake realm runs the code + PKCE flow for, and `backend`, a staging
+ *   client with a secret, both listing the console's redirect URI; `demo` and
+ *   `empty` are production clients, which the console refuses.
  * - `127.0.0.1:4461`, the portal: `dist/apps/developer-portal/server/index.mjs`,
  *   which the command in `pages.json` builds first, with a client key made
  *   for this run alone. Its public URL is the front's. Before it starts, the
@@ -71,6 +80,15 @@ const REALM = `http://${HOST}:${REALM_PORT}`;
 const DEVELOPER = '/developer/v1-rc.0';
 /** The session cookie on a plain-http loopback origin (`src/server/portal-auth.ts`). */
 const SESSION_COOKIE = 'qauth_portal_session';
+/** The flow test console's redirect URI (#715): the portal's public URL is the front's. */
+const FLOW_TEST_CALLBACK = `${FRONT}/flow-test/callback`;
+/**
+ * The cookie a check sets to be the second developer session (#715): the flow
+ * test console keeps one run per session, so a check that runs a flow does it
+ * in a session of its own, and every other check reads the console with no
+ * run in it.
+ */
+const FLOW_SESSION_MARKER = 'ui_checks_session=flow-test';
 const DIST = join(import.meta.dirname, '../../../dist/apps/developer-portal');
 
 /**
@@ -99,7 +117,6 @@ for (const file of readdirSync(assetsDirectory).filter((name) => name.endsWith('
 }
 
 const { privateJwk, publicJwk } = await createClientKeyPair();
-const realm = await createFakeRealm({ issuer: REALM, clientKey: publicJwk });
 
 // The portal reads its client key from a file, as a deployment's secret
 // mount gives it; this one lives as long as the run.
@@ -132,6 +149,24 @@ function client(id: string, name: string, description: string | null) {
     createdAt: '2026-11-02T09:00:00.000Z',
     updatedAt: '2026-12-01T10:30:00.000Z',
     lastUsedAt: '2026-12-14T08:15:00.000Z',
+  };
+}
+
+/** A client of the developer's that the flow test console runs (#715). */
+function flowTestClient(
+  id: string,
+  name: string,
+  environment: string,
+  method: 'none' | 'client_secret_basic'
+) {
+  return {
+    ...client(id, name, null),
+    // Neither matches the search page's `app`, so its states read as before.
+    client_id: `${id}-3f9a1c`,
+    redirect_uris: [`https://${id}.example.com/callback`, FLOW_TEST_CALLBACK],
+    scopes: ['openid', 'profile'],
+    token_endpoint_auth_method: method,
+    environment,
   };
 }
 
@@ -186,7 +221,39 @@ const CLIENTS = {
     families: [],
     sessions: [],
   },
+  // #715: a development public client the console runs to its tokens, and a
+  // staging client that authenticates with a secret.
+  flowtest: {
+    client: flowTestClient('flowtest', 'Flow test client', 'development', 'none'),
+    families: [],
+    sessions: [],
+  },
+  backend: {
+    client: flowTestClient('backend', 'Billing backend', 'staging', 'client_secret_basic'),
+    families: [],
+    sessions: [],
+  },
 } as const;
+
+/**
+ * The realm the developer works in (#715), as the developer API reads it: a
+ * live realm whose clients may be development clients, paired with a
+ * sandbox. The console runs development and staging clients here.
+ */
+const REALM_INFO = {
+  name: 'ui-checks',
+  issuer: REALM,
+  environmentCeiling: 'development',
+  sandbox: false,
+  pairedRealm: { name: 'ui-checks-sandbox', issuer: 'https://sandbox.example.com' },
+  flowTestEnvironments: ['development', 'staging'],
+};
+
+const realm = await createFakeRealm({
+  issuer: REALM,
+  clientKey: publicJwk,
+  testClients: [CLIENTS.flowtest.client.client_id],
+});
 
 type StubClient = (typeof CLIENTS)[keyof typeof CLIENTS];
 
@@ -512,6 +579,10 @@ const api = createServer((request, response) => {
     });
     return;
   }
+  if (path === `${DEVELOPER}/realm` && request.method === 'GET') {
+    json(response, 200, REALM_INFO, { 'cache-control': 'no-store' });
+    return;
+  }
   if (path === `${DEVELOPER}/cimd/validate` && request.method === 'POST') {
     body(request)
       .then((input) =>
@@ -640,6 +711,8 @@ const realmServer = createServer((incoming, response) => {
 // ── The sign-in this script does, and the front ─────────────────────────────
 
 let sessionCookie: string | undefined;
+/** The second developer session, for the check that runs a flow (#715). */
+let flowSessionCookie: string | undefined;
 
 /** One request to the portal, with the cookies given. */
 async function portalFetch(path: string, cookie?: string): Promise<Response> {
@@ -653,8 +726,8 @@ async function portalFetch(path: string, cookie?: string): Promise<Response> {
 const pairsOf = (response: Response): string[] =>
   response.headers.getSetCookie().map((cookie) => cookie.split(';')[0] ?? '');
 
-/** Sign the developer in through the portal's own routes, as a browser would. */
-async function signIn(): Promise<void> {
+/** Sign the developer in through the portal's own routes, as a browser would: the session cookie. */
+async function signIn(): Promise<string> {
   const start = await portalFetch('/auth/login?returnTo=%2Fclients');
   const location = start.headers.get('location');
   if (start.status !== 302 || location === null) throw new Error(`sign-in: ${start.status}`);
@@ -663,13 +736,14 @@ async function signIn(): Promise<void> {
   const done = await portalFetch(`${callback.pathname}${callback.search}`, login);
   const session = pairsOf(done).find((pair) => pair.startsWith(`${SESSION_COOKIE}=`));
   if (done.status !== 303 || session === undefined) throw new Error(`callback: ${done.status}`);
-  sessionCookie = session;
+  return session;
 }
 
 async function signInOnceUp(): Promise<void> {
   for (let attempt = 0; attempt < 600; attempt += 1) {
     try {
-      await signIn();
+      flowSessionCookie = await signIn();
+      sessionCookie = await signIn();
       return;
     } catch {
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -679,11 +753,18 @@ async function signInOnceUp(): Promise<void> {
   stop();
 }
 
-/** The realm's tokens an answer carries, in a header or its body. */
-function tokensIn(headers: IncomingMessage['headers'], body: Buffer): string[] {
+/** The tokens of `issued` an answer carries, in a header or its body. */
+function tokensIn(
+  issued: readonly string[],
+  headers: IncomingMessage['headers'],
+  body: Buffer
+): string[] {
   const text = `${JSON.stringify(headers)}\n${body.toString('latin1')}`;
-  return realm.issuedTokens().filter((token) => text.includes(token));
+  return issued.filter((token) => text.includes(token));
 }
+
+/** The test client's tokens the browser was given, each once (#715). */
+const shownTestTokens = new Set<string>();
 
 const front = createServer((request, response) => {
   if (sessionCookie === undefined) {
@@ -692,7 +773,11 @@ const front = createServer((request, response) => {
     request.resume();
     return;
   }
-  const headers = { ...request.headers, cookie: sessionCookie };
+  const flowCheck = (request.headers.cookie ?? '').split(/;\s*/).includes(FLOW_SESSION_MARKER);
+  const headers = {
+    ...request.headers,
+    cookie: flowCheck && flowSessionCookie !== undefined ? flowSessionCookie : sessionCookie,
+  };
   const upstream = httpRequest(
     { host: HOST, port: PORTAL_PORT, method: request.method, path: request.url, headers },
     (answer) => {
@@ -700,8 +785,16 @@ const front = createServer((request, response) => {
       answer.on('data', (chunk: Buffer) => chunks.push(chunk));
       answer.on('end', () => {
         const body = Buffer.concat(chunks);
-        // #710: no token the realm issued reaches the browser.
-        if (tokensIn(answer.headers, body).length > 0) {
+        // #710: no token the realm issued the portal reaches the browser.
+        // #715: a test client's tokens reach it only in the answer to the
+        // flow test console's exchange, a server function's POST, and once:
+        // any other answer that carries one fails the check.
+        const testTokens = tokensIn(realm.issuedTestTokens(), answer.headers, body);
+        const testTokensRefused =
+          testTokens.length > 0 &&
+          (request.method !== 'POST' || testTokens.some((token) => shownTestTokens.has(token)));
+        for (const token of testTokens) shownTestTokens.add(token);
+        if (tokensIn(realm.issuedTokens(), answer.headers, body).length > 0 || testTokensRefused) {
           process.stderr.write(`The portal's answer to ${request.url} carries a token.\n`);
           response.writeHead(500).end();
           process.exitCode = 1;

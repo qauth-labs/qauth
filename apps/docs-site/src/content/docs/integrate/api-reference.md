@@ -1429,6 +1429,32 @@ nothing of any of them. The token is never logged, stored or answered. Each call
 `TOKEN_INSPECT_RATE_LIMIT` tokens (30) per `TOKEN_INSPECT_RATE_WINDOW` seconds (60). Errors: `400`,
 `401`, `403`, `404`, `429`.
 
+### `GET /developer/v1-rc.0/realm`
+
+The realm the caller works in, which the developer portal's flow test console reads (#715). Reads:
+`qauth:developer:read`. **`200 OK`**, with `Cache-Control: no-store`:
+
+```json
+{
+  "name": "acme-sandbox",
+  "issuer": "https://sandbox.acme.example.com",
+  "environmentCeiling": "staging",
+  "sandbox": true,
+  "pairedRealm": { "name": "acme", "issuer": "https://acme.example.com" },
+  "flowTestEnvironments": ["development", "staging", "production"]
+}
+```
+
+`environmentCeiling` is the realm's ADR-008 ceiling: a client runs as the stricter of its own
+environment and it, which a client's `environment` already gives. `sandbox` says whether the realm is
+the paired sandbox of a live realm (ADR-019 Decision 11), and `pairedRealm` names the other realm of
+the pair by its name and issuer: the sandbox of a live realm, or the live realm of a sandbox; `null`
+when the realm has no pair. `flowTestEnvironments` lists the effective environments whose clients
+the portal's flow test console runs here: `development` and `staging` in a live realm, and
+`production` too in a sandbox, whose tokens name its own issuer and so pass at no resource server of
+the live realm. The portal refuses a flow test of a client whose `environment` is not in it. Errors:
+`401`, `403`.
+
 ---
 
 ### Resource servers

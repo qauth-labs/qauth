@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A flow test console in the developer portal** ([#715], ADR-008,
+  ADR-019 Decision 11). `/flow-test` runs the authorization code flow
+  with PKCE against one of the developer's own clients, a step at a
+  time: the request, the realm's answer with its `state` and `iss`
+  checks, the code exchange, and the access and ID tokens, decoded in
+  the browser and labelled as test tokens. The portal's server runs the
+  flow and refuses a client whose effective environment the realm does
+  not let the console run, at the start and again before the exchange:
+  a live realm runs development and staging clients, its paired sandbox
+  production clients too, so the console never mints a live realm's
+  production tokens. `state` and the code verifier stay on the portal's
+  server, a confidential client's secret is pasted for one run and kept
+  nowhere, and the tokens go to the page once. The developer API's new
+  `developer.realm.get` (`GET /developer/v1-rc.0/realm`) reads the
+  developer's realm: its issuer, whether it is a sandbox, its pair and
+  `flowTestEnvironments`. `PORTAL_TWIN_URL` names the other realm's
+  portal, which the page's Sandbox/Live switch links to.
 - **One search box and a token inspector in the admin console and the
   developer portal** ([#607], ADR-020 §5 criterion 3, ADR-019 Decision 9).
   The admin API's `search.run` (`GET
@@ -8852,6 +8869,7 @@ It adds migrations 0068 and 0069.
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#710]: https://github.com/qauth-labs/qauth/issues/710
 [#714]: https://github.com/qauth-labs/qauth/issues/714
+[#715]: https://github.com/qauth-labs/qauth/issues/715
 [#723]: https://github.com/qauth-labs/qauth/issues/723
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741

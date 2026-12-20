@@ -394,6 +394,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "One search box and a token inspector in the admin console and the developer portal (#607, ADR-020 §5 criterion 3, ADR-019 Decision 9). The admin API's `search.run` finds a realm's accounts by name or address, a session by its `sid`, and, with `clients.read`, its clients and a revoked access token by its `jti`; `tokens.inspect` reads a pasted JWT: its type, the realm key that signed it and that key's state, its claims, and whether it, its session or its key was revoked. The signature is verified against the realm's own keys and the issuer must be the realm's: any other token gets one generic answer and none of its claims. The developer API's `developer.search.run` and `developer.tokens.inspect` answer the same for the caller's own clients alone, and 404 for any other token. Inspection is limited per caller; a token is never searched, logged, stored or answered. The console's and the portal's headers carry the command palette (Ctrl+K or ⌘K, keyboard alone, grouped and announced results), with a search page that works without JavaScript and a token inspector page. Open: the Authority Tree's position and agent results in the palette and the inspector, which the Authority Tree beta fills (#723).",
   },
   {
+    id: 'flow-test-console',
+    feature: 'Flow test console',
+    state: 'shipped',
+    summary:
+      "The developer portal's `/flow-test` runs the authorization code flow with PKCE against one of the developer's own clients and shows each step: the request, the realm's answer with its `state` and `iss` checks, the code exchange, and the access and ID tokens decoded in the browser, labelled as test tokens (#715, ADR-020 §3). The portal's server runs the flow and refuses a client whose effective environment the realm does not let the console run, at the start and again before the exchange: a live realm runs development and staging clients and its paired sandbox production clients too (ADR-019 Decision 11), so the console never makes a live realm's production tokens. `state` and the code verifier stay on the portal's server, a confidential client's secret is pasted for one run and kept nowhere, and the tokens reach the page once. The developer API's `developer.realm.get` reads the developer's realm, and the page's Sandbox/Live switch links to the other realm's portal.",
+  },
+  {
     id: 'developer-portal-sign-in',
     feature: 'Developer portal sign-in',
     state: 'shipped',

@@ -746,8 +746,8 @@ protocol endpoint.
 
 On the developer and account APIs the scope an operation needs is its family's scope of its
 `x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read`,
-`clients.secrets.read`, `clients.sessions.read`, `clients.tokens.read`, `consents.read`, `cimd.read`
-and `search.read` need
+`clients.secrets.read`, `clients.sessions.read`, `clients.tokens.read`, `consents.read`, `cimd.read`,
+`realm.read` and `search.read` need
 `qauth:developer:read`;
 `clients.write`, `clients.apiKeys.write`, `clients.secrets.write`, `clients.sessions.write` and
 `consents.write` need `qauth:developer:write`; the account API's `profile.read` needs

@@ -4881,6 +4881,88 @@
           }
         }
       }
+    },
+    "/developer/v1-rc.0/realm": {
+      "get": {
+        "operationId": "developer.realm.get",
+        "tags": [
+          "Developer API"
+        ],
+        "description": "Read the realm the token's developer works in: its name, issuer and environment ceiling, whether it is a paired sandbox and the other realm of its pair, and the effective environments whose clients the developer portal's flow test console runs here.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "realm.read",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeveloperRealm"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5455,6 +5537,82 @@
           "expiresAt",
           "expired",
           "revocation"
+        ],
+        "additionalProperties": false
+      },
+      "DeveloperRealm": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The realm's name."
+          },
+          "issuer": {
+            "type": "string",
+            "description": "The realm's issuer, the iss of every token it issues."
+          },
+          "environmentCeiling": {
+            "type": "string",
+            "enum": [
+              "development",
+              "staging",
+              "production"
+            ],
+            "description": "The realm's environment ceiling (ADR-008): a client runs as the stricter of its own environment and this."
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "Whether the realm is the paired sandbox of a live realm (ADR-019 Decision 11): its tokens name its own issuer, so no resource server of the live realm accepts them."
+          },
+          "pairedRealm": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The other realm's name."
+                  },
+                  "issuer": {
+                    "description": "The other realm's issuer; null while it has none.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "issuer"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The other realm of the realm's pair: its sandbox when it is a live realm that has one, its live realm when it is a sandbox; null when it has no pair."
+          },
+          "flowTestEnvironments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "development",
+                "staging",
+                "production"
+              ]
+            },
+            "description": "The effective environments whose clients the developer portal's flow test console runs in this realm: development and staging, and production too in a sandbox."
+          }
+        },
+        "required": [
+          "name",
+          "issuer",
+          "environmentCeiling",
+          "sandbox",
+          "pairedRealm",
+          "flowTestEnvironments"
         ],
         "additionalProperties": false
       },

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import {
+  type AuthorizationServerMetadata,
   createClient,
   createMemorySessionStore,
   createSessionManager,
@@ -14,6 +15,7 @@ import {
   TokenError,
 } from '@qauth-labs/node';
 
+import { flowTestRuns } from './flow-test-runs';
 import { type PortalSettings, rawPortalSettings, readPortalSettings } from './settings';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
 
@@ -142,6 +144,14 @@ export interface PortalAuth {
    */
   accessToken(request: Request): Promise<string | undefined>;
   /**
+   * The id of the live session the request's cookie names, or `undefined`:
+   * what the flow test console keeps a run under (#715). Server-only, as the
+   * cookie is.
+   */
+  sessionId(request: Request): Promise<string | undefined>;
+  /** The realm's discovery document, from the SDK's bounded cache. */
+  metadata(): Promise<AuthorizationServerMetadata>;
+  /**
    * The start-up check of the system client's row (ADR-017 F0: the portal
    * refuses to start on any other row shape): the realm's discovery document
    * must name the endpoints the portal's sign-in and sign-out use, the realm
@@ -163,6 +173,11 @@ export interface PortalAuthOptions {
   /** The address of a request's browser, as srvx reports it. */
   readonly clientAddress?: (request: Request) => string | undefined;
   readonly log?: Logger;
+  /**
+   * Called with a session's id as it ends: signed out, or replaced by a new
+   * sign-in. The flow test console drops the session's run there (#715).
+   */
+  readonly onSessionEnd?: (sessionId: string) => void;
 }
 
 /** A `303` to `location`, with the `Set-Cookie` values given and no caching. */
@@ -291,6 +306,7 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
       // use it.
       const previous = await sessions.get(request).catch(() => undefined);
       if (previous !== undefined) {
+        options.onSessionEnd?.(previous.id);
         const ended = await sessions.logout(previous).catch(() => ({ revoked: false }));
         if (!ended.revoked) log('warn', 'a replaced session could not revoke its refresh token');
       }
@@ -317,6 +333,7 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
         if (url === undefined) log('warn', "a sign-out could not reach the realm's end-session");
         return seeOther(url ?? SIGNED_OUT_PATH, [sessions.clearCookie()]);
       }
+      options.onSessionEnd?.(session.id);
       const result = await sessions.logout(session, { postLogoutRedirectUri: signedOutUrl });
       if (!result.revoked) log('warn', 'a sign-out could not revoke its refresh token');
       // The end-session URL carries the ID token as `id_token_hint`: it goes
@@ -341,6 +358,14 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
         }
         throw error;
       }
+    },
+
+    async sessionId(request) {
+      return (await sessions.get(request))?.id;
+    },
+
+    metadata() {
+      return client.metadata();
     },
 
     async checkClientRow() {
@@ -471,7 +496,16 @@ let configured: { readonly auth: PortalAuth | undefined } | undefined;
 export function portalAuth(): PortalAuth | undefined {
   if (configured === undefined) {
     const settings = readPortalSettings(rawPortalSettings(), (path) => readFileSync(path, 'utf8'));
-    configured = { auth: settings === undefined ? undefined : createPortalAuth({ settings }) };
+    configured = {
+      auth:
+        settings === undefined
+          ? undefined
+          : createPortalAuth({
+              settings,
+              // A session's flow test run ends with it (#715).
+              onSessionEnd: (sessionId) => flowTestRuns.drop(sessionId),
+            }),
+    };
   }
   return configured.auth;
 }

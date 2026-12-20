@@ -56,6 +56,7 @@ async function setup(
     readonly redirectUris?: readonly string[];
     /** Wraps the realm's `fetch`, to change what it answers. */
     readonly around?: (realmFetch: FakeRealm['fetch']) => FakeRealm['fetch'];
+    readonly onSessionEnd?: (sessionId: string) => void;
   } = {}
 ): Promise<Setup> {
   const realm = await createFakeRealm({
@@ -81,6 +82,7 @@ async function setup(
     log,
     clientAddress: () => '203.0.113.7',
     ...(options.store === undefined ? {} : { store: options.store }),
+    ...(options.onSessionEnd === undefined ? {} : { onSessionEnd: options.onSessionEnd }),
   });
   const seen: Seen[] = [];
   return {
@@ -439,6 +441,51 @@ describe('the sign-out (#710)', () => {
         })
       )
     ).rejects.toThrow('the store is down');
+  });
+});
+
+describe("the session's id and its end, for the flow test console (#715)", () => {
+  it('names the live session a cookie holds, and nothing without one', async () => {
+    const s = await setup();
+    const { sessionPair } = await signIn(s);
+    const id = await s.auth.sessionId(
+      new Request(`${PORTAL}/flow-test`, { headers: { cookie: sessionPair ?? '' } })
+    );
+    expect(id).toEqual(expect.any(String));
+    // The id is not the cookie's value: the cookie names it, the store vouches for it.
+    expect(await s.auth.sessionId(new Request(`${PORTAL}/flow-test`))).toBeUndefined();
+    expect((await s.auth.metadata()).issuer).toBe(ISSUER);
+  });
+
+  it('tells the console a session ended at sign-out and when a new sign-in replaces it', async () => {
+    const ended: string[] = [];
+    const s = await setup({ onSessionEnd: (id) => ended.push(id) });
+    const first = await signIn(s);
+    const firstId = await s.auth.sessionId(
+      new Request(`${PORTAL}/flow-test`, { headers: { cookie: first.sessionPair ?? '' } })
+    );
+    const started = await s.send('login', `${PORTAL}${LOGIN_PATH}`);
+    const done = await s.send(
+      'callback',
+      s.realm.authorize(started.headers.get('location') ?? ''),
+      {
+        headers: { cookie: [...pairsOf(started), first.sessionPair].join('; ') },
+      }
+    );
+    expect(ended).toEqual([firstId]);
+
+    const second = done.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith(`${s.auth.cookieName}=`))
+      ?.split(';')[0];
+    const secondId = await s.auth.sessionId(
+      new Request(`${PORTAL}/flow-test`, { headers: { cookie: second ?? '' } })
+    );
+    await s.send('logout', `${PORTAL}${LOGOUT_PATH}`, {
+      method: 'POST',
+      headers: { cookie: second ?? '', 'sec-fetch-site': 'same-origin' },
+    });
+    expect(ended).toEqual([firstId, secondId]);
   });
 });
 

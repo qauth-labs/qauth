@@ -1,0 +1,1100 @@
+# The developer portal's flow test console, as its page draws it (#715; ADR-020 §3, ADR-019 Decision 11 and ADM-06):
+# /flow-test with its realm panel and Sandbox/Live switch, step 1's client picker and the picked client, and a run's
+# steps 1 to 5 with the exchange's secret field and the test tokens (apps/developer-portal/src/routes/_authed/
+# flow-test.tsx, apps/developer-portal/src/components/flow-test-token.tsx and flow-test-errors.ts).
+#
+# - The picker is a GET form to /flow-test, so a client opens without JavaScript, and the Sandbox/Live switch and the
+#   page's links are plain links. Build the authorization request, Exchange the code and Start over call the
+#   portal's server functions from the page's script, so no page here says `script`. A control that leaves the page
+#   sends NAVIGATE, unless the flow takes it up with an event of its own (Go to the realm).
+# - The realm panel is on every page of the console: the active realm, what it runs, and on a realm paired with a
+#   sandbox the switch, its current side marked and the other side a link to the other realm's portal
+#   (PORTAL_TWIN_URL), or plain text when the portal is given none. A realm with no sandbox says a production client
+#   cannot run there instead.
+# - Each failure is one alert: its title says what happened, then the error code (and the realm's description when it
+#   sent one), then the hint that says how to fix it. The titles and hints are the console's own for its codes, and
+#   the OAuth error's for the stage it came from (flow-test-errors.ts); an error code the list does not know is named
+#   in a sentence of its own.
+# - A copy field (libs/ui CopyField) is drawn as its value, as code; its Copy button is not drawn.
+# - Not drawn: the header of the signed-in pages (flows/developer/portal-sign-in); a client with no scopes, whose
+#   scopes group is the sentence that the run asks for none; the busy labels of the buttons while a call is under
+#   way; the decoded header and claims of a token that is a JWE (its header only) or no JWT (a sentence that there is
+#   nothing to decode), drawn here for a JWS; the exchanging step of a page read while the exchange is under way.
+schema: delurio-graph/0
+kind: ui
+id: developer.flow-test
+flow: developer.flow-test
+status: captured
+title: The developer portal's flow test console
+catalog: catalog/en.json
+locales: [en]
+task: { key: FlowTest.task }
+samples:
+  realm: Acme
+  issuer: https://auth.example.com
+  paired: Acme sandbox
+  uri: https://portal.example.com/flow-test/callback
+  app: Billing dashboard
+  clientId: billing-dashboard
+  environment: development
+  method: client_secret_basic
+  time: '12:10:00 PM'
+  error: invalid_grant
+  description: The authorization code is invalid or expired.
+  clients:
+    - name: Billing dashboard
+      clientId: billing-dashboard
+      environment: development
+  client.scopes:
+    - scope: openid
+    - scope: profile
+  run.parameters:
+    - name: response_type
+      value: code
+    - name: client_id
+      value: billing-dashboard
+  run.tokens:
+    - label: access token
+      token: eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJ1c2VyIn0.c2ln
+      header: '{ "alg": "ES384" }'
+      claims: '{ "sub": "user" }'
+  label: access token
+  response: '{ "token_type": "Bearer", "expires_in": 900 }'
+
+nodes:
+  consolePage:
+    type: page
+    component: Page
+    frame: never
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+        console_page.unavailable,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:61
+  pageHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: FlowTest.heading }
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+        console_page.unavailable,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:63
+  pageIntro:
+    type: text
+    component: Text
+    text: { key: FlowTest.intro }
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+        console_page.unavailable,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:64
+  # A warning alert: a callback or an exchange found no run waiting and sent the browser here with ?returned=no_run.
+  noRunAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    name: { key: FlowTest.console.no_run.title }
+    text: { key: FlowTest.console.no_run.hint }
+    when: returnedNoRun
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+        console_page.unavailable,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:72
+  unavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    name: { key: FlowTest.unavailable }
+    text: { key: FlowTest.console.realm_unavailable.hint }
+    in: [console_page.unavailable]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:86
+
+  # The realm panel.
+  realmHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: FlowTest.realm.heading }
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:132
+  activeRealm:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.active, params: { realm: realm, issuer: issuer } }
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:137
+  runsHereLive:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.runsLive }
+    when: "pairing != 'sandbox'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:141
+  runsHereSandbox:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.runsSandbox }
+    when: "pairing == 'sandbox'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:141
+  noSandbox:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.noSandbox }
+    when: "pairing == 'unpaired'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:145
+  # The Sandbox/Live switch (ADM-06): the current side is marked aria-current, the other links to its own portal.
+  realmSwitch:
+    type: list
+    component: List
+    role: navigation
+    name: { key: FlowTest.realm.switch }
+    when: "pairing != 'unpaired'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:148
+  liveCurrent:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.live }
+    when: "pairing == 'live'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:158
+  liveLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: FlowTest.realm.live }
+    text: { key: FlowTest.realm.live }
+    emits: NAVIGATE
+    when: "pairing == 'sandbox' and twin == 'linked'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:126
+  liveUnlinked:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.live }
+    when: "pairing == 'sandbox' and twin == 'unlinked'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:124
+  sandboxCurrent:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.sandbox }
+    when: "pairing == 'sandbox'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:165
+  sandboxLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: FlowTest.realm.sandbox }
+    text: { key: FlowTest.realm.sandbox }
+    emits: NAVIGATE
+    when: "pairing == 'live' and twin == 'linked'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:126
+  sandboxUnlinked:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.sandbox }
+    when: "pairing == 'live' and twin == 'unlinked'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:124
+  pairedSandbox:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.pairedSandbox, params: { paired: paired } }
+    when: "pairing == 'live'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:174
+  pairedLive:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.pairedLive, params: { paired: paired } }
+    when: "pairing == 'sandbox'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:174
+  twinNotLinked:
+    type: text
+    component: Text
+    text: { key: FlowTest.realm.twinNotLinked }
+    when: "pairing != 'unpaired' and twin == 'unlinked'"
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:176
+
+  # Step 1: pick a client.
+  pickHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: FlowTest.pick.heading }
+    in:
+      [
+        pickingClient,
+        clientNotFound,
+        clientRefused,
+        clientReady,
+        startRefused,
+        console_page.no_clients,
+      ]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:218
+  noClientsText:
+    type: text
+    component: Text
+    text: { key: FlowTest.pick.noClients }
+    in: [console_page.no_clients]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:209
+  registerLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: FlowTest.pick.register }
+    text: { key: FlowTest.pick.register }
+    emits: NAVIGATE
+    in: [console_page.no_clients]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:209
+  noClientsRest:
+    type: text
+    component: Text
+    text: { key: FlowTest.pick.noClientsRest }
+    in: [console_page.no_clients]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:210
+  clientSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: FlowTest.pick.client }
+    value: { key: FlowTest.pick.choose }
+    in: [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:238
+  clientOption:
+    type: text
+    component: Text
+    text:
+      {
+        key: FlowTest.pick.option,
+        params: { app: row.name, clientId: row.clientId, environment: row.environment },
+      }
+    repeat: clients
+    in: [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:247
+  openButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: FlowTest.pick.open }
+    text: { key: FlowTest.pick.open }
+    emits: OPEN_CLIENT
+    in: [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:252
+  redirectIntroNone:
+    type: text
+    component: Text
+    text: { key: FlowTest.pick.redirectIntro }
+    in: [pickingClient]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:261
+  redirectUri:
+    type: text
+    component: Text
+    role: code
+    text: { key: FlowTest.redirectUri, params: { uri: uri } }
+    in: [pickingClient, clientRefused, clientReady, startRefused, console_page.no_clients]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:335
+
+  # The picked client.
+  factClientId:
+    type: text
+    component: Text
+    text: { key: FlowTest.client.clientId, params: { clientId: clientId } }
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:321
+  factEnvironment:
+    type: text
+    component: Text
+    text: { key: FlowTest.client.environment, params: { environment: environment } }
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:323
+  factConfidential:
+    type: text
+    component: Text
+    text: { key: FlowTest.client.confidential, params: { method: method } }
+    when: "auth == 'confidential'"
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:327
+  factPublic:
+    type: text
+    component: Text
+    text: { key: FlowTest.client.public }
+    when: "auth == 'public'"
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:328
+  factRedirectRegistered:
+    type: text
+    component: Text
+    text: { key: FlowTest.client.redirectRegistered }
+    when: "settings != 'noRedirect'"
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:331
+  factRedirectMissing:
+    type: text
+    component: Text
+    text: { key: FlowTest.client.redirectMissing }
+    when: "settings == 'noRedirect'"
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:331
+  redirectIntroClient:
+    type: text
+    component: Text
+    text: { key: FlowTest.client.redirectIntro }
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:334
+  addRedirectText:
+    type: text
+    component: Text
+    text: { key: FlowTest.client.addRedirect }
+    when: "settings == 'noRedirect'"
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:338
+  clientPageLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: FlowTest.client.page }
+    text: { key: FlowTest.client.page }
+    emits: NAVIGATE
+    when: "settings == 'noRedirect'"
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:339
+  # A client's refusal, or the start's: the title says what happened, then its code, then the hint.
+  refusalAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    name:
+      {
+        oneOf:
+          [
+            FlowTest.console.client_not_found.title,
+            FlowTest.console.realm_mismatch.title,
+            FlowTest.console.environment_refused.title,
+            FlowTest.console.client_disabled.title,
+            FlowTest.console.grant_missing.title,
+            FlowTest.console.client_authentication_unsupported.title,
+            FlowTest.console.redirect_uri_missing.title,
+            FlowTest.console.scope_not_registered.title,
+            FlowTest.console.realm_unavailable.title,
+          ],
+      }
+    text: { key: FlowTest.failure.error, params: { error: error } }
+    in: [clientNotFound, clientRefused, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:188
+  refusalHint:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            FlowTest.console.client_not_found.hint,
+            FlowTest.console.realm_mismatch.hint,
+            FlowTest.console.environment_refused.hint,
+            FlowTest.console.client_disabled.hint,
+            FlowTest.console.grant_missing.hint,
+            FlowTest.console.client_authentication_unsupported.hint,
+            FlowTest.console.redirect_uri_missing.hint,
+            FlowTest.console.scope_not_registered.hint,
+            FlowTest.console.realm_unavailable.hint,
+          ],
+      }
+    in: [clientNotFound, clientRefused, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:193
+  scopesGroup:
+    type: list
+    component: List
+    role: group
+    name: { key: FlowTest.client.scopes }
+    in: [clientRefused, clientReady, startRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:351
+  scopeCheckbox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: FlowTest.client.scope, params: { scope: row.scope } }
+    checked: true
+    repeat: client.scopes
+    in: [clientRefused, clientReady, startRefused]
+    disabledIn: [clientRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:355
+  buildButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: FlowTest.client.build }
+    text: { key: FlowTest.client.build }
+    emits: START
+    in: [clientRefused, clientReady, startRefused]
+    disabledIn: [clientRefused]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:361
+
+  # A run: steps 1 to 5.
+  runHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: FlowTest.run.heading, params: { app: app } }
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:486
+  startOverButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: FlowTest.run.startOver }
+    text: { key: FlowTest.run.startOver }
+    emits: START_OVER
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:488
+  runLine:
+    type: text
+    component: Text
+    text:
+      {
+        key: FlowTest.run.line,
+        params: { clientId: clientId, environment: environment, time: time },
+      }
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:493
+  # Where the run stopped: the console's code for a refused answer or a re-check, the realm's OAuth error otherwise.
+  stopAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    name:
+      {
+        oneOf:
+          [
+            FlowTest.console.state_mismatch.title,
+            FlowTest.console.iss_mismatch.title,
+            FlowTest.console.iss_missing.title,
+            FlowTest.console.code_missing.title,
+            FlowTest.console.client_not_found.title,
+            FlowTest.console.realm_mismatch.title,
+            FlowTest.console.environment_refused.title,
+            FlowTest.console.client_disabled.title,
+            FlowTest.console.grant_missing.title,
+            FlowTest.console.client_authentication_unsupported.title,
+            FlowTest.console.redirect_uri_missing.title,
+            FlowTest.console.realm_unavailable.title,
+            FlowTest.console.token_unreachable.title,
+            FlowTest.console.token_unreadable.title,
+            FlowTest.authorization.access_denied.title,
+            FlowTest.authorization.invalid_request.title,
+            FlowTest.authorization.unauthorized_client.title,
+            FlowTest.authorization.unsupported_response_type.title,
+            FlowTest.authorization.invalid_scope.title,
+            FlowTest.authorization.invalid_target.title,
+            FlowTest.authorization.server_error.title,
+            FlowTest.authorization.temporarily_unavailable.title,
+            FlowTest.authorization.login_required.title,
+            FlowTest.authorization.consent_required.title,
+            FlowTest.authorization.interaction_required.title,
+            FlowTest.authorization.account_selection_required.title,
+            FlowTest.token.invalid_client.title,
+            FlowTest.token.invalid_grant.title,
+            FlowTest.token.unauthorized_client.title,
+            FlowTest.token.unsupported_grant_type.title,
+            FlowTest.token.invalid_request.title,
+            FlowTest.token.invalid_scope.title,
+            FlowTest.token.invalid_target.title,
+            FlowTest.token.invalid_dpop_proof.title,
+            FlowTest.token.use_dpop_nonce.title,
+            FlowTest.token.server_error.title,
+            FlowTest.token.temporarily_unavailable.title,
+            FlowTest.unknown.title,
+          ],
+        params: { error: error },
+      }
+    text:
+      {
+        oneOf: [FlowTest.failure.error, FlowTest.failure.errorDescribed],
+        params: { error: error, description: description },
+      }
+    in: [runStopped]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:496
+  stopHint:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            FlowTest.console.state_mismatch.hint,
+            FlowTest.console.iss_mismatch.hint,
+            FlowTest.console.iss_missing.hint,
+            FlowTest.console.code_missing.hint,
+            FlowTest.console.client_not_found.hint,
+            FlowTest.console.realm_mismatch.hint,
+            FlowTest.console.environment_refused.hint,
+            FlowTest.console.client_disabled.hint,
+            FlowTest.console.grant_missing.hint,
+            FlowTest.console.client_authentication_unsupported.hint,
+            FlowTest.console.redirect_uri_missing.hint,
+            FlowTest.console.realm_unavailable.hint,
+            FlowTest.console.token_unreachable.hint,
+            FlowTest.console.token_unreadable.hint,
+            FlowTest.authorization.access_denied.hint,
+            FlowTest.authorization.invalid_request.hint,
+            FlowTest.authorization.unauthorized_client.hint,
+            FlowTest.authorization.unsupported_response_type.hint,
+            FlowTest.authorization.invalid_scope.hint,
+            FlowTest.authorization.invalid_target.hint,
+            FlowTest.authorization.server_error.hint,
+            FlowTest.authorization.temporarily_unavailable.hint,
+            FlowTest.authorization.login_required.hint,
+            FlowTest.authorization.consent_required.hint,
+            FlowTest.authorization.interaction_required.hint,
+            FlowTest.authorization.account_selection_required.hint,
+            FlowTest.token.invalid_client.hint,
+            FlowTest.token.invalid_grant.hint,
+            FlowTest.token.unauthorized_client.hint,
+            FlowTest.token.unsupported_grant_type.hint,
+            FlowTest.token.invalid_request.hint,
+            FlowTest.token.invalid_scope.hint,
+            FlowTest.token.invalid_target.hint,
+            FlowTest.token.invalid_dpop_proof.hint,
+            FlowTest.token.use_dpop_nonce.hint,
+            FlowTest.token.server_error.hint,
+            FlowTest.token.temporarily_unavailable.hint,
+            FlowTest.unknown.hint,
+          ],
+      }
+    in: [runStopped]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:193
+  stepsList:
+    type: list
+    component: List
+    role: list
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:497
+  # Each step's heading names its state: Done, Now, Stopped or To come (flow-test-steps.ts).
+  stepRequest:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: FlowTest.step.request }
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:498
+  requestExplanation:
+    type: text
+    component: Text
+    text: { key: FlowTest.step.requestExplanation }
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:500
+  parametersTable:
+    type: list
+    component: List
+    role: table
+    name: { key: FlowTest.step.parameters }
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:503
+  parameterRow:
+    type: text
+    component: Text
+    text: { key: FlowTest.step.parameter, params: { name: row.name, value: row.value } }
+    repeat: run.parameters
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:518
+  stepSignIn:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            FlowTest.step.signIn.done,
+            FlowTest.step.signIn.now,
+            FlowTest.step.signIn.stopped,
+            FlowTest.step.signIn.toCome,
+          ],
+      }
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:525
+  signInExplanation:
+    type: text
+    component: Text
+    text: { key: FlowTest.step.signInExplanation, params: { uri: uri } }
+    in: [authorizing]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:529
+  goToRealmLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: confirm
+    name: { key: FlowTest.step.goToRealm }
+    text: { key: FlowTest.step.goToRealm }
+    emits: GO_TO_REALM
+    in: [authorizing]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:532
+  stepCheck:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      { oneOf: [FlowTest.step.check.done, FlowTest.step.check.stopped, FlowTest.step.check.toCome] }
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:541
+  checksList:
+    type: list
+    component: List
+    role: list
+    in: [codeReceived, secretMissing, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:543
+  checkState:
+    type: text
+    component: ListItem
+    role: listitem
+    text: { key: FlowTest.check.state }
+    in: [codeReceived, secretMissing, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:545
+  checkIssMatched:
+    type: text
+    component: ListItem
+    role: listitem
+    text: { key: FlowTest.check.issMatched, params: { issuer: issuer } }
+    when: "answer == 'code'"
+    in: [codeReceived, secretMissing, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:550
+  checkIssNotSent:
+    type: text
+    component: ListItem
+    role: listitem
+    text: { key: FlowTest.check.issNotSent }
+    when: "answer == 'noIss'"
+    in: [codeReceived, secretMissing, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:554
+  checkCode:
+    type: text
+    component: ListItem
+    role: listitem
+    text: { key: FlowTest.check.code }
+    in: [codeReceived, secretMissing, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:558
+  stepExchange:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            FlowTest.step.exchange.done,
+            FlowTest.step.exchange.now,
+            FlowTest.step.exchange.stopped,
+            FlowTest.step.exchange.toCome,
+          ],
+      }
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:562
+  # A password field, emptied as the exchange is sent: the secret is held only by that request.
+  secretField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: FlowTest.exchange.secret }
+    text: { key: FlowTest.exchange.secret }
+    value: { literal: '' }
+    when: "auth == 'confidential'"
+    in: [codeReceived, secretMissing]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:574
+  secretHelp:
+    type: text
+    component: Text
+    text: { key: FlowTest.exchange.secretHelp }
+    when: "auth == 'confidential'"
+    in: [codeReceived]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:572
+  secretRequired:
+    type: text
+    component: Text
+    text: { key: FlowTest.exchange.secretRequired }
+    in: [secretMissing]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:570
+  exchangeButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: FlowTest.exchange.button }
+    text: { key: FlowTest.exchange.button }
+    emits: EXCHANGE
+    in: [codeReceived, secretMissing]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:585
+  stepTokens:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [FlowTest.step.tokens.done, FlowTest.step.tokens.toCome] }
+    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:591
+
+  # Step 5: the token response, shown once.
+  testTokensAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    name: { key: FlowTest.tokens.warningTitle }
+    text: { key: FlowTest.tokens.warning }
+    in: [tokensShown]
+    source: apps/developer-portal/src/components/flow-test-token.tsx:77
+  tokenResponse:
+    type: text
+    component: Text
+    role: code
+    text: { key: FlowTest.tokens.response, params: { response: response } }
+    in: [tokensShown]
+    source: apps/developer-portal/src/components/flow-test-token.tsx:82
+  tokenSection:
+    type: list
+    component: List
+    role: region
+    name: { key: FlowTest.tokens.section, params: { label: label } }
+    repeat: run.tokens
+    in: [tokensShown]
+    source: apps/developer-portal/src/components/flow-test-token.tsx:32
+  tokenBadge:
+    type: text
+    component: Text
+    text: { key: FlowTest.tokens.badge }
+    repeat: run.tokens
+    in: [tokensShown]
+    source: apps/developer-portal/src/components/flow-test-token.tsx:35
+  tokenValue:
+    type: text
+    component: Text
+    role: code
+    text: { key: FlowTest.tokens.value, params: { token: row.token } }
+    repeat: run.tokens
+    in: [tokensShown]
+    source: apps/developer-portal/src/components/flow-test-token.tsx:39
+  tokenHeader:
+    type: text
+    component: Text
+    role: code
+    text: { key: FlowTest.tokens.header, params: { header: row.header } }
+    repeat: run.tokens
+    in: [tokensShown]
+    source: apps/developer-portal/src/components/flow-test-token.tsx:42
+  tokenClaims:
+    type: text
+    component: Text
+    role: code
+    text: { key: FlowTest.tokens.claims, params: { claims: row.claims } }
+    repeat: run.tokens
+    in: [tokensShown]
+    source: apps/developer-portal/src/components/flow-test-token.tsx:43
+  finishedText:
+    type: text
+    component: Text
+    text: { key: FlowTest.tokens.finished }
+    in: [runFinished]
+    source: apps/developer-portal/src/routes/_authed/flow-test.tsx:596
+
+edges:
+  - { triggers: [openButton, opening] }
+  - { triggers: [buildButton, checkingStart] }
+  - { triggers: [exchangeButton, checkingExchange] }
+  - { triggers: [startOverButton, discarding] }
+
+rules:
+  - id: nothing-secret-on-the-page
+    rule: >-
+      The page shows the request's parameters, the state and the code challenge among them, but never the code
+      verifier, the authorization code or the client secret: the server keeps the first two and the secret is not
+      kept at all. The browser comes back from the realm with nothing in the console's address.
+  - id: secret-field-emptied
+    rule: >-
+      The client secret is a password field, emptied as the exchange is sent, that the browser does not fill in; it is
+      asked for only for a client that authenticates with a secret.
+  - id: test-tokens-labelled
+    rule: >-
+      Every token the run got is shown under Test token, with the warning that the tokens are real tokens of the
+      client, decoded in the browser with no signature checked; they are shown once, and a page read again says so
+      instead.
+  - id: every-stop-has-its-code-and-a-fix
+    rule: >-
+      Every refusal and every stop names its error code, the realm's description when it sent one, what happened and
+      how to fix it.
+  - id: the-realm-is-always-named
+    rule: >-
+      Every page of the console names the active realm and the environments it runs, and on a paired realm marks which
+      side of the Sandbox/Live switch it is.
