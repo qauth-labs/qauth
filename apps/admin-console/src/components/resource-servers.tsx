@@ -425,7 +425,7 @@ export function ResourceServerForm({
           checked={anyClient}
           onChange={() => setAnyClient(true)}
         >
-          {t('admin.scopes.clients.any-option')}
+          {t('admin.resource-servers.clients.any-option')}
         </Choice>
         <Choice
           id={`${id}-listed`}

@@ -9224,7 +9224,7 @@
     "description": "Shown on a resource server's page once an admin rejected it."
   },
   "admin.resource-servers.done.disabled": {
-    "message": "The resource server was disabled. No token names it now.",
+    "message": "The resource server was disabled. No new token names it; tokens issued before keep it until they expire.",
     "description": "Shown on a resource server's page once an admin disabled it."
   },
   "admin.resource-servers.done.updated": {
@@ -9311,6 +9311,10 @@
     "message": "Any client",
     "description": "Shown for a resource server open to every client of the realm."
   },
+  "admin.resource-servers.clients.any-option": {
+    "message": "Any client of the realm",
+    "description": "The option of the resource server form that opens its scopes to every client of the realm, whatever the client's own scopes hold."
+  },
   "admin.resource-servers.scope-entry": {
     "message": "{scope}: {consent}",
     "description": "One scope of a resource server, on its page and in a diff. {scope} is the scope's value, {consent} its English consent text."
@@ -9328,7 +9332,7 @@
     "description": "The decision section of a resource server that waits for an admin."
   },
   "admin.resource-servers.decision.approved": {
-    "message": "This resource server is in force: a token may name it, and its scopes are granted with the user's consent. Disabling it stops both at once.",
+    "message": "This resource server is in force: a token may name it, and its scopes are granted with the user's consent. Disabling it stops both for every new token at once.",
     "description": "The decision section of an approved resource server."
   },
   "admin.resource-servers.decision.rejected": {
@@ -9336,7 +9340,7 @@
     "description": "The decision section of a rejected resource server."
   },
   "admin.resource-servers.decision.disabled": {
-    "message": "An admin disabled this resource server: no token names it. Approving it puts it in force again.",
+    "message": "An admin disabled this resource server: no new token names it. Approving it puts it in force again.",
     "description": "The decision section of a disabled resource server."
   },
   "admin.resource-servers.approve.open": {

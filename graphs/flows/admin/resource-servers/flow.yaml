@@ -481,8 +481,10 @@ states:
     title: Ask for the resource indicator, typed
     description: >-
       The design system's typed confirmation (flows/admin/typed-confirmation): an alert dialog titled with the
-      resource indicator, which says the deletion takes the resource server's scopes and its indicator off the realm,
-      so no token names it and its developer no longer sees it, and that it cannot be undone; and a field for the
+      resource indicator, which says the deletion takes the resource server's registration off the realm, so a request
+      may name its indicator again, its scopes no longer keep to the clients it was open to and its developer no
+      longer sees it, that disabling it instead keeps it out of every new token, and that it cannot be undone; and a
+      field for the
       phrase, the resource indicator. Review the deletion stays disabled until the field holds it.
     source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:447
     on:
@@ -631,7 +633,8 @@ states:
     response:
       body:
         outcome: >-
-          disabled: the page loads again with ?done=disabled, says no token names the resource server now, and shows
+          disabled: the page loads again with ?done=disabled, says no new token names the resource server, and that
+          tokens issued before keep it until they expire, and shows
           it disabled, with Approve
 
   updated:
