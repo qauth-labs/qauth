@@ -519,6 +519,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // The resources a CIMD client_id must not name (#604, CIMD -03 §10.1),
       // and the resource servers a developer registers (#605).
       'protectedResources',
+      // The realm's public keys, which the token inspector verifies a pasted
+      // token against (#607).
+      'realmPublicKeys',
       // The scope catalog, whose scopes a developer's resource server may
       // not define (#605).
       'realmScopes',
@@ -526,6 +529,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'refreshTokens',
       // A client's sessions (#625), which its developer lists and ends.
       'sessions',
+      // Reached through the search helper the admin API shares (#607); the
+      // developer's search reads no account.
+      'userCredentials',
       'users',
     ],
     load: () => import('./routes/developer'),

@@ -14174,6 +14174,264 @@
         }
       }
     },
+    "/admin/v1-rc.0/realms/{realmId}/search": {
+      "get": {
+        "operationId": "search.run",
+        "summary": "Search the realm",
+        "description": "Finds, for one query, the realm’s accounts by part of a name, an address or a whole id; its clients by part of a client_id or name; the session whose sid the query is; and the revoked access token whose jti it is. The answer is in groups, each holding at most `limit` results. A sid or a jti is matched whole. Only a revoked access token is found by its jti: the server stores no other. A query that is a JWT is refused (400): tokens.inspect reads a token. It needs users.read; the clients’ and tokens’ groups also need clients.read, and are absent without it.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "description": "What to look for: part of a name, an address or a client_id, or a whole id, sid or jti. A token is refused: the token inspector reads it."
+          },
+          {
+            "schema": {
+              "default": 5,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "description": "The most results each group holds."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "users.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/tokens/inspect": {
+      "post": {
+        "operationId": "tokens.inspect",
+        "summary": "Inspect a token",
+        "description": "Reads a JWT the realm issued: the realm key whose signature verifies and that key’s state, the token’s type, subject, client, audience, scopes, jti, sid, issue and expiry, and whether it, its session or its key was revoked. Every key of the realm is tried, a retired one included, and an expired token is read too: this is a report, and no endpoint takes a token because it was read here. A token the realm did not issue, a forgery or no JWT at all is answered `{ \"issuedByRealm\": false }` and nothing more. The token is never logged, stored or answered. Each caller’s inspections are counted (TOKEN_INSPECT_RATE_LIMIT). It needs clients.read.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectTokenRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "clients.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TokenInspection"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenNotIssuedByRealm"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1-rc.0/realms/{realmId}/resource-servers": {
       "get": {
         "operationId": "resourceServers.list",
@@ -24771,6 +25029,21 @@
           }
         ]
       },
+      "InspectTokenRequestInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16384,
+            "description": "The JWT to inspect, as it was issued. It is read and dropped: never logged, stored or answered."
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "additionalProperties": false
+      },
       "AdminUserIdJagSubjectLinkRequestInput": {
         "type": "object",
         "properties": {
@@ -34540,6 +34813,355 @@
           "nextCursor"
         ],
         "additionalProperties": false
+      },
+      "SearchUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "description": "The first and last name; null for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identifier": {
+            "description": "The account's password address, or another credential's identifier; null for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "identifier",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "SearchClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "name",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "AdminSearchSession": {
+        "type": "object",
+        "properties": {
+          "sid": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "state": {
+            "type": "string",
+            "description": "live; revoked (ended by a sign-out, an admin or a revocation); or expired (it ran out: past its absolute end, the realm’s maximum lifespan or, for a browser session, the realm’s idle limit). The set may grow.",
+            "x-extensible-enum": [
+              "live",
+              "revoked",
+              "expired"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "sid",
+          "state",
+          "expiresAt",
+          "userId"
+        ],
+        "additionalProperties": false
+      },
+      "SearchToken": {
+        "type": "object",
+        "properties": {
+          "jti": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The client the token was issued to."
+          },
+          "revoked": {
+            "type": "boolean",
+            "const": true,
+            "description": "Always true: only a revoked access token is found, on the denylist that holds it until it would have expired."
+          }
+        },
+        "required": [
+          "jti",
+          "client_id",
+          "revoked"
+        ],
+        "additionalProperties": false
+      },
+      "AdminSearchResult": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchUser"
+            }
+          },
+          "clients": {
+            "description": "Absent for a caller without clients.read.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchClient"
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSearchSession"
+            },
+            "description": "The session whose sid the query is, when the realm holds one."
+          },
+          "tokens": {
+            "description": "The revoked access token whose jti the query is, when the realm issued it. Absent for a caller without clients.read.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchToken"
+            }
+          }
+        },
+        "required": [
+          "users",
+          "sessions"
+        ],
+        "additionalProperties": false,
+        "description": "The results, in groups, each in the order the palette shows it. More groups may be added; a client ignores one it does not know."
+      },
+      "TokenInspection": {
+        "type": "object",
+        "properties": {
+          "issuedByRealm": {
+            "type": "boolean",
+            "const": true
+          },
+          "tokenType": {
+            "type": "string",
+            "description": "access_token, id_token or logout_token, from the token’s signed `typ` and claims; unknown for any other token the realm’s keys signed. The set may grow.",
+            "x-extensible-enum": [
+              "access_token",
+              "id_token",
+              "logout_token",
+              "id_jag",
+              "unknown"
+            ]
+          },
+          "key": {
+            "type": "object",
+            "properties": {
+              "kid": {
+                "type": "string"
+              },
+              "algorithm": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string",
+                "description": "token_signing, or ml_dsa_token_signing for a plain ML-DSA token."
+              },
+              "state": {
+                "type": "string",
+                "description": "The key’s state: active, retired (rotated out: it verifies until its window ends), compromised (retired in an emergency: it verifies nothing any more) or next (published ahead: it verifies nothing yet).",
+                "x-extensible-enum": [
+                  "next",
+                  "active",
+                  "retired",
+                  "compromised"
+                ]
+              }
+            },
+            "required": [
+              "kid",
+              "algorithm",
+              "purpose",
+              "state"
+            ],
+            "additionalProperties": false,
+            "description": "The realm key whose signature verified."
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_id": {
+            "description": "The client it was issued to: its client_id claim, or an ID or logout token’s azp or only audience.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "audience": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "jti": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "treeId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Authority Tree id (`tree_id`) of an agent’s token; null for any other token."
+          },
+          "issuedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was issued (`iat`)."
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it expires (`exp`)."
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "revocation": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "description": "Whether the token was revoked (its jti is on the denylist); null for a token nothing revokes by itself: not an access token, or no jti.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "session": {
+                "description": "Whether the session its sid names was revoked: someone ended it (a sign-out, an admin, a reset). A session that ran out is not revoked. Null when it names none, or the realm holds no session by that id.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "key": {
+                "type": "boolean",
+                "description": "Whether the realm no longer verifies tokens with the key that signed it: compromised, retired past its window, or next. A key retired in a routine rotation still verifies until its window ends."
+              }
+            },
+            "required": [
+              "token",
+              "session",
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "issuedByRealm",
+          "tokenType",
+          "key",
+          "subject",
+          "client_id",
+          "audience",
+          "scopes",
+          "jti",
+          "sid",
+          "treeId",
+          "issuedAt",
+          "expiresAt",
+          "expired",
+          "revocation"
+        ],
+        "additionalProperties": false
+      },
+      "TokenNotIssuedByRealm": {
+        "type": "object",
+        "properties": {
+          "issuedByRealm": {
+            "type": "boolean",
+            "const": false
+          }
+        },
+        "required": [
+          "issuedByRealm"
+        ],
+        "additionalProperties": false,
+        "description": "The realm did not issue the token: its signature verifies with none of the realm’s keys, its issuer is not the realm’s, or it is no JWT. Nothing of what it claims is answered."
       },
       "AdminDeploymentSwitch": {
         "type": "object",

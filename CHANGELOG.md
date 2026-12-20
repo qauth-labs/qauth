@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **One search box and a token inspector in the admin console and the
+  developer portal** ([#607], ADR-020 §5 criterion 3, ADR-019 Decision 9).
+  The admin API's `search.run` (`GET
+  /admin/v1-rc.0/realms/{realmId}/search?q=`, `users.read`) finds a realm's
+  accounts by name or address, a session by its `sid`, and, for a caller
+  with `clients.read`, its clients by name or `client_id` and a revoked
+  access token by its `jti`; `tokens.inspect` (`POST
+  /admin/v1-rc.0/realms/{realmId}/tokens/inspect`, `clients.read`) reads a
+  pasted JWT: its type, the realm key that signed it (`kid`, algorithm,
+  purpose, state), its subject, client, audience, scopes, `jti`, `sid`,
+  times, whether it or its session was revoked, and whether the realm still
+  verifies tokens with its key. The signature
+  is verified against the realm's own keys, retired and compromised ones
+  included, and the issuer must be the realm's: any other token is answered
+  `{ "issuedByRealm": false }` and nothing of what it claims. The developer
+  API's `developer.search.run` (`GET /developer/v1-rc.0/search`) and
+  `developer.tokens.inspect` (`POST /developer/v1-rc.0/tokens/inspect`)
+  answer the same for the caller's own clients alone; any other token,
+  another developer's or another realm's, is 404. Inspection is limited per
+  caller (`TOKEN_INSPECT_RATE_LIMIT`, 30, over `TOKEN_INSPECT_RATE_WINDOW`,
+  60 seconds), and a query that reads as a JWT is refused, so a token never
+  reaches a URL; the raw token is never logged, stored or answered, and the
+  `q` parameter is censored in logged URLs. The denylist entry of a revoked
+  access token now names its realm and client, which the search reads; an
+  entry written before this release is still honoured, and not found by the
+  search. `@qauth-labs/ui/interactive` gains `CommandPalette`, on React Aria
+  Components, opened with Ctrl+K or ⌘K, used with the keyboard alone, its
+  results grouped and announced, and `TokenInspector`, a paste box and its
+  result panel, with a slot for the Authority Tree ([#723]). The console's
+  and the portal's headers carry the palette, a link to their `/search`
+  page without JavaScript, and their `/token-inspector` page.
 - **The authorization challenge endpoint of OAuth 2.0 for First-Party
   Applications, experimental** ([#646], ADR-017). `POST
   /oauth/authorize-challenge` serves an operator-flagged `native_backend`
@@ -8741,6 +8772,7 @@ It adds migrations 0068 and 0069.
 [#604]: https://github.com/qauth-labs/qauth/issues/604
 [#605]: https://github.com/qauth-labs/qauth/issues/605
 [#606]: https://github.com/qauth-labs/qauth/issues/606
+[#607]: https://github.com/qauth-labs/qauth/issues/607
 [#614]: https://github.com/qauth-labs/qauth/issues/614
 [#615]: https://github.com/qauth-labs/qauth/issues/615
 [#616]: https://github.com/qauth-labs/qauth/issues/616
@@ -8820,6 +8852,7 @@ It adds migrations 0068 and 0069.
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#710]: https://github.com/qauth-labs/qauth/issues/710
 [#714]: https://github.com/qauth-labs/qauth/issues/714
+[#723]: https://github.com/qauth-labs/qauth/issues/723
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741
 [#750]: https://github.com/qauth-labs/qauth/issues/750

@@ -109,6 +109,7 @@ import type {
   AdminScopeDeleteRequestInput,
   AdminScopePage,
   AdminScopePatchInput,
+  AdminSearchResult,
   AdminServerInfo,
   AdminServiceAccount,
   AdminServiceAccountCreateRequestInput,
@@ -157,6 +158,9 @@ import type {
   AdminWebhookSubscriptionWithSecret,
   AdminWebhookTestQueued,
   AdminWebhookTestRequestInput,
+  InspectTokenRequestInput,
+  TokenInspection,
+  TokenNotIssuedByRealm,
 } from './admin-types.js';
 
 /** The version of the admin API this client was generated for: its path is `/admin/v1-rc.0`. */
@@ -1410,6 +1414,18 @@ export interface AdminOperations {
         hint: string;
       }>;
     };
+    security: false;
+  };
+  /** Search the realm */
+  'search.run': {
+    request: { path: { realmId: string }; query: { q: string; limit?: number } };
+    data: AdminSearchResult;
+    security: false;
+  };
+  /** Inspect a token */
+  'tokens.inspect': {
+    request: { path: { realmId: string }; body: InspectTokenRequestInput };
+    data: TokenInspection | TokenNotIssuedByRealm;
     security: false;
   };
   /** List the resource servers of a realm */
@@ -3303,6 +3319,38 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'search.run': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/search',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['q', 'limit'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'tokens.inspect': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/tokens/inspect',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
   'resourceServers.list': {
     method: 'GET',
     path: '/admin/v1-rc.0/realms/{realmId}/resource-servers',
@@ -5082,6 +5130,20 @@ export function operationFunctions(call: OperationCaller) {
        */
       validate: (request: AdminOperations['cimd.validate']['request'], init?: CallInit) =>
         call('cimd.validate', request, init),
+    },
+    search: {
+      /**
+       * Search the realm: `search.run`.
+       */
+      run: (request: AdminOperations['search.run']['request'], init?: CallInit) =>
+        call('search.run', request, init),
+    },
+    tokens: {
+      /**
+       * Inspect a token: `tokens.inspect`.
+       */
+      inspect: (request: AdminOperations['tokens.inspect']['request'], init?: CallInit) =>
+        call('tokens.inspect', request, init),
     },
     resourceServers: {
       /**

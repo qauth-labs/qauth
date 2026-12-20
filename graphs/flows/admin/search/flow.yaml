@@ -1,0 +1,1142 @@
+# Searching a realm through the admin API, and the admin console's search page, its search box (the command palette)
+# and the action that box posts to (#607; ADR-020 §5 criterion 3, ADR-019 Decision 9): GET
+# /admin/v1-rc.0/realms/<realmId>/search?q=&limit=, the operation search.run, the console's /search, the palette in the
+# header of every signed-in page, and POST /actions/search.
+#
+# - Written with the operation, so every state cites the code (`source:`): the route
+#   (apps/auth-server/src/app/admin/search/routes.ts), its definition (operations.ts beside it), the search itself and
+#   its query schema (apps/auth-server/src/app/helpers/search.ts), the denylist that names a revoked token's realm and
+#   client (apps/auth-server/src/app/helpers/token-revocation.ts), the logger that censors `q` in a logged URL
+#   (apps/auth-server/src/config/logger.ts), the admin pipeline's token guard, authority stage and permission check
+#   (apps/auth-server/src/app/admin/pipeline.ts, apps/auth-server/src/app/helpers/admin-authority.ts), and the
+#   console's loader, page, palette and action (apps/admin-console/src/server/search.ts,
+#   apps/admin-console/src/routes/_signed-in/search.tsx, apps/admin-console/src/components/console-search.tsx,
+#   libs/ui/src/interactive/command-palette.tsx and the route's checks in apps/admin-console/src/server/handler.ts).
+# - search.run is a read behind users.read: no approval, no fresh sign-in, no ETag. A caller who also holds clients.read
+#   gets the clients and the revoked tokens too; one without it gets the accounts and the session alone, and the two
+#   groups are absent from the answer, not empty. A `sid` or a `jti` is matched whole, never by a part, and only a
+#   revoked access token is found by its `jti`: the server stores no other.
+# - A token is never a query. The schema refuses a query that reads as a JWT (a JOSE header, `eyJ`, then a dot) with
+#   400, the console never sends one, and the logger censors `q` in every logged request line, since the line is
+#   written before the query is read. The token inspector (flows/admin/token-inspector) reads tokens, in a request
+#   body no log line holds.
+# - The admin API and the console's own action are `external` effects: the domain graph holds no entity for them, and
+#   the stores the search reads (accounts, clients, sessions and the denylist) are the admin API's own. The palette
+#   is drawn as the browser runs it: it opens, takes a query, waits for the typing to pause, posts it to the console's
+#   action and shows what comes back; the action's own checks follow the step-up function's (flows/admin/console-step-up).
+# - Exits are HTTP answers of the admin API and of the console's action, named `<error>.<cause>` (graphs/README.md,
+#   "Protocol exits"); the console's page is named `search_page.<what it shows>`, and where the palette sends the
+#   browser is named for what it opens.
+schema: delurio-graph/0
+kind: flow
+id: admin.search
+status: captured
+title: Search a realm through the admin API, and from the admin console's search box
+summary: >-
+  An admin looks a realm up with one query: its accounts by part of a name, an address or a whole id, its clients by
+  part of a client_id or name, the session whose sid the query is, and the revoked access token whose jti it is. The
+  admin pipeline lets an admin whose role holds users.read, with qauth:admin:read in the token, search a realm their
+  grants cover; the clients and the revoked tokens come only to one who holds clients.read too. A query that is a
+  token is refused. In the console, the search box in every signed-in page's header opens a palette that searches as
+  the admin types and opens the page a result names; the search page answers the same query without JavaScript, and
+  points a token to the token inspector.
+
+scope:
+  shows: >-
+    one call of search.run, one opening of the console's search page, one opening of the search box with what the
+    admin types in it, and one post of the box's action
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the admin pipeline's request ceilings, by client address and by token subject (429), and its realm lookup; an
+      admin whose grants do not cover the realm the path names is answered 404 like any caller"
+    - "the audit row every call that reaches a realm within the caller's grants writes, and a failure of the
+      handler's transaction (500)"
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in):
+      a browser without a live session is sent to the signed-out page, and a realm the console cannot read gets its
+      error page"
+    - "the console's rule before the action's route (handler.ts): a body declared larger than 1 MiB answers 413 in
+      plain text, and a request with a method other than POST answers 405"
+    - "the pause of 200 ms before the palette searches, the aborting of a search a newer query replaces, and the
+      palette that opens with Ctrl+K or ⌘K, which are the browser's and move nothing in the graph"
+    - 'an emptied field, which returns the palette to its empty state and searches nothing'
+    - 'the keyboard moves of the palette (Down, Up, Enter, Escape) beyond the ones it draws, and the focus it gives
+      its field when it opens and returns on close (libs/ui/src/interactive/command-palette.tsx)'
+    - 'a search that finds a result of a group a console of a later version does not know: a group is added, never
+      changed, and the palette ignores one its console does not draw'
+
+context:
+  # The admin API.
+  token:
+    values: [valid, none, refused, expired, badProof]
+    initial: any
+    say:
+      valid: 'a valid admin access token under the DPoP scheme, with a proof of its key for this call'
+      none: 'no Authorization header, or one with no token'
+      refused: >-
+        a token the guard refuses: under the Bearer scheme, of an issuer no enabled realm has, of another audience,
+        delegated, or of an account that is not active
+      expired: 'an admin token that has expired'
+      badProof: 'a valid token whose DPoP proof is missing, used, for another request or under another key'
+  caller:
+    values: [viewer, usersReader, noPermission, readScopeMissing, otherRealmAdmin]
+    initial: any
+    say:
+      viewer: 'an admin whose role holds users.read and clients.read, such as viewer, with qauth:admin:read, on a realm their grants cover'
+      usersReader: 'an admin whose custom role holds users.read but not clients.read, with qauth:admin:read'
+      noPermission: 'an admin whose role holds no users.read, whatever else it holds, such as clients.read alone'
+      readScopeMissing: 'an admin whose role holds users.read, with a token without qauth:admin:read'
+      otherRealmAdmin: "an admin of another realm, whose grants do not cover the realm the path names: realm A's token on realm B"
+  query:
+    values: [words, token, malformed]
+    initial: any
+    say:
+      words: 'a query the schema takes: 1 to 256 characters once trimmed, and a limit of 1 to 20 or none'
+      token: 'a query that reads as a JWT: a JOSE header, `eyJ`, then a dot, after any leading space'
+      malformed: >-
+        a query the schema does not take: an empty one, one of more than 256 characters, a limit that is none of 1
+        to 20
+  # The console's search page and box.
+  consoleQuery:
+    values: [none, words, token]
+    initial: any
+    say:
+      none: 'the address names no q, or an empty one'
+      words: 'it names a query that is no token'
+      token: 'it names one that reads as a token'
+  typed:
+    values: [words, token]
+    initial: any
+    say:
+      words: 'the admin types a query that is no token'
+      token: 'what they type reads as a token'
+  found:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the admin API answers at least one result, of any group'
+      none: 'it answers none'
+  # The console's action, POST /actions/search.
+  setUp:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the console is given its sign-in settings'
+      'false': 'it is not: no request is signed in'
+  origin:
+    values: [own, foreign]
+    initial: any
+    say:
+      own: "the post's Origin is the console's, or, from a browser that sends none, Sec-Fetch-Site says same-origin"
+      foreign: 'it comes from another site, or says neither'
+  contentType:
+    values: [json, other]
+    initial: any
+    say:
+      json: 'the post is application/json'
+      other: 'it is anything else, such as a form'
+  declaredSize:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'its Content-Length is 4 KiB or less, or not given'
+      over: 'it declares more than 4 KiB'
+  session:
+    values: [live, none]
+    initial: any
+    say:
+      live: "the browser's session cookie names a live session of the console, with its DPoP key"
+      none: 'it names none'
+  readSize:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the body read is 4 KiB or less'
+      over: 'it is longer than it declared, past 4 KiB'
+  csrf:
+    values: [valid, wrong]
+    initial: any
+    say:
+      valid: "the JSON body's csrf is the session's check value"
+      wrong: 'it is missing or another value'
+  input:
+    values: [valid, invalid, notObject]
+    initial: any
+    say:
+      valid: 'the body names a realmId that is a UUID and a q of 1 to 256 characters once trimmed that reads as no token'
+      invalid: 'it names none of them, or a q that is empty, too long or a token: nothing is sent'
+      notObject: 'the body is not JSON, or JSON that is no object'
+
+guards:
+  noToken: "token == 'none'"
+  tokenRefused: "token == 'refused'"
+  tokenExpired: "token == 'expired'"
+  proofRefused: "token == 'badProof'"
+  outsideGrants: "caller == 'otherRealmAdmin'"
+  queryIsToken: "query == 'token'"
+  queryMalformed: "query == 'malformed'"
+  roleLacksPermission: "caller == 'noPermission'"
+  scopeLacksRead: "caller == 'readScopeMissing'"
+  readsClients: "caller == 'viewer'"
+  noQuery: "consoleQuery == 'none'"
+  pageQueryIsToken: "consoleQuery == 'token'"
+  typedToken: "typed == 'token'"
+  nothingFound: "found == 'none'"
+  notSetUp: 'not setUp'
+  foreignOrigin: "origin == 'foreign'"
+  notJson: "contentType != 'json'"
+  declaredTooLarge: "declaredSize == 'over'"
+  noSession: "session == 'none'"
+  readTooLarge: "readSize == 'over'"
+  notObject: "input == 'notObject'"
+  wrongCsrf: "csrf == 'wrong'"
+  badInput: "input == 'invalid'"
+
+failures:
+  readingGroups:
+    from: realmStore
+    server: [server_error]
+  searchingRealm:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [bad_request, too_many_requests, server_error, network, timeout, undeclared_answer]
+  searchingFromPalette:
+    from: searchAction
+    signedOut: [no_session, session_ended]
+    failed:
+      [
+        bad_request,
+        forbidden,
+        unsupported_media_type,
+        payload_too_large,
+        refused,
+        failed,
+        network,
+        timeout,
+      ]
+  callingSearchApi:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [bad_request, too_many_requests, server_error, network, timeout, undeclared_answer]
+
+# The main story: an admin opens the search box on a console page, types a query, and opens the account it finds.
+main:
+  given:
+    typed: words
+    found: some
+  events: [OPEN_CONSOLE_PAGE, OPEN_PALETTE, TYPE, DONE, CHOOSE_RESULT]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a search
+    source: apps/auth-server/src/app/admin/search/routes.ts:49
+    on:
+      CALL:
+        target: guardingToken
+        say: 'an admin client sends GET /admin/v1-rc.0/realms/<realmId>/search?q=&limit='
+        source: apps/auth-server/src/app/admin/search/routes.ts:60
+      OPEN_PAGE:
+        target: choosingQuery
+        say: "a signed-in admin opens the console's /search, with ?q= or none"
+        source: apps/admin-console/src/routes/_signed-in/search.tsx:23
+      OPEN_CONSOLE_PAGE:
+        target: consolePage
+        say: 'a signed-in admin is on a page of the console, whose header holds the search box'
+        source: apps/admin-console/src/components/console-shell.tsx:208
+      POST_SEARCH:
+        target: checkingPost
+        say: "a console page posts JSON to the console's POST /actions/search"
+        source: apps/admin-console/src/server/handler.ts:456
+
+  # The admin API.
+
+  guardingToken:
+    title: Check the admin token and its proof
+    description: >-
+      Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
+      issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
+      this very call.
+    source: apps/auth-server/src/app/admin/pipeline.ts:677
+    always:
+      - guard: noToken
+        target: invalid_token.no_token
+        say: 'no token'
+        source: apps/auth-server/src/app/admin/pipeline.ts:684
+      - guard: tokenRefused
+        target: invalid_token.refused
+        say: 'the token is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:697
+      - guard: tokenExpired
+        target: invalid_token.expired
+        say: 'the token has expired'
+        source: apps/auth-server/src/app/admin/pipeline.ts:697
+      - guard: proofRefused
+        target: invalid_dpop_proof.refused
+        say: 'the proof is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:647
+      - target: resolvingAuthority
+        say: 'the token and its proof are valid'
+
+  resolvingAuthority:
+    title: Find what the caller may do in the realm the path names
+    description: >-
+      The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone; another realm
+      needs a grant of the operator realm's. Before the query is read.
+    source: apps/auth-server/src/app/admin/pipeline.ts:745
+    always:
+      - guard: outsideGrants
+        target: not_found.realm_outside_grants
+        say: "the path names a realm outside the caller's grants: it is answered as a realm that does not exist, and the call is not written to that realm's audit chain"
+        source: apps/auth-server/src/app/helpers/admin-authority.ts:361
+      - target: validatingQuery
+        say: 'the realm is within the grants'
+
+  validatingQuery:
+    title: Check the path and the query against the operation's schema
+    description: >-
+      Fastify checks them before the handler's hooks run. The query is q, trimmed, of 1 to 256 characters and no
+      token, and limit, a whole number of 1 to 20, 5 by default. A query that reads as a JWT is refused here, with the
+      one message that says a token is inspected, never searched for.
+    source: apps/auth-server/src/app/helpers/search.ts:57
+    always:
+      - guard: queryIsToken
+        target: validation_error.token_query
+        say: 'q reads as a JWT: refused, and nothing is read'
+        source: apps/auth-server/src/app/helpers/search.ts:63
+      - guard: queryMalformed
+        target: validation_error.query
+        say: 'the schema refuses the query'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:108
+      - target: authorizing
+        say: 'the schema takes them'
+
+  authorizing:
+    title: Check the caller holds users.read
+    description: >-
+      search.run is a read with the permission users.read, which a token uses only with qauth:admin:read. clients.read
+      is no condition of the call: it only widens the answer.
+    source: apps/auth-server/src/app/admin/pipeline.ts:788
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks the permission: no scope would lift it'
+        source: apps/auth-server/src/app/admin/pipeline.ts:808
+      - guard: scopeLacksRead
+        target: insufficient_scope.no_read_scope
+        say: 'only the token withholds it: the challenge names qauth:admin:read'
+        source: apps/auth-server/src/app/admin/pipeline.ts:808
+      - target: readingGroups
+        say: 'the caller holds it: the handler searches'
+        source: apps/auth-server/src/app/admin/search/routes.ts:79
+
+  readingGroups:
+    title: Look the query up in the realm, group by group
+    description: >-
+      In the call's transaction: the accounts whose name, address or id holds the query (each with its primary
+      address, or another credential's), and the session whose sid the query is when it is a UUID the realm holds. For
+      a caller with clients.read, also the clients whose client_id or name holds the query and, when the query is
+      shaped like a jti, the revoked access token whose denylist entry names this realm. An entry written before #607
+      names no realm, and is not found. The query is neither stored nor logged.
+    source: apps/auth-server/src/app/helpers/search.ts:257
+    invoke: { external: realmStore }
+    on:
+      DONE:
+        - guard: readsClients
+          target: search_answered.all_groups
+          say: 'the caller also holds clients.read: the clients and the revoked tokens join the answer'
+          source: apps/auth-server/src/app/helpers/search.ts:309
+        - target: search_answered.users_and_sessions
+          say: 'the caller does not: the answer holds the accounts and the session alone'
+          source: apps/auth-server/src/app/helpers/search.ts:307
+      FAIL.server:
+        target: server_error.search
+        say: 'a store fails, the account tables or the denylist'
+
+  # The console's search page.
+
+  choosingQuery:
+    title: Read the query the address names
+    description: >-
+      ?q, trimmed and cut to 256 characters. No query shows the empty page. A query that reads as a token is not
+      searched: the page points to the token inspector.
+    source: apps/admin-console/src/server/search.ts:56
+    always:
+      - guard: noQuery
+        target: search_page.empty
+        say: 'no query'
+        source: apps/admin-console/src/server/search.ts:60
+      - guard: pageQueryIsToken
+        target: search_page.token
+        say: 'the query reads as a token: nothing is sent'
+        source: apps/admin-console/src/server/search.ts:61
+      - target: searchingRealm
+        say: 'a query to search for'
+
+  searchingRealm:
+    title: Search the realm through the admin API, as the admin
+    description: >-
+      search.run on the realm the pages act on, with the query and a limit of 20 for each group, with the session's
+      DPoP-bound token and a proof of its key.
+    source: apps/admin-console/src/server/search.ts:64
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        - guard: nothingFound
+          target: search_page.none
+          say: 'the admin API answers no result'
+          source: apps/admin-console/src/routes/_signed-in/search.tsx:97
+        - target: search_page.results
+          say: 'the admin API answers results, each group with one as a heading and links'
+          source: apps/admin-console/src/routes/_signed-in/search.tsx:101
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:155
+      FAIL.refused:
+        target: search_page.refused
+        say: "the admin API refuses it with 403 for the admin's role or token, or 404 for a realm outside their grants: the page says so, and the refusal is logged"
+        source: apps/admin-console/src/server/administration.ts:157
+      FAIL.failed:
+        target: search_page.failed
+        say: 'any other refusal or failure, logged by what it is: the page says the search failed'
+        source: apps/admin-console/src/server/administration.ts:158
+
+  # The search box.
+
+  consolePage:
+    title: A page of the console, with the search box in its header
+    description: >-
+      The box is a link to the search page with no JavaScript and for a modified click. A plain click on it, or Ctrl+K
+      or ⌘K anywhere on the page, opens the palette over the page.
+    source: apps/admin-console/src/components/console-search.tsx:133
+    on:
+      OPEN_PALETTE:
+        target: paletteOpen
+        say: 'the admin clicks the box, or presses Ctrl+K or ⌘K'
+        source: libs/ui/src/interactive/command-palette.tsx:162
+
+  paletteOpen:
+    title: Wait for a query in the palette
+    description: 'A dialog over the page with its field focused, and no result yet.'
+    source: libs/ui/src/interactive/command-palette.tsx:283
+    on:
+      TYPE:
+        target: checkingTyped
+        say: 'the admin types in the field'
+        source: libs/ui/src/interactive/command-palette.tsx:297
+      CLOSE:
+        target: consolePage
+        say: 'the admin presses Escape, or clicks outside the palette'
+        source: libs/ui/src/interactive/command-palette.tsx:287
+
+  checkingTyped:
+    title: Check what the admin typed, once the typing pauses
+    description: >-
+      The palette searches once the typing has paused for 200 ms. A query that reads as a token is never searched: the
+      palette says so and offers the token inspector, so that a token never reaches a URL, a log or the admin API's
+      query string.
+    source: libs/ui/src/interactive/command-palette.tsx:175
+    always:
+      - guard: typedToken
+        target: paletteToken
+        say: 'the query reads as a token'
+        source: libs/ui/src/interactive/command-palette.tsx:181
+      - target: searchingFromPalette
+        say: 'a query to search for'
+        source: libs/ui/src/interactive/command-palette.tsx:189
+
+  searchingFromPalette:
+    title: Search the realm through the console's action
+    description: >-
+      POST /actions/search with the realm the pages act on, the query and the session's check value; the action asks
+      the admin API for 5 results in each group. The palette says it is searching, and a newer query aborts this one.
+    source: apps/admin-console/src/components/console-search.tsx:137
+    invoke: { external: searchAction }
+    on:
+      TYPE:
+        target: checkingTyped
+        say: 'the admin types on: the search in flight is aborted, and the new query waits for the typing to pause'
+        source: libs/ui/src/interactive/command-palette.tsx:199
+      CLOSE:
+        target: consolePage
+        say: 'the admin closes the palette: the search in flight is aborted'
+        source: libs/ui/src/interactive/command-palette.tsx:199
+      DONE:
+        - guard: nothingFound
+          target: paletteNone
+          say: 'the action answers shown, and no group holds a result'
+          source: libs/ui/src/interactive/command-palette.tsx:212
+        - target: paletteResults
+          say: 'the action answers shown: each group that holds a result is a heading with its rows'
+          source: apps/admin-console/src/components/console-search.tsx:147
+      FAIL.signedOut:
+        target: sign_in_required.palette
+        say: 'the action answers signedOut, with 401 or 200: the palette sends the browser to the signed-out page'
+        source: apps/admin-console/src/components/console-search.tsx:142
+      FAIL.failed:
+        target: paletteFailed
+        say: >-
+          the action refuses the post, answers refused or failed, or does not answer: the palette says the search
+          failed
+        source: apps/admin-console/src/components/console-search.tsx:146
+
+  paletteToken:
+    title: Say a token is never searched, and offer the token inspector
+    description: 'The palette shows that sentence and one row, Open the token inspector. Nothing is sent.'
+    source: libs/ui/src/interactive/command-palette.tsx:221
+    on:
+      TYPE:
+        target: checkingTyped
+        say: 'the admin types on'
+        source: libs/ui/src/interactive/command-palette.tsx:297
+      OPEN_INSPECTOR:
+        target: token_inspector_opened.from_palette
+        say: 'the admin opens the row: the token inspector, where the token is pasted'
+        source: libs/ui/src/interactive/command-palette.tsx:320
+      CLOSE:
+        target: consolePage
+        say: 'the admin closes the palette'
+        source: libs/ui/src/interactive/command-palette.tsx:287
+
+  paletteResults:
+    title: Show the results, by group
+    description: >-
+      Each group that holds a result is a heading with its rows, in the admin API's order: accounts, clients,
+      sessions, revoked tokens; then the row All results. The focus stays in the field while Down and Up move through
+      the rows.
+    source: libs/ui/src/interactive/command-palette.tsx:333
+    on:
+      TYPE:
+        target: checkingTyped
+        say: 'the admin types on'
+        source: libs/ui/src/interactive/command-palette.tsx:297
+      CHOOSE_RESULT:
+        target: result_opened.page
+        say: "the admin opens a row: an account's page, a client's user events, a session's account on its Sessions tab, or a revoked token's search page"
+        source: apps/admin-console/src/components/console-search.tsx:40
+      ALL_RESULTS:
+        target: search_page_opened.all_results
+        say: 'the admin opens All results: the search page for the query'
+        source: libs/ui/src/interactive/command-palette.tsx:239
+      CLOSE:
+        target: consolePage
+        say: 'the admin closes the palette'
+        source: libs/ui/src/interactive/command-palette.tsx:287
+
+  paletteNone:
+    title: Say no result matches
+    description: 'The palette says there is no result. Enter takes the query to the search page.'
+    source: libs/ui/src/interactive/command-palette.tsx:233
+    on:
+      TYPE:
+        target: checkingTyped
+        say: 'the admin types on'
+        source: libs/ui/src/interactive/command-palette.tsx:297
+      SUBMIT:
+        target: search_page_opened.submitted
+        say: 'the admin presses Enter: the search page for the query'
+        source: libs/ui/src/interactive/command-palette.tsx:303
+      CLOSE:
+        target: consolePage
+        say: 'the admin closes the palette'
+        source: libs/ui/src/interactive/command-palette.tsx:287
+
+  paletteFailed:
+    title: Say the search failed
+    description: 'The palette says the search failed and to try again. Enter takes the query to the search page.'
+    source: libs/ui/src/interactive/command-palette.tsx:228
+    on:
+      TYPE:
+        target: checkingTyped
+        say: 'the admin types on'
+        source: libs/ui/src/interactive/command-palette.tsx:297
+      SUBMIT:
+        target: search_page_opened.submitted
+        say: 'the admin presses Enter: the search page for the query'
+        source: libs/ui/src/interactive/command-palette.tsx:303
+      CLOSE:
+        target: consolePage
+        say: 'the admin closes the palette'
+        source: libs/ui/src/interactive/command-palette.tsx:287
+
+  # The console's action.
+
+  checkingPost:
+    title: Check the post
+    description: >-
+      Only the console's own pages may post here, with JSON of 4 KiB at most and the check value of the session they
+      are signed in with. A body that is not a JSON object is refused before its check value is read.
+    source: apps/admin-console/src/server/handler.ts:409
+    always:
+      - guard: notSetUp
+        target: not_found.not_set_up
+        say: 'the console has no sign-in settings'
+        source: apps/admin-console/src/server/handler.ts:425
+      - guard: foreignOrigin
+        target: forbidden.foreign_origin
+        say: "the post is not from the console's own pages"
+        source: apps/admin-console/src/server/handler.ts:426
+      - guard: notJson
+        target: unsupported_media_type.not_json
+        say: 'the post is not JSON'
+        source: apps/admin-console/src/server/handler.ts:429
+      - guard: declaredTooLarge
+        target: payload_too_large.declared
+        say: 'it declares a body larger than 4 KiB'
+        source: apps/admin-console/src/server/handler.ts:432
+      - guard: noSession
+        target: signed_out.no_session
+        say: 'the browser is not signed in'
+        source: apps/admin-console/src/server/handler.ts:435
+      - guard: readTooLarge
+        target: payload_too_large.read
+        say: 'the body read is larger than 4 KiB'
+        source: apps/admin-console/src/server/handler.ts:438
+      - guard: notObject
+        target: bad_request.input
+        say: 'the body is not a JSON object'
+        source: apps/admin-console/src/server/handler.ts:447
+      - guard: wrongCsrf
+        target: forbidden.csrf
+        say: "the body's check value is not the session's"
+        source: apps/admin-console/src/server/handler.ts:451
+      - guard: badInput
+        target: bad_request.input
+        say: >-
+          the body names no realmId that is a UUID, or a q that is missing, empty once trimmed, longer than 256
+          characters or reads as a token: nothing is sent
+        source: apps/admin-console/src/server/search.ts:92
+      - target: callingSearchApi
+        say: 'the post passes every check'
+
+  callingSearchApi:
+    title: Search the realm through the admin API, as the admin
+    description: >-
+      search.run on the realm the body names, with the query and a limit of 5 for each group, with the session's
+      DPoP-bound token and a proof of its key. The realm id is the page's: the admin API refuses one outside the
+      admin's grants like any caller.
+    source: apps/admin-console/src/server/search.ts:118
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: search_action.shown
+        say: 'the admin API answers the groups'
+        source: apps/admin-console/src/server/search.ts:124
+      FAIL.signedOut:
+        target: signed_out.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/search.ts:110
+      FAIL.refused:
+        target: refused.admin_api
+        say: "the admin API refuses it with 403 for the admin's role or token, or 404 for a realm outside their grants"
+        source: apps/admin-console/src/server/search.ts:111
+      FAIL.failed:
+        target: failed.admin_api
+        say: 'any other refusal or failure, such as a 429 or a 5xx: logged by its name, and answered failed'
+        source: apps/admin-console/src/server/handler.ts:569
+
+  # The answers of the admin API.
+
+  search_answered.all_groups:
+    type: final
+    title: Answer the accounts, clients, sessions and revoked tokens the query finds
+    source: apps/auth-server/src/app/helpers/search.ts:313
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        users: >-
+          the accounts whose name, address or id holds the query, at most limit of them, each { id, name, identifier,
+          enabled }
+        clients: >-
+          the clients whose client_id or name holds the query, at most limit of them, each { id, clientId, name,
+          enabled }
+        sessions: >-
+          the session whose sid the query is, when the realm holds one: { sid, state live, revoked or expired,
+          expiresAt, userId }; none otherwise
+        tokens: >-
+          the revoked access token whose jti the query is, when the realm issued it: { jti, clientId, revoked true };
+          none otherwise
+
+  search_answered.users_and_sessions:
+    type: final
+    title: Answer the accounts and the session the query finds, to a caller without clients.read
+    source: apps/auth-server/src/app/helpers/search.ts:307
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        users: 'the accounts whose name, address or id holds the query, at most limit of them, each { id, name, identifier, enabled }'
+        sessions: 'the session whose sid the query is, when the realm holds one; none otherwise'
+        clients: 'absent, not empty'
+        tokens: 'absent, not empty'
+
+  invalid_token.no_token:
+    type: final
+    title: Refuse a call that carries no token
+    source: apps/auth-server/src/app/plugins/error-handler.ts:612
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'DPoP algs="the proof algorithms the server takes"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unauthorized
+        status: 401
+        code: unauthorized
+        trace_id: the request id
+
+  invalid_token.refused:
+    type: final
+    title: Refuse a token the admin API does not take
+    source: apps/auth-server/src/app/plugins/error-handler.ts:618
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: >-
+          DPoP error="invalid_token", error_description="The request carries no admin access token this listener
+          accepts", algs="the proof algorithms the server takes"
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  invalid_token.expired:
+    type: final
+    title: Refuse an expired token
+    source: apps/auth-server/src/app/plugins/error-handler.ts:618
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: >-
+          DPoP error="invalid_token", error_description="The request carries no admin access token this listener
+          accepts", algs="the proof algorithms the server takes"
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#access-token-expired
+        status: 401
+        code: access_token_expired
+        trace_id: the request id
+
+  invalid_dpop_proof.refused:
+    type: final
+    title: Refuse a call whose DPoP proof does not hold
+    source: apps/auth-server/src/app/plugins/error-handler.ts:634
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'DPoP error="invalid_dpop_proof", algs="the proof algorithms the server takes"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-dpop-proof
+        status: 401
+        code: invalid_dpop_proof
+        trace_id: the request id
+
+  not_found.realm_outside_grants:
+    type: final
+    title: Answer a call on a realm outside the caller's grants as a realm that does not exist
+    source: apps/auth-server/src/app/helpers/admin-authority.ts:362
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  validation_error.query:
+    type: final
+    title: Refuse a path or a query the schema does not take
+    source: apps/auth-server/src/app/plugins/error-handler.ts:108
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        trace_id: the request id
+
+  validation_error.token_query:
+    type: final
+    title: Refuse a query that reads as a token, and say a token is inspected, never searched for
+    source: apps/auth-server/src/app/helpers/search.ts:64
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        errors: "q, with the message 'A token is inspected (tokens.inspect), never searched for'"
+        trace_id: the request id
+
+  forbidden.no_permission:
+    type: final
+    title: Refuse an admin whose role lacks users.read
+    source: apps/auth-server/src/app/admin/pipeline.ts:808
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
+  insufficient_scope.no_read_scope:
+    type: final
+    title: Refuse a token without qauth:admin:read, naming the scope
+    source: apps/auth-server/src/app/admin/pipeline.ts:808
+    response:
+      status: 403
+      headers:
+        WWW-Authenticate: 'DPoP error="insufficient_scope", scope="qauth:admin:read", algs="the proof algorithms the server takes"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
+  server_error.search:
+    type: final
+    title: Fail when a store the search reads cannot be read
+    source: apps/auth-server/src/app/helpers/search.ts:257
+    response:
+      status: 500
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  # The console's page.
+
+  search_page.empty:
+    type: final
+    title: Show the search page with no query yet, and what it searches
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:82
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the search page in the console's shell: the query field and its button, and a sentence on what the search
+        finds and that Ctrl+K or ⌘K searches from any page
+
+  search_page.token:
+    type: final
+    title: Say a token is never searched, and link the token inspector
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:84
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the search page with the query field empty, and a notice that a token is never searched, so that it never lands
+        in an address or a log, with a link to the token inspector; nothing was sent to the admin API
+
+  search_page.results:
+    type: final
+    title: List the results, by group
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:101
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the search page with the query kept in its field and, for each group that holds a result, a heading and a list
+        of links: an account to its page, a client to its user events, a session to its account's Sessions tab, a
+        revoked token to the search page for its jti
+
+  search_page.none:
+    type: final
+    title: Say nothing in the realm matches the query
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:98
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the search page with the query kept in its field, and a sentence that nothing in the realm matches it'
+
+  search_page.refused:
+    type: final
+    title: Tell an admin their role does not let them search the realm
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:94
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the search page with the notice that their role does not let them search this realm, and no result'
+
+  search_page.failed:
+    type: final
+    title: Say the search could not be made
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:94
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the search page with an error alert, and the admin API's trace id to quote when it gave one"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:155
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+  # Where the palette sends the browser.
+
+  sign_in_required.palette:
+    type: final
+    title: Send the browser to the signed-out page when the box learns the session ended
+    leavesPage: true
+    source: apps/admin-console/src/components/console-search.tsx:143
+    response:
+      status: 200
+      headers:
+        Location: /signed-out
+      body: 'the page loads /signed-out in place of the current page'
+
+  result_opened.page:
+    type: final
+    title: Open the page a result names
+    leavesPage: true
+    source: apps/admin-console/src/components/console-search.tsx:154
+    response:
+      status: 200
+      body: >-
+        the browser loads the result's page for the realm the pages act on: /users/<userId>, /user-events?client=<client_id>,
+        /users/<userId>?tab=sessions or /search?q=<jti>
+
+  search_page_opened.all_results:
+    type: final
+    title: Open the search page for the query, from All results
+    leavesPage: true
+    source: libs/ui/src/interactive/command-palette.tsx:219
+    response:
+      status: 200
+      body: 'the browser loads /search?q=<the query>, for the realm the pages act on'
+
+  search_page_opened.submitted:
+    type: final
+    title: Open the search page for the query, from Enter
+    leavesPage: true
+    source: libs/ui/src/interactive/command-palette.tsx:307
+    response:
+      status: 200
+      body: 'the browser loads /search?q=<the query>, for the realm the pages act on'
+
+  token_inspector_opened.from_palette:
+    type: final
+    title: Open the token inspector, from the palette that was handed a token
+    leavesPage: true
+    source: libs/ui/src/interactive/command-palette.tsx:221
+    response:
+      status: 200
+      body: 'the browser loads /token-inspector (flows/admin/token-inspector), and the query that read as a token goes no further than the field the admin typed it in'
+
+  # The console's action.
+
+  search_action.shown:
+    type: final
+    title: Answer the groups the admin API found
+    source: apps/admin-console/src/server/search.ts:124
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: shown
+        result: "the admin API's groups: users and sessions, and clients and tokens for an admin who holds clients.read"
+
+  signed_out.session_ended:
+    type: final
+    title: Answer that the session ended
+    source: apps/admin-console/src/server/search.ts:110
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: signedOut
+
+  refused.admin_api:
+    type: final
+    title: Pass on the admin API's refusal of the search
+    source: apps/admin-console/src/server/search.ts:112
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: "the admin API's status, 403 or 404"
+
+  failed.admin_api:
+    type: final
+    title: Answer that the search failed, and log it by its name
+    description: 'The query is in no log line: the action logs the failure by the name of the error and the request trace id.'
+    source: apps/admin-console/src/server/handler.ts:569
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: failed
+
+  signed_out.no_session:
+    type: final
+    title: Refuse a post from a browser that is not signed in
+    source: apps/admin-console/src/server/handler.ts:436
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: signedOut
+
+  not_found.not_set_up:
+    type: final
+    title: Answer the search action as missing while the console has no sign-in settings
+    source: apps/admin-console/src/server/handler.ts:425
+    response:
+      status: 404
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 404
+        code: not_found
+
+  forbidden.foreign_origin:
+    type: final
+    title: Refuse a post that is not from the console's own pages
+    source: apps/admin-console/src/server/handler.ts:427
+    response:
+      status: 403
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 403
+        code: forbidden
+
+  forbidden.csrf:
+    type: final
+    title: Refuse a post without the session's check value
+    source: apps/admin-console/src/server/handler.ts:452
+    response:
+      status: 403
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 403
+        code: forbidden
+
+  unsupported_media_type.not_json:
+    type: final
+    title: Refuse a post that is not JSON
+    source: apps/admin-console/src/server/handler.ts:430
+    response:
+      status: 415
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 415
+        code: unsupported_media_type
+
+  payload_too_large.declared:
+    type: final
+    title: Refuse a post that declares more than 4 KiB
+    source: apps/admin-console/src/server/handler.ts:433
+    response:
+      status: 413
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 413
+        code: payload_too_large
+
+  payload_too_large.read:
+    type: final
+    title: Refuse a post whose body runs past 4 KiB
+    source: apps/admin-console/src/server/handler.ts:439
+    response:
+      status: 413
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 413
+        code: payload_too_large
+
+  bad_request.input:
+    type: final
+    title: Refuse a body that is no JSON object, or no realm id and query the action takes
+    source: apps/admin-console/src/server/handler.ts:555
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 400
+        code: bad_request
+
+assertions:
+  - id: a-token-is-never-searched
+    never: "state == 'readingGroups' and query == 'token'"
+    say: 'A query that reads as a token is refused before anything is read'
+    source: apps/auth-server/src/app/helpers/search.ts:63
+  - id: no-search-without-a-valid-token
+    never: "state == 'readingGroups' and token != 'valid'"
+    say: 'Nothing is read before the token and its proof are checked'
+    source: apps/auth-server/src/app/admin/pipeline.ts:677
+  - id: only-users-readers-search
+    never: "state == 'readingGroups' and caller in ['noPermission', 'readScopeMissing', 'otherRealmAdmin']"
+    say: 'Only an admin with users.read and qauth:admin:read, on a realm their grants cover, searches it'
+    source: apps/auth-server/src/app/admin/search/operations.ts:38
+  - id: only-clients-readers-find-clients-and-tokens
+    never: "state == 'search_answered.all_groups' and caller != 'viewer'"
+    say: 'The clients and the revoked tokens are answered only to an admin who holds clients.read: for any other the groups are absent'
+    source: apps/auth-server/src/app/admin/search/routes.ts:83
+  - id: the-page-asks-only-for-a-query-that-is-no-token
+    never: "state == 'searchingRealm' and consoleQuery != 'words'"
+    say: 'The search page asks the admin API only for a query that is no token, and never for none'
+    source: apps/admin-console/src/server/search.ts:60
+  - id: the-palette-never-sends-a-token
+    never: "state == 'searchingFromPalette' and typed == 'token'"
+    say: 'The search box never posts what reads as a token'
+    source: libs/ui/src/interactive/command-palette.tsx:181
+  - id: the-action-asks-only-after-its-checks
+    never: "state == 'callingSearchApi' and (origin == 'foreign' or csrf == 'wrong' or session != 'live' or contentType != 'json')"
+    say: "The admin API is called only for a JSON post from the console's own pages, with the session's check value"
+    source: apps/admin-console/src/server/handler.ts:451

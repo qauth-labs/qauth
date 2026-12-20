@@ -524,10 +524,10 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
 
 ### Served routes
 
-| Family    | Routes                                                                                                                                                                                  |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                                                                         |
-| developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `secrets` and `api-keys`, `/developer/v1-rc.0/consents`, `/developer/v1-rc.0/cimd/validate` |
+| Family    | Routes                                                                                                                                                                                                                                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                                                                                                                                           |
+| developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `secrets` and `api-keys`, `/developer/v1-rc.0/consents`, `/developer/v1-rc.0/cimd/validate`, `/developer/v1-rc.0/search`, `/developer/v1-rc.0/tokens/inspect` |
 
 They replace `/api/clients`, `/api/consents` and the cookie-authenticated `/consents`, which stay as
 deprecated aliases ([Deprecations](#deprecations)) and share their domain logic, so ownership, the
@@ -746,7 +746,8 @@ protocol endpoint.
 
 On the developer and account APIs the scope an operation needs is its family's scope of its
 `x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read`,
-`clients.secrets.read`, `clients.sessions.read`, `consents.read` and `cimd.read` need
+`clients.secrets.read`, `clients.sessions.read`, `clients.tokens.read`, `consents.read`, `cimd.read`
+and `search.read` need
 `qauth:developer:read`;
 `clients.write`, `clients.apiKeys.write`, `clients.secrets.write`, `clients.sessions.write` and
 `consents.write` need `qauth:developer:write`; the account API's `profile.read` needs

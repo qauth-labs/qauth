@@ -78,7 +78,13 @@ describe('the gallery pages', () => {
 
   it('gives every dialog page its open states, each on a page of its own', () => {
     expect(OVERLAYS.map(([, id]) => id)).toEqual(
-      expect.arrayContaining(['dialog', 'secret-reveal', 'step-up-dialog', 'confirm-dialog'])
+      expect.arrayContaining([
+        'dialog',
+        'secret-reveal',
+        'step-up-dialog',
+        'confirm-dialog',
+        'command-palette',
+      ])
     );
     expect(new Set(OVERLAYS.map(([path]) => path)).size).toBe(OVERLAYS.length);
   });

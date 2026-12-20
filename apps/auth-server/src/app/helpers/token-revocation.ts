@@ -19,6 +19,21 @@ import { REDIS_KEYS } from '../constants/redis-keys';
  */
 
 /**
+ * Whose revoked access token a denylist entry is: the realm that issued it and
+ * the `client_id` it was issued to (#607). Stored as the entry's value, so the
+ * search box can find a revoked `jti` for an admin of that realm, and for the
+ * developer who owns that client, and for nobody else. The denylist itself
+ * reads only whether the key exists.
+ */
+export interface RevokedTokenOwner {
+  readonly realmId: string;
+  readonly clientId: string;
+}
+
+/** The value an entry without an owner holds: a marker, as before #607. */
+const OWNERLESS_MARKER = '1';
+
+/**
  * Add an access token's `jti` to the revocation denylist.
  *
  * @param jti - The `jti` claim of the access token being revoked.
@@ -26,16 +41,51 @@ import { REDIS_KEYS } from '../constants/redis-keys';
  *   stored with this TTL so it self-evicts once the token expires. Values <= 0
  *   are a no-op: a token that has already expired is inert and never needs a
  *   denylist entry.
+ * @param owner - The realm and client the token was issued in and to, kept as
+ *   the entry's value ({@link RevokedTokenOwner}); without it the entry is a
+ *   bare marker that no search finds.
  */
 export async function revokeJti(
   fastify: FastifyInstance,
   jti: string,
-  ttlSeconds: number
+  ttlSeconds: number,
+  owner?: RevokedTokenOwner
 ): Promise<void> {
   if (!jti || ttlSeconds <= 0) return;
-  // SET with EX (ioredis `setex`) — value is a marker; only key presence + TTL
-  // matter. Rounded up so a sub-second remaining lifetime still denylists.
-  await fastify.redis.setex(REDIS_KEYS.REVOKED_ACCESS_TOKEN(jti), Math.ceil(ttlSeconds), '1');
+  // SET with EX (ioredis `setex`). The denylist reads only the key's presence
+  // and TTL; the value names the token's owner for the search box (#607).
+  // Rounded up so a sub-second remaining lifetime still denylists.
+  const value =
+    owner === undefined
+      ? OWNERLESS_MARKER
+      : JSON.stringify({ realmId: owner.realmId, clientId: owner.clientId });
+  await fastify.redis.setex(REDIS_KEYS.REVOKED_ACCESS_TOKEN(jti), Math.ceil(ttlSeconds), value);
+}
+
+/**
+ * The owner of a revoked access token's denylist entry, for the search box
+ * (#607): `undefined` when the `jti` is not on the denylist, or its entry
+ * names no owner (written before #607, or by a path that knew none). A value
+ * that does not parse names no owner either: an entry is found only for the
+ * realm and client it names.
+ */
+export async function revokedTokenOwner(
+  fastify: FastifyInstance,
+  jti: string
+): Promise<RevokedTokenOwner | undefined> {
+  if (!jti) return undefined;
+  const value = await fastify.redis.get(REDIS_KEYS.REVOKED_ACCESS_TOKEN(jti));
+  if (value === null || value === OWNERLESS_MARKER) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return undefined;
+  const { realmId, clientId } = parsed as Record<string, unknown>;
+  if (typeof realmId !== 'string' || typeof clientId !== 'string') return undefined;
+  return { realmId, clientId };
 }
 
 /**

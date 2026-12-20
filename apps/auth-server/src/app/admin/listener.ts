@@ -53,6 +53,7 @@ import { resourceServerRoutes } from './resource-servers/routes';
 import { groupRoutes } from './roles-groups/groups-routes';
 import { roleRoutes } from './roles-groups/roles-routes';
 import { scopeRoutes } from './scopes/routes';
+import { searchRoutes } from './search/routes';
 import { secretRoutes } from './secrets/routes';
 import { serverInfoRoutes } from './server-info/routes';
 import { userRoutes } from './users/routes';
@@ -95,8 +96,8 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * import's dry run (#518), the realm-file export (#530), the webhook
  * subscription routes (#537), the event read (#539), the realm lifecycle
  * routes (#694), the administration of admins (#1320), the server info
- * (#677) and the CIMD validator (#604), whose operations `ADMIN_OPERATIONS`
- * holds.
+ * (#677), the CIMD validator (#604) and the search box and token inspector
+ * (#607), whose operations `ADMIN_OPERATIONS` holds.
  */
 export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze([
   approvalRoutes,
@@ -109,6 +110,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   userRoutes,
   clientRoutes,
   cimdRoutes,
+  searchRoutes,
   resourceServerRoutes,
   scopeRoutes,
   roleRoutes,

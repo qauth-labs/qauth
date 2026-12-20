@@ -5,6 +5,7 @@ import { type ReactNode, useId } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
 import { environmentPairOf, promotionHref } from '../server/realm-file-path';
+import { ConsolePalette } from './console-search';
 
 /** The console's sections, in the navigation's order. */
 export type ConsoleSection =
@@ -15,6 +16,7 @@ export type ConsoleSection =
   | 'scopes'
   | 'user-events'
   | 'admin-events'
+  | 'token-inspector'
   | 'approvals'
   | 'admins'
   | 'admin-roles'
@@ -53,6 +55,8 @@ const SECTIONS: ReadonlyArray<{
   // The realm's user events and admin events (#706).
   { id: 'user-events', path: '/user-events', operatorOnly: false },
   { id: 'admin-events', path: '/admin-events', operatorOnly: false },
+  // The token inspector (#607): what the realm says of a pasted token.
+  { id: 'token-inspector', path: '/token-inspector', operatorOnly: false },
   // The approval requests, and the realm's two-admin rule (#680).
   { id: 'approvals', path: '/approvals', operatorOnly: false },
   { id: 'admins', path: '/admins', operatorOnly: false },
@@ -98,6 +102,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.user-events');
     case 'admin-events':
       return t('admin.nav.admin-events');
+    case 'token-inspector':
+      return t('admin.nav.token-inspector');
     case 'approvals':
       return t('admin.nav.approvals');
     case 'admins':
@@ -157,6 +163,8 @@ export function sectionHref(path: string, view: ConsoleView): string {
  *   console's pages load on the server: `server/console-data.ts`), the
  *   current one marked `aria-current="page"`; an admin of a realm other than
  *   the operator realm sees only what concerns their realm;
+ * - the search box (#607): the command palette, opened with Ctrl+K or ⌘K, a
+ *   link to the search page without JavaScript;
  * - the realm selector, for an operator-realm admin with more than one realm
  *   to pick from: a form that reloads the page for the realm picked;
  * - the Sandbox/Live switch (ADM-06), for an operator-realm admin on a realm
@@ -196,6 +204,8 @@ export function ConsoleShell({
       headerActions={
         view === undefined ? undefined : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {/* The search box (#607): a link to the search page without JavaScript. */}
+            <ConsolePalette view={view} />
             {view.operator && view.realms.length > 1 ? <RealmSelector view={view} /> : null}
             {/* The Sandbox/Live switch (ADM-06). */}
             <div data-slot="environment-switch" className="contents">

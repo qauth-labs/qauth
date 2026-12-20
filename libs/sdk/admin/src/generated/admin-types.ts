@@ -277,6 +277,11 @@ export interface AdminScopePatchInput {
 /** No body, or an empty object. */
 export type AdminScopeDeleteRequestInput = Record<string, never> | null;
 
+export interface InspectTokenRequestInput {
+  /** The JWT to inspect, as it was issued. It is read and dropped: never logged, stored or answered. */
+  token: string;
+}
+
 export interface AdminUserIdJagSubjectLinkRequestInput {
   /** The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not. */
   issuer: string;
@@ -2558,6 +2563,91 @@ export interface AdminAccountRoleResult {
 export interface AdminScopePage {
   items: AdminScope[];
   nextCursor: string | null;
+}
+
+export interface SearchUser {
+  id: string;
+  /** The first and last name; null for none. */
+  name: string | null;
+  /** The account's password address, or another credential's identifier; null for none. */
+  identifier: string | null;
+  enabled: boolean;
+}
+
+export interface SearchClient {
+  id: string;
+  client_id: string;
+  name: string;
+  enabled: boolean;
+}
+
+export interface AdminSearchSession {
+  sid: string;
+  /** live; revoked (ended by a sign-out, an admin or a revocation); or expired (it ran out: past its absolute end, the realm’s maximum lifespan or, for a browser session, the realm’s idle limit). The set may grow. */
+  state: 'live' | 'revoked' | 'expired' | (string & {});
+  expiresAt: string;
+  userId: string;
+}
+
+export interface SearchToken {
+  jti: string;
+  /** The client the token was issued to. */
+  client_id: string;
+  /** Always true: only a revoked access token is found, on the denylist that holds it until it would have expired. */
+  revoked: true;
+}
+
+/** The results, in groups, each in the order the palette shows it. More groups may be added; a client ignores one it does not know. */
+export interface AdminSearchResult {
+  users: SearchUser[];
+  /** Absent for a caller without clients.read. */
+  clients?: SearchClient[];
+  /** The session whose sid the query is, when the realm holds one. */
+  sessions: AdminSearchSession[];
+  /** The revoked access token whose jti the query is, when the realm issued it. Absent for a caller without clients.read. */
+  tokens?: SearchToken[];
+}
+
+export interface TokenInspection {
+  issuedByRealm: true;
+  /** access_token, id_token or logout_token, from the token’s signed `typ` and claims; unknown for any other token the realm’s keys signed. The set may grow. */
+  tokenType: 'access_token' | 'id_token' | 'logout_token' | 'id_jag' | 'unknown' | (string & {});
+  /** The realm key whose signature verified. */
+  key: {
+    kid: string;
+    algorithm: string;
+    /** token_signing, or ml_dsa_token_signing for a plain ML-DSA token. */
+    purpose: string;
+    /** The key’s state: active, retired (rotated out: it verifies until its window ends), compromised (retired in an emergency: it verifies nothing any more) or next (published ahead: it verifies nothing yet). */
+    state: 'next' | 'active' | 'retired' | 'compromised' | (string & {});
+  };
+  subject: string | null;
+  /** The client it was issued to: its client_id claim, or an ID or logout token’s azp or only audience. */
+  client_id: string | null;
+  audience: string[];
+  scopes: string[];
+  jti: string | null;
+  sid: string | null;
+  /** The Authority Tree id (`tree_id`) of an agent’s token; null for any other token. */
+  treeId: string | null;
+  /** When it was issued (`iat`). */
+  issuedAt: string | null;
+  /** When it expires (`exp`). */
+  expiresAt: string | null;
+  expired: boolean;
+  revocation: {
+    /** Whether the token was revoked (its jti is on the denylist); null for a token nothing revokes by itself: not an access token, or no jti. */
+    token: boolean | null;
+    /** Whether the session its sid names was revoked: someone ended it (a sign-out, an admin, a reset). A session that ran out is not revoked. Null when it names none, or the realm holds no session by that id. */
+    session: boolean | null;
+    /** Whether the realm no longer verifies tokens with the key that signed it: compromised, retired past its window, or next. A key retired in a routine rotation still verifies until its window ends. */
+    key: boolean;
+  };
+}
+
+/** The realm did not issue the token: its signature verifies with none of the realm’s keys, its issuer is not the realm’s, or it is no JWT. Nothing of what it claims is answered. */
+export interface TokenNotIssuedByRealm {
+  issuedByRealm: false;
 }
 
 /** One deployment switch, read-only. */

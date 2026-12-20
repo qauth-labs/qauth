@@ -11,9 +11,11 @@
 # - The portal takes no password itself: the sign-in page's one sign-in control sends the browser to the realm. Its
 #   Create account link stays on every state of the page until the realm hosts its own sign-up (ADR-017 phase F2a).
 # - A portal whose sign-in is not set up says so and offers no sign-in; the ?failed alert is not drawn there.
-# - The header of the signed-in pages carries the portal's name, its two links, the developer's address (their
-#   subject when the realm's userinfo names no address) and Log out. Not drawn: the body of each signed-in page, which
-#   is the page's own (the dashboard, the clients, the authorized apps), and the not-found page.
+# - The header of the signed-in pages carries the portal's name, its links, the search box (#607), the developer's
+#   address (their subject when the realm's userinfo names no address) and Log out. The search box's trigger is a
+#   link to the search page, so the search works without JavaScript; with a script it opens the command palette, which
+#   is drawn in flows/developer/portal-search. Not drawn: the body of each signed-in page, which is the page's own (the
+#   dashboard, the clients, the authorized apps), and the not-found page.
 schema: delurio-graph/0
 kind: ui
 id: developer.portal-sign-in
@@ -40,7 +42,7 @@ nodes:
     script: optional
     frame: never
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:18
+    source: apps/developer-portal/src/routes/_authed.tsx:19
 
   # The header of every signed-in page.
   portalName:
@@ -48,14 +50,14 @@ nodes:
     component: Text
     text: { key: PortalSignIn.portal }
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:26
+    source: apps/developer-portal/src/routes/_authed.tsx:27
   navigation:
     type: list
     component: List
     role: navigation
     name: { key: PortalSignIn.portal }
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:29
+    source: apps/developer-portal/src/routes/_authed.tsx:30
   navClients:
     type: action
     component: LinkButton
@@ -64,7 +66,7 @@ nodes:
     text: { key: PortalSignIn.nav.clients }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:30
+    source: apps/developer-portal/src/routes/_authed.tsx:31
   navAuthorizedApps:
     type: action
     component: LinkButton
@@ -73,7 +75,7 @@ nodes:
     text: { key: PortalSignIn.nav.authorizedApps }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:39
+    source: apps/developer-portal/src/routes/_authed.tsx:40
   navCimd:
     type: action
     component: LinkButton
@@ -82,7 +84,7 @@ nodes:
     text: { key: PortalSignIn.nav.cimd }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:43
+    source: apps/developer-portal/src/routes/_authed.tsx:44
   navResourceServers:
     type: action
     component: LinkButton
@@ -91,13 +93,31 @@ nodes:
     text: { key: PortalSignIn.nav.resourceServers }
     emits: NAVIGATE
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:47
+    source: apps/developer-portal/src/routes/_authed.tsx:48
+  navTokenInspector:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalSignIn.nav.tokenInspector }
+    text: { key: PortalSignIn.nav.tokenInspector }
+    emits: NAVIGATE
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:52
+  searchBox:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalSignIn.search }
+    text: { key: PortalSignIn.search }
+    emits: NAVIGATE
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:59
   signedInAs:
     type: text
     component: Text
     text: { key: PortalSignIn.signedInAs, params: { person: person } }
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:53
+    source: apps/developer-portal/src/routes/_authed.tsx:60
   logOutButton:
     type: action
     component: Button
@@ -107,7 +127,7 @@ nodes:
     text: { key: PortalSignIn.logOut }
     emits: SIGN_OUT
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:63
+    source: apps/developer-portal/src/routes/_authed.tsx:70
 
   # The sign-in page.
   heading:

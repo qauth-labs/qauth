@@ -731,6 +731,226 @@
     "message": "Sign in again",
     "description": "The link that starts the fresh sign-in."
   },
+  "ui.command-palette.trigger": {
+    "message": "Search",
+    "description": "The text of the button-like link in a console's header that opens the search palette."
+  },
+  "ui.command-palette.shortcut": {
+    "message": "Ctrl K",
+    "description": "The keyboard shortcut shown beside the search trigger: Ctrl+K, or ⌘K on a Mac, opens the palette. Keep it short."
+  },
+  "ui.command-palette.title": {
+    "message": "Search",
+    "description": "The name screen readers give the search palette's dialog."
+  },
+  "ui.command-palette.field": {
+    "message": "Search for an account, a client, a session or a token id",
+    "description": "The name screen readers give the palette's search field."
+  },
+  "ui.command-palette.placeholder": {
+    "message": "Name, address, client ID, sid or jti",
+    "description": "The placeholder of the palette's search field: what may be typed."
+  },
+  "ui.command-palette.results": {
+    "message": "Results",
+    "description": "The name screen readers give the palette's list of results."
+  },
+  "ui.command-palette.hint": {
+    "message": "Type a name, an address, a client ID, a session ID or a token ID.",
+    "description": "Shown in the open palette before anything is typed: what can be searched."
+  },
+  "ui.command-palette.searching": {
+    "message": "Searching…",
+    "description": "Announced, and shown, while a search runs."
+  },
+  "ui.command-palette.none": {
+    "message": "No results.",
+    "description": "Announced, and shown, when a search found nothing."
+  },
+  "ui.command-palette.count": {
+    "message": "{count, plural, one {# result} other {# results}}",
+    "description": "Announced when a search found results. {count} is how many."
+  },
+  "ui.command-palette.failed": {
+    "message": "The search failed. Try again.",
+    "description": "Announced, and shown, when the search could not be made."
+  },
+  "ui.command-palette.token": {
+    "message": "That is a token. Tokens are never searched: paste it into the token inspector.",
+    "description": "Announced, and shown, when the query is a pasted token, which the palette never sends anywhere."
+  },
+  "ui.command-palette.inspect-token": {
+    "message": "Open the token inspector",
+    "description": "The row offered when the query is a token: it opens the token inspector page, where the token is pasted again."
+  },
+  "ui.command-palette.all": {
+    "message": "All results",
+    "description": "The last row of the palette: it opens the search page with the query."
+  },
+  "ui.token-inspector.field": {
+    "message": "Token",
+    "description": "The label of the box a token is pasted into."
+  },
+  "ui.token-inspector.help": {
+    "message": "Paste a JWT this realm issued. It is sent once and not kept, shown or logged.",
+    "description": "The help under the paste box."
+  },
+  "ui.token-inspector.submit": {
+    "message": "Inspect",
+    "description": "The button that inspects the pasted token."
+  },
+  "ui.token-inspector.inspecting": {
+    "message": "Inspecting…",
+    "description": "Announced while an inspection runs."
+  },
+  "ui.token-inspector.inspected": {
+    "message": "The token was read.",
+    "description": "Announced when the token's details are shown below."
+  },
+  "ui.token-inspector.not-issued": {
+    "message": "This realm did not issue this token.",
+    "description": "The answer for a token another realm or issuer signed, a forgery, or text that is no token. Nothing of the token is shown."
+  },
+  "ui.token-inspector.limited": {
+    "message": "Too many inspections. Wait a moment and try again.",
+    "description": "The answer when the caller inspected too many tokens in a short time."
+  },
+  "ui.token-inspector.failed": {
+    "message": "The token could not be inspected. Try again.",
+    "description": "The answer when the inspection failed on the server or the network."
+  },
+  "ui.token-inspector.result": {
+    "message": "Token details",
+    "description": "The heading above an inspected token's details."
+  },
+  "ui.token-inspector.valid": {
+    "message": "Nothing has ended this token.",
+    "description": "The first line of the result when the token is not expired and neither it, its session nor its key was revoked."
+  },
+  "ui.token-inspector.ended": {
+    "message": "This token no longer works.",
+    "description": "The first line of the result when the token expired, or it, its session or its key was revoked. The reasons follow."
+  },
+  "ui.token-inspector.ended.token": {
+    "message": "It was revoked.",
+    "description": "One reason a token no longer works: the token itself was revoked."
+  },
+  "ui.token-inspector.ended.session": {
+    "message": "Its session was revoked.",
+    "description": "One reason a token no longer works: someone ended the session it names (a sign-out, an admin). A session that ran out is not revoked."
+  },
+  "ui.token-inspector.ended.key": {
+    "message": "The realm no longer verifies tokens with its signing key.",
+    "description": "One reason a token no longer works: the key that signed it was retired in an emergency, or in a rotation whose window has ended. A key retired in a rotation still verifies until its window ends."
+  },
+  "ui.token-inspector.ended.expired": {
+    "message": "It expired.",
+    "description": "One reason a token no longer works: it is past its expiry."
+  },
+  "ui.token-inspector.field.type": {
+    "message": "Type",
+    "description": "Label in the token details: the kind of token."
+  },
+  "ui.token-inspector.field.key": {
+    "message": "Signing key",
+    "description": "Label in the token details: the realm key (its kid and algorithm) whose signature verified."
+  },
+  "ui.token-inspector.field.key-state": {
+    "message": "Key state",
+    "description": "Label in the token details: the signing key's state."
+  },
+  "ui.token-inspector.field.subject": {
+    "message": "Subject",
+    "description": "Label in the token details: the token's sub claim."
+  },
+  "ui.token-inspector.field.client": {
+    "message": "Client",
+    "description": "Label in the token details: the client_id the token was issued to."
+  },
+  "ui.token-inspector.field.audience": {
+    "message": "Audience",
+    "description": "Label in the token details: the token's aud claim."
+  },
+  "ui.token-inspector.field.scopes": {
+    "message": "Scopes",
+    "description": "Label in the token details: the token's scopes."
+  },
+  "ui.token-inspector.field.jti": {
+    "message": "Token ID (jti)",
+    "description": "Label in the token details: the token's jti claim."
+  },
+  "ui.token-inspector.field.sid": {
+    "message": "Session ID (sid)",
+    "description": "Label in the token details: the token's sid claim."
+  },
+  "ui.token-inspector.field.issued": {
+    "message": "Issued",
+    "description": "Label in the token details: when the token was issued."
+  },
+  "ui.token-inspector.field.expires": {
+    "message": "Expires",
+    "description": "Label in the token details: when the token expires."
+  },
+  "ui.token-inspector.field.token-revoked": {
+    "message": "Token revoked",
+    "description": "Label in the token details: whether the token itself was revoked."
+  },
+  "ui.token-inspector.field.session-revoked": {
+    "message": "Session revoked",
+    "description": "Label in the token details: whether someone ended the session the token names. A session that ran out is not revoked."
+  },
+  "ui.token-inspector.field.key-retired": {
+    "message": "Key no longer verifies",
+    "description": "Label in the token details: whether the realm no longer verifies tokens with the key that signed it."
+  },
+  "ui.token-inspector.type.access-token": {
+    "message": "Access token",
+    "description": "A token type in the token details."
+  },
+  "ui.token-inspector.type.id-token": {
+    "message": "ID token",
+    "description": "A token type in the token details."
+  },
+  "ui.token-inspector.type.logout-token": {
+    "message": "Logout token",
+    "description": "A token type in the token details: a back-channel logout token."
+  },
+  "ui.token-inspector.type.id-jag": {
+    "message": "Identity assertion grant",
+    "description": "A token type in the token details: an Identity Assertion JWT Authorization Grant (ID-JAG)."
+  },
+  "ui.token-inspector.key-state.active": {
+    "message": "Active",
+    "description": "A signing key's state in the token details: it signs tokens now."
+  },
+  "ui.token-inspector.key-state.next": {
+    "message": "Next",
+    "description": "A signing key's state in the token details: published, and signs nothing yet."
+  },
+  "ui.token-inspector.key-state.retired": {
+    "message": "Retired",
+    "description": "A signing key's state in the token details: rotated out."
+  },
+  "ui.token-inspector.key-state.compromised": {
+    "message": "Retired in an emergency",
+    "description": "A signing key's state in the token details: retired because it was compromised; it verifies nothing any more."
+  },
+  "ui.token-inspector.yes": {
+    "message": "Yes",
+    "description": "A yes/no value in the token details."
+  },
+  "ui.token-inspector.no": {
+    "message": "No",
+    "description": "A yes/no value in the token details."
+  },
+  "ui.token-inspector.not-applicable": {
+    "message": "Does not apply",
+    "description": "A revocation value in the token details for a token nothing revokes that way, such as an ID token's own revocation, or a token that names no session."
+  },
+  "ui.token-inspector.none": {
+    "message": "None",
+    "description": "A value in the token details for a claim the token does not carry."
+  },
   "ui.confirm-dialog.type-label": {
     "message": "Type <code>{phrase}</code> to confirm",
     "description": "The label of a text field in a dialog that confirms an action that cannot be undone, such as deleting a realm. {phrase} is the text to type, such as the realm's name: keep the <code> tags around it."
@@ -8434,5 +8654,101 @@
   "admin.environment-switch.promote": {
     "message": "Promote to live",
     "description": "The link beside the Sandbox/Live switch that opens the review of the sandbox’s promotion to its live realm."
+  },
+  "admin.nav.token-inspector": {
+    "message": "Token inspector",
+    "description": "The navigation link to the token inspector, where an admin pastes a token to see what the realm says of it."
+  },
+  "admin.search.title": {
+    "message": "Search",
+    "description": "The search page's title, in the browser tab."
+  },
+  "admin.search.heading": {
+    "message": "Search the realm",
+    "description": "The search page's heading."
+  },
+  "admin.search.field": {
+    "message": "Account, client, session ID or token ID",
+    "description": "The label of the search page's field: what may be searched."
+  },
+  "admin.search.submit": {
+    "message": "Search",
+    "description": "The search page's button."
+  },
+  "admin.search.empty": {
+    "message": "Search the realm's accounts by name or address, its clients by name or client ID, a session by its ID (sid) and a revoked token by its ID (jti). Press Ctrl+K or ⌘K on any page to search from there.",
+    "description": "Shown on the search page before anything is searched."
+  },
+  "admin.search.token": {
+    "message": "That is a token. Tokens are never searched, so they never land in an address or a log: paste it into the token inspector instead.",
+    "description": "Shown when the query on the search page is a token."
+  },
+  "admin.search.open-inspector": {
+    "message": "Open the token inspector",
+    "description": "The link from the search page to the token inspector."
+  },
+  "admin.search.refused": {
+    "message": "Your role does not let you search this realm.",
+    "description": "Shown when the admin API refuses the search to the admin."
+  },
+  "admin.search.none": {
+    "message": "Nothing in this realm matches “{query}”.",
+    "description": "Shown when the search found nothing. {query} is what the admin searched for."
+  },
+  "admin.search.group.users": {
+    "message": "Accounts",
+    "description": "The heading of the accounts a search found."
+  },
+  "admin.search.group.clients": {
+    "message": "Clients",
+    "description": "The heading of the clients a search found. Each opens the user events of that client."
+  },
+  "admin.search.group.sessions": {
+    "message": "Sessions",
+    "description": "The heading of the session a search found by its ID."
+  },
+  "admin.search.group.tokens": {
+    "message": "Revoked tokens",
+    "description": "The heading of the revoked access token a search found by its ID (jti)."
+  },
+  "admin.search.disabled": {
+    "message": "disabled",
+    "description": "Beside an account or a client a search found, when it is disabled."
+  },
+  "admin.search.session.live": {
+    "message": "Live",
+    "description": "A session's state in the search results: still signed in."
+  },
+  "admin.search.session.revoked": {
+    "message": "Ended",
+    "description": "A session's state in the search results: ended by a sign-out, an admin or a revocation."
+  },
+  "admin.search.session.expired": {
+    "message": "Expired",
+    "description": "A session's state in the search results: past its absolute end."
+  },
+  "admin.search.token-revoked": {
+    "message": "Revoked · issued to {client}",
+    "description": "Under a revoked token in the search results. {client} is the client_id it was issued to."
+  },
+  "admin.token-inspector.title": {
+    "message": "Token inspector",
+    "description": "The token inspector's title, in the browser tab."
+  },
+  "admin.token-inspector.heading": {
+    "message": "Token inspector",
+    "description": "The token inspector's heading."
+  },
+  "admin.token-inspector.intro": {
+    "message": "Paste a token the realm {realm} issued to see its key, its claims and whether anything ended it. The token is sent once and never kept, shown again or logged.",
+    "description": "The token inspector's first paragraph. {realm} is the name of the realm the console acts on."
+  },
+  "admin.token-inspector.needs-script": {
+    "message": "The token inspector needs JavaScript: a token is never sent in an address.",
+    "description": "Shown on the token inspector when the browser runs no JavaScript."
+  },
+  "admin.token-inspector.not-issued": {
+    "message": "This realm did not issue this token.",
+    "description": "The answer for a token another realm or issuer signed, a forgery, or text that is no token. Nothing of the token is shown."
   }
 }

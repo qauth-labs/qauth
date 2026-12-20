@@ -193,7 +193,7 @@ states:
       OPEN_PAGE:
         target: gatingPage
         say: 'the browser asks for a signed-in page of the portal, such as /dashboard, /clients or /consents'
-        source: apps/developer-portal/src/routes/_authed.tsx:8
+        source: apps/developer-portal/src/routes/_authed.tsx:9
       SIGN_OUT:
         target: checkingSignOut
         say: "the developer presses Log out in the portal's header: the form posts to POST /auth/logout"
@@ -597,9 +597,10 @@ states:
     type: final
     title: Show the signed-in page
     description: >-
-      The page asked for, under the portal's header: the portal's name, the links to Clients and Authorized apps, the
-      developer's address (or their subject when the realm names none) and the Log out form.
-    source: apps/developer-portal/src/routes/_authed.tsx:18
+      The page asked for, under the portal's header: the portal's name, the links to Clients, Authorized apps, Validate
+      CIMD, Resource servers and the Token inspector, the search box, the developer's address (or their subject when
+      the realm names none) and the Log out form.
+    source: apps/developer-portal/src/routes/_authed.tsx:19
     response:
       status: 200
       headers:
@@ -737,7 +738,7 @@ states:
   sign_in_required.not_set_up:
     type: final
     title: Send a browser to the sign-in page while the portal cannot sign anyone in
-    source: apps/developer-portal/src/routes/_authed.tsx:11
+    source: apps/developer-portal/src/routes/_authed.tsx:12
     response:
       status: 307
       headers:
@@ -746,7 +747,7 @@ states:
   sign_in_required.no_session:
     type: final
     title: Send a browser without a session to the sign-in page
-    source: apps/developer-portal/src/routes/_authed.tsx:11
+    source: apps/developer-portal/src/routes/_authed.tsx:12
     response:
       status: 307
       headers:
@@ -755,7 +756,7 @@ states:
   sign_in_required.userinfo_refused:
     type: final
     title: "Send a browser whose session's token the realm's userinfo refused to the sign-in page"
-    source: apps/developer-portal/src/routes/_authed.tsx:11
+    source: apps/developer-portal/src/routes/_authed.tsx:12
     response:
       status: 307
       headers:
@@ -909,7 +910,7 @@ assertions:
   - id: no-page-without-a-session
     never: "state == 'page_shown' and session != 'live'"
     say: 'A signed-in page is shown only for a live session of the portal'
-    source: apps/developer-portal/src/routes/_authed.tsx:11
+    source: apps/developer-portal/src/routes/_authed.tsx:12
   - id: no-dashboard-redirect-without-a-session
     never: "state == 'already_signed_in' and session != 'live'"
     say: 'The sign-in page sends on to the dashboard only a browser with a live session'

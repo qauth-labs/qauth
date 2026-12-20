@@ -169,6 +169,10 @@ export const LOG_REDACTED_QUERY_PARAMETERS = [
   // code-entry page (#660): until it expires or is used, whoever holds it
   // can approve the device's request as themselves, or be phished with it.
   'user_code',
+  // The search box's query (#607): an address, a name or an id someone looked
+  // for, or a token pasted where the inspector was meant. The search
+  // operations refuse a token, but the request line is logged first.
+  'q',
 ] as const;
 
 /**

@@ -1,0 +1,265 @@
+# The developer portal's search (#607, ADR-020 §5 criterion 3, ADR-012): a signed-in developer types one query into the
+# search box of the portal's header, or sends it from the /search page, and reads their own clients, the live session
+# whose sid the query is and the revoked access token whose jti it is, each leading to its client's page.
+#
+# - Written with the operation, so every state cites the code (`source:`): the portal's page
+#   (apps/developer-portal/src/routes/_authed/search.tsx), the header's palette
+#   (apps/developer-portal/src/components/portal-search.tsx) and the server function both call
+#   (apps/developer-portal/src/server/actions/search.server.ts), the developer API's route
+#   (apps/auth-server/src/app/routes/developer/search.ts) and the search it runs
+#   (apps/auth-server/src/app/helpers/search.ts).
+# - The query rides in the address (`/search?q=`), so the page works without JavaScript and a result is a link. A token
+#   is never a query: the portal does not send one, the developer API refuses one (400), and the token inspector
+#   (flows/developer/token-inspection) reads tokens, in a request body no log line holds.
+# - One query stands for all of them: `query` says what it is, and `match` what it names.
+# - Exits are HTTP answers of the developer API, named `<error>.<cause>` (graphs/README.md, "Protocol exits"). A search
+#   that finds nothing answers 200 with every group empty, which the page says in words.
+schema: delurio-graph/0
+kind: flow
+id: developer.portal-search
+status: captured
+title: Search the developer's own clients, sessions and revoked tokens
+summary: >-
+  A signed-in developer searches from the header's search box (the command palette) or the /search page. The developer
+  API answers, in groups, the developer's own clients whose client_id or name holds the query, the live session whose
+  sid the query is when it signed in to one of those clients, and the revoked access token whose jti the query is when
+  one of those clients was issued it. Another developer's client, session or token is as absent as one that does not
+  exist. A query that is a token is never searched: the page and the palette point to the token inspector, and a caller
+  that sends one itself is answered 400.
+
+scope:
+  shows: 'a query searched from the portal, and the answers the developer API gives a caller with no token or a query it refuses'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the scope check of the token guard: a token without qauth:developer:read is refused with 403 insufficient_scope'
+    - "the palette's own rows (All results, which opens /search?q=), its keyboard use and its announcements, which are
+      libs/ui's command palette"
+    - 'the page of a client, which the rows lead to (flows/developer/client-sessions)'
+    - "the client list the portal's server reads once to turn a session's or a token's client_id into its client's page
+      address: where it cannot be read, the row leads to the client list"
+    - 'the limit of each group (5 for the palette, 20 for the page, 20 at most) and the groups the Authority Tree adds
+      later (#723), which a client that does not know them ignores'
+
+context:
+  caller:
+    values: [developer, anonymous]
+    initial: any
+    say:
+      developer: 'a signed-in developer, through the portal or with a token of the developer API'
+      anonymous: 'a caller with no access token'
+  query:
+    values: [plain, token, unusable]
+    initial: any
+    say:
+      plain: 'text of one to 256 characters that is no token: part of a name or a client_id, or a whole sid or jti'
+      token: 'text that starts like a JWT, a JOSE header (eyJ…) and a dot: a pasted token'
+      unusable: 'nothing but spaces, or more than 256 characters'
+  match:
+    values: [none, own, foreign]
+    initial: any
+    say:
+      none: 'the query names no client, session or token of the realm'
+      own: "the query names one of the developer's own clients, a live session of one, or a revoked token issued to one"
+      foreign: "the query names another developer's client, a session of theirs, or a token issued to them"
+  searched: { values: [false, true], initial: false }
+  listed: { values: [false, true], initial: false }
+
+guards:
+  anonymous: "caller == 'anonymous'"
+  tokenQuery: "query == 'token'"
+  unusableQuery: "query == 'unusable'"
+  badQuery: "query != 'plain'"
+  nothingOfTheirs: "match != 'own'"
+
+effects:
+  search: { set: { searched: true } }
+  list: { set: { listed: true } }
+  clearResults: { set: { searched: false, listed: false } }
+
+# The main story: a signed-in developer searches for part of the name of their own client and reads it.
+main:
+  given:
+    caller: developer
+    query: plain
+    match: own
+  events: [SUBMIT]
+
+initial: page
+states:
+  page:
+    title: 'The /search page, with its form, or any signed-in page with its search box'
+    description: >-
+      The page asks for the text to search for. Sent, the text rides in the page's query, so the form works without
+      JavaScript and a result is a link; the page's loader searches on the portal's server as the page loads. The
+      header's search box is the same search: its trigger is a link to /search, and with a script it opens a palette
+      that searches once the typing pauses.
+    source: apps/developer-portal/src/routes/_authed/search.tsx:62
+    on:
+      SUBMIT:
+        target: readingQuery
+        effect: [clearResults]
+        say: 'the developer presses Search: GET /search?q=…'
+        source: apps/developer-portal/src/routes/_authed/search.tsx:67
+      TYPE:
+        target: readingQuery
+        effect: [clearResults]
+        say: "the developer types into the header's search box and pauses: the palette calls the portal's search function"
+        source: apps/developer-portal/src/components/portal-search.tsx:15
+      CALL:
+        target: checkingCaller
+        effect: [clearResults]
+        say: 'a caller sends GET /developer/v1-rc.0/search itself'
+
+  readingQuery:
+    title: "Read the query as the developer API's"
+    description: >-
+      The page and the palette trim the text and send it only when it is one to 256 characters that is no token. The
+      page keeps no token in its address: it rewrites the address without it, and the field stays empty.
+    source: apps/developer-portal/src/components/search-query.ts:21
+    always:
+      - guard: tokenQuery
+        target: tokenPointed
+        say: 'the text reads as a JWT: nothing is sent, and the page and the palette point to the token inspector'
+        source: apps/developer-portal/src/routes/_authed/search.tsx:35
+      - guard: unusableQuery
+        target: page
+        say: 'the text is empty or too long: nothing is sent, and the page opens with its form'
+        source: apps/developer-portal/src/routes/_authed/search.tsx:35
+      - target: checkingCaller
+        say: "the portal's server function sends GET /developer/v1-rc.0/search with the session's token"
+        source: apps/developer-portal/src/server/actions/search.server.ts:34
+
+  tokenPointed:
+    title: 'Say that a token is never searched, and point to the token inspector'
+    description: >-
+      The page says the text looks like a token and links to the token inspector; the palette shows one row, Open the
+      token inspector. Nothing was sent, and nothing of the token is shown again.
+    source: apps/developer-portal/src/routes/_authed/search.tsx:117
+    on:
+      SUBMIT:
+        target: readingQuery
+        effect: [clearResults]
+        say: 'the developer searches for other text'
+        source: apps/developer-portal/src/routes/_authed/search.tsx:67
+
+  checkingCaller:
+    title: "Check the caller's token"
+    description: >-
+      The token guard runs first, before the query is validated: a token whose only audience is the developer API, of
+      an enabled user of the realm, with qauth:developer:read. The portal's server has no token for a visitor with no
+      session: it answers UNAUTHENTICATED without calling, and the page sends the browser to /login.
+    source: apps/auth-server/src/app/routes/developer/search.ts:96
+    always:
+      - guard: anonymous
+        target: unauthorized.token
+        say: 'the request carries no access token'
+        source: apps/auth-server/src/app/helpers/family-token.ts:264
+      - target: checkingQuery
+        say: 'the developer may search'
+        source: apps/auth-server/src/app/routes/developer/search.ts:111
+
+  checkingQuery:
+    title: "Hold the query to the API's schema"
+    description: >-
+      The query is trimmed, one to 256 characters, and not a JWT (a JOSE header, then a dot); the limit is one to 20.
+      A caller that is not the portal may send what the portal never does.
+    source: apps/auth-server/src/app/helpers/search.ts:57
+    always:
+      - guard: badQuery
+        target: validation_error.query
+        say: 'the query is empty, too long or a token'
+        source: apps/auth-server/src/app/helpers/search.ts:63
+      - target: searching
+        say: 'the query passes'
+        source: apps/auth-server/src/app/routes/developer/search.ts:115
+
+  searching:
+    title: "Search the developer's own clients, then the session and the token the query names"
+    description: >-
+      The developer's own clients whose client_id or name holds the query, case ignored; the session whose sid the
+      query is, for a UUID, when it is live and signed in to one of those clients; the revoked access token whose jti
+      the query is, when the denylist names one of those clients as its owner. A sid and a jti are matched whole, never
+      by a part. What belongs to another developer is filtered out before anything is answered, so it is not found.
+    source: apps/auth-server/src/app/helpers/search.ts:332
+    always:
+      - guard: nothingOfTheirs
+        target: showingNothing
+        effect: [search]
+        say: "the query names nothing of the developer's: every group is empty"
+        source: apps/auth-server/src/app/helpers/search.ts:332
+      - target: showingGroups
+        effect: [search, list]
+        say: "the query names the developer's own client, session or revoked token"
+        source: apps/auth-server/src/app/helpers/search.ts:371
+
+  showingGroups:
+    title: 'Show the groups, each row leading to its client'
+    description: >-
+      The developer API answers 200 with the groups, Cache-Control no-store. The page and the palette show the groups
+      that hold a result, in the order the API gives them: Clients, Sessions, Revoked tokens. A client's row leads to
+      its page, and a session's or a token's to the page of the client it names.
+    source: apps/developer-portal/src/components/search-groups.ts:31
+    on:
+      SUBMIT:
+        target: readingQuery
+        effect: [clearResults]
+        say: 'the developer searches again'
+        source: apps/developer-portal/src/routes/_authed/search.tsx:67
+
+  showingNothing:
+    title: 'Say that nothing of the developer matches'
+    description: >-
+      The page says "Nothing of yours matches" the query; the palette says there are no results. It does not say
+      whether the query names something of another developer's.
+    source: apps/developer-portal/src/routes/_authed/search.tsx:152
+    on:
+      SUBMIT:
+        target: readingQuery
+        effect: [clearResults]
+        say: 'the developer searches again'
+        source: apps/developer-portal/src/routes/_authed/search.tsx:67
+
+  # The answers.
+
+  unauthorized.token:
+    type: final
+    title: Refuse a request without an access token
+    source: apps/auth-server/src/app/helpers/family-token.ts:264
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer realm="OAuth"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unauthorized
+        status: 401
+        code: unauthorized
+
+  validation_error.query:
+    type: final
+    title: Refuse a query that is empty, too long or a token
+    source: apps/auth-server/src/app/helpers/search.ts:63
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        trace_id: the request id
+
+assertions:
+  - id: a-token-is-never-searched
+    never: "searched and query == 'token'"
+    say: 'A query that reads as a token is never searched: the token inspector reads tokens'
+    source: apps/auth-server/src/app/helpers/search.ts:63
+  - id: only-a-usable-query-is-searched
+    never: "searched and query != 'plain'"
+    say: 'Only text of one to 256 characters that is no token is searched'
+    source: apps/auth-server/src/app/helpers/search.ts:57
+  - id: an-anonymous-caller-searches-nothing
+    never: "searched and caller == 'anonymous'"
+    say: 'A caller without an access token never makes the realm search'
+    source: apps/auth-server/src/app/routes/developer/search.ts:96
+  - id: only-their-own-is-listed
+    never: "listed and match != 'own'"
+    say: "A result is listed only when it is one of the developer's own clients, a session of one, or a token issued to one: another developer's is never found"
+    source: apps/auth-server/src/app/helpers/search.ts:332

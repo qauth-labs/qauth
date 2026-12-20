@@ -46,7 +46,8 @@ export interface CheckKeyboardOptions {
  * (`aria-hidden`), and is either in the sequential focus order (`tabIndex >= 0`) or has an
  * interactive ARIA role, which promises keyboard use whether or not the author made it
  * focusable. Items of a composite widget (tabs, listbox options, menu items, a radio group) take
- * one Tab stop together, so their group counts as reached when any one of them is.
+ * one Tab stop together, so their group counts as reached when any one of them is; the options of
+ * a listbox a field drives with `aria-activedescendant` take that field's.
  */
 function collectCandidates(staticFocusRing: string | null): Candidate[] {
   const INTERACTIVE_ROLES = new Set([
@@ -158,7 +159,21 @@ function collectCandidates(staticFocusRing: string | null): Candidate[] {
       while (parent && !COMPOSITE_ROLES.has(parent.getAttribute('role') ?? '')) {
         parent = parent.parentElement;
       }
-      if (parent) {
+      // A listbox a text field controls (`aria-controls`), which keeps the focus while the arrow
+      // keys move through the options (`aria-activedescendant`: the ARIA combobox pattern, React
+      // Aria's Autocomplete), is reached from that field: its options share the field's Tab stop.
+      const controller =
+        parent && parent.id !== ''
+          ? elements.find(
+              (candidate) =>
+                candidate !== element &&
+                (candidate.getAttribute('aria-controls') ?? '').split(/\s+/).includes(parent.id) &&
+                candidate.matches('input, [role="combobox"], [role="searchbox"], [role="textbox"]')
+            )
+          : undefined;
+      if (controller !== undefined) {
+        group = `#${elements.indexOf(controller)}`;
+      } else if (parent) {
         if (!containers.includes(parent)) containers.push(parent);
         group = `composite:${containers.indexOf(parent)}`;
       }

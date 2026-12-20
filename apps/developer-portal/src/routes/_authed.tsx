@@ -1,6 +1,7 @@
 import { Button } from '@qauth-labs/ui';
 import { createFileRoute, Link, Outlet, redirect } from '@tanstack/react-router';
 
+import { PortalSearch } from '../components/portal-search';
 import { currentUserFn } from '../server/actions/current-user';
 import type { UserInfoData } from '../server/auth-server-client';
 
@@ -47,9 +48,15 @@ function AuthedLayout() {
               <Link to="/resource-servers" className="text-body hover:text-foreground text-sm">
                 Resource servers
               </Link>
+              {/* #607: what a pasted token of the developer's clients says. */}
+              <Link to="/token-inspector" className="text-body hover:text-foreground text-sm">
+                Token inspector
+              </Link>
             </nav>
           </div>
-          <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            {/* #607: one search box; its trigger links to the search page, which needs no script. */}
+            <PortalSearch />
             <span className="text-muted-foreground min-w-0 text-sm wrap-anywhere">
               {user.email ?? user.sub}
             </span>

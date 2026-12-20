@@ -127,6 +127,8 @@ import tokenRoute from './token';
 const emitUserEventMock = vi.mocked(emitUserEvent);
 const recordGrantAccessTokenMock = vi.mocked(recordGrantAccessToken);
 const revokeGrantAccessTokensMock = vi.mocked(revokeGrantAccessTokens);
+/** The realm and client a replay's revoked access tokens are kept under (#607). */
+const DENYLIST_OWNER = { realmId: expect.any(String), clientId: expect.any(String) };
 
 /** The realm every request of this file reaches the route in (#487). */
 const REALM = testRealm({ id: 'realm-1', name: 'default' });
@@ -4062,10 +4064,14 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         { reason: 'code_replay', refreshFamilyId: CODE_FAMILY_ID, revokedRefreshCount: 2 },
         expect.objectContaining({ tx, userId: 'user-uuid-1', clientId: 'test-client-1' })
       );
-      expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(fastify, {
-        authorizationCodeId: authCode.id,
-        refreshFamilyId: CODE_FAMILY_ID,
-      });
+      expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(
+        fastify,
+        {
+          authorizationCodeId: authCode.id,
+          refreshFamilyId: CODE_FAMILY_ID,
+        },
+        DENYLIST_OWNER
+      );
       expect(steps).toEqual(['begin', 'revoke family', 'commit', 'revoke access tokens']);
       expect(emittedData(TOKEN_ISSUED)).toEqual([]);
     });
@@ -4077,10 +4083,14 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       if (!handler) throw new Error('Handler missing');
 
       await expect(handler(baseRequest(), createReply())).rejects.toThrow(InvalidGrantError);
-      expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(fastify, {
-        authorizationCodeId: authCode.id,
-        refreshFamilyId: null,
-      });
+      expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(
+        fastify,
+        {
+          authorizationCodeId: authCode.id,
+          refreshFamilyId: null,
+        },
+        DENYLIST_OWNER
+      );
       expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
         {
           grantType: 'authorization_code',
@@ -4280,10 +4290,14 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       // In a transaction of its own after the losing one, so the winner's
       // family is committed.
       expect(revokedInTransaction).toEqual([2]);
-      expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(fastify, {
-        authorizationCodeId: authCode.id,
-        refreshFamilyId: CODE_FAMILY_ID,
-      });
+      expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(
+        fastify,
+        {
+          authorizationCodeId: authCode.id,
+          refreshFamilyId: CODE_FAMILY_ID,
+        },
+        DENYLIST_OWNER
+      );
       expect(emittedData(TOKEN_ISSUED)).toEqual([]);
       expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
         {
@@ -6266,9 +6280,13 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       expect.objectContaining({ tx, userId: storedToken.userId })
     );
     // Every access token issued in the family goes on the denylist too.
-    expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(fastify, {
-      refreshFamilyId: storedToken.familyId,
-    });
+    expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(
+      fastify,
+      {
+        refreshFamilyId: storedToken.familyId,
+      },
+      DENYLIST_OWNER
+    );
     // Replay path must NOT mint a new token.
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
     expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
@@ -6326,9 +6344,13 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       },
       expect.objectContaining({ userId: storedToken.userId, clientId: 'confidential-client' })
     );
-    expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(fastify, {
-      refreshFamilyId: storedToken.familyId,
-    });
+    expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(
+      fastify,
+      {
+        refreshFamilyId: storedToken.familyId,
+      },
+      DENYLIST_OWNER
+    );
   });
 
   describe("the realm's sso_max_lifespan caps the family (ADR-019 Decision 3, #552)", () => {
@@ -11734,10 +11756,14 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
       'device_code_replay',
       expect.anything()
     );
-    expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(fastify, {
-      deviceAuthorizationId: expect.any(String),
-      refreshFamilyId: familyId,
-    });
+    expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(
+      fastify,
+      {
+        deviceAuthorizationId: expect.any(String),
+        refreshFamilyId: familyId,
+      },
+      DENYLIST_OWNER
+    );
     expect(reasons()).toEqual(['device_code_replay']);
   });
 

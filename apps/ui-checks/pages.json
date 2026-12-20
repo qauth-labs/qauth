@@ -80,7 +80,20 @@
             { "name": "pending", "path": "/confirm-dialog/pending" },
             { "name": "failed", "path": "/confirm-dialog/failed" }
           ]
-        }
+        },
+        {
+          "id": "command-palette",
+          "path": "/command-palette",
+          "states": [
+            { "name": "open", "path": "/command-palette/open" },
+            { "name": "results", "path": "/command-palette/results" },
+            { "name": "searching", "path": "/command-palette/searching" },
+            { "name": "no-results", "path": "/command-palette/no-results" },
+            { "name": "failed", "path": "/command-palette/failed" },
+            { "name": "token", "path": "/command-palette/token" }
+          ]
+        },
+        { "id": "token-inspector", "path": "/token-inspector" }
       ]
     },
     {
@@ -647,7 +660,7 @@
     },
     {
       "project": "admin-console",
-      "description": "The admin console (#573, #677, #679, #680, #681, #682, #683, #695, #696, #697, #699, #700, #702, #706, #707): an operator-realm admin's pages, which every link on them leads to: the overview (and with another realm picked), the users list (with a filter open, and on a realm with no account), an account's page (each account the list links to: an invited one, a disabled one, one with a passkey alone, the admin's own and a service account's; Acme's account that holds a credential of each kind, with Acme's profile fields; and an id the realm does not hold), an account's credentials tab (that account's, with each change; an invited account's, a passkey-only account's with no contact address, and a service account's, which changes nothing), an account's Required actions tab (an account with an action the person reported and one the admin asked for, one that owes none, a service account's, which offers no change, and Acme's account, with one a service account asked for), an account's Roles and Groups tabs (an account that holds roles directly and through a group, one that holds none, and Acme's account that holds a credential of each kind), an account's Sessions and Consents tabs (an account with two sessions, one signed in to an app an admin registered and to one nothing verified, and two consents; one with none; and Acme's account, whose app is on a shared hosting service) and its Linked accounts tab (Acme's account with an upstream account, and one with none), the roles (and narrowed to one client's, and on a realm with none), a role's page (a realm role, one a group carries, a client role, and another realm's role, which the realm does not hold), the groups (and on a realm with none), a group's page (one with members and roles, the default group, with the member picker's results, with a required-action job that runs and one that completed, and an id the realm does not hold), the scope catalog, a scope's page (one sensitive and open to listed clients, with its client picker, one open to any client, each system scope, and another realm's scope, which the realm does not hold), the user events (narrowed to one client, with an event open in the detail drawer, with a filter the admin API refuses, and on a realm with none) and the admin events (with a change open in the drawer, its diff with a masked secret and its approvals, with an account disabled open, narrowed to one target, and on a realm with none), the approvals inbox on the admin's own requests and on those waiting for their approval (among them a realm-file import a service account filed from CI), the admins, the admin roles, the two-admin rule, the realm file's Export screen (and on Acme, paired with a sandbox, with the Sandbox/Live switch) and its Review diff and import screen (picking a file, and Acme's sandbox promotion with every value that describes the environment unselected, with the ceiling selected and the prune on, and on a realm with no sandbox), the realm settings screens at the realm's defaults (login, sessions and tokens, email, event retention, brand and localization; sign-in methods, password policy, brute force, environment posture and self-registration, each with the values the server fixes read-only), the user profile schema (with no field, and Acme's three, one the person edits) and the security headers, read-only, the service accounts with the workload issuers (and with another realm picked, which holds none), the server info, and the signed-out page (and after a sign-in that failed). Desktop first, and checked at 360 px like every page. Served from a production build behind a front that sends the session cookie of an admin the script signed in to a fake operator realm, whose admin API the console reads with DPoP; the console's own headers and script nonce come back unchanged (apps/admin-console/checks/serve.mts).",
+      "description": "The admin console (#573, #607, #677, #679, #680, #681, #682, #683, #695, #696, #697, #699, #700, #702, #706, #707): an operator-realm admin's pages, which every link on them leads to: the overview (and with another realm picked), the users list (with a filter open, and on a realm with no account), an account's page (each account the list links to: an invited one, a disabled one, one with a passkey alone, the admin's own and a service account's; Acme's account that holds a credential of each kind, with Acme's profile fields; and an id the realm does not hold), an account's credentials tab (that account's, with each change; an invited account's, a passkey-only account's with no contact address, and a service account's, which changes nothing), an account's Required actions tab (an account with an action the person reported and one the admin asked for, one that owes none, a service account's, which offers no change, and Acme's account, with one a service account asked for), an account's Roles and Groups tabs (an account that holds roles directly and through a group, one that holds none, and Acme's account that holds a credential of each kind), an account's Sessions and Consents tabs (an account with two sessions, one signed in to an app an admin registered and to one nothing verified, and two consents; one with none; and Acme's account, whose app is on a shared hosting service) and its Linked accounts tab (Acme's account with an upstream account, and one with none), the roles (and narrowed to one client's, and on a realm with none), a role's page (a realm role, one a group carries, a client role, and another realm's role, which the realm does not hold), the groups (and on a realm with none), a group's page (one with members and roles, the default group, with the member picker's results, with a required-action job that runs and one that completed, and an id the realm does not hold), the scope catalog, a scope's page (one sensitive and open to listed clients, with its client picker, one open to any client, each system scope, and another realm's scope, which the realm does not hold), the user events (narrowed to one client, with an event open in the detail drawer, with a filter the admin API refuses, and on a realm with none) and the admin events (with a change open in the drawer, its diff with a masked secret and its approvals, with an account disabled open, narrowed to one target, and on a realm with none), the approvals inbox on the admin's own requests and on those waiting for their approval (among them a realm-file import a service account filed from CI), the admins, the admin roles, the two-admin rule, the realm file's Export screen (and on Acme, paired with a sandbox, with the Sandbox/Live switch) and its Review diff and import screen (picking a file, and Acme's sandbox promotion with every value that describes the environment unselected, with the ceiling selected and the prune on, and on a realm with no sandbox), the realm settings screens at the realm's defaults (login, sessions and tokens, email, event retention, brand and localization; sign-in methods, password policy, brute force, environment posture and self-registration, each with the values the server fixes read-only), the user profile schema (with no field, and Acme's three, one the person edits) and the security headers, read-only, the service accounts with the workload issuers (and with another realm picked, which holds none), the search page (#607: before a query, with accounts found, a session found by its sid, a revoked token found by its jti, nothing found, and a token typed in the address, which it does not search) and the token inspector, the server info, and the signed-out page (and after a sign-in that failed). Desktop first, and checked at 360 px like every page. Served from a production build behind a front that sends the session cookie of an admin the script signed in to a fake operator realm, whose admin API the console reads with DPoP; the console's own headers and script nonce come back unchanged (apps/admin-console/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
         "cwd": "apps/admin-console",
@@ -932,6 +945,18 @@
             }
           ]
         },
+        {
+          "id": "search",
+          "path": "/search",
+          "states": [
+            { "name": "results", "path": "/search?q=grace" },
+            { "name": "session", "path": "/search?q=a7000000-0000-4000-8000-000000000001" },
+            { "name": "revoked-token", "path": "/search?q=b7000000-0000-4000-8000-000000000001" },
+            { "name": "none", "path": "/search?q=nobody" },
+            { "name": "token", "path": "/search?q=eyJhbGciOiJFUzM4NCJ9.e30." }
+          ]
+        },
+        { "id": "token-inspector", "path": "/token-inspector" },
         { "id": "server-info", "path": "/server-info" },
         {
           "id": "signed-out",
@@ -942,7 +967,7 @@
     },
     {
       "project": "developer-portal",
-      "description": "The developer portal (#625): a signed-in developer's pages, which every link on them leads to: the client list, a new client's add-app wizard (#603) at its first question and at each answer's details, and the full form, a client's page with its sessions and refresh tokens (and a client with none), the apps the developer authorized, the CIMD validator (#604) empty and with a document refused, one that cannot be read now and one accepted, and the developer's resource servers (#605): their list, the registration form, and a server's page with its metadata and resource-guard configuration, pending an administrator's approval and approved. Served from a production build, signed in through the portal's own redirect sign-in to a fake realm (#710), behind a front that sends that session's cookie and fails the run on any answer that carries a token, reading a stub developer API that takes only the realm's live access token and answers a create with the client it asks for, storing nothing, and a resource server's registration with a pending one it keeps for the run but never lists; the portal's own headers come back unchanged (apps/developer-portal/checks/serve.mts).",
+      "description": "The developer portal (#625): a signed-in developer's pages, which every link on them leads to: the client list, a new client's add-app wizard (#603) at its first question and at each answer's details, and the full form, a client's page with its sessions and refresh tokens (and a client with none), the apps the developer authorized, the CIMD validator (#604) empty and with a document refused, one that cannot be read now and one accepted, the developer's resource servers (#605): their list, the registration form, and a server's page with its metadata and resource-guard configuration, pending an administrator's approval and approved, and the search page and the token inspector (#607): the search page before a query, with the developer's clients found, a session found by its sid, a revoked token found by its jti, nothing found, and after a token typed in the address, which it does not search. Served from a production build, signed in through the portal's own redirect sign-in to a fake realm (#710), behind a front that sends that session's cookie and fails the run on any answer that carries a token, reading a stub developer API that takes only the realm's live access token and answers a create with the client it asks for, storing nothing, and a resource server's registration with a pending one it keeps for the run but never lists; the portal's own headers come back unchanged (apps/developer-portal/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
         "cwd": "apps/developer-portal",
@@ -993,7 +1018,19 @@
           "id": "resource-server",
           "path": "/resource-servers/notes",
           "states": [{ "name": "approved", "path": "/resource-servers/files" }]
-        }
+        },
+        {
+          "id": "search",
+          "path": "/search",
+          "states": [
+            { "name": "clients", "path": "/search?q=app" },
+            { "name": "session", "path": "/search?q=0190c1b0-0000-7000-8000-000000000001" },
+            { "name": "revoked-token", "path": "/search?q=revoked-jti-1" },
+            { "name": "none", "path": "/search?q=nothing-here" },
+            { "name": "token", "path": "/search?token=true" }
+          ]
+        },
+        { "id": "token-inspector", "path": "/token-inspector" }
       ]
     }
   ]

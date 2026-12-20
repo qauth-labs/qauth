@@ -1,0 +1,473 @@
+# The admin console's search page and search box (#607; ADR-020 §5 criterion 3): the page /search
+# (apps/admin-console/src/routes/_signed-in/search.tsx), and the command palette in the header of every signed-in page
+# (apps/admin-console/src/components/console-search.tsx, libs/ui/src/interactive/command-palette.tsx), in the shell of
+# every signed-in page (drawn by flows/admin/server-info/ui.yaml).
+#
+# - The search page is rendered on the server, and every control of it is a native text field and a submit button in a
+#   GET form to the page, and a link for each result, so it works without JavaScript (script: optional). It is what the
+#   box's trigger opens without JavaScript, and what the palette's All results row and its Enter open. Each control
+#   leaves the page, so each sends NAVIGATE.
+# - The palette is a modal dialog over the page, opened with Ctrl+K or ⌘K or by a click on the box, which needs
+#   JavaScript. The focus stays in its field while the arrow keys move through the results: they are options of a
+#   listbox, grouped by a heading each. Its status line is a polite live region that says it is searching, how many
+#   results there are, none, or that the search failed or that a token is never searched.
+# - A result is a row of the group it belongs to: an account is named by its name, or its address, or its id, with its
+#   address under it and "disabled" when it is; a client by its name with its client ID under it; a session by its sid
+#   with its state; a revoked token by its jti with the client it was issued to. A group that holds no result is left
+#   out. The clients and the revoked tokens come only to an admin who holds clients.read, so the other groups are all
+#   such an admin sees.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the pause of 200 ms before the palette searches, and the
+#   mark of the current row, which the page's script gives.
+schema: delurio-graph/0
+kind: ui
+id: admin.search
+flow: admin.search
+status: captured
+title: The admin console's search page and search box
+catalog: catalog/en.json
+locales: [en]
+task: { key: Search.task }
+samples:
+  realm: Acme
+  query: ada
+  count: '3'
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  search.users:
+    - label: Ada Lovelace
+      description: ada@example.com
+  search.clients:
+    - label: Notes
+      description: notes-web
+  search.sessions:
+    - label: 6c1f3e52-8a4b-4d0e-9b7a-2f5d1c8e3a90
+      description: Live
+  search.tokens:
+    - label: 4e9b2a7c-1d3f-4a6b-8c5e-0f7d9a2b3c41
+      description: Revoked · issued to notes-web
+
+nodes:
+  # The search page.
+  searchPage:
+    type: page
+    component: Page
+    in:
+      - search_page.empty
+      - search_page.token
+      - search_page.results
+      - search_page.none
+      - search_page.refused
+      - search_page.failed
+    script: optional
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:33
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Search.heading }
+    in:
+      - search_page.empty
+      - search_page.token
+      - search_page.results
+      - search_page.none
+      - search_page.refused
+      - search_page.failed
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:40
+  # The query's form, a search landmark: empty until a query was searched.
+  queryEmpty:
+    type: field
+    component: TextField
+    role: searchbox
+    text: { key: Search.field }
+    value: { literal: '' }
+    in: [search_page.empty, search_page.token, search_page.refused, search_page.failed]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:63
+  queryKept:
+    type: field
+    component: TextField
+    role: searchbox
+    text: { key: Search.field }
+    value: { key: Search.queryValue, params: { query: query } }
+    in: [search_page.results, search_page.none]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:63
+  submit:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Search.submit }
+    text: { key: Search.submit }
+    emits: NAVIGATE
+    in:
+      - search_page.empty
+      - search_page.token
+      - search_page.results
+      - search_page.none
+      - search_page.refused
+      - search_page.failed
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:73
+  emptyText:
+    type: text
+    component: Text
+    text: { key: Search.empty }
+    in: [search_page.empty]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:82
+  tokenNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Search.token }
+    in: [search_page.token]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:86
+  openInspector:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Search.openInspector }
+    text: { key: Search.openInspector }
+    emits: NAVIGATE
+    in: [search_page.token]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:88
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Search.refused }
+    in: [search_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:176
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [Search.failedWithTrace, Search.failed] }
+    in: [search_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:178
+  noneText:
+    type: text
+    component: Text
+    text: { key: Search.none, params: { query: query } }
+    in: [search_page.none]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:98
+
+  # The groups of results: each is a heading and a list of links, left out when it holds none.
+  usersHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Search.group.users }
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:108
+  usersRow:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Search.rowLabel, params: { label: row.label } }
+    text: { key: Search.rowLabel, params: { label: row.label } }
+    emits: NAVIGATE
+    repeat: search.users
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:114
+  usersRowDescription:
+    type: text
+    component: Text
+    text: { key: Search.rowDescription, params: { description: row.description } }
+    repeat: search.users
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:117
+  clientsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Search.group.clients }
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:108
+  clientsRow:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Search.rowLabel, params: { label: row.label } }
+    text: { key: Search.rowLabel, params: { label: row.label } }
+    emits: NAVIGATE
+    repeat: search.clients
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:114
+  clientsRowDescription:
+    type: text
+    component: Text
+    text: { key: Search.rowDescription, params: { description: row.description } }
+    repeat: search.clients
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:117
+  sessionsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Search.group.sessions }
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:108
+  sessionsRow:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Search.rowLabel, params: { label: row.label } }
+    text: { key: Search.rowLabel, params: { label: row.label } }
+    emits: NAVIGATE
+    repeat: search.sessions
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:114
+  sessionsRowDescription:
+    type: text
+    component: Text
+    text: { key: Search.rowDescription, params: { description: row.description } }
+    repeat: search.sessions
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:117
+  tokensHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Search.group.tokens }
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:108
+  tokensRow:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Search.rowLabel, params: { label: row.label } }
+    text: { key: Search.rowLabel, params: { label: row.label } }
+    emits: NAVIGATE
+    repeat: search.tokens
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:114
+  tokensRowDescription:
+    type: text
+    component: Text
+    text: { key: Search.rowDescription, params: { description: row.description } }
+    repeat: search.tokens
+    in: [search_page.results]
+    source: apps/admin-console/src/routes/_signed-in/search.tsx:117
+
+  # The search box in the header of a page.
+  paletteTrigger:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Palette.trigger }
+    text: { key: Palette.trigger }
+    emits: OPEN_PALETTE
+    in: [consolePage]
+    source: libs/ui/src/interactive/command-palette.tsx:268
+  paletteShortcut:
+    type: text
+    component: Text
+    text: { key: Palette.shortcut }
+    in: [consolePage]
+    source: libs/ui/src/interactive/command-palette.tsx:278
+
+  # The palette.
+  paletteDialog:
+    type: page
+    component: Page
+    role: dialog
+    name: { key: Palette.title }
+    in:
+      - paletteOpen
+      - searchingFromPalette
+      - paletteToken
+      - paletteResults
+      - paletteNone
+      - paletteFailed
+    frame: never
+    source: libs/ui/src/interactive/command-palette.tsx:292
+  paletteField:
+    type: field
+    component: TextField
+    role: searchbox
+    text: { key: Palette.field }
+    value: { literal: '' }
+    emits: TYPE
+    in:
+      - paletteOpen
+      - searchingFromPalette
+      - paletteToken
+      - paletteResults
+      - paletteNone
+      - paletteFailed
+    source: libs/ui/src/interactive/command-palette.tsx:297
+  # The listbox's empty row, before anything is typed.
+  hintText:
+    type: text
+    component: Text
+    text: { key: Palette.hint }
+    in: [paletteOpen]
+    source: libs/ui/src/interactive/command-palette.tsx:328
+  # The polite live region: what the search is doing, or how it ended.
+  searchingStatus:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: Palette.searching }
+    in: [searchingFromPalette]
+    source: libs/ui/src/interactive/command-palette.tsx:372
+  countStatus:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: Palette.count, params: { count: count } }
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:372
+  noneStatus:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: Palette.none }
+    in: [paletteNone]
+    source: libs/ui/src/interactive/command-palette.tsx:328
+  failedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: danger
+    text: { key: Palette.failed }
+    in: [paletteFailed]
+    source: libs/ui/src/interactive/command-palette.tsx:328
+  tokenStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Palette.token }
+    in: [paletteToken]
+    source: libs/ui/src/interactive/command-palette.tsx:328
+  # The results: a heading for each group that holds one, and its rows, which open the page they name.
+  resultsList:
+    type: list
+    component: List
+    role: listbox
+    name: { key: Palette.results }
+    in: [paletteResults, paletteToken]
+    source: libs/ui/src/interactive/command-palette.tsx:317
+  usersGroup:
+    type: list
+    component: List
+    role: group
+    name: { key: Search.group.users }
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:333
+  usersOption:
+    type: action
+    component: ListItem
+    role: option
+    name: { key: Search.rowLabel, params: { label: row.label } }
+    text: { key: Search.rowLabel, params: { label: row.label } }
+    emits: CHOOSE_RESULT
+    repeat: search.users
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:344
+  clientsGroup:
+    type: list
+    component: List
+    role: group
+    name: { key: Search.group.clients }
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:333
+  clientsOption:
+    type: action
+    component: ListItem
+    role: option
+    name: { key: Search.rowLabel, params: { label: row.label } }
+    text: { key: Search.rowLabel, params: { label: row.label } }
+    emits: CHOOSE_RESULT
+    repeat: search.clients
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:344
+  sessionsGroup:
+    type: list
+    component: List
+    role: group
+    name: { key: Search.group.sessions }
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:333
+  sessionsOption:
+    type: action
+    component: ListItem
+    role: option
+    name: { key: Search.rowLabel, params: { label: row.label } }
+    text: { key: Search.rowLabel, params: { label: row.label } }
+    emits: CHOOSE_RESULT
+    repeat: search.sessions
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:344
+  tokensGroup:
+    type: list
+    component: List
+    role: group
+    name: { key: Search.group.tokens }
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:333
+  tokensOption:
+    type: action
+    component: ListItem
+    role: option
+    name: { key: Search.rowLabel, params: { label: row.label } }
+    text: { key: Search.rowLabel, params: { label: row.label } }
+    emits: CHOOSE_RESULT
+    repeat: search.tokens
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:344
+  # The row that opens the search page, after the groups.
+  moreGroup:
+    type: list
+    component: List
+    role: group
+    name: { key: Palette.all }
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:366
+  allResultsOption:
+    type: action
+    component: ListItem
+    role: option
+    name: { key: Palette.all }
+    text: { key: Palette.all }
+    emits: ALL_RESULTS
+    in: [paletteResults]
+    source: libs/ui/src/interactive/command-palette.tsx:240
+  inspectTokenOption:
+    type: action
+    component: ListItem
+    role: option
+    name: { key: Palette.inspectToken }
+    text: { key: Palette.inspectToken }
+    emits: OPEN_INSPECTOR
+    in: [paletteToken]
+    source: libs/ui/src/interactive/command-palette.tsx:247
+
+rules:
+  - id: a-token-is-never-searched
+    rule: >-
+      A query that reads as a token is never sent: the palette says so and offers the token inspector, and the search
+      page says so and links to it, so that a token never lands in an address, a log or a query string.
+  - id: groups-are-left-out-when-empty
+    rule: >-
+      A group with no result has no heading: the palette and the search page list only the groups that hold a
+      result, in the admin API's order (accounts, clients, sessions, revoked tokens).
+  - id: clients-and-tokens-need-clients-read
+    rule: >-
+      The clients and the revoked tokens are listed only for an admin whose role holds clients.read; for any other the
+      groups are absent from the answer, and nothing says they were left out.
+  - id: the-page-works-without-javascript
+    rule: >-
+      The search page is a GET form and links, so it works without JavaScript; the palette needs it, and without it
+      the box is a link to the search page (ADR-020 §5).
+  - id: the-palette-is-keyboard-first
+    rule: >-
+      Ctrl+K or ⌘K opens the palette; the focus stays in its field while Down and Up move through the results; Enter
+      opens the highlighted row, or, with none, the search page for the query; Escape clears the query, then closes
+      the palette and returns the focus to where it was.

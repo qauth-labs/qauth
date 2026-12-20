@@ -229,6 +229,9 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /developer/v1-rc.0/resource-servers/:resourceServerId',
   'PATCH /developer/v1-rc.0/resource-servers/:resourceServerId',
   'DELETE /developer/v1-rc.0/resource-servers/:resourceServerId',
+  // The developer API's search box and token inspector (#607).
+  'GET /developer/v1-rc.0/search',
+  'POST /developer/v1-rc.0/tokens/inspect',
 ];
 
 /**

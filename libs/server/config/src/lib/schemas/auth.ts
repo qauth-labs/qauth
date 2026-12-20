@@ -339,6 +339,17 @@ export const authEnvSchema = z.object({
   CIMD_VALIDATE_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
 
   /**
+   * Per caller and realm, the most tokens inspected per window (#607): an
+   * admin at the admin API's `tokens.inspect`, a signed-in developer at the
+   * developer API's `developer.tokens.inspect`. Each call verifies a pasted
+   * token against every key of the realm its header names.
+   */
+  TOKEN_INSPECT_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
+
+  /** The window, in seconds, of `TOKEN_INSPECT_RATE_LIMIT` (default: 60). */
+  TOKEN_INSPECT_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
+
+  /**
    * How long a device code and its user code live, in seconds (RFC 8628
    * §3.2 `expires_in`, ADR-020 §3, #659). Default 300 (5 minutes), at least
    * 60, at most 1800: a short-lived user code is a control against a code

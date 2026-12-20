@@ -239,6 +239,8 @@ describe('the test locale', () => {
       app: 'A',
       environment: 'E',
       uri: 'U',
+      // #607: the search box.
+      query: 'Q',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

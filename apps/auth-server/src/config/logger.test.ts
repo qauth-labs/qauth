@@ -445,7 +445,7 @@ describe('percentEncodingTolerantPattern', () => {
 });
 
 describe('redactLoggedUrl', () => {
-  it('lists the bearer values that ride in a query string, login_hint (#628), the end-session hints (#675), the mailed pass (#637) and the user code of verification_uri_complete (#660)', () => {
+  it('lists the bearer values that ride in a query string, login_hint (#628), the end-session hints (#675), the mailed pass (#637), the user code of verification_uri_complete (#660) and the search query (#607)', () => {
     expect(LOG_REDACTED_QUERY_PARAMETERS).toEqual([
       'code',
       'id_token',
@@ -458,7 +458,18 @@ describe('redactLoggedUrl', () => {
       'pass',
       'auth_session',
       'user_code',
+      'q',
     ]);
+  });
+
+  it('censors the search query, a token pasted into it included, and leaves its limit (#607)', () => {
+    const token = 'eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJ4In0.c2ln';
+    expect(redactLoggedUrl(`/developer/v1-rc.0/search?q=${token}&limit=5`)).toBe(
+      `/developer/v1-rc.0/search?q=${LOG_REDACT_CENSOR}&limit=5`
+    );
+    expect(redactLoggedUrl('/admin/v1-rc.0/realms/r/search?limit=5&%71=ada%40example.com')).toBe(
+      `/admin/v1-rc.0/realms/r/search?limit=5&%71=${LOG_REDACT_CENSOR}`
+    );
   });
 
   // #671: the response members of the presets the boot loaded, which their

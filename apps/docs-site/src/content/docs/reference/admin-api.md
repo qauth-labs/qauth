@@ -252,6 +252,31 @@ if the URL and the policy take it, never from an address that is not public, and
 answers no part of the document. Nothing is stored. It needs `clients.read`, and
 `qauth cimd validate` calls it in remote mode.
 
+## Search and the token inspector
+
+| Operation                                             | `operationId`    | What it does                               |
+| ----------------------------------------------------- | ---------------- | ------------------------------------------ |
+| `GET /admin/v1-rc.0/realms/{realmId}/search`          | `search.run`     | Search a realm.                            |
+| `POST /admin/v1-rc.0/realms/{realmId}/tokens/inspect` | `tokens.inspect` | Say what the realm says of a pasted token. |
+
+The admin console's search box and token inspector (#607). `search.run` takes `q` (1 to 256
+characters) and `limit` (1 to 20, 5 by default) and answers the realm's results in groups: accounts
+by name or address, with their primary identifier, and a session by its `sid`, with its account; a
+caller who also holds `clients.read` gets the realm's clients by name or `client_id`, and a revoked
+access token by its `jti`, from the denylist that holds it until it would have expired. It needs
+`users.read`. A `q` that reads as a JWT is refused with `400`, so a token never reaches a URL, and
+`q` is censored in logged URLs.
+
+`tokens.inspect` takes `{ "token": "eyJ…" }`, at most 16 KiB, and needs `clients.read`. It verifies
+the signature against the realm's keys, whatever their state, and the issuer against the realm's:
+a token it did not issue is answered `{ "issuedByRealm": false }` and nothing more. Otherwise it
+answers the token's type, the key that signed it (`kid`, algorithm, purpose and state), its
+subject, client, audience, scopes, `jti`, `sid` and times, whether the token or its session was
+revoked, and whether the realm still verifies tokens with its key: a key retired in a rotation does
+until its window ends. A hybrid token is read by its classical signature. The token is never logged,
+stored or answered, and each admin may inspect `TOKEN_INSPECT_RATE_LIMIT` tokens per
+`TOKEN_INSPECT_RATE_WINDOW` seconds.
+
 ## Resource servers
 
 | Operation                                                                          | `operationId`             | What it does                                           |

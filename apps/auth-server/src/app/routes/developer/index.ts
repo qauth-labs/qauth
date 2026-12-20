@@ -8,6 +8,7 @@ import { registerDeveloperClientSessionRoutes } from './client-sessions';
 import { registerDeveloperClientRoutes } from './clients';
 import { registerDeveloperConsentRoutes } from './consents';
 import { registerDeveloperResourceServerRoutes } from './resource-servers';
+import { registerDeveloperSearchRoutes } from './search';
 
 /**
  * THE DEVELOPER API, `/developer/v1-rc.0` (ADR-019 Decision 7, #524).
@@ -15,7 +16,8 @@ import { registerDeveloperResourceServerRoutes } from './resource-servers';
  * A developer manages their OAuth clients, the clients' static API keys and,
  * until the account console takes them over (v0.4), their own consents, and
  * validates a Client ID Metadata Document before a client presents its URL
- * (#604). Every
+ * (#604); they search their clients and inspect their clients' tokens
+ * (#607). Every
  * route follows the API conventions (`reference/api-conventions.md`, #506):
  * RFC 3339 times, cursor paging on lists, `ETag` and `If-Match` on updates,
  * problem documents for errors.
@@ -59,4 +61,5 @@ export default async function (fastify: FastifyInstance) {
   registerDeveloperConsentRoutes(fastify);
   registerDeveloperCimdRoutes(fastify);
   registerDeveloperResourceServerRoutes(fastify);
+  registerDeveloperSearchRoutes(fastify);
 }
