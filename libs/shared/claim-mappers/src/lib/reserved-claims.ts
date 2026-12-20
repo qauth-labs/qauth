@@ -14,7 +14,9 @@
  * of a token with no `scope`, and `events`, which makes a token a logout
  * token or a security event). Every name QAuth reads back from a token it
  * verifies is in it, so no mapper output ever reaches a lookup of an
- * account, a session or a client. `phone_number_verified` is the server's to
+ * account, a session or a client. `name` is the server's too: it derives it
+ * from the account's name parts, under the `profile` scope alone, and a
+ * mapper would release it without that scope. `phone_number_verified` is the server's to
  * assert as `email_verified` is: QAuth verifies no phone number, so no token
  * says one is verified.
  *
@@ -57,6 +59,7 @@ export const RESERVED_CLAIMS = Object.freeze([
   's_hash',
   'email',
   'email_verified',
+  'name',
   'phone_number_verified',
   'events',
   '_claim_names',

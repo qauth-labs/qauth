@@ -58,7 +58,6 @@ describe('reserved claims (#703)', () => {
       'roles',
       'groups',
       'given_name',
-      'name',
       'https://example.com/roles',
     ]) {
       expect(isReservedClaim(name), name).toBe(false);

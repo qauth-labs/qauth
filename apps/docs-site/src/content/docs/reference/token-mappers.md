@@ -62,9 +62,8 @@ once.
 A mapper never writes a claim the server sets itself: `iss`, `sub`, `aud`, `exp`, `nbf`, `iat`,
 `jti`, `typ`, `token_use`, `sid`, `tree_id`, `act`, `may_act`, `cnf`, `client_id`, `client_name`,
 `azp`, `scope`, `scp`, `authorization_details`, `amr`, `acr`, `auth_time`, `nonce`, `at_hash`,
-`c_hash`, `s_hash`, `email`, `email_verified`, `phone_number_verified`, `events`, `_claim_names`,
-`_claim_sources` and `qauth_upstream`, nor
-any name of QAuth's own namespace (one that starts with `qauth` or `urn:qauth:`). The names are
+`c_hash`, `s_hash`, `email`, `email_verified`, `name`, `phone_number_verified`, `events`,
+`_claim_names`, `_claim_sources` and `qauth_upstream`, nor any name of QAuth's own namespace (one that starts with `qauth` or `urn:qauth:`). The names are
 compared without case, `_` or `-`, so `Email` and `auth-time` are refused too. An `attribute`
 mapper may not copy `email` either.
 
@@ -82,9 +81,10 @@ API's audience. A resource the realm removes, or no longer approves, stops being
 
 The authorization code, device code, refresh, token exchange and JWT bearer grants apply the
 mappers once their own claims are decided, and the userinfo endpoint applies them to every
-response. The client credentials grant and the workload token exchange name no account, and
-QAuth's own admin and sign-in tokens are QAuth's: none of them applies a mapper, and userinfo
-adds none to the developer portal's sign-in token either.
+response. The client credentials grant, the workload token exchange (the admin API's CI tokens)
+and the developer portal's sign-in token (`/auth/login`) apply none, and userinfo adds none to
+that sign-in token either. A user's token for one of QAuth's own APIs, the admin API's included,
+gets the mappers' claims but never an added audience.
 
 - The mappers are read again each time, so a changed role, group or attribute reaches the next
   token, and the userinfo response at once.

@@ -830,6 +830,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realmScopes',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'users',
     ],
     load: () => import('./routes/ui/consent'),

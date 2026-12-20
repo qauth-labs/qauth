@@ -68,6 +68,7 @@ const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
   consentAudienceOf: [
     'apps/auth-server/src/app/helpers/authorization-interaction.ts',
     'apps/auth-server/src/app/helpers/device-entry.ts',
+    'apps/auth-server/src/app/routes/ui/consent.ts',
   ],
 };
 

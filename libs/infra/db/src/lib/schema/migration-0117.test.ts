@@ -113,7 +113,7 @@ describe('migration 0117 (token_mappers)', () => {
     }
   });
 
-  it('lets only the claim step, on api, read it', () => {
-    expect(TABLE_GRANTS['token_mappers']).toEqual({ api: ['SELECT'] });
+  it('lets only the claim step, on api, and the consent pages, on web, read it', () => {
+    expect(TABLE_GRANTS['token_mappers']).toEqual({ web: ['SELECT'], api: ['SELECT'] });
   });
 });

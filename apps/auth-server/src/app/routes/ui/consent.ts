@@ -13,6 +13,7 @@ import { resolveBrowserSession } from '../../helpers/browser-session';
 import {
   findExceedingAgentScopesForClient,
   unlistedReservedAudiences,
+  userGrantDefaultAudience,
 } from '../../helpers/client-auth';
 import { clientDisplay } from '../../helpers/client-display';
 import {
@@ -32,6 +33,7 @@ import { malformedDpopJktError, readAuthorizationDpopJkt } from '../../helpers/d
 import { resolveEnvironmentPolicy } from '../../helpers/environment-policy';
 import { allowFormActionTo, formActionSourceOf } from '../../helpers/form-action';
 import { html, render, safe } from '../../helpers/html';
+import { consentAudienceOf } from '../../helpers/mapped-audiences';
 import {
   buildRedirectUrl,
   isRedirectUriAllowedForPolicy,
@@ -650,13 +652,31 @@ export default async function (fastify: FastifyInstance) {
         markRelaxedCsp(reply);
       }
 
+      // The resources the realm's audience mappers add to a token whose
+      // request names none (#703), so the screen still names every place the
+      // token may be used.
+      const mappedAudience =
+        resources.length > 0
+          ? []
+          : await consentAudienceOf(fastify, {
+              realmId: realm.id,
+              client,
+              scopes,
+              registered,
+              defaultAudience: userGrantDefaultAudience(client),
+              resources,
+            });
+
       return reply.send(
         consentPage({
           client: display,
           // The precedence `resolveAudience` applies to the token's `aud`: the
           // requested `resource` overrides the client's configured audience,
           // so the screen names the resource server the token will be for.
-          audience: resources.length > 0 ? resources : (client.audience ?? []),
+          audience:
+            resources.length > 0
+              ? resources
+              : [...new Set([...(client.audience ?? []), ...mappedAudience])],
           scopes,
           scopeTexts,
           csrfToken,

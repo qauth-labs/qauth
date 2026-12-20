@@ -176,6 +176,8 @@ function makeFastify() {
       },
       // No registered protected resource (#1087): the client's list alone.
       protectedResources: { listByRealm: async () => [] },
+      // No audience mapper (#703): the page shows the client's own audience.
+      tokenMappers: { listForToken: async () => [] },
       realmScopes: { listByRealm: async () => [] },
       oauthConsents: {
         upsertGrant: vi.fn().mockResolvedValue({}),
@@ -543,6 +545,49 @@ describe('UI /ui/consent GET — rendering', () => {
 
     expect(state.body as string).toContain(
       'Tokens will be valid for:</strong> https://default.example.com'
+    );
+  });
+  it('lists beside the client’s audience the resource a token mapper adds (#703)', async () => {
+    const { fastify, ctx, sessions } = makeFastify();
+    Object.assign(fastify.repositories, {
+      protectedResources: {
+        listByRealm: async () => [
+          {
+            resource: 'https://orders.example.com',
+            scopes: [],
+            anyClient: true,
+            clientIds: [],
+            accessTokenSigningAlg: null,
+            status: 'approved',
+          },
+        ],
+      },
+      tokenMappers: {
+        listForToken: async () => [
+          { id: 'm0', definition: { type: 'audience', resource: 'https://orders.example.com' } },
+        ],
+      },
+    });
+    await consentRoute(fastify);
+    const { cookie } = await signIn(sessions, { sid: 'sid-g5' });
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+      ...CLIENT,
+      audience: ['https://default.example.com'],
+    });
+
+    const { reply, state } = createReply();
+    await ctx.get!(
+      {
+        query: BASE_QUERY,
+        url: '/ui/consent?client_id=app-123&scope=email',
+        headers: { cookie },
+        ip: '127.0.0.1',
+      },
+      reply
+    );
+
+    expect(state.body as string).toContain(
+      'Tokens will be valid for:</strong> https://default.example.com, https://orders.example.com'
     );
   });
   it("rendering does not extend the session: the side record expires with the session's end", async () => {

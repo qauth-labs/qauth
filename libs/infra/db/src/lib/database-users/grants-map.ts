@@ -276,9 +276,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   ssf_stream_subjects: { api: SID },
   ssf_streams: { api: SIUD, delivery: S },
   // A realm's token mappers (#703): the claim step of the token and userinfo
-  // endpoints, on `api`, reads the ones that apply to a token. No service
-  // role writes them yet: the admin operations that will are #704's.
-  token_mappers: { api: S },
+  // endpoints, on `api`, reads the ones that apply to a token, and the
+  // consent pages, on `web`, the audience mappers whose resources they list.
+  // No service role writes them yet: the admin operations that will are #704's.
+  token_mappers: { web: S, api: S },
   // The admin API reads a realm's attributes for its user list's attribute
   // filter and its read of one account (#1322); it writes none.
   user_attributes: { web: SIU, api: SIU, admin: S },

@@ -25,8 +25,8 @@ scope:
   shows: the claim step of one issuance, from the grant's decided claims to the token's added ones
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
-    - "the client credentials grant, the workload token exchange, /auth/login and the admin tokens: they name no
-      account, or are QAuth's own, and run no claim step"
+    - "the client credentials grant, the workload token exchange (the admin API's CI tokens) and /auth/login: they
+      name no account, or are QAuth's own, and run no claim step"
     - "the claims the grant itself sets (sub, email, scope, act, cnf, sid, ...): each grant's own graph draws them"
     - 'how a mapper is written, changed or removed: the admin operations of #704'
     - 'the value a mapper writes, and how two lists at one claim join: the mapper language

@@ -473,9 +473,12 @@ describe('the grants map (#498)', () => {
     }
   });
 
-  it('lets the claim step read the token mappers, and no role write them before #704 (#703)', () => {
+  it('lets the claim step and the consent pages read the token mappers, and no role write them before #704 (#703)', () => {
     expect(privilegesOf('api', 'token_mappers')).toEqual(['SELECT']);
-    for (const role of DATABASE_ROLES.filter((candidate) => candidate !== 'api')) {
+    expect(privilegesOf('web', 'token_mappers')).toEqual(['SELECT']);
+    for (const role of DATABASE_ROLES.filter(
+      (candidate) => candidate !== 'api' && candidate !== 'web'
+    )) {
       expect(privilegesOf(role, 'token_mappers'), role).toEqual([]);
     }
   });
