@@ -21,7 +21,7 @@ import {
   type AddressVerifierRepositories,
   createRepositoryAddressVerifier,
 } from './address-verifier';
-import { signInAuditEvent } from './audit-events';
+import { signInAuditEvent, WRONG_TOTP_CODE } from './audit-events';
 import { type BreachCheckResult, createRealmBreachCheck } from './breached-passwords';
 import { signInEnginePlugin } from './fastify-plugin-sign-in-engine';
 import {
@@ -1142,6 +1142,9 @@ describe('audit events', () => {
       reason: 'invalid_credentials',
       step: 'urn:qauth:ia:password:v1-rc.0',
     });
+    // The security log's rule for a wrong second factor holds the first alone.
+    expect(totp.data).toMatchObject(WRONG_TOTP_CODE);
+    expect(password.data).not.toMatchObject(WRONG_TOTP_CODE);
     for (const event of [totp, password]) {
       expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
     }

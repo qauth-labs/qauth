@@ -221,7 +221,11 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const matches = [{ type: SIGNED_IN }];
       const newestFirst = [...ids].reverse();
       // Two at the same time are ordered by id, newest first.
-      const page = await store.readSecurityLog(realm, userId, { matches, fromTime: 2_000, limit: 2 });
+      const page = await store.readSecurityLog(realm, userId, {
+        matches,
+        fromTime: 2_000,
+        limit: 2,
+      });
       expect(page.map((event) => event.id)).toEqual(newestFirst.slice(0, 2));
       const last = page[1];
       if (last === undefined) throw new Error('a full page');
@@ -287,6 +291,52 @@ describe('device records and the security log reads (real Postgres, #689)', () =
         ])
       ).resolves.toEqual(new Set(['sid-reported']));
       await expect(store.reportedSessions(realm, userId, REPORTED, [])).resolves.toEqual(new Set());
+    });
+
+    it('holds a second report of one session until the first commits, and then answers it was reported', async () => {
+      const realm = randomUUID();
+      const userId = randomUUID();
+      const store = storeAt(() => 1_000);
+      const entry = await store.emitInOwnTransaction(signedIn(realm, userId, 'sid-raced'));
+      let release = (): void => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let locked = (): void => undefined;
+      const firstLocked = new Promise<void>((resolve) => {
+        locked = resolve;
+      });
+      const first = db().transaction(async (tx) => {
+        const already = await store.lockSessionReport(realm, userId, REPORTED, 'sid-raced', tx);
+        locked();
+        await held;
+        if (!already) {
+          await store.emit(tx, {
+            type: REPORTED,
+            realm,
+            actor: { type: 'user', id: userId },
+            subject: { type: 'user', id: userId },
+            data: { entry, sid: 'sid-raced' },
+          });
+        }
+        return already;
+      });
+      await firstLocked;
+      let secondLocked = false;
+      const second = db().transaction(async (tx) => {
+        const already = await store.lockSessionReport(realm, userId, REPORTED, 'sid-raced', tx);
+        secondLocked = true;
+        return already;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(secondLocked).toBe(false);
+      release();
+      await expect(first).resolves.toBe(false);
+      await expect(second).resolves.toBe(true);
+      // Another session of the account is not held by it, and not reported.
+      await expect(
+        db().transaction((tx) => store.lockSessionReport(realm, userId, REPORTED, 'sid-free', tx))
+      ).resolves.toBe(false);
     });
   });
 });

@@ -29,11 +29,13 @@ export interface UserDevicesRepository {
    * {@link USER_DEVICES_MAX_PER_USER} rows, adding one forgets the account's
    * least recently seen.
    *
+   * @param tx - a transaction to write in, so the caller's event of a new
+   *   device commits with the row; a transaction of its own when omitted
    * @throws Error from the database when the realm has no such user: the
    *   row's foreign key refuses it. A row of the same user and hash under
    *   another realm is never touched, and reads as `new`.
    */
-  recordSignIn(input: RecordDeviceSignInInput): Promise<'new' | 'known'>;
+  recordSignIn(input: RecordDeviceSignInInput, tx?: DbClient): Promise<'new' | 'known'>;
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -41,15 +43,15 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 /**
  * Factory for the device repository (#689).
  *
- * @param defaultDb - The database the calls run on.
+ * @param defaultDb - The database a call without a transaction runs on.
  */
 export function createUserDevicesRepository(defaultDb: DbClient): UserDevicesRepository {
   return {
-    async recordSignIn({ realmId, userId, deviceHash, at }) {
+    async recordSignIn({ realmId, userId, deviceHash, at }, client = defaultDb) {
       if (!SHA256_HEX.test(deviceHash)) {
         throw new TypeError('user devices: the device hash is not a SHA-256 in lowercase hex');
       }
-      return defaultDb.transaction(async (tx) => {
+      return client.transaction(async (tx) => {
         // One statement for both: `old` (Postgres 18) is NULL on the row
         // the INSERT added, and the conflict's UPDATE leaves another realm's
         // row as it is, returning nothing.

@@ -3009,7 +3009,7 @@ export interface SecurityLogRead {
   readonly fromTime: number;
   /** Only events before this one, newest first: the last entry of the page before. */
   readonly before?: { readonly time: number; readonly id: string };
-  /** At most this many, from 1 to 100 (`SECURITY_LOG_READ_LIMIT_MAX`). */
+  /** At most this many, from 1 to 1000 (`SECURITY_LOG_READ_LIMIT_MAX`). */
   readonly limit: number;
 }
 
@@ -3460,4 +3460,21 @@ export interface EventsRepository {
     sids: readonly string[],
     client?: DbClient
   ): Promise<Set<string>>;
+
+  /**
+   * In `tx`, take the lock of a report of the account's session `sid` (#689),
+   * held until `tx` ends, and answer whether the session's sign-in was
+   * reported already ({@link reportedSessions}). Two reports of one sign-in
+   * at once are serialised here: the second reads the first's event once it
+   * commits, so a sign-in is reported once.
+   *
+   * @throws {TypeError} on a realm or user id that is not a UUID
+   */
+  lockSessionReport(
+    realmId: string,
+    userId: string,
+    reportType: string,
+    sid: string,
+    tx: DbClient
+  ): Promise<boolean>;
 }

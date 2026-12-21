@@ -92,7 +92,7 @@ describe('migration 0118 (device records and the security log reads)', () => {
     expect(USER_DEVICES_MAX_PER_USER).toBeGreaterThan(0);
   });
 
-  it('reads one account’s own user events of one realm, newest first, at most 100, as the owner', () => {
+  it('reads one account’s own user events of one realm, newest first, at most 1000, as the owner', () => {
     const page = functionOf('events_security_log_page');
     expect(page).toMatch(/\bSTABLE\b/);
     expect(page).toContain('SECURITY DEFINER');
@@ -108,7 +108,7 @@ describe('migration 0118 (device records and the security log reads)', () => {
       `e."type" = m."match" ->> 'type'`,
       `OR e."data" @> (m."match" -> 'data')`,
       'ORDER BY e."time" DESC, e."id" DESC',
-      'LIMIT least(greatest(coalesce(p_limit, 0), 0), 100)',
+      'LIMIT least(greatest(coalesce(p_limit, 0), 0), 1000)',
     ]) {
       expect(page).toContain(condition);
     }

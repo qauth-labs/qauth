@@ -14,12 +14,13 @@
 --
 -- events_security_log_page: one account's user events of a realm, newest
 -- first, at or after a time (the realm's user-event retention), before a
--- (time, id) cursor, at most 100. Which events: `p_matches`, a JSON array of
--- {"type": <event type>, "data": <object>?}; an event matches an element of
--- its type whose `data`, when given, its data contains (`@>`), so the log's
--- allowlist and its rules for which events of a type it lists (a refused TOTP
--- code, not a refused password) are applied before the limit, and a page is
--- never short of matching rows. Served by idx_events_subject_id.
+-- (time, id) cursor, at most 1000, as events_read_page. Which events:
+-- `p_matches`, a JSON array of {"type": <event type>, "data": <object>?};
+-- an event matches an element of its type whose `data`, when given, its
+-- data contains (`@>`), so the log's allowlist and its rules for which
+-- events of a type it lists (a refused TOTP code, not a refused password)
+-- are applied before the limit, and a page is never short of matching rows.
+-- Served by idx_events_subject_id.
 --
 -- events_security_log_entry: one event by id, when it is one of the
 -- account's user events in the realm: the entry "this wasn't me" names.
@@ -88,7 +89,7 @@ AS $$
           )
      )
    ORDER BY e."time" DESC, e."id" DESC
-   LIMIT least(greatest(coalesce(p_limit, 0), 0), 100)
+   LIMIT least(greatest(coalesce(p_limit, 0), 0), 1000)
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "events_security_log_page"(uuid, text, jsonb, bigint, bigint, uuid, integer) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "events_security_log_entry"(

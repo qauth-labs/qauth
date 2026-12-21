@@ -59,7 +59,10 @@ export const EVENT_READ_LIMIT_MAX = 1000;
  * The most events one read of an account's security log returns (#689), as
  * `events_security_log_page` (migration 0118) caps it.
  */
-export const SECURITY_LOG_READ_LIMIT_MAX = 100;
+export const SECURITY_LOG_READ_LIMIT_MAX = 1000;
+
+/** The prefix of the lock of one account's report of one session (#689). */
+const SESSION_REPORT_LOCK_PREFIX = 'qauth:security-log-report:';
 
 /**
  * The most rows one {@link EventsRepository.readStream} scans after its
@@ -405,6 +408,25 @@ function checkRealmId(realmId: string): string {
     throw new TypeError('events: a read needs the id of the realm it reads, a UUID');
   }
   return realmId.toLowerCase();
+}
+
+/**
+ * Of `sids`, those an event of `reportType` about the account names in its
+ * data's `sid`, through `events_security_log_reported` (migration 0118).
+ */
+async function reportedSessionsOf(
+  client: DbClient,
+  realm: string,
+  user: string,
+  reportType: string,
+  sids: readonly string[]
+): Promise<Set<string>> {
+  if (sids.length === 0) return new Set();
+  const { rows } = await client.execute<{ sid: string | null }>(sql`
+    select "reported"."sid" from "events_security_log_reported"(${realm}::uuid, ${user},
+      ${reportType}, ${sql.param([...sids])}::text[]) as "reported"
+  `);
+  return new Set(rows.flatMap((row) => (row.sid === null ? [] : [row.sid])));
 }
 
 /** A user id, as the store keeps a subject's: lowercase. */
@@ -974,14 +996,23 @@ export function createEventsRepository(
     },
 
     async reportedSessions(realmId, userId, reportType, sids, client = defaultDb) {
+      return reportedSessionsOf(
+        client,
+        checkRealmId(realmId),
+        checkUserId(userId),
+        reportType,
+        sids
+      );
+    },
+
+    async lockSessionReport(realmId, userId, reportType, sid, tx) {
       const realm = checkRealmId(realmId);
       const user = checkUserId(userId);
-      if (sids.length === 0) return new Set();
-      const { rows } = await client.execute<{ sid: string | null }>(sql`
-        select "reported"."sid" from "events_security_log_reported"(${realm}::uuid, ${user},
-          ${reportType}, ${sql.param([...sids])}::text[]) as "reported"
-      `);
-      return new Set(rows.flatMap((row) => (row.sid === null ? [] : [row.sid])));
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${SESSION_REPORT_LOCK_PREFIX}::text || ${user}::text || ':' || ${sid}::text, 0))`
+      );
+      const reported = await reportedSessionsOf(tx, realm, user, reportType, [sid]);
+      return reported.has(sid);
     },
 
     async oldestUnreadEventAge() {

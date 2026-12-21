@@ -68,6 +68,18 @@ const STEP_METHODS: Readonly<
 });
 
 /**
+ * The data members the `user.sign_in_failed` of a wrong authenticator-app
+ * code holds (#689): the TOTP step, refused with `invalid_credentials`. The
+ * account security log lists these, and only these, of the failed sign-ins
+ * (`second_factor_failed`): the engine offers the TOTP step only once a first
+ * factor was accepted.
+ */
+export const WRONG_TOTP_CODE: Readonly<{ step: string; reason: string }> = Object.freeze({
+  step: STEP_URNS.totp,
+  reason: 'invalid_credentials',
+});
+
+/**
  * Map one of the engine's audit records onto a registered event: an accepted
  * step is `user.sign_in_step_passed`, a refused or ended one
  * `user.sign_in_failed` with the engine's reason and the step, and a breach-list check

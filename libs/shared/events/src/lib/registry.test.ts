@@ -95,6 +95,7 @@ describe('the event type registry', () => {
     expectTypeOf<EventDataOf<'urn:qauth:event:user.signed_in:v1-rc.0'>>().toEqualTypeOf<{
       method: 'password' | 'wallet' | 'upstream' | 'passkey';
       verifierProfile?: string | undefined;
+      sid?: string | undefined;
     }>();
     // @ts-expect-error an identifier the registry does not hold
     expectTypeOf<EventDataOf<'urn:qauth:event:user.teleported:v1'>>().toBeObject();
