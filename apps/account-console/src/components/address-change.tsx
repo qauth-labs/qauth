@@ -40,7 +40,7 @@ import { useHydrated } from './sign-in-methods';
  *   said with a way to start again where one helps.
  * - Once done, a new sign-in address says the old one was told and the other
  *   sessions were signed out (the console renews its own sign-in first:
- *   `server/addresses.ts`); a contact address says where notices go now.
+ *   `server/addresses.ts`); a contact address says it is the contact address now.
  * - A realm that lets only an admin change a sign-in address shows no form.
  * - Both steps ask for a recent sign-in with the account's strongest factor,
  *   which the account API asks for itself: either goes to the sign-in and

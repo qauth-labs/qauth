@@ -61,8 +61,8 @@ The messages are `libs/ui/locales/en.json`'s `account.*`, English only.
 
 `/profile` (`src/components/profile.tsx`) reads `account.addresses.get` on the server
 (`src/server/addresses.ts`) and shows the account's email address: the address it signs in with,
-with "Change your email address"; for a passkey-only account, the contact address security notices
-go to, with "Change your contact address", or that it has none, so its notices reach it only in its
+with "Change your email address"; for a passkey-only account, its contact address, with "Change
+your contact address", or that it has none, so its notices reach it only in its
 security log, with "Add a contact address". A realm that lets only an admin change a sign-in address
 (`signInAddressChange: blocked`) says so, with no link; a contact address is the person's alone.
 
@@ -89,7 +89,7 @@ never put in a URL, another page or the console's log.
 - **Done:** a new sign-in address is said as the address the person now signs in with; the API told
   the old one and ended the account's other sessions and every refresh token, the console's own too,
   so the action renews the console's sign-in first (`renewsSignIn` as a function of the answer:
-  see "Account actions and the fresh sign-in"). A contact address is said as the one security notices now go to.
+  see "Account actions and the fresh sign-in"). A contact address is said as the account's contact address now.
 
 A confirmation the account API asks a new sign-in for is kept and resumed (not `refusedOnChallenge`,
 as an authenticator app's first code is): the mailed code works for ten minutes, as long as the

@@ -11,7 +11,7 @@
 #   or whose address another account took, says so in an alert, and Start again takes the focus.
 # - What a confirmed change says sits above the current address and takes the focus.
 # - Here the texts of an account that signs in with an address stand for the passkey-only account's (Contact address,
-#   New contact address, Add a contact address, Security notices now go to …), and the profile's line of an account
+#   New contact address, Add a contact address, Your contact address is now …), and the profile's line of an account
 #   with no address at all (Your account has no email address …, Add a contact address).
 # - Not drawn: the shell, the profile's way back from the address page, the no-script line, and the link that
 #   continues a new sign-in by hand.

@@ -5,7 +5,7 @@
   "Profile.intro": "Your name and the addresses your account uses.",
   "Profile.email.heading": "Email address",
   "Profile.email.signIn": "You sign in with {currentAddress}. Security notices go there too.",
-  "Profile.email.contact": "Security notices go to {currentAddress}. You sign in with passkeys, not with this address.",
+  "Profile.email.contact": "Your contact address is {currentAddress}. You sign in with passkeys, not with this address.",
   "Profile.email.blocked": "Only an administrator can change the address you sign in with.",
   "Profile.email.change": "Change your email address",
   "Profile.email.changeContact": "Change your contact address",
@@ -38,5 +38,5 @@
   "Address.codeBlocked": "Only an administrator can now change the address you sign in with, so it was not changed.",
   "Address.restart": "Start again",
   "Address.doneSignIn": "You now sign in with {address}. We told your old address, and signed you out on your other browsers and devices. Apps that use your account must sign in again once the access they hold runs out.",
-  "Address.doneContact": "Security notices now go to {address}. We told your old address."
+  "Address.doneContact": "Your contact address is now {address}. We told your old address."
 }

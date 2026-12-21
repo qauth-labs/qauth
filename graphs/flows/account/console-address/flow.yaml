@@ -31,8 +31,8 @@ id: account.console-address
 status: captured
 title: See the account's email address, and change it with a code mailed to the new one
 summary: >-
-  The profile section shows the address the person signs in with, or for a passkey-only account the contact address
-  security notices go to, or that it has none, with a link to the address page; a realm that lets only an admin change
+  The profile section shows the address the person signs in with, or for a passkey-only account its contact address,
+  or that it has none, with a link to the address page; a realm that lets only an admin change
   a sign-in address has no link. The address page shows the current address and a form for a new one. Send code needs
   JavaScript and a recent sign-in: it mails an eight-digit code to the new address, and nothing changes until the
   person enters it. A wrong code is said under the field; a change that lapsed, or whose address another account took
@@ -488,11 +488,11 @@ states:
 
   contactAddressSaved:
     type: final
-    title: Say security notices go to the new address, and move the focus there
+    title: Say the new address is the contact address, and move the focus there
     source: apps/account-console/src/components/address-change.tsx:457
     response:
       body:
-        outcome: 'contactAddressSaved: security notices now go to the new address; the old one, if any, was told'
+        outcome: 'contactAddressSaved: the new address is the contact address; the old one, if any, was told'
 
   # The loader's answers.
 

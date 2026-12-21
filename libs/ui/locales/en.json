@@ -3604,7 +3604,7 @@
     "description": "Under the same line when the realm lets only an administrator change it: there is no link to change it."
   },
   "account.profile.email.contact": {
-    "message": "Security notices go to {address}. You sign in with passkeys, not with this address.",
+    "message": "Your contact address is {address}. You sign in with passkeys, not with this address.",
     "description": "In the same block, for an account that signs in with passkeys alone and has a contact address. {address} is the contact address, which is no way to sign in."
   },
   "account.profile.email.change-contact": {
@@ -3632,11 +3632,11 @@
     "description": "The first line of the same page, for an account that signs in with an email address."
   },
   "account.address.intro.contact": {
-    "message": "Security notices go to this address. You keep signing in with passkeys. A new address is used once you enter the code we send to it.",
+    "message": "This is your contact address. You keep signing in with passkeys. A new address is used once you enter the code we send to it.",
     "description": "The first line of the same page, for an account that signs in with passkeys and has a contact address, which is no way to sign in."
   },
   "account.address.intro.add": {
-    "message": "Add an address where security notices can reach you. You keep signing in with passkeys.",
+    "message": "Add a contact address: an email address of yours, which you prove with a code we send to it. You keep signing in with passkeys.",
     "description": "The first line of the same page, for an account that signs in with passkeys and has no contact address."
   },
   "account.address.current.sign-in": {
@@ -3760,11 +3760,11 @@
     "description": "Once the address the account signs in with is changed: {address} is the new one. A notice went to the old address; every other browser and device was signed out, and no app can renew its access."
   },
   "account.address.done.contact-added": {
-    "message": "Security notices now go to {address}.",
+    "message": "Your contact address is now {address}.",
     "description": "Once a contact address is added to an account that had none. {address} is the new address."
   },
   "account.address.done.contact-changed": {
-    "message": "Security notices now go to {address}. We told your old address.",
+    "message": "Your contact address is now {address}. We told your old address.",
     "description": "Once the contact address is changed. {address} is the new one; a notice went to the old one."
   },
   "account.signed-out.title": {

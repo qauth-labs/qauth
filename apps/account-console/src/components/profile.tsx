@@ -20,8 +20,7 @@ import { sectionIntro } from './section';
  *   notices go too, and a link to change it; when the realm lets only an
  *   admin change it, it says so, with no link.
  * - An account that signs in without one, such as a passkey-only account:
- *   its contact address, where security notices go, with a link to change
- *   it; with none, that security notices reach it only through its security
+ *   its contact address, with a link to change it; with none, that security notices reach it only through its security
  *   log, and a link to add one.
  */
 function EmailAddress({ addresses }: { readonly addresses: ConsoleAddresses }) {

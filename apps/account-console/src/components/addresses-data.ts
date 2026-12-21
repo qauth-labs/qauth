@@ -22,7 +22,7 @@ export type AddressUse = 'sign_in' | 'contact';
 export interface ConsoleAddresses {
   /** The address the account signs in with; `null` for an account with none, such as a passkey-only one. */
   readonly signInAddress: string | null;
-  /** Where notices go: the sign-in address, or a contact address; `null` when there is none. */
+  /** The contact address: the sign-in address, or a contact address; `null` when there is none. */
   readonly contactAddress: string | null;
   /** Whether the realm lets the person change the sign-in address (`blocked`: only an admin can). */
   readonly signInAddressChange: 'allowed' | 'blocked';
