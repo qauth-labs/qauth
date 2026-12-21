@@ -3167,9 +3167,13 @@
     "message": "Can’t scan it, or on this phone? Enter this key in the app instead, as a time-based key:",
     "description": "The second step of the set-up, above the key as text. Authenticator apps ask whether a key is time-based or counter-based; it is time-based. A person setting up the app on the phone that shows this page cannot scan it."
   },
-  "account.totp.set-up.key": {
-    "message": "Key",
-    "description": "The name of the key as text, with the button that copies it (\"Copy Key\")."
+  "account.totp.set-up.copy": {
+    "message": "Copy the key",
+    "description": "The button under the set-up's key that copies it, for an app on the same phone. Shown where the browser lets the page use the clipboard."
+  },
+  "account.totp.set-up.copied": {
+    "message": "Key copied",
+    "description": "The copy button's text, and what a screen reader hears, for two seconds after the key is copied."
   },
   "account.totp.set-up.code": {
     "message": "Code from the app",

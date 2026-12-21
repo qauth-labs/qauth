@@ -1,4 +1,4 @@
-import { Alert, Button, CopyField, Heading, Input, Label, Text } from '@qauth-labs/ui';
+import { Alert, Button, Heading, Input, Label, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
@@ -20,6 +20,7 @@ import {
   type TotpSetUp,
   totpSetUpOf,
 } from './authenticator-app-data';
+import { canCopy, useCopy } from './clipboard';
 import { RecoveryCodeSheet } from './recovery-code-sheet';
 import type { RecoveryCodeSet } from './recovery-codes-data';
 import { MethodPage, useHydrated } from './sign-in-methods';
@@ -162,6 +163,8 @@ function SetUpPanel({
   readonly onRestart: () => void;
 }) {
   const { t } = useTranslator();
+  const hydrated = useHydrated();
+  const { copied, copy } = useCopy();
   const { state, run } = useAccountAction(csrf);
   const [invalid, setInvalid] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
@@ -210,16 +213,40 @@ function SetUpPanel({
   return (
     <div className="flex flex-col gap-4" data-totp-set-up-panel="">
       <Text>{t('account.totp.set-up.steps')}</Text>
-      <ol className="flex list-decimal flex-col gap-5 ps-5">
+      <ol className="marker:text-muted-foreground flex list-decimal flex-col gap-5 ps-5">
+        {/* A list item keeps its number only as a list item: each lays out its parts inside. */}
         {setUp.qr === undefined ? null : (
-          <li className="flex flex-col gap-3">
-            <Text>{t('account.totp.set-up.scan')}</Text>
-            <QrCode qr={setUp.qr} />
+          <li>
+            <div className="flex flex-col gap-3">
+              <Text>{t('account.totp.set-up.scan')}</Text>
+              <QrCode qr={setUp.qr} />
+            </div>
           </li>
         )}
-        <li className="flex flex-col gap-3">
-          <Text>{t('account.totp.set-up.key-intro')}</Text>
-          <CopyField label={t('account.totp.set-up.key')} value={setUp.secret} />
+        <li>
+          <div className="flex flex-col gap-2">
+            <Text>{t('account.totp.set-up.key-intro')}</Text>
+            {/* Wrapped anywhere, as the realm's set-up page shows it: read whole on a phone. */}
+            <code
+              className="rounded-control border-border bg-muted text-foreground block border px-3 py-2 font-mono text-base tracking-wider wrap-anywhere select-all"
+              data-totp-key=""
+            >
+              {setUp.secret}
+            </code>
+            {hydrated && canCopy() ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="self-start"
+                onClick={() => copy(setUp.secret)}
+              >
+                {copied ? t('account.totp.set-up.copied') : t('account.totp.set-up.copy')}
+              </Button>
+            ) : null}
+            <span role="status" className="sr-only">
+              {copied ? t('account.totp.set-up.copied') : ''}
+            </span>
+          </div>
         </li>
         <li>
           <form

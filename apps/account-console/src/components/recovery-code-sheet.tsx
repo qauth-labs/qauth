@@ -3,22 +3,13 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
+import { canCopy, useCopy } from './clipboard';
 import {
   RECOVERY_CODES_FILE_NAME,
   type RecoveryCodeSet,
   recoveryCodesText,
 } from './recovery-codes-data';
 import { useHydrated } from './sign-in-methods';
-
-/** How long "Codes copied" is said, in milliseconds. */
-const COPIED_FOR_MS = 2000;
-
-/** Whether this browser lets the page write to the clipboard: a secure context with the Clipboard API. */
-function canCopy(): boolean {
-  return (
-    typeof window !== 'undefined' && window.isSecureContext && navigator.clipboard !== undefined
-  );
-}
 
 /**
  * A new set of recovery codes, shown once (#687, ACC-07), as the realm's own
@@ -47,9 +38,8 @@ export function RecoveryCodeSheet({
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const checkboxRef = useRef<HTMLInputElement>(null);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const [unconfirmed, setUnconfirmed] = useState(false);
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const forget = useRef(onDone);
   forget.current = onDone;
 
@@ -61,22 +51,8 @@ export function RecoveryCodeSheet({
     // Gone from the page before it is frozen in the back-forward cache.
     const onPageHide = () => flushSync(() => forget.current());
     window.addEventListener('pagehide', onPageHide);
-    return () => {
-      window.removeEventListener('pagehide', onPageHide);
-      clearTimeout(copiedTimer.current);
-    };
+    return () => window.removeEventListener('pagehide', onPageHide);
   }, []);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(recoveryCodesText(set));
-      setCopied(true);
-      clearTimeout(copiedTimer.current);
-      copiedTimer.current = setTimeout(() => setCopied(false), COPIED_FOR_MS);
-    } catch {
-      // The codes stay on the page, to download, print or copy by hand.
-    }
-  };
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([recoveryCodesText(set)], { type: 'text/plain' }));
@@ -129,7 +105,7 @@ export function RecoveryCodeSheet({
       </div>
       <div className="flex flex-wrap gap-2">
         {hydrated && canCopy() ? (
-          <Button type="button" variant="outline" onClick={() => void copy()}>
+          <Button type="button" variant="outline" onClick={() => copy(recoveryCodesText(set))}>
             {copied
               ? t('account.recovery-codes.sheet.copied')
               : t('account.recovery-codes.sheet.copy')}

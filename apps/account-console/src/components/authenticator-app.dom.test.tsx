@@ -142,7 +142,7 @@ describe('setting up an authenticator app', () => {
     expect(qr?.getAttribute('aria-label')).toBe(en.t('account.totp.set-up.qr'));
     expect(qr?.getAttribute('viewBox')).toBe(`0 0 ${SET_UP.qr?.size} ${SET_UP.qr?.size}`);
     expect(qr?.querySelector('path')?.getAttribute('d')).toBe(SET_UP.qr?.path);
-    expect(container.querySelector('[data-testid="copy-field-value"]')?.textContent).toBe(SECRET);
+    expect(container.querySelector('[data-totp-key]')?.textContent).toBe(SECRET);
     expect(codeField().getAttribute('inputmode')).toBe('numeric');
     expect(codeField().getAttribute('autocomplete')).toBe('one-time-code');
     // No image address, and no link, carries the secret.
@@ -181,7 +181,7 @@ describe('setting up an authenticator app', () => {
     expect(codeField().getAttribute('aria-invalid')).toBe('true');
     expect(codeField().value).toBe('');
     await vi.waitFor(() => expect(document.activeElement).toBe(codeField()));
-    expect(container.querySelector('[data-testid="copy-field-value"]')?.textContent).toBe(SECRET);
+    expect(container.querySelector('[data-totp-key]')?.textContent).toBe(SECRET);
   });
 
   it('adds the app with a right code, and shows the first recovery codes once, focused', async () => {
@@ -258,9 +258,7 @@ describe('setting up an authenticator app', () => {
         'totp.confirm',
         'totp.enrol',
       ]);
-      expect(container.querySelector('[data-testid="copy-field-value"]')?.textContent).toBe(
-        'A'.repeat(32)
-      );
+      expect(container.querySelector('[data-totp-key]')?.textContent).toBe('A'.repeat(32));
       act(() => root.unmount());
       root = createRoot(container);
     }
@@ -289,7 +287,7 @@ describe('setting up an authenticator app', () => {
   it('shows the set-up a new sign-in started, on the page it came back to', async () => {
     await renderResumed({ kind: 'done', name: 'totp.enrol', data: SET_UP });
     expect(panel()).not.toBeNull();
-    expect(container.querySelector('[data-testid="copy-field-value"]')?.textContent).toBe(SECRET);
+    expect(container.querySelector('[data-totp-key]')?.textContent).toBe(SECRET);
     // The shell says nothing of it: the page does.
     expect(container.querySelector('[data-resumed-action]')).toBeNull();
   });
