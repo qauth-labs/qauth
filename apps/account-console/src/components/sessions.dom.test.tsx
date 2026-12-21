@@ -97,7 +97,7 @@ async function press(element: HTMLElement) {
   await settle();
 }
 
-/** Let the dialog move the focus in or give it back: React Aria does so after a frame. */
+/** Let the page's effects and the dialog's frame run; focus moves are awaited where they are checked. */
 async function settle() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -141,7 +141,7 @@ describe('the sessions list', () => {
       en.t('account.sessions.ended', { device: 'Safari on iPhone' })
     );
     expect(outcome?.querySelector('[role="status"]')).not.toBeNull();
-    expect(document.activeElement).toBe(outcome);
+    await vi.waitFor(() => expect(document.activeElement).toBe(outcome));
   });
 
   it('says a session ended already, and takes it off the list', async () => {
@@ -173,12 +173,12 @@ describe('sign out everywhere', () => {
     await press(opener);
     const dialog = dialogOf();
     expect(dialog?.textContent).toContain(en.t('account.sessions.everywhere.dialog.title'));
-    expect(dialog?.contains(document.activeElement)).toBe(true);
+    await vi.waitFor(() => expect(dialog?.contains(document.activeElement)).toBe(true));
     expect(bodies).toEqual([]);
 
     await press(button(en.t('account.sessions.everywhere.dialog.cancel'), dialog ?? document));
     expect(dialogOf()).toBeNull();
-    expect(document.activeElement).toBe(opener);
+    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
     expect(bodies).toEqual([]);
   });
 
@@ -216,7 +216,7 @@ describe('sign out everywhere', () => {
     });
     await settle();
     expect(dialogOf()).toBeNull();
-    expect(document.activeElement).toBe(opener);
+    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
     expect(bodies).toEqual([]);
   });
 
