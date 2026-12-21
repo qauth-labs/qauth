@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The account console's sign-in methods overview and password change**
+  ([#685], ADR-020 §3, ADR-017 Decision 8, ADR-019 Decision 7). The
+  sign-in and security section shows every way the person signs in,
+  each with its status and an action: the password with when it last
+  changed, passkeys (an empty state that suggests adding one where the
+  realm offers them), the authenticator app and the recovery codes, the
+  last three linking to their own pages, which stay empty until #686
+  and #687. A passkey-only account has no password block. The password
+  change takes the current password and a new one, shows the realm's
+  length rule first, and says a wrong current password, or each reason
+  a new one was refused (too short or long, listed, too weak, breached),
+  under its field. A change signs the person out everywhere else and
+  ends every refresh token of the account, the console's own too, so
+  the console signs in again through the realm's session and then says
+  the password changed. The account API's sign-in methods read gains
+  the realm's password length rule (`password.minLength`,
+  `password.maxLength`) and whether the realm offers passkeys
+  (`passkeys.available`).
+
 - **Token mapper operations and screens** ([#704], ADR-020 §2 E,
   ADR-019 Decision 7). The admin API lists, reads, adds, changes and
   removes a realm's token mappers (`mappers.*`): a mapper is attached
@@ -8967,6 +8986,7 @@ It adds migrations 0068 and 0069.
 [#677]: https://github.com/qauth-labs/qauth/issues/677
 [#678]: https://github.com/qauth-labs/qauth/issues/678
 [#684]: https://github.com/qauth-labs/qauth/issues/684
+[#685]: https://github.com/qauth-labs/qauth/issues/685
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689
 [#694]: https://github.com/qauth-labs/qauth/issues/694

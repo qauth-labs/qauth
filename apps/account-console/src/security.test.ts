@@ -153,7 +153,8 @@ describe('the sign-in and security page', () => {
     const { page, realm, app } = await signedIn();
     expect((await page('/security?state=passkey-only')).html).toContain('data-method="password"');
     realm.failAccountApi({ status: 503 });
-    const { html } = await page();
+    const { status, html } = await page();
+    expect(status).toBe(500);
     expect(html).toContain('data-section-state="error"');
     expect(html).toContain(TRACE_ID);
     expect(html).toContain('<nav');

@@ -3,7 +3,7 @@ title: API Reference
 description: Hand-written reference for every path in QAuth's committed OpenAPI spec.
 sidebar:
   order: 4
-lastVerified: '2026-12-19'
+lastVerified: '2026-12-21'
 ---
 
 Hand-written reference for QAuth's HTTP endpoints. The **authoritative, always-current**
@@ -1583,7 +1583,9 @@ not exist. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
 
 The user's sign-in methods at a glance (#1107): whether a password is set and when it was last
 set (`changedAt`, `null` without one and for a password set before the server recorded the
-time), the number of passkeys, whether an authenticator app (TOTP)
+time), the realm's length rule for a new password (`minLength` and `maxLength`, in characters,
+#685), the number of passkeys and whether the realm offers them (`available`: whether an app can
+add one with `qauth_action=setup_passkey`), whether an authenticator app (TOTP)
 is on, the recovery codes left, the number of linked upstream accounts and wallets, whether the
 account has a contact address, and `freshAuthenticationFactor`, the `amr` value a fresh sign-in
 must hold before a change to the account (`pop`, `otp` or `pwd`). Takes an act-chain token. Sent
