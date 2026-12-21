@@ -1,0 +1,576 @@
+# The account console's sign-in and security page (#685; ACC-04, ADR-020 §3), as the console draws it
+# (apps/account-console/src/components/sign-in-methods.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml).
+#
+# - The page renders on the server and works without JavaScript but for the change (script: actions): the password
+#   change posts JSON from the page's script, and without it the form posts to the action route, which takes JSON
+#   alone, so a password never lands in an address.
+# - Each way the person signs in is an item of a list: its name as a heading, its status, and a link to where it is
+#   changed. The account states it handles: a password alone, with passkeys, with an authenticator app, and passkeys
+#   alone (no password entry and no change).
+# - A refusal is said under the field it is about, which takes the focus: a wrong current password, or each reason
+#   the new one was refused that the console knows. Every other outcome is said above the button, as the outcome of
+#   any change (flows/account/console-fresh-authentication/ui.yaml).
+# - Not drawn: the shell, the pages of each method (empty until #686 and #687), and the status while the change is on
+#   its way ("Working…").
+schema: delurio-graph/0
+kind: ui
+id: account.console-security
+flow: account.console-security
+status: captured
+title: The account console's sign-in and security page
+catalog: catalog/en.json
+locales: [en]
+task: { key: Security.task }
+changes: { key: Security.changes }
+samples:
+  time: August 14, 2026
+  count: '2'
+  min: '15'
+  max: '256'
+  errorCode: not_found
+  security.reasons:
+    - text: It has fewer than 15 characters.
+    - text: It appeared in a data breach, so others may know it.
+
+focus:
+  currentPasswordRefused: currentField
+  newPasswordRefused: newField
+
+nodes:
+  securityPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:407
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Security.heading }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:422
+  intro:
+    type: text
+    component: Text
+    text: { key: Security.intro }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:423
+  methodsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Security.methodsHeading }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:162
+  methodsList:
+    type: list
+    component: List
+    role: list
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:165
+  passwordName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Security.password.name }
+    in:
+      - security_section.shown
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:143
+  passwordStatus:
+    type: text
+    component: Text
+    text: { key: Security.password.changed, params: { time: time } }
+    in:
+      - security_section.shown
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:115
+  passwordAction:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Security.password.action }
+    text: { key: Security.password.action }
+    emits: NAVIGATE
+    in:
+      - security_section.shown
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:177
+  passkeysName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Security.passkeys.name }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "passkeys != 'notOffered'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:143
+  passkeysStatus:
+    type: text
+    component: Text
+    text: { key: Security.passkeys.status, params: { count: count } }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "passkeys == 'some'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:190
+  passkeysManage:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Security.passkeys.manage }
+    text: { key: Security.passkeys.manage }
+    emits: NAVIGATE
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "passkeys == 'some'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:192
+  passkeysEmpty:
+    type: text
+    component: Text
+    text: { key: Security.passkeys.empty }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "passkeys == 'offered'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:181
+  passkeysSuggestion:
+    type: text
+    component: Text
+    text: { key: Security.passkeys.suggestion }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "passkeys == 'offered'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:182
+  passkeysAdd:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Security.passkeys.add }
+    text: { key: Security.passkeys.add }
+    emits: NAVIGATE
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "passkeys == 'offered'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:185
+  totpName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Security.totp.name }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:143
+  totpOn:
+    type: text
+    component: Text
+    text: { key: Security.totp.on }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "totp == 'on'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:197
+  totpOff:
+    type: text
+    component: Text
+    text: { key: Security.totp.off }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "totp == 'off'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:197
+  totpManage:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Security.totp.manage }
+    text: { key: Security.totp.manage }
+    emits: NAVIGATE
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "totp == 'on'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:199
+  totpSetUp:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Security.totp.setUp }
+    text: { key: Security.totp.setUp }
+    emits: NAVIGATE
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "totp == 'off'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:199
+  codesName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Security.codes.name }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "passkeys == 'some' or totp == 'on' or codesLeft == 'some'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:143
+  codesStatus:
+    type: text
+    component: Text
+    text: { key: Security.codes.status, params: { count: count } }
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "passkeys == 'some' or totp == 'on' or codesLeft == 'some'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:206
+  codesManage:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Security.codes.manage }
+    text: { key: Security.codes.manage }
+    emits: NAVIGATE
+    in:
+      - security_section.shown
+      - security_section.no_password
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    when: "passkeys == 'some' or totp == 'on' or codesLeft == 'some'"
+    source: apps/account-console/src/components/sign-in-methods.tsx:210
+  changeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Security.change.heading }
+    in:
+      - security_section.shown
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:318
+  changeLead:
+    type: text
+    component: Text
+    text: { key: Security.change.lead }
+    in:
+      - security_section.shown
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:321
+  currentField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Security.change.current }
+    text: { key: Security.change.current }
+    value: { literal: '' }
+    in:
+      - security_section.shown
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:331
+  currentError:
+    type: text
+    component: Text
+    text: { key: Security.change.wrongCurrent }
+    in: [currentPasswordRefused]
+    source: apps/account-console/src/components/sign-in-methods.tsx:345
+  newField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Security.change.new }
+    text: { key: Security.change.new }
+    value: { literal: '' }
+    in:
+      - security_section.shown
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:352
+  newRule:
+    type: text
+    component: Text
+    text: { key: Security.change.rule, params: { min: min, max: max } }
+    in:
+      - security_section.shown
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:365
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Security.change.refused }
+    in: [newPasswordRefused]
+    source: apps/account-console/src/components/sign-in-methods.tsx:369
+  reasonsList:
+    type: list
+    component: List
+    role: list
+    in: [newPasswordRefused]
+    source: apps/account-console/src/components/sign-in-methods.tsx:371
+  reason:
+    type: text
+    component: Text
+    text: { key: Security.change.reason, params: { reason: row.text } }
+    repeat: security.reasons
+    in: [newPasswordRefused]
+    source: apps/account-console/src/components/sign-in-methods.tsx:373
+  throttledAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Security.change.throttled }
+    in: [attemptsHeldBack]
+    source: apps/account-console/src/components/sign-in-methods.tsx:384
+  signedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Security.change.signedOut }
+    in: [signedOut]
+    source: apps/account-console/src/components/account-action.tsx:151
+  notChangedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Security.change.notChanged, params: { errorCode: errorCode } }
+    in: [notChanged]
+    source: apps/account-console/src/components/account-action.tsx:154
+  signInAgainAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Security.change.signInAgain }
+    in: [signInAgain]
+    source: apps/account-console/src/components/account-action.tsx:145
+  changedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Security.change.changed }
+    in: [passwordChanged]
+    source: apps/account-console/src/components/account-action.tsx:133
+  submitButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Security.change.submit }
+    text: { key: Security.change.submit }
+    emits: CHANGE_PASSWORD
+    in:
+      - security_section.shown
+      - currentPasswordRefused
+      - newPasswordRefused
+      - attemptsHeldBack
+      - signedOut
+      - notChanged
+      - signInAgain
+      - passwordChanged
+    source: apps/account-console/src/components/sign-in-methods.tsx:394
+
+rules:
+  - id: no-password-in-an-address
+    rule: >-
+      The change posts the two passwords once, as JSON, from the page's script, and keeps neither. Without the script,
+      the form posts to the action route, which takes JSON alone, so a password never lands in an address or a log.
+  - id: reasons-from-the-api
+    rule: >-
+      A refused new password lists the reasons the account API gave, worded by the console, never one it guessed; a
+      reason it does not know is left out. The length rule is the realm's, read from the account API.

@@ -9,7 +9,10 @@
 #   last: the page shows its code in the same alert.
 # - The sign-in again alert carries a link to the console's sign-in for the max_age the account API asked for
 #   (flows/account/console-sign-in); the page also goes there on its own the moment the answer comes, so the link is the
-#   way on where the script could not.
+#   way on where the script could not. The renewal of the console's sign-in after a change that ended it (renewSignIn,
+#   #685) says the change is saved and carries the same kind of link.
+# - The done alert names the change where its section words it: the password change's says the person stays signed
+#   in there and was signed out everywhere else (flows/account/console-security/ui.yaml).
 # - Not drawn: the status that says the change is being finished while the resume's post is on its way (an info Alert,
 #   "Finishing the change you started…"), which is a moment of the page, not an answer of the route, and the sections'
 #   own forms, which each section's flow draws as it is built (ACC-04 to ACC-12).
@@ -33,8 +36,25 @@ nodes:
     role: status
     tone: success
     text: { key: AccountAction.done }
-    in: [done]
-    source: apps/account-console/src/components/account-action.tsx:118
+    in: [done, done.after_renewal]
+    source: apps/account-console/src/components/account-action.tsx:133
+  renewingAlert:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: AccountAction.renewing }
+    in: [renew_sign_in]
+    source: apps/account-console/src/components/account-action.tsx:136
+  renewingLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountAction.renewingLink }
+    text: { key: AccountAction.renewingLink }
+    emits: NAVIGATE
+    in: [renew_sign_in]
+    source: apps/account-console/src/components/account-action.tsx:138
   closedAlert:
     type: alert
     component: Alert
@@ -42,7 +62,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.closed }
     in: [closed.gone]
-    source: apps/account-console/src/components/account-action.tsx:120
+    source: apps/account-console/src/components/account-action.tsx:142
   signInAgainAlert:
     type: alert
     component: Alert
@@ -50,7 +70,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signInAgain }
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:123
+    source: apps/account-console/src/components/account-action.tsx:145
   signInAgainLink:
     type: action
     component: LinkButton
@@ -59,7 +79,7 @@ nodes:
     text: { key: AccountAction.signInAgainLink }
     emits: NAVIGATE
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:125
+    source: apps/account-console/src/components/account-action.tsx:147
   signedOutAlert:
     type: alert
     component: Alert
@@ -67,7 +87,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signedOut }
     in: [signed_out.session_ended, signed_out.no_session]
-    source: apps/account-console/src/components/account-action.tsx:129
+    source: apps/account-console/src/components/account-action.tsx:151
   refusedAlert:
     type: alert
     component: Alert
@@ -87,7 +107,7 @@ nodes:
       - payload_too_large.declared
       - payload_too_large.read
       - bad_request.input
-    source: apps/account-console/src/components/account-action.tsx:132
+    source: apps/account-console/src/components/account-action.tsx:154
 
 rules:
   - id: no-cause-in-the-page

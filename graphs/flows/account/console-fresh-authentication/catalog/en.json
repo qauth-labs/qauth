@@ -1,6 +1,8 @@
 {
   "AccountAction.task": "Change something in your account",
   "AccountAction.done": "Done. Your change is saved.",
+  "AccountAction.renewing": "Your change is saved. Signing you in again here…",
+  "AccountAction.renewingLink": "Continue",
   "AccountAction.closed": "That change was not made: it waited too long, or it was already made. Start it again.",
   "AccountAction.signInAgain": "For this change, sign in again: it needs a recent sign-in.",
   "AccountAction.signInAgainLink": "Sign in again",
