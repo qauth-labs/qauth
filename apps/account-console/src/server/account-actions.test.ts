@@ -162,6 +162,48 @@ describe('the action runner', () => {
   });
 });
 
+describe('an action whose answer says whether it ended the console’s refresh token (#690)', () => {
+  const deciding = {
+    'addressChange.confirm': {
+      run: async (api: AccountApi) => (await api.call('POST', '/address-change/confirm')).data,
+      renewsSignIn: (data: unknown) => (data as { readonly signIn: boolean }).signIn,
+    },
+  };
+  const answering = (data: unknown): AccountApi => ({
+    call: async () => ({ status: 200, data }),
+  });
+
+  it('renews the sign-in when its answer says so, and answers at once when it does not', async () => {
+    const runner = createActionRunner({ actions: deciding });
+    const input = { action: 'run', name: 'addressChange.confirm', input: undefined } as const;
+
+    const renewed = await runner.run(
+      answering({ signIn: true }),
+      PERSON,
+      input,
+      '/profile/address'
+    );
+    expect(renewed.kind).toBe('renewSignIn');
+    expect(
+      new URL((renewed as { url: string }).url, 'https://account.example').searchParams.get(
+        'returnTo'
+      )
+    ).toMatch(/^\/profile\/address\?renewed=[A-Za-z0-9_-]{22}$/);
+    expect(
+      await runner.run(
+        answering(undefined),
+        PERSON,
+        { action: 'resume', id: idOf((renewed as { url: string }).url) },
+        '/profile/address'
+      )
+    ).toEqual({ kind: 'done', name: 'addressChange.confirm', data: { signIn: true } });
+
+    expect(
+      await runner.run(answering({ signIn: false }), PERSON, input, '/profile/address')
+    ).toEqual({ kind: 'done', name: 'addressChange.confirm', data: { signIn: false } });
+  });
+});
+
 describe('an action that ends the console’s refresh token (#685)', () => {
   const renewing = {
     'password.change': {

@@ -37,7 +37,10 @@ import { LOGIN_PATH, SETUP_PASSKEY_ACTION } from './console-auth';
  * `renewSignIn`: the console's sign-in, with no `max_age`, coming back to the
  * page with `?resume=<id>`. The realm's browser session, which the change
  * kept, signs the browser in again at once, the new session replaces the old
- * one, and back on the page the resume answers the kept result, once.
+ * one, and back on the page the resume answers the kept result, once. An
+ * action whose answer says whether it ended them (#690: a new sign-in
+ * address ends them, a contact address nothing) declares it by a function of
+ * that answer.
  *
  * An action that needs an access token issued through the browser's own
  * session at the realm (#688: "sign out everywhere else" keeps the session
@@ -135,9 +138,10 @@ export interface AccountAction {
   readonly run: (api: AccountApi, input: unknown, context: ActionContext) => Promise<unknown>;
   /**
    * Whether, once done, it has ended the console's own refresh token: the
-   * runner then renews the sign-in before it answers the result.
+   * runner then renews the sign-in before it answers the result. A function
+   * decides it from what the action returned (#690).
    */
-  readonly renewsSignIn?: boolean;
+  readonly renewsSignIn?: boolean | ((data: unknown) => boolean);
   /**
    * Whether, once run, it sends the person to the realm's passkey set-up
    * (#686): the runner keeps what it returned and answers `setUpPasskey`.
@@ -488,7 +492,11 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         url: `${LOGIN_PATH}?action=${SETUP_PASSKEY_ACTION}&returnTo=${back}`,
       };
     }
-    if (action.renewsSignIn !== true) return done;
+    const renews =
+      typeof action.renewsSignIn === 'function'
+        ? action.renewsSignIn(data)
+        : action.renewsSignIn === true;
+    if (!renews) return done;
     // The action ended the session's refresh token: the result waits for the
     // sign-in that renews it. Its input (a password) is not kept.
     const id = keep({

@@ -44,13 +44,32 @@
  *   that is not the person's (`not_found`), or not a sign-in not yet
  *   reported, or the sign-in of the session the token names (`conflict`),
  *   which the log never offers to report.
+ *   It reads each person's addresses and changes them as QAuth does (#690),
+ *   each change with a fresh sign-in asked: an account with a password
+ *   changes the address it signs in with (`use: sign_in`), one without adds
+ *   or changes its contact address (`use: contact`), the other use and the
+ *   address the account has already are a `conflict`, a realm a test has
+ *   block it refuses a sign-in address change (`disabled_by_realm`), and its
+ *   capped sender sends at most {@link FAKE_ADDRESS_CODE_CAP} codes per
+ *   person (`too_many_requests`, `Retry-After`). A start mails an 8-digit
+ *   code to the new address, valid ten minutes, and answers the same when
+ *   the address is another account's, whose owner is mailed the "account
+ *   already exists" notice instead, and no code goes out. The code completes
+ *   the change: a wrong one is `invalid_code` and the fifth ends it; one that
+ *   lapsed or ended is `not_found`; an address another account took since
+ *   is a `conflict`. The old address is mailed the "address changed" notice;
+ *   a new sign-in address ends the person's other sessions and every
+ *   refresh token of theirs. What it mails is kept in its mailbox
+ *   ({@link FakeAccountRealm.mailbox}).
  * - For a browser (`browser`, the browser checks' server alone): the person a
  *   {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, so a check can
  *   sign in a person of its own, and the passkey set-up is a page on
  *   `passkeyOrigin` where the browser's authenticator creates the passkey
  *   (WebAuthn, `navigator.credentials.create`) before the realm binds one
  *   and sends the browser back. The realm checks no attestation: the
- *   realm's own ceremony is tested with the realm.
+ *   realm's own ceremony is tested with the realm. Its mailbox is a page,
+ *   `/mailbox`, which lists what it mailed about the person the cookie names,
+ *   the newest first, so a check can read the code a change sent.
  *
  * It records every request it is sent. {@link FakeAccountRealm.handle} answers
  * a `Request`, so `checks/serve.mts` serves it over HTTP with Node alone.
@@ -90,6 +109,9 @@ export const FAKE_REALM_PERSON_COOKIE = 'fake-realm-person';
 
 /** The fake realm's passkey set-up page, with the `browser` option. */
 const SET_UP_PAGE_PATH = '/setup-passkey';
+
+/** The page of the realm's mailbox, for a browser. */
+export const MAILBOX_PAGE_PATH = '/mailbox';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -484,6 +506,35 @@ export interface FakePasskey {
   readonly lastUsedAt: string | null;
 }
 
+/** The address a person with a password signs in with, until a change: notices go there too. */
+export const FAKE_ADDRESS = 'person@example.com';
+
+/** The contact address of a person who signs in without a password, while their methods say they have one. */
+export const FAKE_CONTACT_ADDRESS = 'notices@example.com';
+
+/** The address {@link OTHER_SUBJECT} signs in with: another account's. */
+export const OTHER_ADDRESS = 'grace@example.com';
+
+/** How many codes the fake realm's capped sender sends for one person: past it, `too_many_requests`. */
+export const FAKE_ADDRESS_CODE_CAP = 5;
+
+/** How long a mailed code works: the account API's ten minutes. */
+const ADDRESS_CODE_MS = 10 * 60_000;
+
+/** The wrong codes that end a started change: the fifth. */
+const ADDRESS_CODE_ATTEMPTS = 5;
+
+/** One mail the fake realm sent. */
+export interface FakeMail {
+  /** The address it went to. */
+  readonly to: string;
+  /** The account it is about. */
+  readonly account: string;
+  readonly kind: 'address-code' | 'account-exists' | 'address-changed';
+  /** The code of an `address-code` mail. */
+  readonly code?: string;
+}
+
 /** When the fake realm's set-up binds a passkey. */
 export const FAKE_PASSKEY_CREATED_AT = '2026-12-21T08:20:00Z';
 
@@ -567,6 +618,13 @@ export interface FakeAccountRealmOptions {
    */
   readonly freshSeconds?: number;
   /**
+   * How long an access token lives, in seconds: fifteen minutes, as QAuth's,
+   * by default. A refreshed token names no session, so past it the person's
+   * log no longer marks the console's sign-in as this browser's; the browser
+   * checks, whose run outlasts fifteen minutes, give a longer one.
+   */
+  readonly tokenSeconds?: number;
+  /**
    * The realm's pages a browser goes through, for the browser checks: the
    * person the {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, and a
    * passkey set-up is a page on `passkeyOrigin` (the realm's origin by a host
@@ -638,6 +696,22 @@ export interface FakeAccountRealm {
    * account API then refuses to remove the last one (`second_factor_required`).
    */
   requireSecondFactor(subject: string, required: boolean): void;
+  /** `subject`'s addresses now, as `/addresses` answers them. */
+  addressesOf(subject: string): {
+    readonly signInAddress: string | null;
+    readonly contactAddress: string | null;
+  };
+  /** Give `subject` these addresses, from now on. */
+  setAddresses(
+    subject: string,
+    addresses: { readonly signInAddress: string | null; readonly contactAddress: string | null }
+  ): void;
+  /** Whether the realm lets only an admin change a sign-in address from now on (`accounts.allowIdentifierChange` off). */
+  blockAddressChanges(blocked: boolean): void;
+  /** The code of `subject`'s started address change, if one waits and its code went out. */
+  addressCodeOf(subject: string): string | undefined;
+  /** Every mail the realm sent, in order. */
+  mailbox(): readonly FakeMail[];
 }
 
 /** A private JWK and its public half, for the console's client. */
@@ -679,6 +753,7 @@ export async function createFakeAccountRealm(
 ): Promise<FakeAccountRealm> {
   const { issuer } = options;
   const freshSeconds = options.freshSeconds ?? FRESH_SECONDS;
+  const tokenSeconds = options.tokenSeconds ?? 900;
   const accountOrigin = new URL(issuer).origin;
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const signingJwk = { ...(await exportJWK(publicKey)), kid: 'fake-realm-key', alg: 'ES256' };
@@ -732,6 +807,44 @@ export async function createFakeAccountRealm(
     { readonly codes: readonly string[]; readonly issuedAt: string; used: number }
   >();
   const secondFactorRequired = new Set<string>();
+  /** Each person's addresses, once a test or a change set them. */
+  const addresses = new Map<
+    string,
+    { readonly signInAddress: string | null; readonly contactAddress: string | null }
+  >([[OTHER_SUBJECT, { signInAddress: OTHER_ADDRESS, contactAddress: OTHER_ADDRESS }]]);
+  /** Each person's started address change, waiting for its code. */
+  const addressChanges = new Map<
+    string,
+    {
+      readonly use: 'sign_in' | 'contact';
+      readonly address: string;
+      /** `null` when the address is another account's: no code went out. */
+      readonly code: string | null;
+      readonly expiresAt: number;
+      attempts: number;
+    }
+  >();
+  /** How many codes the capped sender sent for each person. */
+  const codesSent = new Map<string, number>();
+  const mail: FakeMail[] = [];
+  let addressChangesBlocked = false;
+  /** `subject`'s addresses: as set, else as their sign-in methods say. */
+  const addressesHeld = (subject: string) => {
+    const set = addresses.get(subject);
+    if (set !== undefined) return set;
+    const methods = signInMethods(subject);
+    return methods.password.set
+      ? { signInAddress: FAKE_ADDRESS, contactAddress: FAKE_ADDRESS }
+      : {
+          signInAddress: null,
+          contactAddress: methods.hasContactAddress ? FAKE_CONTACT_ADDRESS : null,
+        };
+  };
+  /** The account other than `subject` that signs in with `address`, if any. */
+  const holderOf = (subject: string, address: string): string | undefined =>
+    [...addresses].find(
+      ([other, held]) => other !== subject && held.signInAddress?.toLowerCase() === address
+    )?.[0];
   /** Whether `subject` has an authenticator app: as the realm changed it, else as a test set it. */
   const totpOn = (subject: string): boolean => {
     const app = totpApps.get(subject);
@@ -795,7 +908,7 @@ export async function createFakeAccountRealm(
     accessTokens.set(accessToken, {
       subject,
       authTime,
-      expiresAt: Math.floor(Date.now() / 1000) + 900,
+      expiresAt: Math.floor(Date.now() / 1000) + tokenSeconds,
       ...(sid !== undefined && named ? { sid } : {}),
     });
     refreshTokens.set(refreshToken, {
@@ -808,7 +921,7 @@ export async function createFakeAccountRealm(
     return {
       access_token: accessToken,
       token_type: 'Bearer',
-      expires_in: 900,
+      expires_in: tokenSeconds,
       refresh_token: refreshToken,
       scope: 'openid qauth:account:read qauth:account:write',
     };
@@ -850,7 +963,7 @@ export async function createFakeAccountRealm(
       .setSubject(code.subject)
       .setAudience(FAKE_CLIENT_ID)
       .setIssuedAt(now + code.backdate)
-      .setExpirationTime(now + code.backdate + 900)
+      .setExpirationTime(now + code.backdate + tokenSeconds)
       .sign(privateKey);
     issued.push(idToken);
     return json(200, {
@@ -917,6 +1030,35 @@ export async function createFakeAccountRealm(
     const flow = crypto.randomUUID();
     setUps.set(flow, { flow, subject, callback });
     return redirect(`${passkeyOrigin}${SET_UP_PAGE_PATH}?flow=${flow}`);
+  }
+
+  /**
+   * The mailbox page: what the realm mailed about `subject`, the newest
+   * first, each with its kind, its address and its code, if any.
+   */
+  function mailboxPage(subject: string): Response {
+    const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+    const items = mail
+      .filter((sent) => sent.account === subject)
+      .reverse()
+      .map(
+        (sent) =>
+          `<li data-mail="${sent.kind}">${escape(sent.to)}${
+            sent.code === undefined ? '' : ` <code data-mail-code="">${sent.code}</code>`
+          }</li>`
+      )
+      .join('');
+    return new Response(
+      `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Mailbox</title></head>
+<body><main><h1>Mailbox</h1><ul>${items}</ul></main></body>
+</html>`,
+      {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+      }
+    );
   }
 
   /**
@@ -1359,6 +1501,19 @@ document.getElementById('create').addEventListener('click', async () => {
     if (request.method === 'GET' && path === '/sign-in-methods') {
       return json(200, methodsAnswered(held.subject), { 'cache-control': 'no-store' });
     }
+    if (request.method === 'GET' && path === '/addresses') {
+      return json(
+        200,
+        {
+          ...addressesHeld(held.subject),
+          signInAddressChange: addressChangesBlocked ? 'blocked' : 'allowed',
+        },
+        { 'cache-control': 'no-store' }
+      );
+    }
+    if (request.method === 'POST' && path.startsWith('/address-change')) {
+      return changeAddress(held, path, text);
+    }
     if (request.method === 'GET' && path === '/passkeys') {
       return listPasskeys(held, url.searchParams);
     }
@@ -1482,6 +1637,119 @@ document.getElementById('create').addEventListener('click', async () => {
     return json(200, set, noStore);
   }
 
+  /**
+   * `POST /address-change` and its `/confirm`, as QAuth answers them (#690):
+   * each asks for a recent sign-in first, as QAuth's guard does, before it
+   * reads the body.
+   */
+  function changeAddress(held: IssuedToken, path: string, text: string): Response {
+    const challenged = freshChallenge(held);
+    if (challenged !== undefined) return challenged;
+    const { subject } = held;
+    const noStore = { 'cache-control': 'no-store' };
+    let body: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        body = parsed as Record<string, unknown>;
+      }
+    } catch {
+      return problem(400, 'validation_error', 'Bad Request');
+    }
+    const before = addressesHeld(subject);
+    if (path === '/address-change') {
+      const { use, address } = body;
+      if (
+        (use !== 'sign_in' && use !== 'contact') ||
+        typeof address !== 'string' ||
+        address.length > 254 ||
+        !/^[^\s@<>]{1,64}@[^\s@<>.][^\s@<>]{0,252}$/u.test(address) ||
+        Object.keys(body).length !== 2
+      ) {
+        return problem(400, 'validation_error', 'Bad Request', {
+          errors: [{ field: 'address', reason: 'invalid' }],
+        });
+      }
+      const password = signInMethods(subject).password.set;
+      if ((use === 'sign_in') !== password) return problem(409, 'conflict', 'Conflict');
+      if (use === 'sign_in' && addressChangesBlocked) {
+        return problem(403, 'disabled_by_realm', 'Forbidden');
+      }
+      const normalised = address.toLowerCase();
+      const current = use === 'sign_in' ? before.signInAddress : before.contactAddress;
+      if (current?.toLowerCase() === normalised) return problem(409, 'conflict', 'Conflict');
+      const sent = codesSent.get(subject) ?? 0;
+      if (sent >= FAKE_ADDRESS_CODE_CAP) {
+        return problem(429, 'too_many_requests', 'Too Many Requests', {}, { 'retry-after': '600' });
+      }
+      codesSent.set(subject, sent + 1);
+      // The same answer either way: another account's owner is told instead, and no code goes out.
+      const holder = holderOf(subject, normalised);
+      let code: string | null = null;
+      if (holder === undefined) {
+        code = String(randomBytes(4).readUInt32BE(0) % 100_000_000).padStart(8, '0');
+        mail.push({ to: normalised, account: subject, kind: 'address-code', code });
+      } else {
+        mail.push({ to: normalised, account: holder, kind: 'account-exists' });
+      }
+      const expiresAt = Date.now() + ADDRESS_CODE_MS;
+      addressChanges.set(subject, { use, address: normalised, code, expiresAt, attempts: 0 });
+      return json(
+        202,
+        { use, expiresAt: new Date(expiresAt).toISOString().replace(/\.\d{3}Z$/, 'Z') },
+        noStore
+      );
+    }
+    if (path !== '/address-change/confirm') return problem(404, 'not_found', 'Not Found');
+    const { code } = body;
+    if (typeof code !== 'string' || !/^\d{8}$/.test(code) || Object.keys(body).length !== 1) {
+      return problem(400, 'validation_error', 'Bad Request');
+    }
+    const change = addressChanges.get(subject);
+    if (change === undefined || change.expiresAt <= Date.now()) {
+      addressChanges.delete(subject);
+      return problem(404, 'not_found', 'Not Found');
+    }
+    if (change.use === 'sign_in' && addressChangesBlocked) {
+      return problem(403, 'disabled_by_realm', 'Forbidden');
+    }
+    if (change.code === null || change.code !== code) {
+      change.attempts += 1;
+      if (change.attempts >= ADDRESS_CODE_ATTEMPTS) addressChanges.delete(subject);
+      return problem(400, 'invalid_code', 'Bad Request');
+    }
+    addressChanges.delete(subject);
+    if (holderOf(subject, change.address) !== undefined)
+      return problem(409, 'conflict', 'Conflict');
+    const old = before.contactAddress;
+    const after =
+      change.use === 'sign_in'
+        ? { signInAddress: change.address, contactAddress: change.address }
+        : { signInAddress: before.signInAddress, contactAddress: change.address };
+    addresses.set(subject, after);
+    if (change.use === 'contact') {
+      methodsOf.set(subject, { ...signInMethods(subject), hasContactAddress: true });
+    }
+    if (old !== null) mail.push({ to: old, account: subject, kind: 'address-changed' });
+    if (change.use === 'sign_in') {
+      // Every other session of the person ends, and every refresh token of theirs, the caller's own too.
+      for (const session of sessions) {
+        if (session.subject === subject && !session.ended && session.id !== held.sid) {
+          endSession(session);
+        }
+      }
+      for (const token of refreshTokens.values()) {
+        if (token.subject === subject) token.used = true;
+      }
+    }
+    changes.push({ subject, method: 'POST', path, body: undefined });
+    return json(
+      200,
+      { ...after, signInAddressChange: addressChangesBlocked ? 'blocked' : 'allowed' },
+      noStore
+    );
+  }
+
   /** `POST /password/change`, as QAuth answers it. */
   function changePassword(subject: string, body: unknown): Response {
     const { currentPassword, newPassword } = (body ?? {}) as Record<string, unknown>;
@@ -1534,6 +1802,9 @@ document.getElementById('create').addEventListener('click', async () => {
       return options.browser === undefined
         ? redirect(authorize(request.url))
         : authorizeBrowser(request, options.browser.passkeyOrigin);
+    }
+    if (options.browser !== undefined && url.pathname === MAILBOX_PAGE_PATH) {
+      if (request.method === 'GET') return mailboxPage(personOf(request));
     }
     if (options.browser !== undefined && url.pathname === SET_UP_PAGE_PATH) {
       if (request.method === 'GET') return setUpPage(url.searchParams.get('flow') ?? '');
@@ -1612,5 +1883,17 @@ document.getElementById('create').addEventListener('click', async () => {
       if (required) secondFactorRequired.add(subject);
       else secondFactorRequired.delete(subject);
     },
+    addressesOf: addressesHeld,
+    setAddresses(subject, set) {
+      addresses.set(subject, { ...set });
+    },
+    blockAddressChanges(blocked) {
+      addressChangesBlocked = blocked;
+    },
+    addressCodeOf(subject) {
+      const change = addressChanges.get(subject);
+      return change === undefined || change.code === null ? undefined : change.code;
+    },
+    mailbox: () => [...mail],
   };
 }

@@ -239,9 +239,10 @@ describe('the signed-in shell', () => {
   it('shows each section empty until it is built, inside the shell', async () => {
     const { browser } = await signedIn();
     // The sign-in and security section is built (#685): `security.test.ts`;
-    // the sessions section (#688): `sessions.test.ts`; and the security log
-    // (#689): `security-log.test.ts`.
-    const built: readonly string[] = ['/security', '/sessions', '/security-log'];
+    // the sessions section (#688): `sessions.test.ts`; the security log
+    // (#689): `security-log.test.ts`; and the profile's email address
+    // (#690): `addresses.test.ts`.
+    const built: readonly string[] = ['/profile', '/security', '/sessions', '/security-log'];
     for (const path of SECTION_PATHS.filter((section) => !built.includes(section))) {
       const html = await (await browser.fetch(path)).text();
       expect(html, path).toContain('data-section-state="empty"');
@@ -253,8 +254,14 @@ describe('the signed-in shell', () => {
   it('shows no state preview outside the checks’ build', async () => {
     const { browser } = await signedIn();
     const html = await (await browser.fetch('/profile?state=error')).text();
-    expect(html).toContain('data-section-state="empty"');
+    expect(html).toContain('data-profile-email="sign-in"');
     expect(html).not.toContain('data-section-state="error"');
+    // Nor another account's addresses: the person's own are shown.
+    const passkeyOnly = await (await browser.fetch('/profile?state=passkey-only')).text();
+    expect(passkeyOnly).toContain('data-profile-email="sign-in"');
+    const address = await (await browser.fetch('/profile/address?state=changed')).text();
+    expect(address).not.toContain('data-address-outcome');
+    expect(address).toContain('data-address-form');
     // Nor a section's own: the sessions shown are the account's.
     const sessions = await (await browser.fetch('/sessions?state=only-this')).text();
     expect(sessions).toContain('data-session="7c1e5a2b-4d3f-4b6a-9e8d-2f1a0b9c8d7e"');

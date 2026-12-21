@@ -53,10 +53,13 @@ const REALM = `http://${HOST}:${REALM_PORT}`;
 const { privateJwk, publicJwk } = await createClientKeyPair();
 // The checks sign in once and run for longer than the account API's five
 // minutes: a change they make (a refused new password) is never challenged.
+// Nor is the shared person's token refreshed during a run, which would leave
+// the security log with no sign-in marked as this browser's.
 const realm = await createFakeAccountRealm({
   issuer: REALM,
   clientKey: publicJwk,
   freshSeconds: 24 * 3600,
+  tokenSeconds: 24 * 3600,
   browser: { passkeyOrigin: `http://localhost:${REALM_PORT}` },
 });
 

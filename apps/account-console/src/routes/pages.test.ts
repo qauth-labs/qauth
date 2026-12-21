@@ -49,6 +49,16 @@ describe('a protected route', () => {
     expect(await response.text()).not.toContain(en.t('account.overview.heading'));
   });
 
+  it('keeps the profile and its address page shut to a browser with no session (#690)', async () => {
+    const app = createTestApp();
+    for (const path of ['/profile', '/profile/address']) {
+      const response = await app.fetch(path);
+      expect(response.status, path).toBe(307);
+      expect(response.headers.get('location'), path).toBe('/signed-out');
+      expect(await response.text(), path).not.toContain(en.t('account.address.title'));
+    }
+  });
+
   it('leads nowhere a query names', async () => {
     const app = createTestApp();
     for (const query of [
