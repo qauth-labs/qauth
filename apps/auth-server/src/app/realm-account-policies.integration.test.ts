@@ -258,11 +258,13 @@ describe('account policies read from the realm row (#528, real containers)', () 
       // Sign-up is off by default (ADR-017; the upstream sign-in flow, #639);
       // the E2E harness seeds it open (`ALLOW_SIGN_UP=true`), because the
       // suites make their accounts through `POST /auth/register`. A factor
-      // bound after a password-only sign-in is new for 7 days (#1064).
+      // bound after a password-only sign-in is new for 7 days (#1064). A
+      // person may change the address they sign in with (#690).
       expect(policies?.accounts).toEqual({
         requireVerifiedAccount: true,
         allowSignUp: true,
         newFactorWindowDays: 7,
+        allowIdentifierChange: true,
       });
       expect(policies?.password).toEqual({ minLength: 15, minScore: 2, breachListSource: 'off' });
       expect(policies?.bruteForce).toEqual({
