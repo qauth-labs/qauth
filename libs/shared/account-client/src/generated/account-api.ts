@@ -145,9 +145,9 @@ export interface SignInMethods {
     set: boolean;
     /** When it was last set; `null` without one, and for a password set before the server recorded the time. */
     changedAt: string | null;
-    /** The fewest characters a new password may have: the realm’s password policy, which a change applies. A client shows it beside the new password. */
+    /** The fewest characters a new password may have, counted as Unicode code points after NFC normalisation: the realm’s password policy, which a change applies. A client shows it beside the new password. */
     minLength: number;
-    /** The most characters a new password may have. */
+    /** The longest a new password may be, counted in UTF-16 code units (as JavaScript’s `length` and an HTML `maxlength` count): a character outside the Basic Multilingual Plane, such as an emoji, counts as two. */
     maxLength: number;
   };
   passkeys: {
