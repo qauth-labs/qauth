@@ -153,21 +153,21 @@ states:
     description: >-
       account.signInMethods.get with the session's token, for whether the account has an authenticator app. An answer
       the console cannot read fails the page.
-    source: apps/account-console/src/server/authenticator-app.ts:78
+    source: apps/account-console/src/server/authenticator-app.ts:81
     invoke: { external: accountApi }
     on:
       DONE:
         target: authenticator_app_page.shown
         say: 'the account API answers the sign-in methods'
-        source: apps/account-console/src/server/authenticator-app.ts:97
+        source: apps/account-console/src/server/authenticator-app.ts:100
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the account API refused its token with 401'
-        source: apps/account-console/src/server/authenticator-app.ts:87
+        source: apps/account-console/src/server/authenticator-app.ts:90
       FAIL.failed:
         target: authenticator_app_page.failed
         say: 'any other refusal or failure, or an answer the console cannot read'
-        source: apps/account-console/src/server/authenticator-app.ts:95
+        source: apps/account-console/src/server/authenticator-app.ts:98
 
   startingSetUp:
     title: Start a set-up through the console's action route
@@ -175,19 +175,19 @@ states:
       The action asks for a sign-in of the last two minutes, from the session's ID token, before anything else; then
       account.totp.enrol makes a pending enrolment with a new secret. The console's server checks the answer and draws
       the QR code from its otpauth URI, and answers the page the secret, the QR code and when the set-up lapses.
-    source: apps/account-console/src/server/authenticator-app.ts:133
+    source: apps/account-console/src/server/authenticator-app.ts:136
     invoke: { external: actionRoute }
     on:
       DONE:
         target: settingUp
         say: 'the account API made a pending enrolment: nothing is bound yet'
-        source: apps/account-console/src/server/authenticator-app.ts:143
+        source: apps/account-console/src/server/authenticator-app.ts:146
       FAIL.freshSignIn:
         target: startSignsInAgain
         say: >-
           the session's sign-in is older than two minutes, or the account API asks for a recent sign-in with the
           strongest factor: nothing changed, and the route keeps the start for the new sign-in
-        source: apps/account-console/src/server/authenticator-app.ts:140
+        source: apps/account-console/src/server/authenticator-app.ts:143
       FAIL.conflict:
         target: startConflict
         say: 'the account has an app already, or is not verified yet'
@@ -231,7 +231,7 @@ states:
     description: >-
       account.totp.confirm with the code: the account API binds the app only when the code is valid for the pending
       enrolment's secret. A challenge is never kept for a new sign-in: the code would be stale.
-    source: apps/account-console/src/server/authenticator-app.ts:153
+    source: apps/account-console/src/server/authenticator-app.ts:156
     invoke: { external: actionRoute }
     on:
       DONE:
@@ -257,7 +257,7 @@ states:
       FAIL.tooOld:
         target: setUpTooOld
         say: 'the sign-in grew too old while the person typed: nothing is bound, and nothing is kept'
-        source: apps/account-console/src/server/authenticator-app.ts:164
+        source: apps/account-console/src/server/authenticator-app.ts:167
       FAIL.signedOut:
         target: confirmSignedOut
         say: 'the session ended, or the account API refused its token'
@@ -323,7 +323,7 @@ states:
   removingApp:
     title: Remove the app through the console's action route
     description: "account.totp.delete with the session's token: the account API asks for the recent sign-in itself."
-    source: apps/account-console/src/server/authenticator-app.ts:168
+    source: apps/account-console/src/server/authenticator-app.ts:171
     invoke: { external: actionRoute }
     on:
       DONE:
@@ -607,7 +607,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/account-console/src/server/authenticator-app.ts:87
+    source: apps/account-console/src/server/authenticator-app.ts:90
     response:
       status: 307
       headers:

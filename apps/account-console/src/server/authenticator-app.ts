@@ -62,8 +62,11 @@ export const SET_UP_SIGN_IN_SECONDS = FRESH_SIGN_IN_SECONDS - 180;
 /** The longest `otpauth://` URI the account contract answers. */
 const OTPAUTH_URI_MAX_LENGTH = 1024;
 
-/** The account contract's `TotpEnrollment.otpauthUri`. */
-const OTPAUTH_URI = /^otpauth:\/\/totp\/[!#-;=?-~]+$/;
+/**
+ * The account contract's `TotpEnrollment.otpauthUri` (`[!#-;=?-~]`): printable
+ * ASCII but a space, `"`, `<` and `>`, spelled out.
+ */
+const OTPAUTH_URI = /^otpauth:\/\/totp\/[!#$%&'()*+,\-./0-9:;=?@A-Z[\\\]^_`a-z{|}~]+$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
