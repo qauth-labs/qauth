@@ -22,10 +22,12 @@ that catches the same faults in the editor is Oxlint's `jsx-a11y` plugin on libs
 
 ## Running it
 
-Every registered project has a `ui-checks` target; CI's `ui-checks` job runs
-`nx affected -t ui-checks`, so a change to a project, to anything it depends on, or to this
-directory runs its checks. The job uploads `dist/ui-checks/` as the artifact `ui-checks`: the HTML
-report, and for each failed comparison the expected, actual and diff images.
+Every registered project has a `ui-checks` target. CI lists the projects whose target is affected
+(`nx show projects --affected -t ui-checks`) and runs each one's checks in a job of its own,
+`ui-checks (<project>)`, side by side; the `ui-checks` check passes when all of them did. So a
+change to a project, to anything it depends on, or to this directory runs its checks. Each job
+uploads `dist/ui-checks/` as the artifact `ui-checks-<project>`: the HTML report, and for each
+failed comparison the expected, actual and diff images.
 
 ```bash
 pnpm --dir apps/ui-checks exec playwright install chromium-headless-shell   # once: the browser it pins
@@ -225,16 +227,16 @@ pnpm nx run ui-checks:update-snapshots -- --app ui     # one app
 ```
 
 It needs Docker. The working tree (tracked files and new ones git does not ignore, but no key or
-`.env` file) goes into a fresh container of the image CI's `ui-checks` job runs in, as x86-64 like
+`.env` file) goes into a fresh container of the image CI's UI checks run in, as x86-64 like
 CI's runners (emulated on another CPU, since another CPU's Chromium draws other pixels). It
 installs the workspace, runs the `visual` suite with `--update-snapshots=all` and sends the new
 PNGs back; then that app's directory under `snapshots/` is replaced with them. Read
 `git diff --stat apps/ui-checks/snapshots` and look at every image that changed before you commit
 it.
 
-Without Docker, take CI's: when the checks fail, the `ui-checks` job runs the `visual` suite again
-with `--update-snapshots=changed` and uploads the result as the artifact `ui-checks-snapshots`, in
-the layout of `snapshots/`. Copy in the PNGs of the pages you meant to change, and only PNGs.
+Without Docker, take CI's: when a project's checks fail, its job runs the `visual` suite again
+with `--update-snapshots=changed` and uploads the result as the artifact
+`ui-checks-snapshots-<project>`, in the layout of `snapshots/`. Copy in the PNGs of the pages you meant to change, and only PNGs.
 
 ## Moving Playwright
 

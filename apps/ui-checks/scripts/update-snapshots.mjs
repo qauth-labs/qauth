@@ -30,8 +30,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 /**
- * The image of CI's `ui-checks` job: Playwright's, at the version @playwright/test pins, by
- * digest. Change both together (README).
+ * The image CI's UI checks run in (the `ui-checks-project` job): Playwright's, at the version
+ * @playwright/test pins, by digest. Change both together (README).
  */
 export const IMAGE =
   'mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579';
