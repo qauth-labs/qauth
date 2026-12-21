@@ -41,6 +41,16 @@ cookie/CSRF mechanics below.
   local plain-HTTP development. In production it must stay on (the `__Host-`
   prefix requires it).
 
+## Device cookie
+
+Every browser sign-in that starts a session sets `__Host-qauth_device` (#689),
+with the session cookie's attributes and a `Max-Age` of 400 days, set again at
+each sign-in. It holds a random 256-bit device id, signed with the realm cookie
+key as `<kid>.<id>.<mac>`; the account keeps only the id's SHA-256. A browser
+whose cookie is missing, or does not verify in the realm, is a new device: the
+account's security log lists the sign-in's "new device" entry. The cookie grants
+nothing: it signs no one in and is no proof of a factor.
+
 ## CSRF protection
 
 Four cookie-authenticated, state-changing browser endpoints ship today, and
