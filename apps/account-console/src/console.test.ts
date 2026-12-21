@@ -227,10 +227,11 @@ describe('the signed-in shell', () => {
         );
       }
       expect(html.match(/aria-current="page"/g), path).toHaveLength(1);
-      // The dark mode switch: drawn hidden, for the page's script to show.
-      expect(html, path).toMatch(
-        /<button[^>]*hidden=""[^>]*aria-pressed="false"[^>]*data-theme-toggle=""/
-      );
+      // The dark mode switch: drawn invisible in its place, for the page's script to show.
+      const toggle = html.match(/<button[^>]*data-theme-toggle=""[^>]*>/)?.[0] ?? '';
+      expect(toggle, path).toMatch(/class="[^"]*\binvisible\b/);
+      expect(toggle, path).toContain('aria-pressed="false"');
+      expect(toggle, path).not.toMatch(/\shidden(?:=""|\s|>)/);
       // The Authority Tree section has its slot, which nothing fills before its beta.
       expect(html, path).not.toContain('data-slot="authority-tree"');
     }
