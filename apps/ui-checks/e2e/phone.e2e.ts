@@ -67,3 +67,32 @@ for (const width of PHONE_WIDTHS) {
     });
   }
 }
+
+// #687: the account console's authenticator app and recovery codes dialogs, which a press opens,
+// at 360 and 320 px: the removal of the app and a new set of codes. Nothing is sent: the accounts
+// are the checks' preview.
+for (const width of PHONE_WIDTHS) {
+  for (const [id, opener, dialogName] of [
+    ['account-console/security-authenticator-app/on', 'Remove', 'Remove the authenticator app?'],
+    [
+      'account-console/security-recovery-codes/with-codes',
+      'Make new codes',
+      'Make a new set of recovery codes?',
+    ],
+  ] as const) {
+    const target = TARGETS.find((candidate) => candidate.id === id);
+    test(`${id.split('/').slice(0, 2).join('/')}, the ${opener.toLowerCase()} dialog at ${width} px`, async ({
+      page,
+    }) => {
+      test.skip(target === undefined, 'the account console is not among the apps checked');
+      const shown = target as NonNullable<typeof target>;
+      await checkPhone(page, shown.url, width, {
+        id: shown.id,
+        prepare: async (loaded) => {
+          await loaded.getByRole('button', { name: opener, exact: true }).click();
+          await expect(loaded.getByRole('alertdialog', { name: dialogName })).toBeVisible();
+        },
+      });
+    });
+  }
+}

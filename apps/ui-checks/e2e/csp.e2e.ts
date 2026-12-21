@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 import {
@@ -3555,6 +3555,127 @@ test.describe('the account console’s passkeys page', () => {
       const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId: id });
       expect(credentials).toHaveLength(1);
       expect(credentials[0]?.rpId).toBe('localhost');
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+/**
+ * The code an authenticator app shows for `secret` (base32) now: RFC 6238 as ADR-020 §3 fixes
+ * it, HMAC-SHA-1, six digits, 30-second steps.
+ */
+function totpCodeOf(secret: string): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0;
+  let value = 0;
+  const key: number[] = [];
+  for (const char of secret) {
+    value = (value << 5) | alphabet.indexOf(char);
+    bits += 5;
+    if (bits >= 8) {
+      key.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const mac = createHmac('sha1', Buffer.from(key)).update(counter).digest();
+  const offset = (mac[mac.length - 1] ?? 0) & 15;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+// #687: the account console's authenticator app and recovery codes pages, with JavaScript on,
+// under the console's own policy, by a person of the check's own, a new one each run, with no
+// second factor yet: the front keeps this browser's cookies (`qauth-checks-own-browser`), and
+// the fake realm signs in the person its cookie names (apps/account-console/checks/serve.mts).
+// The set-up's QR code is an inline SVG the console's server drew, which the policy allows with
+// no image source; the check reads the key as the page shows it, types the code an app would
+// show for it, and saves the first recovery codes. Then a new set replaces them, and the app is
+// removed: each behind its alert dialog, with nothing asked of the person's sign-in, which the
+// checks' realm keeps fresh for a day.
+test.describe('the account console’s authenticator app and recovery codes pages', () => {
+  const appTarget = TARGETS.find(
+    (target) => target.id === 'account-console/security-authenticator-app'
+  );
+  test.skip(appTarget === undefined, 'the account console is not among the apps checked');
+
+  test('sets up an app with its first code, makes new recovery codes, and removes the app', async ({
+    browser,
+  }) => {
+    const front = new URL((appTarget as NonNullable<typeof appTarget>).url).origin;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: randomUUID(), url: front },
+      ]);
+      const page = await context.newPage();
+      const policy = await watchPolicy(page);
+      await page.goto(
+        `${front}/auth/login?returnTo=${encodeURIComponent('/security/authenticator-app')}`,
+        { waitUntil: 'networkidle' }
+      );
+      await expect(page.getByText('Your account has no authenticator app.')).toBeVisible();
+      const setUp = page.getByRole('button', { name: 'Set up', exact: true });
+      await expect(setUp).toBeEnabled();
+      await setUp.click();
+
+      const qr = page.getByRole('img', {
+        name: 'QR code that adds your account to an authenticator app',
+      });
+      await expect(qr).toBeVisible();
+      expect(await page.locator('img').count()).toBe(0);
+      const secret = (await page.locator('[data-totp-key]').textContent()) ?? '';
+      expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+      expect(page.url()).not.toContain(secret);
+      await page.getByLabel('Code from the app').fill(totpCodeOf(secret));
+      await page.getByRole('button', { name: 'Verify and add' }).click();
+
+      await expect(
+        page.getByText('Your authenticator app is added.', { exact: false })
+      ).toBeVisible();
+      const firstCodes = page
+        .getByRole('list', { name: 'Your recovery codes' })
+        .getByRole('listitem');
+      await expect(firstCodes).toHaveCount(10);
+      const first = await firstCodes.allTextContents();
+      await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeFocused();
+      await page.getByLabel('I have saved my recovery codes').check();
+      await page.getByRole('button', { name: 'Done', exact: true }).click();
+      await expect(page.getByRole('list', { name: 'Your recovery codes' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeVisible();
+
+      // A new set, after the alert dialog: the old codes are gone, the new ones shown once.
+      await page.goto(`${front}/security/recovery-codes`, { waitUntil: 'networkidle' });
+      await expect(page.getByText('10 left')).toBeVisible();
+      await page.getByRole('button', { name: 'Make new codes', exact: true }).click();
+      const confirm = page.getByRole('alertdialog', { name: 'Make a new set of recovery codes?' });
+      await confirm.getByRole('button', { name: 'Make new codes' }).click();
+      const nextCodes = page
+        .getByRole('list', { name: 'Your recovery codes' })
+        .getByRole('listitem');
+      await expect(nextCodes).toHaveCount(10);
+      const next = await nextCodes.allTextContents();
+      expect(next.some((code) => first.includes(code))).toBe(false);
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.getByRole('list', { name: 'Your recovery codes' })).toHaveCount(0);
+      for (const code of next) await expect(page.getByText(code)).toHaveCount(0);
+
+      // The app removed, after its alert dialog.
+      await page.goto(`${front}/security/authenticator-app`, { waitUntil: 'networkidle' });
+      await page.getByRole('button', { name: 'Remove', exact: true }).click();
+      await page
+        .getByRole('alertdialog', { name: 'Remove the authenticator app?' })
+        .getByRole('button', { name: 'Remove app' })
+        .click();
+      await expect(
+        page.getByText('Your authenticator app is removed', { exact: false })
+      ).toBeVisible();
+      await expect(page.getByText('Your account has no authenticator app.')).toBeVisible();
 
       const violations = await policy.read();
       expect(violations, describeViolations(violations)).toEqual([]);

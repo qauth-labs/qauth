@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   actionInputOf,
+  type ActionOwner,
   ActionRefused,
   createActionRunner,
   FreshSignInNeeded,
@@ -32,6 +33,11 @@ const actions = {
   'test.change': { run: async (api: AccountApi) => (await api.call('PUT', '/x')).data },
 };
 
+/** A person, in the browser they start their actions from. */
+const PERSON: ActionOwner = { subject: 'person', session: 'session-of-their-browser' };
+/** Another person, in their own browser. */
+const OTHER: ActionOwner = { subject: 'other', session: 'session-of-another-browser' };
+
 /** The id a `signInAgain` answer keeps the action under. */
 function idOf(url: string): string {
   const returnTo = new URL(url, 'https://account.example').searchParams.get('returnTo') ?? '';
@@ -46,7 +52,7 @@ describe('the action runner', () => {
     const { api, state } = challengingApi();
     const run = await runner.run(
       api,
-      'person',
+      PERSON,
       { action: 'run', name: 'test.change', input: undefined },
       '/'
     );
@@ -54,7 +60,7 @@ describe('the action runner', () => {
     const id = idOf((run as { url: string }).url);
     state.fresh = true;
     now += PENDING_LIFETIME_MS;
-    expect(await runner.run(api, 'person', { action: 'resume', id }, '/')).toEqual({
+    expect(await runner.run(api, PERSON, { action: 'resume', id }, '/')).toEqual({
       kind: 'closed',
     });
     expect(state.calls).toBe(1);
@@ -63,7 +69,7 @@ describe('the action runner', () => {
   it('keeps a few actions of one person, the oldest going first, and another person’s untouched', async () => {
     const runner = createActionRunner({ actions });
     const { api, state } = challengingApi();
-    const start = async (owner: string) =>
+    const start = async (owner: ActionOwner) =>
       idOf(
         (
           (await runner.run(
@@ -76,18 +82,55 @@ describe('the action runner', () => {
           }
         ).url
       );
-    const others = await start('other');
+    const others = await start(OTHER);
     const ids: string[] = [];
-    for (let index = 0; index <= MAX_PENDING_PER_PERSON; index += 1)
-      ids.push(await start('person'));
+    for (let index = 0; index <= MAX_PENDING_PER_PERSON; index += 1) ids.push(await start(PERSON));
     state.fresh = true;
-    expect(await runner.run(api, 'person', { action: 'resume', id: ids[0] ?? '' }, '/')).toEqual({
+    expect(await runner.run(api, PERSON, { action: 'resume', id: ids[0] ?? '' }, '/')).toEqual({
       kind: 'closed',
     });
     expect(
-      (await runner.run(api, 'person', { action: 'resume', id: ids.at(-1) ?? '' }, '/')).kind
+      (await runner.run(api, PERSON, { action: 'resume', id: ids.at(-1) ?? '' }, '/')).kind
     ).toBe('done');
-    expect((await runner.run(api, 'other', { action: 'resume', id: others }, '/')).kind).toBe(
+    expect((await runner.run(api, OTHER, { action: 'resume', id: others }, '/')).kind).toBe('done');
+  });
+
+  it('resumes a kept action in the browser that kept it alone, across its new sign-in', async () => {
+    const runner = createActionRunner({ actions });
+    const { api, state } = challengingApi();
+    const start = async () =>
+      idOf(
+        (
+          (await runner.run(
+            api,
+            PERSON,
+            { action: 'run', name: 'test.change', input: undefined },
+            '/'
+          )) as { url: string }
+        ).url
+      );
+    const first = await start();
+    const second = await start();
+    const third = await start();
+    state.fresh = true;
+    // The same person's other session (a sign-in left open elsewhere) cannot
+    // run it with its own fresh sign-in.
+    const elsewhere: ActionOwner = { subject: 'person', session: 'session-of-another-browser' };
+    expect(await runner.run(api, elsewhere, { action: 'resume', id: first }, '/')).toEqual({
+      kind: 'closed',
+    });
+    expect(state.calls).toBe(3);
+    // Nor can a session its browser's new sign-in did not replace.
+    const renewed: ActionOwner = { subject: 'person', session: 'its-new-session' };
+    expect((await runner.run(api, renewed, { action: 'resume', id: second }, '/')).kind).toBe(
+      'closed'
+    );
+    // The browser that kept it signs in again: its new session resumes it.
+    runner.moveKept(PERSON.session, renewed.session);
+    expect(await runner.run(api, PERSON, { action: 'resume', id: third }, '/')).toEqual({
+      kind: 'closed',
+    });
+    expect((await runner.run(api, renewed, { action: 'resume', id: third }, '/')).kind).toBe(
       'done'
     );
   });
@@ -97,7 +140,7 @@ describe('the action runner', () => {
     const { api, state } = challengingApi();
     const big = { note: 'x'.repeat(MAX_ACTION_INPUT_BYTES) };
     expect(
-      await runner.run(api, 'person', { action: 'run', name: 'test.change', input: big }, '/')
+      await runner.run(api, PERSON, { action: 'run', name: 'test.change', input: big }, '/')
     ).toEqual({ kind: 'refused', status: 413, code: 'payload_too_large' });
     expect(state.calls).toBe(0);
   });
@@ -114,7 +157,7 @@ describe('the action runner', () => {
     });
     const api: AccountApi = { call: async () => ({ status: 200, data: undefined }) };
     expect(
-      await runner.run(api, 'person', { action: 'run', name: 'test.change', input: undefined }, '/')
+      await runner.run(api, PERSON, { action: 'run', name: 'test.change', input: undefined }, '/')
     ).toEqual({ kind: 'signedOut' });
   });
 });
@@ -141,7 +184,7 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     const input = { currentPassword: 'old one', newPassword: 'a new and long one' };
     const run = await runner.run(
       api,
-      'person',
+      PERSON,
       { action: 'run', name: 'password.change', input },
       '/security'
     );
@@ -157,15 +200,15 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     const id = idOf((run as { url: string }).url);
 
     // Another person cannot read it, and reading it does not spend it.
-    expect(await runner.run(api, 'other', { action: 'resume', id }, '/security')).toEqual({
+    expect(await runner.run(api, OTHER, { action: 'resume', id }, '/security')).toEqual({
       kind: 'closed',
     });
-    expect(await runner.run(api, 'person', { action: 'resume', id }, '/security')).toEqual({
+    expect(await runner.run(api, PERSON, { action: 'resume', id }, '/security')).toEqual({
       kind: 'done',
       name: 'password.change',
       data: undefined,
     });
-    expect(await runner.run(api, 'person', { action: 'resume', id }, '/security')).toEqual({
+    expect(await runner.run(api, PERSON, { action: 'resume', id }, '/security')).toEqual({
       kind: 'closed',
     });
     // The change ran once: a resume answers its result, never runs it again.
@@ -184,7 +227,7 @@ describe('an action that ends the console’s refresh token (#685)', () => {
       const { api } = challengingApi();
       const challenged = await runner.run(
         api,
-        'person',
+        PERSON,
         {
           action: 'run',
           name: 'password.change',
@@ -198,9 +241,9 @@ describe('an action that ends the console’s refresh token (#685)', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       now -= PENDING_LIFETIME_MS;
       // Back within its time, the id finds nothing: it was cleared, not merely expired.
-      expect(
-        await runner.run(api, 'person', { action: 'resume', id: 'A'.repeat(22) }, '/')
-      ).toEqual({ kind: 'closed' });
+      expect(await runner.run(api, PERSON, { action: 'resume', id: 'A'.repeat(22) }, '/')).toEqual({
+        kind: 'closed',
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -226,7 +269,7 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     const runner = createActionRunner({ actions: renewing });
     const challenged = await runner.run(
       api,
-      'person',
+      PERSON,
       {
         action: 'run',
         name: 'password.change',
@@ -239,7 +282,7 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     fresh = true;
     const resumed = await runner.run(
       api,
-      'person',
+      PERSON,
       { action: 'resume', id: idOf((challenged as { url: string }).url) },
       '/security'
     );
@@ -247,7 +290,7 @@ describe('an action that ends the console’s refresh token (#685)', () => {
 
     const refused = await runner.run(
       api,
-      'person',
+      PERSON,
       {
         action: 'run',
         name: 'password.change',
@@ -287,7 +330,7 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     };
     const run = await runner.run(
       api,
-      'person',
+      PERSON,
       { action: 'run', name: 'test.keep', input: undefined },
       '/sessions'
     );
@@ -300,27 +343,27 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     );
     expect(calls).toEqual([]);
     // Another person cannot resume it.
-    expect(await runner.run(api, 'other', { action: 'resume', id: idOf(url) }, '/')).toEqual({
+    expect(await runner.run(api, OTHER, { action: 'resume', id: idOf(url) }, '/')).toEqual({
       kind: 'closed',
     });
     tokens.named = true;
-    expect(
-      await runner.run(api, 'person', { action: 'resume', id: idOf(url) }, '/sessions')
-    ).toEqual({ kind: 'done', name: 'test.keep', data: null });
+    expect(await runner.run(api, PERSON, { action: 'resume', id: idOf(url) }, '/sessions')).toEqual(
+      { kind: 'done', name: 'test.keep', data: null }
+    );
     expect(calls).toEqual(['/kept']);
 
     // A resumed run that still needs it is refused, never sent round again.
     tokens.named = false;
     const again = await runner.run(
       api,
-      'person',
+      PERSON,
       { action: 'run', name: 'test.keep', input: undefined },
       '/sessions'
     );
     expect(
       await runner.run(
         api,
-        'person',
+        PERSON,
         { action: 'resume', id: idOf((again as { url: string }).url) },
         '/sessions'
       )
@@ -345,8 +388,8 @@ describe('the passkeys page’s actions (#686)', () => {
       },
     });
     const input = { action: 'run', name: 'test.read', input: undefined } as const;
-    await runner.run(quietApi, 'person', input, '/');
-    await runner.run(quietApi, 'person', input, '/', { authTime: 1_800_000_000, amr: ['pwd'] });
+    await runner.run(quietApi, PERSON, input, '/');
+    await runner.run(quietApi, PERSON, input, '/', { authTime: 1_800_000_000, amr: ['pwd'] });
     expect(seen).toEqual([{}, { authTime: 1_800_000_000, amr: ['pwd'] }]);
   });
 
@@ -364,7 +407,7 @@ describe('the passkeys page’s actions (#686)', () => {
     });
     const run = await runner.run(
       quietApi,
-      'person',
+      PERSON,
       { action: 'run', name: 'test.rename', input: undefined },
       '/security/passkeys'
     );
@@ -374,7 +417,7 @@ describe('the passkeys page’s actions (#686)', () => {
     expect(url.searchParams.get('returnTo')).toMatch(/^\/security\/passkeys\?resume=/);
     fresh = true;
     expect(
-      await runner.run(quietApi, 'person', { action: 'resume', id: idOf(url.href) }, '/')
+      await runner.run(quietApi, PERSON, { action: 'resume', id: idOf(url.href) }, '/')
     ).toEqual({ kind: 'done', name: 'test.rename', data: { renamed: true } });
   });
 
@@ -389,12 +432,7 @@ describe('the passkeys page’s actions (#686)', () => {
       },
     });
     expect(
-      await runner.run(
-        quietApi,
-        'person',
-        { action: 'run', name: 'test.add', input: undefined },
-        '/'
-      )
+      await runner.run(quietApi, PERSON, { action: 'run', name: 'test.add', input: undefined }, '/')
     ).toEqual({ kind: 'refused', status: 409, code: 'passkeys_unavailable', name: 'test.add' });
   });
 
@@ -406,7 +444,7 @@ describe('the passkeys page’s actions (#686)', () => {
     });
     const run = await runner.run(
       quietApi,
-      'person',
+      PERSON,
       { action: 'run', name: 'test.add', input: undefined },
       '/security/passkeys'
     );
@@ -417,17 +455,58 @@ describe('the passkeys page’s actions (#686)', () => {
     expect(url.searchParams.has('maxAge')).toBe(false);
     expect(url.searchParams.get('returnTo')).toMatch(/^\/security\/passkeys\?renewed=/);
     const id = idOf(url.href);
-    expect(await runner.run(quietApi, 'other', { action: 'resume', id }, '/')).toEqual({
+    expect(await runner.run(quietApi, OTHER, { action: 'resume', id }, '/')).toEqual({
       kind: 'closed',
     });
-    expect(await runner.run(quietApi, 'person', { action: 'resume', id }, '/')).toEqual({
+    expect(await runner.run(quietApi, PERSON, { action: 'resume', id }, '/')).toEqual({
       kind: 'done',
       name: 'test.add',
       data: { known: [] },
     });
-    expect(await runner.run(quietApi, 'person', { action: 'resume', id }, '/')).toEqual({
+    expect(await runner.run(quietApi, PERSON, { action: 'resume', id }, '/')).toEqual({
       kind: 'closed',
     });
+  });
+});
+
+describe('the authenticator app page’s actions (#687)', () => {
+  it('refuses an action whose input would be stale after a new sign-in, and keeps nothing of it', async () => {
+    const { api, state } = challengingApi();
+    let newIds = 0;
+    const runner = createActionRunner({
+      actions: {
+        'test.confirm': {
+          input: (value: unknown) => value,
+          run: async (called: AccountApi, input: unknown) =>
+            (await called.call('POST', '/confirm', input)).data,
+          refusedOnChallenge: true,
+        },
+        'test.console': {
+          input: (value: unknown) => value,
+          run: async () => {
+            throw new FreshSignInNeeded(300);
+          },
+          refusedOnChallenge: true,
+        },
+      },
+      newId: () => {
+        newIds += 1;
+        return 'A'.repeat(22);
+      },
+    });
+    for (const name of ['test.confirm', 'test.console']) {
+      expect(
+        await runner.run(api, PERSON, { action: 'run', name, input: { code: '123456' } }, '/')
+      ).toEqual({ kind: 'refused', status: 401, code: 'insufficient_user_authentication', name });
+    }
+    expect(state.calls).toBe(1);
+    // Nothing was kept under any id, so nothing can be resumed with the code.
+    expect(newIds).toBe(0);
+    state.fresh = true;
+    expect(await runner.run(api, PERSON, { action: 'resume', id: 'A'.repeat(22) }, '/')).toEqual({
+      kind: 'closed',
+    });
+    expect(state.calls).toBe(1);
   });
 });
 

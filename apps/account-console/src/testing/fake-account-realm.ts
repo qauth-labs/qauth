@@ -28,7 +28,13 @@
  *   fresh sign-in asked, a removal with one, refused for the account's last
  *   way to sign in (`last_credential`). Its authorization endpoint answers a
  *   passkey set-up (`qauth_action=setup_passkey`) by binding a new passkey
- *   to the person, unless a test has it decline.
+ *   to the person, unless a test has it decline. It sets up and removes each
+ *   person's authenticator app and makes their recovery codes as QAuth does
+ *   (#687), each with a fresh sign-in asked: a set-up binds nothing until a
+ *   first code checks (RFC 6238, SHA-1, six digits, 30 seconds, a step of
+ *   tolerance) and lapses in ten minutes; the account's first second factor
+ *   answers its first set of ten codes; a new set stops the old one; the
+ *   last second factor a test requires is refused (`second_factor_required`).
  * - For a browser (`browser`, the browser checks' server alone): the person a
  *   {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, so a check can
  *   sign in a person of its own, and the passkey set-up is a page on
@@ -42,6 +48,8 @@
  * Erasable TypeScript only, for Node's type stripping. Never shipped: nothing
  * under `src/testing/` is part of the console's build.
  */
+import { createHmac, randomBytes } from 'node:crypto';
+
 import {
   base64url,
   type CryptoKey,
@@ -75,6 +83,56 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The account API's prefix, on the issuer's origin. */
 export const ACCOUNT_PREFIX = '/account/v1-rc.1/';
+
+/** RFC 4648 base32's alphabet: an authenticator app's key and a recovery code are written in it. */
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+/** `bytes` in base32, without padding. */
+function base32(bytes: Uint8Array): string {
+  let bits = 0;
+  let value = 0;
+  let text = '';
+  for (const byte of bytes) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      text += BASE32[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  return bits > 0 ? text + BASE32[(value << (5 - bits)) & 31] : text;
+}
+
+/**
+ * The code an authenticator app shows for `secret` (base32) at `at`
+ * (milliseconds), RFC 6238 as ADR-020 §3 fixes it: HMAC-SHA-1, six digits,
+ * 30-second steps. `step` moves it a step before or after.
+ */
+export function fakeTotpCode(secret: string, at = Date.now(), step = 0): string {
+  let bits = 0;
+  let value = 0;
+  const key: number[] = [];
+  for (const char of secret) {
+    value = (value << 5) | BASE32.indexOf(char);
+    bits += 5;
+    if (bits >= 8) {
+      key.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000) + step));
+  const mac = createHmac('sha1', Buffer.from(key)).update(counter).digest();
+  const offset = (mac[mac.length - 1] ?? 0) & 15;
+  const code = (mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
+  return String(code).padStart(6, '0');
+}
+
+/** How long a set-up waits for its first code, as QAuth's does: ten minutes. */
+const TOTP_ENROLMENT_MS = 10 * 60_000;
+
+/** When the fake realm's recovery codes of a person given some were made. */
+export const FAKE_RECOVERY_CODES_ISSUED_AT = '2026-11-18T16:45:12Z';
 
 /** The trace id of the account API's problem answers. */
 export const FAKE_TRACE_ID = '4c1d7e2a-9b3f-4a6e-8d5c-2f1e0a9b8c7d';
@@ -302,6 +360,15 @@ export interface FakeAccountRealm {
   declinePasskeySetUps(declined: boolean): void;
   /** Date the sign-ins from now on `seconds` in the past, in their tokens and their ID token's `auth_time`. */
   backdateSignIns(seconds: number): void;
+  /** The secret of `subject`'s set-up of an authenticator app waiting for its first code, if any. */
+  totpEnrolmentOf(subject: string): string | undefined;
+  /** The codes of `subject`'s current recovery code set, used or not; none without one. */
+  recoveryCodesOf(subject: string): readonly string[];
+  /**
+   * Whether the realm requires a second factor of `subject` from now on: the
+   * account API then refuses to remove the last one (`second_factor_required`).
+   */
+  requireSecondFactor(subject: string, required: boolean): void;
 }
 
 /** A private JWK and its public half, for the console's client. */
@@ -385,6 +452,21 @@ export async function createFakeAccountRealm(
   const passkeys = new Map<string, FakePasskey[]>();
   let setUpsDeclined = false;
   let backdate = 0;
+  /** Each person's authenticator app, once the realm changed it: when it was added, or `null` once removed. */
+  const totpApps = new Map<string, string | null>();
+  /** Each person's set-up waiting for its first code. */
+  const enrolments = new Map<string, { readonly secret: string; readonly expiresAt: number }>();
+  /** Each person's recovery code set, once the realm made one. */
+  const recoverySets = new Map<
+    string,
+    { readonly codes: readonly string[]; readonly issuedAt: string; used: number }
+  >();
+  const secondFactorRequired = new Set<string>();
+  /** Whether `subject` has an authenticator app: as the realm changed it, else as a test set it. */
+  const totpOn = (subject: string): boolean => {
+    const app = totpApps.get(subject);
+    return app === undefined ? signInMethods(subject).totp.enabled : app !== null;
+  };
   /** `subject`'s passkeys, the newest first. */
   const passkeysHeld = (subject: string): readonly FakePasskey[] =>
     [...(passkeys.get(subject) ?? [])].sort(
@@ -394,9 +476,13 @@ export async function createFakeAccountRealm(
   const methodsAnswered = (subject: string): FakeSignInMethods => {
     const methods = signInMethods(subject);
     const held = passkeys.get(subject);
-    return held === undefined
-      ? methods
-      : { ...methods, passkeys: { ...methods.passkeys, count: held.length } };
+    const set = recoverySets.get(subject);
+    return {
+      ...methods,
+      ...(held === undefined ? {} : { passkeys: { ...methods.passkeys, count: held.length } }),
+      totp: { enabled: totpOn(subject) },
+      ...(set === undefined ? {} : { recoveryCodes: { remaining: set.codes.length - set.used } }),
+    };
   };
 
   /** Whether the request carries a valid assertion of the console's key. */
@@ -902,6 +988,25 @@ document.getElementById('create').addEventListener('click', async () => {
       return listPasskeys(held, url.searchParams);
     }
     if (path.startsWith('/passkeys/')) return onePasskey(held, request, path, text);
+    if (request.method === 'GET' && path === '/recovery-codes') {
+      const set = recoverySets.get(held.subject);
+      const remaining = methodsAnswered(held.subject).recoveryCodes.remaining;
+      return json(
+        200,
+        {
+          remaining,
+          issuedAt: set?.issuedAt ?? (remaining > 0 ? FAKE_RECOVERY_CODES_ISSUED_AT : null),
+        },
+        { 'cache-control': 'no-store' }
+      );
+    }
+    if (
+      (request.method === 'POST' && path.startsWith('/totp/enrollment')) ||
+      (request.method === 'DELETE' && path === '/totp') ||
+      (request.method === 'POST' && path === '/recovery-codes/regenerate')
+    ) {
+      return secondFactors(held, request.method, path, text);
+    }
     if (request.method === 'GET') return problem(404, 'not_found', 'Not Found');
     // The challenge comes before the body is read, as QAuth's guard runs first.
     const challenged = freshChallenge(held);
@@ -912,6 +1017,94 @@ document.getElementById('create').addEventListener('click', async () => {
     }
     changes.push({ subject: held.subject, method: request.method, path, body });
     return json(200, { changed: path });
+  }
+
+  /** A new recovery code set for `subject`, which stops the old one. */
+  function newRecoverySet(subject: string): { codes: string[]; issuedAt: string } {
+    const codes = Array.from({ length: 10 }, () =>
+      (base32(randomBytes(10)).match(/.{4}/g) ?? []).join('-')
+    );
+    const issuedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    recoverySets.set(subject, { codes, issuedAt, used: 0 });
+    return { codes, issuedAt };
+  }
+
+  /**
+   * The authenticator app's set-up and removal and a new recovery code set,
+   * as QAuth answers them (#1109): each asks for a recent sign-in first, as
+   * QAuth's guard does, before it reads the body.
+   */
+  function secondFactors(held: IssuedToken, method: string, path: string, text: string): Response {
+    const challenged = freshChallenge(held);
+    if (challenged !== undefined) return challenged;
+    const { subject } = held;
+    const noStore = { 'cache-control': 'no-store' };
+    /** Whether the account has no second factor yet: a new one is its first. */
+    const firstFactor = () => !totpOn(subject) && methodsAnswered(subject).passkeys.count === 0;
+    if (path === '/totp/enrollment') {
+      if (text !== '') return problem(400, 'validation_error', 'Bad Request');
+      if (totpOn(subject)) return problem(409, 'conflict', 'Conflict');
+      const secret = base32(randomBytes(20));
+      const expiresAt = Date.now() + TOTP_ENROLMENT_MS;
+      enrolments.set(subject, { secret, expiresAt });
+      return json(
+        201,
+        {
+          secret,
+          otpauthUri: `otpauth://totp/Fake%20Realm:person%40example.com?secret=${secret}&issuer=Fake%20Realm&algorithm=SHA1&digits=6&period=30`,
+          algorithm: 'SHA1',
+          digits: 6,
+          period: 30,
+          expiresAt: new Date(expiresAt).toISOString(),
+          emailCode: 'not_required',
+        },
+        noStore
+      );
+    }
+    if (path === '/totp/enrollment/confirm') {
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return problem(400, 'validation_error', 'Bad Request');
+      }
+      const code = (body as Record<string, unknown> | null)?.['code'];
+      if (typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+        return problem(400, 'validation_error', 'Bad Request');
+      }
+      const enrolment = enrolments.get(subject);
+      if (enrolment === undefined || enrolment.expiresAt <= Date.now()) {
+        enrolments.delete(subject);
+        return problem(404, 'not_found', 'Not Found');
+      }
+      if (![-1, 0, 1].some((step) => fakeTotpCode(enrolment.secret, Date.now(), step) === code)) {
+        return problem(400, 'invalid_code', 'Bad Request');
+      }
+      const first = firstFactor();
+      enrolments.delete(subject);
+      const enabledAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      totpApps.set(subject, enabledAt);
+      changes.push({ subject, method: 'POST', path, body: undefined });
+      return json(
+        200,
+        { enabledAt, ...(first ? { recoveryCodes: newRecoverySet(subject) } : {}) },
+        noStore
+      );
+    }
+    if (path === '/totp') {
+      if (!totpOn(subject)) return problem(404, 'not_found', 'Not Found');
+      if (secondFactorRequired.has(subject) && methodsAnswered(subject).passkeys.count === 0) {
+        return problem(409, 'second_factor_required', 'Conflict');
+      }
+      totpApps.set(subject, null);
+      changes.push({ subject, method, path, body: undefined });
+      return new Response(null, { status: 204, headers: noStore });
+    }
+    // POST /recovery-codes/regenerate
+    if (firstFactor()) return problem(409, 'conflict', 'Conflict');
+    const set = newRecoverySet(subject);
+    changes.push({ subject, method, path, body: undefined });
+    return json(200, set, noStore);
   }
 
   /** `POST /password/change`, as QAuth answers it. */
@@ -1037,6 +1230,12 @@ document.getElementById('create').addEventListener('click', async () => {
     },
     backdateSignIns(seconds) {
       backdate = seconds;
+    },
+    totpEnrolmentOf: (subject) => enrolments.get(subject)?.secret,
+    recoveryCodesOf: (subject) => recoverySets.get(subject)?.codes ?? [],
+    requireSecondFactor(subject, required) {
+      if (required) secondFactorRequired.add(subject);
+      else secondFactorRequired.delete(subject);
     },
   };
 }

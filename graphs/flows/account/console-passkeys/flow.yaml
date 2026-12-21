@@ -214,7 +214,7 @@ states:
       qauth_action=setup_passkey: the realm signs the person in afresh, has their device create a passkey on its
       origin, and, for a first factor, shows the account's first recovery codes, then sends the browser back through
       the console's callback to the page with ?renewed=<id>.
-    source: apps/account-console/src/server/console-auth.ts:203
+    source: apps/account-console/src/server/console-auth.ts:210
     on:
       BACK:
         target: readingSetUpBack
@@ -440,7 +440,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the max age the rename needs (flows/account/console-sign-in); back on
       the page, the shell resumes the rename, and the page shows the new name and says it.
-    source: apps/account-console/src/server/account-actions.ts:418
+    source: apps/account-console/src/server/account-actions.ts:460
     response:
       body:
         outcome: 'renameSignsInAgain: the browser leaves for the sign-in; back on the page, renamed'
@@ -506,7 +506,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the removal, and the page takes the passkey off the list and says so.
-    source: apps/account-console/src/server/account-actions.ts:418
+    source: apps/account-console/src/server/account-actions.ts:460
     response:
       body:
         outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'

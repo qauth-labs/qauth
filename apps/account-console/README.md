@@ -24,7 +24,7 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 | `/`               | The overview: each section, with a line on what it holds.                                                                                                          |
 | `/profile`        | Profile (#698).                                                                                                                                                    |
 | `/security`       | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                |
-| `/security/…`     | The pages of the passkeys (#686; see below), the authenticator app and the recovery codes (`authenticator-app`, `recovery-codes`, empty until #687 fills them).    |
+| `/security/…`     | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`). See below.                           |
 | `/sessions`       | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                        |
 | `/security-log`   | Security log (#689).                                                                                                                                               |
 | `/connected-apps` | Connected apps (#691).                                                                                                                                             |
@@ -164,6 +164,53 @@ new name or drops the passkey, and the page says the outcome. A passkey still ne
 Decision 8) ends the sessions its sign-in opened when it is removed, so removing one from the
 browser that added it may sign the console out.
 
+## Authenticator app and recovery codes
+
+`/security/authenticator-app` (`src/components/authenticator-app.tsx`) reads
+`account.signInMethods.get` on the server (`src/server/authenticator-app.ts`) and says whether the
+account has an authenticator app (ADR-020 §3: SHA-1, six digits, 30 seconds, no choice offered).
+
+- **Set up** needs the page's script, and is disabled until it runs. The `totp.enrol` action asks
+  for a sign-in of the last two minutes (`FreshSignInNeeded`, from the ID token's `auth_time`), so
+  the person has three of the API's five minutes left to type the first code; the account API asks
+  for one with the strongest factor itself. It starts a pending enrolment (ten minutes, nothing
+  bound), checks the answer, and draws the QR code from its `otpauth://` URI on the console's
+  server (`src/server/qr-code.ts`, the auth server's encoder, copied: an app cannot import an app).
+  The page gets the secret, the QR code as an SVG path and when the set-up lapses, never the URI.
+  It shows them as the realm's set-up does (CER-05): the QR code inline, dark on white in both modes
+  (the console's policy allows no image from elsewhere and no `data:` image); the key as text,
+  wrapped anywhere, with "Copy the key" where the browser lets the page use the clipboard; and the
+  code's field. A code that is not six digits once its spaces are taken out is said under the
+  field and never sent. `totp.confirm` sends it: a wrong one binds nothing and is said under the
+  field, with the same key; a lapsed set-up (`404`) or a sign-in grown too old (`refusedOnChallenge`,
+  above) offers to start again. No mailed code is asked for a first factor (ADR-017, amended
+  2026-11-08): the API answers `emailCode: not_required`.
+- Once the code is checked, the API binds the app and sends the "authenticator app added" notice;
+  for the account's first factor beyond its password it answers the first recovery codes, which
+  the page shows once (below).
+- **Remove** asks first in an alert dialog. The `totp.remove` action deletes the app: the API asks
+  for the recent sign-in itself, refuses the last second factor the realm requires
+  (`409 second_factor_required`), said in the dialog, and sends the "authenticator app removed"
+  notice. A removal ends the sessions an app still new opened (ADR-017 Decision 8), which may sign
+  the console out.
+
+`/security/recovery-codes` (`src/components/recovery-codes.tsx`) reads `account.recoveryCodes.get`
+and `account.signInMethods.get` (`src/server/recovery-codes.ts`): how many codes are left and when
+the set was made, with a warning at three or fewer and at none. The count is account data; a code
+is never shown again once its set is made. An account with no passkey and no authenticator app has
+no codes, and the page links to the pages that add one. **Make new codes** asks first in an alert
+dialog, since every code of the old set stops working at once; the `recoveryCodes.regenerate`
+action asks the API for a new set, which asks for the recent sign-in with the strongest factor
+itself and sends the "recovery codes regenerated" notice.
+
+A new set, and the first one an app comes with, is shown once (`src/components/recovery-code-sheet.tsx`,
+as the realm's CER-07 page): the ten codes, Copy (where the clipboard is allowed), Download (a text
+file the page makes itself, one code a line) and Print (the list alone, black on white:
+`styles/app.css`), then "I have saved my recovery codes" and Done. The codes and the set-up's key
+travel only in the action route's `no-store` JSON and stay in the page's memory: never in an
+address, a server-rendered page or a log. Done forgets them once the box is ticked, and `pagehide`
+forgets them before the browser's back-forward cache keeps the page.
+
 ## Sign-in and sessions
 
 `src/server/console-auth.ts`, with `@qauth-labs/node`:
@@ -198,7 +245,8 @@ process's memory, so several instances of the console need sticky sessions.
 `POST /actions/account` (`src/server/account-actions.ts`) runs a change of a section for the
 signed-in person, and only the changes the sections register (`src/server/actions.ts`:
 `password.change`, `sessions.end`, `sessions.endOthers`, `sessions.endAll`, `passkeys.add`,
-`passkeys.rename` and `passkeys.remove` so far): it is no
+`passkeys.rename`, `passkeys.remove`, `totp.enrol`, `totp.confirm`, `totp.remove` and
+`recoveryCodes.regenerate` so far): it is no
 proxy to the account API. It takes JSON of 64 KiB at most, from the
 console's own pages, with the check value:
 
@@ -206,13 +254,20 @@ console's own pages, with the check value:
   answers the fresh-authentication challenge (`401 insufficient_user_authentication` with
   `max_age`), or the action asks for a recent sign-in itself (`FreshSignInNeeded`, from the
   sign-in the session's ID token dates: its `auth_time` and `amr`), the console keeps the action
-  for that person, for ten minutes and one use (ten per person at most), and answers
+  for that person and the browser they ran it from, for ten minutes and one use (ten per person at
+  most), and answers
   `{ "kind": "signInAgain", "url": … }`: the console's sign-in with that `maxAge`, coming back to
   the page with `?resume=<id>`. An input larger than 8 KiB as JSON
   is refused (`413`), before the action runs.
 - `{ "action": "resume", "id": "…" }` runs the kept action once, back on the page after the new
   sign-in: the shell does it (`src/components/account-action.tsx`). An id that is unknown,
-  expired, used or another person's answers `closed`.
+  expired, used, another person's or another browser's answers `closed`.
+
+A kept action, or a kept result, belongs to the console session that kept it. The sign-in callback
+moves it to the session that replaces that one in the same browser (`src/server/console-auth.ts`),
+so the resume finds it after the new sign-in; another session of the same person's never does. A
+sign-in left open elsewhere, too old for a change, cannot keep the change and send the person a
+link whose fresh sign-in would make it.
 
 An action that needs a token from a new sign-in before it changes anything (`sessions.endOthers`,
 whose token must name this browser's session) throws `SignInRenewalNeeded`: the console keeps it
@@ -225,6 +280,10 @@ changes nothing itself: the console keeps its result as below and answers
 `{ "kind": "setUpPasskey", "url": … }`, the console's sign-in with `?action=setup_passkey`, coming
 back to the page with `?renewed=<id>`, where the page reads it. An action may refuse with a status
 and code of its own (`ActionRefused`), answered as the API's refusals are.
+
+An action whose input would go stale over a new sign-in (`refusedOnChallenge`, `totp.confirm`: an
+authenticator app's code lasts 30 seconds) is never kept: a challenge, the API's or its own, is
+answered `refused` with `401 insufficient_user_authentication`, and the page offers to start again.
 
 An action that ends the console's own refresh token (`renewsSignIn`, the password change and
 `sessions.endOthers`) does

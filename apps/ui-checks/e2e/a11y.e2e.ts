@@ -330,6 +330,33 @@ for (const [name, opener, dialogRole, dialogName, invalid] of [
   });
 }
 
+// #687: the account console's authenticator app and recovery codes pages, the alert dialog each
+// press opens, in light and dark: the removal of the app (`?state=on`) and a new set of codes
+// (`?state=with-codes`). Nothing is sent: the account is the checks' preview, not the person's.
+for (const [id, opener, dialogName] of [
+  ['account-console/security-authenticator-app/on', 'Remove', 'Remove the authenticator app?'],
+  [
+    'account-console/security-recovery-codes/with-codes',
+    'Make new codes',
+    'Make a new set of recovery codes?',
+  ],
+] as const) {
+  const target = TARGETS.find((candidate) => candidate.id === id);
+  test(`${id.split('/').slice(0, 2).join('/')}, the ${opener.toLowerCase()} dialog`, async ({
+    page,
+  }) => {
+    test.skip(target === undefined, 'the account console is not among the apps checked');
+    const shown = target as NonNullable<typeof target>;
+    await checkPage(page, shown.url, {
+      id: shown.id,
+      prepare: async (loaded) => {
+        await loaded.getByRole('button', { name: opener, exact: true }).click();
+        await expect(loaded.getByRole('alertdialog', { name: dialogName })).toBeVisible();
+      },
+    });
+  });
+}
+
 // #679: the admin console's administration screens, each form and review that a press opens: the
 // form of a new admin, its diff and the step-up dialog over it; the role editor's permission
 // picker; and the forms of a new service account and a new workload issuer. Nothing is saved:

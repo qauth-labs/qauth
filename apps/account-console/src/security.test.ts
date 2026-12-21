@@ -171,21 +171,22 @@ describe('the sign-in and security page', () => {
     expect(response.headers.get('location')).toBe('/signed-out');
   });
 
-  it('gives each method its own page, under the section, empty until it is built', async () => {
+  it('gives each method its own page, under the section', async () => {
     const { page } = await signedIn();
-    for (const [path, name, built] of [
-      // The passkeys page is built (#686, `passkeys.test.ts`).
-      ['/security/passkeys', 'account.security.passkeys.name', true],
-      ['/security/authenticator-app', 'account.security.totp.name', false],
-      ['/security/recovery-codes', 'account.security.recovery-codes.name', false],
+    // Each page is built: the passkeys' (#686, `passkeys.test.ts`), the
+    // authenticator app's and the recovery codes' (#687,
+    // `authenticator-app.test.ts`, `recovery-codes.test.ts`).
+    for (const [path, name] of [
+      ['/security/passkeys', 'account.security.passkeys.name'],
+      ['/security/authenticator-app', 'account.security.totp.name'],
+      ['/security/recovery-codes', 'account.security.recovery-codes.name'],
     ] as const) {
       const { status, html } = await page(path);
       expect(status, path).toBe(200);
       expect(html, path).toContain(`<title>${escaped(en.t(name))} · Account</title>`);
       expect(html, path).toContain('<a href="/security" aria-current="page">');
       expect(html, path).toMatch(/href="\/security"[^>]*>Back to sign-in and security</);
-      if (built) expect(html, path).not.toContain('data-section-state="empty"');
-      else expect(html, path).toContain('data-section-state="empty"');
+      expect(html, path).not.toContain('data-section-state="empty"');
     }
   });
 });

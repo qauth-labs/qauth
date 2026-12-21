@@ -34,9 +34,9 @@ import {
  *   which the form says first. A passkey-only account has no password block:
  *   setting a first password is no change of this section.
  * - Passkeys, the authenticator app and the recovery codes, each linking to
- *   its own page: the passkeys' lists and changes them (#686), the other two
- *   are empty until #687. With no passkey where the realm offers them, the
- *   passkeys' entry is an empty state that suggests adding one.
+ *   its own page: the passkeys' lists and changes them (#686), the others
+ *   set up or remove the app and make new codes (#687). With no passkey, the
+ *   passkeys' entry, where the realm offers them, suggests adding one.
  *
  * The change runs on the console's server (`server/sign-in-methods.ts`):
  * the page posts the two passwords once and keeps neither. The console's
@@ -446,8 +446,8 @@ export function SecurityPage({
 /**
  * A method's own page (`/security/passkeys`, `/security/authenticator-app`,
  * `/security/recovery-codes`): its heading, its line, the way back to the
- * section, and its body: the passkeys' list (#686), or the section's empty
- * state until its issue builds it (#687).
+ * section, and its body: the passkeys' list (#686), the app's set-up or
+ * removal, or the codes left and a new set (#687).
  */
 export function MethodPage({
   method,

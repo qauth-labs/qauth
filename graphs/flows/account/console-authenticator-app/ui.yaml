@@ -1,0 +1,792 @@
+# The account console's authenticator app page (#687; ACC-07, ADR-020 §3), as the console draws it
+# (apps/account-console/src/components/authenticator-app.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml), under the heading and line every page of a sign-in method has
+# (MethodPage, apps/account-console/src/components/sign-in-methods.tsx).
+#
+# - The page renders on the server and says whether the account has an app without JavaScript; setting one up and
+#   removing it run in its script (script: actions), which posts JSON to the console's action route. Set up is
+#   rendered disabled until the script runs, and a browser without it reads why.
+# - The set-up is three numbered steps, as the realm's own set-up page draws them (CER-05): the QR code, an inline
+#   SVG dark on white in both modes, named for a screen reader; the key as text, wrapped anywhere, with Copy the key
+#   where the browser lets the page use the clipboard; and the code's field, numeric, filled by a phone's one-time
+#   code where it offers one. Its errors are said under the field, which they describe and which takes the focus.
+# - The account's first recovery codes are the sheet the recovery codes page shows a new set in
+#   (apps/account-console/src/components/recovery-code-sheet.tsx), above the page's status, with its heading
+#   focused; its print shows the list alone. Here one code stands for the ten.
+# - What a change says sits above the status and takes the focus once the control that was pressed is gone (Remove
+#   app, Verify and add, Done); after Cancel, the focus is back on Set up.
+# - The dialog is the design system's Dialog (libs/ui/src/interactive/dialog.tsx), an alert dialog labelled by its
+#   title, which traps the focus, gives it back to Remove when it closes, and cannot be closed while its change is on
+#   its way.
+# - Not drawn: the shell, the way back to the sign-in and security section, the hidden print-only heading, the
+#   status that says the codes or the key were copied, and the link that continues a new sign-in by hand.
+schema: delurio-graph/0
+kind: ui
+id: account.console-authenticator-app
+flow: account.console-authenticator-app
+status: captured
+title: The account console's authenticator app page
+catalog: catalog/en.json
+locales: [en]
+task: { key: AuthenticatorApp.task }
+changes: { key: AuthenticatorApp.changes }
+samples:
+  secret: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+  digits: '6'
+  recoveryCode: ABCD-EFGH-JKLM-NPQR
+  errorCode: service_unavailable
+
+focus:
+  settingUp: steps
+  startConflict: setUpButton
+  startSignedOut: setUpButton
+  startRefused: setUpButton
+  startUndecided: setUpButton
+  codeMalformed: codeField
+  wrongCode: codeField
+  setUpLapsed: restartButton
+  setUpTooOld: restartButton
+  confirmSignedOut: codeField
+  confirmRefused: codeField
+  confirmUndecided: codeField
+  setUpCancelled: setUpButton
+  appAdded: addedStatus
+  showingRecoveryCodes: sheetHeading
+  savingNotConfirmed: savedBox
+  recoveryCodesForgotten: addedStatus
+  appRemoved: removedStatus
+  alreadyRemoved: alreadyRemovedStatus
+  removalClosed: removeButton
+
+nodes:
+  authenticatorAppPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      - authenticator_app_page.shown
+      - startSignsInAgain
+      - startConflict
+      - startSignedOut
+      - startRefused
+      - startUndecided
+      - setUpCancelled
+      - appRemoved
+      - alreadyRemoved
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+      - showingRecoveryCodes
+      - savingNotConfirmed
+      - appAdded
+      - recoveryCodesForgotten
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalClosed
+      - removalSignsInAgain
+      - recoveryCodesLeft
+    source: apps/account-console/src/components/authenticator-app.tsx:620
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AuthenticatorApp.heading }
+    in:
+      - authenticator_app_page.shown
+      - startSignsInAgain
+      - startConflict
+      - startSignedOut
+      - startRefused
+      - startUndecided
+      - setUpCancelled
+      - appRemoved
+      - alreadyRemoved
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+      - showingRecoveryCodes
+      - savingNotConfirmed
+      - appAdded
+      - recoveryCodesForgotten
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalClosed
+      - removalSignsInAgain
+      - recoveryCodesLeft
+    source: apps/account-console/src/components/sign-in-methods.tsx:465
+  intro:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.intro }
+    in:
+      - authenticator_app_page.shown
+      - startSignsInAgain
+      - startConflict
+      - startSignedOut
+      - startRefused
+      - startUndecided
+      - setUpCancelled
+      - appRemoved
+      - alreadyRemoved
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+      - showingRecoveryCodes
+      - savingNotConfirmed
+      - appAdded
+      - recoveryCodesForgotten
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalClosed
+      - removalSignsInAgain
+      - recoveryCodesLeft
+    source: apps/account-console/src/components/sign-in-methods.tsx:466
+  addedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: AuthenticatorApp.added }
+    in:
+      - appAdded
+      - showingRecoveryCodes
+      - savingNotConfirmed
+      - recoveryCodesForgotten
+      - recoveryCodesLeft
+    source: apps/account-console/src/components/authenticator-app.tsx:106
+  addedCodesNote:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.addedRecoveryCodes }
+    in:
+      - showingRecoveryCodes
+      - savingNotConfirmed
+      - recoveryCodesForgotten
+      - recoveryCodesLeft
+    source: apps/account-console/src/components/authenticator-app.tsx:108
+  removedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: AuthenticatorApp.removed }
+    in: [appRemoved]
+    source: apps/account-console/src/components/authenticator-app.tsx:113
+  alreadyRemovedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: AuthenticatorApp.alreadyRemoved }
+    in: [alreadyRemoved]
+    source: apps/account-console/src/components/authenticator-app.tsx:86
+  sheetHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RecoveryCodes.sheet.heading }
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:87
+  sheetLead:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.sheet.lead }
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:89
+  sheetOnce:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.sheet.once }
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:90
+  codeList:
+    type: list
+    component: List
+    role: list
+    name: { key: RecoveryCodes.sheet.listLabel }
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:97
+  recoveryCode:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.sheet.code, params: { recoveryCode: recoveryCode } }
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:102
+  copyCodes:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: RecoveryCodes.sheet.copy }
+    text: { key: RecoveryCodes.sheet.copy }
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:108
+  downloadCodes:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: RecoveryCodes.sheet.download }
+    text: { key: RecoveryCodes.sheet.download }
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:115
+  printCodes:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: RecoveryCodes.sheet.print }
+    text: { key: RecoveryCodes.sheet.print }
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:118
+  savedBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    name: { key: RecoveryCodes.sheet.confirm }
+    text: { key: RecoveryCodes.sheet.confirm }
+    checked: 'saved'
+    emits: TICK
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:133
+  confirmNeeded:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.sheet.confirmNeeded }
+    in: [savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:145
+  doneButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: RecoveryCodes.sheet.done }
+    text: { key: RecoveryCodes.sheet.done }
+    emits: DONE_SAVING
+    in: [showingRecoveryCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:150
+  statusOn:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.statusOn }
+    when: enabled
+    in:
+      - authenticator_app_page.shown
+      - showingRecoveryCodes
+      - savingNotConfirmed
+      - appAdded
+      - recoveryCodesForgotten
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalClosed
+      - removalSignsInAgain
+      - recoveryCodesLeft
+    source: apps/account-console/src/components/authenticator-app.tsx:494
+  statusOff:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.statusOff }
+    when: 'not enabled'
+    in:
+      - authenticator_app_page.shown
+      - startSignsInAgain
+      - startConflict
+      - startSignedOut
+      - startRefused
+      - startUndecided
+      - setUpCancelled
+      - appRemoved
+      - alreadyRemoved
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:494
+  removeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AuthenticatorApp.removeHeading }
+    when: enabled
+    in:
+      - authenticator_app_page.shown
+      - showingRecoveryCodes
+      - savingNotConfirmed
+      - appAdded
+      - recoveryCodesForgotten
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalClosed
+      - removalSignsInAgain
+      - recoveryCodesLeft
+    source: apps/account-console/src/components/authenticator-app.tsx:503
+  removeLead:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.removeLead }
+    when: enabled
+    in:
+      - authenticator_app_page.shown
+      - showingRecoveryCodes
+      - savingNotConfirmed
+      - appAdded
+      - recoveryCodesForgotten
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalClosed
+      - removalSignsInAgain
+      - recoveryCodesLeft
+    source: apps/account-console/src/components/authenticator-app.tsx:505
+  removeButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: AuthenticatorApp.removeButton }
+    text: { key: AuthenticatorApp.removeButton }
+    emits: OPEN_REMOVE
+    when: enabled
+    in:
+      - authenticator_app_page.shown
+      - showingRecoveryCodes
+      - savingNotConfirmed
+      - appAdded
+      - recoveryCodesForgotten
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalClosed
+      - removalSignsInAgain
+      - recoveryCodesLeft
+    source: apps/account-console/src/components/authenticator-app.tsx:507
+  setUpHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AuthenticatorApp.setUpHeading }
+    when: 'not enabled'
+    in:
+      - authenticator_app_page.shown
+      - startSignsInAgain
+      - startConflict
+      - startSignedOut
+      - startRefused
+      - startUndecided
+      - setUpCancelled
+      - appRemoved
+      - alreadyRemoved
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:520
+  setUpLead:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.setUpLead }
+    when: 'not enabled'
+    in:
+      - authenticator_app_page.shown
+      - startSignsInAgain
+      - startConflict
+      - startSignedOut
+      - startRefused
+      - startUndecided
+      - setUpCancelled
+      - appRemoved
+      - alreadyRemoved
+    source: apps/account-console/src/components/authenticator-app.tsx:524
+  setUpButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: AuthenticatorApp.setUpButton }
+    text: { key: AuthenticatorApp.setUpButton }
+    emits: START
+    when: 'not enabled'
+    in:
+      - authenticator_app_page.shown
+      - startSignsInAgain
+      - startConflict
+      - startSignedOut
+      - startRefused
+      - startUndecided
+      - setUpCancelled
+      - appRemoved
+      - alreadyRemoved
+    source: apps/account-console/src/components/authenticator-app.tsx:529
+  conflictAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: AuthenticatorApp.conflict }
+    in: [startConflict]
+    source: apps/account-console/src/components/authenticator-app.tsx:81
+  steps:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.steps }
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:242
+  scan:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.scan }
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:249
+  qrCode:
+    type: text
+    component: Text
+    role: img
+    name: { key: AuthenticatorApp.qr }
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:134
+  keyIntro:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.keyIntro }
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:256
+  key:
+    type: text
+    component: Text
+    role: code
+    text: { key: AuthenticatorApp.key, params: { secret: secret } }
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:260
+  copyKey:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: AuthenticatorApp.copyKey }
+    text: { key: AuthenticatorApp.copyKey }
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:271
+  codeField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: AuthenticatorApp.code }
+    text: { key: AuthenticatorApp.code }
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:290
+  codeHint:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.hint, params: { digits: digits } }
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:304
+  codeInvalid:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.codeInvalid, params: { digits: digits } }
+    in: [codeMalformed]
+    source: apps/account-console/src/components/authenticator-app.tsx:308
+  wrongCodeText:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.wrongCode }
+    in: [wrongCode]
+    source: apps/account-console/src/components/authenticator-app.tsx:308
+  verifyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: AuthenticatorApp.verify }
+    text: { key: AuthenticatorApp.verify }
+    emits: VERIFY
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:314
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: AuthenticatorApp.cancel }
+    text: { key: AuthenticatorApp.cancel }
+    emits: CANCEL
+    in:
+      - settingUp
+      - codeMalformed
+      - wrongCode
+      - setUpLapsed
+      - setUpTooOld
+      - confirmSignedOut
+      - confirmRefused
+      - confirmUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:317
+  lapsedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AuthenticatorApp.lapsed }
+    in: [setUpLapsed]
+    source: apps/account-console/src/components/authenticator-app.tsx:88
+  tooOldAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AuthenticatorApp.signInTooOld }
+    in: [setUpTooOld]
+    source: apps/account-console/src/components/authenticator-app.tsx:91
+  restartButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: AuthenticatorApp.restart }
+    text: { key: AuthenticatorApp.restart }
+    emits: START
+    in: [setUpLapsed, setUpTooOld]
+    source: apps/account-console/src/components/authenticator-app.tsx:329
+  signedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AuthenticatorApp.signedOut }
+    in: [startSignedOut, confirmSignedOut, removalSignedOut]
+    source: apps/account-console/src/components/authenticator-app.tsx:96
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: AuthenticatorApp.refused, params: { errorCode: errorCode } }
+    in: [startRefused, confirmRefused, removalRefused]
+    source: apps/account-console/src/components/authenticator-app.tsx:96
+  undecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AuthenticatorApp.undecided, params: { errorCode: errorCode } }
+    in: [startUndecided, confirmUndecided, removalUndecided]
+    source: apps/account-console/src/components/authenticator-app.tsx:96
+  signingInStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: AuthenticatorApp.signingIn }
+    in: [startSignsInAgain, removalSignsInAgain]
+    source: apps/account-console/src/components/authenticator-app.tsx:96
+  removeDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: removeTitle }
+    in:
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:369
+  removeTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AuthenticatorApp.removeTitle }
+    in:
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:369
+  removeBody:
+    type: text
+    component: Text
+    text: { key: AuthenticatorApp.removeBody }
+    in:
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:383
+  keepButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: AuthenticatorApp.keep }
+    text: { key: AuthenticatorApp.keep }
+    emits: CANCEL
+    in:
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:375
+  confirmRemove:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: AuthenticatorApp.confirmRemove }
+    text: { key: AuthenticatorApp.confirmRemove }
+    emits: CONFIRM
+    in:
+      - confirmingRemoval
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+    source: apps/account-console/src/components/authenticator-app.tsx:378
+  secondFactorAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: AuthenticatorApp.secondFactor }
+    in: [secondFactorRefused]
+    source: apps/account-console/src/components/authenticator-app.tsx:83
+
+edges:
+  - { labelledBy: [removeDialog, removeTitle] }
+  - { returnsFocus: [removeDialog, removeButton] }
+
+rules:
+  - id: ask-before-removing
+    rule: >-
+      The app is removed only once the person confirms it in its alert dialog; Keep it and Escape close the dialog,
+      send nothing, and give the focus back to Remove.
+  - id: code-checked-before-sent
+    rule: >-
+      A code that is not six digits once its spaces are taken out is said under the field, which takes the focus, and
+      is never sent.
+  - id: set-up-needs-script
+    rule: >-
+      Set up works only once the page's script runs: the key and its QR code are answered to the script, never
+      rendered by the server or put in the page's address, and leaving the page forgets them before the browser's
+      back-forward cache keeps it.
+  - id: codes-shown-once
+    rule: >-
+      The first recovery codes are shown once, from the page's memory: Done forgets them once the person ticks that
+      they saved them, and leaving or reloading the page forgets them too.

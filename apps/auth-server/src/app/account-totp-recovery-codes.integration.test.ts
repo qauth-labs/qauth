@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 
+import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import type { MfaPolicyReader } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import * as contract from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
@@ -34,7 +35,9 @@ import type { InteractionEngines } from './helpers/interaction-engines';
  * - regenerating invalidates the old set and answers the new one once;
  * - removing the last second factor the policy requires answers
  *   `second_factor_required`;
- * - the secret and the codes never appear in a log line or a cached answer.
+ * - the secret and the codes never appear in a log line or a cached answer;
+ * - the owner is told at the account's address when an app is added or
+ *   removed, and when a new set is made (#687, ACC-13).
  *
  * The authenticator app is this file's own RFC 6238 code generator (SHA-1,
  * six digits, 30 seconds) over the secret the enrolment answers. Tokens are
@@ -128,6 +131,10 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
   let policy = POLICY_OFF;
   /** Every line the server logged, from `debug` up. */
   const logLines: string[] = [];
+  /** The engine mails' templates, by address, in order. */
+  const mails = new Map<string, string[]>();
+  /** Each account's address, by its id. */
+  const addresses = new Map<string, string>();
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -146,6 +153,13 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
         logLevel: 'debug',
       }
     );
+    // The notices go out queued: each one is noted as it is handed to the mail service.
+    const { emailService } = booted.app;
+    const original = emailService.sendEngineMail.bind(emailService);
+    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+      mails.set(to, [...(mails.get(to) ?? []), mail.template]);
+      return original(realm, to, mail, context);
+    };
     // Imported after the boot, as the harness imports the app: the modules
     // read the environment the boot sets, and share the app's instances.
     const { createInteractionEngines } = await import('./helpers/interaction-engines');
@@ -186,8 +200,16 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
   }
 
   /** A verified password account. */
-  function account(): Promise<string> {
-    return registerPasswordAccount(app(), `factors-${++accounts}-${Date.now()}@example.com`);
+  async function account(): Promise<string> {
+    const email = `factors-${++accounts}-${Date.now()}@example.com`;
+    const userId = await registerPasswordAccount(app(), email);
+    addresses.set(userId, email);
+    return userId;
+  }
+
+  /** The templates of the engine mails sent to `userId`'s address, in order. */
+  function mailsOf(userId: string): readonly string[] {
+    return mails.get(addresses.get(userId) ?? '') ?? [];
   }
 
   /** A sign-in `secondsAgo` old, as the token's `auth_time` keeps it: whole seconds, in ms. */
@@ -335,6 +357,7 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     expect(wrong.statusCode, wrong.body).toBe(400);
     expect(wrong.json()).toMatchObject({ code: 'invalid_code' });
     expect(await totpRows(userId)).toEqual([]);
+    expect(mailsOf(userId)).not.toContain('totp_added');
 
     // The enrolment waits for another code: the right one binds.
     const bound = await call('POST', '/totp/enrollment/confirm', bearer, {
@@ -347,6 +370,8 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     expect(result.recoveryCodes.codes).toHaveLength(10);
     for (const code of result.recoveryCodes.codes) expect(code).toMatch(RECOVERY_CODE);
     expect(await totpRows(userId)).toHaveLength(1);
+    // The owner is told, at the account's address (ACC-13).
+    await expect.poll(() => mailsOf(userId)).toContain('totp_added');
     expect(await eventsOf('user.credential_added', userId)).toEqual([
       {
         data: expect.objectContaining({ type: 'totp', authenticator: 'app' }),
@@ -447,6 +472,8 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     expect(await eventsOf('user.recovery_codes_regenerated', userId)).toEqual([
       { data: {}, client_id: CONSOLE_ID },
     ]);
+    // The owner is told, at the account's address (ACC-13).
+    await expect.poll(() => mailsOf(userId)).toContain('recovery_codes_regenerated');
 
     // Every code of the old set is refused against what is stored now: the
     // new set's ten rows alone, all unused.
@@ -601,12 +628,15 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     expect(refused.statusCode, refused.body).toBe(409);
     expect(refused.json()).toMatchObject({ code: 'second_factor_required' });
     expect(await totpRows(userId)).toHaveLength(1);
+    expect(mailsOf(userId)).not.toContain('totp_removed');
 
     // Without the policy the app is removed, and the account has none left.
     policy = POLICY_OFF;
     const removed = await call('DELETE', '/totp', bearer);
     expect(removed.statusCode, removed.body).toBe(204);
     expect(await totpRows(userId)).toEqual([]);
+    // The owner is told, at the account's address (ACC-13).
+    await expect.poll(() => mailsOf(userId)).toContain('totp_removed');
     const gone = await call('DELETE', '/totp', bearer);
     expect(gone.statusCode, gone.body).toBe(404);
   });
