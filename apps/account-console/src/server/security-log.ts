@@ -73,7 +73,8 @@ export async function loadSecurityLog(
 /**
  * Report "This wasn't me" on an entry (`account.securityLog.report`): the
  * session the sign-in started ends with its refresh-token families, and the
- * account's next sign-in asks for a new password. An entry that is not the
+ * account's next sign-in on the sign-in engine's pages asks for a new
+ * password. An entry that is not the
  * person's, or no longer in the log, is refused `not_found`; one that is not
  * reportable (reported already, or no sign-in) `conflict`.
  *

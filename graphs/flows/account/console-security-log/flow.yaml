@@ -9,7 +9,7 @@
 # - The account API is an `external` effect: account.securityLog.list for the page, 20 entries at a time with the
 #   kind and the cursor the address names, and account.securityLog.report for a report, each with the session's
 #   token. What a report does (the session the sign-in started ends with its refresh-token families, and the
-#   account's next sign-in asks for a new password), which entries it offers to report (a sign-in not yet reported,
+#   account's next sign-in on the sign-in engine's pages asks for a new password), which entries it offers to report (a sign-in not yet reported,
 #   never the one of the session the token names) and its refusals (404 for an entry that is not the person's,
 #   409 for one not reportable) are the API's. A report asks for no recent sign-in.
 # - The filter and the older pages are GET loads of the same page (`?kind=`, `?cursor=`), with no script: each is an
@@ -41,7 +41,8 @@ scope:
     - "the console's gate before the page's own loader runs, and its sign-out (flows/account/console-sign-in)"
     - "the action route's checks (flows/account/console-fresh-authentication)"
     - "the account API's own checks and what a report does: the session the sign-in started and its refresh-token
-      families end, the account's next sign-in asks for a new password, and the entries it offers to report"
+      families end, the account's next sign-in on the sign-in engine's pages asks for a new password, and the
+      entries it offers to report"
     - "what the log records and for how long: the events behind each kind, the device's label and the location the
       realm reads at the sign-in, and the realm's retention window"
     - "the checks' build's previews of each state (?state=), which no production build has"
@@ -111,8 +112,9 @@ states:
   confirming:
     title: Ask the person to confirm the report
     description: >-
-      An alert dialog, Report this sign-in?, which says the session that sign-in started is signed out and that the
-      next sign-in to the account asks for a new password, and repeats the entry's time, device and location; Cancel,
+      An alert dialog, Report this sign-in?, which says the session that sign-in started is signed out, that the
+      next sign-in may ask for a new password and that a password someone else may know is best changed now, and
+      repeats the entry's time, device and location; Cancel,
       and Report sign-in. It keeps the focus inside while it is open, and gives it back to This wasn't me when it
       closes.
     source: apps/account-console/src/components/security-log.tsx:341
@@ -172,8 +174,9 @@ states:
     response:
       body:
         outcome: >-
-          reported: above the list, that the report is saved, the session that sign-in started is signed out and the
-          next sign-in asks for a new password, with a link to the sessions page; the entry is marked Reported
+          reported: above the list, that the report is saved, the session that sign-in started is signed out, the
+          next sign-in may ask for a new password and a password someone else may know is best changed now, with a
+          link to the sessions page; the entry is marked Reported
 
   alreadyReported:
     type: final

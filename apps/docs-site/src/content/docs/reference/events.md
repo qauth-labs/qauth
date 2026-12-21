@@ -396,7 +396,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.sign_in_reported v1-rc.0
 
-**Sign-in reported as not the person’s.** A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in asks for a new password (the `update_password` required action). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.
+**Sign-in reported as not the person’s.** A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action; the legacy `/ui/login` and `/auth/login` do not read it yet). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.
 
 - Identifier: `urn:qauth:event:user.sign_in_reported:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.3.2

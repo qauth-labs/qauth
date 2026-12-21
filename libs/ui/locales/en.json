@@ -3160,7 +3160,7 @@
     "description": "The title of the dialog that asks the person to confirm that a sign-in was not theirs."
   },
   "account.security-log.report.body": {
-    "message": "If you did not sign in here yourself, report it. The session this sign-in started is signed out, and the next sign-in to your account asks for a new password.",
+    "message": "If you did not sign in here yourself, report it. The session this sign-in started is signed out, and you may be asked for a new password when you next sign in. If someone else may know your password, change it now.",
     "description": "The text of the same dialog, above the sign-in's time, device and location."
   },
   "account.security-log.report.cancel": {
@@ -3172,7 +3172,7 @@
     "description": "The button that reports the sign-in as not the person's."
   },
   "account.security-log.reported": {
-    "message": "Your report is saved. The session that sign-in started is signed out, and the next sign-in to your account asks for a new password.",
+    "message": "Your report is saved. The session that sign-in started is signed out, and you may be asked for a new password when you next sign in. If someone else may know your password, change it now.",
     "description": "What the security log page says once the person reported a sign-in as not theirs. A link to the sessions page follows."
   },
   "account.security-log.reported.sessions-link": {

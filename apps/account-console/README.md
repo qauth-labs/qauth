@@ -139,7 +139,9 @@ keeps the realm's retention window (90 days by default).
   does, keeps the focus inside while it is open, and gives it back to the button when it closes.
   The `securityLog.report` action takes an entry id alone and asks for no recent sign-in. The
   report ends the session the sign-in started with its refresh-token families, and the account's
-  next sign-in asks for a new password; the dialog closes, the entry is marked reported, and the
+  next sign-in on the sign-in engine's pages asks for a new password (the legacy `/ui/login` does
+  not yet), so the dialog and the answer say the person may be asked for one and to change a
+  password someone else may know; the dialog closes, the entry is marked reported, and the
   focus moves to what the page says, with a link to the sessions page. An entry gone from the log
   (`404`) leaves the list, and one reported already (`409`) is marked so.
 

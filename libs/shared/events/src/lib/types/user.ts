@@ -178,7 +178,8 @@ export const userNewDeviceSeen = defineEventType({
  * A person's "this wasn't me" (#689, ADR-020 §3): from the account security
  * log, they reported a sign-in they do not recognise. The session it started
  * ended with its refresh-token families (`user.signed_out`, when it was still
- * live), and the account's next sign-in asks for a new password.
+ * live), and the account's next sign-in on the sign-in engine's pages asks
+ * for a new password.
  */
 export const userSignInReported = defineEventType({
   name: 'user.sign_in_reported',
@@ -186,7 +187,7 @@ export const userSignInReported = defineEventType({
   rc: 0,
   title: 'Sign-in reported as not the person’s',
   description:
-    'A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in asks for a new password (the `update_password` required action). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.',
+    'A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action; the legacy `/ui/login` and `/auth/login` do not read it yet). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.',
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
