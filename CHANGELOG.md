@@ -9,6 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Changing the sign-in address and the contact address** ([#690],
+  ADR-020 §3, ADR-017 Decision 5, ADR-002). The account console's
+  profile shows the address the person signs in with and their contact
+  address, and its address page changes either after a recent sign-in
+  with the account's strongest factor. An 8-digit code goes to the new
+  address alone, through the capped sender, and the old address stays
+  shown until the code is checked. A new address that is another
+  account's sign-in address gets the same answer, in body and in
+  timing, as a free one; that account's owner gets the "account
+  already exists" notice and no code goes out, and accounts are never
+  matched or linked by address. Once the code is checked, a password
+  account's new address replaces the old one in one transaction,
+  verified on the password and on its email attribute, with the old
+  address's verification tokens and any set-up or reset link (the
+  `users_change_own_password_identifier` function, migration 0119);
+  its other sessions and refresh tokens end, the one the change was
+  made in staying, and the old address gets a notice no realm switches
+  off. An account without a password adds or replaces a verified
+  contact address the same way, which is no identifier and ends
+  nothing. The account API serves it as `GET /account/v1-rc.1/addresses`,
+  `POST /account/v1-rc.1/address-change` and `POST
+  /account/v1-rc.1/address-change/confirm`; the fifth wrong code ends a
+  change, and an address another account's password took meanwhile is
+  `conflict`. A new realm policy, `accounts.allowIdentifierChange` (on
+  by default), keeps sign-in address changes for an admin when off;
+  the contact address stays the person's to change. An admin changes
+  their own address this way too, and then approves nothing for 7
+  days. `user.identifier_changed` now records the person's change as
+  well as an admin's.
 - **The account console's security log, device recognition and "This
   wasn't me"** ([#689], ADR-018 §3, ADR-020 §3). The security log page
   lists the person's own sign-ins, new devices, wrong authenticator
