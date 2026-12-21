@@ -32,6 +32,18 @@ const REPORTED = 'urn:qauth:event:user.sign_in_reported:v1-rc.0';
 const TOTP = 'urn:qauth:ia:totp:v1-rc.0';
 const PASSWORD = 'urn:qauth:ia:password:v1-rc.0';
 
+/** Session ids, as a sign-in's events name them: each a UUID. */
+const SID_1 = randomUUID();
+const SID_ELSEWHERE = randomUUID();
+const SID_FREE = randomUUID();
+const SID_NEVER = randomUUID();
+const SID_OTHER = randomUUID();
+const SID_OWN = randomUUID();
+const SID_RACED = randomUUID();
+const SID_REPORTED = randomUUID();
+const SID_SOMEONE_ELSE = randomUUID();
+const SID_ANOTHER_REALM = randomUUID();
+
 function hashOf(deviceId: string): string {
   return createHash('sha256').update(deviceId).digest('hex');
 }
@@ -166,10 +178,10 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const userId = randomUUID();
       let at = 1_000;
       const store = storeAt(() => at);
-      const first = await store.emitInOwnTransaction(signedIn(realm, userId, 'sid-1'));
+      const first = await store.emitInOwnTransaction(signedIn(realm, userId, SID_1));
       at = 2_000;
-      await store.emitInOwnTransaction(signedIn(realm, randomUUID(), 'someone-else'));
-      await store.emitInOwnTransaction(signedIn(randomUUID(), userId, 'another-realm'));
+      await store.emitInOwnTransaction(signedIn(realm, randomUUID(), SID_SOMEONE_ELSE));
+      await store.emitInOwnTransaction(signedIn(randomUUID(), userId, SID_ANOTHER_REALM));
       at = 3_000;
       // A refused password is not listed; a refused TOTP code is.
       await store.emitInOwnTransaction({
@@ -191,7 +203,7 @@ describe('device records and the security log reads (real Postgres, #689)', () =
         realm,
         actor: { type: 'user', id: userId },
         subject: { type: 'user', id: userId },
-        data: { sid: 'sid-1' },
+        data: { sid: SID_1 },
       });
 
       const read = await store.readSecurityLog(realm, userId, {
@@ -205,7 +217,7 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       expect(read.map((event) => event.id)).toEqual([totp, first]);
       // The request is read back: the route makes a label and a place of it.
       expect(read[1]?.request?.userAgent).toContain('Firefox');
-      expect(read[1]?.data).toEqual({ method: 'password', sid: 'sid-1' });
+      expect(read[1]?.data).toEqual({ method: 'password', sid: SID_1 });
     });
 
     it('reads from the window’s start and on from a cursor, a page at a time', async () => {
@@ -253,11 +265,11 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const realm = randomUUID();
       const userId = randomUUID();
       const store = storeAt(() => 1_000);
-      const own = await store.emitInOwnTransaction(signedIn(realm, userId, 'sid-own'));
-      const other = await store.emitInOwnTransaction(signedIn(realm, randomUUID(), 'sid-other'));
+      const own = await store.emitInOwnTransaction(signedIn(realm, userId, SID_OWN));
+      const other = await store.emitInOwnTransaction(signedIn(realm, randomUUID(), SID_OTHER));
       await expect(store.findSecurityLogEntry(realm, userId, own)).resolves.toMatchObject({
         id: own,
-        data: { sid: 'sid-own' },
+        data: { sid: SID_OWN },
       });
       await expect(store.findSecurityLogEntry(realm, userId, other)).resolves.toBeUndefined();
       await expect(store.findSecurityLogEntry(randomUUID(), userId, own)).resolves.toBeUndefined();
@@ -267,13 +279,13 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const realm = randomUUID();
       const userId = randomUUID();
       const store = storeAt(() => 1_000);
-      const entry = await store.emitInOwnTransaction(signedIn(realm, userId, 'sid-reported'));
+      const entry = await store.emitInOwnTransaction(signedIn(realm, userId, SID_REPORTED));
       await store.emitInOwnTransaction({
         type: REPORTED,
         realm,
         actor: { type: 'user', id: userId },
         subject: { type: 'user', id: userId },
-        data: { entry, sid: 'sid-reported' },
+        data: { entry, sid: SID_REPORTED },
       });
       // Another account's report of the same session id is not this one's.
       await store.emitInOwnTransaction({
@@ -281,15 +293,11 @@ describe('device records and the security log reads (real Postgres, #689)', () =
         realm,
         actor: { type: 'user', id: userId },
         subject: { type: 'user', id: randomUUID() },
-        data: { entry, sid: 'sid-elsewhere' },
+        data: { entry, sid: SID_ELSEWHERE },
       });
       await expect(
-        store.reportedSessions(realm, userId, REPORTED, [
-          'sid-reported',
-          'sid-elsewhere',
-          'sid-never',
-        ])
-      ).resolves.toEqual(new Set(['sid-reported']));
+        store.reportedSessions(realm, userId, REPORTED, [SID_REPORTED, SID_ELSEWHERE, SID_NEVER])
+      ).resolves.toEqual(new Set([SID_REPORTED]));
       await expect(store.reportedSessions(realm, userId, REPORTED, [])).resolves.toEqual(new Set());
     });
 
@@ -297,7 +305,7 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const realm = randomUUID();
       const userId = randomUUID();
       const store = storeAt(() => 1_000);
-      const entry = await store.emitInOwnTransaction(signedIn(realm, userId, 'sid-raced'));
+      const entry = await store.emitInOwnTransaction(signedIn(realm, userId, SID_RACED));
       let release = (): void => undefined;
       const held = new Promise<void>((resolve) => {
         release = resolve;
@@ -307,7 +315,7 @@ describe('device records and the security log reads (real Postgres, #689)', () =
         locked = resolve;
       });
       const first = db().transaction(async (tx) => {
-        const already = await store.lockSessionReport(realm, userId, REPORTED, 'sid-raced', tx);
+        const already = await store.lockSessionReport(realm, userId, REPORTED, SID_RACED, tx);
         locked();
         await held;
         if (!already) {
@@ -316,7 +324,7 @@ describe('device records and the security log reads (real Postgres, #689)', () =
             realm,
             actor: { type: 'user', id: userId },
             subject: { type: 'user', id: userId },
-            data: { entry, sid: 'sid-raced' },
+            data: { entry, sid: SID_RACED },
           });
         }
         return already;
@@ -324,7 +332,7 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       await firstLocked;
       let secondLocked = false;
       const second = db().transaction(async (tx) => {
-        const already = await store.lockSessionReport(realm, userId, REPORTED, 'sid-raced', tx);
+        const already = await store.lockSessionReport(realm, userId, REPORTED, SID_RACED, tx);
         secondLocked = true;
         return already;
       });
@@ -335,7 +343,7 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       await expect(second).resolves.toBe(true);
       // Another session of the account is not held by it, and not reported.
       await expect(
-        db().transaction((tx) => store.lockSessionReport(realm, userId, REPORTED, 'sid-free', tx))
+        db().transaction((tx) => store.lockSessionReport(realm, userId, REPORTED, SID_FREE, tx))
       ).resolves.toBe(false);
     });
   });
