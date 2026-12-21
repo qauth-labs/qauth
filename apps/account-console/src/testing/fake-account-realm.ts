@@ -22,7 +22,13 @@
  *   one session per person for the browser the console signs in through,
  *   kept across its sign-ins while it lives, as the realm's session cookie
  *   keeps it, and fixed others of the person's; the access token of a code
- *   names its session in `sid`, a refreshed one names none.
+ *   names its session in `sid`, a refreshed one names none. It lists, reads,
+ *   renames and removes each person's passkeys as QAuth does (#686): a read
+ *   with its `ETag`, a rename as a JSON Merge Patch under `If-Match` with no
+ *   fresh sign-in asked, a removal with one, refused for the account's last
+ *   way to sign in (`last_credential`). Its authorization endpoint answers a
+ *   passkey set-up (`qauth_action=setup_passkey`) by binding a new passkey
+ *   to the person, unless a test has it decline.
  *
  * It records every request it is sent. {@link FakeAccountRealm.handle} answers
  * a `Request`, so `checks/serve.mts` serves it over HTTP with Node alone.
@@ -123,6 +129,19 @@ function seededSessions(): FakeSession[] {
   ];
 }
 
+/** A passkey of a person, as the fake realm answers it. */
+export interface FakePasskey {
+  readonly id: string;
+  readonly nickname: string;
+  readonly provider?: string;
+  readonly backedUp: boolean;
+  readonly createdAt: string;
+  readonly lastUsedAt: string | null;
+}
+
+/** When the fake realm's set-up binds a passkey. */
+export const FAKE_PASSKEY_CREATED_AT = '2026-12-21T08:20:00Z';
+
 /** A person's sign-in methods, as the fake realm answers `/sign-in-methods`. */
 export interface FakeSignInMethods {
   readonly password: {
@@ -178,6 +197,8 @@ interface IssuedCode {
   readonly challenge: string;
   readonly nonce: string;
   readonly redirectUri: string;
+  /** How many seconds in the past its sign-in is dated. */
+  readonly backdate: number;
   used: boolean;
 }
 
@@ -238,6 +259,22 @@ export interface FakeAccountRealm {
    * on, as QAuth's does (the default); `false` makes it as a refreshed one.
    */
   nameSessionInTokens(named: boolean): void;
+  /**
+   * Give `subject` these passkeys, from now on: their sign-in methods then
+   * count them. A person a test gives none and who adds none keeps the count
+   * of their sign-in methods.
+   */
+  setPasskeys(subject: string, passkeys: readonly FakePasskey[]): void;
+  /** `subject`'s passkeys now, the newest first. */
+  passkeysOf(subject: string): readonly FakePasskey[];
+  /**
+   * Whether the passkey set-ups from now on bind no passkey, as when the
+   * person stops before their device creates one, or the account is not
+   * claimed yet; the code comes back all the same.
+   */
+  declinePasskeySetUps(declined: boolean): void;
+  /** Date the sign-ins from now on `seconds` in the past, in their tokens and their ID token's `auth_time`. */
+  backdateSignIns(seconds: number): void;
 }
 
 /** A private JWK and its public half, for the console's client. */
@@ -316,6 +353,22 @@ export async function createFakeAccountRealm(
   const passwordOf = (subject: string) => passwords.get(subject) ?? FAKE_PASSWORD;
   let failure: { readonly status?: number; readonly unreachable?: boolean } | undefined;
   let counter = 0;
+  const passkeys = new Map<string, FakePasskey[]>();
+  let setUpsDeclined = false;
+  let backdate = 0;
+  /** `subject`'s passkeys, the newest first. */
+  const passkeysHeld = (subject: string): readonly FakePasskey[] =>
+    [...(passkeys.get(subject) ?? [])].sort(
+      (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+    );
+  /** `subject`'s sign-in methods, their passkeys counted once the realm keeps any for them. */
+  const methodsAnswered = (subject: string): FakeSignInMethods => {
+    const methods = signInMethods(subject);
+    const held = passkeys.get(subject);
+    return held === undefined
+      ? methods
+      : { ...methods, passkeys: { ...methods.passkeys, count: held.length } };
+  };
 
   /** Whether the request carries a valid assertion of the console's key. */
   async function clientAuthenticated(body: URLSearchParams): Promise<boolean> {
@@ -399,7 +452,7 @@ export async function createFakeAccountRealm(
       return json(400, { error: 'invalid_grant' });
     }
     code.used = true;
-    const now = Math.floor(Date.now() / 1000);
+    const now = Math.floor(Date.now() / 1000) - code.backdate;
     const idToken = await new SignJWT({
       nonce: code.nonce,
       auth_time: now,
@@ -411,8 +464,8 @@ export async function createFakeAccountRealm(
       .setIssuer(issuer)
       .setSubject(code.subject)
       .setAudience(FAKE_CLIENT_ID)
-      .setIssuedAt(now)
-      .setExpirationTime(now + 900)
+      .setIssuedAt(now + code.backdate)
+      .setExpirationTime(now + code.backdate + 900)
       .sign(privateKey);
     issued.push(idToken);
     return json(200, {
@@ -432,13 +485,136 @@ export async function createFakeAccountRealm(
       challenge: query.get('code_challenge') ?? '',
       nonce: query.get('nonce') ?? '',
       redirectUri,
+      backdate,
       used: false,
     });
+    if (query.get('qauth_action') === 'setup_passkey') setUpPasskey(nextSubject);
     const callback = new URL(redirectUri);
     callback.searchParams.set('code', code);
     callback.searchParams.set('state', query.get('state') ?? '');
     callback.searchParams.set('iss', issuer);
     return callback.href;
+  }
+
+  /**
+   * The realm's passkey set-up, as its pages run it once the person signed
+   * in again: a new passkey bound to `subject`, unless a test has the set-ups
+   * decline or the realm offers no passkeys.
+   */
+  function setUpPasskey(subject: string): void {
+    if (setUpsDeclined || !signInMethods(subject).passkeys.available) return;
+    const id = crypto.randomUUID();
+    const held = passkeys.get(subject) ?? [];
+    passkeys.set(subject, [
+      ...held,
+      {
+        id,
+        nickname: 'Firefox on Linux',
+        backedUp: false,
+        createdAt: FAKE_PASSKEY_CREATED_AT,
+        lastUsedAt: null,
+      },
+    ]);
+    changes.push({ subject, method: 'SETUP', path: `/passkeys/${id}`, body: undefined });
+  }
+
+  /** A passkey's strong `ETag`, from its name, as QAuth's changes with its representation. */
+  const passkeyTag = (passkey: FakePasskey) =>
+    `"${base64url.encode(new TextEncoder().encode(`${passkey.id}:${passkey.nickname}`))}"`;
+
+  /** `GET /passkeys`, as QAuth answers it: the newest first, a page at a time. */
+  function listPasskeys(held: IssuedToken, query: URLSearchParams): Response {
+    const limitText = query.get('limit') ?? '50';
+    const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
+    if (limit < 1 || limit > 200) return problem(400, 'validation_error', 'Bad Request');
+    const cursor = query.get('cursor');
+    let offset: number;
+    try {
+      offset = cursor === null ? 0 : Number(atob(cursor));
+    } catch {
+      offset = Number.NaN;
+    }
+    if (!Number.isInteger(offset) || offset < 0) {
+      return problem(400, 'invalid_cursor', 'Bad Request');
+    }
+    const all = passkeysHeld(held.subject);
+    return json(
+      200,
+      {
+        items: all.slice(offset, offset + limit),
+        nextCursor: offset + limit < all.length ? btoa(String(offset + limit)) : null,
+      },
+      { 'cache-control': 'no-store' }
+    );
+  }
+
+  /**
+   * `GET`, `PATCH` and `DELETE /passkeys/{id}`, as QAuth answers them: a read
+   * with its `ETag`; a rename with no fresh sign-in asked, as JSON Merge
+   * Patch under `If-Match` (415, 428, 412); a removal after a recent sign-in,
+   * refused for the account's last way to sign in. Another person's passkey
+   * is not found, as one that never was.
+   */
+  function onePasskey(held: IssuedToken, request: Request, path: string, text: string): Response {
+    const id = /^\/passkeys\/([0-9a-f-]{36})$/.exec(path)?.[1];
+    const mine = passkeys.get(held.subject) ?? [];
+    const passkey = mine.find((candidate) => candidate.id === id);
+    if (id === undefined || passkey === undefined) return problem(404, 'not_found', 'Not Found');
+    if (request.method === 'GET') {
+      return json(200, passkey, { etag: passkeyTag(passkey), 'cache-control': 'no-store' });
+    }
+    if (request.method === 'PATCH') {
+      if (request.headers.get('content-type') !== 'application/merge-patch+json') {
+        return problem(415, 'unsupported_media_type', 'Unsupported Media Type');
+      }
+      const match = request.headers.get('if-match');
+      if (match === null) return problem(428, 'precondition_required', 'Precondition Required');
+      if (match !== passkeyTag(passkey)) {
+        return problem(412, 'precondition_failed', 'Precondition Failed');
+      }
+      const body = JSON.parse(text) as Record<string, unknown>;
+      const nickname = body['nickname'];
+      if (typeof nickname !== 'string' || nickname.length < 1 || nickname.length > 64) {
+        return problem(400, 'validation_error', 'Bad Request', {
+          errors: [{ field: 'nickname', reason: 'invalid' }],
+        });
+      }
+      const renamed = { ...passkey, nickname };
+      passkeys.set(
+        held.subject,
+        mine.map((candidate) => (candidate.id === id ? renamed : candidate))
+      );
+      changes.push({ subject: held.subject, method: 'PATCH', path, body });
+      return json(200, renamed, { etag: passkeyTag(renamed), 'cache-control': 'no-store' });
+    }
+    if (request.method !== 'DELETE')
+      return problem(405, 'method_not_allowed', 'Method Not Allowed');
+    const challenged = freshChallenge(held);
+    if (challenged !== undefined) return challenged;
+    const methods = signInMethods(held.subject);
+    if (!methods.password.set && mine.length === 1 && methods.linkedAccounts.count === 0) {
+      return problem(409, 'last_credential', 'Conflict');
+    }
+    passkeys.set(
+      held.subject,
+      mine.filter((candidate) => candidate.id !== id)
+    );
+    changes.push({ subject: held.subject, method: 'DELETE', path, body: undefined });
+    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+  }
+
+  /** The fresh-authentication challenge, while the token's sign-in is older than the rule. */
+  function freshChallenge(held: IssuedToken): Response | undefined {
+    if (Math.floor(Date.now() / 1000) - held.authTime <= freshSeconds) return undefined;
+    return problem(
+      401,
+      'insufficient_user_authentication',
+      'Insufficient user authentication',
+      { max_age: freshSeconds },
+      {
+        'www-authenticate': `Bearer error="insufficient_user_authentication", max_age="${freshSeconds}"`,
+      }
+    );
   }
 
   /**
@@ -589,21 +765,16 @@ export async function createFakeAccountRealm(
       return json(200, { sub: held.subject, name: PERSON_NAME });
     }
     if (request.method === 'GET' && path === '/sign-in-methods') {
-      return json(200, signInMethods(held.subject), { 'cache-control': 'no-store' });
+      return json(200, methodsAnswered(held.subject), { 'cache-control': 'no-store' });
     }
+    if (request.method === 'GET' && path === '/passkeys') {
+      return listPasskeys(held, url.searchParams);
+    }
+    if (path.startsWith('/passkeys/')) return onePasskey(held, request, path, text);
     if (request.method === 'GET') return problem(404, 'not_found', 'Not Found');
     // The challenge comes before the body is read, as QAuth's guard runs first.
-    if (Math.floor(Date.now() / 1000) - held.authTime > freshSeconds) {
-      return problem(
-        401,
-        'insufficient_user_authentication',
-        'Insufficient user authentication',
-        { max_age: freshSeconds },
-        {
-          'www-authenticate': `Bearer error="insufficient_user_authentication", max_age="${freshSeconds}"`,
-        }
-      );
-    }
+    const challenged = freshChallenge(held);
+    if (challenged !== undefined) return challenged;
     const body: unknown = text === '' ? undefined : JSON.parse(text);
     if (request.method === 'POST' && path === '/password/change') {
       return changePassword(held.subject, body);
@@ -719,6 +890,16 @@ export async function createFakeAccountRealm(
     refreshTokenLive: (refreshToken) => refreshTokens.get(refreshToken)?.used === false,
     nameSessionInTokens(named) {
       namesSession = named;
+    },
+    setPasskeys(subject, list) {
+      passkeys.set(subject, [...list]);
+    },
+    passkeysOf: passkeysHeld,
+    declinePasskeySetUps(declined) {
+      setUpsDeclined = declined;
+    },
+    backdateSignIns(seconds) {
+      backdate = seconds;
     },
   };
 }

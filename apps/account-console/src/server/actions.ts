@@ -1,5 +1,13 @@
 import type { AccountActions } from './account-actions';
 import {
+  PASSKEY_ADD,
+  PASSKEY_ADD_ACTION,
+  PASSKEY_REMOVE,
+  PASSKEY_REMOVE_ACTION,
+  PASSKEY_RENAME,
+  PASSKEY_RENAME_ACTION,
+} from './passkeys';
+import {
   SESSION_END,
   SESSION_END_ACTION,
   SESSIONS_END_ALL,
@@ -22,10 +30,16 @@ import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
  * - `sessions.end`, `sessions.endOthers` and `sessions.endAll` (#688): the
  *   sessions section's ending of one session, signing out everywhere else,
  *   and signing out everywhere (`sessions.ts`).
+ * - `passkeys.add`, `passkeys.rename` and `passkeys.remove` (#686): the
+ *   passkeys page's set-up of a new passkey on the realm, and the rename and
+ *   the removal of one (`passkeys.ts`).
  */
 export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [PASSWORD_CHANGE_ACTION]: PASSWORD_CHANGE,
   [SESSION_END_ACTION]: SESSION_END,
   [SESSIONS_END_OTHERS_ACTION]: SESSIONS_END_OTHERS,
   [SESSIONS_END_ALL_ACTION]: SESSIONS_END_ALL,
+  [PASSKEY_ADD_ACTION]: PASSKEY_ADD,
+  [PASSKEY_RENAME_ACTION]: PASSKEY_RENAME,
+  [PASSKEY_REMOVE_ACTION]: PASSKEY_REMOVE,
 });

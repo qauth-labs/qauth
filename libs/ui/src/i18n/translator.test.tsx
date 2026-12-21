@@ -242,6 +242,8 @@ describe('the test locale', () => {
       region: 'R',
       country: 'C',
       device: 'D',
+      // #686: the account console's passkeys.
+      passkey: 'P',
       uri: 'U',
       // #607: the search box.
       query: 'Q',
