@@ -631,7 +631,7 @@
     },
     {
       "project": "account-console",
-      "description": "The account console (#573, #684, #685, #686, #687, #688): a signed-in person's pages, which every link on them leads to: the overview and each section (empty until it is built, and the profile's loading and error states, which the checks' build shows by ?state=), the sessions section (this browser's session, a phone's with its location and a laptop's with none; and by ?state= this browser's alone, the outcome of ending another one and of ending one that had ended already, and its loading and error states), the sign-in and security section (a password-only account, with a passkey to add; and by ?state= an account with passkeys, one with an authenticator app, a passkey-only one with no password block, a new password refused with its reasons, and its loading and error states), its passkeys page (a person with none yet, with Add a passkey; and by ?state= an account with a synced passkey and a security key, a passkey-only account's only passkey, a realm that offers no passkeys, a passkey added with the first recovery codes, none added, one renamed, one removed, and its loading and error states), its authenticator app page (a person with none yet, with Set up; and by ?state= an account with one, with Remove, a set-up open with its QR code, its key and the first code's field, with its first code refused, the app added with the account's first recovery codes shown once, the app removed, a removal refused as the last second factor, and its loading and error states), its recovery codes page (a person with no second factor, whose first codes come with one; and by ?state= a full set, two codes left, none left, a new set shown once, and its loading and error states), and the signed-out page (and after a sign-in that failed). Phone first. Served from a production build in the checks' mode, behind a front that sends the session cookie of a person the script signed in to a fake realm; the console's own headers and script nonce come back unchanged (apps/account-console/checks/serve.mts).",
+      "description": "The account console (#573, #684, #685, #686, #687, #688, #689): a signed-in person's pages, which every link on them leads to: the overview and each section (empty until it is built, and the profile's loading and error states, which the checks' build shows by ?state=), the sessions section (this browser's session, a phone's with its location and a laptop's with none; and by ?state= this browser's alone, the outcome of ending another one and of ending one that had ended already, and its loading and error states), the security log (the newest twenty entries of a log with one of every kind, with This wasn't me on the sign-ins not yet reported and a link to older ones; the older ones, with the way back; one kind alone; and by ?state= a log with nothing in it, one with nothing of the chosen kind, a few entries, beside them a sign-in reported, one reported already and one gone from the log, and its loading and error states), the sign-in and security section (a password-only account, with a passkey to add; and by ?state= an account with passkeys, one with an authenticator app, a passkey-only one with no password block, a new password refused with its reasons, and its loading and error states), its passkeys page (a person with none yet, with Add a passkey; and by ?state= an account with a synced passkey and a security key, a passkey-only account's only passkey, a realm that offers no passkeys, a passkey added with the first recovery codes, none added, one renamed, one removed, and its loading and error states), its authenticator app page (a person with none yet, with Set up; and by ?state= an account with one, with Remove, a set-up open with its QR code, its key and the first code's field, with its first code refused, the app added with the account's first recovery codes shown once, the app removed, a removal refused as the last second factor, and its loading and error states), its recovery codes page (a person with no second factor, whose first codes come with one; and by ?state= a full set, two codes left, none left, a new set shown once, and its loading and error states), and the signed-out page (and after a sign-in that failed). Phone first. Served from a production build in the checks' mode, behind a front that sends the session cookie of a person the script signed in to a fake realm; the console's own headers and script nonce come back unchanged (apps/account-console/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --mode checks --logLevel warn && node checks/serve.mts",
         "cwd": "apps/account-console",
@@ -714,7 +714,22 @@
             { "name": "error", "path": "/sessions?state=error" }
           ]
         },
-        { "id": "security-log", "path": "/security-log" },
+        {
+          "id": "security-log",
+          "path": "/security-log",
+          "states": [
+            { "name": "older", "path": "/security-log?cursor=MjA" },
+            { "name": "one-kind", "path": "/security-log?kind=new_device" },
+            { "name": "empty", "path": "/security-log?state=empty" },
+            { "name": "empty-kind", "path": "/security-log?state=empty-kind" },
+            { "name": "few", "path": "/security-log?state=few" },
+            { "name": "reported", "path": "/security-log?state=reported" },
+            { "name": "already-reported", "path": "/security-log?state=already-reported" },
+            { "name": "entry-gone", "path": "/security-log?state=entry-gone" },
+            { "name": "loading", "path": "/security-log?state=loading" },
+            { "name": "error", "path": "/security-log?state=error" }
+          ]
+        },
         { "id": "connected-apps", "path": "/connected-apps" },
         {
           "id": "signed-out",

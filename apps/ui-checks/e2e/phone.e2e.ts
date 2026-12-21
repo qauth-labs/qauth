@@ -35,6 +35,31 @@ for (const width of PHONE_WIDTHS) {
   });
 }
 
+// #689: the account console's "This wasn't me" confirmation, which a press opens, at 360 and
+// 320 px. Nothing is reported: a report would end a session of the one person every check of the
+// console shares.
+const ACCOUNT_SECURITY_LOG = TARGETS.find((target) => target.id === 'account-console/security-log');
+for (const width of PHONE_WIDTHS) {
+  test(`account-console/security-log, the this wasn’t me dialog at ${width} px`, async ({
+    page,
+  }) => {
+    test.skip(
+      ACCOUNT_SECURITY_LOG === undefined,
+      'the account console is not among the apps checked'
+    );
+    const log = ACCOUNT_SECURITY_LOG as NonNullable<typeof ACCOUNT_SECURITY_LOG>;
+    await checkPhone(page, log.url, width, {
+      id: log.id,
+      prepare: async (loaded) => {
+        await loaded.getByRole('button', { name: "This wasn't me" }).first().click();
+        await expect(
+          loaded.getByRole('alertdialog', { name: 'Report this sign-in?' })
+        ).toBeVisible();
+      },
+    });
+  });
+}
+
 // #686: the account console's passkey dialogs, which a press opens, at 360 and 320 px: the rename
 // and the removal's confirmation. Nothing is sent: the passkeys are the checks' preview.
 const ACCOUNT_PASSKEYS = TARGETS.find(

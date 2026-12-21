@@ -3776,3 +3776,96 @@ test.describe('the account console’s sessions page', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #689: the account console's security log, with JavaScript on, under the console's own policy.
+// The person the checks server signed in to the fake realm has a log with an entry of every kind
+// (apps/account-console/src/testing/fake-account-realm.ts): the newest twenty show, this browser's
+// sign-in first, which the account API never offers to report, and "This wasn't me" on the two
+// sign-ins of other sessions not yet reported, a phone's and a laptop's. The filter by kind
+// is a form that loads the page again. "This wasn't me" asks first, in a modal dialog that keeps
+// the focus inside while it is open and gives it back to the button that opened it when it
+// closes, by Escape or by Cancel. Nothing is reported: a report would end a session of the one
+// person every check of the console shares, and change the page its visual baseline shows.
+test.describe('the account console’s security log', () => {
+  const logTarget = TARGETS.find((target) => target.id === 'account-console/security-log');
+  test.skip(logTarget === undefined, 'the account console is not among the apps checked');
+
+  test('lists the newest entries, and filters them by kind with the form', async ({ page }) => {
+    const log = logTarget as NonNullable<typeof logTarget>;
+    const policy = await watchPolicy(page);
+    await page.goto(log.url, { waitUntil: 'networkidle' });
+    const list = page.getByRole('region', { name: 'Recent activity' });
+    await expect(list.getByRole('listitem')).toHaveCount(20);
+    const own = list.getByRole('listitem').first();
+    await expect(own.getByRole('heading', { name: 'Signed in' })).toBeVisible();
+    await expect(own).toContainText('Firefox on Linux');
+    await expect(own).toContainText('Berlin, Germany');
+    const phone = list
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('heading', { name: 'Signed in on a new device' }) });
+    await expect(phone).toContainText('Shibuya, Tokyo, Japan');
+    await expect(own.getByRole('button')).toHaveCount(0);
+    await expect(list.getByRole('button', { name: "This wasn't me" })).toHaveCount(2);
+    await expect(page.getByRole('link', { name: 'Show older' })).toHaveAttribute(
+      'href',
+      '/security-log?cursor=MjA'
+    );
+
+    await page.getByLabel('Kind of activity').selectOption('new_device');
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await page.waitForURL(/\/security-log\?kind=new_device$/);
+    await expect(list.getByRole('listitem')).toHaveCount(2);
+    await expect(page.getByText('Showing only: Signed in on a new device.')).toBeVisible();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('asks first in a dialog that keeps the focus, and gives it back when it closes', async ({
+    page,
+  }) => {
+    const log = logTarget as NonNullable<typeof logTarget>;
+    const policy = await watchPolicy(page);
+    await page.goto(log.url, { waitUntil: 'networkidle' });
+    const opener = page.getByRole('button', { name: "This wasn't me" }).first();
+    const dialog = page.getByRole('alertdialog', { name: 'Report this sign-in?' });
+    const focusInDialog = () =>
+      page.evaluate(
+        () =>
+          document.querySelector('[role="alertdialog"]')?.contains(document.activeElement) ?? false
+      );
+
+    // By keyboard: the opener, then Enter. The dialog moves the focus in a frame after it
+    // shows, so the check waits for it rather than reading it once.
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Safari on iPhone');
+    await expect.poll(focusInDialog, { message: 'when it opens' }).toBe(true);
+    // Tab and Shift+Tab go round inside it, past every control and back, never out.
+    for (let step = 0; step < 4; step += 1) {
+      await page.keyboard.press('Tab');
+      await expect.poll(focusInDialog, { message: `after Tab ${step + 1}` }).toBe(true);
+    }
+    for (let step = 0; step < 4; step += 1) {
+      await page.keyboard.press('Shift+Tab');
+      await expect.poll(focusInDialog, { message: `after Shift+Tab ${step + 1}` }).toBe(true);
+    }
+    // Escape closes it, reporting nothing, and the focus is back on the opener.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    // Cancel does the same.
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    // Nothing reported: the two sign-ins can still be reported.
+    await expect(page.getByRole('button', { name: "This wasn't me" })).toHaveCount(2);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
