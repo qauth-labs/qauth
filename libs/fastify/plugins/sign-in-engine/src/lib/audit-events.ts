@@ -70,7 +70,7 @@ const STEP_METHODS: Readonly<
 /**
  * Map one of the engine's audit records onto a registered event: an accepted
  * step is `user.sign_in_step_passed`, a refused or ended one
- * `user.sign_in_failed` with the engine's reason, and a breach-list check
+ * `user.sign_in_failed` with the engine's reason and the step, and a breach-list check
  * that could not be made (`unchecked`, #635)
  * `user.password_breach_check_failed` with its failure. The person is the subject
  * once a user is resolved; before, only the identifier's keyed HMAC names
@@ -104,7 +104,10 @@ export function signInAuditEvent(record: SignInAuditRecord): SignInAuditEvent {
   if (record.reason === undefined) throw new Error('a refused sign-in step without a reason');
   return {
     type: SIGN_IN_FAILED,
-    data: { method, reason: record.reason, ...identifierHmac },
+    // The step tells a refused second factor after an accepted password (a
+    // wrong TOTP code) from a refused password: the security log shows only
+    // the first (#689).
+    data: { method, reason: record.reason, ...identifierHmac, step: STEP_URNS[record.step] },
     userId,
   };
 }

@@ -218,6 +218,8 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.sign_in_step_passed:v1-rc.0`](#usersign_in_step_passed-v1-rc0)                               | user     | info     | v0.2.0  |
 | [`urn:qauth:event:user.password_breach_check_failed:v1-rc.0`](#userpassword_breach_check_failed-v1-rc0)             | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.signed_out:v1-rc.0`](#usersigned_out-v1-rc0)                                                 | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.new_device_seen:v1-rc.0`](#usernew_device_seen-v1-rc0)                                       | user     | info     | v0.3.2  |
+| [`urn:qauth:event:user.sign_in_reported:v1-rc.0`](#usersign_in_reported-v1-rc0)                                     | user     | warning  | v0.3.2  |
 | [`urn:qauth:event:user.client_session_ended:v1-rc.0`](#userclient_session_ended-v1-rc0)                             | user     | info     | v0.2.0  |
 | [`urn:qauth:event:user.sign_out_failed:v1-rc.0`](#usersign_out_failed-v1-rc0)                                       | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.registered:v1-rc.0`](#userregistered-v1-rc0)                                                 | user     | info     | v0.2.0  |
@@ -311,10 +313,11 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Subject: `user`, when known
 - Schema: [user.signed_in.v1-rc.0.json](/schemas/events/user.signed_in.v1-rc.0.json)
 
-| Member            | Type                                                                 | Required | Meaning                                                                                                                                                                                                                                                                                   |
-| ----------------- | -------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `method`          | one of `password`, `wallet`, `upstream`, `passkey`, or a later value | yes      | `password`: an identifier and a password. `wallet`: a credential presented from a wallet (OpenID4VP). `upstream`: an upstream identity provider the person signed in through. `passkey`: a passkey whose authenticator verified the user (WebAuthn). The set may grow in a minor release. |
-| `verifierProfile` | string                                                               | no       | The verifier profile the wallet presentation was checked under, such as `haip-1.0`.                                                                                                                                                                                                       |
+| Member            | Type                                                                 | Required | Meaning                                                                                                                                                                                                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `method`          | one of `password`, `wallet`, `upstream`, `passkey`, or a later value | yes      | `password`: an identifier and a password. `wallet`: a credential presented from a wallet (OpenID4VP). `upstream`: an upstream identity provider the person signed in through. `passkey`: a passkey whose authenticator verified the user (WebAuthn). The set may grow in a minor release.                          |
+| `verifierProfile` | string                                                               | no       | The verifier profile the wallet presentation was checked under, such as `haip-1.0`.                                                                                                                                                                                                                                |
+| `sid`             | UUID                                                                 | no       | The browser session the sign-in started: the `sid` its ID tokens carry (#549). Absent for a sign-in that issued tokens without a browser session, such as `POST /auth/login`, and on events recorded before #689. A sign-in with a `sid` is the one a person may report as not theirs in the account security log. |
 
 ### user.sign_in_failed v1-rc.0
 
@@ -331,6 +334,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | `reason`          | string                                                               | yes      | Why, as a `snake_case` code such as `invalid_credentials`. The set may grow in a minor release.                                                                                                                                                                                           |
 | `identifierHmac`  | string                                                               | no       | A keyed HMAC (HMAC-SHA-256, base64url) of the identifier the person typed, so repeated attempts at one identifier can be correlated without revealing it. Absent when the attempt named a known user, who is then the subject.                                                            |
 | `verifierProfile` | string                                                               | no       | The verifier profile the wallet presentation was checked under, such as `haip-1.0`.                                                                                                                                                                                                       |
+| `step`            | string                                                               | no       | The sign-in step whose answer was refused, when the sign-in engine refused it (#614): a refused authenticator-app code is the TOTP step, after the password the engine accepted. Absent for the hosted pages that do not run the engine, and on events recorded before #689.              |
 
 ### user.sign_in_step_passed v1-rc.0
 
@@ -373,6 +377,35 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | Member | Type | Required | Meaning                                                                                                                                                                                                                                                                                  |
 | ------ | ---- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sid`  | UUID | no       | The browser session this sign-out ended, when it ended one: the `sid` its ID tokens carry (#549). Absent when the sign-out ended every session of the user, as `POST /auth/logout` and "sign out everywhere" do; present on each event of a "sign out everywhere" that kept one session. |
+
+### user.new_device_seen v1-rc.0
+
+**Signed in from a new device.** A person signed in, in a browser that had not signed in to their account before, or not since QAuth last forgot it: QAuth recognises a browser by the signed device cookie it sets at each browser sign-in, and keeps, per account, a record of each browser that signed in to it. The request names the browser’s user agent and address. Recorded after the `user.signed_in` of the same sign-in, with the same `sid`.
+
+- Identifier: `urn:qauth:event:user.new_device_seen:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.3.2
+- Subject: `user`, when known
+- Schema: [user.new_device_seen.v1-rc.0.json](/schemas/events/user.new_device_seen.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member | Type | Required | Meaning                                                                 |
+| ------ | ---- | -------- | ----------------------------------------------------------------------- |
+| `sid`  | UUID | yes      | The browser session the sign-in started: the `sid` its ID tokens carry. |
+
+### user.sign_in_reported v1-rc.0
+
+**Sign-in reported as not the person’s.** A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in asks for a new password (the `update_password` required action). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.
+
+- Identifier: `urn:qauth:event:user.sign_in_reported:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.3.2
+- Subject: `user`, when known
+- Schema: [user.sign_in_reported.v1-rc.0.json](/schemas/events/user.sign_in_reported.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member  | Type | Required | Meaning                                                                                                                   |
+| ------- | ---- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `entry` | UUID | yes      | The id of the security-log entry reported: the id of the `user.signed_in` or `user.new_device_seen` event of the sign-in. |
+| `sid`   | UUID | yes      | The browser session the reported sign-in started.                                                                         |
 
 ### user.client_session_ended v1-rc.0
 

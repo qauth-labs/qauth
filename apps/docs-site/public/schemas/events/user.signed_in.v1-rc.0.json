@@ -161,6 +161,12 @@
           "minLength": 1,
           "maxLength": 64,
           "description": "The verifier profile the wallet presentation was checked under, such as `haip-1.0`."
+        },
+        "sid": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "description": "The browser session the sign-in started: the `sid` its ID tokens carry (#549). Absent for a sign-in that issued tokens without a browser session, such as `POST /auth/login`, and on events recorded before #689. A sign-in with a `sid` is the one a person may report as not theirs in the account security log."
         }
       },
       "required": [

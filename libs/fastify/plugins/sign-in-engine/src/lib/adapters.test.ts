@@ -1032,7 +1032,7 @@ describe('audit events', () => {
     });
     expect(signInAuditEvent(records[4])).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'password', reason: 'account_not_verified' },
+      data: { method: 'password', reason: 'account_not_verified', step: STEP_URNS.password },
       userId: USER,
     });
     // A breach-list check that could not be made (#635).
@@ -1043,7 +1043,7 @@ describe('audit events', () => {
     });
     expect(signInAuditEvent(records[15])).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'password', reason: 'password_rejected' },
+      data: { method: 'password', reason: 'password_rejected', step: STEP_URNS.new_password },
       userId: USER,
     });
   });
@@ -1063,7 +1063,12 @@ describe('audit events', () => {
     });
     expect(refused).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'password', reason: 'captcha_failed', identifierHmac: HMAC },
+      data: {
+        method: 'password',
+        reason: 'captcha_failed',
+        identifierHmac: HMAC,
+        step: STEP_URNS.captcha,
+      },
       userId: null,
     });
     for (const event of [passed, refused]) {
@@ -1082,7 +1087,7 @@ describe('audit events', () => {
       });
       expect(refused).toEqual({
         type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-        data: { method: 'password', reason: 'invalid_answer' },
+        data: { method: 'password', reason: 'invalid_answer', step: STEP_URNS[step] },
         userId: null,
       });
       for (const event of [passed, refused]) {
@@ -1101,7 +1106,7 @@ describe('audit events', () => {
     const passed = signInAuditEvent({ outcome: 'passed', step: 'recovery_codes', userId: USER });
     expect(refused).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'password', reason: 'invalid_credentials' },
+      data: { method: 'password', reason: 'invalid_credentials', step: STEP_URNS.recovery_code },
       userId: USER,
     });
     expect(passed).toEqual({
@@ -1110,6 +1115,34 @@ describe('audit events', () => {
       userId: USER,
     });
     for (const event of [passed, refused]) {
+      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
+    }
+  });
+
+  it('names the refused step, so a wrong TOTP code is told from a wrong password (#689)', () => {
+    const totp = signInAuditEvent({
+      outcome: 'refused',
+      step: 'totp',
+      reason: 'invalid_credentials',
+      userId: USER,
+    });
+    const password = signInAuditEvent({
+      outcome: 'refused',
+      step: 'password',
+      reason: 'invalid_credentials',
+      userId: USER,
+    });
+    expect(totp.data).toEqual({
+      method: 'password',
+      reason: 'invalid_credentials',
+      step: 'urn:qauth:ia:totp:v1-rc.0',
+    });
+    expect(password.data).toEqual({
+      method: 'password',
+      reason: 'invalid_credentials',
+      step: 'urn:qauth:ia:password:v1-rc.0',
+    });
+    for (const event of [totp, password]) {
       expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
     }
   });
@@ -1129,10 +1162,14 @@ describe('audit events', () => {
     const bound = signInAuditEvent({ outcome: 'passed', step: 'webauthn_create', userId: USER });
     expect(assertion).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'passkey', reason: 'invalid_credentials' },
+      data: { method: 'passkey', reason: 'invalid_credentials', step: STEP_URNS.webauthn_get },
       userId: null,
     });
-    expect(enrolment.data).toEqual({ method: 'password', reason: 'invalid_credentials' });
+    expect(enrolment.data).toEqual({
+      method: 'password',
+      reason: 'invalid_credentials',
+      step: STEP_URNS.webauthn_create,
+    });
     expect(bound).toEqual({
       type: 'urn:qauth:event:user.sign_in_step_passed:v1-rc.0',
       data: { step: STEP_URNS.webauthn_create },
