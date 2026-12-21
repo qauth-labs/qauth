@@ -13,7 +13,11 @@
  *   answers the fresh-authentication challenge of ACC-02 (`401
  *   insufficient_user_authentication`, `max_age="300"`, RFC 9470 §3) while
  *   the token's sign-in is older than five minutes, as `account.password.change`
- *   and the other credential operations do.
+ *   and the other credential operations do. It reads each person's sign-in
+ *   methods (`/sign-in-methods`) and changes their password
+ *   (`/password/change`) as QAuth does (#685): a wrong current password, a
+ *   new one too short or on its breach list, and, once changed, every
+ *   refresh token of the person ended.
  *
  * It records every request it is sent. {@link FakeAccountRealm.handle} answers
  * a `Request`, so `checks/serve.mts` serves it over HTTP with Node alone.
@@ -48,6 +52,50 @@ export const FAKE_TRACE_ID = '4c1d7e2a-9b3f-4a6e-8d5c-2f1e0a9b8c7d';
 
 /** How recent a sign-in a change needs, in seconds: the account API's rule. */
 const FRESH_SECONDS = 300;
+
+/** Every person's password at the fake realm, until they change it. */
+export const FAKE_PASSWORD = 'violet-anchor-meadow-41';
+
+/** A password long enough that is on the fake realm's breach list. */
+export const FAKE_LISTED_PASSWORD = 'qwertyuiopasdfghjkl';
+
+/** The shortest new password the fake realm takes: QAuth's default policy. */
+export const FAKE_MIN_LENGTH = 15;
+
+/** When the person's password was set, until they change it: a fixed day, for the visual checks. */
+export const FAKE_PASSWORD_SET_AT = '2026-08-14T17:02:45Z';
+
+/** A person's sign-in methods, as the fake realm answers `/sign-in-methods`. */
+export interface FakeSignInMethods {
+  readonly password: {
+    readonly set: boolean;
+    readonly changedAt: string | null;
+    readonly minLength: number;
+    readonly maxLength: number;
+  };
+  readonly passkeys: { readonly count: number; readonly available: boolean };
+  readonly totp: { readonly enabled: boolean };
+  readonly recoveryCodes: { readonly remaining: number };
+  readonly linkedAccounts: { readonly count: number };
+  readonly hasContactAddress: boolean;
+  readonly freshAuthenticationFactor: 'pop' | 'otp' | 'pwd';
+}
+
+/** Every person's sign-in methods until a test sets others: a password alone, passkeys offered. */
+export const DEFAULT_SIGN_IN_METHODS: FakeSignInMethods = Object.freeze({
+  password: {
+    set: true,
+    changedAt: FAKE_PASSWORD_SET_AT,
+    minLength: FAKE_MIN_LENGTH,
+    maxLength: 256,
+  },
+  passkeys: { count: 0, available: true },
+  totp: { enabled: false },
+  recoveryCodes: { remaining: 0 },
+  linkedAccounts: { count: 0 },
+  hasContactAddress: true,
+  freshAuthenticationFactor: 'pwd',
+});
 
 /** One request the console sent. */
 export interface RecordedRequest {
@@ -84,6 +132,12 @@ export interface FakeAccountRealmOptions {
   readonly issuer: string;
   /** The public JWK of the console's client key. */
   readonly clientKey: JWK;
+  /**
+   * How recent a sign-in a change needs, in seconds: five minutes, the
+   * account API's rule, by default. The browser checks, which sign in once
+   * and run for longer, give a longer one.
+   */
+  readonly freshSeconds?: number;
 }
 
 export interface FakeAccountRealm {
@@ -107,6 +161,10 @@ export interface FakeAccountRealm {
   readonly changes: () => readonly PerformedChange[];
   /** Make the account API answer every call `status` (default 503), or nothing at all (`unreachable`). */
   failAccountApi(options?: { readonly status?: number; readonly unreachable?: boolean }): void;
+  /** Give `subject` these sign-in methods, from now on. */
+  setSignInMethods(subject: string, methods: FakeSignInMethods): void;
+  /** `subject`'s password now. */
+  passwordOf(subject: string): string;
 }
 
 /** A private JWK and its public half, for the console's client. */
@@ -145,6 +203,7 @@ export async function createFakeAccountRealm(
   options: FakeAccountRealmOptions
 ): Promise<FakeAccountRealm> {
   const { issuer } = options;
+  const freshSeconds = options.freshSeconds ?? FRESH_SECONDS;
   const accountOrigin = new URL(issuer).origin;
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const signingJwk = { ...(await exportJWK(publicKey)), kid: 'fake-realm-key', alg: 'ES256' };
@@ -171,6 +230,10 @@ export async function createFakeAccountRealm(
   const issued: string[] = [];
   const revoked: string[] = [];
   const changes: PerformedChange[] = [];
+  const methodsOf = new Map<string, FakeSignInMethods>();
+  const passwords = new Map<string, string>();
+  const signInMethods = (subject: string) => methodsOf.get(subject) ?? DEFAULT_SIGN_IN_METHODS;
+  const passwordOf = (subject: string) => passwords.get(subject) ?? FAKE_PASSWORD;
   let failure: { readonly status?: number; readonly unreachable?: boolean } | undefined;
   let counter = 0;
 
@@ -302,21 +365,61 @@ export async function createFakeAccountRealm(
     if (request.method === 'GET' && path === '/profile') {
       return json(200, { sub: held.subject, name: PERSON_NAME });
     }
+    if (request.method === 'GET' && path === '/sign-in-methods') {
+      return json(200, signInMethods(held.subject), { 'cache-control': 'no-store' });
+    }
     if (request.method === 'GET') return problem(404, 'not_found', 'Not Found');
-    if (Math.floor(Date.now() / 1000) - held.authTime > FRESH_SECONDS) {
+    // The challenge comes before the body is read, as QAuth's guard runs first.
+    if (Math.floor(Date.now() / 1000) - held.authTime > freshSeconds) {
       return problem(
         401,
         'insufficient_user_authentication',
         'Insufficient user authentication',
-        { max_age: FRESH_SECONDS },
+        { max_age: freshSeconds },
         {
-          'www-authenticate': `Bearer error="insufficient_user_authentication", max_age="${FRESH_SECONDS}"`,
+          'www-authenticate': `Bearer error="insufficient_user_authentication", max_age="${freshSeconds}"`,
         }
       );
     }
     const body: unknown = text === '' ? undefined : JSON.parse(text);
+    if (request.method === 'POST' && path === '/password/change') {
+      return changePassword(held.subject, body);
+    }
     changes.push({ subject: held.subject, method: request.method, path, body });
     return json(200, { changed: path });
+  }
+
+  /** `POST /password/change`, as QAuth answers it. */
+  function changePassword(subject: string, body: unknown): Response {
+    const { currentPassword, newPassword } = (body ?? {}) as Record<string, unknown>;
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+      return problem(400, 'validation_error', 'Bad Request', {
+        errors: [{ field: 'newPassword', reason: 'required' }],
+      });
+    }
+    const methods = signInMethods(subject);
+    if (!methods.password.set) return problem(404, 'not_found', 'Not Found');
+    if (currentPassword !== passwordOf(subject)) {
+      return problem(400, 'invalid_current_password', 'Bad Request');
+    }
+    const reasons = [
+      ...([...newPassword].length < methods.password.minLength ? ['too_short'] : []),
+      ...(newPassword === FAKE_LISTED_PASSWORD ? ['breached'] : []),
+    ];
+    if (reasons.length > 0) {
+      return problem(422, 'weak_password', 'Unprocessable Content', { reasons });
+    }
+    passwords.set(subject, newPassword);
+    methodsOf.set(subject, {
+      ...methods,
+      password: { ...methods.password, changedAt: new Date().toISOString() },
+    });
+    // Every refresh-token family of the person ends, the caller's own too.
+    for (const token of refreshTokens.values()) {
+      if (token.subject === subject) token.used = true;
+    }
+    changes.push({ subject, method: 'POST', path: '/password/change', body });
+    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   }
 
   async function handle(request: Request): Promise<Response> {
@@ -378,5 +481,9 @@ export async function createFakeAccountRealm(
     failAccountApi(failOptions = {}) {
       failure = failOptions;
     },
+    setSignInMethods(subject, methods) {
+      methodsOf.set(subject, methods);
+    },
+    passwordOf,
   };
 }

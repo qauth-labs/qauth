@@ -3355,3 +3355,69 @@ test.describe('the developer portal’s resource server registration', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #685: the account console's sign-in and security page, with JavaScript on, under the console's
+// own policy. The person the checks server signed in to the fake realm has a password alone,
+// `violet-anchor-meadow-41` (apps/account-console/src/testing/fake-account-realm.ts), and the
+// realm takes no new password shorter than 15 characters nor `qwertyuiopasdfghjkl`, which is on
+// its breach list. A wrong current password is said under its field, and each refused new password
+// under the new password, with its reason, the field focused. Nothing is changed: a change would
+// end the refresh token of the one session every check of the console shares. A sign-in of the
+// last five minutes is not asked for: the checks server's realm takes one of the last day
+// (checks/serve.mts). A passkey-only account (`?state=passkey-only`) has no password block.
+const ACCOUNT_SECURITY = TARGETS.find((target) => target.id === 'account-console/security');
+
+test.describe('the account console’s sign-in and security page', () => {
+  test.skip(ACCOUNT_SECURITY === undefined, 'the account console is not among the apps checked');
+
+  test('says why a password change was refused, under the field it is about', async ({ page }) => {
+    const security = ACCOUNT_SECURITY as NonNullable<typeof ACCOUNT_SECURITY>;
+    const policy = await watchPolicy(page);
+    await page.goto(security.url, { waitUntil: 'networkidle' });
+    const form = page.getByRole('region', { name: 'Change your password' });
+    const current = form.getByLabel('Current password');
+    const next = form.getByLabel('New password');
+    const submit = form.getByRole('button', { name: 'Change password' });
+    // The realm's rule, before anything is sent.
+    await expect(next).toHaveAccessibleDescription(/^Use 15 to 256 characters\./);
+
+    await current.fill('not the password');
+    await next.fill('quiet lantern under a violet harbour');
+    await submit.click();
+    await expect(form.getByText('That is not your current password.')).toBeVisible();
+    await expect(current).toHaveAttribute('aria-invalid', 'true');
+    await expect(current).toBeFocused();
+
+    await current.fill('violet-anchor-meadow-41');
+    await next.fill('too short');
+    await submit.click();
+    await expect(form.locator('[data-reason]')).toHaveText(['It has fewer than 15 characters.']);
+    await expect(next).toHaveAttribute('aria-invalid', 'true');
+    await expect(next).toHaveAccessibleDescription(/It has fewer than 15 characters\./);
+    await expect(next).toBeFocused();
+    // The current password was right: nothing more is said under it.
+    await expect(current).not.toHaveAttribute('aria-invalid', 'true');
+
+    await next.fill('qwertyuiopasdfghjkl');
+    await submit.click();
+    await expect(form.locator('[data-reason]')).toHaveText([
+      'It appeared in a data breach, so others may know it.',
+    ]);
+    await expect(next).toBeFocused();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('shows a passkey-only account no password block', async ({ page }) => {
+    const security = ACCOUNT_SECURITY as NonNullable<typeof ACCOUNT_SECURITY>;
+    await page.goto(`${security.url}?state=passkey-only`, { waitUntil: 'networkidle' });
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Sign-in and security' })
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Manage passkeys' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Password', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Change your password' })).toHaveCount(0);
+    await expect(page.getByLabel('Current password')).toHaveCount(0);
+  });
+});

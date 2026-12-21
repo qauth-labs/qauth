@@ -145,10 +145,16 @@ export interface SignInMethods {
     set: boolean;
     /** When it was last set; `null` without one, and for a password set before the server recorded the time. */
     changedAt: string | null;
+    /** The fewest characters a new password may have, counted as Unicode code points after NFC normalisation: the realm’s password policy, which a change applies. A client shows it beside the new password. */
+    minLength: number;
+    /** The longest a new password may be, counted in UTF-16 code units (as JavaScript’s `length` and an HTML `maxlength` count): a character outside the Basic Multilingual Plane, such as an emoji, counts as two. */
+    maxLength: number;
   };
   passkeys: {
     /** How many passkeys are bound. */
     count: number;
+    /** Whether the realm offers passkeys: a person can add one, through the authorization endpoint’s `qauth_action=setup_passkey`. Without it a client offers none to add. */
+    available: boolean;
   };
   totp: {
     /** Whether an authenticator app (TOTP) is bound. */

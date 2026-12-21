@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   actionInputOf,
@@ -32,7 +32,8 @@ const actions = {
 /** The id a `signInAgain` answer keeps the action under. */
 function idOf(url: string): string {
   const returnTo = new URL(url, 'https://account.example').searchParams.get('returnTo') ?? '';
-  return new URL(returnTo, 'https://account.example').searchParams.get('resume') ?? '';
+  const back = new URL(returnTo, 'https://account.example').searchParams;
+  return back.get('resume') ?? back.get('renewed') ?? '';
 }
 
 describe('the action runner', () => {
@@ -115,6 +116,153 @@ describe('the action runner', () => {
   });
 });
 
+describe('an action that ends the console’s refresh token (#685)', () => {
+  const renewing = {
+    'password.change': {
+      input: (value: unknown) => value,
+      run: async (api: AccountApi, input: unknown) =>
+        (await api.call('POST', '/password/change', input)).data,
+      renewsSignIn: true,
+    },
+  };
+
+  it('renews the sign-in once done, then answers the kept result once, to its person alone', async () => {
+    const runner = createActionRunner({ actions: renewing });
+    const seen: unknown[] = [];
+    const api: AccountApi = {
+      async call(_method, _path, body) {
+        seen.push(body);
+        return { status: 204, data: undefined };
+      },
+    };
+    const input = { currentPassword: 'old one', newPassword: 'a new and long one' };
+    const run = await runner.run(
+      api,
+      'person',
+      { action: 'run', name: 'password.change', input },
+      '/security'
+    );
+    expect(run.kind).toBe('renewSignIn');
+    const url = new URL((run as { url: string }).url, 'https://account.example');
+    // The console's own sign-in, with no max_age: the realm's session answers it.
+    expect(url.pathname).toBe('/auth/login');
+    expect(url.searchParams.has('maxAge')).toBe(false);
+    // Named as a renewal's: the change ran already, whatever the resume finds.
+    expect(url.searchParams.get('returnTo')).toMatch(/^\/security\?renewed=[A-Za-z0-9_-]{22}$/);
+    // The passwords go nowhere but the API: not into the URL.
+    expect(url.href).not.toContain('long');
+    const id = idOf((run as { url: string }).url);
+
+    // Another person cannot read it, and reading it does not spend it.
+    expect(await runner.run(api, 'other', { action: 'resume', id }, '/security')).toEqual({
+      kind: 'closed',
+    });
+    expect(await runner.run(api, 'person', { action: 'resume', id }, '/security')).toEqual({
+      kind: 'done',
+      name: 'password.change',
+      data: undefined,
+    });
+    expect(await runner.run(api, 'person', { action: 'resume', id }, '/security')).toEqual({
+      kind: 'closed',
+    });
+    // The change ran once: a resume answers its result, never runs it again.
+    expect(seen).toEqual([input]);
+  });
+
+  it('clears a kept action past its ten minutes within a minute, with nothing else run or kept', async () => {
+    vi.useFakeTimers();
+    try {
+      let now = 1_000_000;
+      const runner = createActionRunner({
+        actions: renewing,
+        now: () => now,
+        newId: () => 'A'.repeat(22),
+      });
+      const { api } = challengingApi();
+      const challenged = await runner.run(
+        api,
+        'person',
+        {
+          action: 'run',
+          name: 'password.change',
+          input: { currentPassword: 'a', newPassword: 'b' },
+        },
+        '/security'
+      );
+      expect(challenged.kind).toBe('signInAgain');
+      now += PENDING_LIFETIME_MS + 1;
+      // No run, no keep: the timer alone clears it.
+      await vi.advanceTimersByTimeAsync(60_000);
+      now -= PENDING_LIFETIME_MS;
+      // Back within its time, the id finds nothing: it was cleared, not merely expired.
+      expect(
+        await runner.run(api, 'person', { action: 'resume', id: 'A'.repeat(22) }, '/')
+      ).toEqual({ kind: 'closed' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('renews the sign-in after a challenged change too, and keeps no result of a refusal', async () => {
+    let fresh = false;
+    const api: AccountApi = {
+      async call(_method, _path, body) {
+        if (!fresh) {
+          throw new AccountApiError(401, { code: 'insufficient_user_authentication', maxAge: 0 });
+        }
+        if ((body as { newPassword: string }).newPassword === 'short') {
+          throw new AccountApiError(422, {
+            code: 'weak_password',
+            traceId: 'trace',
+            reasons: ['too_short'],
+          });
+        }
+        return { status: 204, data: undefined };
+      },
+    };
+    const runner = createActionRunner({ actions: renewing });
+    const challenged = await runner.run(
+      api,
+      'person',
+      {
+        action: 'run',
+        name: 'password.change',
+        input: { currentPassword: 'old one', newPassword: 'a new and long one' },
+      },
+      '/security'
+    );
+    expect(challenged.kind).toBe('signInAgain');
+    expect((challenged as { url: string }).url).toContain('maxAge=0');
+    fresh = true;
+    const resumed = await runner.run(
+      api,
+      'person',
+      { action: 'resume', id: idOf((challenged as { url: string }).url) },
+      '/security'
+    );
+    expect(resumed.kind).toBe('renewSignIn');
+
+    const refused = await runner.run(
+      api,
+      'person',
+      {
+        action: 'run',
+        name: 'password.change',
+        input: { currentPassword: 'old one', newPassword: 'short' },
+      },
+      '/security'
+    );
+    expect(refused).toEqual({
+      kind: 'refused',
+      status: 422,
+      code: 'weak_password',
+      traceId: 'trace',
+      reasons: ['too_short'],
+      name: 'password.change',
+    });
+  });
+});
+
 describe('the page’s post', () => {
   it('takes a run with a dotted name, or a resume with an id the console made', () => {
     expect(actionInputOf({ action: 'run', name: 'password.change', input: { a: 1 } })).toEqual({
@@ -142,5 +290,7 @@ describe('the page’s post', () => {
   it('comes back to its page with the kept action named', () => {
     expect(resumePath('/security?tab=password', 'abc')).toBe('/security?tab=password&resume=abc');
     expect(resumePath('/security?resume=old', 'new')).toBe('/security?resume=new');
+    expect(resumePath('/security?resume=old', 'new', 'renewed')).toBe('/security?renewed=new');
+    expect(resumePath('/security?renewed=old', 'new')).toBe('/security?resume=new');
   });
 });

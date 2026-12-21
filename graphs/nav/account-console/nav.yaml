@@ -6,8 +6,10 @@
 #   links that load whole pages, the sign-out is a POST form, and the dark mode switch changes no page.
 # - What each page does is its flow's: the sign-in, the sign-out and the gate of the signed-in pages are
 #   flows/account/console-sign-in, and the change that asks for a recent sign-in and its resume are
-#   flows/account/console-fresh-authentication. Every section is an empty state today; each gets its own flow as it is
-#   built (ACC-04 to ACC-12).
+#   flows/account/console-fresh-authentication. The sign-in and security section is flows/account/console-security
+#   (#685, ACC-04); every other section is an empty state today, and each gets its own flow as it is built (ACC-05 to
+#   ACC-12). The pages of the passkeys, the authenticator app and the recovery codes, under the sign-in and security
+#   section, are empty until #686 and #687 build them.
 # - The persona is signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
 schema: delurio-graph/0
@@ -20,7 +22,9 @@ catalog: catalog/en.json
 summary: >-
   The pages a person manages their own account in: the overview, which lists the sections, and the sections of their
   profile, their sign-in and security, their sessions, their security log and the apps connected to their account,
-  each one click from any page by the navigation of the shell. The Authority Tree section joins the list in its beta.
+  each one click from any page by the navigation of the shell. The sign-in and security section links to the pages of
+  the passkeys, the authenticator app and the recovery codes, each of which links back to it. The Authority Tree
+  section joins the list in its beta.
   The sign-in and the sign-out go through the realm's own pages.
 
 source:
@@ -32,10 +36,10 @@ frames:
   shell:
     title: Every signed-in page (the console's name, the sections, who is signed in, Sign out and the dark mode switch)
     menu: Sections
-    source: apps/account-console/src/components/console-shell.tsx:85
+    source: apps/account-console/src/components/console-shell.tsx:88
   bare:
     title: The console's name and the dark mode switch alone (the signed-out page and the error pages)
-    source: apps/account-console/src/components/console-shell.tsx:85
+    source: apps/account-console/src/components/console-shell.tsx:88
   realm:
     title: The realm's own pages, outside the console
 
@@ -63,7 +67,25 @@ pages:
     title: Nav.security
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security.tsx:16
+    source: apps/account-console/src/routes/_signed-in/security.tsx:62
+  passkeys:
+    route: /security/passkeys
+    title: Nav.passkeys
+    kind: screen
+    frame: shell
+    source: apps/account-console/src/routes/_signed-in/security_.passkeys.tsx:11
+  authenticatorApp:
+    route: /security/authenticator-app
+    title: Nav.authenticatorApp
+    kind: screen
+    frame: shell
+    source: apps/account-console/src/routes/_signed-in/security_.authenticator-app.tsx:11
+  recoveryCodes:
+    route: /security/recovery-codes
+    title: Nav.recoveryCodes
+    kind: screen
+    frame: shell
+    source: apps/account-console/src/routes/_signed-in/security_.recovery-codes.tsx:11
   sessions:
     route: /sessions
     title: Nav.sessions
@@ -124,32 +146,32 @@ entries:
     to: start
     how: menu
     label: Nav.overview
-    source: apps/account-console/src/components/console-shell.tsx:104
+    source: apps/account-console/src/components/console-shell.tsx:107
   - from: frame:shell
     to: profile
     how: menu
     label: Nav.profile
-    source: apps/account-console/src/components/console-shell.tsx:104
+    source: apps/account-console/src/components/console-shell.tsx:107
   - from: frame:shell
     to: security
     how: menu
     label: Nav.security
-    source: apps/account-console/src/components/console-shell.tsx:104
+    source: apps/account-console/src/components/console-shell.tsx:107
   - from: frame:shell
     to: sessions
     how: menu
     label: Nav.sessions
-    source: apps/account-console/src/components/console-shell.tsx:104
+    source: apps/account-console/src/components/console-shell.tsx:107
   - from: frame:shell
     to: securityLog
     how: menu
     label: Nav.securityLog
-    source: apps/account-console/src/components/console-shell.tsx:104
+    source: apps/account-console/src/components/console-shell.tsx:107
   - from: frame:shell
     to: connectedApps
     how: menu
     label: Nav.connectedApps
-    source: apps/account-console/src/components/console-shell.tsx:104
+    source: apps/account-console/src/components/console-shell.tsx:107
   # The overview lists the sections again, each with its line, as links.
   - from: start
     to: profile
@@ -180,7 +202,38 @@ entries:
     to: signOut
     how: user
     label: Nav.signOut
-    source: apps/account-console/src/components/console-shell.tsx:133
+    source: apps/account-console/src/components/console-shell.tsx:136
+  # The sign-in and security section's ways to each method's page, and back (#685).
+  - from: security # "Add a passkey" with none where the realm offers them, "Manage passkeys" with some
+    to: passkeys
+    how: link
+    label: Nav.passkeysLink
+    source: apps/account-console/src/components/sign-in-methods.tsx:190
+  - from: security # "Set up an authenticator app" without one, "Manage the authenticator app" with one
+    to: authenticatorApp
+    how: link
+    label: Nav.authenticatorAppLink
+    source: apps/account-console/src/components/sign-in-methods.tsx:204
+  - from: security # once the account has a passkey, an app or codes left
+    to: recoveryCodes
+    how: link
+    label: Nav.recoveryCodesLink
+    source: apps/account-console/src/components/sign-in-methods.tsx:215
+  - from: passkeys
+    to: security
+    how: link
+    label: Nav.backToSecurity
+    source: apps/account-console/src/components/sign-in-methods.tsx:462
+  - from: authenticatorApp
+    to: security
+    how: link
+    label: Nav.backToSecurity
+    source: apps/account-console/src/components/sign-in-methods.tsx:462
+  - from: recoveryCodes
+    to: security
+    how: link
+    label: Nav.backToSecurity
+    source: apps/account-console/src/components/sign-in-methods.tsx:462
   - from: signOut
     to: realmEndSession
     how: auto
@@ -220,4 +273,6 @@ notModeled:
   - 'a signed-in page opened without a session sends the browser to the signed-out page (307), and a sign-in that did not finish lands there with ?failed=true; both are drawn by flows/account/console-sign-in'
   - 'a change that needs a recent sign-in sends the browser to /auth/login?maxAge=<seconds>&returnTo=<the page>?resume=<id>, and the sign-in comes back to that page, not to the overview, where the shell finishes the change (flows/account/console-fresh-authentication)'
   - 'the slot of the Authority Tree section in the shell, an item of the navigation that nothing fills yet (ADR-014, ADR-019 Decision 5)'
-  - 'the mark of the current section (aria-current="page") and the dark mode switch, which change no page'
+  - 'the mark of the current section (aria-current="page"), which a method page under the sign-in and security section gives that section, and the dark mode switch, which change no page'
+  - "the password entry's Change password, a link to the change's form on the same page (#change-password)"
+  - "a change that ends the console's own sign-in, such as the password change, sends the browser to /auth/login?returnTo=<the page>?renewed=<id>, which the realm's session answers without a page, back to that page (flows/account/console-fresh-authentication)"

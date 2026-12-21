@@ -222,7 +222,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Sign-in methods',
     summary: 'Read the sign-in methods',
     description:
-      'Every way the person can sign in: whether a password is set, how many passkeys, whether TOTP is on, how many recovery codes are left, how many accounts are linked, whether there is a contact address, and the factor a fresh authentication must hold.',
+      'Every way the person can sign in: whether a password is set and the length a new one must have, how many passkeys and whether the realm offers them, whether TOTP is on, how many recovery codes are left, how many accounts are linked, whether there is a contact address, and the factor a fresh authentication must hold.',
     class: 'read',
     permission: 'signInMethods.read',
     freshAuthentication: 'none',
@@ -231,8 +231,8 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     example: {
       summary: 'A password account with a passkey',
       response: {
-        password: { set: true, changedAt: '2026-08-14T17:02:45Z' },
-        passkeys: { count: 1 },
+        password: { set: true, changedAt: '2026-08-14T17:02:45Z', minLength: 15, maxLength: 256 },
+        passkeys: { count: 1, available: true },
         totp: { enabled: false },
         recoveryCodes: { remaining: 10 },
         linkedAccounts: { count: 0 },

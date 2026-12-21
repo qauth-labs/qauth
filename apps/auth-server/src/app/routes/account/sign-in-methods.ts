@@ -4,9 +4,11 @@ import {
   TooManyRequestsError,
   WeakPasswordError,
 } from '@qauth-labs/shared-errors';
+import { PASSWORD_MAX_LENGTH } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
+import { env } from '../../../config/env';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { rfc3339 } from '../../api-conventions/time';
 import { InvalidCurrentPasswordError } from '../../helpers/account-operation-errors';
@@ -15,6 +17,7 @@ import {
   accountOperation,
 } from '../../helpers/account-operation-guard';
 import { changePassword } from '../../helpers/account-password-change';
+import { accountPoliciesOf } from '../../helpers/account-policies';
 import { readSignInMethods } from '../../helpers/account-sign-in-methods';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
@@ -45,8 +48,13 @@ const signInMethodsSchema = z.strictObject({
   password: z.strictObject({
     set: z.boolean(),
     changedAt: z.iso.datetime().nullable(),
+    minLength: z.int().min(1).max(PASSWORD_MAX_LENGTH),
+    maxLength: z.int().min(1).max(PASSWORD_MAX_LENGTH),
   }),
-  passkeys: z.strictObject({ count: z.int().min(0).max(MAX_PASSKEYS) }),
+  passkeys: z.strictObject({
+    count: z.int().min(0).max(MAX_PASSKEYS),
+    available: z.boolean(),
+  }),
   totp: z.strictObject({ enabled: z.boolean() }),
   recoveryCodes: z.strictObject({ remaining: z.int().min(0).max(MAX_RECOVERY_CODES) }),
   linkedAccounts: z.strictObject({ count: z.int().min(0).max(MAX_LINKED_ACCOUNTS) }),
@@ -94,7 +102,7 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
     preValidation: read.guard,
     schema: {
       description:
-        "Read the token's user's sign-in methods at a glance: whether a password is set and when it was last set, how many passkeys, whether an authenticator app (TOTP) is on, how many recovery codes are left, how many upstream accounts and wallets are linked, whether there is a contact address, and the factor a fresh authentication must hold.",
+        "Read the token's user's sign-in methods at a glance: whether a password is set, when it was last set and the length the realm's password policy asks of a new one, how many passkeys and whether the realm offers them (a person can add one through `qauth_action=setup_passkey`), whether an authenticator app (TOTP) is on, how many recovery codes are left, how many upstream accounts and wallets are linked, whether there is a contact address, and the factor a fresh authentication must hold.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -104,18 +112,24 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
     },
     config: { surface: 'api' },
     handler: async (request, reply) => {
-      const methods = await readSignInMethods(
-        fastify,
-        requestRealm(request).id,
-        tokenUserIdOf(request)
-      );
+      const realm = requestRealm(request);
+      const methods = await readSignInMethods(fastify, realm.id, tokenUserIdOf(request));
       // `Cache-Control: no-store` comes from the account API's own hook.
       return reply.send({
         password: {
           set: methods.password.set,
           changedAt: methods.password.setAt === undefined ? null : rfc3339(methods.password.setAt),
+          // The rule a change applies (`changePassword`), for a client to
+          // show beside the new password.
+          minLength: accountPoliciesOf(fastify, realm).passwordMinLength,
+          maxLength: PASSWORD_MAX_LENGTH,
         },
-        passkeys: { count: Math.min(methods.passkeys.length, MAX_PASSKEYS) },
+        passkeys: {
+          count: Math.min(methods.passkeys.length, MAX_PASSKEYS),
+          // What the authorization endpoint asks before it starts a
+          // `qauth_action=setup_passkey` (`actionRefusal`).
+          available: env.INTERACTION_UI_ENABLED === true && fastify.passkeySignIn === true,
+        },
         totp: { enabled: methods.totp.set },
         recoveryCodes: {
           remaining: Math.min(methods.recoveryCodes.unused, MAX_RECOVERY_CODES),

@@ -3,7 +3,7 @@ title: Account API from a backend
 description: How a backend for frontend, such as the account console's, calls the account API — the token it holds, the fresh-authentication challenge it answers, and the refusals it must not retry.
 sidebar:
   order: 8
-lastVerified: '2026-11-16'
+lastVerified: '2026-12-21'
 ---
 
 The [account API](/reference/account-api/) is called by backends that hold a person's access
@@ -84,6 +84,23 @@ answers the challenge with `max_age="0"`.
 The guard finds the recovery code through the token's `sid`: the browser session records that its
 sign-in took one. So make the rebind calls with the token of that sign-in's code exchange, within
 the five minutes; a refreshed token names no session and gets the challenge.
+
+## Changing the password
+
+`POST /account/v1-rc.1/password/change` takes the current password and a new one, with a fresh
+token (the strongest factor). Read `GET /account/v1-rc.1/sign-in-methods` first: it says whether
+the account has a password at all (one without answers 404) and the realm's length rule
+(`password.minLength`, `password.maxLength`), which you can show before anything is sent. A
+refused new password is 422 `weak_password`, whose `reasons` list why (`too_short`, `too_long`,
+`blocklisted`, `too_weak`, `breached`); a wrong current password is 400
+`invalid_current_password`, and counts on the account's failure ladder.
+
+A change ends every refresh-token family of the person, yours too, and every browser session but
+the one your token names in `sid`. Your next refresh is refused, so renew the sign-in once the
+change is done: an authorization request in the same browser, without `max_age`, is answered by
+the session the change kept, with no page. The account console does so, and says the password
+changed once it is back (#685). With a refreshed token, which names no session, the change keeps
+none, and the person signs in again.
 
 ## Adding a passkey
 

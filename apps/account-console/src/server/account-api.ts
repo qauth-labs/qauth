@@ -22,8 +22,21 @@ export class AccountApiError extends Error {
    * in seconds. `0` asks for a sign-in now, with the strongest factor.
    */
   readonly maxAge: number | undefined;
+  /**
+   * The `reasons` of a `weak_password` problem: why the new password was
+   * refused, as the contract's codes (`too_short`, `breached`, …).
+   */
+  readonly reasons: readonly string[] | undefined;
 
-  constructor(status: number, details: { code?: string; traceId?: string; maxAge?: number } = {}) {
+  constructor(
+    status: number,
+    details: {
+      code?: string;
+      traceId?: string;
+      maxAge?: number;
+      reasons?: readonly string[];
+    } = {}
+  ) {
     super(
       `The account API answered ${status}${details.code === undefined ? '' : ` ${details.code}`}.`
     );
@@ -32,6 +45,7 @@ export class AccountApiError extends Error {
     this.code = details.code;
     this.traceId = details.traceId;
     this.maxAge = details.maxAge;
+    this.reasons = details.reasons;
   }
 
   /** Whether this is the fresh-authentication challenge of ACC-02. */
@@ -74,7 +88,22 @@ function member(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : undefined;
 }
 
-/** The error a refused answer stands for: the problem document's code, trace id and `max_age`. */
+/** A problem's reason code, as the account contract bounds one. */
+const REASON = /^[a-z][a-z0-9_]{0,63}$/;
+
+/**
+ * The problem's `reasons`, when it is a list of one to eight reason codes,
+ * else `undefined`: nothing else of the problem reaches the page.
+ */
+function reasonsOf(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 8) return undefined;
+  const reasons = value.filter((reason): reason is string => typeof reason === 'string');
+  return reasons.length === value.length && reasons.every((reason) => REASON.test(reason))
+    ? [...new Set(reasons)]
+    : undefined;
+}
+
+/** The error a refused answer stands for: the problem document's code, trace id, `max_age` and `reasons`. */
 async function errorOf(response: Response): Promise<AccountApiError> {
   let problem: Record<string, unknown> = {};
   try {
@@ -89,10 +118,12 @@ async function errorOf(response: Response): Promise<AccountApiError> {
   const traceId = member(problem['trace_id']) ?? member(problem['traceId']);
   const maxAge =
     seconds(problem['max_age']) ?? maxAgeOfChallenge(response.headers.get('www-authenticate'));
+  const reasons = reasonsOf(problem['reasons']);
   return new AccountApiError(response.status, {
     ...(code === undefined ? {} : { code }),
     ...(traceId === undefined ? {} : { traceId }),
     ...(maxAge === undefined ? {} : { maxAge }),
+    ...(reasons === undefined ? {} : { reasons }),
   });
 }
 

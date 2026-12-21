@@ -23,7 +23,8 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 | `/signed-out`     | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing. |
 | `/`               | The overview: each section, with a line on what it holds.                                                                                                          |
 | `/profile`        | Profile (#698).                                                                                                                                                    |
-| `/security`       | Sign-in and security: the password, passkeys, the authenticator app, recovery codes (#685 to #687, #690).                                                          |
+| `/security`       | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                |
+| `/security/…`     | The pages of the passkeys, the authenticator app and the recovery codes (`passkeys`, `authenticator-app`, `recovery-codes`), empty until #686 and #687 fill them.  |
 | `/sessions`       | Sessions (#688).                                                                                                                                                   |
 | `/security-log`   | Security log (#689).                                                                                                                                               |
 | `/connected-apps` | Connected apps (#691).                                                                                                                                             |
@@ -54,6 +55,37 @@ too. A route whose guard or loader fails keeps its cause out of the page: the ro
 an error with no message into the page's state for the browser, and the cause goes to the log
 (`src/router.tsx`). Every page is `libs/ui`'s `AppShell`, phone first (ADR-020 §5, criterion 7).
 The messages are `libs/ui/locales/en.json`'s `account.*`, English only.
+
+## Sign-in and security
+
+`/security` (`src/components/sign-in-methods.tsx`) reads the account API's
+`account.signInMethods.get` on the server (`src/server/sign-in-methods.ts`) and shows each way the
+person signs in, with its status and an action. It handles the four account states: password only,
+with passkeys, with an authenticator app, and passkey only.
+
+- **Password**, while the account has one: when it was last changed (a date in the reader's time
+  zone once the page runs, in UTC in the server's render), and the change below. A passkey-only
+  account has no password block: setting a first password is no account API operation.
+- **Passkeys**: how many, with a link to their page. With none, where the realm offers passkeys
+  (`passkeys.available`), the entry is an empty state that suggests adding one; where it does
+  not, there is no entry.
+- **Authenticator app**: on or off, with a link to its page.
+- **Recovery codes**: how many are left, once the account has a passkey or an app.
+
+The password change takes the current password and a new one. The realm's length rule
+(`password.minLength` and `maxLength` of the read) stands under the new password before anything
+is sent, and the form says first what a change ends: the person's sign-ins on other browsers and
+devices, and every app's renewals (an access an app already holds runs out on its own). It is the
+`password.change` action (below): a wrong current password is said under its field, and a refused
+new password lists its reasons under it (`too_short`, `too_long`, `blocklisted`, `too_weak`,
+`breached`; a reason the console does not know is left out), each field marked `aria-invalid` and
+focused. Without JavaScript the form posts to the action route, which takes JSON alone, so a
+password never reaches a URL.
+
+A change ends every refresh-token family of the account, the console's own too (RFC 9700
+§4.14.2). The action therefore renews the console's sign-in once it is done (below): the realm's
+browser session, which the change kept, signs the browser in again without a page, and the page
+then says the password is changed.
 
 ## Sign-in and sessions
 
@@ -86,8 +118,8 @@ process's memory, so several instances of the console need sticky sessions.
 ## Account actions and the fresh sign-in
 
 `POST /actions/account` (`src/server/account-actions.ts`) runs a change of a section for the
-signed-in person, and only the changes the sections register (`src/server/actions.ts`, empty
-until they come): it is no proxy to the account API. It takes JSON of 64 KiB at most, from the
+signed-in person, and only the changes the sections register (`src/server/actions.ts`:
+`password.change` so far): it is no proxy to the account API. It takes JSON of 64 KiB at most, from the
 console's own pages, with the check value:
 
 - `{ "action": "run", "name": "<action>", "input": … }` runs the action. When the account API
@@ -100,11 +132,32 @@ console's own pages, with the check value:
   sign-in: the shell does it (`src/components/account-action.tsx`). An id that is unknown,
   expired, used or another person's answers `closed`.
 
-It answers `done` with the API's data, `signedOut` when the account API no longer takes the
-session's token (any other `401`), `refused` with `502 account_api_unavailable` when the API
-cannot be reached (logged), and `refused` with the API's status, code and trace id otherwise. A
+An action that ends the console's own refresh token (`renewsSignIn`, the password change) does
+not answer `done` at once: the console keeps the result for that person, for ten minutes and one
+read, and answers `{ "kind": "renewSignIn", "url": … }`, the console's sign-in with no `maxAge`,
+coming back to the page with `?renewed=<id>`. The page follows it at once, and so does the shell
+when a resumed action answers it; back on the page, the resume answers the kept result. The
+action's input (the passwords) is not kept past the action. A result that is gone by then (past its
+ten minutes, or kept by another instance of the console) is no change "not made": the change ran
+before the sign-in, so the shell says it may have been made and to check the page.
+
+A kept action holds its input, the passwords of a password change among them, in the console's
+memory while its sign-in is on its way: past its ten minutes it is cleared within a minute, whether
+or not anything else is kept or run.
+
+It answers `done` with the action's name and the API's data, `signedOut` when the account API no
+longer takes the session's token (any other `401`), `refused` with `502 account_api_unavailable`
+when the API cannot be reached (logged), and `refused` with the API's status, code, trace id and,
+for `weak_password`, its `reasons` otherwise, with the action's `name`. A
 body that is not a JSON object is refused `400` before its check value is read.
 `useAccountAction` is the browser side.
+
+In the browser, a refusal the shell's resume reads goes to the page whose form started the action
+when that page claims it (`useResumedRefusal`): the password change says a wrong or refused password
+under its field, as for its own post, and the shell says nothing of it. A refusal that may have come
+after the change reached the account (`account_api_unavailable`, the page's own
+`account_console_unreachable`, or a `5xx` with no problem of the API's, such as a proxy's timeout)
+never says the change was not made: it says it may have been, and to reload the page and check.
 
 ## Request rules
 

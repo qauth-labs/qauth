@@ -238,7 +238,8 @@ describe('the signed-in shell', () => {
 
   it('shows each section empty until it is built, inside the shell', async () => {
     const { browser } = await signedIn();
-    for (const path of SECTION_PATHS) {
+    // The sign-in and security section is built (#685): `security.test.ts`.
+    for (const path of SECTION_PATHS.filter((section) => section !== '/security')) {
       const html = await (await browser.fetch(path)).text();
       expect(html, path).toContain('data-section-state="empty"');
       expect(html, path).toContain(en.t('account.section.empty.heading'));
@@ -392,7 +393,7 @@ describe('an action', () => {
     const answer = await post({ action: 'run', name: 'test.change', input: { note: 'hello' } });
     expect(answer).toEqual({
       status: 200,
-      body: { kind: 'done', data: { changed: '/profile/note' } },
+      body: { kind: 'done', name: 'test.change', data: { changed: '/profile/note' } },
     });
     expect(realm.changes()).toEqual([
       { subject: PERSON_SUBJECT, method: 'PUT', path: '/profile/note', body: { note: 'hello' } },
@@ -439,7 +440,7 @@ describe('an action', () => {
         code: 'unknown_action',
       });
     }
-    // The console ships no action of its own yet: the sections add theirs.
+    // The console's own actions are its sections': the tests' are not among them.
     const shipped = await signedIn({ actions: undefined });
     expect((await shipped.post({ action: 'run', name: 'test.read' })).body).toMatchObject({
       code: 'unknown_action',
@@ -466,6 +467,7 @@ describe('an action', () => {
       status: 503,
       code: 'service_unavailable',
       traceId: FAKE_TRACE_ID,
+      name: 'test.read',
     });
     realm.failAccountApi({ unreachable: true });
     expect((await post({ action: 'run', name: 'test.read' })).body).toEqual({
@@ -533,7 +535,11 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
 
     // Back on the page, the shell asks for the kept action: it runs once.
     const resumed = await post({ action: 'resume', id, returnTo: '/security?tab=password' });
-    expect(resumed.body).toEqual({ kind: 'done', data: { changed: '/profile/note' } });
+    expect(resumed.body).toEqual({
+      kind: 'done',
+      name: 'test.change',
+      data: { changed: '/profile/note' },
+    });
     expect(realm.changes()).toEqual([
       {
         subject: PERSON_SUBJECT,

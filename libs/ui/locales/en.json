@@ -2679,6 +2679,10 @@
     "message": "That change was not made: it waited too long, or it was already made. Start it again.",
     "description": "What a page says when the person comes back from signing in again to a change that is no longer waiting."
   },
+  "account.action.closed-after-renewal": {
+    "message": "Your change may have been made before you were signed in again here, and this page cannot show its result. Check this page before you make the change again.",
+    "description": "What a page says when the account console signed the person in again after a change that ended its sign-in, such as a password change, and could no longer read the change's result: the change was most likely made, so the person checks before making it again."
+  },
   "account.action.sign-in-again": {
     "message": "For this change, sign in again: it needs a recent sign-in.",
     "description": "What a page says when a change needs the person to sign in again. The link to do so follows."
@@ -2694,6 +2698,170 @@
   "account.action.refused": {
     "message": "The change was not made ({errorCode}).",
     "description": "What a page says when the account refused a change. {errorCode} is the refusal's code, such as not_found."
+  },
+  "account.action.undecided": {
+    "message": "We could not tell whether your change was made ({errorCode}). Reload this page and check it before you make the change again.",
+    "description": "What a page says when nothing answered a change, or something other than the account did, after the change may have reached the account: it may have been made. {errorCode} is the code, such as account_api_unavailable."
+  },
+  "account.action.done.password-change": {
+    "message": "Your password is changed. You stay signed in here, and you were signed out on other browsers and devices. Apps that use your account must sign in again once the access they hold runs out.",
+    "description": "What the sign-in and security page says once the person's password is changed: every other browser and device signed in to the account was signed out, and no app can renew its access; an access an app already holds works until it runs out, as the realm's access token lifetime says."
+  },
+  "account.action.renewing": {
+    "message": "Your change is saved. Signing you in again here…",
+    "description": "What a page says while the account console signs the person in again after a change that ended its own sign-in, such as a password change. The person is asked nothing. The link to continue by hand follows."
+  },
+  "account.action.renewing-link": {
+    "message": "Continue",
+    "description": "The link after the same sentence, for a browser that does not go on by itself."
+  },
+  "account.security.methods.heading": {
+    "message": "Ways you sign in",
+    "description": "The heading of the list of the person's sign-in methods on the sign-in and security page: the password, passkeys, the authenticator app and recovery codes."
+  },
+  "account.security.password.name": {
+    "message": "Password",
+    "description": "The heading of the password's entry in that list."
+  },
+  "account.security.password.status.set": {
+    "message": "Set",
+    "description": "The password's status when the account has one and this service does not know when it was last changed."
+  },
+  "account.security.password.status.changed": {
+    "message": "Last changed {time}",
+    "description": "The password's status: when it was last changed. {time} is a date, such as \"14 August 2026\"."
+  },
+  "account.security.password.action": {
+    "message": "Change password",
+    "description": "A link in the password's entry to the form below that changes it."
+  },
+  "account.security.passkeys.name": {
+    "message": "Passkeys",
+    "description": "The heading of the passkeys' entry in the list of sign-in methods, and of the passkeys' own page."
+  },
+  "account.security.passkeys.status": {
+    "message": "{count, plural, one {# passkey} other {# passkeys}}",
+    "description": "The passkeys' status: how many the account has. A passkey signs in with a fingerprint, a face or a device's screen lock."
+  },
+  "account.security.passkeys.empty": {
+    "message": "No passkeys yet",
+    "description": "The passkeys' status when the account has none and this service offers them."
+  },
+  "account.security.passkeys.suggestion": {
+    "message": "A passkey signs you in with your fingerprint, face or screen lock instead of a password. Nobody can trick you into giving it away, and there is nothing to remember.",
+    "description": "Under that status: why to add a passkey."
+  },
+  "account.security.passkeys.add": {
+    "message": "Add a passkey",
+    "description": "A link to the passkeys' page, where the person adds one."
+  },
+  "account.security.passkeys.manage": {
+    "message": "Manage passkeys",
+    "description": "A link to the passkeys' page, where the person renames or removes them."
+  },
+  "account.security.passkeys.intro": {
+    "message": "The passkeys that sign in to your account.",
+    "description": "The first line of the passkeys' own page."
+  },
+  "account.security.totp.name": {
+    "message": "Authenticator app",
+    "description": "The heading of the authenticator app's entry in the list of sign-in methods, and of its own page. An authenticator app shows a six-digit code that changes every 30 seconds."
+  },
+  "account.security.totp.on": {
+    "message": "On",
+    "description": "The authenticator app's status when the account has one."
+  },
+  "account.security.totp.off": {
+    "message": "Off",
+    "description": "The authenticator app's status when the account has none."
+  },
+  "account.security.totp.manage": {
+    "message": "Manage the authenticator app",
+    "description": "A link to the authenticator app's page, where the person removes it."
+  },
+  "account.security.totp.set-up": {
+    "message": "Set up an authenticator app",
+    "description": "A link to the authenticator app's page, where the person sets one up."
+  },
+  "account.security.totp.intro": {
+    "message": "The app that gives you a code when you sign in.",
+    "description": "The first line of the authenticator app's own page."
+  },
+  "account.security.recovery-codes.name": {
+    "message": "Recovery codes",
+    "description": "The heading of the recovery codes' entry in the list of sign-in methods, and of their own page. A recovery code signs in once, in place of a lost passkey or authenticator app."
+  },
+  "account.security.recovery-codes.status": {
+    "message": "{count, plural, =0 {None left} one {# left} other {# left}}",
+    "description": "The recovery codes' status: how many unused codes the account has left."
+  },
+  "account.security.recovery-codes.manage": {
+    "message": "Manage recovery codes",
+    "description": "A link to the recovery codes' page, where the person makes a new set."
+  },
+  "account.security.recovery-codes.intro": {
+    "message": "Codes that sign you in once each when you lose your passkey or authenticator app.",
+    "description": "The first line of the recovery codes' own page."
+  },
+  "account.security.back": {
+    "message": "Back to sign-in and security",
+    "description": "A link at the top of the pages of the passkeys, the authenticator app and the recovery codes, back to the sign-in and security page."
+  },
+  "account.security.password.heading": {
+    "message": "Change your password",
+    "description": "The heading of the form that changes the person's password."
+  },
+  "account.security.password.lead": {
+    "message": "Changing your password signs you out on other browsers and devices, and stops the apps that use your account from renewing their access: an app may keep working until the access it holds runs out. You stay signed in here.",
+    "description": "Under that heading, before the fields: what changing the password ends, said before it is changed. An access an app already holds is not ended: it runs out on its own, as the realm's access token lifetime says."
+  },
+  "account.security.password.current": {
+    "message": "Current password",
+    "description": "The label of the field for the password the account has now."
+  },
+  "account.security.password.new": {
+    "message": "New password",
+    "description": "The label of the field for the new password."
+  },
+  "account.security.password.rule": {
+    "message": "Use {min} to {max} characters. A few unrelated words make a password that is easy to remember and hard to guess.",
+    "description": "Under the new password field: the shortest ({min}) and the longest ({max}) password this service accepts, in characters, and a tip."
+  },
+  "account.security.password.submit": {
+    "message": "Change password",
+    "description": "The button that changes the password."
+  },
+  "account.security.password.wrong-current": {
+    "message": "That is not your current password.",
+    "description": "Under the current password field, when it was not the account's password."
+  },
+  "account.security.password.refused": {
+    "message": "Choose another password",
+    "description": "The first line of the message shown under the new password field when this service refused it. The reasons are listed under it."
+  },
+  "account.security.password.reason.too-short": {
+    "message": "It has fewer than {min} characters.",
+    "description": "One reason the new password was refused: it is shorter than {min} characters."
+  },
+  "account.security.password.reason.too-long": {
+    "message": "It has more than {max} characters.",
+    "description": "One reason the new password was refused: it is longer than {max} characters."
+  },
+  "account.security.password.reason.blocklisted": {
+    "message": "It is a common password, or it is built from your address or the name of this service.",
+    "description": "One reason the new password was refused: it is on a list of passwords this service does not accept."
+  },
+  "account.security.password.reason.too-weak": {
+    "message": "It would be easy to guess. Make it longer, or add a few words.",
+    "description": "One reason the new password was refused: it would be guessed quickly."
+  },
+  "account.security.password.reason.breached": {
+    "message": "It appeared in a data breach, so others may know it.",
+    "description": "One reason the new password was refused: it is on a list of passwords that leaked from other services."
+  },
+  "account.security.password.throttled": {
+    "message": "Too many wrong passwords. Wait a few minutes, then try again.",
+    "description": "Shown above the button when the password was entered wrong too many times and this service holds the account's password attempts back for a while."
   },
   "account.signed-out.title": {
     "message": "Signed out",

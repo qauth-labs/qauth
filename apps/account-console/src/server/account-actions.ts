@@ -28,6 +28,16 @@ import { LOGIN_PATH } from './console-auth';
  * The browser names the kept action by its id alone, so it cannot change the
  * action or its input between the challenge and the repeat; another person
  * cannot resume it, and it runs at most once.
+ *
+ * An action that ends the console's own refresh token (#685: a password
+ * change ends every refresh-token family of the account, RFC 9700 §4.14.2)
+ * declares it ({@link AccountAction.renewsSignIn}). Once it is done, the
+ * console's session would last only as long as its access token; so the
+ * runner keeps the result, under a random id, for the person, and answers
+ * `renewSignIn`: the console's sign-in, with no `max_age`, coming back to the
+ * page with `?resume=<id>`. The realm's browser session, which the change
+ * kept, signs the browser in again at once, the new session replaces the old
+ * one, and back on the page the resume answers the kept result, once.
  */
 
 /** How long an action waits for its sign-in: the realm's sign-in pages take minutes, not hours. */
@@ -54,6 +64,20 @@ function inputBytes(input: unknown): number {
 /** The query parameter that names the kept action on the page a sign-in comes back to. */
 export const RESUME_PARAMETER = 'resume';
 
+/**
+ * The query parameter that names a kept result on the page a renewed sign-in
+ * comes back to: the change was made before the sign-in, so a result that is
+ * gone by then is no change "not made" (`components/account-action.tsx`).
+ */
+export const RENEWED_PARAMETER = 'renewed';
+
+/**
+ * How often the runner clears what it keeps past its time, while it keeps
+ * anything: a kept action holds its input (the passwords of a password
+ * change), which must not outlive its ten minutes by more than this.
+ */
+const SWEEP_INTERVAL_MS = 60_000;
+
 /** One action a section registers: what it does with the account API, given its input. */
 export interface AccountAction {
   /**
@@ -63,6 +87,11 @@ export interface AccountAction {
   readonly input?: (value: unknown) => unknown;
   /** Do it. What it returns is the page's, as JSON. */
   readonly run: (api: AccountApi, input: unknown) => Promise<unknown>;
+  /**
+   * Whether, once done, it has ended the console's own refresh token: the
+   * runner then renews the sign-in before it answers the result.
+   */
+  readonly renewsSignIn?: boolean;
 }
 
 /** The actions of the console's sections, by name, such as `password.change`. */
@@ -75,10 +104,24 @@ export type ActionInput =
 
 /** What the runner answers. */
 export type ActionResult =
-  | { readonly kind: 'done'; readonly data: unknown }
+  | {
+      readonly kind: 'done';
+      /** The action that was done, as the page named it. */
+      readonly name: string;
+      readonly data: unknown;
+    }
   | {
       /** The account API asks for a recent sign-in: the console's sign-in, coming back to resume. */
       readonly kind: 'signInAgain';
+      readonly url: string;
+    }
+  | {
+      /**
+       * Done, and the console's own refresh token with it: the console's
+       * sign-in, which the page follows at once, coming back to read the
+       * kept result.
+       */
+      readonly kind: 'renewSignIn';
       readonly url: string;
     }
   | {
@@ -90,6 +133,14 @@ export type ActionResult =
       readonly status: number;
       readonly code: string;
       readonly traceId?: string;
+      /** With `weak_password`: why the account API refused the new password. */
+      readonly reasons?: readonly string[];
+      /**
+       * The action the account API refused, as the page named it: so the
+       * page whose form started it says the refusal there, under the field
+       * it is about, even when the shell's resume read it (#685).
+       */
+      readonly name?: string;
     }
   | { readonly kind: 'signedOut' };
 
@@ -115,22 +166,33 @@ export function actionInputOf(value: unknown): ActionInput | undefined {
 
 /**
  * `returnTo`, a path of the console, with `?resume=<id>` set: where the
- * sign-in that answers the challenge comes back to.
+ * sign-in that answers the challenge comes back to. A renewal of the sign-in
+ * names its kept result with `?renewed=<id>` instead.
  */
-export function resumePath(returnTo: string, id: string): string {
+export function resumePath(
+  returnTo: string,
+  id: string,
+  parameter: typeof RESUME_PARAMETER | typeof RENEWED_PARAMETER = RESUME_PARAMETER
+): string {
   const url = new URL(returnTo, 'http://console.invalid');
-  url.searchParams.set(RESUME_PARAMETER, id);
+  url.searchParams.delete(RESUME_PARAMETER);
+  url.searchParams.delete(RENEWED_PARAMETER);
+  url.searchParams.set(parameter, id);
   return `${url.pathname}${url.search}`;
 }
 
-/** A kept action. */
-interface Pending {
+/**
+ * What the runner keeps for a person: an action waiting for its sign-in, or
+ * the result of one done, waiting for the sign-in that renews the session.
+ */
+type Pending = {
   /** The person who started it: theirs from any session of theirs, so it outlives the new sign-in. */
   readonly owner: string;
-  readonly name: string;
-  readonly input: unknown;
   readonly until: number;
-}
+} & (
+  | { readonly kind: 'action'; readonly name: string; readonly input: unknown }
+  | { readonly kind: 'result'; readonly result: ActionResult }
+);
 
 /** The runner of one process: the kept actions live in its memory. */
 export interface ActionRunner {
@@ -153,10 +215,20 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
   const now = options.now ?? Date.now;
   const newId = options.newId ?? (() => randomBytes(16).toString('base64url'));
   const pending = new Map<string, Pending>();
+  let sweeper: ReturnType<typeof setInterval> | undefined;
 
-  function keep(entry: Pending): string {
+  /** Clear what is kept past its time; stop sweeping once nothing is kept. */
+  function sweep(): void {
     const at = now();
     for (const [id, other] of pending) if (other.until <= at) pending.delete(id);
+    if (pending.size === 0 && sweeper !== undefined) {
+      clearInterval(sweeper);
+      sweeper = undefined;
+    }
+  }
+
+  function keep(entry: Pending): string {
+    sweep();
     // One person's kept actions are bounded: the oldest of theirs goes first.
     const theirs = [...pending].filter(([, other]) => other.owner === entry.owner);
     for (const [id] of theirs.slice(0, Math.max(0, theirs.length - MAX_PENDING_PER_PERSON + 1))) {
@@ -167,6 +239,12 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     if (pending.size > MAX_PENDING) {
       const oldest = pending.keys().next().value;
       if (oldest !== undefined) pending.delete(oldest);
+    }
+    // Swept whether or not anything else is kept or run meanwhile; the timer
+    // keeps no process alive.
+    if (sweeper === undefined) {
+      sweeper = setInterval(sweep, SWEEP_INTERVAL_MS);
+      sweeper.unref();
     }
     return id;
   }
@@ -181,14 +259,21 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
   ): Promise<ActionResult> {
     const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
     if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
+    let data: unknown;
     try {
-      return { kind: 'done', data: await action.run(api, input) };
+      data = await action.run(api, input);
     } catch (error) {
       if (error instanceof SessionError) return { kind: 'signedOut' };
       if (!(error instanceof AccountApiError)) throw error;
       if (error.isFreshAuthenticationChallenge) {
         // Nothing changed: the action waits for the sign-in the API asks for.
-        const id = keep({ owner, name, input, until: now() + PENDING_LIFETIME_MS });
+        const id = keep({
+          kind: 'action',
+          owner,
+          name,
+          input,
+          until: now() + PENDING_LIFETIME_MS,
+        });
         const back = encodeURIComponent(resumePath(returnTo, id));
         return {
           kind: 'signInAgain',
@@ -202,12 +287,24 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         status: error.status,
         code: error.code ?? 'unknown',
         ...(error.traceId === undefined ? {} : { traceId: error.traceId }),
+        ...(error.reasons === undefined ? {} : { reasons: error.reasons }),
+        name,
       };
     }
+    const done: ActionResult = { kind: 'done', name, data };
+    if (action.renewsSignIn !== true) return done;
+    // The action ended the session's refresh token: the result waits for the
+    // sign-in that renews it. Its input (a password) is not kept.
+    const id = keep({ kind: 'result', owner, result: done, until: now() + PENDING_LIFETIME_MS });
+    return {
+      kind: 'renewSignIn',
+      url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(returnTo, id, RENEWED_PARAMETER))}`,
+    };
   }
 
   return {
     async run(api, owner, input, returnTo) {
+      sweep();
       if (input.action === 'run') {
         const action = Object.hasOwn(actions, input.name) ? actions[input.name] : undefined;
         if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
@@ -228,6 +325,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       }
       // Once: a second resume of the same id finds nothing.
       pending.delete(input.id);
+      if (entry.kind === 'result') return entry.result;
       return attempt(api, owner, entry.name, entry.input, returnTo);
     },
   };

@@ -1,6 +1,15 @@
 import { Alert } from '@qauth-labs/ui';
-import { useTranslator } from '@qauth-labs/ui/i18n';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type { ActionResult } from '../server/account-actions';
 
@@ -11,6 +20,17 @@ import type { ActionResult } from '../server/account-actions';
  * API asks for a recent sign-in, the page goes to the console's sign-in with
  * the `max_age` it asked for, and comes back with `?resume=<id>`: the shell's
  * {@link ResumedAction} then asks the server to repeat the action, once.
+ *
+ * An action that ended the console's own refresh token (#685, the password
+ * change) answers `renewSignIn` once done: the page follows the console's
+ * sign-in at once, the realm's session signs the browser in again with no
+ * page of its own, and the shell reads the kept result back the same way.
+ *
+ * A refusal the shell's resume reads goes to the page whose form started the
+ * action, when that page words it ({@link useResumedRefusal}: the password
+ * change says a wrong or refused password under its field); the shell says
+ * every other answer. An answer that leaves it open whether the change was
+ * made ({@link isUndecided}) never says it was not.
  */
 
 /** The action route. */
@@ -99,7 +119,7 @@ export function useAccountAction(
           ...(input === undefined ? {} : { input }),
         }).catch(() => UNREACHABLE);
         setState({ kind: 'finished', result });
-        if (result.kind === 'signInAgain') navigate(result.url);
+        if (result.kind === 'signInAgain' || result.kind === 'renewSignIn') navigate(result.url);
         return result;
       } finally {
         running.current = false;
@@ -110,12 +130,52 @@ export function useAccountAction(
   return { state, run };
 }
 
+/** The codes of a refusal that came after the change may have reached the account. */
+const UNDECIDED_CODES: ReadonlySet<string> = new Set([
+  // The console's server could not reach the account API, or read its answer.
+  'account_api_unavailable',
+  // The page could not reach the console, or read its answer.
+  'account_console_unreachable',
+]);
+
+/**
+ * Whether a refusal leaves it open whether the change was made: nothing
+ * answered it, or something other than the account API did (a 5xx with no
+ * problem of the API's, as a proxy's timeout), once the call may have
+ * reached the account. Saying "not made" then would have the person make the
+ * change again: a password change, with a password that may be the old one,
+ * on the account's attempt ladder.
+ */
+export function isUndecided(result: ActionResult): boolean {
+  return (
+    result.kind === 'refused' &&
+    (UNDECIDED_CODES.has(result.code) || (result.status >= 500 && result.code === 'unknown'))
+  );
+}
+
+/** What a page says once `name` is done: the action's own words where it has them. */
+function doneMessage(t: Translator['t'], name: string): string {
+  switch (name) {
+    case 'password.change':
+      return t('account.action.done.password-change');
+    default:
+      return t('account.action.done');
+  }
+}
+
 /** What a finished action's page says. */
 export function ActionOutcome({ result }: { readonly result: ActionResult }) {
   const { t } = useTranslator();
   switch (result.kind) {
     case 'done':
-      return <Alert variant="success">{t('account.action.done')}</Alert>;
+      return <Alert variant="success">{doneMessage(t, result.name)}</Alert>;
+    case 'renewSignIn':
+      return (
+        <Alert variant="info">
+          {t('account.action.renewing')}{' '}
+          <a href={result.url}>{t('account.action.renewing-link')}</a>
+        </Alert>
+      );
     case 'closed':
       return <Alert variant="warning">{t('account.action.closed')}</Alert>;
     case 'signInAgain':
@@ -128,36 +188,88 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
     case 'signedOut':
       return <Alert variant="warning">{t('account.action.signed-out')}</Alert>;
     case 'refused':
-      return (
+      return isUndecided(result) ? (
+        <Alert variant="warning">{t('account.action.undecided', { errorCode: result.code })}</Alert>
+      ) : (
         <Alert variant="error">{t('account.action.refused', { errorCode: result.code })}</Alert>
       );
   }
+}
+
+/** What the shell's resume read, for the pages under it. */
+interface Resumed {
+  readonly result: ActionResult | undefined;
+  /** Say `name`'s refusals on the calling page, not in the shell, until the returned function runs. */
+  readonly claim: (name: string) => () => void;
+}
+
+const ResumedContext = createContext<Resumed>({
+  result: undefined,
+  claim: () => () => undefined,
+});
+
+/**
+ * The refusal of the action `name` that the shell's resume read, for the
+ * page whose form started it: the page says it where it says its own, and
+ * the shell says nothing of it. `undefined` while there is none.
+ */
+export function useResumedRefusal(
+  name: string
+): Extract<ActionResult, { kind: 'refused' }> | undefined {
+  const { result, claim } = useContext(ResumedContext);
+  useEffect(() => claim(name), [claim, name]);
+  return result?.kind === 'refused' && result.name === name ? result : undefined;
 }
 
 /**
  * The shell's half of the challenge: on a page the console's sign-in came
  * back to with `?resume=<id>`, it asks the server to repeat the kept action,
  * takes the id out of the address, and says how it went. A second challenge
- * is shown, not followed: the person chooses to sign in again.
+ * is shown, not followed: the person chooses to sign in again. A renewal is
+ * followed: the change is made, and the sign-in asks the person nothing.
+ * After a renewal (`?renewed=<id>`) the change was made already: a result
+ * that is gone says to check the page, never that the change was not made.
+ * A refusal that the page under it claims ({@link useResumedRefusal}) is the
+ * page's to say.
  */
 export function ResumedAction({
   csrf,
   post = postAction,
+  navigate = (url: string) => window.location.assign(url),
+  children,
 }: {
   readonly csrf: string;
   readonly post?: ActionPost;
+  readonly navigate?: (url: string) => void;
+  /** The page, which can read a refusal of its own action. */
+  readonly children?: ReactNode;
 }) {
   const { t } = useTranslator();
   const [state, setState] = useState<ActionState>({ kind: 'idle' });
+  const [afterRenewal, setAfterRenewal] = useState(false);
+  const [claims, setClaims] = useState<readonly string[]>([]);
   const started = useRef(false);
+
+  const claim = useCallback((name: string) => {
+    setClaims((names) => [...names, name]);
+    return () =>
+      setClaims((names) => {
+        const at = names.indexOf(name);
+        return at === -1 ? names : [...names.slice(0, at), ...names.slice(at + 1)];
+      });
+  }, []);
+  const result = state.kind === 'finished' ? state.result : undefined;
+  const resumed = useMemo(() => ({ result, claim }), [result, claim]);
 
   useEffect(() => {
     if (started.current) return;
     const url = new URL(window.location.href);
-    const id = url.searchParams.get('resume');
+    const renewed = url.searchParams.get('renewed');
+    const id = url.searchParams.get('resume') ?? renewed;
     if (id === null) return;
     started.current = true;
     url.searchParams.delete('resume');
+    url.searchParams.delete('renewed');
     window.history.replaceState(
       window.history.state,
       '',
@@ -165,18 +277,33 @@ export function ResumedAction({
     );
     setState({ kind: 'running' });
     post({ csrf, returnTo: `${url.pathname}${url.search}`, action: 'resume', id })
-      .then((result) => setState({ kind: 'finished', result }))
+      .then((result) => {
+        setAfterRenewal(renewed !== null);
+        setState({ kind: 'finished', result });
+        if (result.kind === 'renewSignIn') navigate(result.url);
+      })
       .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
-  }, [csrf, post]);
+  }, [csrf, post, navigate]);
 
-  if (state.kind === 'idle') return null;
+  const claimed =
+    result?.kind === 'refused' && result.name !== undefined && claims.includes(result.name);
   return (
-    <div data-resumed-action="">
-      {state.kind === 'running' ? (
-        <Alert variant="info">{t('account.action.resuming')}</Alert>
-      ) : (
-        <ActionOutcome result={state.result} />
+    <ResumedContext.Provider value={resumed}>
+      {state.kind === 'idle' || claimed ? null : (
+        <div data-resumed-action="">
+          {state.kind === 'running' ? (
+            <Alert variant="info">{t('account.action.resuming')}</Alert>
+          ) : state.result.kind === 'closed' && afterRenewal ? (
+            // The change ran before the renewed sign-in: a result gone by then
+            // (past its ten minutes, or kept by another instance) is no change
+            // "not made", which would have the person make it again.
+            <Alert variant="warning">{t('account.action.closed-after-renewal')}</Alert>
+          ) : (
+            <ActionOutcome result={state.result} />
+          )}
+        </div>
       )}
-    </div>
+      {children}
+    </ResumedContext.Provider>
   );
 }

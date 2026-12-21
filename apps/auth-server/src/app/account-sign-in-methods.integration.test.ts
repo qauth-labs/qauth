@@ -355,8 +355,10 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       expect(response.headers['cache-control']).toBe('no-store');
       const body = response.json();
       expect(body).toEqual({
-        password: { set: true, changedAt: expect.any(String) },
-        passkeys: { count: 0 },
+        // The realm's password policy, as a change applies it: the default length.
+        password: { set: true, changedAt: expect.any(String), minLength: 15, maxLength: 256 },
+        // The suite runs without the interaction UI, so no passkey set-up can start.
+        passkeys: { count: 0, available: false },
         totp: { enabled: false },
         recoveryCodes: { remaining: 0 },
         linkedAccounts: { count: 0 },
@@ -428,8 +430,8 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       const response = await read(await token(userId));
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toEqual({
-        password: { set: false, changedAt: null },
-        passkeys: { count: 1 },
+        password: { set: false, changedAt: null, minLength: 15, maxLength: 256 },
+        passkeys: { count: 1, available: false },
         totp: { enabled: false },
         recoveryCodes: { remaining: 0 },
         linkedAccounts: { count: 0 },
