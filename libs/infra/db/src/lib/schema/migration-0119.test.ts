@@ -136,6 +136,13 @@ describe('migration 0119 (a person’s own address change)', () => {
     ]) {
       expect(contact, guard).toContain(guard);
     }
+    // A password committed while the lock waited is seen by a statement of its own.
+    const locked = contact.indexOf('FOR UPDATE OF u');
+    const recheck = contact.indexOf(
+      `IF EXISTS (\n    SELECT 1 FROM public."user_credentials" c\n     WHERE c."user_id" = p_user_id\n       AND c."provider_type" = 'password'\n  ) THEN\n    RETURN false;`
+    );
+    expect(recheck).toBeGreaterThan(locked);
+    expect(recheck).toBeLessThan(contact.indexOf('INSERT INTO public."user_attributes"'));
     expect(contact).toMatch(/VALUES \(p_user_id, 'self_reported', 'email', p_to, true,/);
     // The link that went to the old address stops with the change.
     expect(contact).toContain(

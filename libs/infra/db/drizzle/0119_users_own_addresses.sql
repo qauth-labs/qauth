@@ -182,6 +182,17 @@ BEGIN
   IF NOT FOUND THEN
     RETURN false;
   END IF;
+  -- Asked again in a statement of its own: the lock above read the
+  -- credentials as they stood before it waited, and an account set-up that
+  -- committed a password meanwhile held the row's key lock until then. Once
+  -- the lock is held, no password can be added before this commits.
+  IF EXISTS (
+    SELECT 1 FROM public."user_credentials" c
+     WHERE c."user_id" = p_user_id
+       AND c."provider_type" = 'password'
+  ) THEN
+    RETURN false;
+  END IF;
   IF public."users_own_contact_address"(p_realm_id, p_user_id) IS DISTINCT FROM p_from THEN
     RETURN false;
   END IF;
