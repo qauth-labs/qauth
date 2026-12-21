@@ -369,13 +369,15 @@ jobs:
   # when no UI project is affected. `always()`, so the job runs and fails when
   # a project failed or the run was cancelled: a job its condition skips
   # reports success, and a required check that was skipped does not block a
-  # merge.
+  # merge. The step carries `always()` too: under the default `success()` a
+  # cancelled run would skip it, and the job would pass with nothing checked.
   ui-checks:
     needs: [ui-checks-plan, ui-checks-project]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
       - name: Every affected project's checks passed
+        if: ${{ always() }}
         run: |
           test "$PLAN" = success
           test "$PROJECTS" = success || { test "$PROJECTS" = skipped && test "$AFFECTED" = '[]'; }
