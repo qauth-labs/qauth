@@ -663,8 +663,8 @@ export const securityLogEntrySchema = object(
     location: ref('Location'),
     client: ref('ClientReference'),
     credentialType: closedEnum(
-      ['password', 'passkey', 'totp'],
-      'For `credential_added`, `credential_removed` and `credential_disabled`: which credential.'
+      ['password', 'passkey', 'totp', 'recovery_codes'],
+      'For `credential_added`, `credential_removed` and `credential_disabled`: which credential. `recovery_codes` is the set of recovery codes an admin removed (`credential_removed`).'
     ),
     reportable: boolean(
       'Whether "this wasn’t me" may be reported on it: a sign-in not yet reported.'

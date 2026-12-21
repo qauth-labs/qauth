@@ -360,8 +360,8 @@ export interface SecurityLogEntry {
   device?: Device;
   location?: Location;
   client?: ClientReference;
-  /** For `credential_added`, `credential_removed` and `credential_disabled`: which credential. */
-  credentialType?: 'password' | 'passkey' | 'totp';
+  /** For `credential_added`, `credential_removed` and `credential_disabled`: which credential. `recovery_codes` is the set of recovery codes an admin removed (`credential_removed`). */
+  credentialType?: 'password' | 'passkey' | 'totp' | 'recovery_codes';
   /** Whether "this wasn’t me" may be reported on it: a sign-in not yet reported. */
   reportable: boolean;
 }

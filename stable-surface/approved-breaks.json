@@ -32,6 +32,17 @@
       },
       "ref": "#696",
       "release": "v0.4.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "response-property-enum-value-added",
+        "operation": "GET /account/v1-rc.1/security-log",
+        "fingerprint": "ba74a76b69ba",
+        "text": "added the new `recovery_codes` enum value to the `items/items/credentialType` response property for the response status `200`"
+      },
+      "ref": "#689",
+      "release": "v0.4.0"
     }
   ]
 }
