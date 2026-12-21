@@ -1,0 +1,534 @@
+# The account console's recovery codes page (#687; ACC-07, ADR-020 §3), as the console draws it
+# (apps/account-console/src/components/recovery-codes.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml), under the heading and line every page of a sign-in method has
+# (MethodPage, apps/account-console/src/components/sign-in-methods.tsx).
+#
+# - The page renders on the server with how many codes are left and when the set was made, and never a code; making
+#   a new set runs in its script (script: actions), which posts JSON to the console's action route.
+# - An account with no passkey and no authenticator app reads that it has no codes, with links to the passkeys and
+#   authenticator app pages.
+# - The new set is a sheet above the count, as the realm's own recovery codes page shows one (CER-07): the ten codes
+#   in a list named for a screen reader, Copy the codes where the browser lets the page use the clipboard, Download
+#   the codes and Print the codes (the list alone, black on white), then "I have saved my recovery codes" and Done.
+#   Here one code stands for the ten. Its heading takes the focus once the dialog has given it back to its button;
+#   after Done, the line that says the codes are no longer shown takes it.
+# - The dialog is the design system's Dialog (libs/ui/src/interactive/dialog.tsx), an alert dialog labelled by its
+#   title, which traps the focus, gives it back to Make new codes when it closes, and cannot be closed while its
+#   change is on its way.
+# - Not drawn: the shell, the way back to the sign-in and security section, the hidden print-only heading, the status
+#   that says the codes were copied, and the link that continues a new sign-in by hand.
+schema: delurio-graph/0
+kind: ui
+id: account.console-recovery-codes
+flow: account.console-recovery-codes
+status: captured
+title: The account console's recovery codes page
+catalog: catalog/en.json
+locales: [en]
+task: { key: RecoveryCodes.task }
+changes: { key: RecoveryCodes.changes }
+samples:
+  count: '2'
+  issuedAt: 'Oct 2, 2026'
+  recoveryCode: ABCD-EFGH-JKLM-NPQR
+  errorCode: service_unavailable
+
+focus:
+  showingCodes: sheetHeading
+  savingNotConfirmed: savedBox
+  codesSaved: savedStatus
+  regenerationClosed: regenerateButton
+
+nodes:
+  recoveryCodesPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/recovery-codes.tsx:273
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RecoveryCodes.heading }
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/sign-in-methods.tsx:465
+  intro:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.intro }
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/sign-in-methods.tsx:466
+  noneText:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.none }
+    when: 'not secondFactor'
+    in: [recovery_codes_page.shown]
+    source: apps/account-console/src/components/recovery-codes.tsx:163
+  addPasskeyLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: secondary
+    name: { key: RecoveryCodes.addPasskey }
+    text: { key: RecoveryCodes.addPasskey }
+    when: 'not secondFactor'
+    in: [recovery_codes_page.shown]
+    source: apps/account-console/src/components/recovery-codes.tsx:165
+  setUpAppLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: secondary
+    name: { key: RecoveryCodes.setUpApp }
+    text: { key: RecoveryCodes.setUpApp }
+    when: 'not secondFactor'
+    in: [recovery_codes_page.shown]
+    source: apps/account-console/src/components/recovery-codes.tsx:166
+  savedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: RecoveryCodes.saved }
+    in: [codesSaved]
+    source: apps/account-console/src/components/recovery-codes.tsx:179
+  sheetHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RecoveryCodes.sheet.heading }
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:87
+  sheetLead:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.sheet.lead }
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:89
+  sheetOnce:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.sheet.once }
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:90
+  codeList:
+    type: list
+    component: List
+    role: list
+    name: { key: RecoveryCodes.sheet.listLabel }
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:97
+  recoveryCode:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.sheet.code, params: { recoveryCode: recoveryCode } }
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:102
+  copyCodes:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: RecoveryCodes.sheet.copy }
+    text: { key: RecoveryCodes.sheet.copy }
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:108
+  downloadCodes:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: RecoveryCodes.sheet.download }
+    text: { key: RecoveryCodes.sheet.download }
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:115
+  printCodes:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: RecoveryCodes.sheet.print }
+    text: { key: RecoveryCodes.sheet.print }
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:118
+  savedBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    name: { key: RecoveryCodes.sheet.confirm }
+    text: { key: RecoveryCodes.sheet.confirm }
+    checked: 'saved'
+    emits: TICK
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:133
+  confirmNeeded:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.sheet.confirmNeeded }
+    in: [savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:145
+  doneButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: RecoveryCodes.sheet.done }
+    text: { key: RecoveryCodes.sheet.done }
+    emits: DONE_SAVING
+    in: [showingCodes, savingNotConfirmed]
+    source: apps/account-console/src/components/recovery-code-sheet.tsx:150
+  statusHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RecoveryCodes.statusHeading }
+    when: secondFactor
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/recovery-codes.tsx:194
+  remainingLabel:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.remainingLabel }
+    when: secondFactor
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/recovery-codes.tsx:200
+  remaining:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.remaining, params: { count: count } }
+    when: secondFactor
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/recovery-codes.tsx:201
+  issuedLabel:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.issuedLabel }
+    when: secondFactor
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/recovery-codes.tsx:208
+  issued:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.issued, params: { issuedAt: issuedAt } }
+    when: secondFactor
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/recovery-codes.tsx:114
+  fewLeftAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: RecoveryCodes.fewLeft, params: { count: count } }
+    when: "secondFactor and left == 'few'"
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+    source: apps/account-console/src/components/recovery-codes.tsx:218
+  usedUpAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: RecoveryCodes.usedUp }
+    when: "secondFactor and left == 'none'"
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+    source: apps/account-console/src/components/recovery-codes.tsx:215
+  regenerateHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RecoveryCodes.regenerateHeading }
+    when: secondFactor
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/recovery-codes.tsx:228
+  regenerateLead:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.regenerateLead }
+    when: secondFactor
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/recovery-codes.tsx:230
+  regenerateButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: RecoveryCodes.regenerateButton }
+    text: { key: RecoveryCodes.regenerateButton }
+    emits: OPEN_REGENERATE
+    when: secondFactor
+    in:
+      - recovery_codes_page.shown
+      - regenerationClosed
+      - regenerationSignsInAgain
+      - codesSaved
+      - codesLeft
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+      - showingCodes
+      - savingNotConfirmed
+    source: apps/account-console/src/components/recovery-codes.tsx:232
+  regenerateDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: regenerateTitle }
+    in:
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+    source: apps/account-console/src/components/recovery-codes.tsx:89
+  regenerateTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RecoveryCodes.regenerateTitle }
+    in:
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+    source: apps/account-console/src/components/recovery-codes.tsx:89
+  regenerateBody:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.regenerateBody }
+    in:
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+    source: apps/account-console/src/components/recovery-codes.tsx:103
+  keepButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: RecoveryCodes.keep }
+    text: { key: RecoveryCodes.keep }
+    emits: CANCEL
+    in:
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+    source: apps/account-console/src/components/recovery-codes.tsx:95
+  confirmRegenerate:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: RecoveryCodes.confirm }
+    text: { key: RecoveryCodes.confirm }
+    emits: CONFIRM
+    in:
+      - confirmingRegeneration
+      - conflictRefused
+      - regenerationSignedOut
+      - regenerationRefused
+      - regenerationUndecided
+    source: apps/account-console/src/components/recovery-codes.tsx:98
+  conflictAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: RecoveryCodes.conflict }
+    in: [conflictRefused]
+    source: apps/account-console/src/components/recovery-codes.tsx:54
+  signedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: RecoveryCodes.signedOut }
+    in: [regenerationSignedOut]
+    source: apps/account-console/src/components/recovery-codes.tsx:56
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: RecoveryCodes.refused, params: { errorCode: errorCode } }
+    in: [regenerationRefused]
+    source: apps/account-console/src/components/recovery-codes.tsx:56
+  undecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: RecoveryCodes.undecided, params: { errorCode: errorCode } }
+    in: [regenerationUndecided]
+    source: apps/account-console/src/components/recovery-codes.tsx:56
+  signingInStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: RecoveryCodes.signingIn }
+    in: [regenerationSignsInAgain]
+    source: apps/account-console/src/components/recovery-codes.tsx:56
+
+edges:
+  - { labelledBy: [regenerateDialog, regenerateTitle] }
+  - { returnsFocus: [regenerateDialog, regenerateButton] }
+
+rules:
+  - id: ask-before-a-new-set
+    rule: >-
+      A new set is made only once the person confirms it in its alert dialog, which says the old codes stop working;
+      Keep my codes and Escape close the dialog, send nothing, and give the focus back to Make new codes.
+  - id: codes-shown-once
+    rule: >-
+      A new set is shown once, from the page's memory, never in the page the server renders or in its address: Done
+      forgets it once the person ticks that they saved it, and leaving or reloading the page forgets it too.

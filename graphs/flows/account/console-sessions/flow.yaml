@@ -233,11 +233,11 @@ states:
         say: >-
           every other session ended: the page goes to the console's sign-in, which the realm's session answers without
           a page, and back on the page the result is read
-        source: apps/account-console/src/server/account-actions.ts:446
+        source: apps/account-console/src/server/account-actions.ts:463
       FAIL.notRenewed:
         target: everywhereRefused
         say: "the renewed sign-in still gave no token that names this browser's session: nothing ended"
-        source: apps/account-console/src/server/account-actions.ts:387
+        source: apps/account-console/src/server/account-actions.ts:400
       FAIL.signedOut:
         target: everywhereSignedOut
         say: 'the session ended, or the account API refused its token'

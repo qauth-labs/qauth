@@ -26,5 +26,6 @@
   "Nav.signOut": "Sign out",
   "Nav.signOutRoute": "Sign out",
   "Nav.signedOut": "Signed out",
+  "Nav.setUpAuthenticatorApp": "Set up an authenticator app",
   "Persona.signedInPerson": "Signed-in person"
 }

@@ -7,11 +7,13 @@
 # - What each page does is its flow's: the sign-in, the sign-out and the gate of the signed-in pages are
 #   flows/account/console-sign-in, and the change that asks for a recent sign-in and its resume are
 #   flows/account/console-fresh-authentication. The sign-in and security section is flows/account/console-security
-#   (#685, ACC-04), the sessions section flows/account/console-sessions (#688, ACC-06), and the passkeys page under the
-#   sign-in and security section flows/account/console-passkeys (#686); every other section is an empty state today,
-#   and each gets its own flow as it is built (ACC-05 to ACC-12). The pages of the authenticator app and the recovery
-#   codes, under the sign-in and security section, are empty until #687 builds them. Add a passkey on the passkeys page
-#   goes through the console's sign-in to the realm's passkey set-up, and back to the page.
+#   (#685, ACC-04), the sessions section flows/account/console-sessions (#688, ACC-06), and the pages of the passkeys,
+#   the authenticator app and the recovery codes under the sign-in and security section
+#   flows/account/console-passkeys (#686), flows/account/console-authenticator-app and
+#   flows/account/console-recovery-codes (#687, ACC-07); every other section is an empty state today, and each gets
+#   its own flow as it is built (ACC-05 to ACC-12). Add a passkey on the passkeys page goes through the console's
+#   sign-in to the realm's passkey set-up, and back to the page. The recovery codes page of an account with no passkey
+#   and no authenticator app links to the pages that add one, since its first codes come with it.
 # - The persona is signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
 schema: delurio-graph/0
@@ -81,13 +83,13 @@ pages:
     title: Nav.authenticatorApp
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security_.authenticator-app.tsx:11
+    source: apps/account-console/src/routes/_signed-in/security_.authenticator-app.tsx:137
   recoveryCodes:
     route: /security/recovery-codes
     title: Nav.recoveryCodes
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security_.recovery-codes.tsx:11
+    source: apps/account-console/src/routes/_signed-in/security_.recovery-codes.tsx:82
   sessions:
     route: /sessions
     title: Nav.sessions
@@ -236,6 +238,17 @@ entries:
     how: link
     label: Nav.backToSecurity
     source: apps/account-console/src/components/sign-in-methods.tsx:462
+  # An account with no passkey and no authenticator app has no recovery codes: its first ones come with either (#687).
+  - from: recoveryCodes
+    to: passkeys
+    how: link
+    label: Nav.addPasskey
+    source: apps/account-console/src/components/recovery-codes.tsx:165
+  - from: recoveryCodes
+    to: authenticatorApp
+    how: link
+    label: Nav.setUpAuthenticatorApp
+    source: apps/account-console/src/components/recovery-codes.tsx:166
   - from: signOut
     to: realmEndSession
     how: auto
