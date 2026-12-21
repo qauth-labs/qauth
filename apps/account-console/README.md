@@ -346,7 +346,10 @@ once: the sign-in ceremony is the realm's, and its own suites test it.
 The browser checks build the app in the checks' mode (`vite build --mode checks`, where
 `?state=loading` and `?state=error` show a section's other states; a production build drops
 that code) and serve it with `checks/serve.mts`: the console signed in to the fake realm, behind
-a front that sends that session's cookie. CI's `console-smoke` job builds the image and checks
+a front that sends that session's cookie. A check that changes an account signs in a person of its
+own instead (the front keeps the cookies of a browser that holds `qauth-checks-own-browser`, and
+the fake realm signs in the person its cookie `fake-realm-person` names): the passkey add goes
+through the realm's set-up page, where Chromium's virtual authenticator creates the passkey. CI's `console-smoke` job builds the image and checks
 its answers.
 
 In `docker-compose.yml` the `account-console` service sits behind the `consoles` profile, on port 3003:

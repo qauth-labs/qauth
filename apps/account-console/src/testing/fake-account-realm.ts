@@ -29,6 +29,13 @@
  *   way to sign in (`last_credential`). Its authorization endpoint answers a
  *   passkey set-up (`qauth_action=setup_passkey`) by binding a new passkey
  *   to the person, unless a test has it decline.
+ * - For a browser (`browser`, the browser checks' server alone): the person a
+ *   {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, so a check can
+ *   sign in a person of its own, and the passkey set-up is a page on
+ *   `passkeyOrigin` where the browser's authenticator creates the passkey
+ *   (WebAuthn, `navigator.credentials.create`) before the realm binds one
+ *   and sends the browser back. The realm checks no attestation: the
+ *   realm's own ceremony is tested with the realm.
  *
  * It records every request it is sent. {@link FakeAccountRealm.handle} answers
  * a `Request`, so `checks/serve.mts` serves it over HTTP with Node alone.
@@ -54,6 +61,17 @@ export const PERSON_SUBJECT = '2f6b8a1c-3d4e-4f5a-8b6c-7d8e9f0a1b2c';
 export const OTHER_SUBJECT = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 /** The person's name in the ID token. */
 export const PERSON_NAME = 'Ada Lovelace';
+
+/**
+ * The cookie, on the realm's origin, that names the person a browser signs in
+ * as (a UUID), with the `browser` option: none signs in the person.
+ */
+export const FAKE_REALM_PERSON_COOKIE = 'fake-realm-person';
+
+/** The fake realm's passkey set-up page, with the `browser` option. */
+const SET_UP_PAGE_PATH = '/setup-passkey';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The account API's prefix, on the issuer's origin. */
 export const ACCOUNT_PREFIX = '/account/v1-rc.1/';
@@ -221,6 +239,15 @@ export interface FakeAccountRealmOptions {
    * and run for longer, give a longer one.
    */
   readonly freshSeconds?: number;
+  /**
+   * The realm's pages a browser goes through, for the browser checks: the
+   * person the {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, and a
+   * passkey set-up is a page on `passkeyOrigin` (the realm's origin by a host
+   * name, since WebAuthn takes no IP address as the relying party), where the
+   * browser's authenticator creates the passkey. Without it the realm binds
+   * the passkey as it answers the authorization request.
+   */
+  readonly browser?: { readonly passkeyOrigin: string };
 }
 
 export interface FakeAccountRealm {
@@ -292,6 +319,8 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
     status,
     headers: { 'content-type': 'application/json', ...headers },
   });
+
+const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
 
 const problem = (
   status: number,
@@ -474,26 +503,128 @@ export async function createFakeAccountRealm(
     });
   }
 
-  function authorize(authorizationUrl: string): string {
-    const query = new URL(authorizationUrl).searchParams;
+  /** A code for `subject`, and the callback that carries it. */
+  function issueCode(query: URLSearchParams, subject: string): string {
     counter += 1;
     const code = `fake-code-${counter}-${crypto.randomUUID()}`;
     const redirectUri = query.get('redirect_uri') ?? '';
     codes.set(code, {
-      subject: nextSubject,
-      sid: browserSessionFor(nextSubject),
+      subject,
+      sid: browserSessionFor(subject),
       challenge: query.get('code_challenge') ?? '',
       nonce: query.get('nonce') ?? '',
       redirectUri,
       backdate,
       used: false,
     });
-    if (query.get('qauth_action') === 'setup_passkey') setUpPasskey(nextSubject);
     const callback = new URL(redirectUri);
     callback.searchParams.set('code', code);
     callback.searchParams.set('state', query.get('state') ?? '');
     callback.searchParams.set('iss', issuer);
     return callback.href;
+  }
+
+  function authorize(authorizationUrl: string): string {
+    const query = new URL(authorizationUrl).searchParams;
+    const callback = issueCode(query, nextSubject);
+    if (query.get('qauth_action') === 'setup_passkey') setUpPasskey(nextSubject);
+    return callback;
+  }
+
+  /** The set-ups a browser is on, by the id its page carries. */
+  const setUps = new Map<
+    string,
+    { readonly flow: string; readonly subject: string; readonly callback: string }
+  >();
+
+  /** The person a browser's {@link FAKE_REALM_PERSON_COOKIE} names, else the person. */
+  function personOf(request: Request): string {
+    for (const pair of (request.headers.get('cookie') ?? '').split(';')) {
+      const [name, value] = pair.trim().split('=');
+      if (name === FAKE_REALM_PERSON_COOKIE && value !== undefined && UUID.test(value)) {
+        return value;
+      }
+    }
+    return nextSubject;
+  }
+
+  /**
+   * The authorization endpoint, for a browser (the `browser` option): the
+   * person its cookie names signs in at once; a passkey set-up goes on to
+   * the set-up page first.
+   */
+  function authorizeBrowser(request: Request, passkeyOrigin: string): Response {
+    const query = new URL(request.url).searchParams;
+    const subject = personOf(request);
+    const callback = issueCode(query, subject);
+    if (query.get('qauth_action') !== 'setup_passkey') return redirect(callback);
+    const flow = crypto.randomUUID();
+    setUps.set(flow, { flow, subject, callback });
+    return redirect(`${passkeyOrigin}${SET_UP_PAGE_PATH}?flow=${flow}`);
+  }
+
+  /**
+   * The set-up page: Create a passkey asks the browser's authenticator for a
+   * new credential of the page's host, then posts its id; Not now posts none.
+   * Either way the browser goes back to the console's callback.
+   */
+  function setUpPage(flow: string): Response {
+    // The page carries the id the realm made, never the query's text.
+    const setUp = setUps.get(flow);
+    if (setUp === undefined) return new Response('not found', { status: 404 });
+    const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Create a passkey</title></head>
+<body>
+<main>
+<h1>Create a passkey</h1>
+<form method="post" action="${SET_UP_PAGE_PATH}">
+<input type="hidden" name="flow" value="${setUp.flow}">
+<input type="hidden" name="credential" value="">
+<button type="button" id="create">Create a passkey</button>
+<button type="submit">Not now</button>
+</form>
+<p id="failed" hidden>The passkey was not created.</p>
+</main>
+<script>
+const form = document.querySelector('form');
+const bytes = (count) => crypto.getRandomValues(new Uint8Array(count));
+document.getElementById('create').addEventListener('click', async () => {
+  try {
+    const credential = await navigator.credentials.create({
+      publicKey: {
+        rp: { id: location.hostname, name: 'Fake realm' },
+        user: { id: bytes(16), name: 'ada@example.com', displayName: 'Ada Lovelace' },
+        challenge: bytes(32),
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      },
+    });
+    form.elements.credential.value = credential.id;
+    form.submit();
+  } catch {
+    document.getElementById('failed').hidden = false;
+  }
+});
+</script>
+</body>
+</html>
+`;
+    return new Response(html, {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  }
+
+  /** The set-up page's post: a passkey bound when the browser created one, then the callback. */
+  function setUpDone(text: string): Response {
+    const form = new URLSearchParams(text);
+    const flow = form.get('flow') ?? '';
+    const setUp = setUps.get(flow);
+    if (setUp === undefined) return new Response('not found', { status: 404 });
+    setUps.delete(flow);
+    if ((form.get('credential') ?? '') !== '') setUpPasskey(setUp.subject);
+    return new Response(null, { status: 303, headers: { location: setUp.callback } });
   }
 
   /**
@@ -832,7 +963,13 @@ export async function createFakeAccountRealm(
     if (href === `${issuer}/.well-known/openid-configuration`) return json(200, metadata);
     if (href === metadata.jwks_uri) return json(200, { keys: [signingJwk] });
     if (href === metadata.authorization_endpoint && request.method === 'GET') {
-      return new Response(null, { status: 302, headers: { location: authorize(request.url) } });
+      return options.browser === undefined
+        ? redirect(authorize(request.url))
+        : authorizeBrowser(request, options.browser.passkeyOrigin);
+    }
+    if (options.browser !== undefined && url.pathname === SET_UP_PAGE_PATH) {
+      if (request.method === 'GET') return setUpPage(url.searchParams.get('flow') ?? '');
+      if (request.method === 'POST') return setUpDone(text);
     }
     if (href === metadata.token_endpoint && request.method === 'POST') return token(text);
     if (href === metadata.revocation_endpoint && request.method === 'POST') {
