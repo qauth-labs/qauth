@@ -850,6 +850,7 @@ export interface Operations {
       400: Problem;
       401: Problem;
       403: Problem;
+      409: Problem;
       413: Problem;
       415: Problem;
       421: Problem;
@@ -868,6 +869,7 @@ export interface Operations {
       401: Problem;
       403: Problem;
       404: Problem;
+      409: Problem;
       413: Problem;
       415: Problem;
       421: Problem;
@@ -1221,7 +1223,7 @@ export const OPERATIONS = {
     bodyMediaType: 'application/json',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
-    statuses: [202, 400, 401, 403, 413, 415, 421, 429, 500, 503],
+    statuses: [202, 400, 401, 403, 409, 413, 415, 421, 429, 500, 503],
     emptyStatuses: [],
   },
   'account.addressChange.confirm': {
@@ -1233,7 +1235,7 @@ export const OPERATIONS = {
     bodyMediaType: 'application/json',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
-    statuses: [200, 400, 401, 403, 404, 413, 415, 421, 429, 500, 503],
+    statuses: [200, 400, 401, 403, 404, 409, 413, 415, 421, 429, 500, 503],
     emptyStatuses: [],
   },
   'account.consents.list': {
