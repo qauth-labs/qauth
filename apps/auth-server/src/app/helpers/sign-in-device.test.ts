@@ -88,7 +88,9 @@ describe('device recognition at a sign-in (#689)', () => {
       {
         realmId: REALM,
         userId: USER,
-        deviceHash: createHash('sha256').update(deviceId).digest('hex'),
+        deviceHash: createHash('sha256')
+          .update(`qauth-device-record/v1-rc.0\u0000${USER}\u0000${deviceId}`)
+          .digest('hex'),
         at: expect.any(Number),
       },
       h.tx
@@ -119,7 +121,7 @@ describe('device recognition at a sign-in (#689)', () => {
     });
 
     expect(h.recordSignIn).toHaveBeenCalledWith(
-      expect.objectContaining({ deviceHash: deviceHashOf(deviceId) }),
+      expect.objectContaining({ deviceHash: deviceHashOf(USER, deviceId) }),
       h.tx
     );
     expect(emitUserEvent).not.toHaveBeenCalled();
@@ -157,13 +159,15 @@ describe('device recognition at a sign-in (#689)', () => {
     expect(emitUserEvent).toHaveBeenCalledTimes(presented.length);
   });
 
-  it('lets the sign-in stand when the records fail: logged, no cookie, nothing thrown', async () => {
+  it('lets the sign-in stand when the records fail: logged, nothing recorded, nothing thrown', async () => {
     const h = harness('new');
     h.recordSignIn.mockRejectedValueOnce(new Error('database down'));
 
     await expect(recognizeSignInDevice(h.request(), h.reply, SIGN_IN)).resolves.toBeUndefined();
 
-    expect(h.cookies).toEqual([]);
+    // The browser keeps an id the account does not know: its next sign-in
+    // is a new device.
+    expect(h.cookies).toHaveLength(1);
     expect(emitUserEvent).not.toHaveBeenCalled();
     expect(h.warn).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ realmId: REALM }),
@@ -171,9 +175,24 @@ describe('device recognition at a sign-in (#689)', () => {
     );
   });
 
-  it('hashes a device id as SHA-256 in lowercase hex', () => {
-    expect(deviceHashOf('abc')).toBe(
-      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
-    );
+  it('records nothing when the cookie cannot be signed', async () => {
+    const h = harness('new');
+    vi.spyOn(h.signer, 'getCookieSecrets').mockRejectedValue(new Error('signer down'));
+
+    await expect(recognizeSignInDevice(h.request(), h.reply, SIGN_IN)).resolves.toBeUndefined();
+
+    expect(h.cookies).toEqual([]);
+    expect(h.recordSignIn).not.toHaveBeenCalled();
+    expect(emitUserEvent).not.toHaveBeenCalled();
+    expect(h.warn).toHaveBeenCalledOnce();
+  });
+
+  it('hashes a device id bound to its account, so one browser leaves unrelated hashes in two', () => {
+    const deviceId = generateDeviceId();
+    const own = deviceHashOf(USER, deviceId);
+    expect(own).toMatch(/^[0-9a-f]{64}$/);
+    expect(deviceHashOf(USER, deviceId)).toBe(own);
+    expect(deviceHashOf('0190d7a2-1111-7000-8000-000000000002', deviceId)).not.toBe(own);
+    expect(own).not.toBe(createHash('sha256').update(deviceId).digest('hex'));
   });
 });

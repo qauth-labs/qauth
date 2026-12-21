@@ -33,10 +33,11 @@ export const USER_DEVICES_MAX_PER_USER = 50;
  * one this account has no row for, is from a new device: the sign-in adds the
  * row and records `user.new_device_seen`.
  *
- * `device_hash` is the SHA-256 of the device id, in hex: a read of the table
- * gives no cookie value. A device id is 256 random bits, so the hash cannot
- * be reversed by trying ids. One browser that signs in to two accounts has
- * one row in each.
+ * `device_hash` is the SHA-256 of the device id bound to the account (its
+ * user id), in hex: a read of the table gives no cookie value. A device id
+ * is 256 random bits, so the hash cannot be reversed by trying ids. One
+ * browser that signs in to two accounts has one row in each, with unrelated
+ * hashes, so the table does not tell which accounts share a browser.
  *
  * The user must belong to `realm_id` (`user_devices_user_realm_fk`, as
  * `user_required_actions` does). Deleting the user or the realm deletes the
@@ -53,7 +54,7 @@ export const userDevices = pgTable(
       .references(() => realms.id, { onDelete: 'cascade' }),
     /** The account the browser signed in to. Must belong to `realm_id`. */
     userId: uuid('user_id').notNull(),
-    /** SHA-256 of the device id the browser's cookie holds, 64 lowercase hex digits. */
+    /** SHA-256 of the device id the browser's cookie holds, bound to the account; 64 lowercase hex digits. */
     deviceHash: varchar('device_hash', { length: 64 }).notNull(),
     /** When the browser first signed in to the account, in epoch ms. */
     firstSeenAt: bigint('first_seen_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),

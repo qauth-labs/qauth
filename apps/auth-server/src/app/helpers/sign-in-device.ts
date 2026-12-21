@@ -11,7 +11,7 @@ import { emitUserEvent } from './user-events';
  * Every browser sign-in that started a session calls
  * {@link recognizeSignInDevice} after its `user.signed_in`: the browser's
  * device cookie names a device id, or the sign-in makes one, and the account
- * records the id's hash (`user_devices`). A browser the account has no
+ * records the id's hash, bound to the account (`user_devices`). A browser the account has no
  * record of is a new device: `user.new_device_seen`, with the session's
  * `sid`, the security log's "new device" entry. The cookie is set again
  * either way, so a browser that keeps signing in stays known.
@@ -27,9 +27,19 @@ export interface SignInDevice {
   readonly clientId?: string | null;
 }
 
-/** The hash an account's device record keeps of a device id: SHA-256, lowercase hex. */
-export function deviceHashOf(deviceId: string): string {
-  return createHash('sha256').update(deviceId, 'utf8').digest('hex');
+/** What a device hash covers before the account and the id, so it is no other hash's input. */
+const DEVICE_HASH_LABEL = 'qauth-device-record/v1-rc.0';
+
+/**
+ * The hash an account's device record keeps of a device id: SHA-256, in
+ * lowercase hex, of the id bound to the account. One browser that signs in
+ * to two accounts leaves two unrelated hashes, so a read of the table cannot
+ * tell which accounts share a browser.
+ */
+export function deviceHashOf(userId: string, deviceId: string): string {
+  return createHash('sha256')
+    .update([DEVICE_HASH_LABEL, userId, deviceId].join('\u0000'), 'utf8')
+    .digest('hex');
 }
 
 /**
@@ -52,6 +62,11 @@ export async function recognizeSignInDevice(
   try {
     const presented = await readDeviceCookie(fastify, request, signIn.realmId);
     const deviceId = presented ?? generateDeviceId();
+    // The cookie first: a record committed for a cookie the signer then
+    // failed to sign would name a device no browser holds. A cookie whose
+    // record then fails names a device the account does not know yet, so
+    // its next sign-in is a new device, as it should be.
+    await setDeviceCookie(fastify, reply, signIn.realmId, deviceId);
     // The record and its event commit together: a device is never known
     // without the entry that said it was new.
     await fastify.db.transaction(async (tx) => {
@@ -59,7 +74,7 @@ export async function recognizeSignInDevice(
         {
           realmId: signIn.realmId,
           userId: signIn.userId,
-          deviceHash: deviceHashOf(deviceId),
+          deviceHash: deviceHashOf(signIn.userId, deviceId),
           at: Date.now(),
         },
         tx
@@ -79,7 +94,6 @@ export async function recognizeSignInDevice(
         );
       }
     });
-    await setDeviceCookie(fastify, reply, signIn.realmId, deviceId);
   } catch (err) {
     request.log.warn(
       { err, realmId: signIn.realmId },

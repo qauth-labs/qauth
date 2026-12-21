@@ -3196,8 +3196,8 @@ done.
 
 The account console's security log, device recognition and "This wasn't me" ship
 ([#689](https://github.com/qauth-labs/qauth/issues/689)). Migration 0118 adds a new, empty table,
-`user_devices`: one row per account and browser, keyed by the SHA-256 of the random device id the
-signed `__Host-qauth_device` cookie holds, never the id itself. It also adds three `SECURITY
+`user_devices`: one row per account and browser, keyed by a SHA-256 of the random device id the signed
+`__Host-qauth_device` cookie holds, bound to the account, never the id itself. It also adds three `SECURITY
 DEFINER` functions that read one account's own events for the account API, as the `api` role may
 not read the event store: `events_security_log_page`, `events_security_log_entry` and
 `events_security_log_reported`. It rewrites no row.

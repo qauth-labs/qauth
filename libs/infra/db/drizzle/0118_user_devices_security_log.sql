@@ -4,7 +4,8 @@
 -- user_devices: the browsers that signed in to each account. At every
 -- browser sign-in the auth server sets a signed `__Host-` device cookie that
 -- holds a random device id, and keeps one row per account and device, keyed
--- by the SHA-256 of the id (never the id). A sign-in from a browser the
+-- by the SHA-256 of the id bound to the account (never the id; one browser
+-- leaves unrelated hashes in two accounts). A sign-in from a browser the
 -- account has no row for is a new device: `user.new_device_seen`. The web
 -- role writes it at sign-in; nothing else reads it. A new, empty table.
 --

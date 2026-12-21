@@ -14,7 +14,7 @@ export interface RecordDeviceSignInInput {
   /** The realm of the user. The user must belong to it. */
   readonly realmId: string;
   readonly userId: string;
-  /** SHA-256 of the browser's device id, 64 lowercase hex digits. */
+  /** SHA-256 of the browser's device id bound to the account, 64 lowercase hex digits. */
   readonly deviceHash: string;
   /** When the sign-in happened, in epoch ms on the auth server's clock. */
   readonly at: number;
@@ -67,14 +67,16 @@ export function createUserDevicesRepository(defaultDb: DbClient): UserDevicesRep
         if (row === undefined) return 'new';
         if (!row.inserted) return 'known';
         // A new row: past the cap, the account forgets the browsers it saw
-        // longest ago. The new one was seen now, so it is kept.
+        // longest ago. The new one is kept whatever its time says against
+        // the others' (another node's clock may run ahead of this one's).
         await tx.execute(sql`
           delete from ${userDevices}
           where ${userDevices.id} in (
             select ${userDevices.id} from ${userDevices}
             where ${userDevices.userId} = ${userId}::uuid and ${userDevices.realmId} = ${realmId}::uuid
+              and ${userDevices.deviceHash} <> ${deviceHash}
             order by ${userDevices.lastSeenAt} desc, ${userDevices.id} desc
-            offset ${USER_DEVICES_MAX_PER_USER}
+            offset ${USER_DEVICES_MAX_PER_USER - 1}
           )
         `);
         return 'new';
