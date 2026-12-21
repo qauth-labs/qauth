@@ -71,6 +71,7 @@ import { realmRateLimitKey } from './realm-rate-limit';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { roundEnvironment } from './round-limits';
+import { recognizeSignInDevice, signedInSessionData } from './sign-in-device';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import { finishHeldUpstreamLink, type UpstreamLinkRefusal } from './upstream-links';
 import {
@@ -1274,12 +1275,23 @@ export function upstreamRouteHost(
         const userId = result.transaction.userId ?? accountIdOf(account);
         if (userId === undefined) throw new Error('an upstream sign-in finished for nobody');
         await fastify.repositories.users.updateLastLogin(realm.id, userId);
+        const { sid, authTime } = result.transaction;
         await emitUserEvent(
           request,
           'urn:qauth:event:user.signed_in:v1-rc.0',
-          { method: 'upstream' },
+          { method: 'upstream', ...signedInSessionData(sid, authTime) },
           { realmId: realm.id, userId, clientId: eventClientIdOf(result), actor: 'user' }
         );
+        // The browser is recognised, or is a new device (#689).
+        if (sid !== undefined && authTime !== undefined) {
+          await recognizeSignInDevice(request, reply, {
+            realmId: realm.id,
+            userId,
+            sid,
+            authTime,
+            clientId: eventClientIdOf(result),
+          });
+        }
         // A link's sign-in the provider's proof finished (#1080): the
         // identity the interaction holds joins the account it proved, as at
         // the Interaction API's finish, or its refusal reaches the ceremony

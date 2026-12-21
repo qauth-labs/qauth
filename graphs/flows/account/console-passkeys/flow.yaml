@@ -219,7 +219,7 @@ states:
       BACK:
         target: readingSetUpBack
         say: 'the set-up comes back to the page, which loads the passkeys afresh; the shell posts the resume'
-        source: apps/account-console/src/components/account-action.tsx:336
+        source: apps/account-console/src/components/account-action.tsx:338
 
   readingSetUpBack:
     title: Read back what the add action noted, and compare it with the list
@@ -242,7 +242,7 @@ states:
         say: >-
           nothing is kept for the person under the id: past its 10 minutes, read already, or kept for another account
           the set-up signed in
-        source: apps/account-console/src/components/account-action.tsx:348
+        source: apps/account-console/src/components/account-action.tsx:350
 
   renaming:
     title: Ask for the passkey's new name
@@ -386,7 +386,7 @@ states:
   setUpResultGone:
     type: final
     title: Say the change's result is gone, and to check the page
-    source: apps/account-console/src/components/account-action.tsx:352
+    source: apps/account-console/src/components/account-action.tsx:354
     response:
       body:
         outcome: 'closedAfterSetUp: in the shell, that the change was made but its result is gone: the list shows what the account holds'

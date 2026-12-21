@@ -2967,6 +2967,226 @@
     "message": "Signing you in again here, without asking you anything…",
     "description": "What the same dialog says while the account console signs this browser in again: to sign out everywhere else, and afterwards, since signing out everywhere ended the console's own access too. The link to continue by hand follows."
   },
+  "account.security-log.list.heading": {
+    "message": "Recent activity",
+    "description": "The heading of the list of the account's security log entries on the security log page, the newest first."
+  },
+  "account.security-log.list.older": {
+    "message": "Older activity",
+    "description": "The same heading on a page of older entries, which the person reached with \"Show older\"."
+  },
+  "account.security-log.list.filtered": {
+    "message": "Showing only: {kind}.",
+    "description": "Under the same heading when the person chose one kind of entry. {kind} is the kind's name, such as Signed in (account.security-log.kind.*). A link that shows every kind follows."
+  },
+  "account.security-log.list.every-kind": {
+    "message": "Show every kind",
+    "description": "The link after the same sentence: it shows the log's entries of every kind again."
+  },
+  "account.security-log.none": {
+    "message": "Nothing is in your security log yet.",
+    "description": "The security log page's list when the account's log has no entry to show."
+  },
+  "account.security-log.none-of-kind": {
+    "message": "Your security log has nothing of this kind: {kind}.",
+    "description": "The list when the account's log has no entry of the kind the person chose. {kind} is the kind's name, such as Signed in."
+  },
+  "account.security-log.older": {
+    "message": "Show older",
+    "description": "The link under the list that shows the next, older entries of the security log."
+  },
+  "account.security-log.newest": {
+    "message": "Back to the newest",
+    "description": "The link under a page of older entries that goes back to the newest ones."
+  },
+  "account.security-log.filter.label": {
+    "message": "Kind of activity",
+    "description": "The label of the list that chooses which kind of entry the security log page shows."
+  },
+  "account.security-log.filter.all": {
+    "message": "Every kind",
+    "description": "The first choice of the same list: entries of every kind."
+  },
+  "account.security-log.filter.apply": {
+    "message": "Show",
+    "description": "The button beside the same list that shows the entries of the kind chosen."
+  },
+  "account.security-log.kind.signed-in": {
+    "message": "Signed in",
+    "description": "The name of a security log entry: the person signed in."
+  },
+  "account.security-log.kind.new-device": {
+    "message": "Signed in on a new device",
+    "description": "The name of a security log entry: the person signed in from a browser or device the account had not been used on."
+  },
+  "account.security-log.kind.second-factor-failed": {
+    "message": "Sign-in stopped at the second step",
+    "description": "The name of a security log entry: a sign-in gave the right password, then a wrong code or key at the second step."
+  },
+  "account.security-log.kind.session-ended": {
+    "message": "Signed out",
+    "description": "The name of a security log entry: a session ended, by a sign-out, from the sessions page, or by signing out everywhere."
+  },
+  "account.security-log.kind.password-changed": {
+    "message": "Password changed",
+    "description": "The name of a security log entry: the account's password was changed or reset."
+  },
+  "account.security-log.kind.credential-added": {
+    "message": "Sign-in method added",
+    "description": "The name of a security log entry: a passkey or an authenticator app was added to the account. Which one is said with it."
+  },
+  "account.security-log.kind.credential-removed": {
+    "message": "Sign-in method removed",
+    "description": "The name of a security log entry: a passkey, an authenticator app or the recovery codes were removed from the account."
+  },
+  "account.security-log.kind.credential-disabled": {
+    "message": "Sign-in method turned off",
+    "description": "The name of a security log entry: the password or the authenticator app was turned off after too many wrong attempts."
+  },
+  "account.security-log.kind.recovery-code-used": {
+    "message": "Recovery code used",
+    "description": "The name of a security log entry: a recovery code was used in place of the second step of a sign-in."
+  },
+  "account.security-log.kind.recovery-codes-regenerated": {
+    "message": "New recovery codes made",
+    "description": "The name of a security log entry: a new set of recovery codes replaced the old one."
+  },
+  "account.security-log.kind.recovery-codes-failed": {
+    "message": "Too many wrong recovery codes",
+    "description": "The name of a security log entry: wrong recovery codes were tried so many times that they were refused."
+  },
+  "account.security-log.kind.send-ceiling-reached": {
+    "message": "Too many codes asked for",
+    "description": "The name of a security log entry: sign-in codes for the account's address were asked for more often than allowed, and a notice went to the address."
+  },
+  "account.security-log.kind.identifier-changed": {
+    "message": "Address changed",
+    "description": "The name of a security log entry: the email address the account signs in with, or its contact address, changed."
+  },
+  "account.security-log.kind.setup-link-issued": {
+    "message": "Set-up link issued",
+    "description": "The name of a security log entry: an administrator issued a one-time link that sets up or resets how the account signs in. The link itself is never shown."
+  },
+  "account.security-log.kind.account-linked": {
+    "message": "Account linked",
+    "description": "The name of a security log entry: a wallet or another account was linked to this account."
+  },
+  "account.security-log.kind.account-unlinked": {
+    "message": "Account unlinked",
+    "description": "The name of a security log entry: a wallet or another account was unlinked from this account."
+  },
+  "account.security-log.kind.consent-granted": {
+    "message": "App allowed",
+    "description": "The name of a security log entry: the person let an app use their account."
+  },
+  "account.security-log.kind.consent-revoked": {
+    "message": "App access removed",
+    "description": "The name of a security log entry: an app's access to the account was withdrawn."
+  },
+  "account.security-log.credential.password": {
+    "message": "Password",
+    "description": "The sign-in method a security log entry names: the password."
+  },
+  "account.security-log.credential.passkey": {
+    "message": "Passkey",
+    "description": "The sign-in method a security log entry names: a passkey."
+  },
+  "account.security-log.credential.totp": {
+    "message": "Authenticator app",
+    "description": "The sign-in method a security log entry names: an authenticator app that shows codes."
+  },
+  "account.security-log.credential.recovery-codes": {
+    "message": "Recovery codes",
+    "description": "The sign-in method a security log entry names: the account's set of recovery codes, such as when an administrator removed them."
+  },
+  "account.security-log.when": {
+    "message": "When",
+    "description": "The name of the time of a security log entry."
+  },
+  "account.security-log.device": {
+    "message": "Device",
+    "description": "The name of the browser and device of a security log entry, such as Firefox on Linux."
+  },
+  "account.security-log.location": {
+    "message": "Location",
+    "description": "The name of the approximate location of a security log entry. It is never an address."
+  },
+  "account.security-log.app": {
+    "message": "App",
+    "description": "The name of the app a security log entry concerns."
+  },
+  "account.security-log.credential": {
+    "message": "Sign-in method",
+    "description": "The name of the sign-in method a security log entry names."
+  },
+  "account.security-log.location.city-region": {
+    "message": "{city}, {region}, {country}",
+    "description": "An entry's approximate location: {city} is a city, such as Shibuya, {region} a region or state, such as Tokyo, and {country} the country's name, such as Japan."
+  },
+  "account.security-log.location.city": {
+    "message": "{city}, {country}",
+    "description": "An entry's approximate location: {city} is a city, such as Berlin, and {country} the country's name, such as Germany."
+  },
+  "account.security-log.location.region": {
+    "message": "{region}, {country}",
+    "description": "An entry's approximate location: {region} is a region or state, such as Bavaria, and {country} the country's name, such as Germany."
+  },
+  "account.security-log.by.admin": {
+    "message": "An administrator did this.",
+    "description": "Under a security log entry that an administrator of the account caused, not the person."
+  },
+  "account.security-log.by.policy": {
+    "message": "A security rule of your account did this.",
+    "description": "Under a security log entry that a rule of the account's settings caused, not the person."
+  },
+  "account.security-log.by.system": {
+    "message": "The service did this by itself.",
+    "description": "Under a security log entry that the sign-in service caused on its own, such as a sign-in method turned off after too many wrong attempts."
+  },
+  "account.security-log.delegated": {
+    "message": "An administrator or an app acting for you did this.",
+    "description": "Under a security log entry made through someone acting for the person: an administrator or an app they allowed to act for them."
+  },
+  "account.security-log.reported-mark": {
+    "message": "Reported",
+    "description": "A mark beside a sign-in the person reported as not theirs."
+  },
+  "account.security-log.report.open": {
+    "message": "This wasn't me",
+    "description": "The button under a sign-in in the security log that reports it as not the person's. It opens a dialog that asks first. Screen readers read the entry's name and time with it."
+  },
+  "account.security-log.report.title": {
+    "message": "Report this sign-in?",
+    "description": "The title of the dialog that asks the person to confirm that a sign-in was not theirs."
+  },
+  "account.security-log.report.body": {
+    "message": "If you did not sign in here yourself, report it. The session this sign-in started is signed out, and you may be asked for a new password when you next sign in. If someone else may know your password, change it now.",
+    "description": "The text of the same dialog, above the sign-in's time, device and location."
+  },
+  "account.security-log.report.cancel": {
+    "message": "Cancel",
+    "description": "The button that closes the same dialog and reports nothing."
+  },
+  "account.security-log.report.confirm": {
+    "message": "Report sign-in",
+    "description": "The button that reports the sign-in as not the person's."
+  },
+  "account.security-log.reported": {
+    "message": "Your report is saved. The session that sign-in started is signed out, and you may be asked for a new password when you next sign in. If someone else may know your password, change it now.",
+    "description": "What the security log page says once the person reported a sign-in as not theirs. A link to the sessions page follows."
+  },
+  "account.security-log.reported.sessions-link": {
+    "message": "Check where you're signed in",
+    "description": "The link after the same sentence. It opens the sessions page."
+  },
+  "account.security-log.report.not-found": {
+    "message": "That entry is no longer in your security log, so it was not reported.",
+    "description": "What the security log page says when the person reported a sign-in that the log no longer holds."
+  },
+  "account.security-log.report.conflict": {
+    "message": "That sign-in was already reported.",
+    "description": "What the security log page says when the person reported a sign-in that was reported before, on another page or browser."
+  },
   "account.action.setting-up-passkey": {
     "message": "Taking you to sign in again and create your passkey…",
     "description": "What the passkeys page says while it sends the person to the account's sign-in page, which signs them in again and then asks their browser, phone or security key to create a passkey. The link to continue by hand follows."

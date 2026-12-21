@@ -71,7 +71,7 @@ export const SECURITY_LOG_KINDS = {
   new_device: {
     description:
       'The person signed in from a device QAuth had not seen for the account (the device recognition of #689).',
-    sources: [planned('user.new_device_seen', 689)],
+    sources: [registered('user.new_device_seen')],
     reportable: true,
   },
   second_factor_failed: {
@@ -80,7 +80,7 @@ export const SECURITY_LOG_KINDS = {
     sources: [
       registered(
         'user.sign_in_failed',
-        'a refused second-factor step after an accepted password, whose `method` is the second factor’s (TOTP from F2c); never a refused identifier or password'
+        'a refused second-factor step after an accepted password: a wrong code at the TOTP step (`step`), from the sign-in engine; never a refused identifier or password'
       ),
     ],
     reportable: false,
@@ -191,6 +191,8 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
   'user.sign_in_step_passed':
     'One step of a sign-in; the sign-in itself is the entry (`signed_in`).',
   'user.sign_out_failed': 'A refused sign-out changes nothing on the account.',
+  'user.sign_in_reported':
+    'The person’s own "this wasn’t me": the sign-in it names is no longer reportable, and the session it ended is the `session_ended` entry.',
   'user.password_breach_check_failed':
     'A breach-list check QAuth could not make changes nothing on the account; the operator watches it.',
   'user.client_session_ended':

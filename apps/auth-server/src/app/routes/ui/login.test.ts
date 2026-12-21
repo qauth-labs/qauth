@@ -7,6 +7,13 @@ vi.mock('../../helpers/timing', () => ({
   ensureMinimumResponseTime: vi.fn().mockResolvedValue(undefined),
 }));
 
+// Device recognition has its own tests (helpers/sign-in-device.test.ts);
+// here it is a seam, so these tests assert the route calls it (#689).
+vi.mock('../../helpers/sign-in-device', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../helpers/sign-in-device')>()),
+  recognizeSignInDevice: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('../../helpers/user-events', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
@@ -43,6 +50,7 @@ import {
   resetFailedAttempts,
 } from '../../helpers/failed-login';
 import type { RealmRow } from '../../helpers/request-realm';
+import { recognizeSignInDevice } from '../../helpers/sign-in-device';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { emitUserEvent } from '../../helpers/user-events';
 import loginRoute from './login';
@@ -353,14 +361,25 @@ describe('UI /ui/login — CSRF defence', () => {
     // The cookie names the new session.
     expect(sessionCookieSet(state.setCookies)).toBe(await sessionCookie(fastify, session));
 
-    // The sign-in is recorded for its user, without the session id or the
-    // return path.
+    // The sign-in is recorded for its user, with the session it started
+    // (#689) and without the return path.
     expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       'urn:qauth:event:user.signed_in:v1-rc.0',
-      { method: 'password' },
+      {
+        method: 'password',
+        sid: session.sid,
+        authenticatedAt: new Date(session.authTime).toISOString(),
+      },
       { realmId: 'realm-1', userId: 'user-1', actor: 'user' }
     );
+    // And its browser is recognised, or is a new device (#689).
+    expect(recognizeSignInDevice).toHaveBeenCalledExactlyOnceWith(expect.anything(), reply, {
+      realmId: 'realm-1',
+      userId: 'user-1',
+      sid: session.sid,
+      authTime: session.authTime,
+    });
   });
 
   // A disablement that commits while the account is being read is not seen

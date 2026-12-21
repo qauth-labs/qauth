@@ -27,6 +27,7 @@ export * from './ssf';
 export * from './token-mappers';
 export * from './tokens';
 export * from './upstream-providers';
+export * from './user-devices';
 export * from './user-invitations';
 export * from './user-recovery-codes';
 export * from './user-required-actions';

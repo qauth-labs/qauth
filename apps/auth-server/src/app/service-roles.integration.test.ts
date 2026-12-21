@@ -178,7 +178,11 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   // The account API's sessions and sign-out everywhere (#1110).
   'GET /account/v1-rc.1/sessions',
   'DELETE /account/v1-rc.1/sessions/:sessionId',
-  'POST /account/v1-rc.1/sessions/end-all', // The account and developer APIs' own OpenAPI documents (#525).
+  'POST /account/v1-rc.1/sessions/end-all',
+  // The account API's security log and "this wasn't me" (#689).
+  'GET /account/v1-rc.1/security-log',
+  'POST /account/v1-rc.1/security-log/:entryId/report',
+  // The account and developer APIs' own OpenAPI documents (#525).
   'GET /account/v1-rc.1/openapi.json',
   'GET /developer/v1-rc.0/openapi.json',
   // The reference endpoint of a hybrid token's ML-DSA-65 signature (#1232).

@@ -3192,6 +3192,39 @@ issues a token for a resource server that is pending, rejected or disabled. Fini
 before developers register resource servers, or keep the portal's new pages from them until it is
 done.
 
+### The security log and device recognition: migration 0118
+
+The account console's security log, device recognition and "This wasn't me" ship
+([#689](https://github.com/qauth-labs/qauth/issues/689)). Migration 0118 adds a new, empty table,
+`user_devices`: one row per account and browser, keyed by a SHA-256 of the random device id the signed
+`__Host-qauth_device` cookie holds, bound to the account, never the id itself. It also adds three `SECURITY
+DEFINER` functions that read one account's own events for the account API, as the `api` role may
+not read the event store: `events_security_log_page`, `events_security_log_entry` and
+`events_security_log_reported`. It rewrites no row.
+
+The `web` role writes `user_devices` at every browser sign-in, and the `api` role runs the three
+functions. A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "user_devices" TO <web_role>;
+GRANT EXECUTE ON FUNCTION "events_security_log_page"(uuid, text, jsonb, bigint, bigint, uuid, integer) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "events_security_log_entry"(uuid, text, uuid) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "events_security_log_reported"(uuid, text, text, text[]) TO <api_role>;
+```
+
+Without the first, a sign-in still succeeds, but its browser is not recognised and the server logs
+`device recognition failed; the sign-in stands`; without the others, the security log answers
+`500` and logs `permission denied`.
+
+The log reaches as far back as the realm keeps its user events (`user_event_retention_days`, 90
+days by default). Every browser is a new device at its first sign-in after the upgrade, as no
+browser holds a device cookie yet. A rolling upgrade is safe: a node of the previous release signs
+in without recognising the browser, and its sign-ins carry no session id, so the log lists them
+and does not offer "This wasn't me" on them.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

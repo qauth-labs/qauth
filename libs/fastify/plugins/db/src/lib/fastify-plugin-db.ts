@@ -45,6 +45,7 @@ import {
   createTokenMappersRepository,
   createUserAttributesRepository,
   createUserCredentialsRepository,
+  createUserDevicesRepository,
   createUserRecoveryCodesRepository,
   createUserRequiredActionsRepository,
   createUserSessionEpochsRepository,
@@ -79,6 +80,7 @@ import {
   type TokenMappersRepository,
   type UserAttributesRepository,
   type UserCredentialsRepository,
+  type UserDevicesRepository,
   type UserRecoveryCodesRepository,
   type UserRequiredActionsRepository,
   type UserSessionEpochsRepository,
@@ -129,6 +131,12 @@ declare module 'fastify' {
        */
       userRecoveryCodes: UserRecoveryCodesRepository;
       userSessionEpochs: UserSessionEpochsRepository;
+      /**
+       * The browsers that signed in to each account (#689): a browser
+       * sign-in records its device, and a browser the account has no record
+       * of is a new device for the security log.
+       */
+      userDevices: UserDevicesRepository;
       /**
        * OID4VP presentation-request states (ADR-004, #233). Decorated
        * unconditionally like every other repository — the WALLET FLOW is gated
@@ -335,6 +343,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   userRequiredActions: true,
   userRecoveryCodes: true,
   userSessionEpochs: true,
+  userDevices: true,
   oid4vpRequestStates: true,
   events: true,
   eventDeliveries: true,
@@ -454,6 +463,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       userRequiredActions: () => createUserRequiredActionsRepository(database.db),
       userRecoveryCodes: () => createUserRecoveryCodesRepository(database.db),
       userSessionEpochs: () => createUserSessionEpochsRepository(database.db),
+      userDevices: () => createUserDevicesRepository(database.db),
       oid4vpRequestStates: () => createOid4vpRequestStatesRepository(database.db),
       events: sharedEvents,
       eventDeliveries: () => createEventDeliveriesRepository(database.db),

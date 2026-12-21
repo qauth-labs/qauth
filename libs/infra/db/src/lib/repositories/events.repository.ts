@@ -56,6 +56,15 @@ export const EVENT_ROW_SCHEMA_VERSION = 1;
 export const EVENT_READ_LIMIT_MAX = 1000;
 
 /**
+ * The most events one read of an account's security log returns (#689), as
+ * `events_security_log_page` (migration 0118) caps it.
+ */
+export const SECURITY_LOG_READ_LIMIT_MAX = 1000;
+
+/** The prefix of the lock of one account's report of one session (#689). */
+const SESSION_REPORT_LOCK_PREFIX = 'qauth:security-log-report:';
+
+/**
  * The most rows one {@link EventsRepository.readStream} scans after its
  * start, whatever its filters match: the window of `events_read_page`
  * (migration 0084), fixed there.
@@ -399,6 +408,33 @@ function checkRealmId(realmId: string): string {
     throw new TypeError('events: a read needs the id of the realm it reads, a UUID');
   }
   return realmId.toLowerCase();
+}
+
+/**
+ * Of `sids`, those an event of `reportType` about the account names in its
+ * data's `sid`, through `events_security_log_reported` (migration 0118).
+ */
+async function reportedSessionsOf(
+  client: DbClient,
+  realm: string,
+  user: string,
+  reportType: string,
+  sids: readonly string[]
+): Promise<Set<string>> {
+  if (sids.length === 0) return new Set();
+  const { rows } = await client.execute<{ sid: string | null }>(sql`
+    select "reported"."sid" from "events_security_log_reported"(${realm}::uuid, ${user},
+      ${reportType}, ${sql.param([...sids])}::text[]) as "reported"
+  `);
+  return new Set(rows.flatMap((row) => (row.sid === null ? [] : [row.sid])));
+}
+
+/** A user id, as the store keeps a subject's: lowercase. */
+function checkUserId(userId: string): string {
+  if (typeof userId !== 'string' || !UUID_PATTERN.test(userId)) {
+    throw new TypeError('events: a security log read needs the id of its account, a UUID');
+  }
+  return userId.toLowerCase();
 }
 
 /** Refuse a time filter that is not epoch milliseconds. */
@@ -907,6 +943,76 @@ export function createEventsRepository(
         }
       }
       return kept;
+    },
+
+    async readSecurityLog(realmId, userId, read) {
+      const realm = checkRealmId(realmId);
+      const user = checkUserId(userId);
+      if (!Number.isSafeInteger(read.fromTime)) {
+        throw new TypeError('events: fromTime must be epoch milliseconds');
+      }
+      if (
+        !Number.isSafeInteger(read.limit) ||
+        read.limit < 1 ||
+        read.limit > SECURITY_LOG_READ_LIMIT_MAX
+      ) {
+        throw new TypeError(
+          `events: a security log read takes from 1 to ${SECURITY_LOG_READ_LIMIT_MAX} events`
+        );
+      }
+      if (read.before !== undefined) {
+        if (!Number.isSafeInteger(read.before.time) || !UUID_PATTERN.test(read.before.id)) {
+          throw new TypeError('events: a security log cursor is a time and an event id');
+        }
+      }
+      if (read.matches.length === 0) return [];
+      const matches = JSON.stringify(
+        read.matches.map((match) => ({
+          type: match.type,
+          ...(match.data === undefined ? {} : { data: match.data }),
+        }))
+      );
+      // Through a function (migration 0118): `api` holds no SELECT on events.
+      const { rows } = await defaultDb.execute<EnvelopeRow>(sql`
+        select ${ENVELOPE_COLUMNS}
+        from "events_security_log_page"(${realm}::uuid, ${user}, ${matches}::jsonb,
+          ${read.fromTime}::bigint, ${read.before?.time ?? null}::bigint,
+          ${read.before?.id ?? null}::uuid, ${read.limit}::integer) as ${events}
+        order by ${events.time} desc, ${events.id} desc
+      `);
+      return rows.map(envelopeOf);
+    },
+
+    async findSecurityLogEntry(realmId, userId, eventId) {
+      const realm = checkRealmId(realmId);
+      const user = checkUserId(userId);
+      if (!UUID_PATTERN.test(eventId)) throw new TypeError('events: an event id is a UUID');
+      const { rows } = await defaultDb.execute<EnvelopeRow>(sql`
+        select ${ENVELOPE_COLUMNS}
+        from "events_security_log_entry"(${realm}::uuid, ${user}, ${eventId}::uuid) as ${events}
+      `);
+      const [row] = rows;
+      return row === undefined ? undefined : envelopeOf(row);
+    },
+
+    async reportedSessions(realmId, userId, reportType, sids, client = defaultDb) {
+      return reportedSessionsOf(
+        client,
+        checkRealmId(realmId),
+        checkUserId(userId),
+        reportType,
+        sids
+      );
+    },
+
+    async lockSessionReport(realmId, userId, reportType, sid, tx) {
+      const realm = checkRealmId(realmId);
+      const user = checkUserId(userId);
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${SESSION_REPORT_LOCK_PREFIX}::text || ${user}::text || ':' || ${sid}::text, 0))`
+      );
+      const reported = await reportedSessionsOf(tx, realm, user, reportType, [sid]);
+      return reported.has(sid);
     },
 
     async oldestUnreadEventAge() {

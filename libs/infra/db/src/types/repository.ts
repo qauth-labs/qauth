@@ -2990,6 +2990,29 @@ export interface EventReadFilters {
   targetId?: string;
 }
 
+/**
+ * Which of an account's events {@link EventsRepository.readSecurityLog}
+ * reads (#689): an event matches when its type is a match's `type` and, when
+ * the match names `data`, its data contains that object (Postgres `@>`).
+ */
+export interface SecurityLogMatch {
+  readonly type: string;
+  /** Members the event's data must hold, each with this value (JSON containment). */
+  readonly data?: Readonly<Record<string, string>>;
+}
+
+/** One read of an account's security log (#689). */
+export interface SecurityLogRead {
+  /** The events to read. An empty list reads none. */
+  readonly matches: readonly SecurityLogMatch[];
+  /** Only events at or after this, in epoch milliseconds: the start of the realm's window. */
+  readonly fromTime: number;
+  /** Only events before this one, newest first: the last entry of the page before. */
+  readonly before?: { readonly time: number; readonly id: string };
+  /** At most this many, from 1 to 1000 (`SECURITY_LOG_READ_LIMIT_MAX`). */
+  readonly limit: number;
+}
+
 /** The time of the oldest event a realm keeps, per category, in epoch milliseconds; `null` when it keeps none. */
 export type OldestEventsKept = Readonly<Record<EventCategory, number | null>>;
 
@@ -3394,4 +3417,64 @@ export interface EventsRepository {
    * @throws {TypeError} on a realm id that is not a UUID
    */
   oldestKept(realmId: string, client?: DbClient): Promise<OldestEventsKept>;
+
+  /**
+   * One page of an account's security log (#689): the account's own user
+   * events of the realm (`subject` the user) that `read` matches, newest
+   * first, by time and then id. Read through `events_security_log_page`
+   * (migration 0118), so `api`, which holds no `SELECT` on `events`, may
+   * call it; it needs `EXECUTE` on it.
+   *
+   * @throws {TypeError} on a realm or user id that is not a UUID, a time
+   *   that is not epoch milliseconds, or a limit out of range
+   */
+  readSecurityLog(realmId: string, userId: string, read: SecurityLogRead): Promise<EventEnvelope[]>;
+
+  /**
+   * One of the account's own user events of the realm, by id (#689): the
+   * entry a "this wasn't me" names; `undefined` when the event is not the
+   * account's, or is gone. Read through `events_security_log_entry`
+   * (migration 0118).
+   *
+   * @throws {TypeError} on an id that is not a UUID
+   */
+  findSecurityLogEntry(
+    realmId: string,
+    userId: string,
+    eventId: string
+  ): Promise<EventEnvelope | undefined>;
+
+  /**
+   * Of `sids`, the browser sessions whose sign-in the account already
+   * reported (#689): those an event of `reportType` about the account names
+   * in its data's `sid`. Read through `events_security_log_reported`
+   * (migration 0118).
+   *
+   * @param client - the database or transaction to read on; the root database when omitted
+   * @throws {TypeError} on a realm or user id that is not a UUID
+   */
+  reportedSessions(
+    realmId: string,
+    userId: string,
+    reportType: string,
+    sids: readonly string[],
+    client?: DbClient
+  ): Promise<Set<string>>;
+
+  /**
+   * In `tx`, take the lock of a report of the account's session `sid` (#689),
+   * held until `tx` ends, and answer whether the session's sign-in was
+   * reported already ({@link reportedSessions}). Two reports of one sign-in
+   * at once are serialised here: the second reads the first's event once it
+   * commits, so a sign-in is reported once.
+   *
+   * @throws {TypeError} on a realm or user id that is not a UUID
+   */
+  lockSessionReport(
+    realmId: string,
+    userId: string,
+    reportType: string,
+    sid: string,
+    tx: DbClient
+  ): Promise<boolean>;
 }

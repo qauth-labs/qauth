@@ -239,10 +239,10 @@ describe('the signed-in shell', () => {
   it('shows each section empty until it is built, inside the shell', async () => {
     const { browser } = await signedIn();
     // The sign-in and security section is built (#685): `security.test.ts`;
-    // and the sessions section (#688): `sessions.test.ts`.
-    for (const path of SECTION_PATHS.filter(
-      (section) => section !== '/security' && section !== '/sessions'
-    )) {
+    // the sessions section (#688): `sessions.test.ts`; and the security log
+    // (#689): `security-log.test.ts`.
+    const built: readonly string[] = ['/security', '/sessions', '/security-log'];
+    for (const path of SECTION_PATHS.filter((section) => !built.includes(section))) {
       const html = await (await browser.fetch(path)).text();
       expect(html, path).toContain('data-section-state="empty"');
       expect(html, path).toContain(en.t('account.section.empty.heading'));
@@ -259,6 +259,9 @@ describe('the signed-in shell', () => {
     const sessions = await (await browser.fetch('/sessions?state=only-this')).text();
     expect(sessions).toContain('data-session="7c1e5a2b-4d3f-4b6a-9e8d-2f1a0b9c8d7e"');
     expect(sessions).not.toContain('data-section-state="error"');
+    const log = await (await browser.fetch('/security-log?state=empty')).text();
+    expect(log).toContain('data-security-log-entry=');
+    expect(log).not.toContain(en.t('account.security-log.none'));
   });
 
   it('lets its forms lead on to the realm, whose answers they are redirected to', async () => {

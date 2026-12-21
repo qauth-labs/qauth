@@ -8,6 +8,7 @@ import { registerAccountConsentRoutes } from './consents';
 import { registerAccountLinkedAccountRoutes } from './linked-accounts';
 import { registerAccountPasskeyRoutes } from './passkeys';
 import { registerAccountRecoveryCodeRoutes } from './recovery-codes';
+import { registerAccountSecurityLogRoutes } from './security-log';
 import { registerAccountSessionRoutes } from './sessions';
 import { registerAccountSignInMethodRoutes } from './sign-in-methods';
 import { registerAccountTotpRoutes } from './totp';
@@ -23,7 +24,8 @@ import { registerAccountTotpRoutes } from './totp';
  * (#1107); then the passkeys, their rename and their removal (#1108); then
  * the authenticator app's enrolment and removal, and the recovery codes'
  * status and regeneration (#1109); then the sessions, ending one, and
- * signing out everywhere (#1110).
+ * signing out everywhere (#1110); then the security log and "this wasn't
+ * me" (#689).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -73,4 +75,5 @@ export default async function (fastify: FastifyInstance) {
   registerAccountTotpRoutes(fastify, factors, mailer);
   registerAccountRecoveryCodeRoutes(fastify, factors);
   registerAccountSessionRoutes(fastify);
+  registerAccountSecurityLogRoutes(fastify);
 }

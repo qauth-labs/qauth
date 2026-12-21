@@ -827,6 +827,13 @@
       "when": 1797766513434,
       "tag": "0117_token_mappers",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1797865807858,
+      "tag": "0118_user_devices_security_log",
+      "breakpoints": true
     }
   ]
 }

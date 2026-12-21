@@ -180,6 +180,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'tokenMappers',
       'userAttributes',
       'userCredentials',
+      // The browsers that signed in to each account (#689): device recognition.
+      'userDevices',
       'userRecoveryCodes',
       'userRequiredActions',
       'userSessionEpochs',
@@ -232,6 +234,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'tokenMappers',
       'userAttributes',
       'userCredentials',
+      // The browsers that signed in to each account (#689): device recognition.
+      'userDevices',
       'userRecoveryCodes',
       'userRequiredActions',
       'userSessionEpochs',
@@ -282,6 +286,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'tokenMappers',
       'userAttributes',
       'userCredentials',
+      // The browsers that signed in to each account (#689): device recognition.
+      'userDevices',
       'userRecoveryCodes',
       'userRequiredActions',
       'userSessionEpochs',
@@ -811,6 +817,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'tokenMappers',
       'userAttributes',
       'userCredentials',
+      // The browsers that signed in to each account (#689): device recognition.
+      'userDevices',
       'userRecoveryCodes',
       'userRequiredActions',
       'userSessionEpochs',
@@ -850,6 +858,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realmAuthMethodPlugins',
       'realmUpstreamProviders',
       'userCredentials',
+      // The browsers that signed in to each account (#689): device recognition.
+      'userDevices',
       'users',
     ],
     load: () => import('./routes/ui/login'),
@@ -908,6 +918,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'tokenMappers',
       'userAttributes',
       'userCredentials',
+      // The browsers that signed in to each account (#689): device recognition.
+      'userDevices',
       'userRecoveryCodes',
       'userRequiredActions',
       'userSessionEpochs',
@@ -936,7 +948,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     prefix: '/ui',
     roles: ['web'],
     plugins: ['sessions'],
-    repositories: WALLET_FLOW_REPOSITORIES,
+    // The browsers that signed in to each account (#689): device recognition.
+    repositories: [...WALLET_FLOW_REPOSITORIES, 'userDevices'],
     load: () => import('./routes/ui/wallet-login'),
   },
 ];

@@ -1712,6 +1712,29 @@ session the token names in `sid`, whose refresh tokens are revoked all the same;
 refreshed one. Needs no fresh sign-in and takes an act-chain token.
 **`204 No Content`**. Errors: `400`, `401`, `403`.
 
+### `GET /account/v1-rc.1/security-log`
+
+The user's security log (#689), newest first, a page at a time: their sign-ins, new devices, wrong
+second factors after a right password, ended sessions and security changes, read from the event
+store through the contract's allowlist of event types, as far back as the realm keeps its user
+events (`user_event_retention_days`, 90 days by default). Each entry has its `id`, `kind`,
+`occurredAt`, `initiator` (`user`, `admin`, `policy` or `system`), `delegated` and `reportable`;
+one the person caused also has the `device.label` and the approximate `location` its request gave,
+never the address, and an entry names the app it concerns (`client`) and, for a credential's
+change, its `credentialType`. `kind` filters by one kind. Takes an act-chain token. Errors: `400`,
+`401`, `403`.
+
+### `POST /account/v1-rc.1/security-log/{entryId}/report`
+
+"This wasn't me" on a sign-in the list marks `reportable`: the browser session it started ends with
+the refresh-token families its sign-in opened (found by the sign-in's time, even once QAuth no
+longer holds the session), the account's next sign-in on the sign-in engine's
+pages asks for a new password (the `update_password` required action), and
+`user.sign_in_reported` is recorded. The sign-in of the session the token came through (its `sid`,
+or for a refreshed token its `auth_time`) and one reported already are `409` `conflict`; an entry
+that is not the user's, or past the log's window, is `404`. Needs no fresh sign-in and refuses an
+act-chain token. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
+
 ---
 
 ## Consents (`/consents/`)

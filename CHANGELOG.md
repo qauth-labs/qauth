@@ -9,6 +9,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The account console's security log, device recognition and "This
+  wasn't me"** ([#689], ADR-018 §3, ADR-020 §3). The security log page
+  lists the person's own sign-ins, new devices, wrong authenticator
+  codes after a right password, ended sessions and security changes,
+  the newest first, 20 a page, with a filter by kind; each entry the
+  person caused says when, the device its browser named, the
+  approximate location from the server's offline location database and
+  the app it concerns, never the address, and one an admin caused names
+  no admin's browser or place. It keeps the realm's user event
+  retention, 90 days by default. The account API serves it as `GET
+  /account/v1-rc.1/security-log`, built from the event store through
+  the contract's allowlist of event types. Every browser sign-in now
+  recognises the browser by a signed `__Host-qauth_device` cookie that
+  holds a random device id; the account keeps only a SHA-256 of the id
+  bound to the account, and a browser it has not seen is a "new device"
+  entry (`user.new_device_seen`). "This wasn't me" on a sign-in, behind
+  a confirmation dialog, ends the session it started with the refresh
+  tokens its sign-in opened, found by the sign-in's time even once the
+  session is purged, makes the account's next sign-in ask for a new
+  password, and records `user.sign_in_reported` (`POST
+  /account/v1-rc.1/security-log/{entryId}/report`); the sign-in the
+  console's own token came from, by its `sid` or, once refreshed, its
+  `auth_time`, is not reportable. The new password is asked
+  where the sign-in engine signs the person in (`INTERACTION_UI_ENABLED`
+  on); the legacy `/ui/login` and `/auth/login` read no
+  `update_password` until they move onto it ([#709], [#711]), so there
+  a report ends the session but asks for nothing. An account with no
+  address sees its log too. `user.signed_in` now names the session it
+  started (`sid`) and when the person proved who they are
+  (`authenticatedAt`), and `user.sign_in_failed` the refused step
+  (`step`).
+
 - **The account console's authenticator app and recovery codes**
   ([#687], ADR-020 §3, ADR-017 Decision 8). The authenticator app page
   sets up an app after a recent sign-in with the account's strongest
@@ -9054,6 +9086,7 @@ It adds migrations 0068 and 0069.
 [#686]: https://github.com/qauth-labs/qauth/issues/686
 [#687]: https://github.com/qauth-labs/qauth/issues/687
 [#688]: https://github.com/qauth-labs/qauth/issues/688
+[#689]: https://github.com/qauth-labs/qauth/issues/689
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689
 [#694]: https://github.com/qauth-labs/qauth/issues/694
@@ -9070,6 +9103,7 @@ It adds migrations 0068 and 0069.
 [#708]: https://github.com/qauth-labs/qauth/issues/708
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#710]: https://github.com/qauth-labs/qauth/issues/710
+[#711]: https://github.com/qauth-labs/qauth/issues/711
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#715]: https://github.com/qauth-labs/qauth/issues/715
 [#723]: https://github.com/qauth-labs/qauth/issues/723

@@ -173,6 +173,13 @@
           "minLength": 1,
           "maxLength": 64,
           "description": "The verifier profile the wallet presentation was checked under, such as `haip-1.0`."
+        },
+        "step": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^urn:qauth:ia:[a-z][a-z0-9_]{0,62}:v[1-9][0-9]*(?:-rc\\.(?:0|[1-9][0-9]*))?$",
+          "description": "The sign-in step whose answer was refused, when the sign-in engine refused it (#614): a refused authenticator-app code is the TOTP step, after the password the engine accepted. Absent for the hosted pages that do not run the engine, and on events recorded before #689."
         }
       },
       "required": [

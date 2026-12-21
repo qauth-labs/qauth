@@ -48,6 +48,7 @@ import {
   InvalidCurrentPasswordError,
   LastCredentialError,
   SecondFactorRequiredError,
+  SecurityLogReportConflictError,
 } from '../helpers/account-operation-errors';
 import { AccountVerificationConflictError } from '../helpers/account-verification-errors';
 import {
@@ -466,6 +467,9 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // stand recovery codes in for).
   { errorClass: InvalidCodeError, code: 'invalid_code', oauthError: 'invalid_request' },
   { errorClass: AccountFactorConflictError, code: 'conflict', oauthError: 'invalid_request' },
+  // A "this wasn't me" on an entry the security log does not let be
+  // reported (#689).
+  { errorClass: SecurityLogReportConflictError, code: 'conflict', oauthError: 'invalid_request' },
   // `@qauth-labs/server-ssf`, through the SSF plugin: a stream request the
   // protocol refuses. Its message, which echoes no value, is the `detail`.
   { errorClass: SsfRequestError, code: 'bad_request', oauthError: 'invalid_request' },

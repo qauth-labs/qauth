@@ -38,6 +38,15 @@ export const userSignedIn = defineEventType({
   data: z.strictObject({
     method: signInMethod(),
     verifierProfile: verifierProfile().optional(),
+    sid: recordId(
+      'The browser session the sign-in started: the `sid` its ID tokens carry (#549). Absent for a sign-in that issued tokens without a browser session, such as `POST /auth/login`, and on events recorded before #689. A sign-in with a `sid` and an `authenticatedAt` is the one a person may report as not theirs in the account security log.'
+    ).optional(),
+    authenticatedAt: z.iso
+      .datetime()
+      .optional()
+      .describe(
+        'With `sid`: when the person proved who they are, the session’s `auth_time`, as an RFC 3339 time in UTC to the millisecond (#689). The refresh-token families the sign-in opens carry the same time, so a report of the sign-in finds them after the session is gone.'
+      ),
   }),
 });
 
@@ -57,6 +66,9 @@ export const userSignInFailed = defineEventType({
     reason: reason(),
     identifierHmac: identifierHmac().optional(),
     verifierProfile: verifierProfile().optional(),
+    step: stepName(
+      'The sign-in step whose answer was refused, when the sign-in engine refused it (#614): a refused authenticator-app code is the TOTP step, after the password the engine accepted. Absent for the hosted pages that do not run the engine, and on events recorded before #689.'
+    ).optional(),
   }),
 });
 
@@ -128,6 +140,68 @@ export const userSignedOut = defineEventType({
   }),
   security: true,
   ssf: { event: CAEP_SESSION_REVOKED, session: 'sid' },
+});
+
+/**
+ * A sign-in from a browser the account had not seen (#689, ADR-020 §3):
+ * QAuth recognises a browser by the signed `__Host-` device cookie it sets at
+ * every browser sign-in, and keeps, per account, a record of each browser
+ * that signed in to it. A browser with no cookie, a cookie that does not
+ * verify, or one the account has no record of, is new for the account.
+ */
+export const userNewDeviceSeen = defineEventType({
+  name: 'user.new_device_seen',
+  version: 1,
+  rc: 0,
+  title: 'Signed in from a new device',
+  description:
+    'A person signed in, in a browser that had not signed in to their account before, or not since QAuth last forgot it: QAuth recognises a browser by the signed device cookie it sets at each browser sign-in, and keeps, per account, a record of each browser that signed in to it. The request names the browser’s user agent and address. Recorded after the `user.signed_in` of the same sign-in, with the same `sid`.',
+  category: 'user',
+  severity: 'info',
+  since: 'v0.3.2',
+  subject: 'user',
+  data: z.strictObject({
+    sid: recordId('The browser session the sign-in started: the `sid` its ID tokens carry.'),
+    authenticatedAt: z.iso
+      .datetime()
+      .describe(
+        'When the person proved who they are: the `authenticatedAt` of the same sign-in’s `user.signed_in`, as an RFC 3339 time in UTC to the millisecond.'
+      ),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'Neither CAEP 1.0 nor RISC 1.0 has an event for a sign-in from a device the account had not used: the sign-in changed no credential and no session state a receiver acts on.',
+});
+
+/**
+ * A person's "this wasn't me" (#689, ADR-020 §3): from the account security
+ * log, they reported a sign-in they do not recognise. The session it started
+ * ended with its refresh-token families (`user.signed_out`, when it was still
+ * live), and the account's next sign-in on the sign-in engine's pages asks
+ * for a new password.
+ */
+export const userSignInReported = defineEventType({
+  name: 'user.sign_in_reported',
+  version: 1,
+  rc: 0,
+  title: 'Sign-in reported as not the person’s',
+  description:
+    'A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action; the legacy `/ui/login` and `/auth/login` do not read it yet). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.',
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.3.2',
+  subject: 'user',
+  data: z.strictObject({
+    entry: recordId(
+      'The id of the security-log entry reported: the id of the `user.signed_in` or `user.new_device_seen` event of the sign-in.'
+    ),
+    sid: recordId('The browser session the reported sign-in started.'),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'The end of the session the report names is user.signed_out, sent as CAEP 1.0 `session-revoked`; no SSF event is agreed with receivers for the report itself.',
 });
 
 /**
@@ -954,6 +1028,8 @@ export const USER_EVENT_TYPES = [
   userSignInStepPassed,
   userPasswordBreachCheckFailed,
   userSignedOut,
+  userNewDeviceSeen,
+  userSignInReported,
   userClientSessionEnded,
   userSignOutFailed,
   userRegistered,

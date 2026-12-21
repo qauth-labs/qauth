@@ -9347,9 +9347,10 @@
             "enum": [
               "password",
               "passkey",
-              "totp"
+              "totp",
+              "recovery_codes"
             ],
-            "description": "For `credential_added`, `credential_removed` and `credential_disabled`: which credential."
+            "description": "For `credential_added`, `credential_removed` and `credential_disabled`: which credential. `recovery_codes` is the set of recovery codes an admin removed (`credential_removed`)."
           },
           "reportable": {
             "type": "boolean",
