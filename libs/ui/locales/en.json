@@ -3095,6 +3095,10 @@
     "message": "Authenticator app",
     "description": "The sign-in method a security log entry names: an authenticator app that shows codes."
   },
+  "account.security-log.credential.recovery-codes": {
+    "message": "Recovery codes",
+    "description": "The sign-in method a security log entry names: the account's set of recovery codes, such as when an administrator removed them."
+  },
   "account.security-log.when": {
     "message": "When",
     "description": "The name of the time of a security log entry."
@@ -3156,7 +3160,7 @@
     "description": "The title of the dialog that asks the person to confirm that a sign-in was not theirs."
   },
   "account.security-log.report.body": {
-    "message": "If you did not sign in here yourself, report it. The session this sign-in started is signed out, and the next sign-in to your account asks for a new password. This browser may have to sign in again too.",
+    "message": "If you did not sign in here yourself, report it. The session this sign-in started is signed out, and the next sign-in to your account asks for a new password.",
     "description": "The text of the same dialog, above the sign-in's time, device and location."
   },
   "account.security-log.report.cancel": {
@@ -3166,10 +3170,6 @@
   "account.security-log.report.confirm": {
     "message": "Report sign-in",
     "description": "The button that reports the sign-in as not the person's."
-  },
-  "account.security-log.report.renewing": {
-    "message": "Your report is saved. Signing you in again here…",
-    "description": "What the same dialog says while the account console signs this browser in again after the report, which may have ended its own sign-in. The link to continue by hand follows."
   },
   "account.security-log.reported": {
     "message": "Your report is saved. The session that sign-in started is signed out, and the next sign-in to your account asks for a new password.",

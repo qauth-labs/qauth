@@ -75,14 +75,13 @@ export async function loadSecurityLog(
  * session the sign-in started ends with its refresh-token families, and the
  * account's next sign-in asks for a new password. An entry that is not the
  * person's, or no longer in the log, is refused `not_found`; one that is not
- * reportable (reported already) `conflict`.
+ * reportable (reported already, or no sign-in) `conflict`.
  *
- * The sign-in reported may be the one this browser's console session came
- * through: its refresh token then ends with it. So the runner renews the
- * console's sign-in once the report is done (`renewsSignIn`), as after a
- * password change: when the realm's session of this browser lives, it
- * answers at once; when the report ended it, the person signs in again
- * there, and the page reads the kept result once they are back.
+ * The account API never offers the sign-in of the session the token names,
+ * the one this browser's console runs through, as reportable: a report ends
+ * another session, and the console's own refresh token stays. Should one end
+ * it all the same, the console's next refresh fails and it signs out, as
+ * when any other change ends its session.
  */
 export const SECURITY_LOG_REPORT: AccountAction = {
   input: securityLogReportInputOf,
@@ -91,5 +90,4 @@ export const SECURITY_LOG_REPORT: AccountAction = {
     await api.call('POST', `/security-log/${entryId}/report`);
     return { reported: entryId };
   },
-  renewsSignIn: true,
 };

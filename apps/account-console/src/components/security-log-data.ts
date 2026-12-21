@@ -49,10 +49,16 @@ export type SecurityLogInitiator = 'user' | 'admin' | 'policy' | 'system';
 
 const INITIATORS: ReadonlySet<string> = new Set(['user', 'admin', 'policy', 'system']);
 
-/** The credential a credential entry names. */
-export type SecurityLogCredential = 'password' | 'passkey' | 'totp';
+/**
+ * The credentials a credential entry names, as the contract lists them:
+ * `recovery_codes` is the set of recovery codes an admin removed.
+ */
+export const SECURITY_LOG_CREDENTIALS = ['password', 'passkey', 'totp', 'recovery_codes'] as const;
 
-const CREDENTIALS: ReadonlySet<string> = new Set(['password', 'passkey', 'totp']);
+/** The credential a credential entry names. */
+export type SecurityLogCredential = (typeof SECURITY_LOG_CREDENTIALS)[number];
+
+const CREDENTIALS: ReadonlySet<string> = new Set(SECURITY_LOG_CREDENTIALS);
 
 /** Where an entry happened, approximately: the account API's `Location`. Never an address. */
 export interface SecurityLogLocation {
@@ -230,14 +236,18 @@ export function securityLogOf(value: unknown): ConsoleSecurityLog | undefined {
   return { items: entries, nextCursor };
 }
 
-/** A sign-in from this browser, the newest entry of the checks' previews. */
+/**
+ * A sign-in from this browser, the newest entry of the checks' previews: the
+ * session the console runs through, which the account API never offers to
+ * report.
+ */
 const THIS_SIGN_IN: SecurityLogEntry = {
   id: '0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a',
   kind: 'signed_in',
   occurredAt: '2026-12-21T08:14:05Z',
   initiator: 'user',
   delegated: false,
-  reportable: true,
+  reportable: false,
   device: 'Firefox on Linux',
   location: { country: 'DE', region: 'Berlin', city: 'Berlin' },
 };
@@ -277,7 +287,7 @@ const ADDRESS_CHANGED: SecurityLogEntry = {
   reportable: false,
 };
 
-/** A short log: a few entries of several kinds, two of them sign-ins the person may report. */
+/** A short log: a few entries of several kinds, one of them a sign-in the person may report. */
 const FEW: ConsoleSecurityLog = {
   items: [THIS_SIGN_IN, PASSKEY_ADDED, PHONE_SIGN_IN, ADDRESS_CHANGED],
   nextCursor: null,

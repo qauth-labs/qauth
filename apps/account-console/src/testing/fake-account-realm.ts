@@ -41,8 +41,9 @@
  *   kind for the person and a sign-in entry for each new session of the
  *   browser the console signs in through; a report ends the session the
  *   sign-in started, with its refresh tokens, and is refused for an entry
- *   that is not the person's (`not_found`) or not a sign-in not yet
- *   reported (`conflict`).
+ *   that is not the person's (`not_found`), or not a sign-in not yet
+ *   reported, or the sign-in of the session the token names (`conflict`),
+ *   which the log never offers to report.
  * - For a browser (`browser`, the browser checks' server alone): the person a
  *   {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, so a check can
  *   sign in a person of its own, and the passkey set-up is a page on
@@ -231,7 +232,7 @@ interface FakeLogEntry {
     readonly city?: string;
   };
   readonly client?: { readonly client_id: string; readonly client_name?: string };
-  readonly credentialType?: 'password' | 'passkey' | 'totp';
+  readonly credentialType?: 'password' | 'passkey' | 'totp' | 'recovery_codes';
   /** For a sign-in: the session it started, which a report ends. */
   readonly session?: string;
   /** For a sign-in: whether it was reported. */
@@ -252,7 +253,7 @@ export const OLDEST_ENTRY_ID = 'e0000023-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
 export const OTHER_PERSON_ENTRY_ID = 'f0000001-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
 
 /** How many entries the person's log holds besides the sign-ins of the console's browser. */
-export const FAKE_LOG_SEEDED = 23;
+export const FAKE_LOG_SEEDED = 24;
 
 const BERLIN = { country: 'DE', region: 'Berlin', city: 'Berlin' } as const;
 const SHIBUYA = { country: 'JP', region: 'Tokyo', city: 'Shibuya' } as const;
@@ -434,6 +435,14 @@ function seededLog(): FakeLogEntry[] {
       occurredAt: '2026-11-15T12:00:00Z',
       initiator: 'policy',
       client: { client_id: 'cli-tool' },
+    },
+    {
+      id: id(24),
+      subject: person,
+      kind: 'credential_removed',
+      occurredAt: '2026-11-10T09:00:00Z',
+      initiator: 'admin',
+      credentialType: 'recovery_codes',
     },
     {
       id: id(22),
@@ -1215,6 +1224,15 @@ document.getElementById('create').addEventListener('click', async () => {
   }
 
   /**
+   * Whether "this wasn't me" may be reported on `entry`: a sign-in not yet
+   * reported, and not the one of the session the token names, which the
+   * caller runs through.
+   */
+  function reportable(held: IssuedToken, entry: FakeLogEntry): boolean {
+    return entry.reported === false && (held.sid === undefined || entry.session !== held.sid);
+  }
+
+  /**
    * `GET /security-log`, as QAuth answers it: the person's entries, the newest
    * first, of one kind when asked, a page at a time; the cursor names where
    * the next page starts (base64url, opaque to the console).
@@ -1259,7 +1277,7 @@ document.getElementById('create').addEventListener('click', async () => {
           ...(entry.location === undefined ? {} : { location: entry.location }),
           ...(entry.client === undefined ? {} : { client: entry.client }),
           ...(entry.credentialType === undefined ? {} : { credentialType: entry.credentialType }),
-          reportable: entry.reported === false,
+          reportable: reportable(held, entry),
         })),
         nextCursor:
           offset + limit < theirs.length
@@ -1282,7 +1300,7 @@ document.getElementById('create').addEventListener('click', async () => {
       (candidate) => candidate.id === id && candidate.subject === held.subject
     );
     if (entry === undefined) return problem(404, 'not_found', 'Not Found');
-    if (entry.reported !== false) return problem(409, 'conflict', 'Conflict');
+    if (!reportable(held, entry)) return problem(409, 'conflict', 'Conflict');
     entry.reported = true;
     const session = sessions.find(
       (candidate) => candidate.id === entry.session && !candidate.ended

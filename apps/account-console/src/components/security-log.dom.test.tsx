@@ -47,7 +47,7 @@ const VIEW: SecurityLogView = {
         initiator: 'system',
         delegated: true,
         reportable: false,
-        credentialType: 'password',
+        credentialType: 'recovery_codes',
         client: { id: 'cli-tool' },
       },
     ],
@@ -146,7 +146,7 @@ describe('the security log', () => {
     );
 
     const disabled = entryOf(DISABLED);
-    expect(disabled?.textContent).toContain(en.t('account.security-log.credential.password'));
+    expect(disabled?.textContent).toContain(en.t('account.security-log.credential.recovery-codes'));
     expect(disabled?.textContent).toContain('cli-tool');
     expect(disabled?.textContent).toContain(en.t('account.security-log.by.system'));
     expect(disabled?.textContent).toContain(en.t('account.security-log.delegated'));
@@ -213,10 +213,11 @@ describe('this wasn’t me', () => {
     expect(bodies).toEqual([]);
   });
 
-  it('reports the entry, then says the console signs in again, and follows its sign-in', async () => {
+  it('reports the entry, says so, marks it reported, and moves the focus there', async () => {
     const bodies = answering({
-      kind: 'renewSignIn',
-      url: '/auth/login?returnTo=%2Fsecurity-log%3Frenewed%3Dabc',
+      kind: 'done',
+      name: 'securityLog.report',
+      data: { reported: PHONE },
     });
     await renderPage();
     await press(reportButton());
@@ -230,8 +231,23 @@ describe('this wasn’t me', () => {
         input: { entryId: PHONE },
       },
     ]);
-    expect(dialogOf()?.textContent).toContain(en.t('account.security-log.report.renewing'));
-    // Nothing more is pressed while the page leaves.
+    expect(dialogOf()).toBeNull();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(container.querySelector('[data-security-log-outcome]'))
+    );
+    expect(container.querySelector('[data-security-log-outcome]')?.textContent).toContain(
+      en.t('account.security-log.reported')
+    );
+    expect(entryOf(PHONE)?.textContent).toContain(en.t('account.security-log.reported-mark'));
+    expect(entryOf(PHONE)?.querySelector('button')).toBeNull();
+  });
+
+  it('waits for a sign-in the account API asks for, with nothing more pressed', async () => {
+    answering({ kind: 'signInAgain', url: '/auth/login?maxAge=0' });
+    await renderPage();
+    await press(reportButton());
+    await press(button(en.t('account.security-log.report.confirm'), dialogOf() ?? document));
+    expect(dialogOf()?.textContent).toContain(en.t('account.action.sign-in-again'));
     expect(
       button(en.t('account.security-log.report.cancel'), dialogOf() ?? document).disabled
     ).toBe(true);

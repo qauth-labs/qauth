@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  SECURITY_LOG_CREDENTIALS,
   SECURITY_LOG_KINDS,
   SECURITY_LOG_PREVIEWS,
   securityLogOf,
@@ -29,16 +30,32 @@ const item = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-describe('the kinds of the security log', () => {
-  it('are the published contract’s, in its order', () => {
-    // The OpenAPI document the account API's contract publishes (`contract-export`).
-    const document = JSON.parse(
+describe('the closed lists of the security log', () => {
+  // The OpenAPI document the account API's contract publishes (`contract-export`).
+  const { schemas } = (
+    JSON.parse(
       readFileSync(
         join(import.meta.dirname, '../../../docs-site/public/account/v1-rc.1/openapi.json'),
         'utf8'
       )
-    ) as { components: { schemas: { SecurityLogKind: { enum: string[] } } } };
-    expect(SECURITY_LOG_KINDS).toEqual(document.components.schemas.SecurityLogKind.enum);
+    ) as {
+      components: {
+        schemas: {
+          SecurityLogKind: { enum: string[] };
+          SecurityLogEntry: { properties: { credentialType: { enum: string[] } } };
+        };
+      };
+    }
+  ).components;
+
+  it('are the published contract’s kinds, in its order', () => {
+    expect(SECURITY_LOG_KINDS).toEqual(schemas.SecurityLogKind.enum);
+  });
+
+  it('are the published contract’s credentials', () => {
+    expect(SECURITY_LOG_CREDENTIALS).toEqual(
+      schemas.SecurityLogEntry.properties.credentialType.enum
+    );
   });
 });
 

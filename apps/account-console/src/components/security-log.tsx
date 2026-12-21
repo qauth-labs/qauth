@@ -37,9 +37,10 @@ import { useHydrated } from './sign-in-methods';
  * - "This wasn't me", on a sign-in not yet reported, opens an alert dialog
  *   that says what a report does and asks first; it keeps the focus while it
  *   is open and gives it back to its button when it closes. The report ends
- *   the session the sign-in started, which may be this browser's: the
- *   console signs in again once it is made (`server/security-log.ts`), and
- *   the page says the report is saved once it is back.
+ *   the session the sign-in started; the account API never offers the one
+ *   this browser's console runs through (`server/security-log.ts`). Once it
+ *   is made, the dialog closes, the entry is marked reported, and the focus
+ *   moves to what the page says.
  */
 
 /** What a kind of entry is called, in the list and in the filter. */
@@ -93,6 +94,8 @@ function credentialLabel(t: Translator['t'], credential: SecurityLogCredential):
       return t('account.security-log.credential.passkey');
     case 'totp':
       return t('account.security-log.credential.totp');
+    case 'recovery_codes':
+      return t('account.security-log.credential.recovery-codes');
   }
 }
 
@@ -306,11 +309,9 @@ function ReportMessage({ result }: { readonly result: ActionResult }) {
 
 /**
  * The alert dialog of "This wasn't me": it says what a report does, and
- * reports the entry once the person confirms (`securityLog.report`). The
- * report ends the console's own sign-in when the entry is the one behind
- * it, so a report done leaves the page for the console's sign-in, and the
- * page says it once it is back. An entry gone from the log, or reported
- * already, closes it, and the page says so; any other refusal is said in it.
+ * reports the entry once the person confirms (`securityLog.report`). A
+ * report made, an entry gone from the log, or one reported already closes
+ * it, and the page says so; any other answer is said in it.
  */
 function ReportDialog({
   entry,
@@ -355,14 +356,7 @@ function ReportDialog({
     >
       <p>{t('account.security-log.report.body')}</p>
       <EntryFacts entry={entry} />
-      {result?.kind === 'renewSignIn' ? (
-        <Alert variant="info">
-          {t('account.security-log.report.renewing')}{' '}
-          <a href={result.url}>{t('account.action.renewing-link')}</a>
-        </Alert>
-      ) : result === undefined || isSettled(result) ? null : (
-        <ActionOutcome result={result} />
-      )}
+      {result === undefined || isSettled(result) ? null : <ActionOutcome result={result} />}
     </Dialog>
   );
 }
@@ -426,7 +420,7 @@ function EntryList({
     }
   }, [outcome]);
 
-  // Back from the sign-in that followed a report, the result is the page's to say.
+  // Back from a sign-in the account API asked for, a report's result is the page's to say.
   const shown =
     outcome ??
     (resumed === undefined ? undefined : { entryId: reportedIdOf(resumed) ?? '', result: resumed });
@@ -518,7 +512,7 @@ function KindFilter({ kind }: { readonly kind: SecurityLogKind | undefined }) {
       className="flex flex-wrap items-end gap-2"
       data-security-log-filter=""
     >
-      <div className="flex flex-col gap-1.5">
+      <div className="flex max-w-full min-w-0 flex-col gap-1.5">
         <label htmlFor={id} className="text-foreground text-sm font-medium">
           {t('account.security-log.filter.label')}
         </label>
@@ -526,7 +520,7 @@ function KindFilter({ kind }: { readonly kind: SecurityLogKind | undefined }) {
           id={id}
           name="kind"
           defaultValue={kind ?? ''}
-          className="rounded-control border-input bg-background text-foreground min-h-10 border px-2 text-sm"
+          className="rounded-control border-input bg-background text-foreground min-h-10 max-w-full border px-2 text-sm"
         >
           <option value="">{t('account.security-log.filter.all')}</option>
           {SECURITY_LOG_KINDS.map((each) => (

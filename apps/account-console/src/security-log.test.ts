@@ -25,7 +25,7 @@ import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './test
  * THE SECURITY LOG (#689, ACC-06), signed in to the fake realm through the
  * console's own sign-in, with the console's own action: the log a page at a
  * time, the newest first, filtered by kind, and "This wasn't me" on a
- * sign-in, through the renewal of the console's sign-in. The fake realm
+ * sign-in of another session than the console's. The fake realm
  * answers the account API's log as QAuth does: the person has an entry of
  * every kind, and each new session of the browser the console signs in
  * through is a sign-in of its own.
@@ -73,16 +73,6 @@ function entryOf(html: string, entryId: string): string {
   return html.slice(start, html.indexOf('</li>', at) + '</li>'.length);
 }
 
-/** The `resume` or `renewed` id a console sign-in URL comes back with, and which. */
-function comesBackWith(url: string): { readonly parameter: string; readonly id: string } {
-  const back = new URL(url, CONSOLE_ORIGIN).searchParams.get('returnTo') ?? '';
-  const params = new URL(back, CONSOLE_ORIGIN).searchParams;
-  const resume = params.get('resume');
-  return resume === null
-    ? { parameter: 'renewed', id: params.get('renewed') ?? '' }
-    : { parameter: 'resume', id: resume };
-}
-
 describe('the security log page', () => {
   it('lists the newest twenty entries, what each recorded, and a link to older ones', async () => {
     const { page } = await signedIn();
@@ -106,7 +96,8 @@ describe('the security log page', () => {
     expect(own).toContain('Berlin, Germany');
     expect(own).toContain('<time dateTime="2026-12-21T08:14:05Z" id="');
     expect(own).toContain('Dec 21, 2026, 8:14 AM UTC');
-    expect(own).toContain(escaped(en.t('account.security-log.report.open')));
+    // The sign-in of the session the console runs through: the API offers no report of it.
+    expect(own).not.toContain(escaped(en.t('account.security-log.report.open')));
 
     const phone = entryOf(html, PHONE_SIGN_IN_ENTRY_ID);
     expect(phone).toContain(en.t('account.security-log.kind.new-device'));
@@ -121,7 +112,7 @@ describe('the security log page', () => {
     expect(entryOf(html, PASSWORD_CHANGED_ENTRY_ID)).not.toContain(
       escaped(en.t('account.security-log.report.open'))
     );
-    expect(html.match(/This wasn&#x27;t me</g)).toHaveLength(3);
+    expect(html.match(/This wasn&#x27;t me</g)).toHaveLength(2);
 
     // The app an entry concerns, by the name it declared; the credential of a change.
     expect(html).toContain('Example Notes');
@@ -173,6 +164,8 @@ describe('the security log page', () => {
     const { html } = await page('/security-log?cursor=MjA');
     expect(entryIds(html)).toHaveLength(FAKE_LOG_SEEDED + 1 - 20);
     expect(entryIds(html)).toContain(OLDEST_ENTRY_ID);
+    // The recovery codes an admin removed.
+    expect(html).toContain(`>${en.t('account.security-log.credential.recovery-codes')}<`);
     expect(html).toContain(escaped(en.t('account.security-log.list.older')));
     expect(html).not.toContain('>Show older<');
     expect(html).toMatch(/href="\/security-log"[^>]*>Back to the newest</);
@@ -219,16 +212,21 @@ describe('the security log page', () => {
     expect(response.headers.get('location')).toBe('/security-log?kind=signed_in');
   });
 
-  it('reports a sign-in that was not the person’s: its session ends, and the console renews its own', async () => {
-    const { post, realm, browser } = await signedIn();
+  it('reports a sign-in that was not the person’s: its session ends, and the console stays signed in', async () => {
+    const { post, realm, page } = await signedIn();
     // A sign-in of an hour ago: a report needs no recent one.
     realm.ageSignIn(3600);
+    const before = realm.issuedTokens().filter((token) => token.startsWith('fake-refresh'));
     const run = await post({
       action: 'run',
       name: 'securityLog.report',
       input: { entryId: PHONE_SIGN_IN_ENTRY_ID },
     });
-    expect(run.body.kind).toBe('renewSignIn');
+    expect(run.body).toEqual({
+      kind: 'done',
+      name: 'securityLog.report',
+      data: { reported: PHONE_SIGN_IN_ENTRY_ID },
+    });
     expect(realm.changes()).toEqual([
       {
         subject: PERSON_SUBJECT,
@@ -237,27 +235,14 @@ describe('the security log page', () => {
         body: undefined,
       },
     ]);
-    // The phone's session ended; this browser's and the laptop's stay.
+    // The phone's session ended; this browser's and the laptop's stay, and the console's token.
     expect(realm.liveSessions(PERSON_SUBJECT)).not.toContain(PHONE_SESSION_ID);
     expect(realm.liveSessions(PERSON_SUBJECT)).toContain(LAPTOP_SESSION_ID);
-
-    // The console signs in again, asking the realm for nothing more, and reads the kept result.
-    const url = (run.body as { url: string }).url;
-    const login = new URL(url, CONSOLE_ORIGIN);
-    expect(login.pathname).toBe('/auth/login');
-    expect(login.searchParams.has('maxAge')).toBe(false);
-    const back = comesBackWith(url);
-    expect(back.parameter).toBe('renewed');
-    const callback = await browser.signIn(url);
-    expect(callback.headers.get('location')).toBe(`/security-log?renewed=${back.id}`);
-    expect((await post({ action: 'resume', id: back.id })).body).toEqual({
-      kind: 'done',
-      name: 'securityLog.report',
-      data: { reported: PHONE_SIGN_IN_ENTRY_ID },
-    });
+    expect(before.some((token) => realm.refreshTokenLive(token))).toBe(true);
 
     // Reported: it has no button any more, and a second report is refused.
-    const html = await (await browser.fetch('/security-log')).text();
+    const { status, html } = await page();
+    expect(status).toBe(200);
     expect(entryOf(html, PHONE_SIGN_IN_ENTRY_ID)).not.toContain(
       escaped(en.t('account.security-log.report.open'))
     );
@@ -273,32 +258,15 @@ describe('the security log page', () => {
     expect(realm.changes()).toHaveLength(1);
   });
 
-  it('reports the sign-in behind the console itself: the console signs in again through the realm', async () => {
-    const { post, realm, browser, page } = await signedIn();
+  it('cannot report the sign-in of the session the console runs through', async () => {
+    const { post, realm, page } = await signedIn();
     const own = realm.browserSession(PERSON_SUBJECT);
     const ownEntry = entryIds((await page()).html)[0];
-    const before = realm.issuedTokens().filter((token) => token.startsWith('fake-refresh'));
-    const run = await post({
-      action: 'run',
-      name: 'securityLog.report',
-      input: { entryId: ownEntry },
-    });
-    expect(run.body.kind).toBe('renewSignIn');
-    // This browser's session ended, and the console's refresh token with it.
-    expect(realm.liveSessions(PERSON_SUBJECT)).not.toContain(own);
-    expect(before.some((token) => realm.refreshTokenLive(token))).toBe(false);
-
-    // The renewal is a new sign-in at the realm, a new session, and a new entry of the log.
-    const url = (run.body as { url: string }).url;
-    await browser.signIn(url);
-    expect(realm.browserSession(PERSON_SUBJECT)).not.toBe(own);
-    expect((await post({ action: 'resume', id: comesBackWith(url).id })).body).toMatchObject({
-      kind: 'done',
-      name: 'securityLog.report',
-    });
-    const after = await page();
-    expect(after.status).toBe(200);
-    expect(entryIds(after.html)[1]).toBe(ownEntry);
+    expect(
+      (await post({ action: 'run', name: 'securityLog.report', input: { entryId: ownEntry } })).body
+    ).toMatchObject({ kind: 'refused', status: 409, code: 'conflict', name: 'securityLog.report' });
+    expect(realm.changes()).toEqual([]);
+    expect(realm.liveSessions(PERSON_SUBJECT)).toContain(own);
   });
 
   it('refuses another person’s entry as not found, an entry that is no sign-in as a conflict, and an id that is not one before any call', async () => {
