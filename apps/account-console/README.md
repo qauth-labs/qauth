@@ -24,7 +24,7 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 | `/`               | The overview: each section, with a line on what it holds.                                                                                                          |
 | `/profile`        | Profile (#698).                                                                                                                                                    |
 | `/security`       | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                |
-| `/security/…`     | The pages of the passkeys, the authenticator app and the recovery codes (`passkeys`, `authenticator-app`, `recovery-codes`), empty until #686 and #687 fill them.  |
+| `/security/…`     | The pages of the passkeys (#686; see below), the authenticator app and the recovery codes (`authenticator-app`, `recovery-codes`, empty until #687 fills them).    |
 | `/sessions`       | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                        |
 | `/security-log`   | Security log (#689).                                                                                                                                               |
 | `/connected-apps` | Connected apps (#691).                                                                                                                                             |
@@ -118,6 +118,52 @@ None of the section's changes asks for a recent sign-in: they only take access a
 Apps that use the account are told of each end (back-channel logout) and can no longer renew
 their access; an access an app already holds runs out on its own, which the page says.
 
+## Passkeys
+
+`/security/passkeys` (`src/components/passkeys.tsx`) reads the account API's
+`account.passkeys.list` and `account.signInMethods.get` on the server (`src/server/passkeys.ts`):
+up to 100 passkeys, the newest first, each with its name, whether it syncs to the person's other
+devices (or stays on the one that made it), where it is kept when the realm knows it, when it was
+added and when it last signed in (or Never). The only passkey of an account with no password says
+it is the only way in. Beyond 100, the page says only the newest are shown.
+
+- **Add a passkey** is no account API operation: a passkey belongs to the realm's host
+  (ADR-020 §1), so the realm's own pages create it. The `passkeys.add` action refuses a realm that
+  offers no passkeys (`409 passkeys_unavailable`), then notes the ids of the passkeys the account
+  has and whether a new one would be its first factor beyond its password (no passkey and no
+  authenticator app yet), and answers `setUpPasskey` (below): the console's sign-in with
+  `?action=setup_passkey`, which asks the realm for `qauth_action=setup_passkey`. The realm signs
+  the person in afresh with the account's strongest factor, has their device create the passkey,
+  shows the account's first recovery codes when it is its first factor, sends the "passkey added"
+  notice, and refuses to bind one to an unclaimed account (a password account whose address
+  nobody proved, #641). Back on the page, the passkeys listed that the action did not note are the
+  new ones: the page names them, and for a first factor says to keep the recovery codes it was
+  shown; with none, it says no passkey was added. The button is disabled until the page's script
+  runs, and a browser without it reads why. No mailed code is asked for a first passkey (ADR-017,
+  amended 2026-11-08): a passkey bound after a password-only sign-in is new for a window instead.
+- **Rename** opens a dialog with the passkey's name, checked as the account contract's display text
+  (1 to 64 characters once trimmed, no angle bracket, nothing that renders as nothing) before it is
+  sent. The account API takes a rename after any sign-in, since a name is no credential; the
+  `passkeys.rename` action asks for the recent sign-in with the account's strongest factor the
+  other credential changes need (ACC-02) itself, from the session's ID token: an `auth_time` older
+  than five minutes, missing, or more than a minute ahead asks for one at most five minutes old,
+  and an `amr` without the factor `account.signInMethods.get` names (`freshAuthenticationFactor`)
+  asks for one now (`FreshSignInNeeded`, below). It then reads the passkey with its `ETag` and
+  renames it with a JSON Merge Patch under `If-Match`; a passkey changed meanwhile is refused
+  `412 precondition_failed`. The dialog gives the focus back to Rename when it closes.
+- **Remove** asks first in an alert dialog. The `passkeys.remove` action deletes the passkey: the
+  account API asks for the recent sign-in itself, refuses the account's last way to sign in
+  (`409 last_credential`) and the last second factor the realm requires of it
+  (`409 second_factor_required`), each said in the dialog, and sends the "passkey removed" notice.
+  On success the dialog closes first, so the focus returns to Remove before the passkey leaves the
+  list, then moves to what the page says. A passkey already gone (`404`) says so.
+
+A rename or removal that waited for a new sign-in runs when the person is back; the shell's resume
+answers it, and the page claims it (`useResumedResult`): the list, read before the answer, shows the
+new name or drops the passkey, and the page says the outcome. A passkey still new (ADR-017
+Decision 8) ends the sessions its sign-in opened when it is removed, so removing one from the
+browser that added it may sign the console out.
+
 ## Sign-in and sessions
 
 `src/server/console-auth.ts`, with `@qauth-labs/node`:
@@ -127,7 +173,8 @@ their access; an access an app already holds runs out on its own, which the page
   `resource=urn:qauth:aud:account:v1-rc.1`). `?returnTo=<path>` is where the sign-in comes back to,
   a path of the console only. `?maxAge=<seconds>` (a whole number up to 86400; anything else is
   ignored) asks the realm for a sign-in at most that old (`max_age`), which the account API asks
-  of a change.
+  of a change. `?action=setup_passkey` adds `qauth_action=setup_passkey`, the realm's passkey
+  set-up, which always signs the person in afresh; any other `action` is ignored.
 - `GET /auth/callback` redeems the code with a client assertion of the console's key, checks the
   ID token, and keeps the session in the store. The browser gets `__Host-qauth-session`
   (`HttpOnly`, `Secure`, `SameSite=Lax`; plain `qauth-session` on a loopback `http` origin)
@@ -150,15 +197,18 @@ process's memory, so several instances of the console need sticky sessions.
 
 `POST /actions/account` (`src/server/account-actions.ts`) runs a change of a section for the
 signed-in person, and only the changes the sections register (`src/server/actions.ts`:
-`password.change`, `sessions.end`, `sessions.endOthers` and `sessions.endAll` so far): it is no
+`password.change`, `sessions.end`, `sessions.endOthers`, `sessions.endAll`, `passkeys.add`,
+`passkeys.rename` and `passkeys.remove` so far): it is no
 proxy to the account API. It takes JSON of 64 KiB at most, from the
 console's own pages, with the check value:
 
 - `{ "action": "run", "name": "<action>", "input": … }` runs the action. When the account API
   answers the fresh-authentication challenge (`401 insufficient_user_authentication` with
-  `max_age`), the console keeps the action for that person, for ten minutes and one use (ten per
-  person at most), and answers `{ "kind": "signInAgain", "url": … }`: the console's sign-in with
-  that `maxAge`, coming back to the page with `?resume=<id>`. An input larger than 8 KiB as JSON
+  `max_age`), or the action asks for a recent sign-in itself (`FreshSignInNeeded`, from the
+  sign-in the session's ID token dates: its `auth_time` and `amr`), the console keeps the action
+  for that person, for ten minutes and one use (ten per person at most), and answers
+  `{ "kind": "signInAgain", "url": … }`: the console's sign-in with that `maxAge`, coming back to
+  the page with `?resume=<id>`. An input larger than 8 KiB as JSON
   is refused (`413`), before the action runs.
 - `{ "action": "resume", "id": "…" }` runs the kept action once, back on the page after the new
   sign-in: the shell does it (`src/components/account-action.tsx`). An id that is unknown,
@@ -169,6 +219,12 @@ whose token must name this browser's session) throws `SignInRenewalNeeded`: the 
 as it keeps a challenged one and answers `renewSignIn` with `?resume=<id>`, the console's sign-in
 with no `maxAge`, and the resume runs it. A resumed run that needs one again is refused
 (`409 sign_in_not_renewed`), never sent round again.
+
+An action that sends the person to the realm's passkey set-up (`setsUpPasskey`, `passkeys.add`)
+changes nothing itself: the console keeps its result as below and answers
+`{ "kind": "setUpPasskey", "url": … }`, the console's sign-in with `?action=setup_passkey`, coming
+back to the page with `?renewed=<id>`, where the page reads it. An action may refuse with a status
+and code of its own (`ActionRefused`), answered as the API's refusals are.
 
 An action that ends the console's own refresh token (`renewsSignIn`, the password change and
 `sessions.endOthers`) does
@@ -271,7 +327,7 @@ write it as a `clients` entry instead.
 ```bash
 pnpm nx build account-console        # dist/apps/account-console: server/index.mjs and public/
 ACCOUNT_CONSOLE_SESSION_SECRET="$(openssl rand -base64 48)" pnpm nx start account-console
-pnpm nx test account-console         # the routes, sign-in, sessions and actions, against a fake realm
+pnpm nx test account-console         # the routes, sign-in, sessions, passkeys and actions, against a fake realm
 pnpm nx lint account-console
 pnpm nx ui-checks account-console    # axe, keyboard, phone, links and visual (apps/ui-checks)
 ```

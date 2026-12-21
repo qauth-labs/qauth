@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The account console's passkeys** ([#686], ADR-020 §1 and §3,
+  ADR-017 Decision 8). The passkeys page lists the person's passkeys,
+  the newest first: each one's name, whether it syncs to their other
+  devices, where it is kept when the realm knows it, when it was added
+  and when it last signed in. "Add a passkey" sends the person to the
+  realm's passkey set-up through the console's sign-in with
+  `qauth_action=setup_passkey`: the realm signs them in afresh, has
+  their device create the passkey, shows the account's first recovery
+  codes when it is its first factor beyond its password, and sends the
+  "passkey added" notice; back on the page, the new passkey is named,
+  or the page says none was added. An unclaimed account adds none.
+  Rename opens a dialog and asks for a sign-in of the last five minutes
+  with the account's strongest factor, which the console reads from its
+  ID token, then renames under the passkey's entity tag. Remove asks
+  first in an alert dialog; the account API asks for the recent sign-in
+  itself, refuses the account's last way to sign in and the last second
+  factor the realm requires, and sends the "passkey removed" notice.
+  Both dialogs keep the focus while open and give it back when they
+  close. No mailed code is asked for a first passkey, as ADR-017's
+  amendment of 2026-11-08 has it.
+
 - **The account console's sessions, and sign out everywhere** ([#688],
   ADR-020 §3). The sessions section lists where the person is signed
   in, the most recently used first: each session's device, its
@@ -9003,6 +9024,7 @@ It adds migrations 0068 and 0069.
 [#678]: https://github.com/qauth-labs/qauth/issues/678
 [#684]: https://github.com/qauth-labs/qauth/issues/684
 [#685]: https://github.com/qauth-labs/qauth/issues/685
+[#686]: https://github.com/qauth-labs/qauth/issues/686
 [#688]: https://github.com/qauth-labs/qauth/issues/688
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689
