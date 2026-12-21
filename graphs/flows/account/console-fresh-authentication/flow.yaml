@@ -370,8 +370,9 @@ states:
   findingKept:
     title: Take the kept action
     description: >-
-      The id must name an action kept for this person, whichever of their sessions asks, and still within its 10
-      minutes. Another person's action reads as gone, the same as one never kept. The action is taken out of the
+      The id must name an action kept for this person by the session that asks, or by the session its browser's new
+      sign-in replaced, and still within its 10 minutes. Another person's action, or another browser's, reads as gone,
+      the same as one never kept. The action is taken out of the
       kept ones first, so a second resume of the same id finds nothing.
     source: apps/account-console/src/server/account-actions.ts:522
     always:
@@ -493,7 +494,8 @@ states:
     title: Answer the result kept for the console's renewed sign-in
     description: >-
       The result of an action that ended the console's sign-in, read back once on the page the renewed sign-in came
-      back to, by whichever session of the person asks: the page says the change was made.
+      back to, by the session the renewed sign-in started in the browser that kept it: the page says the change was
+      made.
     source: apps/account-console/src/server/account-actions.ts:536
     response:
       status: 200
