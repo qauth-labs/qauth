@@ -11,7 +11,8 @@
 #   flows/account/console-security-log (#689), and the pages of the passkeys,
 #   the authenticator app and the recovery codes under the sign-in and security section
 #   flows/account/console-passkeys (#686), flows/account/console-authenticator-app and
-#   flows/account/console-recovery-codes (#687, ACC-07); every other section is an empty state today, and each gets
+#   flows/account/console-recovery-codes (#687, ACC-07), and the profile section and its address page
+#   flows/account/console-address (#690); every other section is an empty state today, and each gets
 #   its own flow as it is built (ACC-05 to ACC-12). Add a passkey on the passkeys page goes through the console's
 #   sign-in to the realm's passkey set-up, and back to the page. The recovery codes page of an account with no passkey
 #   and no authenticator app links to the pages that add one, since its first codes come with it.
@@ -66,7 +67,13 @@ pages:
     title: Nav.profile
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/profile.tsx:16
+    source: apps/account-console/src/routes/_signed-in/profile.tsx:46
+  address:
+    route: /profile/address
+    title: Nav.address
+    kind: screen
+    frame: shell
+    source: apps/account-console/src/routes/_signed-in/profile_.address.tsx:157
   security:
     route: /security
     title: Nav.security
@@ -208,6 +215,18 @@ entries:
     how: user
     label: Nav.signOut
     source: apps/account-console/src/components/console-shell.tsx:136
+  # The profile section's way to its address page, and back (#690). An account whose realm lets only an admin change
+  # its sign-in address has no link there.
+  - from: profile # "Change your email address", or for a passkey-only account "Change your contact address" or "Add a contact address"
+    to: address
+    how: link
+    label: Nav.addressLink
+    source: apps/account-console/src/components/profile.tsx:53
+  - from: address
+    to: profile
+    how: link
+    label: Nav.backToProfile
+    source: apps/account-console/src/components/address-change.tsx:535
   # The sign-in and security section's ways to each method's page, and back (#685).
   - from: security # "Add a passkey" with none where the realm offers them, "Manage passkeys" with some
     to: passkeys
@@ -284,6 +303,11 @@ goals:
     page: security
     for: [signedInPerson]
     within: 1
+  - id: person-reaches-their-address
+    say: 'A signed-in person reaches the page that changes their email address in two clicks'
+    page: address
+    for: [signedInPerson]
+    within: 2
   - id: person-reaches-the-sessions
     say: 'A signed-in person reaches their sessions in one click'
     page: sessions
@@ -296,4 +320,4 @@ notModeled:
   - 'the slot of the Authority Tree section in the shell, an item of the navigation that nothing fills yet (ADR-014, ADR-019 Decision 5)'
   - 'the mark of the current section (aria-current="page"), which a method page under the sign-in and security section gives that section, and the dark mode switch, which change no page'
   - "the password entry's Change password, a link to the change's form on the same page (#change-password)"
-  - "a change that ends the console's own sign-in, such as the password change, sends the browser to /auth/login?returnTo=<the page>?renewed=<id>, which the realm's session answers without a page, back to that page (flows/account/console-fresh-authentication)"
+  - "a change that ends the console's own sign-in, such as the password change or a new sign-in address, sends the browser to /auth/login?returnTo=<the page>?renewed=<id>, which the realm's session answers without a page, back to that page (flows/account/console-fresh-authentication)"

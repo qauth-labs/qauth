@@ -1,0 +1,592 @@
+# The account console's email address (#690; ACC-05, ADR-020 §3): the profile section's address, /profile, and the
+# page that changes it, /profile/address.
+#
+# - Written with the console's code, so every state cites it (`source:`): the routes and their loader
+#   (apps/account-console/src/routes/_signed-in/profile.tsx and profile_.address.tsx, loadAddresses in
+#   apps/account-console/src/server/addresses.ts), the profile's address (apps/account-console/src/components/profile.tsx),
+#   the page, its form and its code step (apps/account-console/src/components/address-change.tsx), and the two actions
+#   the page runs (ADDRESS_CHANGE_START and ADDRESS_CHANGE_CONFIRM in the same server file).
+# - The account API is an `external` effect: account.addresses.get for the pages, account.addressChange.create for a
+#   start and account.addressChange.confirm for its code, each with the session's token. What they do is the API's:
+#   a start mails an eight-digit code to the new address, which works for ten minutes, and answers the same whether or
+#   not another account signs in with that address (then that account's owner is told, and no code goes out); a
+#   confirmation with the right code changes the address, tells the old one, and for a sign-in address ends the
+#   account's other sessions and every refresh token, the console's own too. A realm may let only an admin change a
+#   sign-in address (disabled_by_realm); a contact address is the person's alone. Each asks for a recent sign-in with
+#   the account's strongest factor (ACC-02), and the start is capped (too_many_requests).
+# - An account that signs in with an address changes that address (use sign_in); a passkey-only account changes its
+#   contact address, or adds one (use contact). The console's server reads which from the account's addresses, so the
+#   page sends the new address alone.
+# - The actions run through the console's action route (flows/account/console-fresh-authentication), drawn here as
+#   one `external` effect. A start asks for a sign-in of the last two minutes, so the person has three left to type
+#   the code before the API's five-minute rule asks again. A confirmation the API asks a new sign-in for is kept for
+#   it, and the shell resumes it on the way back: the mailed code lives as long as the route keeps an action, and is
+#   checked once. A confirmed sign-in address ends the console's refresh token, so the route renews the console's
+#   sign-in before the page says the outcome (renewsSignIn, as a function of the answer).
+# - Exits: the loader's answers are HTTP answers, named `profile_page.<what it shows>`, `address_page.<what it shows>`
+#   and `sign_in_required.<cause>`; a change's outcome is what the page says, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: account.console-address
+status: captured
+title: See the account's email address, and change it with a code mailed to the new one
+summary: >-
+  The profile section shows the address the person signs in with, or for a passkey-only account the contact address
+  security notices go to, or that it has none, with a link to the address page; a realm that lets only an admin change
+  a sign-in address has no link. The address page shows the current address and a form for a new one. Send code needs
+  JavaScript and a recent sign-in: it mails an eight-digit code to the new address, and nothing changes until the
+  person enters it. A wrong code is said under the field; a change that lapsed, or whose address another account took
+  meanwhile, is started again. With the right code, a new sign-in address ends the person's other sessions, renews the
+  console's sign-in and is said as done; a contact address is said as used.
+
+scope:
+  shows: 'one opening of the profile or the address page, or one address change started or confirmed on it'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate before the pages' own loader runs (flows/account/console-sign-in)"
+    - "the action route's checks, its keeping of an action across a new sign-in and the renewal of the console's
+      sign-in (flows/account/console-fresh-authentication)"
+    - "the account API's own checks and what a change does: the code, its ten minutes and its five tries, the mail to
+      the new and the old address, the account that already signs in with the address, the sessions and refresh
+      tokens a new sign-in address ends, the security log's entry (#690)"
+    - "the checks' build's previews of each state (?state=), which no production build has"
+
+context:
+  use:
+    values: [sign_in, contact]
+    initial: any
+    say:
+      sign_in: 'the account signs in with an email address: the page changes that address'
+      contact: 'it signs in with passkeys alone: the page changes its contact address, or adds one'
+  blocked:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the realm lets the person change the address they sign in with'
+      'true': 'it lets only an admin change it'
+  address:
+    values: [valid, malformed]
+    initial: any
+    say:
+      valid: "what was typed is an email address once its surrounding spaces are taken out; whether it can be used is the API's to say"
+      malformed: 'it is no email address'
+  code:
+    values: [digits, malformed]
+    initial: any
+    say:
+      digits: "the code typed is eight digits once its spaces and dashes are taken out; whether it is the mailed code is the API's to say"
+      malformed: 'it is not eight digits'
+
+guards:
+  changeBlocked: "use == 'sign_in' and blocked"
+  addressMalformed: "address == 'malformed'"
+  codeMalformed: "code == 'malformed'"
+  signsIn: "use == 'sign_in'"
+
+failures:
+  readingAddresses:
+    from: accountApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+  readingProfile:
+    from: accountApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+  startingChange:
+    from: actionRoute
+    freshSignIn: [insufficient_user_authentication, fresh_sign_in_needed]
+    sameAddress: [conflict]
+    refused: [validation_error, bad_request]
+    blocked: [disabled_by_realm]
+    throttled: [too_many_requests]
+    notMade:
+      [
+        session_ended,
+        unauthorized,
+        forbidden,
+        service_unavailable,
+        network,
+        timeout,
+        account_api_unavailable,
+      ]
+  confirmingCode:
+    from: actionRoute
+    freshSignIn: [insufficient_user_authentication]
+    wrongCode: [invalid_code]
+    lapsed: [not_found]
+    taken: [conflict]
+    blocked: [disabled_by_realm]
+    throttled: [too_many_requests]
+    notMade:
+      [
+        validation_error,
+        bad_request,
+        session_ended,
+        unauthorized,
+        forbidden,
+        service_unavailable,
+        network,
+        timeout,
+        account_api_unavailable,
+      ]
+
+# The main story: a person who signs in with an email address changes it, and enters the code mailed to the new one.
+main:
+  given:
+    use: sign_in
+    blocked: false
+    address: valid
+    code: digits
+  events: [SEND, DONE, CONFIRM, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the profile or the address page to open, or for a change on it
+    source: apps/account-console/src/routes/_signed-in/profile_.address.tsx:157
+    on:
+      OPEN_PROFILE:
+        target: readingProfile
+        say: "a signed-in person opens the console's /profile"
+        source: apps/account-console/src/routes/_signed-in/profile.tsx:46
+      OPEN_PAGE:
+        target: readingAddresses
+        say: "a signed-in person opens the console's /profile/address"
+        source: apps/account-console/src/routes/_signed-in/profile_.address.tsx:157
+      SEND:
+        - guard: changeBlocked
+          target: changeRefusedHere
+          say: 'the page offers no form: only an admin changes the address the account signs in with'
+          source: apps/account-console/src/components/address-change.tsx:547
+        - guard: addressMalformed
+          target: addressInvalid
+          say: 'the person presses Send code with no email address typed: the page says why under the field, and sends nothing'
+          source: apps/account-console/src/components/address-change.tsx:163
+        - target: startingChange
+          say: >-
+            the person types the new address and presses Send code, which the page enables once its script runs: the
+            page posts the addressChange.start action with the address alone
+          source: apps/account-console/src/components/address-change.tsx:169
+
+  readingProfile:
+    title: Read the account's addresses through the account API, for the profile
+    description: "account.addresses.get with the session's token. An answer the console cannot read fails the page."
+    source: apps/account-console/src/server/addresses.ts:84
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        - guard: changeBlocked
+          target: profile_page.blocked
+          say: 'the account API answers the addresses, and that only an admin may change the sign-in address'
+          source: apps/account-console/src/components/profile.tsx:48
+        - target: profile_page.shown
+          say: 'the account API answers the addresses'
+          source: apps/account-console/src/components/profile.tsx:43
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the account API refused its token with 401'
+        source: apps/account-console/src/server/addresses.ts:91
+      FAIL.failed:
+        target: profile_page.failed
+        say: 'any other refusal or failure, or an answer the console cannot read'
+        source: apps/account-console/src/server/addresses.ts:95
+
+  readingAddresses:
+    title: Read the account's addresses through the account API, for the address page
+    description: "account.addresses.get with the session's token. An answer the console cannot read fails the page."
+    source: apps/account-console/src/server/addresses.ts:84
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        - guard: changeBlocked
+          target: address_page.blocked
+          say: 'the account API answers the addresses, and that only an admin may change the sign-in address'
+          source: apps/account-console/src/components/address-change.tsx:547
+        - target: address_page.shown
+          say: 'the account API answers the addresses'
+          source: apps/account-console/src/components/address-change.tsx:561
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the account API refused its token with 401'
+        source: apps/account-console/src/server/addresses.ts:91
+      FAIL.failed:
+        target: address_page.failed
+        say: 'any other refusal or failure, or an answer the console cannot read'
+        source: apps/account-console/src/server/addresses.ts:95
+
+  startingChange:
+    title: Start the change through the console's action route
+    description: >-
+      The action asks for a sign-in of the last two minutes, from the session's ID token, before anything else; then
+      it reads the account's addresses for which address the change is for, and account.addressChange.create mails a
+      code to the new one. The answer is the same whether or not another account signs in with the address.
+    source: apps/account-console/src/server/addresses.ts:109
+    invoke: { external: actionRoute }
+    on:
+      DONE:
+        target: enteringCode
+        say: 'the account API mailed a code to the new address, or told the account that has it: nothing changed yet'
+        source: apps/account-console/src/components/address-change.tsx:170
+      FAIL.freshSignIn:
+        target: startSignsInAgain
+        say: >-
+          the session's sign-in is older than two minutes, or the account API asks for a recent sign-in with the
+          strongest factor: nothing changed, and the route keeps the start for the new sign-in
+        source: apps/account-console/src/server/addresses.ts:118
+      FAIL.sameAddress:
+        target: sameAddress
+        say: 'the new address is the one the change is for already'
+        source: apps/account-console/src/components/address-change.tsx:186
+      FAIL.refused:
+        target: addressRefused
+        say: 'the account API cannot use the address'
+        source: apps/account-console/src/components/address-change.tsx:188
+      FAIL.blocked:
+        target: changeBlockedMeanwhile
+        say: 'the realm now lets only an admin change the address the account signs in with'
+        source: apps/account-console/src/components/address-change.tsx:175
+      FAIL.throttled:
+        target: startThrottled
+        say: 'the account API mailed as many codes as it sends in a while'
+        source: apps/account-console/src/components/address-change.tsx:241
+      FAIL.notMade:
+        target: startNotMade
+        say: 'the session ended, or any other refusal, failure or silence of the account API or the route'
+        source: apps/account-console/src/components/address-change.tsx:247
+
+  enteringCode:
+    title: Ask for the code mailed to the new address
+    description: >-
+      Under its heading, the address the code went to and how long it works; the field for the code, numeric, filled
+      by a phone's one-time code where it offers one, which takes the focus; Confirm and Use another address. The
+      current address stays as it is.
+    source: apps/account-console/src/components/address-change.tsx:366
+    on:
+      CONFIRM:
+        - guard: codeMalformed
+          target: codeInvalid
+          say: 'the code is not eight digits: the page says why under the field, and sends nothing'
+          source: apps/account-console/src/components/address-change.tsx:323
+        - target: confirmingCode
+          say: 'the page posts the addressChange.confirm action with the eight digits, its spaces and dashes taken out'
+          source: apps/account-console/src/components/address-change.tsx:329
+      OTHER_ADDRESS:
+        target: otherAddress
+        say: 'Use another address goes back to the form, which takes the focus: nothing is sent'
+        source: apps/account-console/src/components/address-change.tsx:423
+
+  confirmingCode:
+    title: Check the code through the console's action route
+    description: >-
+      account.addressChange.confirm with the code: the account API changes the address only for the code it mailed
+      for the change. A challenge is kept for a new sign-in, and the shell runs it once on the way back.
+    source: apps/account-console/src/server/addresses.ts:137
+    invoke: { external: actionRoute }
+    on:
+      DONE:
+        - guard: signsIn
+          target: signInAddressChanged
+          say: >-
+            the account API changed the address the account signs in with, told the old one, and ended the other
+            sessions and every refresh token, the console's own too: the route renews the console's sign-in
+          source: apps/account-console/src/server/addresses.ts:148
+        - target: contactAddressSaved
+          say: 'the account API saved the contact address, and told the old one if there was one'
+          source: apps/account-console/src/components/address-change.tsx:331
+      FAIL.freshSignIn:
+        target: confirmSignsInAgain
+        say: >-
+          the sign-in grew too old while the person read the mail: nothing changed, and the route keeps the code for
+          the new sign-in
+        source: apps/account-console/src/server/account-actions.ts:455
+      FAIL.wrongCode:
+        target: wrongCode
+        say: 'the code is not the one mailed: nothing changed'
+        source: apps/account-console/src/components/address-change.tsx:337
+      FAIL.lapsed:
+        target: changeLapsed
+        say: 'the account holds no change: past its ten minutes, ended by its fifth wrong code, or replaced meanwhile'
+        source: apps/account-console/src/components/address-change.tsx:352
+      FAIL.taken:
+        target: addressTaken
+        say: 'another account signs in with the address since the change started'
+        source: apps/account-console/src/components/address-change.tsx:356
+      FAIL.blocked:
+        target: confirmBlocked
+        say: 'the realm now lets only an admin change the address the account signs in with'
+        source: apps/account-console/src/components/address-change.tsx:358
+      FAIL.throttled:
+        target: confirmThrottled
+        say: 'the account API took too many codes in a while'
+        source: apps/account-console/src/components/address-change.tsx:360
+      FAIL.notMade:
+        target: confirmNotMade
+        say: 'the session ended, or any other refusal, failure or silence of the account API or the route'
+        source: apps/account-console/src/components/address-change.tsx:363
+
+  # The outcome of a start.
+
+  changeRefusedHere:
+    type: final
+    title: Say only an admin changes the address the account signs in with, with no form
+    source: apps/account-console/src/components/address-change.tsx:547
+    response:
+      body:
+        outcome: 'blocked: the page says only an administrator changes the address, and offers no form'
+
+  addressInvalid:
+    type: final
+    title: Say what was typed is no email address, under the field, which takes the focus
+    source: apps/account-console/src/components/address-change.tsx:185
+    response:
+      body:
+        outcome: 'addressMalformed: under the field, to enter an email address, such as name@example.com'
+
+  startSignsInAgain:
+    type: final
+    title: Go to a new sign-in, and show the code step on the way back
+    description: >-
+      The page goes to the console's sign-in with the max age the start needs (flows/account/console-sign-in); back on
+      the page, the shell resumes the start, and the page asks for the code it mailed.
+    source: apps/account-console/src/server/account-actions.ts:464
+    response:
+      body:
+        outcome: 'startSignsInAgain: the browser leaves for the sign-in; back on the page, the code step is open'
+
+  sameAddress:
+    type: final
+    title: Say the address is the account's already, under the field
+    source: apps/account-console/src/components/address-change.tsx:187
+    response:
+      body:
+        outcome: "sameAddress: under the field, that the address is the account's already, and to enter a new one"
+
+  addressRefused:
+    type: final
+    title: Say the address cannot be used, under the field
+    source: apps/account-console/src/components/address-change.tsx:189
+    response:
+      body:
+        outcome: 'addressRefused: under the field, that the address cannot be used, and to enter another one'
+
+  changeBlockedMeanwhile:
+    type: final
+    title: Say only an admin changes the address the account signs in with, the form gone
+    source: apps/account-console/src/components/address-change.tsx:176
+    response:
+      body:
+        outcome: 'blocked: the form is gone, and the page says only an administrator changes the address'
+
+  startThrottled:
+    type: final
+    title: Say too many codes were sent, under the form
+    source: apps/account-console/src/components/address-change.tsx:243
+    response:
+      body:
+        outcome: 'throttled: under the form, that too many codes were sent, and to wait a few minutes'
+
+  startNotMade:
+    type: final
+    title: Say the change did not start, with what the route answered
+    description: "The console's outcome of an action under the form: signed out, refused with its code, or undecided."
+    source: apps/account-console/src/components/address-change.tsx:247
+    response:
+      body:
+        outcome: 'startNotMade: under the form, that the person was signed out, or that the change was not made or may have been, with its code'
+
+  # The outcome of a code.
+
+  otherAddress:
+    type: final
+    title: Go back to the form, with nothing of the code step
+    source: apps/account-console/src/components/address-change.tsx:524
+    response:
+      body:
+        outcome: 'otherAddress: the form is back, with the focus in its field; the current address is unchanged'
+
+  codeInvalid:
+    type: final
+    title: Say the code must be eight digits, under the field, which takes the focus
+    source: apps/account-console/src/components/address-change.tsx:347
+    response:
+      body:
+        outcome: 'codeMalformed: under the field, to enter the eight digits from the email, with nothing else'
+
+  confirmSignsInAgain:
+    type: final
+    title: Go to a new sign-in, and confirm the code on the way back
+    description: >-
+      The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
+      the page, the shell resumes the kept confirmation once, and the page says its outcome.
+    source: apps/account-console/src/server/account-actions.ts:464
+    response:
+      body:
+        outcome: 'confirmSignsInAgain: the browser leaves for the sign-in; back on the page, the address is changed, or the page says why not'
+
+  wrongCode:
+    type: final
+    title: Say the code is not right, under the field, which is emptied and takes the focus
+    source: apps/account-console/src/components/address-change.tsx:349
+    response:
+      body:
+        outcome: 'wrongCode: under the field, that the code is not right, to check the email and enter its code again'
+
+  changeLapsed:
+    type: final
+    title: Say the change ended, with Start again
+    source: apps/account-console/src/components/address-change.tsx:353
+    response:
+      body:
+        outcome: 'lapsed: that the change ended, after its ten minutes or too many wrong codes, with Start again for a new code'
+
+  addressTaken:
+    type: final
+    title: Say another account took the address meanwhile, with Start again
+    source: apps/account-console/src/components/address-change.tsx:357
+    response:
+      body:
+        outcome: 'taken: that another account started using the address meanwhile, so nothing changed, with Start again'
+
+  confirmBlocked:
+    type: final
+    title: Say only an admin can now change the address, in the code step
+    source: apps/account-console/src/components/address-change.tsx:359
+    response:
+      body:
+        outcome: 'blocked: in the code step, that only an administrator can now change the address, so it was not changed'
+
+  confirmThrottled:
+    type: final
+    title: Say too many codes were tried, in the code step
+    source: apps/account-console/src/components/address-change.tsx:361
+    response:
+      body:
+        outcome: 'throttled: in the code step, to wait a few minutes, then try again'
+
+  confirmNotMade:
+    type: final
+    title: Say the address was not changed, with what the route answered
+    description: "The console's outcome of an action in the code step: signed out, refused with its code, or undecided."
+    source: apps/account-console/src/components/address-change.tsx:363
+    response:
+      body:
+        outcome: 'confirmNotMade: in the code step, that the person was signed out, or that the change was not made or may have been, with its code'
+
+  signInAddressChanged:
+    type: final
+    title: Renew the console's sign-in, then say the new sign-in address, and move the focus there
+    description: >-
+      The page goes to the console's sign-in without a max age, which the realm's session answers without a page
+      (flows/account/console-fresh-authentication); back on the page, the shell reads the kept result once, and the
+      page shows the new address as the current one.
+    source: apps/account-console/src/components/address-change.tsx:450
+    response:
+      body:
+        outcome: >-
+          signInAddressChanged: the person now signs in with the new address; the old one was told, the other browsers
+          and devices were signed out, and apps sign in again once the access they hold runs out
+
+  contactAddressSaved:
+    type: final
+    title: Say security notices go to the new address, and move the focus there
+    source: apps/account-console/src/components/address-change.tsx:457
+    response:
+      body:
+        outcome: 'contactAddressSaved: security notices now go to the new address; the old one, if any, was told'
+
+  # The loader's answers.
+
+  profile_page.shown:
+    type: final
+    title: Show the account's email address, with the way to change it
+    source: apps/account-console/src/components/profile.tsx:78
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the profile section: the address the account signs in with, its contact address, or that it has none and its
+        notices reach it only in its security log; with Change your email address, Change your contact address, or Add
+        a contact address
+
+  profile_page.blocked:
+    type: final
+    title: Show the address the account signs in with, and that only an admin changes it
+    source: apps/account-console/src/components/profile.tsx:49
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the profile section: the address the account signs in with, that only an administrator changes it, and no link'
+
+  profile_page.failed:
+    type: final
+    title: Say the addresses could not be read
+    source: apps/account-console/src/routes/_signed-in/profile.tsx:55
+    response:
+      status: 500
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the section's error state in the shell, and the request's trace id to quote"
+
+  address_page.shown:
+    type: final
+    title: Show the current address and the form for a new one
+    source: apps/account-console/src/components/address-change.tsx:490
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the address page: the address the account signs in with, or its contact address, or None; the field for a new
+        address, and Send code, disabled until the page's script runs
+
+  address_page.blocked:
+    type: final
+    title: Show the address the account signs in with, and that only an admin changes it
+    source: apps/account-console/src/components/address-change.tsx:547
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the address page: the address the account signs in with, that only an administrator changes it, and no form'
+
+  address_page.failed:
+    type: final
+    title: Say the addresses could not be read
+    source: apps/account-console/src/routes/_signed-in/profile_.address.tsx:140
+    response:
+      status: 500
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the page's error state in the shell, and the request's trace id to quote"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/account-console/src/server/addresses.ts:91
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: no-malformed-address-sent
+    never: "state == 'startingChange' and address == 'malformed'"
+    say: 'What is no email address is never sent to the account API'
+    source: apps/account-console/src/components/address-change.tsx:163
+  - id: no-malformed-code-sent
+    never: "state == 'confirmingCode' and code == 'malformed'"
+    say: 'A code that is not eight digits is never sent to the account API'
+    source: apps/account-console/src/components/address-change.tsx:323
+  - id: no-sign-in-change-where-blocked
+    never: "state == 'startingChange' and use == 'sign_in' and blocked"
+    say: 'The page starts no change of a sign-in address the realm lets only an admin change'
+    source: apps/account-console/src/components/address-change.tsx:547

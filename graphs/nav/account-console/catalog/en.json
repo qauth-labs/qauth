@@ -27,5 +27,9 @@
   "Nav.signOutRoute": "Sign out",
   "Nav.signedOut": "Signed out",
   "Nav.setUpAuthenticatorApp": "Set up an authenticator app",
-  "Persona.signedInPerson": "Signed-in person"
+  "Persona.signedInPerson": "Signed-in person",
+  "Nav.address": "Email address",
+  "Nav.addressLink": "Change your email address, Change your contact address, or Add a contact address",
+  "Nav.backToProfile": "Back to profile",
+  "Goal.person-reaches-their-address": "A signed-in person reaches the page that changes their email address in two clicks"
 }

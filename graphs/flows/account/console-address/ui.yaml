@@ -1,0 +1,568 @@
+# The account console's email address (#690; ACC-05, ADR-020 §3), as the console draws it: the profile section's
+# address (apps/account-console/src/components/profile.tsx) and the address page
+# (apps/account-console/src/components/address-change.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml).
+#
+# - Both pages render on the server and show the current address without JavaScript; a change runs in the address
+#   page's script (script: actions), which posts JSON to the console's action route, so neither the new address nor
+#   the code is ever in a URL. Send code is rendered disabled until the script runs, and a browser without it reads why.
+# - The form and the code step are one at a time, under the current address, which stays as it is until the change is
+#   done. Their errors are said under the field, which they describe and which takes the focus; a change that lapsed,
+#   or whose address another account took, says so in an alert, and Start again takes the focus.
+# - What a confirmed change says sits above the current address and takes the focus.
+# - Here the texts of an account that signs in with an address stand for the passkey-only account's (Contact address,
+#   New contact address, Add a contact address, Security notices now go to …), and the profile's line of an account
+#   with no address at all (Your account has no email address …, Add a contact address).
+# - Not drawn: the shell, the profile's way back from the address page, the no-script line, and the link that
+#   continues a new sign-in by hand.
+schema: delurio-graph/0
+kind: ui
+id: account.console-address
+flow: account.console-address
+status: captured
+title: The account console's email address
+catalog: catalog/en.json
+locales: [en]
+task: { key: Address.task }
+changes: { key: Address.changes }
+samples:
+  currentAddress: person@example.com
+  address: new-address@example.com
+  digits: '8'
+  minutes: '10'
+  errorCode: service_unavailable
+
+focus:
+  addressInvalid: addressField
+  sameAddress: addressField
+  addressRefused: addressField
+  otherAddress: addressField
+  enteringCode: codeField
+  codeInvalid: codeField
+  wrongCode: codeField
+  changeLapsed: restartButton
+  addressTaken: restartButton
+  signInAddressChanged: signInChangedStatus
+  contactAddressSaved: contactSavedStatus
+
+nodes:
+  profilePage:
+    type: page
+    component: Page
+    frame: never
+    in: [profile_page.shown, profile_page.blocked]
+    source: apps/account-console/src/components/profile.tsx:81
+  profileHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Profile.heading }
+    in: [profile_page.shown, profile_page.blocked]
+    source: apps/account-console/src/components/profile.tsx:83
+  profileIntro:
+    type: text
+    component: Text
+    text: { key: Profile.intro }
+    in: [profile_page.shown, profile_page.blocked]
+    source: apps/account-console/src/components/profile.tsx:84
+  emailHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Profile.email.heading }
+    in: [profile_page.shown, profile_page.blocked]
+    source: apps/account-console/src/components/profile.tsx:40
+  signInText:
+    type: text
+    component: Text
+    text: { key: Profile.email.signIn, params: { currentAddress: currentAddress } }
+    when: "use == 'sign_in'"
+    in: [profile_page.shown, profile_page.blocked]
+    source: apps/account-console/src/components/profile.tsx:46
+  contactText:
+    type: text
+    component: Text
+    text: { key: Profile.email.contact, params: { currentAddress: currentAddress } }
+    when: "use == 'contact'"
+    in: [profile_page.shown]
+    source: apps/account-console/src/components/profile.tsx:67
+  blockedText:
+    type: text
+    component: Text
+    text: { key: Profile.email.blocked }
+    in: [profile_page.blocked]
+    source: apps/account-console/src/components/profile.tsx:49
+  changeLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Profile.email.change }
+    text: { key: Profile.email.change }
+    emits: NAVIGATE
+    when: "use == 'sign_in'"
+    in: [profile_page.shown]
+    source: apps/account-console/src/components/profile.tsx:53
+  changeContactLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Profile.email.changeContact }
+    text: { key: Profile.email.changeContact }
+    emits: NAVIGATE
+    when: "use == 'contact'"
+    in: [profile_page.shown]
+    source: apps/account-console/src/components/profile.tsx:68
+  addressPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      - address_page.shown
+      - addressInvalid
+      - startSignsInAgain
+      - sameAddress
+      - addressRefused
+      - startThrottled
+      - startNotMade
+      - otherAddress
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+      - address_page.blocked
+      - changeRefusedHere
+      - changeBlockedMeanwhile
+      - signInAddressChanged
+      - contactAddressSaved
+    source: apps/account-console/src/components/address-change.tsx:534
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Address.title }
+    in:
+      - address_page.shown
+      - addressInvalid
+      - startSignsInAgain
+      - sameAddress
+      - addressRefused
+      - startThrottled
+      - startNotMade
+      - otherAddress
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+      - address_page.blocked
+      - changeRefusedHere
+      - changeBlockedMeanwhile
+      - signInAddressChanged
+      - contactAddressSaved
+    source: apps/account-console/src/components/address-change.tsx:538
+  intro:
+    type: text
+    component: Text
+    text: { key: Address.intro }
+    when: "use == 'sign_in'"
+    in:
+      - address_page.shown
+      - addressInvalid
+      - startSignsInAgain
+      - sameAddress
+      - addressRefused
+      - startThrottled
+      - startNotMade
+      - otherAddress
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+      - address_page.blocked
+      - changeRefusedHere
+      - changeBlockedMeanwhile
+      - signInAddressChanged
+      - contactAddressSaved
+    source: apps/account-console/src/components/address-change.tsx:539
+  currentLabel:
+    type: text
+    component: Text
+    text: { key: Address.currentSignIn }
+    when: "use == 'sign_in'"
+    in:
+      - address_page.shown
+      - addressInvalid
+      - startSignsInAgain
+      - sameAddress
+      - addressRefused
+      - startThrottled
+      - startNotMade
+      - otherAddress
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+      - address_page.blocked
+      - changeRefusedHere
+      - changeBlockedMeanwhile
+      - signInAddressChanged
+      - contactAddressSaved
+    source: apps/account-console/src/components/address-change.tsx:105
+  currentAddress:
+    type: text
+    component: Text
+    text: { key: Address.current, params: { currentAddress: currentAddress } }
+    in:
+      - address_page.shown
+      - addressInvalid
+      - startSignsInAgain
+      - sameAddress
+      - addressRefused
+      - startThrottled
+      - startNotMade
+      - otherAddress
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+      - address_page.blocked
+      - changeRefusedHere
+      - changeBlockedMeanwhile
+      - signInAddressChanged
+      - contactAddressSaved
+    source: apps/account-console/src/components/address-change.tsx:110
+  blockedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: info
+    text: { key: Address.blocked }
+    in: [address_page.blocked, changeRefusedHere, changeBlockedMeanwhile]
+    source: apps/account-console/src/components/address-change.tsx:548
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Address.formHeading }
+    when: "use == 'sign_in'"
+    in:
+      - address_page.shown
+      - addressInvalid
+      - startSignsInAgain
+      - sameAddress
+      - addressRefused
+      - startThrottled
+      - startNotMade
+      - otherAddress
+    source: apps/account-console/src/components/address-change.tsx:200
+  addressField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Address.label }
+    text: { key: Address.label }
+    in:
+      - address_page.shown
+      - addressInvalid
+      - startSignsInAgain
+      - sameAddress
+      - addressRefused
+      - startThrottled
+      - startNotMade
+      - otherAddress
+    source: apps/account-console/src/components/address-change.tsx:218
+  addressHint:
+    type: text
+    component: Text
+    text: { key: Address.hint, params: { digits: digits } }
+    in:
+      - address_page.shown
+      - addressInvalid
+      - startSignsInAgain
+      - sameAddress
+      - addressRefused
+      - startThrottled
+      - startNotMade
+      - otherAddress
+    source: apps/account-console/src/components/address-change.tsx:233
+  addressInvalidText:
+    type: text
+    component: Text
+    text: { key: Address.invalid }
+    in: [addressInvalid]
+    source: apps/account-console/src/components/address-change.tsx:237
+  sameAddressText:
+    type: text
+    component: Text
+    text: { key: Address.same }
+    in: [sameAddress]
+    source: apps/account-console/src/components/address-change.tsx:237
+  addressRefusedText:
+    type: text
+    component: Text
+    text: { key: Address.refused }
+    in: [addressRefused]
+    source: apps/account-console/src/components/address-change.tsx:237
+  sendButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Address.send }
+    text: { key: Address.send }
+    emits: SEND
+    in:
+      - address_page.shown
+      - addressInvalid
+      - startSignsInAgain
+      - sameAddress
+      - addressRefused
+      - startThrottled
+      - startNotMade
+      - otherAddress
+    source: apps/account-console/src/components/address-change.tsx:251
+  throttledAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Address.throttled }
+    in: [startThrottled, confirmThrottled]
+    source: apps/account-console/src/components/address-change.tsx:243
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Address.notMade, params: { errorCode: errorCode } }
+    in: [startNotMade, confirmNotMade]
+    source: apps/account-console/src/components/address-change.tsx:247
+  signingInStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Address.signingIn }
+    in: [startSignsInAgain, confirmSignsInAgain]
+    source: apps/account-console/src/components/address-change.tsx:247
+  codeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Address.codeHeading }
+    in:
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+    source: apps/account-console/src/components/address-change.tsx:367
+  codeSent:
+    type: text
+    component: Text
+    text: { key: Address.codeSent, params: { digits: digits, address: address, minutes: minutes } }
+    in:
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+    source: apps/account-console/src/components/address-change.tsx:370
+  notReceived:
+    type: text
+    component: Text
+    text: { key: Address.notReceived }
+    in:
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+    source: apps/account-console/src/components/address-change.tsx:383
+  codeField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Address.codeLabel }
+    text: { key: Address.codeLabel }
+    in:
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+    source: apps/account-console/src/components/address-change.tsx:393
+  codeHint:
+    type: text
+    component: Text
+    text: { key: Address.codeHint, params: { digits: digits } }
+    in:
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+    source: apps/account-console/src/components/address-change.tsx:411
+  codeInvalidText:
+    type: text
+    component: Text
+    text: { key: Address.codeInvalid, params: { digits: digits } }
+    in: [codeInvalid]
+    source: apps/account-console/src/components/address-change.tsx:415
+  wrongCodeText:
+    type: text
+    component: Text
+    text: { key: Address.wrongCode }
+    in: [wrongCode]
+    source: apps/account-console/src/components/address-change.tsx:415
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Address.confirm }
+    text: { key: Address.confirm }
+    emits: CONFIRM
+    in:
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+    source: apps/account-console/src/components/address-change.tsx:420
+  otherButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Address.other }
+    text: { key: Address.other }
+    emits: OTHER_ADDRESS
+    in:
+      - enteringCode
+      - codeInvalid
+      - wrongCode
+      - changeLapsed
+      - addressTaken
+      - confirmBlocked
+      - confirmThrottled
+      - confirmNotMade
+      - confirmSignsInAgain
+    source: apps/account-console/src/components/address-change.tsx:423
+  lapsedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Address.lapsed, params: { minutes: minutes } }
+    in: [changeLapsed]
+    source: apps/account-console/src/components/address-change.tsx:353
+  takenAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Address.taken }
+    in: [addressTaken]
+    source: apps/account-console/src/components/address-change.tsx:357
+  confirmBlockedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Address.codeBlocked }
+    in: [confirmBlocked]
+    source: apps/account-console/src/components/address-change.tsx:359
+  restartButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Address.restart }
+    text: { key: Address.restart }
+    emits: OTHER_ADDRESS
+    in: [changeLapsed, addressTaken]
+    source: apps/account-console/src/components/address-change.tsx:433
+  signInChangedStatus:
+    type: alert
+    component: Alert
+    role: status
+    tone: success
+    text: { key: Address.doneSignIn, params: { address: address } }
+    in: [signInAddressChanged]
+    source: apps/account-console/src/components/address-change.tsx:450
+  contactSavedStatus:
+    type: alert
+    component: Alert
+    role: status
+    tone: success
+    text: { key: Address.doneContact, params: { address: address } }
+    in: [contactAddressSaved]
+    source: apps/account-console/src/components/address-change.tsx:457
+
+rules:
+  - id: nothing-changes-before-the-code
+    rule: >-
+      The address is changed only once the code mailed to the new address comes back; until then the page shows the
+      current address, and Use another address or Start again send nothing.
+  - id: address-and-code-checked-before-sent
+    rule: >-
+      What is no email address, and a code that is not eight digits once its spaces and dashes are taken out, are said
+      under the field, which takes the focus, and are never sent.
+  - id: no-address-in-a-url
+    rule: >-
+      The new address and the code are posted to the action route by the page's script, never put in the page's
+      address, a link or another page's HTML.
+  - id: same-answer-for-a-taken-address
+    rule: >-
+      Send code says the same whether or not another account signs in with the address: only the code step's
+      confirmation may say another account took it meanwhile.
