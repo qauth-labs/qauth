@@ -45,7 +45,13 @@ const CONSOLE = `http://${HOST}:${CONSOLE_PORT}`;
 const REALM = `http://${HOST}:${REALM_PORT}`;
 
 const { privateJwk, publicJwk } = await createClientKeyPair();
-const realm = await createFakeAccountRealm({ issuer: REALM, clientKey: publicJwk });
+// The checks sign in once and run for longer than the account API's five
+// minutes: a change they make (a refused new password) is never challenged.
+const realm = await createFakeAccountRealm({
+  issuer: REALM,
+  clientKey: publicJwk,
+  freshSeconds: 24 * 3600,
+});
 
 // The console reads its client key from a file, as a deployment's secret
 // mount gives it; this one lives as long as the run.

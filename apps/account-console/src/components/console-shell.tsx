@@ -25,9 +25,12 @@ export const SECTIONS: ReadonlyArray<{ readonly id: ConsoleSection; readonly pat
   { id: 'connected-apps', path: '/connected-apps' },
 ];
 
-/** The section a path shows, if any. */
+/** The section a path shows, if any: its own page, or a page under it (`/security/passkeys`). */
 export function sectionOf(pathname: string): ConsoleSection | undefined {
-  return SECTIONS.find((section) => section.path === pathname)?.id;
+  return SECTIONS.find(
+    (section) =>
+      section.path === pathname || (section.path !== '/' && pathname.startsWith(`${section.path}/`))
+  )?.id;
 }
 
 /** A section's name, in the navigation and as its page's heading. */
