@@ -1,5 +1,13 @@
 import type { AccountActions } from './account-actions';
 import {
+  TOTP_CONFIRM,
+  TOTP_CONFIRM_ACTION,
+  TOTP_ENROL,
+  TOTP_ENROL_ACTION,
+  TOTP_REMOVE,
+  TOTP_REMOVE_ACTION,
+} from './authenticator-app';
+import {
   PASSKEY_ADD,
   PASSKEY_ADD_ACTION,
   PASSKEY_REMOVE,
@@ -7,6 +15,7 @@ import {
   PASSKEY_RENAME,
   PASSKEY_RENAME_ACTION,
 } from './passkeys';
+import { RECOVERY_CODES_REGENERATE, RECOVERY_CODES_REGENERATE_ACTION } from './recovery-codes';
 import {
   SESSION_END,
   SESSION_END_ACTION,
@@ -33,6 +42,11 @@ import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
  * - `passkeys.add`, `passkeys.rename` and `passkeys.remove` (#686): the
  *   passkeys page's set-up of a new passkey on the realm, and the rename and
  *   the removal of one (`passkeys.ts`).
+ * - `totp.enrol`, `totp.confirm` and `totp.remove` (#687): the authenticator
+ *   app page's set-up, its confirmation with a first code, and the removal
+ *   of the app (`authenticator-app.ts`).
+ * - `recoveryCodes.regenerate` (#687): the recovery codes page's new set,
+ *   which stops the old one (`recovery-codes.ts`).
  */
 export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [PASSWORD_CHANGE_ACTION]: PASSWORD_CHANGE,
@@ -42,4 +56,8 @@ export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [PASSKEY_ADD_ACTION]: PASSKEY_ADD,
   [PASSKEY_RENAME_ACTION]: PASSKEY_RENAME,
   [PASSKEY_REMOVE_ACTION]: PASSKEY_REMOVE,
+  [TOTP_ENROL_ACTION]: TOTP_ENROL,
+  [TOTP_CONFIRM_ACTION]: TOTP_CONFIRM,
+  [TOTP_REMOVE_ACTION]: TOTP_REMOVE,
+  [RECOVERY_CODES_REGENERATE_ACTION]: RECOVERY_CODES_REGENERATE,
 });

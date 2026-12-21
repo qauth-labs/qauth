@@ -6,3 +6,28 @@
  * another origin.
  */
 @import '@qauth-labs/ui/styles.css';
+
+/*
+ * A new set of recovery codes prints alone (#687), as on the realm's own
+ * recovery-codes page (#650): "Print the codes" prints the area marked
+ * `data-print-area`, the list and its label, and nothing else of the page,
+ * at the top of the sheet. In black on white, whatever the page's theme: a
+ * dark page's light text would print faintly, or not at all, on paper.
+ */
+@media print {
+  body:has([data-print-area]:not([hidden])) * {
+    visibility: hidden;
+  }
+  body:has([data-print-area]:not([hidden])) [data-print-area],
+  body:has([data-print-area]:not([hidden])) [data-print-area] * {
+    visibility: visible;
+    color: #000;
+  }
+  [data-print-area] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    background: #fff;
+    color-scheme: light;
+  }
+}

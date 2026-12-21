@@ -3127,6 +3127,242 @@
     "message": "Remove passkey",
     "description": "The button of the same dialog that removes the passkey."
   },
+  "account.totp.status.on": {
+    "message": "Your account has an authenticator app: signing in asks for the code it shows.",
+    "description": "The first line of the authenticator app's page, under its heading and intro, when the account has an app."
+  },
+  "account.totp.status.off": {
+    "message": "Your account has no authenticator app.",
+    "description": "The same line when the account has none."
+  },
+  "account.totp.set-up.heading": {
+    "message": "Set up an authenticator app",
+    "description": "The heading of the block that adds an authenticator app to the account. An authenticator app shows a six-digit code that changes every 30 seconds."
+  },
+  "account.totp.set-up.lead": {
+    "message": "Add an authenticator app to your account. From then on, signing in asks for the code it shows. You may be asked to sign in again first.",
+    "description": "Under that heading, before the button: what adding the app does, and that a recent sign-in may be asked for first."
+  },
+  "account.totp.set-up.needs-script": {
+    "message": "Setting up an authenticator app needs JavaScript. Turn it on in your browser, then reload this page.",
+    "description": "Shown in place of the button's use when the browser runs no JavaScript."
+  },
+  "account.totp.set-up.button": {
+    "message": "Set up",
+    "description": "The button that starts the set-up: it shows a QR code and a key to add to the app."
+  },
+  "account.totp.set-up.steps": {
+    "message": "Add your account to the app, then enter the code it shows. Nothing changes until the code is checked.",
+    "description": "Above the steps of the set-up: the app is added only once its first code is checked."
+  },
+  "account.totp.set-up.scan": {
+    "message": "Open your authenticator app and scan this QR code.",
+    "description": "The first step of the set-up, above the QR code."
+  },
+  "account.totp.set-up.qr": {
+    "message": "QR code that adds your account to an authenticator app",
+    "description": "The text alternative of the QR code, which a screen reader reads out."
+  },
+  "account.totp.set-up.key-intro": {
+    "message": "Can’t scan it, or on this phone? Enter this key in the app instead, as a time-based key:",
+    "description": "The second step of the set-up, above the key as text. Authenticator apps ask whether a key is time-based or counter-based; it is time-based. A person setting up the app on the phone that shows this page cannot scan it."
+  },
+  "account.totp.set-up.key": {
+    "message": "Key",
+    "description": "The name of the key as text, with the button that copies it (\"Copy Key\")."
+  },
+  "account.totp.set-up.code": {
+    "message": "Code from the app",
+    "description": "The label of the field for the first code the app shows."
+  },
+  "account.totp.set-up.hint": {
+    "message": "Enter the {digits} digits the app shows for this account.",
+    "description": "Under the same field: how many digits the code has ({digits}, 6)."
+  },
+  "account.totp.set-up.code-invalid": {
+    "message": "Enter the {digits} digits your app shows, with nothing else.",
+    "description": "Shown under the field when what was typed is not a code of {digits} digits (6). Nothing was sent."
+  },
+  "account.totp.set-up.wrong-code": {
+    "message": "That code did not work. Check that you added this key, then enter the code your app shows now.",
+    "description": "Shown under the field when the account refused the code: the app is not added yet, and the same key stays."
+  },
+  "account.totp.set-up.verify": {
+    "message": "Verify and add",
+    "description": "The button that sends the first code and adds the authenticator app to the account."
+  },
+  "account.totp.set-up.cancel": {
+    "message": "Cancel",
+    "description": "The button that ends the set-up without adding the app. The key shown stops working on its own."
+  },
+  "account.totp.set-up.lapsed": {
+    "message": "This set-up waited more than ten minutes and ended. Start again to get a new key.",
+    "description": "Shown when the first code came after the set-up ended: nothing was added, and the key shown no longer works."
+  },
+  "account.totp.set-up.sign-in-too-old": {
+    "message": "Your sign-in is too old to finish this set-up. Start again: you will sign in again and get a new key.",
+    "description": "Shown when the first code came after the recent sign-in a set-up needs had grown too old: nothing was added. The code is not kept for after a new sign-in, since it would be stale by then."
+  },
+  "account.totp.set-up.restart": {
+    "message": "Start again",
+    "description": "The button under either of the two messages above: it starts a new set-up, signing the person in again if it needs to."
+  },
+  "account.totp.added": {
+    "message": "Your authenticator app is added. From now on, signing in asks for the code it shows.",
+    "description": "What the page says once the first code was checked and the app added."
+  },
+  "account.totp.added.recovery-codes": {
+    "message": "As it is your first second factor, your first recovery codes are below. Save them now: they are shown only once.",
+    "description": "After the same sentence, when the app was the account's first factor beyond its password: the account's first recovery codes follow."
+  },
+  "account.totp.conflict": {
+    "message": "An authenticator app cannot be set up on your account now: it has one already, or it is not verified yet. Reload this page to see where it stands.",
+    "description": "Shown when the account refused to start a set-up: it holds an app already, or it is an account whose address nobody proved yet."
+  },
+  "account.totp.remove.heading": {
+    "message": "Remove the authenticator app",
+    "description": "The heading of the block that removes the account's authenticator app."
+  },
+  "account.totp.remove.lead": {
+    "message": "Signing in will no longer ask for its code. If your account must keep a second way to sign in, add a passkey first.",
+    "description": "Under that heading: what removing the app changes, said before it is removed."
+  },
+  "account.totp.remove.button": {
+    "message": "Remove",
+    "description": "The button that opens the dialog that asks before the app is removed."
+  },
+  "account.totp.remove.title": {
+    "message": "Remove the authenticator app?",
+    "description": "The title of the dialog that asks before the authenticator app is removed."
+  },
+  "account.totp.remove.body": {
+    "message": "Signing in will no longer ask for its code. You may be asked to sign in again before it is removed.",
+    "description": "The text of the same dialog."
+  },
+  "account.totp.remove.cancel": {
+    "message": "Keep it",
+    "description": "The button of the same dialog that closes it and keeps the app."
+  },
+  "account.totp.remove.confirm": {
+    "message": "Remove app",
+    "description": "The button of the same dialog that removes the app."
+  },
+  "account.totp.removed": {
+    "message": "Your authenticator app is removed: signing in no longer asks for its code. You can delete this account from the app too.",
+    "description": "What the page says once the app is removed."
+  },
+  "account.totp.already-removed": {
+    "message": "The authenticator app was already removed.",
+    "description": "What the page says when the app was gone before the removal, removed from another browser or device."
+  },
+  "account.totp.second-factor-required": {
+    "message": "The authenticator app was not removed: your account must keep a second way to sign in. Add a passkey first.",
+    "description": "Shown when the account refused the removal: the realm requires a second factor of this account, and the app is its last one."
+  },
+  "account.recovery-codes.none": {
+    "message": "You have no recovery codes. A recovery code signs you in once in place of a lost passkey or authenticator app, so your first codes come with the first of them.",
+    "description": "The recovery codes page's text when the account has no passkey and no authenticator app. Links to add either follow."
+  },
+  "account.recovery-codes.status.heading": {
+    "message": "Your recovery codes",
+    "description": "The heading of the block that says how many recovery codes the account has left. The codes themselves are never shown again."
+  },
+  "account.recovery-codes.remaining": {
+    "message": "Unused codes",
+    "description": "The label of how many codes of the set are left. The value is a count, such as \"8 left\"."
+  },
+  "account.recovery-codes.issued": {
+    "message": "Made",
+    "description": "The label of the date the current set of codes was made."
+  },
+  "account.recovery-codes.few-left": {
+    "message": "{count, plural, one {Only # code is left.} other {Only # codes are left.}} Make a new set before you run out.",
+    "description": "Shown when few codes of the set are left. {count} is how many."
+  },
+  "account.recovery-codes.used-up": {
+    "message": "Every code of this set is used. Make a new set, so a lost passkey or authenticator app does not lock you out.",
+    "description": "Shown when no code of the set is left."
+  },
+  "account.recovery-codes.regenerate.heading": {
+    "message": "Make a new set",
+    "description": "The heading of the block that replaces the account's recovery codes with a new set."
+  },
+  "account.recovery-codes.regenerate.lead": {
+    "message": "A new set replaces this one: every code of the old set stops working at once, even the ones you saved or printed. You may be asked to sign in again first.",
+    "description": "Under that heading, before the button: what a new set does to the old one."
+  },
+  "account.recovery-codes.regenerate.button": {
+    "message": "Make new codes",
+    "description": "The button that opens the dialog that asks before a new set is made."
+  },
+  "account.recovery-codes.regenerate.title": {
+    "message": "Make a new set of recovery codes?",
+    "description": "The title of the dialog that asks before a new set is made."
+  },
+  "account.recovery-codes.regenerate.body": {
+    "message": "Every code of your current set stops working at once, even the ones you saved or printed. The new codes are shown once.",
+    "description": "The text of the same dialog."
+  },
+  "account.recovery-codes.regenerate.cancel": {
+    "message": "Keep my codes",
+    "description": "The button of the same dialog that closes it and keeps the current set."
+  },
+  "account.recovery-codes.regenerate.confirm": {
+    "message": "Make new codes",
+    "description": "The button of the same dialog that makes the new set."
+  },
+  "account.recovery-codes.conflict": {
+    "message": "Your account has no passkey or authenticator app, so recovery codes would replace nothing. Add one first: your codes come with it.",
+    "description": "Shown when the account refused a new set: it holds no passkey and no authenticator app."
+  },
+  "account.recovery-codes.saved": {
+    "message": "Your new codes are no longer shown. Each one signs you in once if you lose your passkey or authenticator app.",
+    "description": "What the page says once the person confirmed they saved the new codes, and the page stopped showing them."
+  },
+  "account.recovery-codes.sheet.heading": {
+    "message": "Save your recovery codes",
+    "description": "The heading of the block that shows a new set of recovery codes, once."
+  },
+  "account.recovery-codes.sheet.lead": {
+    "message": "If you lose your passkey or authenticator app, one of these codes lets you sign in in its place. Each code works once. Keep them somewhere safe, away from your devices.",
+    "description": "Under that heading: what the codes are for and how to keep them."
+  },
+  "account.recovery-codes.sheet.once": {
+    "message": "They are shown only once: once you leave or reload this page, they cannot be shown again.",
+    "description": "Above the codes: they cannot be shown again."
+  },
+  "account.recovery-codes.sheet.list-label": {
+    "message": "Your recovery codes",
+    "description": "The name of the list of codes, read out by a screen reader, and the line above the codes when they are printed."
+  },
+  "account.recovery-codes.sheet.copy": {
+    "message": "Copy the codes",
+    "description": "A button that copies every code, one per line, to the clipboard."
+  },
+  "account.recovery-codes.sheet.copied": {
+    "message": "Codes copied",
+    "description": "The same button, and what a screen reader says, once the codes were copied."
+  },
+  "account.recovery-codes.sheet.download": {
+    "message": "Download the codes",
+    "description": "A button that saves the codes as a text file, one per line."
+  },
+  "account.recovery-codes.sheet.print": {
+    "message": "Print the codes",
+    "description": "A button that prints the codes alone, without the rest of the page."
+  },
+  "account.recovery-codes.sheet.confirm": {
+    "message": "I have saved my recovery codes",
+    "description": "The label of the checkbox the person ticks before the codes are no longer shown."
+  },
+  "account.recovery-codes.sheet.confirm-needed": {
+    "message": "Tick this box once you have saved your codes: they cannot be shown again.",
+    "description": "Shown under the checkbox when the person pressed Done without ticking it."
+  },
+  "account.recovery-codes.sheet.done": {
+    "message": "Done",
+    "description": "The button that stops showing the codes, once the checkbox is ticked."
+  },
   "account.signed-out.title": {
     "message": "Signed out",
     "description": "The title of the page a person sees when they are not signed in to the account console."
