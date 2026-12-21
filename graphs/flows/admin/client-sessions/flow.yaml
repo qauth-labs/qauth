@@ -139,7 +139,7 @@ states:
       Under Sessions and refresh tokens, what ending one does; Signed-in sessions, each with its user and times and
       End; Refresh tokens, each with its user, times and scopes and Revoke; and Revoke all access, with what it does.
       While the page holds no current version of the client, or a review is open, the panel shows the lists alone.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:633
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:651
     on:
       END:
         target: askingSession
@@ -162,7 +162,7 @@ states:
       NAVIGATE:
         target: left
         say: "the admin leaves the tab: a list's next page, another tab, Back to the clients, or the navigation"
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:643
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:661
 
   askingSession:
     title: Ask before a session's part in the client ends
@@ -202,7 +202,7 @@ states:
       clients.sessions.delete for the session, or clients.refreshFamilies.delete for the refresh token, posted to the
       console's step-up function, which runs the write at once: no step-up dialog, no approval, no If-Match. The
       dialog's buttons read Revoking… and it cannot be dismissed meanwhile.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:617
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:635
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -212,23 +212,23 @@ states:
       FAIL.gone:
         target: endedMeanwhile
         say: 'the admin API answers 404: the session or the refresh token ended or was revoked meanwhile'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:577
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:595
       FAIL.refused:
         target: sendFailed
         say: 'the function or the admin API refuses the write, with its code'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:579
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:597
       FAIL.session:
         target: sendFailed
         say: 'the session ended'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:571
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:589
       FAIL.unanswered:
         target: sendFailed
         say: 'the console stops answering: the write may have run or not'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:623
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:641
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the admin API asks for a sign-in from the last five minutes'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:574
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:592
 
   sendFailed:
     title: Say in the dialog why the write did not run
@@ -276,7 +276,7 @@ states:
       DONE:
         target: accessRevoked
         say: 'every session and refresh token of the client was revoked: the console loads the tab again with ?done=access-revoked'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:641
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:659
       FAIL.notRun:
         target: notMade
         say: >-
@@ -287,7 +287,7 @@ states:
         target: notMade
         effect: [markMoved]
         say: 'the admin API answers 412: the client changed since the page read its version'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:165
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:170
 
   notMade:
     title: Say the revocation of all did not run
@@ -315,24 +315,24 @@ states:
     description: >-
       No review is open, and a warning says the client changed since the page loaded, so nothing was changed, with a
       link that loads the tab again. Until then the panel shows the lists alone.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:271
     on:
       RELOAD:
         target: tabShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the client and its lists as they now stand'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:273
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:100
 
   # The outcomes.
 
   accessChanged:
     type: final
     title: Show the tab again without the session or the refresh token
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:641
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:659
     response:
       body:
         outcome: >-
@@ -352,7 +352,7 @@ states:
   accessRevoked:
     type: final
     title: Say the client's sessions and refresh tokens were revoked, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:988
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1006
     response:
       body:
         outcome: >-
@@ -363,7 +363,7 @@ states:
     type: final
     title: Go to a fresh sign-in
     description: "The page goes to the console's sign-in, which comes back to this page (flows/admin/console-sign-in)."
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:574
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:592
     response:
       body: { outcome: 'not run: the browser goes to the sign-in, and nothing was revoked' }
 
@@ -381,8 +381,8 @@ assertions:
   - id: revoking-all-through-the-step-up
     never: "state in ['steppingUp', 'notMade', 'accessRevoked'] and change != 'revokeAll'"
     say: "All of a client's access is revoked only through the console's review and the step-up"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:653
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:671
   - id: no-change-without-the-clients-version
     never: "state in ['askingSession', 'askingFamily', 'reviewing'] and (version == 'none' or moved)"
     say: 'The tab ends and revokes nothing while the page holds no current version of the client'
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:394
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:399

@@ -56,7 +56,7 @@ nodes:
         clientNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:95
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:98
   # The way back to the list.
   backLink:
     type: action
@@ -79,20 +79,20 @@ nodes:
         updated,
         clientNotFound,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:100
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ClientSettings.notFoundHeading }
     in: [clientNotFound]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:105
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:108
   notFoundBody:
     type: text
     component: Text
     text: { key: ClientSettings.notFoundBody, params: { realm: realm } }
     in: [clientNotFound]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:106
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:109
   clientHeading:
     type: text
     component: Heading
@@ -111,7 +111,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:260
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:265
   clientBody:
     type: text
     component: Text
@@ -129,7 +129,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:261
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -138,7 +138,7 @@ nodes:
     tone: success
     text: { key: ClientSettings.doneUpdated }
     in: [updated]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:978
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:996
   # A client registered from its metadata document: read-only, with a link to its document when it is https.
   cimdNotice:
     type: status
@@ -167,7 +167,7 @@ nodes:
     text: { key: ClientSettings.stale }
     when: "version == 'none'"
     in: [clientShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:279
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:284
   # The client changed since the page loaded: a preview read another version, or a save was refused (412).
   movedNotice:
     type: alert
@@ -176,7 +176,7 @@ nodes:
     tone: warning
     text: { key: ClientSettings.moved }
     in: [clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:271
   reloadLink:
     type: action
     component: LinkButton
@@ -185,7 +185,7 @@ nodes:
     text: { key: ClientSettings.reload }
     emits: RELOAD
     in: [clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:273
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -194,7 +194,7 @@ nodes:
     tone: danger
     text: { oneOf: [ClientSettings.lost, ClientSettings.signedOut, ClientSettings.previewRefused] }
     in: [previewFailed]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:281
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:286
   factsHeading:
     type: text
     component: Heading
@@ -213,7 +213,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:292
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:297
   # The tabs: a navigation landmark of links, the current one marked.
   tabs:
     type: list
@@ -233,7 +233,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:336
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
 
   # The tab's form: disabled while a preview or a review is open, while the page holds no current version, and for a
   # client registered from its document.

@@ -1,0 +1,15 @@
+{
+  "realm": "master",
+  "mappers": [
+    {
+      "client_id": "notes-web",
+      "name": "Subject",
+      "definition": {
+        "type": "attribute",
+        "claim": ["sub"],
+        "tokens": ["access_token"],
+        "attribute": "department"
+      }
+    }
+  ]
+}

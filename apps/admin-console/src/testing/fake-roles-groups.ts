@@ -91,6 +91,13 @@ export interface FakeRolesGroups {
   joinDefaultGroups(realmId: string, userId: string): void;
   /** An account deleted: its roles and memberships with it. */
   forget(userId: string): void;
+  /** The names of the groups of the realm the account belongs to, as a group mapper reads them (#704). */
+  groupsOf(realmId: string, userId: string): readonly string[];
+  /**
+   * The names of the account's realm roles, or of its roles of the client `clientId`, held
+   * directly or through a group, as a role mapper reads them (#704).
+   */
+  rolesOf(realmId: string, userId: string, clientId: string | null): readonly string[];
 }
 
 export interface FakeRolesGroupsOptions {
@@ -122,9 +129,10 @@ export const SUPPORT_GROUP_ID = 'f2000000-0000-4000-8000-000000000001';
 /** The operator realm's default group `Everyone`, which every new account joins. */
 export const EVERYONE_GROUP_ID = 'f2000000-0000-4000-8000-000000000002';
 /**
- * Acme's group `Auditors`, which carries `analyst` and has no member. Its name sorts before every
- * group a check creates on Acme, so the group picker of an Acme account's Groups tab shows it first,
- * whatever the checks created since.
+ * Acme's group `Auditors`, which carries `analyst`, and whose one member is Mary Jackson, whom a
+ * token mapper's preview reads (#704). Its name sorts before every group a check creates on Acme,
+ * so the group picker of an Acme account's Groups tab shows it first, whatever the checks created
+ * since.
  */
 export const AUDITORS_GROUP_ID = 'f2000000-0000-4000-8000-000000000011';
 
@@ -229,6 +237,7 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
   const { operatorRealmId, tenantRealmId, accountExists } = options;
   const SEEDED = '2026-11-01T00:00:00.000Z';
   const GRACE = 'e1000000-0000-4000-8000-000000000001';
+  const MARY = 'e1000000-0000-4000-8000-000000000011';
   const role = (
     fields: Pick<FakeRole, 'id' | 'realmId' | 'name' | 'client_id'> & Partial<FakeRole>
   ) => ({
@@ -302,7 +311,7 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       attributes: {},
       isDefault: false,
       roleIds: [ANALYST_ROLE_ID],
-      members: [],
+      members: [{ userId: MARY, addedAt: '2026-11-12T08:00:00.000Z' }],
       version: 2,
       createdAt: SEEDED,
       updatedAt: SEEDED,
@@ -439,18 +448,23 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
     return undefined;
   }
 
-  /** What `users.roles.list` answers: the account's groups, and every role it holds, with where from. */
-  function accessOf(realmId: string, userId: string): Record<string, unknown> {
-    const memberOf = groups
+  /** The realm's groups the account belongs to, in name order. */
+  function memberOf(realmId: string, userId: string): FakeGroup[] {
+    return groups
       .filter((group) => group.realmId === realmId)
       .filter((group) => group.members.some((member) => member.userId === userId))
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  }
+
+  /** What `users.roles.list` answers: the account's groups, and every role it holds, with where from. */
+  function accessOf(realmId: string, userId: string): Record<string, unknown> {
+    const joined = memberOf(realmId, userId);
     const held = roles
       .filter((entry) => entry.realmId === realmId)
       .map((entry) => ({
         entry,
         direct: assignments.has(`${userId} ${entry.id}`),
-        groups: memberOf
+        groups: joined
           .filter((group) => group.roleIds.includes(entry.id))
           .map((group) => group.id)
           .sort(),
@@ -458,7 +472,7 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       .filter(({ direct, groups: through }) => direct || through.length > 0)
       .sort((a, b) => byRoleOrder(a.entry, b.entry));
     return {
-      groups: memberOf.map((group) => ({
+      groups: joined.map((group) => ({
         id: group.id,
         name: group.name,
         attributes: { ...group.attributes },
@@ -929,6 +943,19 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       for (const group of groups) {
         group.members = group.members.filter((member) => member.userId !== userId);
       }
+    },
+    groupsOf: (realmId, userId) => memberOf(realmId, userId).map((group) => group.name),
+    rolesOf(realmId, userId, clientId) {
+      const through = new Set(memberOf(realmId, userId).flatMap((group) => group.roleIds));
+      return roles
+        .filter(
+          (held) =>
+            held.realmId === realmId &&
+            held.client_id === clientId &&
+            (assignments.has(`${userId} ${held.id}`) || through.has(held.id))
+        )
+        .map((held) => held.name)
+        .sort();
     },
   };
 }

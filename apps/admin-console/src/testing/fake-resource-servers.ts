@@ -68,6 +68,8 @@ export interface FakeResourceServers {
   ): AdministrationRoute | undefined;
   /** The mails sent to developers on an approval or a rejection, oldest first. */
   notices(): readonly FakeReviewNotice[];
+  /** The resource indicators the realm registered and approved: an audience mapper's (#704). */
+  approved(realmId: string): readonly string[];
 }
 
 export interface FakeResourceServersOptions {
@@ -589,5 +591,12 @@ export function createFakeResourceServers(
     return undefined;
   }
 
-  return { route, notices: () => [...sent] };
+  return {
+    route,
+    notices: () => [...sent],
+    approved: (realmId) =>
+      servers
+        .filter((server) => server.realmId === realmId && server.status === 'approved')
+        .map((server) => server.resource),
+  };
 }

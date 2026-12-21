@@ -43,6 +43,8 @@ export interface FakeScopes {
     body: unknown,
     headers: Headers
   ): AdministrationRoute | undefined;
+  /** Whether the realm's catalog holds the scope, as a token mapper names one (#704). */
+  has(realmId: string, scope: string): boolean;
 }
 
 export interface FakeScopesOptions {
@@ -484,5 +486,11 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
     return undefined;
   }
 
-  return { route };
+  return {
+    route,
+    has(realmId, scope) {
+      seedSystemScopes(realmId);
+      return scopes.some((entry) => entry.realmId === realmId && entry.scope === scope);
+    },
+  };
 }

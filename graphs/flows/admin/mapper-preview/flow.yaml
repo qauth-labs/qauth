@@ -1,0 +1,305 @@
+# The preview of a token mapper in the admin console (#704; ADR-020 §2 E): under the list of a client's or a scope's
+# Mappers tab, a mapper, the one in the editor or a saved one, run for an account of the realm, which shows the claims
+# it would add to the access token, the ID token and userinfo, and the audience it would add. Claims only, never a
+# token, and nothing changes.
+#
+# - Written with the console's code, so every state cites it (`source:`): the preview (MapperPreview and
+#   PreviewClaims in apps/admin-console/src/components/mappers.tsx), the console's action it posts to,
+#   POST /actions/mapper-preview (runMapperPreview and mapperPreviewInputOf in apps/admin-console/src/server/mappers.ts,
+#   routed by apps/admin-console/src/server/handler.ts), and the page's post (postAction in
+#   apps/admin-console/src/components/console-search.tsx).
+# - The action answers two calls: a search of the realm's accounts (users.list, ten at most, service accounts left
+#   out), and the dry run of a mapper's document for one of them (mappers.dryRun, POST
+#   /admin/v1-rc.0/realms/<realmId>/mappers/dry-run), which runs the claim step's own engine (applyMappersFor in
+#   apps/auth-server/src/app/helpers/token-claims.ts) and answers the claims, never a token: it signs nothing and
+#   writes nothing. Both are reads, with no approval: the dry run needs mappers.read and users.read, roles.read and
+#   groups.read, as it reads the account's attributes, roles and groups.
+# - The action is an `external` effect: its own checks (the origin, the check value, the body's size and form) are the
+#   step-up function's (flows/admin/console-step-up), and its answers are the classes here. An admin API refusal comes
+#   back as an answer the page reads (its status and code); a body the action refuses, or a failure, as a failure.
+# - What a mapper does in a token is flows/core/token-mappers; the list and the editor of the same tab are
+#   flows/admin/mappers.
+# - Exits: the browser sent to the signed-out page, or the tab left; every other state of the preview has a way out.
+schema: delurio-graph/0
+kind: flow
+id: admin.mapper-preview
+status: captured
+title: Preview what a token mapper adds for an account, from the admin console
+summary: >-
+  The preview under a Mappers tab picks a mapper, the one in the editor once its fields make one, else a saved one,
+  and finds an account of the realm by name or address, or the newest ones with an empty search. A single match is
+  picked at once. Preview the claims runs the mapper for the account through the admin API's dry run, and shows what
+  it adds to the access token, the ID token and userinfo, and the audience it adds, or that it adds nothing: claims
+  only, never a token. A refusal says why: the admin's role, an account gone, or the mapper the admin API refuses.
+
+scope:
+  shows: 'one opening of the preview of a Mappers tab: searches of the accounts, and runs of the dry run'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the tab around it, its list and its editor (flows/admin/mappers): the editor's fields change the mapper the
+      preview offers, and a mapper the editor holds is offered only once its fields make one"
+    - "the choice of the mapper to preview, and the search's text: each changes the preview alone"
+    - "the console's rules before the action (handler.ts): its path, the origin, the JSON body of 8 KiB at most and the
+      check value; a call they refuse answers a refusal the page reads as a failure"
+    - "the admin API's own checks (#704): the permissions mappers.read, users.read, roles.read and groups.read, the
+      mapper language's check of the document (400), an audience the realm has not registered and approved (422), and
+      an account the realm does not hold (404)"
+    - 'the note that more accounts match than the search offers, and an account that is disabled, which is named so'
+    - 'a browser that runs no JavaScript: the preview then says it needs it'
+
+context:
+  mapper:
+    values: [chosen, none]
+    initial: any
+    say:
+      chosen: 'a mapper is chosen: a saved one, or the one in the editor once its fields make one'
+      none: 'no mapper is: the client or the scope holds none, and the editor is closed or its mapper not complete'
+  accounts:
+    values: [one, some, none]
+    initial: any
+    say:
+      one: 'the search finds one account of the realm'
+      some: 'it finds more than one'
+      none: 'it finds none'
+  listed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the preview lists no account'
+      'true': 'it lists the accounts the last search found'
+  picked:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no account is picked'
+      'true': 'one is: the only one a search found, or the one the admin picked'
+
+guards:
+  oneFound: "accounts == 'one'"
+  someFound: "accounts == 'some'"
+  canRun: "picked and mapper == 'chosen'"
+
+effects:
+  listOne: { set: { listed: true, picked: true } }
+  listSome: { set: { listed: true, picked: false } }
+  listNone: { set: { listed: false, picked: false } }
+  pick: { set: { picked: true } }
+
+failures:
+  searching:
+    from: mapperPreviewAction
+    refused: [forbidden, not_found, bad_request]
+    session: [signed_out]
+    failed: [failed, network]
+  dryRunning:
+    from: mapperPreviewAction
+    refused: [forbidden, not_found, bad_request, unprocessable_content]
+    session: [signed_out]
+    failed: [failed, network]
+
+# The main story: an admin finds the one account, previews the chosen mapper for it, and leaves the tab.
+main:
+  given:
+    mapper: chosen
+    accounts: one
+  events: [FIND, DONE, RUN, DONE, NAVIGATE]
+
+initial: previewShown
+states:
+  previewShown:
+    title: Offer the preview
+    description: >-
+      Under Preview, what it does: it runs a mapper for an account of the realm and shows the claims it would add,
+      never a token, and changes nothing. The mapper to preview, or, when there is none, how to get one; Find an
+      account, by name or address, with Find accounts; and Preview the claims, disabled until a mapper and an account
+      are chosen.
+    source: apps/admin-console/src/components/mappers.tsx:1389
+    on:
+      FIND:
+        target: searching
+        say: 'the admin presses Find accounts'
+        source: apps/admin-console/src/components/mappers.tsx:1414
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+
+  searching:
+    title: Find the realm's accounts
+    description: >-
+      The page posts the realm and the search, trimmed, to the console's action, which asks users.list for ten
+      accounts at most, newest first for an empty search, and answers them without the service accounts: each with its
+      name, its address and whether it is enabled. Find accounts and Preview the claims are disabled meanwhile.
+    source: apps/admin-console/src/server/mappers.ts:278
+    invoke: { external: mapperPreviewAction }
+    on:
+      DONE:
+        - guard: oneFound
+          target: accountsShown
+          effect: [listOne]
+          say: 'the search finds one account: it is listed, and picked'
+          source: apps/admin-console/src/components/mappers.tsx:1353
+        - guard: someFound
+          target: accountsShown
+          effect: [listSome]
+          say: 'the search finds more than one account: they are listed, none picked'
+          source: apps/admin-console/src/components/mappers.tsx:1352
+        - target: noAccount
+          effect: [listNone]
+          say: 'the search finds no account'
+          source: apps/admin-console/src/components/mappers.tsx:1438
+      FAIL.refused:
+        target: previewFailed
+        say: "the admin API refuses the search: the admin's role does not let them read the accounts"
+        source: apps/admin-console/src/components/mappers.tsx:1354
+      FAIL.session:
+        target: signedOut
+        say: 'the session ended'
+        source: apps/admin-console/src/components/mappers.tsx:1329
+      FAIL.failed:
+        target: previewFailed
+        say: 'the admin API or the console fails, or the console stops answering'
+        source: apps/admin-console/src/components/mappers.tsx:1357
+
+  noAccount:
+    title: Say no account matches
+    description: 'Under the search, that no account of the realm matches. No account is picked.'
+    source: apps/admin-console/src/components/mappers.tsx:1439
+    on:
+      FIND:
+        target: searching
+        say: 'the admin presses Find accounts again'
+        source: apps/admin-console/src/components/mappers.tsx:1414
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+
+  accountsShown:
+    title: List the accounts found
+    description: >-
+      Under Account, a choice of each account found, by its name and address, or its id, a disabled one said so.
+    source: apps/admin-console/src/components/mappers.tsx:1441
+    on:
+      PICK:
+        target: accountsShown
+        effect: [pick]
+        say: 'the admin picks an account'
+        source: apps/admin-console/src/components/mappers.tsx:1451
+      FIND:
+        target: searching
+        say: 'the admin presses Find accounts again'
+        source: apps/admin-console/src/components/mappers.tsx:1414
+      RUN:
+        target: dryRunning
+        guard: canRun
+        say: 'the admin presses Preview the claims'
+        source: apps/admin-console/src/components/mappers.tsx:1469
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+
+  dryRunning:
+    title: Run the mapper for the account
+    description: >-
+      The page posts the realm, the account's id and the mapper's document to the console's action, which asks the
+      admin API's mappers.dryRun: the account is read as a token's would be, the document is checked as a save checks
+      it, and the claim step's engine runs it alone. It answers the claims by token and the audience, and signs,
+      writes and logs nothing. Find accounts and Preview the claims are disabled meanwhile.
+    source: apps/admin-console/src/server/mappers.ts:291
+    invoke: { external: mapperPreviewAction }
+    on:
+      DONE:
+        target: claimsShown
+        say: 'the admin API answers what the mapper adds'
+        source: apps/admin-console/src/components/mappers.tsx:1377
+      PICK:
+        target: dryRunning
+        effect: [pick]
+        say: 'the admin picks another account: the run under way is for the account picked before'
+        source: apps/admin-console/src/components/mappers.tsx:1451
+      FAIL.refused:
+        target: previewFailed
+        say: >-
+          the admin API refuses the run: the admin's role does not let them read the account, the realm no longer
+          holds it, or it refuses the mapper, with the members at fault
+        source: apps/admin-console/src/components/mappers.tsx:1379
+      FAIL.session:
+        target: signedOut
+        say: 'the session ended'
+        source: apps/admin-console/src/components/mappers.tsx:1329
+      FAIL.failed:
+        target: previewFailed
+        say: 'the admin API or the console fails, or the console stops answering'
+        source: apps/admin-console/src/components/mappers.tsx:1381
+
+  claimsShown:
+    title: Show what the mapper adds for the account
+    description: >-
+      Headed by the mapper's name and the account's, that these are claims only, never a token, and that a real token
+      gets each only where the server and the mappers before it set nothing; then, for the access token, the ID token
+      and userinfo, the claims it adds as JSON, or that it adds nothing; and the audience it adds to the access token,
+      or that it adds none.
+    source: apps/admin-console/src/components/mappers.tsx:1485
+    on:
+      RUN:
+        target: dryRunning
+        guard: canRun
+        say: 'the admin presses Preview the claims again, for the mapper and the account chosen now'
+        source: apps/admin-console/src/components/mappers.tsx:1469
+      PICK:
+        target: claimsShown
+        effect: [pick]
+        say: 'the admin picks another account: the claims shown stay until the next run'
+        source: apps/admin-console/src/components/mappers.tsx:1451
+      FIND:
+        target: searching
+        say: 'the admin presses Find accounts again'
+        source: apps/admin-console/src/components/mappers.tsx:1414
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+
+  previewFailed:
+    title: Say why the preview could not run
+    description: >-
+      An error alert: the admin's role does not let them preview a mapper, as it reads the account; the realm no longer
+      holds the account; the admin API refused the mapper, with why; or the preview failed, to be tried again.
+    source: apps/admin-console/src/components/mappers.tsx:1474
+    on:
+      FIND:
+        target: searching
+        say: 'the admin presses Find accounts again'
+        source: apps/admin-console/src/components/mappers.tsx:1414
+      PICK:
+        target: previewFailed
+        guard: listed
+        effect: [pick]
+        say: 'the admin picks an account of the list the last search found'
+        source: apps/admin-console/src/components/mappers.tsx:1451
+      RUN:
+        target: dryRunning
+        guard: canRun
+        say: 'the admin presses Preview the claims again'
+        source: apps/admin-console/src/components/mappers.tsx:1469
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+
+  signedOut:
+    type: final
+    title: Send the browser to the signed-out page
+    description: "The session ended: the page goes to the console's signed-out page (flows/admin/console-sign-in)."
+    source: apps/admin-console/src/components/mappers.tsx:1330
+    response:
+      body: { outcome: 'signed out: the browser goes to /signed-out, and nothing was previewed' }
+
+  left:
+    type: final
+    title: Leave the tab
+    response:
+      body: { outcome: 'left: the preview changed nothing' }
+
+assertions:
+  - id: runs-only-with-a-mapper-and-an-account
+    never: "state == 'dryRunning' and (mapper == 'none' or not picked)"
+    say: 'The dry run is asked only for a chosen mapper and a picked account'
+    source: apps/admin-console/src/components/mappers.tsx:1365

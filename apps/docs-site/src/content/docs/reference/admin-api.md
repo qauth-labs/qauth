@@ -3,7 +3,7 @@ title: Admin API
 description: Every operation of the admin API, /admin/v1-rc.0, with its operation id, and where the OpenAPI document of each API family is served and published.
 sidebar:
   order: 4
-lastVerified: '2026-12-19'
+lastVerified: '2026-12-20'
 ---
 
 The admin API manages the deployment's realms and each realm: its hosts, its policies, its
@@ -361,6 +361,35 @@ the catalog is a security operation with the effect `token-content`: `scopes.cre
 and an approval, and `qauth:admin:write` changes nothing. A change and a deletion name the
 scope's ETag in `If-Match`. The realm file holds the catalog as its `scopes` section
 ([Realm file](/reference/realm-file/#scopes)).
+
+## Token mappers
+
+| Operation                                                   | `operationId`    | What it does                                                                                             |
+| ----------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/mappers`               | `mappers.list`   | List the mappers of a client (`?client_id=`) or of a catalog scope (`?scope=`), in the order they apply. |
+| `POST /admin/v1-rc.0/realms/{realmId}/mappers`              | `mappers.create` | Add a mapper to a client or a catalog scope.                                                             |
+| `POST /admin/v1-rc.0/realms/{realmId}/mappers/dry-run`      | `mappers.dryRun` | Dry-run a mapper's document for an account: its claims, never a token. Writes nothing.                   |
+| `GET /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}`    | `mappers.get`    | Read a mapper.                                                                                           |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}`  | `mappers.update` | Change a mapper's name or document.                                                                      |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}` | `mappers.delete` | Remove a mapper.                                                                                         |
+
+A realm's [token mappers](/reference/token-mappers/) (#703, #704) turn an account's data into the
+claims of its tokens. A mapper is attached to a client of the realm, named by its `client_id`, or
+to a scope of its catalog, named by its value, and never moves; its `definition` is a document of
+the mapper language. Adding, changing and removing a mapper are security operations with the
+effect `token-content`: `mappers.create`, `mappers.update` and `mappers.delete` need
+`qauth:admin:security`, the permission `mappers.security` and an approval, and
+`qauth:admin:write` changes nothing. A mapper that writes a reserved claim is refused before an
+approval is filed (400), and an audience mapper for a resource the realm has not registered and
+approved at the write (422). A change and a deletion name the mapper's ETag in `If-Match`; a name
+its client or scope already holds is 409. `mappers.dryRun` needs `mappers.read`, `users.read`,
+`roles.read` and `groups.read`: it reads the account's attributes, roles and groups through the
+claim step and answers the claims only.
+
+The realm file holds the mappers of the clients the operator manages and of the catalog's scopes
+in its [`mappers` section](/reference/realm-file/#mappers): the export writes them, and an import
+plans each mapper it adds, changes or removes as the security change of `mappers.create`,
+`mappers.update` or `mappers.delete`.
 
 ## Webhook subscriptions
 

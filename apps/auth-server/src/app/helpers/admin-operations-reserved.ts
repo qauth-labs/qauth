@@ -811,9 +811,24 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     `${ADR_019}, ${ADR_020}, #702`,
     'Remove a scope from the catalog.'
   ),
-  reserve('mappers.create', ['token-content'], ADR_019, 'Add a token mapper.'),
-  reserve('mappers.update', ['token-content'], ADR_019, 'Change a token mapper.'),
-  reserve('mappers.delete', ['token-content'], ADR_019, 'Remove a token mapper.'),
+  reserve(
+    'mappers.create',
+    ['token-content'],
+    `${ADR_019}, ${ADR_020}, #704`,
+    'Add a token mapper to a client or a catalog scope: a claim or an audience its tokens get.'
+  ),
+  reserve(
+    'mappers.update',
+    ['token-content'],
+    `${ADR_019}, ${ADR_020}, #704`,
+    'Change a token mapper: its name, or what it writes and where.'
+  ),
+  reserve(
+    'mappers.delete',
+    ['token-content'],
+    `${ADR_019}, ${ADR_020}, #704`,
+    'Remove a token mapper.'
+  ),
   reserve(
     'resourceServers.create',
     ['token-content'],

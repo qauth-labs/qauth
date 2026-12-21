@@ -163,6 +163,8 @@ class FakeRealm {
       groups: [],
       resources: [],
       unmanagedResources: new Map(),
+      approvedResources: new Set(),
+      mappers: [],
       reservedClientId: () => undefined,
     };
   }

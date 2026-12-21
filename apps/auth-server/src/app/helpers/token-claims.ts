@@ -1,6 +1,7 @@
 import {
   applyTokenMappers,
   isQauthAudience,
+  type MapperOutput,
   type MapperSubject,
   readsAccess,
   type StoredTokenMapper,
@@ -98,14 +99,66 @@ export async function resolveMappedClaims(
     scopes: [...request.scopes],
   });
   if (rows.length === 0) return NO_MAPPED_CLAIMS;
-  const mappers: StoredTokenMapper[] = rows.map((row) => ({
-    id: row.id,
-    definition: row.definition,
-  }));
+  const { output, resources } = await applyMappersFor(server, {
+    realmId,
+    userId,
+    mappers: rows.map((row) => ({ id: row.id, definition: row.definition })),
+    ...(request.registered === undefined ? {} : { registered: request.registered }),
+  });
+  logFaults(server, realmId, client.clientId, output.skipped);
 
-  const resources = (request.registered ?? (await registeredResourcesOf(server, realmId))).filter(
-    isInForce
-  );
+  return {
+    accessToken: output.claims.access_token,
+    idToken: output.claims.id_token,
+    userinfo: output.claims.userinfo,
+    audiences: fittingAudiences(output.audiences, resources, client.clientId, request.scopes),
+  };
+}
+
+/** The transaction a read of the claim step takes, when it runs in one. */
+type ClaimTransaction = Parameters<FastifyInstance['repositories']['tokenMappers']['findById']>[2];
+
+/** What {@link applyMappersFor} applies, and to whom. */
+export interface MapperApplicationRequest {
+  readonly realmId: string;
+  readonly userId: string;
+  /** The mappers, in the order they apply. */
+  readonly mappers: readonly StoredTokenMapper[];
+  /** The realm's registered resources, when the caller has read them already. */
+  readonly registered?: RegisteredResources;
+  /** The transaction every read takes: an admin handler's (#704). */
+  readonly tx?: ClaimTransaction;
+}
+
+/** What {@link applyMappersFor} gives: the mappers' output, and the resources in force. */
+export interface MapperApplication {
+  readonly output: MapperOutput;
+  /** The realm's registered resources in force, which an audience mapper may add. */
+  readonly resources: RegisteredResources;
+}
+
+/**
+ * The mappers applied to one account of the realm: the claim step's engine,
+ * which the claim step above and the admin API's dry run of a mapper (#704)
+ * both run, so a dry run says what a token would get. It reads what the
+ * mappers read, and nothing more:
+ *
+ * - an attribute mapper: the account's value of a field of the realm's user
+ *   profile schema, from the row of the field's editor alone;
+ * - a role or group mapper: the account's roles, held directly or through a
+ *   group, and its groups.
+ *
+ * Each mapper is checked again before it applies, against the registered
+ * resources in force.
+ */
+export async function applyMappersFor(
+  server: Pick<FastifyInstance, 'repositories' | 'policyStore'>,
+  request: MapperApplicationRequest
+): Promise<MapperApplication> {
+  const { realmId, userId, mappers, tx } = request;
+  const resources = (
+    request.registered ?? (await registeredResourcesOf(server, realmId, tx))
+  ).filter(isInForce);
   const readsAttributes = mappers.some(
     (mapper) =>
       typeof mapper.definition === 'object' &&
@@ -113,10 +166,10 @@ export async function resolveMappedClaims(
       (mapper.definition as { type?: unknown }).type === 'attribute'
   );
   const [fields, attributeRows, access] = await Promise.all([
-    readsAttributes ? profileFieldsOf(server, realmId) : [],
-    readsAttributes ? server.repositories.userAttributes.listForAccount(realmId, userId) : [],
+    readsAttributes ? profileFieldsOf(server, realmId, tx) : [],
+    readsAttributes ? server.repositories.userAttributes.listForAccount(realmId, userId, tx) : [],
     readsAccess(mappers)
-      ? server.repositories.roles.effectiveAccessOf(realmId, userId)
+      ? server.repositories.roles.effectiveAccessOf(realmId, userId, tx)
       : { groups: [], roles: [] },
   ]);
 
@@ -144,14 +197,7 @@ export async function resolveMappedClaims(
   const output = applyTokenMappers(mappers, subject, {
     registeredResources: new Set(resources.map((resource) => resource.resource)),
   });
-  logFaults(server, realmId, client.clientId, output.skipped);
-
-  return {
-    accessToken: output.claims.access_token,
-    idToken: output.claims.id_token,
-    userinfo: output.claims.userinfo,
-    audiences: fittingAudiences(output.audiences, resources, client.clientId, request.scopes),
-  };
+  return { output, resources };
 }
 
 /** Logs the mappers a claim step skipped because they fail their check now. */

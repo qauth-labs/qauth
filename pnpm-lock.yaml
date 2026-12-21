@@ -559,6 +559,9 @@ importers:
       '@qauth-labs/shared-admin-settings':
         specifier: workspace:*
         version: link:../../libs/shared/admin-settings
+      '@qauth-labs/shared-claim-mappers':
+        specifier: workspace:*
+        version: link:../../libs/shared/claim-mappers
       '@qauth-labs/shared-user-profile':
         specifier: workspace:*
         version: link:../../libs/shared/user-profile
@@ -1670,6 +1673,9 @@ importers:
       '@qauth-labs/server-realm-policy':
         specifier: workspace:*
         version: link:../../server/realm-policy
+      '@qauth-labs/shared-claim-mappers':
+        specifier: workspace:*
+        version: link:../../shared/claim-mappers
       '@qauth-labs/shared-validation':
         specifier: workspace:*
         version: link:../../shared/validation

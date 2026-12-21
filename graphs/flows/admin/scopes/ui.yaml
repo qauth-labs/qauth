@@ -11,7 +11,8 @@
 # - A consent text is plain text everywhere: in the list, on a scope's page and in the diff.
 # - The confirmation is an alert dialog, labelled by its title; it traps the focus and gives it to the field when it
 #   opens.
-# - Not drawn: the shell (flows/admin/server-info/ui.yaml); the list's next page; each scope's facts one by one; the
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml); a scope's tabs, Settings and Mappers, links over the
+#   form (graphs/nav/admin-console, flows/admin/mappers/ui.yaml); the list's next page; each scope's facts one by one; the
 #   rows of the further languages, each a tag, a text and Remove, which Add a language adds; the client picker's
 #   results, each a client with Add, its list of the clients picked, each with Remove, and what it says when the
 #   clients could not be read or none matches; and the focus as a review opens, which goes to the region around it, a
@@ -237,7 +238,7 @@ nodes:
         scopeNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:65
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:75
   # The way back to the list.
   backLink:
     type: action
@@ -261,20 +262,20 @@ nodes:
         updated,
         scopeNotFound,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:68
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:78
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Scopes.notFoundHeading }
     in: [scopeNotFound]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:76
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:86
   notFoundBody:
     type: text
     component: Text
     text: { key: Scopes.notFoundBody, params: { realm: realm } }
     in: [scopeNotFound]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:77
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:87
   scopeHeading:
     type: text
     component: Heading
@@ -294,7 +295,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:218
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:242
   scopeBody:
     type: text
     component: Text
@@ -313,7 +314,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:219
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:243
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -322,7 +323,7 @@ nodes:
     tone: success
     text: { oneOf: [Scopes.doneCreated, Scopes.doneUpdated] }
     in: [created, updated]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:225
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:249
   # The page holds no version of the scope: it changes nothing.
   staleNotice:
     type: alert
@@ -332,7 +333,7 @@ nodes:
     text: { key: Scopes.stale }
     when: "version == 'none'"
     in: [scopeShown]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:232
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:256
   # The scope changed since the page loaded: a preview read another version, or a save was refused (412).
   movedNotice:
     type: alert
@@ -341,7 +342,7 @@ nodes:
     tone: warning
     text: { key: Scopes.moved }
     in: [scopeMoved]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:227
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:251
   reloadLink:
     type: action
     component: LinkButton
@@ -350,7 +351,7 @@ nodes:
     text: { key: Scopes.reload }
     emits: RELOAD
     in: [scopeMoved]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:229
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:253
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -359,7 +360,7 @@ nodes:
     tone: danger
     text: { oneOf: [Scopes.lost, Scopes.signedOut, Scopes.previewRefused] }
     in: [previewFailed]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:234
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:258
   detailsHeading:
     type: text
     component: Heading
@@ -379,7 +380,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:250
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:274
   # Each consent text, by language, as plain text.
   textValue:
     type: text
@@ -399,7 +400,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:271
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:295
 
   # The scope form: disabled while a preview or a review is open, and while the page holds no current version. A
   # system scope's changes its consent texts alone.
@@ -611,7 +612,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:315
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:363
   deleteBody:
     type: text
     component: Text
@@ -631,7 +632,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:318
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:366
   deleteButton:
     type: action
     component: Button
@@ -658,7 +659,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, scopeMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:320
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:368
 
   # The typed confirmation.
   confirmDialog:
@@ -675,13 +676,13 @@ nodes:
     role: heading
     text: { key: Scopes.confirmTitle, params: { scope: scope } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:333
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:397
   confirmBody:
     type: text
     component: Text
     text: { key: Scopes.deleteBody }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:339
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:403
   phraseField:
     type: field
     component: TextField
@@ -728,7 +729,7 @@ nodes:
     component: Text
     text: { oneOf: [Scopes.updateEffect, Scopes.deleteBody] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:245
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:269
 
   # What both reviews share: the diff and its two buttons.
   changesTable:

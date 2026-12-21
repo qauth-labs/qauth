@@ -10,8 +10,14 @@
  *   is done, and Playwright waits for it. `POST /__checks/sign-in`, which the
  *   front answers itself, signs the admin in again: a security operation
  *   needs a sign-in of the last five minutes, and a check that runs one
- *   (#679's end-to-end test) asks for it first. The new session is that
- *   browser's alone: the answer sets a cookie, `qauth-checks-session`, by
+ *   (#679's end-to-end test) asks for it first. The front is the proxy in
+ *   front of the console, and the console trusts it as a deployment trusts
+ *   its own (`ADMIN_CONSOLE_TRUST_PROXY`): the console lets one browser start
+ *   only so many sign-ins a minute (`src/server/sign-in-limit.ts`), so each
+ *   sign-in the script makes comes from an address of its own
+ *   (`X-Forwarded-For`, from 192.0.2.0/24), as the browsers the checks are
+ *   would, and a browser's own `X-Forwarded-*` is dropped (#704). The new
+ *   session is that browser's alone: the answer sets a cookie, `qauth-checks-session`, by
  *   which the front sends it that session from then on. Every other browser
  *   keeps the session it had, so a page another check loaded, and the CSRF
  *   token the console bound to that session, keep working while the checks
@@ -140,12 +146,28 @@ const ADMINS = new Set([ADMIN_SUBJECT, ACME_ADMIN_SUBJECT]);
  */
 const ADMIN_COOKIE = APPROVER_COOKIE;
 
-/** One request to the console, with the cookies given. */
-async function consoleFetch(path: string, cookie?: string): Promise<Response> {
+/**
+ * One request to the console, with the cookies given, from the browser at
+ * `address` as the front, a proxy the console trusts, reports it.
+ */
+async function consoleFetch(path: string, address: string, cookie?: string): Promise<Response> {
   return fetch(`${CONSOLE}${path}`, {
     redirect: 'manual',
-    headers: cookie === undefined ? {} : { cookie },
+    headers: { 'x-forwarded-for': address, ...(cookie === undefined ? {} : { cookie }) },
   });
+}
+
+/** The sign-ins the script made, each from an address of its own. */
+let signIns = 0;
+
+/**
+ * The address of the browser the next sign-in comes from: one of
+ * 192.0.2.0/24 (TEST-NET-1), in turn. The console counts a browser's
+ * sign-ins by its address, and no check makes 254 of them in a minute.
+ */
+function nextBrowserAddress(): string {
+  signIns += 1;
+  return `192.0.2.${(signIns % 254) + 1}`;
 }
 
 /** The `name=value` pairs of a response's cookies. */
@@ -154,7 +176,8 @@ const pairsOf = (response: Response): string[] =>
 
 /** Sign `subject` in through the console's own routes, as a browser would. */
 async function signIn(subject: string = ADMIN_SUBJECT): Promise<Session> {
-  const start = await consoleFetch('/auth/login');
+  const address = nextBrowserAddress();
+  const start = await consoleFetch('/auth/login', address);
   const location = start.headers.get('location');
   if (start.status !== 302 || location === null) throw new Error(`sign-in: ${start.status}`);
   const login = pairsOf(start).join('; ');
@@ -163,7 +186,7 @@ async function signIn(subject: string = ADMIN_SUBJECT): Promise<Session> {
   const authorized = realm.authorize(location);
   realm.signInAs(ADMIN_SUBJECT);
   const callback = new URL(authorized);
-  const done = await consoleFetch(`${callback.pathname}${callback.search}`, login);
+  const done = await consoleFetch(`${callback.pathname}${callback.search}`, address, login);
   const session = pairsOf(done).find((pair) => pair.startsWith('qauth-session='));
   if (done.status !== 303 || session === undefined) throw new Error(`callback: ${done.status}`);
   return { subject, cookie: session };
@@ -239,7 +262,14 @@ const front = createServer((request, response) => {
     request.resume();
     return;
   }
-  const headers = { ...request.headers, cookie: sessionCookie };
+  // A browser reports no address of its own: the front is the proxy the
+  // console trusts, so it drops any X-Forwarded-* the browser sent.
+  const headers = {
+    ...Object.fromEntries(
+      Object.entries(request.headers).filter(([name]) => !name.startsWith('x-forwarded-'))
+    ),
+    cookie: sessionCookie,
+  };
   const upstream = httpRequest(
     { host: HOST, port: CONSOLE_PORT, method: request.method, path: request.url, headers },
     (answer) => {
@@ -269,6 +299,7 @@ const app = spawn(process.execPath, ['../../dist/apps/admin-console/server/index
     ADMIN_CONSOLE_CLIENT_KEY_FILE: keyFile,
     ADMIN_CONSOLE_URL: FRONT,
     ADMIN_CONSOLE_ADMIN_API_URL: REALM,
+    ADMIN_CONSOLE_TRUST_PROXY: HOST,
   },
   stdio: ['ignore', 'inherit', 'inherit'],
 });

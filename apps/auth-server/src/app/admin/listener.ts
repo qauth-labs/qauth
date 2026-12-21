@@ -42,6 +42,7 @@ import { eventRoutes } from './events/routes';
 import { exportRoutes } from './exports/routes';
 import { adminHandlerRepositories } from './handler-scope';
 import { importRoutes } from './imports/routes';
+import { mapperRoutes } from './mappers/routes';
 import { adminOpenapiOptions } from './openapi-options';
 import { AdminCallsInFlight, adminDpopService, adminPipeline } from './pipeline';
 import { pluginKeyRoutes } from './plugins/key-routes';
@@ -113,6 +114,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   searchRoutes,
   resourceServerRoutes,
   scopeRoutes,
+  mapperRoutes,
   roleRoutes,
   groupRoutes,
   importRoutes,

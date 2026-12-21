@@ -6,8 +6,8 @@
       "message": "\"clinets\" is not a section"
     },
     "unknown-section.json": {
-      "path": ["mappers"],
-      "message": "\"mappers\" is not a section"
+      "path": ["users"],
+      "message": "\"users\" is not a section"
     },
     "wrong-format.json": {
       "path": ["format"],
@@ -96,6 +96,28 @@
     "jwks-unknown-member.json": {
       "path": ["clients", 0, "jwks", "kyes"],
       "message": "\"kyes\" is not a field of clients.0.jwks"
+    },
+    "mapper-reserved-claim.json": {
+      "path": ["mappers", 0, "definition", "claim", 0],
+      "message": "names a claim the server sets itself",
+      "jsonSchema": "accepts",
+      "why": "The reserved claims are the mapper language's rule (checkTokenMapper), compared without case, _ or -, which the parser checks; the JSON Schema states the shape of a mapper only."
+    },
+    "mapper-two-attachments.json": {
+      "path": ["mappers", 0, "scope"],
+      "message": "exactly one client (client_id) or one scope",
+      "jsonSchema": "accepts",
+      "why": "A rule between two members of a mapper, which the parser checks."
+    },
+    "mapper-listed-twice.json": {
+      "path": ["mappers", 1, "name"],
+      "message": "\"client:notes-web/Roles\" is listed at mappers.0 already",
+      "jsonSchema": "accepts",
+      "why": "A mapper is matched by what it is attached to and its name: JSON Schema compares whole items, never members of them."
+    },
+    "mapper-script-type.json": {
+      "path": ["mappers", 0, "definition", "type"],
+      "message": "Invalid discriminator value"
     }
   }
 }

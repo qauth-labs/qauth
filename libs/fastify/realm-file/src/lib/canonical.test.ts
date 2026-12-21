@@ -140,6 +140,50 @@ describe('canonicalRealmFile', () => {
     expect(canonicalFile.scopes?.[1]?.clients).toEqual(['api', 'web']);
   });
 
+  it("sorts mappers by their key, each one's tokens and a constant's object members, never a claim path (#704)", () => {
+    const tokens = ['userinfo', 'access_token'];
+    const canonicalFile = canonicalRealmFile(
+      parseRealmFile({
+        realm: 'master',
+        mappers: [
+          {
+            scope: 'notes:read',
+            name: 'Tier',
+            definition: {
+              type: 'constant',
+              claim: ['tier'],
+              tokens,
+              value: { seats: 25, plan: [{ z: 1, a: 2 }, 'b', 'a'] },
+            },
+          },
+          {
+            client_id: 'web',
+            name: 'Roles',
+            definition: { type: 'role', claim: ['z', 'a'], tokens },
+          },
+          {
+            client_id: 'api',
+            name: 'Roles',
+            definition: { type: 'group', claim: ['groups'], tokens },
+          },
+        ],
+      })
+    );
+    const mappers = canonicalFile.mappers ?? [];
+    expect(mappers.map((entry) => [entry.client_id ?? entry.scope, entry.name])).toEqual([
+      ['api', 'Roles'],
+      ['web', 'Roles'],
+      ['notes:read', 'Tier'],
+    ]);
+    expect(mappers[1].definition).toEqual({
+      type: 'role',
+      claim: ['z', 'a'],
+      tokens: ['access_token', 'userinfo'],
+    });
+    const tier = mappers[2].definition as { value: Record<string, unknown> };
+    expect(JSON.stringify(tier.value)).toBe('{"plan":[{"a":2,"z":1},"b","a"],"seats":25}');
+  });
+
   it("sorts a client's sets, each value once, nested ones included", () => {
     const web = canonicalRealmFile(file()).clients?.find(({ client_id }) => client_id === 'web');
     expect(web?.grant_types).toEqual(['authorization_code', 'refresh_token']);

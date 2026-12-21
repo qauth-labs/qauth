@@ -2590,6 +2590,361 @@
       },
       "description": "The realm's flat groups (ADR-020 §2 D): each one's attributes, whether it is a default group every new account joins, and the roles it carries, matched by name. No group hierarchy; a group's members are never in a file."
     },
+    "mappers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "description": "The client_id of the client the mapper is attached to: it applies to every token of the client that names an account. A client the operator manages, or one the file's clients section creates. Exactly one of client_id and scope.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "scope": {
+            "description": "The scope of the realm's catalog the mapper is attached to, or one the file's scopes section adds: it applies only to a token that scope was granted to, of any client. Exactly one of client_id and scope.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token.",
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "definition": {
+            "description": "The mapper, a document of the mapper language, never code: attribute, role, group, constant or audience (the token mappers reference page).",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "attribute",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "claim": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    "description": "Where the value goes: 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"notes-web\", \"roles\"] the member roles of the member notes-web of the claim resource_access. Its first name is never a claim the server sets itself."
+                  },
+                  "tokens": {
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "access_token",
+                        "id_token",
+                        "userinfo"
+                      ],
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). A set."
+                  },
+                  "attribute": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "A field of the realm's user profile schema, in lower camelCase: its value is the claim. Never email.",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "transform": {
+                    "description": "How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is.",
+                    "type": "string",
+                    "enum": [
+                      "trim",
+                      "lowercase",
+                      "uppercase",
+                      "first"
+                    ],
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  }
+                },
+                "required": [
+                  "type",
+                  "claim",
+                  "tokens",
+                  "attribute"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "role",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "claim": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    "description": "Where the value goes: 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"notes-web\", \"roles\"] the member roles of the member notes-web of the claim resource_access. Its first name is never a claim the server sets itself."
+                  },
+                  "tokens": {
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "access_token",
+                        "id_token",
+                        "userinfo"
+                      ],
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). A set."
+                  },
+                  "client": {
+                    "description": "The client_id whose client roles are written. Left out: the realm roles.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  }
+                },
+                "required": [
+                  "type",
+                  "claim",
+                  "tokens"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "group",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "claim": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    "description": "Where the value goes: 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"notes-web\", \"roles\"] the member roles of the member notes-web of the claim resource_access. Its first name is never a claim the server sets itself."
+                  },
+                  "tokens": {
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "access_token",
+                        "id_token",
+                        "userinfo"
+                      ],
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). A set."
+                  }
+                },
+                "required": [
+                  "type",
+                  "claim",
+                  "tokens"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "constant",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "claim": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    "description": "Where the value goes: 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"roles\"] writes the claim roles; [\"resource_access\", \"notes-web\", \"roles\"] the member roles of the member notes-web of the claim resource_access. Its first name is never a claim the server sets itself."
+                  },
+                  "tokens": {
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "access_token",
+                        "id_token",
+                        "userinfo"
+                      ],
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    "description": "The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). A set."
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "not": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                        }
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array",
+                        "items": {}
+                      },
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "not": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                          }
+                        }
+                      }
+                    ],
+                    "description": "One JSON value, the same in every token: a string, a number, a boolean, a list or an object, at most 1024 characters as JSON and nesting at most 4 lists or objects. null is not a value."
+                  }
+                },
+                "required": [
+                  "type",
+                  "claim",
+                  "tokens",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "audience",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "resource": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "The resource indicator (RFC 8707) of a resource the realm registers and approves once the file is applied: it is added to the access token's aud. Never a QAuth API's audience.",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  }
+                },
+                "required": [
+                  "type",
+                  "resource"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "definition"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The realm's token mappers (ADR-020 §2 E): each one attached to a client the operator manages, by client_id, or to a scope of the catalog, by scope, with its name and its definition in the mapper language, matched by what it is attached to and its name. No script mappers; a mapper of a client no realm file names is never in a file."
+    },
     "system_client": {
       "type": "object",
       "properties": {

@@ -2,6 +2,7 @@ import type {
   RealmFile,
   RealmFileClient,
   RealmFileGroup,
+  RealmFileMapper,
   RealmFileResource,
   RealmFileRole,
   RealmFileScope,
@@ -96,6 +97,19 @@ export interface ImportState {
    * describes, each with why: one a developer registered (#605).
    */
   readonly unmanagedResources: ReadonlyMap<string, string>;
+  /**
+   * The indicators of every resource the realm registered and approved,
+   * whoever registered it: what an audience mapper may name (#703), before
+   * the import's resources are applied.
+   */
+  readonly approvedResources: ReadonlySet<string>;
+  /**
+   * The realm's token mappers (#704), each as a file lists it, by key
+   * (`mapperKeyOf`): those of the clients the operator manages and those of
+   * the catalog's scopes. A mapper of a client no realm file names is not
+   * here, as its client is not.
+   */
+  readonly mappers: readonly RealmFileMapper[];
 }
 
 /**

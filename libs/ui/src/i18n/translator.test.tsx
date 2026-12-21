@@ -256,6 +256,11 @@ describe('the test locale', () => {
       // #705: the admin console's resource server screens.
       consent: 'C',
       languages: 'L',
+      // #704: the admin console's token mapper screens.
+      mapper: 'M',
+      claim: 'C',
+      reserved: 'R',
+      prefixes: 'P',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

@@ -33,6 +33,8 @@
     "resourceServers.security",
     "scopes.read",
     "scopes.security",
+    "mappers.read",
+    "mappers.security",
     "roles.read",
     "roles.write",
     "roles.security",
@@ -431,6 +433,34 @@
       }
     },
     "scopes.security": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "security"
+          ]
+        }
+      }
+    },
+    "mappers.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
+          ]
+        }
+      }
+    },
+    "mappers.security": {
       "type": "object",
       "required": [
         "class"

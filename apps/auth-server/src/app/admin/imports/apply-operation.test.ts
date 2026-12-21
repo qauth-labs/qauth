@@ -44,6 +44,8 @@ function stateOf(clients: readonly Record<string, unknown>[] = [APP]): ImportSta
     groups: [],
     resources: [],
     unmanagedResources: new Map(),
+    approvedResources: new Set(),
+    mappers: [],
     reservedClientId: () => undefined,
   };
 }
@@ -74,6 +76,7 @@ describe('realms.imports.apply (#531)', () => {
         'scopes.read',
         'roles.read',
         'groups.read',
+        'mappers.read',
         'realms.policies.write',
         'realms.policies.security',
         'clients.write',
@@ -83,6 +86,7 @@ describe('realms.imports.apply (#531)', () => {
         'roles.write',
         'roles.security',
         'groups.security',
+        'mappers.security',
       ],
     });
     expect(operation?.effects).toContain('import');
@@ -114,6 +118,7 @@ describe('realms.imports.apply (#531)', () => {
       permissions: [
         'clients.read',
         'groups.read',
+        'mappers.read',
         'realms.import.plan',
         'realms.read',
         'resourceServers.read',
@@ -129,6 +134,7 @@ describe('realms.imports.apply (#531)', () => {
         'clients.read',
         'clients.write',
         'groups.read',
+        'mappers.read',
         'realms.import.plan',
         'realms.read',
         'resourceServers.read',
@@ -145,6 +151,7 @@ describe('realms.imports.apply (#531)', () => {
         'clients.read',
         'clients.security',
         'groups.read',
+        'mappers.read',
         'realms.import.plan',
         'realms.policies.security',
         'realms.read',

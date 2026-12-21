@@ -1,7 +1,10 @@
 # Managing a realm's scope catalog from the admin console (#702; ADR-020 §3 and §5, ADR-021's rule that a destructive
 # action passes through a confirm state): the scope catalog page, /scopes, which lists the catalog and adds a scope,
 # and a scope's page, /scopes/<id>, which changes its consent text, its sensitive flag and the clients it is open to,
-# and deletes it.
+# and deletes it, on its Settings tab.
+#
+# - A scope's page has two tabs, links that load the page again (graphs/nav/admin-console): Settings, drawn here, and
+#   Mappers (?tab=mappers, #704), the scope's token mappers, drawn by flows/admin/mappers and flows/admin/mapper-preview.
 #
 # - Written with the console's code, so every state cites it (`source:`): the scope catalog page
 #   (apps/admin-console/src/routes/_signed-in/scopes.tsx), a scope's page
@@ -323,15 +326,15 @@ states:
     description: >-
       scopes.get on the realm the pages act on, with the scope's version, and, for a scope that is not a system scope,
       the realm's clients for the client picker.
-    source: apps/admin-console/src/server/scopes.ts:175
+    source: apps/admin-console/src/server/scopes.ts:194
     always:
       - guard: scopeGone
         target: scopeNotFound
         say: "the realm's catalog holds no scope with that id"
-        source: apps/admin-console/src/server/scopes.ts:197
+        source: apps/admin-console/src/server/scopes.ts:224
       - target: scopeShown
         say: 'the admin API answers the scope'
-        source: apps/admin-console/src/server/scopes.ts:186
+        source: apps/admin-console/src/server/scopes.ts:211
 
   scopeShown:
     title: Show the scope's page
@@ -342,7 +345,7 @@ states:
       catalog narrowing who gets the scope and cannot be undone. Both are disabled while the page holds no current
       version of the scope. After a Review the change that found the scope as it is, a status under the form says
       nothing changed.
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:214
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:238
     on:
       REVIEW:
         - guard: refusedEdit
@@ -355,22 +358,22 @@ states:
           say: >-
             the admin presses Review the change with the scope as it is: no preview is asked, nothing is sent, and the
             form says nothing changed
-          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:185
+          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:209
         - guard: changeable
           target: previewing
           effect: [chooseUpdate]
           say: 'the admin presses Review the change'
-          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:186
+          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:210
       DELETE:
         target: confirmingDelete
         guard: removable
         effect: [chooseDelete]
         say: 'the admin presses Remove scope'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:324
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:372
       NAVIGATE:
         target: left
         say: 'the admin leaves the page, by Back to the scopes or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:68
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:78
 
   updateRefused:
     title: Say what the scope form's entry lacks
@@ -391,21 +394,21 @@ states:
           target: scopeShown
           effect: [sayUnchanged]
           say: 'the entry passes and holds the scope as it is: the errors go, nothing is sent, and the form says nothing changed'
-          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:185
+          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:209
         - target: previewing
           effect: [chooseUpdate]
           say: 'the admin presses Review the change with an entry that passes'
-          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:186
+          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:210
       DELETE:
         target: confirmingDelete
         guard: removable
         effect: [chooseDelete]
         say: 'the admin presses Remove scope'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:324
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:372
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:68
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:78
 
   previewing:
     title: Ask the step-up function for the change's preview
@@ -413,57 +416,57 @@ states:
       The merge patch of what the form changed, the texts whole, as a change of the scope: the function asks the admin
       API's scopes.preview, which changes nothing and answers the diff with the scope's ETag. While it is on its way,
       the form is disabled.
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:137
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:161
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: reviewing
         say: "the function answers the admin API's preview, which read the version the page holds"
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:166
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:190
       FAIL.refused:
         target: previewFailed
         say: 'the function or the admin API refuses the preview, with its code'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:156
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:180
       FAIL.session:
         target: previewFailed
         say: 'the session ended'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:148
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:172
       FAIL.unanswered:
         target: previewFailed
         say: 'the console stops answering'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:144
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:168
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:152
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:176
       FAIL.moved:
         target: scopeMoved
         effect: [markMoved]
         say: 'the preview read a version of the scope another admin saved after the page loaded'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:162
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:186
 
   previewFailed:
     title: Say the preview could not be had
     description: >-
       An error alert over the scope: the refusal with its code, the session that ended or the console that stopped
       answering. Nothing changed, and the form stays as the admin left it.
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:234
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:258
     on:
       REVIEW:
         target: previewing
         guard: changeable
         say: 'the admin presses Review the change again'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:186
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:210
       DELETE:
         target: confirmingDelete
         guard: removable
         effect: [chooseDelete]
         say: 'the admin presses Remove scope'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:324
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:372
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:68
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:78
 
   confirmingDelete:
     title: Ask for the scope's value, typed
@@ -472,7 +475,7 @@ states:
       value, which says the removal stops the catalog narrowing who gets the scope, so every client whose own scopes
       hold it may get it again and the consent step shows its value in place of a text, and that it cannot be undone;
       and a field for the phrase, the scope's value. Review the removal stays disabled until the field holds it.
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:332
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:396
     on:
       TYPE:
         target: confirmingDelete
@@ -483,11 +486,11 @@ states:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the removal with the value typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:336
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:400
       CANCEL:
         target: scopeShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:337
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:401
 
   reviewing:
     title: Review the change of the scope, or its removal, before saving it
@@ -497,7 +500,7 @@ states:
       the console's: the scope, from its value to none, marked loosening, under what the removal does. Each is a
       security operation, so the page says it needs the step-up. The form and Remove scope are disabled while the
       review is open.
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:235
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:259
     on:
       SAVE:
         target: steppingUp
@@ -506,7 +509,7 @@ states:
       CANCEL:
         target: scopeShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:241
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:265
 
   steppingUp:
     title: Run the change through the step-up
@@ -521,10 +524,10 @@ states:
         - guard: deleting
           target: deleted
           say: 'the scope was removed: the console loads the catalog page with ?done=deleted'
-          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:125
+          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:149
         - target: updated
           say: 'the scope changed: the console loads its page again with ?done=updated'
-          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:126
+          source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:150
       FAIL.notRun:
         target: notMade
         say: >-
@@ -535,7 +538,7 @@ states:
         target: scopeMoved
         effect: [markMoved]
         say: 'the admin API answers 412: the scope changed since the page read its version, so the review closes'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:131
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:155
 
   notMade:
     title: Say the change was not made
@@ -551,31 +554,31 @@ states:
       CANCEL:
         target: scopeShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:241
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:265
 
   scopeMoved:
     title: Say the scope changed since the page loaded
     description: >-
       No review is open, and the page says the scope changed since it loaded, so the change was not made, with a link
       that loads the page again. Until then the form and Remove scope are disabled.
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:226
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:250
     on:
       RELOAD:
         target: scopeShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the page reads the scope as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:229
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:253
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
-        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:68
+        source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:78
 
   # The outcomes, each of which takes the focus.
 
   created:
     type: final
     title: Say the scope was added, on its page
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:351
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:415
     response:
       body:
         outcome: >-
@@ -585,7 +588,7 @@ states:
   updated:
     type: final
     title: Say the scope was changed, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:353
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:417
     response:
       body:
         outcome: >-
@@ -606,14 +609,14 @@ states:
     type: final
     title: Go to a fresh sign-in
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:153
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:177
     response:
       body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
 
   scopeNotFound:
     type: final
     title: Say the realm's catalog holds no such scope
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:84
     response:
       body:
         outcome: >-
@@ -634,7 +637,7 @@ assertions:
   - id: never-removes-a-system-scope
     never: "state in ['confirmingDelete', 'reviewing', 'steppingUp', 'notMade', 'deleted'] and change == 'delete' and system"
     say: "A system scope's page offers no removal: every catalog holds QAuth's own scopes"
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:313
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:361
   - id: nothing-sent-for-a-refused-entry
     never: >-
       (state in ['reviewingCreate', 'savingScope', 'createNotMade', 'created'] or (state in ['previewing', 'reviewing',
@@ -644,7 +647,7 @@ assertions:
   - id: no-change-without-the-scopes-version
     never: "state in ['previewing', 'confirmingDelete', 'reviewing'] and (version == 'none' or moved)"
     say: 'No change or removal of a scope is asked while the page holds no current version of it to name in If-Match'
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:141
   - id: an-addition-is-no-change-of-a-scope
     never: "state in ['savingScope', 'createNotMade', 'created'] and change != 'create'"
     say: 'Only the catalog page adds a scope: a scope page changes or removes the scope it shows'

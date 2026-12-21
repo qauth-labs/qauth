@@ -89,6 +89,7 @@ import { CLIENT_OPERATION_DEFINITIONS } from '../admin/clients/operations';
 import { EVENT_OPERATION_DEFINITIONS } from '../admin/events/operations';
 import { EXPORT_OPERATION_DEFINITIONS } from '../admin/exports/operations';
 import { IMPORT_OPERATION_DEFINITIONS } from '../admin/imports/operations';
+import { MAPPER_OPERATION_DEFINITIONS } from '../admin/mappers/operations';
 import { PLUGIN_KEY_OPERATION_DEFINITIONS } from '../admin/plugins/key-operations';
 import { PLUGIN_OPERATION_DEFINITIONS } from '../admin/plugins/operations';
 import { BRAND_LOGO_OPERATION_DEFINITIONS } from '../admin/realms/brand-logo-operations';
@@ -1178,6 +1179,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...SEARCH_OPERATION_DEFINITIONS,
     ...RESOURCE_SERVER_OPERATION_DEFINITIONS,
     ...SCOPE_OPERATION_DEFINITIONS,
+    ...MAPPER_OPERATION_DEFINITIONS,
     ...ROLE_GROUP_OPERATION_DEFINITIONS,
     ...IMPORT_OPERATION_DEFINITIONS,
     ...EXPORT_OPERATION_DEFINITIONS,

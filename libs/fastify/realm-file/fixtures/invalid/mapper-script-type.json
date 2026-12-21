@@ -1,0 +1,15 @@
+{
+  "realm": "master",
+  "mappers": [
+    {
+      "scope": "notes:read",
+      "name": "Script",
+      "definition": {
+        "type": "script",
+        "claim": ["x"],
+        "tokens": ["access_token"],
+        "script": "return 1"
+      }
+    }
+  ]
+}

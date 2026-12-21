@@ -118,6 +118,47 @@
       "clients": ["https://client.example.com/oauth/metadata.json"]
     }
   ],
+  "mappers": [
+    {
+      "client_id": "notes-web",
+      "name": "Department",
+      "definition": {
+        "type": "attribute",
+        "claim": ["department"],
+        "tokens": ["id_token", "userinfo"],
+        "attribute": "department",
+        "transform": "trim"
+      }
+    },
+    {
+      "client_id": "notes-web",
+      "name": "Notes API audience",
+      "definition": {
+        "type": "audience",
+        "resource": "https://mcp.example.com/mcp"
+      }
+    },
+    {
+      "scope": "notes:read",
+      "name": "Notes roles",
+      "definition": {
+        "type": "role",
+        "claim": ["resource_access", "notes-web", "roles"],
+        "tokens": ["access_token"],
+        "client": "notes-web"
+      }
+    },
+    {
+      "scope": "notes:read",
+      "name": "Tier",
+      "definition": {
+        "type": "constant",
+        "claim": ["tier"],
+        "tokens": ["access_token"],
+        "value": { "plan": "team", "seats": 25 }
+      }
+    }
+  ],
   "system_client": {
     "redirect_uris": ["https://portal.example.com/auth/callback"],
     "jwks_uri": "https://portal.example.com/.well-known/jwks.json"

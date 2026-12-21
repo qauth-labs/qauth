@@ -235,6 +235,70 @@ describe('token mappers (real Postgres, #703)', () => {
     ).toMatchObject({ ok: false, reason: 'limit_reached' });
   });
 
+  it('pages the mappers of one client or scope, in the order they apply, in its realm only (#704)', async () => {
+    const alpha = await realm('alpha');
+    const beta = await realm('beta');
+    const orders = await client(alpha);
+    const files = await scope(alpha, 'files:read');
+    const names = ['Roles', 'Groups', 'Tier'];
+    for (const name of names) {
+      const made = await repo.create(alpha, { oauthClientId: orders }, { name, definition: ROLES });
+      expect(made.ok, name).toBe(true);
+    }
+    expect(
+      (await repo.create(alpha, { realmScopeId: files }, { name: 'Groups', definition: GROUPS })).ok
+    ).toBe(true);
+
+    const first = await repo.pageByAttachment(alpha, { oauthClientId: orders }, { limit: 2 });
+    expect(first.map((row) => row.name)).toEqual(['Roles', 'Groups']);
+    const last = first.at(-1);
+    if (last === undefined) throw new Error('no row');
+    const next = await repo.pageByAttachment(
+      alpha,
+      { oauthClientId: orders },
+      { limit: 2, after: { at: last.createdAt, id: last.id } }
+    );
+    expect(next.map((row) => row.name)).toEqual(['Tier']);
+    expect(
+      (await repo.pageByAttachment(alpha, { realmScopeId: files }, { limit: 10 })).map(
+        (row) => row.name
+      )
+    ).toEqual(['Groups']);
+    expect(await repo.pageByAttachment(beta, { oauthClientId: orders }, { limit: 10 })).toEqual([]);
+    expect(
+      await repo.pageByAttachment(
+        alpha,
+        { oauthClientId: orders },
+        { limit: 10, after: { at: 0, id: 'not-a-uuid' } }
+      )
+    ).toEqual([]);
+  });
+
+  it("lists every mapper of a realm, its clients' and its scopes', and none of another (#704)", async () => {
+    const alpha = await realm('alpha');
+    const beta = await realm('beta');
+    const orders = await client(alpha);
+    const files = await scope(alpha, 'files:read');
+    const other = await client(beta);
+    for (const [realmId, attachment, name] of [
+      [alpha, { oauthClientId: orders }, 'Roles'],
+      [alpha, { realmScopeId: files }, 'Groups'],
+      [beta, { oauthClientId: other }, 'Roles'],
+    ] as const) {
+      expect((await repo.create(realmId, attachment, { name, definition: ROLES })).ok).toBe(true);
+    }
+    const rows = await repo.listByRealm(alpha);
+    expect(rows.map((row) => [row.name, row.oauthClientId, row.realmScopeId])).toEqual(
+      expect.arrayContaining([
+        ['Roles', orders, null],
+        ['Groups', null, files],
+      ])
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.id)).toEqual(rows.map((row) => row.id).sort());
+    expect(await repo.listByRealm('not-a-uuid')).toEqual([]);
+  });
+
   it("lists a token's mappers: the client's, then its granted scopes', and no other", async () => {
     const alpha = await realm('alpha');
     const orders = await client(alpha);

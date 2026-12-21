@@ -16,6 +16,7 @@ import {
   useUtcTime,
 } from '../../components/administration';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import { MappersTab } from '../../components/mappers';
 import {
   localesOf,
   OpenTo,
@@ -30,16 +31,25 @@ import {
 import { previewOperation } from '../../components/step-up';
 import { usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
-import { loadScope, type ScopesDone, type ScopeView } from '../../server/scopes';
+import {
+  loadScope,
+  SCOPE_TABS,
+  type ScopesDone,
+  type ScopeTab,
+  type ScopeView,
+} from '../../server/scopes';
 import { useConsoleView } from '../_signed-in';
 
 const scope = createServerOnlyFn(loadScope);
 
 /**
- * A scope's page, `/scopes/<id>` (#702, ADR-020 §3): its facts, the form of
- * its consent text by locale, its sensitive flag and the clients it is open
- * to, and its deletion behind a typed confirmation. A system scope keeps its
- * meaning: its form changes the consent text alone, and it is never deleted.
+ * A scope's page, `/scopes/<id>` (#702, ADR-020 §3): its facts and two tabs.
+ * Settings: the form of its consent text by locale, its sensitive flag and
+ * the clients it is open to, and its deletion behind a typed confirmation. A
+ * system scope keeps its meaning: its form changes the consent text alone,
+ * and it is never deleted. Mappers (`?tab=mappers`, #704): the token mappers
+ * that add claims or an audience to every token the scope is granted to, with
+ * their preview.
  *
  * Every change is a security operation. Review asks the admin API for the
  * change's preview (`scopes.preview`), whose diff the review shows, and Save
@@ -92,6 +102,19 @@ function ScopePage() {
 
 type ShownScope = Extract<ScopeView, { readonly kind: 'shown' }>;
 
+/** A tab's name. Each key is written out, so the catalog check reads it. */
+function useTabName(): (tab: ScopeTab) => string {
+  const { t } = useTranslator();
+  return (tab) => {
+    switch (tab) {
+      case 'settings':
+        return t('admin.scopes.tab.settings');
+      case 'mappers':
+        return t('admin.scopes.tab.mappers');
+    }
+  };
+}
+
 interface ScopeReview {
   readonly heading: string;
   readonly change: ProposedChange;
@@ -104,6 +127,7 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
   const time = useUtcTime();
   const scopeLabel = useScopeLabel();
   const scopePreview = useScopePreview();
+  const tabName = useTabName();
   const { scope: held, etag } = data;
   const [review, setReview] = useState<ScopeReview | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -299,35 +323,75 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
           ]}
         />
       </section>
-      <ScopeForm
-        heading={
-          held.system ? t('admin.scopes.update.system-heading') : t('admin.scopes.update.heading')
-        }
-        initial={scopeDraftOf(held)}
-        creating={false}
-        system={held.system}
-        choices={data.clients}
-        locked={busy || !versioned}
-        onReview={reviewUpdate}
-      />
-      {held.system ? null : (
-        <section aria-labelledby="scope-delete-heading" className="flex flex-col gap-3">
-          <Heading level={2} id="scope-delete-heading">
-            {t('admin.scopes.delete.heading')}
-          </Heading>
-          <Text>{t('admin.scopes.delete.body')}</Text>
-          <div>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={busy || !versioned}
-              onClick={() => setConfirming(true)}
-            >
-              {t('admin.scopes.delete.open')}
-            </Button>
-          </div>
-        </section>
-      )}
+      <nav
+        aria-label={t('admin.scopes.tabs')}
+        className="border-border flex flex-wrap gap-x-4 gap-y-2 border-b pb-2"
+      >
+        {SCOPE_TABS.map((tab) => (
+          <a
+            key={tab}
+            href={usersHref(view, scopePath(held.id), tab === 'settings' ? {} : { tab })}
+            aria-current={tab === data.tab ? 'page' : undefined}
+            className={
+              tab === data.tab
+                ? 'text-foreground font-semibold underline underline-offset-4'
+                : 'text-primary-text underline-offset-4 hover:underline'
+            }
+          >
+            {tabName(tab)}
+          </a>
+        ))}
+      </nav>
+      <section aria-label={tabName(data.tab)} data-tab={data.tab} className="flex flex-col gap-6">
+        {data.tab === 'settings' ? (
+          <>
+            <ScopeForm
+              heading={
+                held.system
+                  ? t('admin.scopes.update.system-heading')
+                  : t('admin.scopes.update.heading')
+              }
+              initial={scopeDraftOf(held)}
+              creating={false}
+              system={held.system}
+              choices={data.clients}
+              locked={busy || !versioned}
+              onReview={reviewUpdate}
+            />
+            {held.system ? null : (
+              <section aria-labelledby="scope-delete-heading" className="flex flex-col gap-3">
+                <Heading level={2} id="scope-delete-heading">
+                  {t('admin.scopes.delete.heading')}
+                </Heading>
+                <Text>{t('admin.scopes.delete.body')}</Text>
+                <div>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={busy || !versioned}
+                    onClick={() => setConfirming(true)}
+                  >
+                    {t('admin.scopes.delete.open')}
+                  </Button>
+                </div>
+              </section>
+            )}
+          </>
+        ) : null}
+        {data.tab === 'mappers' && data.mappers !== null ? (
+          <MappersTab
+            panel={data.mappers}
+            view={view}
+            realmId={data.realm.id}
+            hrefOf={(done) =>
+              usersHref(view, scopePath(held.id), {
+                tab: 'mappers',
+                ...(done === undefined ? {} : { done }),
+              })
+            }
+          />
+        ) : null}
+      </section>
       {confirming ? (
         <ConfirmDialog
           title={t('admin.scopes.delete.confirm-title', { scope: held.scope })}

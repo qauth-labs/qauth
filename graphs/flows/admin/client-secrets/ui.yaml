@@ -58,7 +58,7 @@ nodes:
         noSecret,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:355
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:360
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -67,7 +67,7 @@ nodes:
     tone: success
     text: { oneOf: [ClientSecrets.doneAdded, ClientSecrets.doneRetired] }
     in: [secretAdded, secretRetired]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:984
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1002
   # The client changed since the page loaded: a change was refused (412).
   movedNotice:
     type: alert
@@ -76,7 +76,7 @@ nodes:
     tone: warning
     text: { key: ClientSecrets.moved }
     in: [secretsMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:271
   reloadLink:
     type: action
     component: LinkButton
@@ -85,7 +85,7 @@ nodes:
     text: { key: ClientSecrets.reload }
     emits: RELOAD
     in: [secretsMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:273
   secretsHeading:
     type: text
     component: Heading
@@ -105,13 +105,13 @@ nodes:
         addUnread,
         noSecret,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:478
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:496
   noSecretText:
     type: text
     component: Text
     text: { key: ClientSecrets.none }
     in: [noSecret]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:482
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:500
   intro:
     type: text
     component: Text

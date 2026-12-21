@@ -6,6 +6,7 @@
   "dependencies": {
     "@qauth-labs/infra-db": "workspace:*",
     "@qauth-labs/server-realm-policy": "workspace:*",
+    "@qauth-labs/shared-claim-mappers": "workspace:*",
     "@qauth-labs/shared-validation": "workspace:*",
     "tslib": "catalog:",
     "zod": "catalog:"

@@ -5,6 +5,65 @@
  * while it differs from what the generator writes.
  */
 
+/** The value of the account's attribute, a field of the realm's user profile schema, as the claim. */
+export interface AdminTokenMapperAttributeInput {
+  type: 'attribute';
+  /** Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -. */
+  claim: string[];
+  /** The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). */
+  tokens: Array<'access_token' | 'id_token' | 'userinfo'>;
+  /** A field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$): its value, as the field's editor set it, is the claim. Never email. */
+  attribute: string;
+  /** How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is. */
+  transform?: 'trim' | 'lowercase' | 'uppercase' | 'first';
+}
+
+/** The names of the account's realm roles, or of its roles of one client, held directly or through a group, as a list in name order. */
+export interface AdminTokenMapperRoleInput {
+  type: 'role';
+  /** Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -. */
+  claim: string[];
+  /** The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). */
+  tokens: Array<'access_token' | 'id_token' | 'userinfo'>;
+  /** The client_id whose client roles are written. Left out: the realm roles. */
+  client?: string;
+}
+
+/** The names of the account's groups, as a list in name order. */
+export interface AdminTokenMapperGroupInput {
+  type: 'group';
+  /** Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -. */
+  claim: string[];
+  /** The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). */
+  tokens: Array<'access_token' | 'id_token' | 'userinfo'>;
+}
+
+/** One JSON value, the same in every token. */
+export interface AdminTokenMapperConstantInput {
+  type: 'constant';
+  /** Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -. */
+  claim: string[];
+  /** The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). */
+  tokens: Array<'access_token' | 'id_token' | 'userinfo'>;
+  /** One JSON value, the same in every token: a string, a number, a boolean, a list or an object, at most 1024 characters as JSON and nesting at most 4 lists or objects. null is not a value. */
+  value: unknown;
+}
+
+/** A resource the realm registered and approved, added to the access token's aud. */
+export interface AdminTokenMapperAudienceInput {
+  type: 'audience';
+  /** The resource indicator (RFC 8707) of a resource the realm registered and approved: it is added to the access token's aud. Never a QAuth API's audience. */
+  resource: string;
+}
+
+/** The mapper, a document of the mapper language, never code: attribute, role, group, constant or audience (the token mappers reference page). */
+export type AdminTokenMapperDefinitionInput =
+  | AdminTokenMapperAttributeInput
+  | AdminTokenMapperRoleInput
+  | AdminTokenMapperGroupInput
+  | AdminTokenMapperConstantInput
+  | AdminTokenMapperAudienceInput;
+
 export interface AdminRealmRoleCreateRequestInput {
   name: string;
   description?: string;
@@ -138,6 +197,32 @@ export interface AdminRealmImportApplyRequestInput {
   };
   source?: AdminRealmImportSourceInput;
 }
+
+export interface AdminTokenMapperCreateRequestInput {
+  /** The client_id of the client of the realm the mapper is attached to: it applies to every token of the client that names an account. Exactly one of client_id and scope. */
+  client_id?: string;
+  /** The scope of the realm’s catalog the mapper is attached to: it applies only to a token the scope is granted to, of any client. Exactly one of client_id and scope. */
+  scope?: string;
+  /** What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token. */
+  name: string;
+  definition: AdminTokenMapperDefinitionInput;
+}
+
+export interface AdminTokenMapperPatchInput {
+  client_id?: string | null;
+  scope?: string | null;
+  name?: string | null;
+  definition?: AdminTokenMapperDefinitionInput | null;
+}
+
+export interface AdminTokenMapperDryRunRequestInput {
+  /** The account of the realm the mapper is run for: its attributes, roles and groups are read as a token’s would be. */
+  userId: string;
+  definition: AdminTokenMapperDefinitionInput;
+}
+
+/** No body, or an empty object. */
+export type AdminTokenMapperDeleteRequestInput = Record<string, never> | null;
 
 export interface AdminPluginKeyImportRequestInput {
   /** The provider's id of the key, kept as its kid, such as the Key ID Apple shows for a Sign in with Apple key. */
@@ -1036,9 +1121,9 @@ export interface AdminResourceServer {
 }
 
 export interface AdminImportChange {
-  /** The section of the realm file: policies, clients, roles or groups. */
+  /** The section of the realm file: policies, clients, resources, scopes, roles, groups or mappers. */
   section: string;
-  /** The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>) or a group's name; null for the policies, whose fields are matched by their path. */
+  /** The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name or a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>); null for the policies, whose fields are matched by their path. */
   key: string | null;
   /** The dotted path of the field within the item, such as password.minScore or redirect_uris; empty when the change creates or deletes the whole item. */
   path: string;
@@ -1133,6 +1218,98 @@ export interface AdminImportPlan {
     /** Why the value describes the environment. */
     reason: string;
   }>;
+}
+
+/** The value of the account's attribute, a field of the realm's user profile schema, as the claim. */
+export interface AdminTokenMapperAttribute {
+  type: 'attribute';
+  /** Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -. */
+  claim: string[];
+  /** The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). */
+  tokens: Array<'access_token' | 'id_token' | 'userinfo'>;
+  /** A field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$): its value, as the field's editor set it, is the claim. Never email. */
+  attribute: string;
+  /** How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is. */
+  transform?: 'trim' | 'lowercase' | 'uppercase' | 'first';
+}
+
+/** The names of the account's realm roles, or of its roles of one client, held directly or through a group, as a list in name order. */
+export interface AdminTokenMapperRole {
+  type: 'role';
+  /** Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -. */
+  claim: string[];
+  /** The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). */
+  tokens: Array<'access_token' | 'id_token' | 'userinfo'>;
+  /** The client_id whose client roles are written. Left out: the realm roles. */
+  client?: string;
+}
+
+/** The names of the account's groups, as a list in name order. */
+export interface AdminTokenMapperGroup {
+  type: 'group';
+  /** Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -. */
+  claim: string[];
+  /** The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). */
+  tokens: Array<'access_token' | 'id_token' | 'userinfo'>;
+}
+
+/** One JSON value, the same in every token. */
+export interface AdminTokenMapperConstant {
+  type: 'constant';
+  /** Where the value goes: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -. */
+  claim: string[];
+  /** The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). */
+  tokens: Array<'access_token' | 'id_token' | 'userinfo'>;
+  /** One JSON value, the same in every token: a string, a number, a boolean, a list or an object, at most 1024 characters as JSON and nesting at most 4 lists or objects. null is not a value. */
+  value: unknown;
+}
+
+/** A resource the realm registered and approved, added to the access token's aud. */
+export interface AdminTokenMapperAudience {
+  type: 'audience';
+  /** The resource indicator (RFC 8707) of a resource the realm registered and approved: it is added to the access token's aud. Never a QAuth API's audience. */
+  resource: string;
+}
+
+/** The mapper, a document of the mapper language, never code: attribute, role, group, constant or audience (the token mappers reference page). */
+export type AdminTokenMapperDefinition =
+  | AdminTokenMapperAttribute
+  | AdminTokenMapperRole
+  | AdminTokenMapperGroup
+  | AdminTokenMapperConstant
+  | AdminTokenMapperAudience;
+
+export interface AdminTokenMapper {
+  /** The id the admin API names the mapper by. */
+  id: string;
+  /** The client_id of the client the mapper is attached to: it applies to every token of the client that names an account. null for a scope's mapper. */
+  client_id: string | null;
+  /** The scope of the realm's catalog the mapper is attached to: it applies only to a token that scope was granted to, of any client. null for a client's mapper. */
+  scope: string | null;
+  /** What an admin calls the mapper, unique among the mappers of its client or its scope. */
+  name: string;
+  definition: AdminTokenMapperDefinition;
+  /** Raised by one with every change: the mapper’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminTokenMapperDryRun {
+  /** The claims the mapper adds to the account's access tokens: empty when it writes none there, or the account has no value for it. */
+  accessToken: {
+    [key: string]: unknown;
+  };
+  /** The claims the mapper adds to the account's ID tokens. */
+  idToken: {
+    [key: string]: unknown;
+  };
+  /** The claims the mapper adds to the userinfo response. */
+  userinfo: {
+    [key: string]: unknown;
+  };
+  /** The resource an audience mapper names, when the realm registered and approved it. Empty for any other mapper. An access token gets it in its aud only when its request named no resource, the resource is open to the client, signs with the realm’s algorithm and defines none of the token’s scopes: the dry run names no client, so it does not apply that fit. */
+  audiences: string[];
 }
 
 export interface AdminRealmRole {
@@ -1685,7 +1862,7 @@ export interface AdminEventRetention {
   };
 }
 
-/** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, and the realm's roles and groups, in canonical order. */
+/** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, the realm's roles and groups, and its token mappers, in canonical order. */
 export type AdminRealmFile = {
   [key: string]: unknown;
 };
@@ -1752,6 +1929,11 @@ export interface AdminImportApplyResult {
     /** The client secret, shown this once: only its hash is stored, and no log or audit row holds it. */
     clientSecret: string;
   }>;
+}
+
+export interface AdminTokenMapperPage {
+  items: AdminTokenMapper[];
+  nextCursor: string | null;
 }
 
 export interface AdminPluginKey {

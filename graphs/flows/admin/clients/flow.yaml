@@ -15,7 +15,8 @@
 # - Add a client opens /clients/new (flows/admin/client-create); each client links to its page, whose tabs are
 #   flows/admin/client-settings (the page, its Settings and Access tabs and the Credentials tab's key form),
 #   flows/admin/client-secrets (the Credentials tab's secrets), flows/admin/client-sessions (the Sessions tab),
-#   flows/admin/client-roles (the Roles tab) and flows/admin/client-lifecycle (the Danger zone tab).
+#   flows/admin/client-roles (the Roles tab), flows/admin/mappers and flows/admin/mapper-preview (the Mappers tab) and
+#   flows/admin/client-lifecycle (the Danger zone tab).
 # - Exits are the page as it answers: its loader's answers are HTTP answers named `clients_page.<what it shows>` and
 #   `sign_in_required.<cause>`.
 schema: delurio-graph/0
@@ -99,13 +100,13 @@ states:
       address names; a search past 200 characters is cut, and a cursor the admin API would refuse is left out. The
       kind and status filters then keep the clients of the page that match them. Before it, realms.get reads the
       realm's environment ceiling; a refused or failed read leaves each row to the client's own environment.
-    source: apps/admin-console/src/server/clients.ts:397
+    source: apps/admin-console/src/server/clients.ts:401
     invoke: { external: adminApi }
     on:
       DONE:
         target: choosingView
         say: 'the admin API answers a page of clients'
-        source: apps/admin-console/src/server/clients.ts:405
+        source: apps/admin-console/src/server/clients.ts:409
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'

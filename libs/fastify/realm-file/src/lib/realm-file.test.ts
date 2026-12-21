@@ -20,7 +20,12 @@ import {
   realmNameWarning,
   safeParseRealmFile,
 } from './realm-file';
-import { CLIENT_ENVIRONMENTS, REALM_FILE_SECTIONS, realmFileClientSchema } from './sections';
+import {
+  CLIENT_ENVIRONMENTS,
+  mapperKeyOf,
+  REALM_FILE_SECTIONS,
+  realmFileClientSchema,
+} from './sections';
 
 /** The issues `raw` gives; the test fails when it parses. */
 function issuesOf(raw: unknown) {
@@ -138,7 +143,7 @@ describe('the top-level keys', () => {
   // Acceptance criterion: a section unknown to this server version is
   // rejected with the section name. The growth rules name the sections a
   // later release may add; none is skipped.
-  it.each(['mappers', 'identityProviders', 'agentTypes', 'brand'])(
+  it.each(['identityProviders', 'agentTypes', 'brand'])(
     'refuse a section of a later release, %s, naming it',
     (section) => {
       const issues = issuesOf({ realm: 'master', [section]: [] });
@@ -514,6 +519,7 @@ describe('natural keys', () => {
       scopes: 'scope',
       roles: 'role',
       groups: 'group',
+      mappers: 'name',
       system_client: 'client_id',
     });
   });
@@ -718,6 +724,134 @@ describe('natural keys', () => {
       0,
       'name',
     ]);
+  });
+});
+
+describe('the mappers section (#704)', () => {
+  const roles = { type: 'role', claim: ['roles'], tokens: ['access_token'] };
+  const mapper = (entry: Record<string, unknown>) => ({ realm: 'master', mappers: [entry] });
+
+  it('takes each type of the mapper language, on a client or on a scope', () => {
+    const file = parseRealmFile({
+      realm: 'master',
+      mappers: [
+        { client_id: 'web', name: 'Roles', definition: roles },
+        { client_id: 'web', name: 'Web roles', definition: { ...roles, client: 'web' } },
+        { scope: 'notes:read', name: 'Roles', definition: roles },
+        { scope: 'notes:read', name: 'Groups', definition: { ...roles, type: 'group' } },
+        {
+          client_id: 'web',
+          name: 'Department',
+          definition: {
+            type: 'attribute',
+            claim: ['org', 'department'],
+            tokens: ['id_token', 'userinfo'],
+            attribute: 'department',
+            transform: 'lowercase',
+          },
+        },
+        {
+          client_id: 'web',
+          name: 'Tier',
+          definition: { type: 'constant', claim: ['tier'], tokens: ['access_token'], value: 3 },
+        },
+        {
+          client_id: 'web',
+          name: 'Notes API',
+          definition: { type: 'audience', resource: 'https://notes.example.com/api' },
+        },
+      ],
+    });
+    expect(file.mappers).toHaveLength(7);
+  });
+
+  it('matches a mapper by what it is attached to and its name, so two attachments share a name', () => {
+    expect(
+      issuesOf({
+        realm: 'master',
+        mappers: [
+          { client_id: 'web', name: 'Roles', definition: roles },
+          { scope: 'web', name: 'Roles', definition: roles },
+          { client_id: 'api', name: 'Roles', definition: roles },
+          { client_id: 'web', name: 'Roles', definition: { ...roles, claim: ['app_roles'] } },
+        ],
+      })
+    ).toEqual([
+      expect.objectContaining({
+        path: ['mappers', 3, 'name'],
+        message: expect.stringContaining('"client:web/Roles" is listed at mappers.0 already'),
+      }),
+    ]);
+  });
+
+  it('keys an attachment with a / apart from the name, so no two mappers share a key', () => {
+    expect(mapperKeyOf({ client_id: 'a/b', name: 'c' })).toBe('client:a~1b/c');
+    expect(mapperKeyOf({ client_id: 'a', name: 'b/c' })).toBe('client:a/b/c');
+    expect(mapperKeyOf({ scope: 'a~1b', name: 'c' })).toBe('scope:a~01b/c');
+    expect(mapperKeyOf({ client_id: null, scope: 'notes:read', name: 'Tier' })).toBe(
+      'scope:notes:read/Tier'
+    );
+  });
+
+  it('refuses a mapper attached to both a client and a scope, or to neither', () => {
+    expect(
+      issuesOf(mapper({ client_id: 'web', scope: 'notes:read', name: 'R', definition: roles }))
+    ).toEqual([expect.objectContaining({ path: ['mappers', 0, 'scope'] })]);
+    expect(issuesOf(mapper({ name: 'R', definition: roles }))).toEqual([
+      expect.objectContaining({ path: ['mappers', 0] }),
+    ]);
+  });
+
+  it('refuses a name of more than one line, with white space around it, or too long', () => {
+    for (const name of ['', ' Roles', 'Roles ', 'Two\nlines', 'x'.repeat(101)]) {
+      expect(issuesOf(mapper({ client_id: 'web', name, definition: roles })), name).toEqual([
+        expect.objectContaining({ path: ['mappers', 0, 'name'] }),
+      ]);
+    }
+  });
+
+  it('refuses what the mapper language refuses, each at its member', () => {
+    const at = (definition: unknown) =>
+      issuesOf(mapper({ client_id: 'web', name: 'M', definition })).map(({ path }) => path);
+    expect(at({ ...roles, claim: ['Email'] })).toEqual([['mappers', 0, 'definition', 'claim', 0]]);
+    expect(at({ ...roles, claim: ['has space'] })).toEqual([['mappers', 0, 'definition', 'claim']]);
+    expect(at({ ...roles, tokens: ['id_token', 'id_token'] })).toEqual([
+      ['mappers', 0, 'definition', 'tokens'],
+    ]);
+    expect(at({ ...roles, tokens: ['refresh_token'] })).toEqual([
+      ['mappers', 0, 'definition', 'tokens', 0],
+    ]);
+    expect(at({ ...roles, type: 'script', script: 'return 1' })).toEqual([
+      ['mappers', 0, 'definition', 'type'],
+    ]);
+    expect(at({ ...roles, value: 1 })).toEqual([['mappers', 0, 'definition', 'value']]);
+    expect(
+      at({ type: 'attribute', claim: ['x'], tokens: ['access_token'], attribute: 'email' })
+    ).toEqual([['mappers', 0, 'definition', 'attribute']]);
+    expect(at({ type: 'constant', claim: ['x'], tokens: ['access_token'], value: null })).toEqual([
+      ['mappers', 0, 'definition', 'value'],
+    ]);
+    expect(
+      at({ type: 'constant', claim: ['x'], tokens: ['access_token'], value: 'x'.repeat(1100) })
+    ).toEqual([['mappers', 0, 'definition', 'value']]);
+    expect(at({ type: 'audience', resource: 'urn:qauth:aud:admin' })).toEqual([
+      ['mappers', 0, 'definition', 'resource'],
+    ]);
+    expect(at({ type: 'audience', resource: 'not a uri' })).toEqual([
+      ['mappers', 0, 'definition', 'resource'],
+    ]);
+  });
+
+  it('leaves whether an audience is registered to the import, which reads the realm', () => {
+    expect(
+      safeParseRealmFile(
+        mapper({
+          client_id: 'web',
+          name: 'Audience',
+          definition: { type: 'audience', resource: 'https://unregistered.example.com/api' },
+        })
+      ).success
+    ).toBe(true);
   });
 });
 

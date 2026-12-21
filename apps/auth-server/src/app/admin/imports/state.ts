@@ -1,8 +1,10 @@
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
+  mapperKeyOf,
   type RealmFileClient,
   realmFileClientSchema,
   type RealmFileGroup,
+  type RealmFileMapper,
   type RealmFileResource,
   type RealmFileRole,
   type RealmFileScope,
@@ -24,8 +26,8 @@ import type { ImportState } from './section';
  * THE REALM AS AN IMPORT READS IT (issue #518): the stored policies, which
  * secret policy fields are set, every client of the realm, split into those
  * a realm file describes and those it may not name, its scope catalog
- * (#702), and its roles and groups (#1324), never who holds or belongs to
- * one. Read in the admin
+ * (#702), its roles and groups (#1324), never who holds or belongs to
+ * one, and its token mappers (#704). Read in the admin
  * handler's transaction when there is one, at its READ COMMITTED level: each
  * read sees what was committed when it ran, so a write that commits between
  * two of them can show in one and not the other. The apply (#531) reads it
@@ -256,10 +258,10 @@ async function scopeCatalog(
   server: ImportStateServer,
   realmId: string,
   tx: ImportReadTransaction
-): Promise<RealmFileScope[]> {
+): Promise<{ scopes: RealmFileScope[]; scopeIds: Map<string, string> }> {
   const rows = await server.repositories.realmScopes.listByRealm(realmId, tx);
   const stored = new Set(rows.map((row) => row.scope));
-  return [
+  const scopes = [
     ...rows.map(realmFileScopeOf),
     ...SYSTEM_SCOPES.filter((entry) => !stored.has(entry.scope)).map((entry): RealmFileScope => ({
       scope: entry.scope,
@@ -268,6 +270,53 @@ async function scopeCatalog(
       clients: ANY_CLIENT,
     })),
   ].sort((a, b) => byCodeUnit(a.scope, b.scope));
+  return { scopes, scopeIds: new Map(rows.map((row) => [row.id, row.scope] as const)) };
+}
+
+/** A stored token mapper as the repository answers it. */
+type MapperRow = Awaited<
+  ReturnType<FastifyInstance['repositories']['tokenMappers']['listByRealm']>
+>[number];
+
+/**
+ * A stored token mapper as a realm file lists it (#704): the `client_id` of
+ * its client or the value of its scope, its name, and its definition as
+ * stored, which the mapper language wrote in its canonical form.
+ */
+export function realmFileMapperOf(
+  row: Pick<MapperRow, 'name' | 'definition'>,
+  attachment: { readonly client_id: string } | { readonly scope: string }
+): RealmFileMapper {
+  return {
+    ...attachment,
+    name: row.name,
+    definition: structuredClone(row.definition) as RealmFileMapper['definition'],
+  };
+}
+
+/**
+ * The realm's token mappers as a realm file lists them, read in `tx`: those
+ * of the clients `managed` names, by row id, and those of the catalog's
+ * scopes, by key. A mapper of any other client (a developer's, a
+ * self-registered or CIMD client, the system client, a service account's)
+ * is left out, as its client is.
+ */
+async function tokenMappers(
+  server: ImportStateServer,
+  realmId: string,
+  managed: ReadonlyMap<string, string>,
+  scopeIds: ReadonlyMap<string, string>,
+  tx: ImportReadTransaction
+): Promise<RealmFileMapper[]> {
+  const rows = await server.repositories.tokenMappers.listByRealm(realmId, tx);
+  const mappers: RealmFileMapper[] = [];
+  for (const row of rows) {
+    const clientId = row.oauthClientId === null ? undefined : managed.get(row.oauthClientId);
+    const scope = row.realmScopeId === null ? undefined : scopeIds.get(row.realmScopeId);
+    if (clientId !== undefined) mappers.push(realmFileMapperOf(row, { client_id: clientId }));
+    else if (scope !== undefined) mappers.push(realmFileMapperOf(row, { scope }));
+  }
+  return mappers.sort((a, b) => byCodeUnit(mapperKeyOf(a), mapperKeyOf(b)));
 }
 
 /** How many clients one page reads. */
@@ -379,15 +428,17 @@ async function registeredResources(
   server: ImportStateServer,
   realmId: string,
   tx: ImportReadTransaction
-): Promise<Pick<ImportState, 'resources' | 'unmanagedResources'>> {
+): Promise<Pick<ImportState, 'resources' | 'unmanagedResources' | 'approvedResources'>> {
   const rows = await server.repositories.protectedResources.listByRealm(realmId, tx);
   const resources: RealmFileResource[] = [];
   const unmanagedResources = new Map<string, string>();
+  const approvedResources = new Set<string>();
   for (const row of rows) {
     if (row.ownerUserId === null) resources.push(realmFileResourceOf(row));
     else unmanagedResources.set(row.resource, 'a resource server a developer registered');
+    if (row.status === 'approved') approvedResources.add(row.resource);
   }
-  return { resources, unmanagedResources };
+  return { resources, unmanagedResources, approvedResources };
 }
 
 /**
@@ -398,9 +449,10 @@ async function registeredResources(
  *
  * `only` narrows the clients read to those it names: the seed script plans
  * without pruning, so the plan reads no other client, and a realm of any
- * size is seeded (#533). It reads no role or group then: the seed applies
- * neither (#1324). Without it every client is read, up to
- * {@link MAX_IMPORT_CLIENTS}, and every role and group.
+ * size is seeded (#533). It reads no role, group, scope or mapper then:
+ * the seed applies none of them (#1324, #702, #704). Without it every
+ * client is read, up to {@link MAX_IMPORT_CLIENTS}, and every role, group,
+ * scope and mapper.
  *
  * @throws NotFoundError when the realm is gone
  * @throws TooManyClientsError when the realm holds more clients than an import reads
@@ -429,20 +481,33 @@ export async function readImportState(
   const { roles, groups } =
     only === undefined ? await rolesAndGroups(server, realm.id, tx) : { roles: [], groups: [] };
   // Nor the scope catalog (#702), which it applies neither.
-  const scopes = only === undefined ? await scopeCatalog(server, realm.id, tx) : [];
+  const { scopes, scopeIds } =
+    only === undefined
+      ? await scopeCatalog(server, realm.id, tx)
+      : { scopes: [], scopeIds: new Map<string, string>() };
   // Nor the resources (#1087), which it converges through a step of its own.
-  const { resources, unmanagedResources } =
+  const { resources, unmanagedResources, approvedResources } =
     only === undefined
       ? await registeredResources(server, realm.id, tx)
-      : { resources: [], unmanagedResources: new Map<string, string>() };
+      : {
+          resources: [],
+          unmanagedResources: new Map<string, string>(),
+          approvedResources: new Set<string>(),
+        };
   const serviceAccountClients = new Set(accounts.map((account) => account.clientId));
   const clients: RealmFileClient[] = [];
   const unmanagedClients = new Map<string, string>();
+  const managed = new Map<string, string>();
   for (const row of rows) {
     const why = unmanagedReason(row, { systemClientId, serviceAccountClients });
-    if (why === undefined) clients.push(normalizedClientOf(row));
-    else unmanagedClients.set(row.clientId, why);
+    if (why === undefined) {
+      clients.push(normalizedClientOf(row));
+      managed.set(row.id, row.clientId);
+    } else unmanagedClients.set(row.clientId, why);
   }
+  // Nor the token mappers (#704), which it applies neither.
+  const mappers =
+    only === undefined ? await tokenMappers(server, realm.id, managed, scopeIds, tx) : [];
   return {
     realmId: realm.id,
     realmName: realm.name,
@@ -467,5 +532,7 @@ export async function readImportState(
     groups,
     resources,
     unmanagedResources,
+    approvedResources,
+    mappers,
   };
 }

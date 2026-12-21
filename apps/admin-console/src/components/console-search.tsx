@@ -108,7 +108,7 @@ function sessionState(t: Translator['t'], state: string): string {
 }
 
 /** Post `body` with the session's check value to one of the console's JSON actions. */
-async function postAction<T>(
+export async function postAction<T>(
   path: string,
   body: Record<string, unknown>,
   signal?: AbortSignal

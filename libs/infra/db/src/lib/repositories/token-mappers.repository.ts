@@ -4,7 +4,7 @@ import {
   type TokenMapper,
   type TokenMapperProblem,
 } from '@qauth-labs/shared-claim-mappers';
-import { and, asc, count, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { oauthClients } from '../schema/core';
@@ -26,8 +26,9 @@ import { tokenMappers } from '../schema/token-mappers';
  * canonical form of a mapper that passed is what is stored. The claim step
  * checks every row again before it applies it.
  *
- * The admin operations of #704 call `create`, `update` and `delete`; the
- * token endpoint and the userinfo endpoint read `listForToken`.
+ * The admin operations of #704 call `create`, `update` and `delete`, and the
+ * realm-file import and export read `listByRealm`; the token endpoint and
+ * the userinfo endpoint read `listForToken`.
  */
 
 /** One token mapper of a realm. */
@@ -111,6 +112,22 @@ export interface TokenMappersRepository {
     attachment: TokenMapperAttachment,
     tx?: DbClient
   ): Promise<TokenMapperRecord[]>;
+  /**
+   * One page of the mappers of one client or one scope of the realm (#704),
+   * in the order the claim step applies them: by creation, then by id. Reads
+   * `limit` rows after the position `after` names.
+   */
+  pageByAttachment(
+    realmId: string,
+    attachment: TokenMapperAttachment,
+    page: { readonly limit: number; readonly after?: { readonly at: number; readonly id: string } },
+    tx?: DbClient
+  ): Promise<TokenMapperRecord[]>;
+  /**
+   * Every mapper of the realm, of every client and every scope, by id: what
+   * the realm-file import compares a file with and the export writes (#704).
+   */
+  listByRealm(realmId: string, tx?: DbClient): Promise<TokenMapperRecord[]>;
   /** The mapper `id` of the realm, or `undefined`. */
   findById(realmId: string, id: string, tx?: DbClient): Promise<TokenMapperRecord | undefined>;
   /**
@@ -264,6 +281,41 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
         .from(tokenMappers)
         .where(and(eq(tokenMappers.realmId, realmId), ofAttachment(attachment)))
         .orderBy(asc(tokenMappers.name), asc(tokenMappers.id));
+    },
+
+    async pageByAttachment(realmId, attachment, page, tx) {
+      if (!isUuid(realmId)) return [];
+      const id = attachment.oauthClientId ?? attachment.realmScopeId;
+      if (!isUuid(id)) return [];
+      const after = page.after;
+      if (after !== undefined && !isUuid(after.id)) return [];
+      if (!Number.isSafeInteger(page.limit) || page.limit < 1) return [];
+      return (tx ?? defaultDb)
+        .select()
+        .from(tokenMappers)
+        .where(
+          and(
+            eq(tokenMappers.realmId, realmId),
+            ofAttachment(attachment),
+            after === undefined
+              ? undefined
+              : or(
+                  gt(tokenMappers.createdAt, after.at),
+                  and(eq(tokenMappers.createdAt, after.at), gt(tokenMappers.id, after.id))
+                )
+          )
+        )
+        .orderBy(asc(tokenMappers.createdAt), asc(tokenMappers.id))
+        .limit(page.limit);
+    },
+
+    async listByRealm(realmId, tx) {
+      if (!isUuid(realmId)) return [];
+      return (tx ?? defaultDb)
+        .select()
+        .from(tokenMappers)
+        .where(eq(tokenMappers.realmId, realmId))
+        .orderBy(asc(tokenMappers.id));
     },
 
     async findById(realmId, id, tx) {

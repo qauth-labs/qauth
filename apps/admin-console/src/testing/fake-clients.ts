@@ -95,6 +95,8 @@ export interface FakeClients {
   ): AdministrationRoute | undefined;
   /** Register a client from `clients.create`'s body: its representation, with its secret once. */
   create(realmId: string, body: unknown): Record<string, unknown>;
+  /** Whether the realm holds a client of this client_id, as a token mapper names one (#704). */
+  has(realmId: string, clientId: string): boolean;
 }
 
 export interface FakeClientsOptions {
@@ -846,5 +848,10 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
     return undefined;
   }
 
-  return { route, create };
+  return {
+    route,
+    create,
+    has: (realmId, clientId) =>
+      clients.some((entry) => entry.realmId === realmId && entry.fields['client_id'] === clientId),
+  };
 }

@@ -97,6 +97,12 @@ operations:
   GET /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
   PUT /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
   DELETE /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
+  GET /admin/v1-rc.0/realms/{realmId}/mappers: { flow: [mappers] }
+  POST /admin/v1-rc.0/realms/{realmId}/mappers: { flow: [mappers] }
+  POST /admin/v1-rc.0/realms/{realmId}/mappers/dry-run: { flow: [mapper-preview] }
+  GET /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
+  PATCH /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
+  DELETE /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
   DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}: { flow: [unlink-upstream] }
   POST /oauth/register: { flow: [client-registration] }
   GET /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
@@ -159,10 +165,12 @@ routes:
             client-sessions,
             client-roles,
             client-lifecycle,
+            mappers,
+            mapper-preview,
           ],
       }
     GET /scopes: { flow: [console-sign-in, scopes] }
-    GET /scopes/{scopeId}: { flow: [console-sign-in, scopes] }
+    GET /scopes/{scopeId}: { flow: [console-sign-in, scopes, mappers, mapper-preview] }
     GET /resource-servers: { flow: [console-sign-in, resource-servers] }
     GET /resource-servers/{resourceServerId}: { flow: [console-sign-in, resource-servers] }
     GET /user-events: { flow: [console-sign-in, events] }
@@ -197,6 +205,7 @@ routes:
     POST /actions/realm-import: { flow: [realm-file] }
     POST /actions/search: { flow: [search] }
     POST /actions/inspect-token: { flow: [token-inspector] }
+    POST /actions/mapper-preview: { flow: [mapper-preview] }
     POST /actions/step-up:
       {
         flow:
@@ -230,6 +239,7 @@ routes:
             client-sessions,
             client-roles,
             client-lifecycle,
+            mappers,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept

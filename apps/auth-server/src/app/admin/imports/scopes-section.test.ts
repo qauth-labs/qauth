@@ -51,6 +51,8 @@ function stateOf(scopes: readonly RealmFileScope[] = SEEDED): ImportState {
     groups: [],
     resources: [],
     unmanagedResources: new Map(),
+    approvedResources: new Set(),
+    mappers: [],
     reservedClientId: () => undefined,
   };
 }

@@ -50,6 +50,8 @@ function stateOf(
     groups: [],
     resources,
     unmanagedResources: new Map(Object.entries(unmanaged)),
+    approvedResources: new Set(),
+    mappers: [],
     reservedClientId: () => undefined,
   };
 }

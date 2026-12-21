@@ -15,6 +15,7 @@ import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { CHANGE_DIRECTIONS, scopesOf } from '../change-preview';
 import { CLIENTS_SECTION } from './clients-section';
 import { GROUPS_SECTION } from './groups-section';
+import { MAPPERS_SECTION } from './mappers-section';
 import { POLICIES_SECTION } from './policies-section';
 import { RESOURCES_SECTION } from './resources-section';
 import { ROLES_SECTION } from './roles-section';
@@ -83,6 +84,7 @@ export const IMPORT_SECTIONS: readonly ImportSection[] = Object.freeze([
   SCOPES_SECTION,
   ROLES_SECTION,
   GROUPS_SECTION,
+  MAPPERS_SECTION,
 ]);
 
 /** The section `name` an import plans, if it plans one. */
@@ -99,12 +101,13 @@ const scopesSchema = z.array(
 /** One change of an import plan. */
 export const importChangeSchema = z
   .object({
-    section: z
-      .string()
-      .meta({ description: 'The section of the realm file: policies, clients, roles or groups.' }),
+    section: z.string().meta({
+      description:
+        'The section of the realm file: policies, clients, resources, scopes, roles, groups or mappers.',
+    }),
     key: z.string().nullable().meta({
       description:
-        "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>) or a group's name; null for the policies, whose fields are matched by their path.",
+        "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name or a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>); null for the policies, whose fields are matched by their path.",
     }),
     path: z.string().meta({
       description:
