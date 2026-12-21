@@ -8,6 +8,30 @@
     "build": {
       "outputs": ["{workspaceRoot}/dist/apps/account-console"]
     },
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
+        {
+          "externalDependencies": ["vitest"]
+        },
+        {
+          "env": "CI"
+        },
+        {
+          "dependentTasksOutputFiles": "**/*.js",
+          "transitive": true
+        },
+        "{workspaceRoot}/apps/docs-site/public/account/**/*"
+      ],
+      "metadata": {
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which cover only this project's files and its dependencies'; the first six entries are the inferred defaults re-declared, because setting `inputs` replaces them. The security log's test (#689, src/components/security-log-data.test.ts) reads the account API's published OpenAPI document under apps/docs-site/public/account, to keep the console's copy of the log's kinds equal to the contract's: the console reaches no workspace library but the design system. Without the entry a change to that document would replay a cached pass."
+      }
+    },
     "start": {
       "executor": "nx:run-commands",
       "continuous": true,

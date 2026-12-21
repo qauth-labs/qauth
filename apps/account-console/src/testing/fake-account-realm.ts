@@ -35,6 +35,14 @@
  *   tolerance) and lapses in ten minutes; the account's first second factor
  *   answers its first set of ten codes; a new set stops the old one; the
  *   last second factor a test requires is refused (`second_factor_required`).
+ *   It lists each person's security log and takes "this wasn't me" on a
+ *   sign-in as QAuth does (#689), with no fresh sign-in asked: a page at a
+ *   time, the newest first, of one kind when asked, with entries of every
+ *   kind for the person and a sign-in entry for each new session of the
+ *   browser the console signs in through; a report ends the session the
+ *   sign-in started, with its refresh tokens, and is refused for an entry
+ *   that is not the person's (`not_found`) or not a sign-in not yet
+ *   reported (`conflict`).
  * - For a browser (`browser`, the browser checks' server alone): the person a
  *   {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, so a check can
  *   sign in a person of its own, and the passkey set-up is a page on
@@ -48,6 +56,7 @@
  * Erasable TypeScript only, for Node's type stripping. Never shipped: nothing
  * under `src/testing/` is part of the console's build.
  */
+import { Buffer } from 'node:buffer';
 import { createHmac, randomBytes } from 'node:crypto';
 
 import {
@@ -60,6 +69,8 @@ import {
   jwtVerify,
   SignJWT,
 } from 'jose';
+
+import { SECURITY_LOG_KINDS } from '../components/security-log-data.ts';
 
 /** The console's client id at the fake realm. */
 export const FAKE_CLIENT_ID = 'account-console';
@@ -201,6 +212,255 @@ function seededSessions(): FakeSession[] {
       lastSeenAt: '2026-12-01T10:30:00Z',
       device: 'Chrome on Android',
       ended: false,
+    },
+  ];
+}
+
+/** An entry of a person's security log at the fake realm, as `GET /security-log` lists it. */
+interface FakeLogEntry {
+  readonly id: string;
+  readonly subject: string;
+  readonly kind: (typeof SECURITY_LOG_KINDS)[number];
+  readonly occurredAt: string;
+  readonly initiator?: 'admin' | 'policy' | 'system';
+  readonly delegated?: true;
+  readonly device?: string;
+  readonly location?: {
+    readonly country: string;
+    readonly region?: string;
+    readonly city?: string;
+  };
+  readonly client?: { readonly client_id: string; readonly client_name?: string };
+  readonly credentialType?: 'password' | 'passkey' | 'totp';
+  /** For a sign-in: the session it started, which a report ends. */
+  readonly session?: string;
+  /** For a sign-in: whether it was reported. */
+  reported?: boolean;
+}
+
+/** The phone's sign-in of the person's log: from a new device, the phone's session's. */
+export const PHONE_SIGN_IN_ENTRY_ID = 'e0000005-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+/** The laptop's sign-in of the person's log, its session's. */
+export const LAPTOP_SIGN_IN_ENTRY_ID = 'e0000018-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+/** A sign-in of the person's log that was reported already. */
+export const REPORTED_SIGN_IN_ENTRY_ID = 'e0000019-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+/** The person's password change, which is no sign-in. */
+export const PASSWORD_CHANGED_ENTRY_ID = 'e0000008-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+/** The oldest entry of the person's log: a sign-in from a new device, on the second page. */
+export const OLDEST_ENTRY_ID = 'e0000023-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+/** Another person's sign-in. */
+export const OTHER_PERSON_ENTRY_ID = 'f0000001-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+
+/** How many entries the person's log holds besides the sign-ins of the console's browser. */
+export const FAKE_LOG_SEEDED = 23;
+
+const BERLIN = { country: 'DE', region: 'Berlin', city: 'Berlin' } as const;
+const SHIBUYA = { country: 'JP', region: 'Tokyo', city: 'Shibuya' } as const;
+
+/**
+ * The security logs every fake realm starts with: the person's, with an entry
+ * of every kind, of which three are sign-ins not yet reported (the phone's
+ * and the laptop's, each of its session, and an old one) and one reported
+ * already; and another person's sign-in.
+ */
+function seededLog(): FakeLogEntry[] {
+  const id = (n: number) => `e${String(n).padStart(7, '0')}-1a2b-4c3d-8e4f-5a6b7c8d9e0f`;
+  const person = PERSON_SUBJECT;
+  return [
+    {
+      id: id(1),
+      subject: person,
+      kind: 'second_factor_failed',
+      occurredAt: '2026-12-20T23:58:12Z',
+      device: 'Chrome on Windows',
+      location: { country: 'BR', region: 'São Paulo', city: 'São Paulo' },
+    },
+    {
+      id: id(2),
+      subject: person,
+      kind: 'consent_granted',
+      occurredAt: '2026-12-20T14:02:33Z',
+      device: 'Firefox on Linux',
+      location: BERLIN,
+      client: { client_id: 'https://notes.example.com', client_name: 'Example Notes' },
+    },
+    {
+      id: id(3),
+      subject: person,
+      kind: 'session_ended',
+      occurredAt: '2026-12-20T09:30:00Z',
+      device: 'Edge on Windows',
+    },
+    {
+      id: id(4),
+      subject: person,
+      kind: 'credential_added',
+      occurredAt: '2026-12-18T22:07:45Z',
+      device: 'Safari on iPhone',
+      location: SHIBUYA,
+      credentialType: 'passkey',
+    },
+    {
+      id: PHONE_SIGN_IN_ENTRY_ID,
+      subject: person,
+      kind: 'new_device',
+      occurredAt: '2026-12-18T22:05:10Z',
+      device: 'Safari on iPhone',
+      location: SHIBUYA,
+      session: PHONE_SESSION_ID,
+      reported: false,
+    },
+    {
+      id: id(6),
+      subject: person,
+      kind: 'recovery_codes_regenerated',
+      occurredAt: '2026-12-15T10:20:00Z',
+      device: 'Firefox on Linux',
+      location: BERLIN,
+    },
+    {
+      id: id(7),
+      subject: person,
+      kind: 'recovery_code_used',
+      occurredAt: '2026-12-12T07:45:10Z',
+      device: 'Edge on Windows',
+      location: { country: 'NL', region: 'North Holland', city: 'Amsterdam' },
+    },
+    {
+      id: PASSWORD_CHANGED_ENTRY_ID,
+      subject: person,
+      kind: 'password_changed',
+      occurredAt: '2026-12-10T18:00:00Z',
+      device: 'Firefox on Linux',
+      location: BERLIN,
+    },
+    {
+      id: id(9),
+      subject: person,
+      kind: 'credential_removed',
+      occurredAt: '2026-12-08T12:00:00Z',
+      device: 'Firefox on Linux',
+      credentialType: 'totp',
+    },
+    {
+      id: id(10),
+      subject: person,
+      kind: 'credential_disabled',
+      occurredAt: '2026-12-05T03:12:00Z',
+      initiator: 'system',
+      credentialType: 'password',
+    },
+    {
+      id: id(11),
+      subject: person,
+      kind: 'recovery_codes_failed',
+      occurredAt: '2026-12-05T03:10:00Z',
+      initiator: 'system',
+    },
+    {
+      id: id(12),
+      subject: person,
+      kind: 'send_ceiling_reached',
+      occurredAt: '2026-12-04T21:00:00Z',
+      initiator: 'system',
+    },
+    {
+      id: id(13),
+      subject: person,
+      kind: 'identifier_changed',
+      occurredAt: '2026-12-03T16:40:00Z',
+      initiator: 'admin',
+    },
+    {
+      id: id(14),
+      subject: person,
+      kind: 'setup_link_issued',
+      occurredAt: '2026-12-03T16:35:00Z',
+      initiator: 'admin',
+    },
+    {
+      id: id(15),
+      subject: person,
+      kind: 'account_linked',
+      occurredAt: '2026-12-02T17:45:30Z',
+      device: 'Edge on Windows',
+    },
+    {
+      id: id(16),
+      subject: person,
+      kind: 'account_unlinked',
+      occurredAt: '2026-12-01T11:00:00Z',
+      device: 'Edge on Windows',
+    },
+    {
+      id: id(17),
+      subject: person,
+      kind: 'consent_revoked',
+      occurredAt: '2026-11-30T19:20:00Z',
+      delegated: true,
+      client: { client_id: 'calendar-sync', client_name: 'Calendar Sync' },
+    },
+    {
+      id: LAPTOP_SIGN_IN_ENTRY_ID,
+      subject: person,
+      kind: 'signed_in',
+      occurredAt: '2026-11-30T09:12:00Z',
+      device: 'Edge on Windows',
+      session: LAPTOP_SESSION_ID,
+      reported: false,
+    },
+    {
+      id: REPORTED_SIGN_IN_ENTRY_ID,
+      subject: person,
+      kind: 'signed_in',
+      occurredAt: '2026-11-20T08:00:00Z',
+      device: 'Chrome on Android',
+      location: { country: 'US' },
+      reported: true,
+    },
+    {
+      id: id(20),
+      subject: person,
+      kind: 'credential_added',
+      occurredAt: FAKE_RECOVERY_CODES_ISSUED_AT,
+      device: 'Firefox on Linux',
+      location: BERLIN,
+      credentialType: 'totp',
+    },
+    {
+      id: id(21),
+      subject: person,
+      kind: 'consent_granted',
+      occurredAt: '2026-11-15T12:00:00Z',
+      initiator: 'policy',
+      client: { client_id: 'cli-tool' },
+    },
+    {
+      id: id(22),
+      subject: person,
+      kind: 'credential_added',
+      occurredAt: FAKE_PASSWORD_SET_AT,
+      device: 'Firefox on Linux',
+      location: BERLIN,
+      credentialType: 'password',
+    },
+    {
+      id: OLDEST_ENTRY_ID,
+      subject: person,
+      kind: 'new_device',
+      occurredAt: '2026-08-14T17:00:00Z',
+      device: 'Firefox on Linux',
+      location: BERLIN,
+      reported: false,
+    },
+    {
+      id: OTHER_PERSON_ENTRY_ID,
+      subject: OTHER_SUBJECT,
+      kind: 'signed_in',
+      occurredAt: '2026-12-01T10:00:00Z',
+      device: 'Chrome on Android',
+      session: OTHER_PERSON_SESSION_ID,
+      reported: false,
     },
   ];
 }
@@ -436,6 +696,7 @@ export async function createFakeAccountRealm(
     { subject: string; authTime: number; used: boolean; sid?: string }
   >();
   const sessions: FakeSession[] = seededSessions();
+  const log: FakeLogEntry[] = seededLog();
   /** The browser's session for each person, while it lives. */
   const browserSessions = new Map<string, string>();
   let namesSession = true;
@@ -854,6 +1115,17 @@ document.getElementById('create').addEventListener('click', async () => {
       location: { country: 'DE', region: 'Berlin' },
       ended: false,
     });
+    // A new session is a sign-in, the newest entry of the person's log.
+    log.push({
+      id: crypto.randomUUID(),
+      subject,
+      kind: 'signed_in',
+      occurredAt: FAKE_SESSION_STARTED_AT,
+      device: 'Firefox on Linux',
+      location: BERLIN,
+      session: id,
+      reported: false,
+    });
     browserSessions.set(subject, id);
     return id;
   }
@@ -942,6 +1214,84 @@ document.getElementById('create').addEventListener('click', async () => {
     return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   }
 
+  /**
+   * `GET /security-log`, as QAuth answers it: the person's entries, the newest
+   * first, of one kind when asked, a page at a time; the cursor names where
+   * the next page starts (base64url, opaque to the console).
+   */
+  function listSecurityLog(held: IssuedToken, query: URLSearchParams): Response {
+    const limitText = query.get('limit') ?? '50';
+    const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
+    const kind = query.get('kind');
+    if (
+      limit < 1 ||
+      limit > 200 ||
+      (kind !== null && !(SECURITY_LOG_KINDS as readonly string[]).includes(kind))
+    ) {
+      return problem(400, 'validation_error', 'Bad Request');
+    }
+    const cursor = query.get('cursor');
+    const offset =
+      cursor === null
+        ? 0
+        : /^[A-Za-z0-9_-]{1,512}$/.test(cursor)
+          ? Number(Buffer.from(cursor, 'base64url').toString('utf8'))
+          : Number.NaN;
+    if (!Number.isInteger(offset) || offset < 0) {
+      return problem(400, 'invalid_cursor', 'Bad Request');
+    }
+    // The newest first; of two at the same time, the one recorded last.
+    const theirs = [...log]
+      .reverse()
+      .filter((entry) => entry.subject === held.subject && (kind === null || entry.kind === kind))
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+    const page = theirs.slice(offset, offset + limit);
+    return json(
+      200,
+      {
+        items: page.map((entry) => ({
+          id: entry.id,
+          kind: entry.kind,
+          occurredAt: entry.occurredAt,
+          initiator: entry.initiator ?? 'user',
+          delegated: entry.delegated === true,
+          ...(entry.device === undefined ? {} : { device: { label: entry.device } }),
+          ...(entry.location === undefined ? {} : { location: entry.location }),
+          ...(entry.client === undefined ? {} : { client: entry.client }),
+          ...(entry.credentialType === undefined ? {} : { credentialType: entry.credentialType }),
+          reportable: entry.reported === false,
+        })),
+        nextCursor:
+          offset + limit < theirs.length
+            ? Buffer.from(String(offset + limit), 'utf8').toString('base64url')
+            : null,
+      },
+      { 'cache-control': 'no-store' }
+    );
+  }
+
+  /**
+   * `POST /security-log/{entryId}/report`, as QAuth answers it: the session
+   * the sign-in started ends with its refresh tokens. Another person's entry,
+   * or one that never was, is not found; one that is no sign-in, or was
+   * reported already, is a conflict.
+   */
+  function reportEntry(held: IssuedToken, path: string): Response {
+    const id = /^\/security-log\/([0-9a-f-]{36})\/report$/.exec(path)?.[1];
+    const entry = log.find(
+      (candidate) => candidate.id === id && candidate.subject === held.subject
+    );
+    if (entry === undefined) return problem(404, 'not_found', 'Not Found');
+    if (entry.reported !== false) return problem(409, 'conflict', 'Conflict');
+    entry.reported = true;
+    const session = sessions.find(
+      (candidate) => candidate.id === entry.session && !candidate.ended
+    );
+    if (session !== undefined) endSession(session);
+    changes.push({ subject: held.subject, method: 'POST', path, body: undefined });
+    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+  }
+
   /** The account API: a live Bearer token, then a read at once or a change with a recent sign-in. */
   function account(request: Request, text: string): Response {
     if (failure !== undefined) {
@@ -966,6 +1316,13 @@ document.getElementById('create').addEventListener('click', async () => {
     const path = url.pathname.slice(ACCOUNT_PREFIX.length - 1);
     if (request.method === 'GET' && path === '/sessions')
       return listSessions(held, url.searchParams);
+    if (request.method === 'GET' && path === '/security-log') {
+      return listSecurityLog(held, url.searchParams);
+    }
+    // A report asks for no recent sign-in: it only takes access away.
+    if (request.method === 'POST' && path.startsWith('/security-log/')) {
+      return reportEntry(held, path);
+    }
     // Ending a session asks for no recent sign-in: it only takes access away.
     if (
       path === '/sessions/end-all' ||

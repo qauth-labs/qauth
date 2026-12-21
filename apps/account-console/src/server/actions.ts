@@ -16,6 +16,7 @@ import {
   PASSKEY_RENAME_ACTION,
 } from './passkeys';
 import { RECOVERY_CODES_REGENERATE, RECOVERY_CODES_REGENERATE_ACTION } from './recovery-codes';
+import { SECURITY_LOG_REPORT, SECURITY_LOG_REPORT_ACTION } from './security-log';
 import {
   SESSION_END,
   SESSION_END_ACTION,
@@ -47,6 +48,8 @@ import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
  *   of the app (`authenticator-app.ts`).
  * - `recoveryCodes.regenerate` (#687): the recovery codes page's new set,
  *   which stops the old one (`recovery-codes.ts`).
+ * - `securityLog.report` (#689): the security log's "This wasn't me" on a
+ *   sign-in (`security-log.ts`).
  */
 export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [PASSWORD_CHANGE_ACTION]: PASSWORD_CHANGE,
@@ -60,4 +63,5 @@ export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [TOTP_CONFIRM_ACTION]: TOTP_CONFIRM,
   [TOTP_REMOVE_ACTION]: TOTP_REMOVE,
   [RECOVERY_CODES_REGENERATE_ACTION]: RECOVERY_CODES_REGENERATE,
+  [SECURITY_LOG_REPORT_ACTION]: SECURITY_LOG_REPORT,
 });

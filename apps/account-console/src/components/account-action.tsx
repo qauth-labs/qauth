@@ -175,6 +175,8 @@ function doneMessage(t: Translator['t'], name: string): string {
       return t('account.action.done.password-change');
     case 'sessions.endOthers':
       return t('account.action.done.sessions-end-others');
+    case 'securityLog.report':
+      return t('account.security-log.reported');
     default:
       return t('account.action.done');
   }
