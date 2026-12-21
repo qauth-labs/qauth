@@ -3685,6 +3685,87 @@ test.describe('the account console’s authenticator app and recovery codes page
   });
 });
 
+// #690: the account console's profile and address page, with JavaScript on, under the console's
+// own policy, by a person of the check's own, a new one each run (as #687's): the profile links
+// to the page, the page mails a code to a new address, a wrong code is said under the field, and
+// the right one, which the check reads from the fake realm's mailbox page, changes the address
+// the person signs in with. The console's sign-in is then renewed, and the page says what
+// happened. Neither the new address nor a code is ever in the page's URL. The shared person's
+// address stays as it is.
+test.describe('the account console’s address page', () => {
+  const addressTarget = TARGETS.find((target) => target.id === 'account-console/profile-address');
+  test.skip(addressTarget === undefined, 'the account console is not among the apps checked');
+
+  test('changes the sign-in address with the code mailed to the new one', async ({ browser }) => {
+    const front = new URL((addressTarget as NonNullable<typeof addressTarget>).url).origin;
+    // The fake realm, whose mailbox page shows what it mailed about the person its cookie names.
+    const realm = 'http://127.0.0.1:4442';
+    const address = `${randomUUID()}@example.org`;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: randomUUID(), url: front },
+      ]);
+      const page = await context.newPage();
+      const policy = await watchPolicy(page);
+      const urls: string[] = [];
+      page.on('framenavigated', (frame) => {
+        if (frame === page.mainFrame()) urls.push(frame.url());
+      });
+      await page.goto(`${front}/auth/login?returnTo=${encodeURIComponent('/profile')}`, {
+        waitUntil: 'networkidle',
+      });
+      await expect(page.getByText('You sign in with person@example.com.')).toBeVisible();
+      await page.getByRole('link', { name: 'Change your email address' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Email address' })).toBeVisible();
+
+      const send = page.getByRole('button', { name: 'Send code', exact: true });
+      await expect(send).toBeEnabled();
+      await page.getByLabel('New email address').fill(address);
+      await send.click();
+      await expect(
+        page.getByText(`We sent an 8-digit code to ${address}.`, { exact: false })
+      ).toBeVisible();
+      // The address it signs in with is still the old one.
+      await expect(page.locator('[data-current-address]')).toHaveText('person@example.com');
+
+      const mailbox = await context.newPage();
+      await mailbox.goto(`${realm}/mailbox`);
+      const code = (await mailbox.locator('[data-mail-code]').first().textContent()) ?? '';
+      expect(code).toMatch(/^\d{8}$/);
+      await mailbox.close();
+
+      const field = page.getByLabel('Code from the email');
+      await field.fill(code === '00000000' ? '11111111' : '00000000');
+      await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+      await expect(
+        page.getByText('That code is not right. Check the email, then enter its code again.')
+      ).toBeVisible();
+      await expect(field).toBeFocused();
+      await field.fill(code);
+      await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+
+      await expect(
+        page.getByText(`You now sign in with ${address}.`, { exact: false })
+      ).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.locator('[data-current-address]')).toHaveText(address);
+      await expect(page.locator('[data-address-outcome]')).toBeFocused();
+      for (const url of [...urls, page.url()]) {
+        expect(decodeURIComponent(url)).not.toContain(address);
+        expect(url).not.toContain(code);
+      }
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
 // #688: the account console's sessions page, with JavaScript on, under the console's own policy.
 // The person the checks server signed in to the fake realm has three sessions: this browser's
 // (Firefox on Linux, in Berlin), a phone's (in Tokyo) and a laptop's, whose location the realm does

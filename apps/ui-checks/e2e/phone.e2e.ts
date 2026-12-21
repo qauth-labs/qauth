@@ -121,3 +121,23 @@ for (const width of PHONE_WIDTHS) {
     });
   }
 }
+
+// #690: the account console's address page at 360 and 320 px, with the answer its script says
+// under the field once a press sends an address that is none: nothing is sent.
+for (const width of PHONE_WIDTHS) {
+  const target = TARGETS.find((candidate) => candidate.id === 'account-console/profile-address');
+  test(`account-console/profile-address, a refused address at ${width} px`, async ({ page }) => {
+    test.skip(target === undefined, 'the account console is not among the apps checked');
+    const shown = target as NonNullable<typeof target>;
+    await checkPhone(page, shown.url, width, {
+      id: shown.id,
+      prepare: async (loaded) => {
+        await loaded.getByLabel('New email address').fill('not an address');
+        await loaded.getByRole('button', { name: 'Send code', exact: true }).click();
+        await expect(
+          loaded.getByText('Enter an email address, such as name@example.com.')
+        ).toBeVisible();
+      },
+    });
+  });
+}
