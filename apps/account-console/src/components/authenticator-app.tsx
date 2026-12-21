@@ -165,8 +165,18 @@ function SetUpPanel({
   const { state, run } = useAccountAction(csrf);
   const [invalid, setInvalid] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
+  /** The field, emptied, takes the focus once it is enabled again after a refused code. */
+  const refocus = useRef(false);
   const result = state.kind === 'finished' ? state.result : undefined;
   const pending = state.kind === 'running';
+
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!refocus.current || pending || field === null) return;
+    refocus.current = false;
+    field.value = '';
+    field.focus();
+  });
   const refusedCode = result?.kind === 'refused' && result.code === 'invalid_code';
   const restart =
     result?.kind === 'refused' &&
@@ -188,10 +198,7 @@ function SetUpPanel({
         if (confirmed !== undefined) onConfirmed(confirmed);
         return;
       }
-      if (answer.kind === 'refused' && answer.code === 'invalid_code') {
-        if (fieldRef.current !== null) fieldRef.current.value = '';
-        fieldRef.current?.focus();
-      }
+      if (answer.kind === 'refused' && answer.code === 'invalid_code') refocus.current = true;
     });
   };
 
