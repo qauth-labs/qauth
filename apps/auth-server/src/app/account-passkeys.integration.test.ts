@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import * as contract from '@qauth-labs/shared-account-contract';
 import {
   CEREMONY_PAGE_PREFIX,
@@ -46,7 +47,10 @@ import { type SoftPasskey, softPasskey, type SoftPasskeyCreation } from '../test
  *   whose audience lists the account API, signs the person in fresh although
  *   the browser has a session, binds a passkey through `webauthn_create` (a
  *   software authenticator), and returns a code;
- * - a client whose audience does not list the account API is refused.
+ * - a client whose audience does not list the account API is refused;
+ * - the first passkey of a password-only account shows the account's first
+ *   recovery codes, after the passkey, and the owner gets the "passkey
+ *   added" notice; a removal sends the "passkey removed" one (#686, ACC-13).
  *
  * Tokens are minted as the code exchange mints the account API's (`auth_time`,
  * `amr`), for the account console's backend.
@@ -139,6 +143,8 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
   let realmId = '';
   let accounts = 0;
   let signCookie: ((session: { sid: string; realmId: string }) => Promise<string>) | undefined;
+  /** The engine mails' templates, by address, in order. */
+  const mails = new Map<string, string[]>();
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -154,6 +160,13 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       AUTHORIZE_RATE_LIMIT: '10000',
       AUTHORIZE_RATE_LIMIT_LENIENT: '10000',
     });
+    // The notices go out queued: each one is noted as it is handed to the mail service.
+    const { emailService } = booted.app;
+    const original = emailService.sendEngineMail.bind(emailService);
+    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+      mails.set(to, [...(mails.get(to) ?? []), mail.template]);
+      return original(realm, to, mail, context);
+    };
     // Imported after the boot, as the harness imports the app: the module
     // reads the environment the boot sets.
     const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
@@ -432,7 +445,7 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
 
   describe('DELETE /passkeys/{passkeyId}', () => {
     it('removes a passkey after a fresh sign-in with it, and sends the person no data back', async () => {
-      const { userId } = await passwordAccount();
+      const { userId, email } = await passwordAccount();
       const passkeyId = await bindPasskey(userId);
 
       const removed = await call(
@@ -445,6 +458,8 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       expect(await eventsOf('user.credential_removed', userId)).toEqual([
         expect.objectContaining({ type: 'passkey', credentialId: passkeyId }),
       ]);
+      // The owner is told, at the account's address (ACC-13).
+      await expect.poll(() => mails.get(email) ?? []).toContain('passkey_removed');
 
       // The account holds only its password now, so a fresh password sign-in
       // reaches the handler, which finds no such passkey.
@@ -735,6 +750,17 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       expect(await eventsOf('user.credential_added', userId)).toEqual([
         expect.objectContaining({ type: 'passkey', credentialId: rows[0]?.id }),
       ]);
+      // The account's first factor beyond its password: the set-up showed
+      // its first recovery codes, after the passkey, and kept them.
+      expect(steps.indexOf(RECOVERY_CODES)).toBeGreaterThan(steps.indexOf(WEBAUTHN_CREATE));
+      expect(
+        await query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM user_recovery_codes WHERE user_id = $1',
+          [userId]
+        )
+      ).toEqual([{ n: 10 }]);
+      // The owner is told, at the account's address (ACC-13).
+      await expect.poll(() => mails.get(email) ?? []).toContain('passkey_added');
 
       // The code at the client's redirect URI, with its state; it exchanges.
       expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);

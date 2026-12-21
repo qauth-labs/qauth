@@ -994,6 +994,19 @@ describe('the passkey the person asked for (#844)', () => {
     expect(reads).toEqual([]);
   });
 
+  it('binds none to an unclaimed account, though the person asked: the sign-in completes (#686)', async () => {
+    const built = build(passwordAccount(USER, PASSWORD, { verified: false }), {
+      requireVerifiedAccount: false,
+    });
+    const held = [...built.passkeys.passkeys.keys()];
+    const ctx = context(built, { enrol: 'passkey' });
+    const done = await signInWithPassword(built, ctx);
+    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(built.passkeys.calls).not.toContain('startRegistration');
+    expect([...built.passkeys.passkeys.keys()]).toEqual(held);
+    expect(built.sender.sent).toEqual([]);
+  });
+
   it('binds it to a verified password-only account with no mailed code, as the offer does', async () => {
     const built = build(passwordAccount(USER, PASSWORD));
     const ctx = context(built, { enrol: 'passkey' });
