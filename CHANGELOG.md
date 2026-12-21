@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The account console's authenticator app and recovery codes**
+  ([#687], ADR-020 §3, ADR-017 Decision 8). The authenticator app page
+  sets up an app after a recent sign-in with the account's strongest
+  factor: it shows a QR code, which the console draws on its server
+  from the enrolment's `otpauth://` URI and the page shows inline, the
+  key as text with a copy button, and a field for the first code; the
+  account API binds the app only once that code is checked, so a wrong
+  code binds nothing, and sends the "authenticator app added" notice.
+  An account's first factor beyond its password is shown its first
+  recovery codes, once. Remove asks first in an alert dialog; the
+  account API refuses the last second factor the realm requires and
+  sends the "authenticator app removed" notice. The recovery codes
+  page says how many codes are left and when they were made, warns
+  when few or none are left, and makes a new set behind an alert
+  dialog: the old codes stop working at once, the new ones are shown
+  once, to copy, download or print, and the "recovery codes
+  regenerated" notice is sent. The secret and the codes travel only in
+  the console's `no-store` action answers and stay in the page's
+  memory, never in an address, a server-rendered page or a log. A
+  first code is never kept across a new sign-in: a confirmation whose
+  sign-in grew too old is refused, and the page offers to start again.
+  No mailed code is asked for a first factor, as ADR-017's amendment
+  of 2026-11-08 has it.
+
 - **The account console's passkeys** ([#686], ADR-020 §1 and §3,
   ADR-017 Decision 8). The passkeys page lists the person's passkeys,
   the newest first: each one's name, whether it syncs to their other
@@ -9025,6 +9049,7 @@ It adds migrations 0068 and 0069.
 [#684]: https://github.com/qauth-labs/qauth/issues/684
 [#685]: https://github.com/qauth-labs/qauth/issues/685
 [#686]: https://github.com/qauth-labs/qauth/issues/686
+[#687]: https://github.com/qauth-labs/qauth/issues/687
 [#688]: https://github.com/qauth-labs/qauth/issues/688
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689
