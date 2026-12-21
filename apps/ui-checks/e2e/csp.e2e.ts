@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 import {
@@ -3419,6 +3419,148 @@ test.describe('the account console’s sign-in and security page', () => {
     await expect(page.getByRole('heading', { name: 'Password', exact: true })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Change your password' })).toHaveCount(0);
     await expect(page.getByLabel('Current password')).toHaveCount(0);
+  });
+});
+
+// #686: the account console's passkeys page, with JavaScript on, under the console's own policy.
+// The passkeys are the checks' preview (`?state=with-passkeys`): a security key that never left
+// its device and a phone's synced passkey (apps/account-console/src/components/passkeys-data.ts).
+// Rename and Remove each open a modal dialog that keeps the focus inside while it is open and
+// gives it back to the button that opened it when it closes, by Escape, by Cancel or by Keep it.
+// Nothing is sent from those: a removal or a rename would act on passkeys the person does not
+// hold. Adding one would change the pages the other checks of the console read at the same time,
+// so the add is checked by a person of its own (below).
+test.describe('the account console’s passkeys page', () => {
+  const passkeysTarget = TARGETS.find(
+    (target) => target.id === 'account-console/security-passkeys/with-passkeys'
+  );
+  test.skip(passkeysTarget === undefined, 'the account console is not among the apps checked');
+
+  test('lists each passkey with what it is, and offers to add one once the page runs', async ({
+    page,
+  }) => {
+    const passkeys = passkeysTarget as NonNullable<typeof passkeysTarget>;
+    const policy = await watchPolicy(page);
+    await page.goto(passkeys.url, { waitUntil: 'networkidle' });
+    const entries = page.getByRole('region', { name: 'Your passkeys' }).getByRole('listitem');
+    await expect(entries).toHaveCount(2);
+    const key = entries.filter({ has: page.getByRole('heading', { name: 'Blue security key' }) });
+    await expect(key).toContainText('Only on the device that made it');
+    await expect(key).toContainText('Never');
+    await expect(key.getByRole('button', { name: 'Remove' })).toHaveAccessibleDescription(
+      'Blue security key'
+    );
+    const phone = entries.filter({ has: page.getByRole('heading', { name: 'Phone' }) });
+    await expect(phone).toContainText('Syncs to your other devices');
+    await expect(phone).toContainText('Example Passkey Manager');
+    await expect(page.getByRole('button', { name: 'Add a passkey' })).toBeEnabled();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  for (const [opener, role, name, closer, kind] of [
+    ['Remove', 'alertdialog', 'Remove Blue security key?', 'Keep it', 'an alert dialog'],
+    ['Rename', 'dialog', 'Rename passkey', 'Cancel', 'a dialog'],
+  ] as const) {
+    test(`asks in ${kind} that keeps the focus, and gives it back to ${opener} when it closes`, async ({
+      page,
+    }) => {
+      const passkeys = passkeysTarget as NonNullable<typeof passkeysTarget>;
+      const policy = await watchPolicy(page);
+      await page.goto(passkeys.url, { waitUntil: 'networkidle' });
+      const button = page
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('heading', { name: 'Blue security key' }) })
+        .getByRole('button', { name: opener });
+      const dialog = page.getByRole(role, { name });
+      const focusInDialog = () =>
+        page.evaluate(
+          (selector) => document.querySelector(selector)?.contains(document.activeElement) ?? false,
+          `[role="${role}"]`
+        );
+
+      // By keyboard: the button, then Enter. The dialog moves the focus in a frame after it
+      // shows, so the check waits for it rather than reading it once.
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await expect(dialog).toBeVisible();
+      await expect.poll(focusInDialog, { message: 'when it opens' }).toBe(true);
+      // Tab and Shift+Tab go round inside it, past every control and back, never out.
+      for (let step = 0; step < 5; step += 1) {
+        await page.keyboard.press('Tab');
+        await expect.poll(focusInDialog, { message: `after Tab ${step + 1}` }).toBe(true);
+      }
+      for (let step = 0; step < 5; step += 1) {
+        await page.keyboard.press('Shift+Tab');
+        await expect.poll(focusInDialog, { message: `after Shift+Tab ${step + 1}` }).toBe(true);
+      }
+      // Escape closes it, changing nothing, and the focus is back on the button.
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(button).toBeFocused();
+
+      // Its own close button does the same.
+      await button.click();
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('button', { name: closer }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(button).toBeFocused();
+      await expect(
+        page.getByRole('region', { name: 'Your passkeys' }).getByRole('listitem')
+      ).toHaveCount(2);
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    });
+  }
+
+  // The add, by a person of the check's own, a new one each run, with no passkey yet: the front
+  // keeps this browser's cookies (`qauth-checks-own-browser`), and the fake realm signs in the
+  // person its cookie names (`fake-realm-person`; a cookie is its host's, on every port). Add a
+  // passkey goes through the console's sign-in with `qauth_action=setup_passkey` to the realm's
+  // set-up page on `localhost`, where the browser's virtual authenticator creates the passkey;
+  // the realm binds it and sends the browser back, and the page names the new passkey
+  // (apps/account-console/checks/serve.mts). The realm's own set-up pages, with the same
+  // authenticator, are checked under "the passkey screens".
+  test('adds a passkey the browser’s authenticator creates at the realm’s set-up', async ({
+    browser,
+  }) => {
+    const passkeys = passkeysTarget as NonNullable<typeof passkeysTarget>;
+    const front = new URL(passkeys.url).origin;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: randomUUID(), url: front },
+      ]);
+      const page = await context.newPage();
+      const { cdp, id } = await authenticator(page);
+      const policy = await watchPolicy(page);
+      await page.goto(`${front}/auth/login?returnTo=${encodeURIComponent('/security/passkeys')}`, {
+        waitUntil: 'networkidle',
+      });
+      await expect(page.getByText('You have no passkeys yet.')).toBeVisible();
+      const add = page.getByRole('button', { name: 'Add a passkey' });
+      await expect(add).toBeEnabled();
+      await add.click();
+
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create a passkey');
+      await page.getByRole('button', { name: 'Create a passkey' }).click();
+
+      await expect(page.getByText('Your new passkey Firefox on Linux is added.')).toBeVisible();
+      const entries = page.getByRole('region', { name: 'Your passkeys' }).getByRole('listitem');
+      await expect(entries).toHaveCount(1);
+      await expect(entries.getByRole('heading', { name: 'Firefox on Linux' })).toBeVisible();
+      const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId: id });
+      expect(credentials).toHaveLength(1);
+      expect(credentials[0]?.rpId).toBe('localhost');
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 });
 

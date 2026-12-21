@@ -38,8 +38,20 @@ export const CALLBACK_PATH = '/auth/callback';
  * Where a sign-in starts. `?maxAge=<seconds>` asks the realm for a sign-in
  * that recent (OpenID Connect's `max_age`): the answer to the account API's
  * fresh-authentication challenge (ACC-02, `account-actions.ts`).
+ * `?action=setup_passkey` asks the realm for a passkey set-up (#686).
  */
 export const LOGIN_PATH = '/auth/login';
+
+/**
+ * The set-up a sign-in may ask the realm for (#686, ADR-020 §1): the
+ * authorization request's `qauth_action=setup_passkey`. The realm signs the
+ * person in afresh with the account's strongest factor, whatever session the
+ * browser has, then its own pages ask for a passkey, created on the realm's
+ * origin, and show the first recovery codes when the passkey is the account's
+ * first factor beyond its password; the code comes back as any sign-in's
+ * (`docs/integrate/account-api-backend`, "Adding a passkey").
+ */
+export const SETUP_PASSKEY_ACTION = 'setup_passkey';
 
 /** Where the sign-out form posts. */
 export const LOGOUT_PATH = '/auth/logout';
@@ -130,6 +142,11 @@ function displayNameOf(claims: Readonly<Record<string, unknown>> | undefined): s
   return null;
 }
 
+/** Whether `?action=` asks for the realm's passkey set-up: any other value is ignored. */
+export function asksPasskeySetUp(url: URL): boolean {
+  return url.searchParams.get('action') === SETUP_PASSKEY_ACTION;
+}
+
 /**
  * The `max_age` of `?maxAge=`, or `undefined` when the query has none or one
  * that is no whole number of seconds up to {@link MAX_SIGN_IN_AGE_SECONDS}:
@@ -171,14 +188,27 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     settings,
 
     async login(request) {
-      const maxAge = maxAgeOf(new URL(request.url));
+      const url = new URL(request.url);
+      const maxAge = maxAgeOf(url);
       try {
         // `returnTo` comes from the query; the SDK takes a path of this site only.
-        const { response } = await client.login.start(request, {
+        const started = await client.login.start(request, {
           resource: ACCOUNT_AUDIENCE,
           ...(maxAge === undefined ? {} : { maxAge }),
         });
-        return response;
+        if (!asksPasskeySetUp(url)) return started.response;
+        // The SDK names no QAuth set-up: the request it built, with the
+        // parameter added, and the same login cookie.
+        const authorization = new URL(started.url);
+        authorization.searchParams.set('qauth_action', SETUP_PASSKEY_ACTION);
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: authorization.href,
+            'set-cookie': started.cookie,
+            'cache-control': 'no-store',
+          },
+        });
       } catch (error) {
         if (!(error instanceof LoginError)) throw error;
         log('warn', 'a sign-in could not start', { code: error.code, status: error.status });

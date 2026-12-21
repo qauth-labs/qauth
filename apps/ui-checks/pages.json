@@ -631,7 +631,7 @@
     },
     {
       "project": "account-console",
-      "description": "The account console (#573, #684, #685, #688): a signed-in person's pages, which every link on them leads to: the overview and each section (empty until it is built, and the profile's loading and error states, which the checks' build shows by ?state=), the sessions section (this browser's session, a phone's with its location and a laptop's with none; and by ?state= this browser's alone, the outcome of ending another one and of ending one that had ended already, and its loading and error states), the sign-in and security section (a password-only account, with a passkey to add; and by ?state= an account with passkeys, one with an authenticator app, a passkey-only one with no password block, a new password refused with its reasons, and its loading and error states) and the pages of its passkeys, authenticator app and recovery codes (empty until they are built), and the signed-out page (and after a sign-in that failed). Phone first. Served from a production build in the checks' mode, behind a front that sends the session cookie of a person the script signed in to a fake realm; the console's own headers and script nonce come back unchanged (apps/account-console/checks/serve.mts).",
+      "description": "The account console (#573, #684, #685, #686, #688): a signed-in person's pages, which every link on them leads to: the overview and each section (empty until it is built, and the profile's loading and error states, which the checks' build shows by ?state=), the sessions section (this browser's session, a phone's with its location and a laptop's with none; and by ?state= this browser's alone, the outcome of ending another one and of ending one that had ended already, and its loading and error states), the sign-in and security section (a password-only account, with a passkey to add; and by ?state= an account with passkeys, one with an authenticator app, a passkey-only one with no password block, a new password refused with its reasons, and its loading and error states), its passkeys page (a person with none yet, with Add a passkey; and by ?state= an account with a synced passkey and a security key, a passkey-only account's only passkey, a realm that offers no passkeys, a passkey added with the first recovery codes, none added, one renamed, one removed, and its loading and error states), the pages of its authenticator app and recovery codes (empty until they are built), and the signed-out page (and after a sign-in that failed). Phone first. Served from a production build in the checks' mode, behind a front that sends the session cookie of a person the script signed in to a fake realm; the console's own headers and script nonce come back unchanged (apps/account-console/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --mode checks --logLevel warn && node checks/serve.mts",
         "cwd": "apps/account-console",
@@ -659,7 +659,21 @@
             { "name": "error", "path": "/security?state=error" }
           ]
         },
-        { "id": "security-passkeys", "path": "/security/passkeys" },
+        {
+          "id": "security-passkeys",
+          "path": "/security/passkeys",
+          "states": [
+            { "name": "with-passkeys", "path": "/security/passkeys?state=with-passkeys" },
+            { "name": "passkey-only", "path": "/security/passkeys?state=passkey-only" },
+            { "name": "unavailable", "path": "/security/passkeys?state=unavailable" },
+            { "name": "added", "path": "/security/passkeys?state=added" },
+            { "name": "none-added", "path": "/security/passkeys?state=none-added" },
+            { "name": "renamed", "path": "/security/passkeys?state=renamed" },
+            { "name": "removed", "path": "/security/passkeys?state=removed" },
+            { "name": "loading", "path": "/security/passkeys?state=loading" },
+            { "name": "error", "path": "/security/passkeys?state=error" }
+          ]
+        },
         { "id": "security-authenticator-app", "path": "/security/authenticator-app" },
         { "id": "security-recovery-codes", "path": "/security/recovery-codes" },
         {

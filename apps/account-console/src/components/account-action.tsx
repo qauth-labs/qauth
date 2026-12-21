@@ -28,9 +28,15 @@ import type { ActionResult } from '../server/account-actions';
  *
  * A refusal the shell's resume reads goes to the page whose form started the
  * action, when that page words it ({@link useResumedRefusal}: the password
- * change says a wrong or refused password under its field); the shell says
- * every other answer. An answer that leaves it open whether the change was
- * made ({@link isUndecided}) never says it was not.
+ * change says a wrong or refused password under its field); a page may claim
+ * every answer of its action, done ones too ({@link useResumedResult}: the
+ * passkeys page shows a renamed or removed passkey in its list). The shell
+ * says every other answer. An answer that leaves it open whether the change
+ * was made ({@link isUndecided}) never says it was not.
+ *
+ * Adding a passkey (#686) answers `setUpPasskey`: the page follows the
+ * console's sign-in that asks the realm for a passkey set-up at once, and
+ * comes back with `?renewed=<id>`, as after a renewal.
  */
 
 /** The action route. */
@@ -83,6 +89,15 @@ function currentPath(): string {
   return `${url.pathname}${url.search}`;
 }
 
+/** Whether `result` sends the browser to the console's sign-in, which the page follows at once. */
+function leavesThePage(
+  result: ActionResult
+): result is Extract<ActionResult, { kind: 'signInAgain' | 'renewSignIn' | 'setUpPasskey' }> {
+  return (
+    result.kind === 'signInAgain' || result.kind === 'renewSignIn' || result.kind === 'setUpPasskey'
+  );
+}
+
 /** Where an action of the page stands. */
 export type ActionState =
   | { readonly kind: 'idle' }
@@ -119,7 +134,7 @@ export function useAccountAction(
           ...(input === undefined ? {} : { input }),
         }).catch(() => UNREACHABLE);
         setState({ kind: 'finished', result });
-        if (result.kind === 'signInAgain' || result.kind === 'renewSignIn') navigate(result.url);
+        if (leavesThePage(result)) navigate(result.url);
         return result;
       } finally {
         running.current = false;
@@ -178,6 +193,13 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
           <a href={result.url}>{t('account.action.renewing-link')}</a>
         </Alert>
       );
+    case 'setUpPasskey':
+      return (
+        <Alert variant="info">
+          {t('account.action.setting-up-passkey')}{' '}
+          <a href={result.url}>{t('account.action.renewing-link')}</a>
+        </Alert>
+      );
     case 'closed':
       return <Alert variant="warning">{t('account.action.closed')}</Alert>;
     case 'signInAgain':
@@ -198,17 +220,31 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
   }
 }
 
+/** A page's claim on the answers of one of its actions: its refusals alone, or every answer. */
+interface Claim {
+  readonly name: string;
+  readonly every: boolean;
+}
+
 /** What the shell's resume read, for the pages under it. */
 interface Resumed {
   readonly result: ActionResult | undefined;
-  /** Say `name`'s refusals on the calling page, not in the shell, until the returned function runs. */
-  readonly claim: (name: string) => () => void;
+  /** Say `claim`'s answers on the calling page, not in the shell, until the returned function runs. */
+  readonly claim: (claim: Claim) => () => void;
 }
 
 const ResumedContext = createContext<Resumed>({
   result: undefined,
   claim: () => () => undefined,
 });
+
+/** Whether `claims` give `result` to a page: a refusal of a claimed action, or any answer of one claimed whole. */
+function claimedBy(claims: readonly Claim[], result: ActionResult | undefined): boolean {
+  if (result?.kind !== 'refused' && result?.kind !== 'done') return false;
+  const { name } = result;
+  if (name === undefined) return false;
+  return claims.some((claim) => claim.name === name && (claim.every || result.kind === 'refused'));
+}
 
 /**
  * The refusal of the action `name` that the shell's resume read, for the
@@ -219,8 +255,23 @@ export function useResumedRefusal(
   name: string
 ): Extract<ActionResult, { kind: 'refused' }> | undefined {
   const { result, claim } = useContext(ResumedContext);
-  useEffect(() => claim(name), [claim, name]);
+  useEffect(() => claim({ name, every: false }), [claim, name]);
   return result?.kind === 'refused' && result.name === name ? result : undefined;
+}
+
+/**
+ * Every answer of the action `name` that the shell's resume read, done or
+ * refused, for the page whose control started it: the page says it, and the
+ * shell says nothing of it. `undefined` while there is none.
+ */
+export function useResumedResult(
+  name: string
+): Extract<ActionResult, { kind: 'done' | 'refused' }> | undefined {
+  const { result, claim } = useContext(ResumedContext);
+  useEffect(() => claim({ name, every: true }), [claim, name]);
+  return (result?.kind === 'refused' || result?.kind === 'done') && result.name === name
+    ? result
+    : undefined;
 }
 
 /**
@@ -249,15 +300,15 @@ export function ResumedAction({
   const { t } = useTranslator();
   const [state, setState] = useState<ActionState>({ kind: 'idle' });
   const [afterRenewal, setAfterRenewal] = useState(false);
-  const [claims, setClaims] = useState<readonly string[]>([]);
+  const [claims, setClaims] = useState<readonly Claim[]>([]);
   const started = useRef(false);
 
-  const claim = useCallback((name: string) => {
-    setClaims((names) => [...names, name]);
+  const claim = useCallback((made: Claim) => {
+    setClaims((all) => [...all, made]);
     return () =>
-      setClaims((names) => {
-        const at = names.indexOf(name);
-        return at === -1 ? names : [...names.slice(0, at), ...names.slice(at + 1)];
+      setClaims((all) => {
+        const at = all.indexOf(made);
+        return at === -1 ? all : [...all.slice(0, at), ...all.slice(at + 1)];
       });
   }, []);
   const result = state.kind === 'finished' ? state.result : undefined;
@@ -282,13 +333,12 @@ export function ResumedAction({
       .then((result) => {
         setAfterRenewal(renewed !== null);
         setState({ kind: 'finished', result });
-        if (result.kind === 'renewSignIn') navigate(result.url);
+        if (result.kind === 'renewSignIn' || result.kind === 'setUpPasskey') navigate(result.url);
       })
       .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
   }, [csrf, post, navigate]);
 
-  const claimed =
-    result?.kind === 'refused' && result.name !== undefined && claims.includes(result.name);
+  const claimed = claimedBy(claims, result);
   return (
     <ResumedContext.Provider value={resumed}>
       {state.kind === 'idle' || claimed ? null : (

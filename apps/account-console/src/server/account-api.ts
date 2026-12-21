@@ -58,6 +58,19 @@ export class AccountApiError extends Error {
 export interface AccountApiAnswer {
   readonly status: number;
   readonly data: unknown;
+  /** The answer's `ETag`, which a conditional change names in `If-Match` (#686). */
+  readonly etag?: string;
+}
+
+/** What a call sends besides its method, path and body. */
+export interface AccountApiCallOptions {
+  /**
+   * The body's media type: `application/json` by default; a JSON Merge Patch
+   * (RFC 7396) names `application/merge-patch+json` (#686).
+   */
+  readonly contentType?: 'application/json' | 'application/merge-patch+json';
+  /** The `If-Match` of a conditional change: the `ETag` of the resource as it was read. */
+  readonly ifMatch?: string;
 }
 
 /** The account API for one signed-in person. */
@@ -69,13 +82,28 @@ export interface AccountApi {
    * @throws AccountApiError for an answer that is not a success
    * @throws the node SDK's SessionError when the session has ended
    */
-  call(method: string, path: string, body?: unknown): Promise<AccountApiAnswer>;
+  call(
+    method: string,
+    path: string,
+    body?: unknown,
+    options?: AccountApiCallOptions
+  ): Promise<AccountApiAnswer>;
 }
 
 /** The `max_age` a `WWW-Authenticate` challenge names, if any. */
 function maxAgeOfChallenge(header: string | null): number | undefined {
   const match = header === null ? null : /\bmax_age="?(\d{1,9})"?/i.exec(header);
   return match === null ? undefined : Number(match[1]);
+}
+
+/**
+ * One entity tag, as the account API answers it in `ETag` (strong or weak, at most 200
+ * characters), else `undefined`: nothing else of a header reaches a change.
+ */
+function entityTagOf(header: string | null): string | undefined {
+  return header !== null && header.length <= 200 && /^(?:W\/)?"[\x21\x23-\x7e]*"$/.test(header)
+    ? header
+    : undefined;
 }
 
 /** A whole number of seconds, or `undefined`. */
@@ -153,7 +181,7 @@ export function isAccountApiPath(path: string): boolean {
 export function accountApiOf(session: Session, baseUrl: string): AccountApi {
   const base = new URL(baseUrl);
   return {
-    async call(method, path, body) {
+    async call(method, path, body, options = {}) {
       if (!isAccountApiPath(path)) {
         throw new TypeError('an account API path starts with one slash and stays under the API');
       }
@@ -162,7 +190,13 @@ export function accountApiOf(session: Session, baseUrl: string): AccountApi {
         throw new TypeError('an account API path stays under the API');
       }
       const headers: Record<string, string> = { accept: 'application/json' };
-      if (body !== undefined) headers['content-type'] = 'application/json';
+      if (body !== undefined) headers['content-type'] = options.contentType ?? 'application/json';
+      if (options.ifMatch !== undefined) {
+        if (entityTagOf(options.ifMatch) === undefined) {
+          throw new TypeError('an If-Match names one entity tag');
+        }
+        headers['if-match'] = options.ifMatch;
+      }
       const response = await session.fetch(url.href, {
         method,
         headers,
@@ -171,9 +205,11 @@ export function accountApiOf(session: Session, baseUrl: string): AccountApi {
       });
       if (response.status < 200 || response.status >= 300) throw await errorOf(response);
       const text = await response.text();
+      const etag = entityTagOf(response.headers.get('etag'));
       return {
         status: response.status,
         data: text === '' ? undefined : (JSON.parse(text) as unknown),
+        ...(etag === undefined ? {} : { etag }),
       };
     },
   };

@@ -2967,6 +2967,166 @@
     "message": "Signing you in again here, without asking you anything…",
     "description": "What the same dialog says while the account console signs this browser in again: to sign out everywhere else, and afterwards, since signing out everywhere ended the console's own access too. The link to continue by hand follows."
   },
+  "account.action.setting-up-passkey": {
+    "message": "Taking you to sign in again and create your passkey…",
+    "description": "What the passkeys page says while it sends the person to the account's sign-in page, which signs them in again and then asks their browser, phone or security key to create a passkey. The link to continue by hand follows."
+  },
+  "account.passkeys.list.heading": {
+    "message": "Your passkeys",
+    "description": "The heading of the list of the person's passkeys on the passkeys page."
+  },
+  "account.passkeys.none": {
+    "message": "You have no passkeys yet.",
+    "description": "What the same list says when the account has no passkey."
+  },
+  "account.passkeys.more": {
+    "message": "Only your {count} newest passkeys are shown.",
+    "description": "Under the same list, when the account has more passkeys than the page shows. {count} is how many it shows, such as 100."
+  },
+  "account.passkeys.syncing": {
+    "message": "Syncing",
+    "description": "The label of a passkey's syncing state in the same list: whether the passkey is copied to the person's other devices, as a password manager or a phone's keychain does."
+  },
+  "account.passkeys.synced": {
+    "message": "Syncs to your other devices",
+    "description": "A passkey's syncing state: it is copied to the person's other devices, by the password manager or the phone's keychain that holds it."
+  },
+  "account.passkeys.device-bound": {
+    "message": "Only on the device that made it",
+    "description": "A passkey's syncing state: it never leaves the one device or security key that made it."
+  },
+  "account.passkeys.provider": {
+    "message": "Saved in",
+    "description": "The label of where a passkey is kept, such as a password manager's name, when the service knows it."
+  },
+  "account.passkeys.created": {
+    "message": "Added",
+    "description": "The label of when a passkey was added to the account."
+  },
+  "account.passkeys.last-used": {
+    "message": "Last used",
+    "description": "The label of when a passkey last signed the person in."
+  },
+  "account.passkeys.never-used": {
+    "message": "Never",
+    "description": "When a passkey has not signed the person in yet."
+  },
+  "account.passkeys.only-way": {
+    "message": "Your account has no password, and this is its only passkey: add another passkey before you remove this one.",
+    "description": "Under a passkey that is the only way the account signs in. Removing it is refused."
+  },
+  "account.passkeys.rename": {
+    "message": "Rename",
+    "description": "A button under a passkey. It opens a dialog that changes the passkey's name."
+  },
+  "account.passkeys.remove": {
+    "message": "Remove",
+    "description": "A button under a passkey. It opens a dialog that asks before the passkey is removed from the account."
+  },
+  "account.passkeys.add.heading": {
+    "message": "Add a passkey",
+    "description": "The heading of the block that adds a passkey to the account."
+  },
+  "account.passkeys.add.lead": {
+    "message": "You sign in again first. Then your browser, phone or security key asks you to create the passkey, and you come back here.",
+    "description": "Under the same heading: what adding a passkey takes. The account's sign-in page asks for a new sign-in, then the device creates the passkey."
+  },
+  "account.passkeys.add.button": {
+    "message": "Add a passkey",
+    "description": "The button of the same block. It opens the account's sign-in page, which then creates the passkey."
+  },
+  "account.passkeys.add.needs-script": {
+    "message": "Adding a passkey needs JavaScript. Turn it on in your browser, then reload this page.",
+    "description": "What the same block says in a browser that runs no JavaScript, in place of the button."
+  },
+  "account.passkeys.add.unavailable": {
+    "message": "Passkeys cannot be added to your account at the moment. The passkeys you have still sign you in.",
+    "description": "What the same block says when the service offers no passkeys, in place of the button."
+  },
+  "account.passkeys.added": {
+    "message": "Your new passkey {passkey} is added. You can rename it below.",
+    "description": "What the passkeys page says when the person comes back from creating a passkey. {passkey} is the passkey's name, such as \"Phone\"."
+  },
+  "account.passkeys.added-several": {
+    "message": "{count, plural, one {# new passkey is added.} other {# new passkeys are added.}} You can rename them below.",
+    "description": "What the passkeys page says when the person comes back and more than one passkey is new, such as when one was also added on another device meanwhile."
+  },
+  "account.passkeys.added.recovery-codes": {
+    "message": "As this is your first passkey, you were shown recovery codes while you added it. Keep them somewhere safe: each one signs you in once if you lose your passkey.",
+    "description": "Under the same message, after the account's first passkey or authenticator app: the account's first recovery codes were shown during the set-up."
+  },
+  "account.passkeys.none-added": {
+    "message": "No passkey was added. You may have stopped before it was created, or your account cannot add one until its email address is confirmed.",
+    "description": "What the passkeys page says when the person comes back from the passkey set-up and no new passkey is on the account."
+  },
+  "account.passkeys.renamed": {
+    "message": "The passkey is now called {passkey}.",
+    "description": "What the passkeys page says once a passkey is renamed. {passkey} is its new name."
+  },
+  "account.passkeys.removed": {
+    "message": "{passkey} is removed and no longer signs you in. Remove it from your device or password manager too.",
+    "description": "What the passkeys page says once a passkey is removed from the account. {passkey} is its name. The passkey itself stays on the person's device until they delete it there."
+  },
+  "account.passkeys.already-removed": {
+    "message": "That passkey was already removed.",
+    "description": "What the passkeys page says when the passkey the person acted on is no longer on the account."
+  },
+  "account.passkeys.last-credential": {
+    "message": "This passkey is your only way to sign in, so it was not removed. Add another passkey first.",
+    "description": "What the passkeys page says when removing a passkey was refused because the account could no longer sign in without it."
+  },
+  "account.passkeys.second-factor-required": {
+    "message": "This passkey was not removed: your account must keep a second way to sign in. Add another passkey or an authenticator app first.",
+    "description": "What the passkeys page says when removing a passkey was refused because the service requires the account to keep a second factor."
+  },
+  "account.passkeys.unavailable": {
+    "message": "Passkeys cannot be added to your account at the moment.",
+    "description": "What the passkeys page says when the person asked to add a passkey and the service offers none."
+  },
+  "account.passkeys.changed": {
+    "message": "The passkey changed while you were renaming it. Reload the page and try again.",
+    "description": "What the passkeys page says when a rename was refused because the passkey changed since the page read it."
+  },
+  "account.passkeys.rename.title": {
+    "message": "Rename passkey",
+    "description": "The title of the dialog that changes a passkey's name."
+  },
+  "account.passkeys.rename.label": {
+    "message": "Name",
+    "description": "The label of the name field in the same dialog."
+  },
+  "account.passkeys.rename.help": {
+    "message": "A name you will recognise, such as the phone or password manager it is in. Up to 64 characters.",
+    "description": "Under the same field: what to call the passkey."
+  },
+  "account.passkeys.rename.invalid": {
+    "message": "Enter a name of 1 to 64 characters, with no angle brackets and no invisible characters.",
+    "description": "Under the same field, when the name typed cannot be used."
+  },
+  "account.passkeys.rename.cancel": {
+    "message": "Cancel",
+    "description": "The button of the same dialog that closes it and changes nothing."
+  },
+  "account.passkeys.rename.save": {
+    "message": "Save name",
+    "description": "The button of the same dialog that saves the new name."
+  },
+  "account.passkeys.remove.title": {
+    "message": "Remove {passkey}?",
+    "description": "The title of the dialog that asks before a passkey is removed. {passkey} is the passkey's name."
+  },
+  "account.passkeys.remove.body": {
+    "message": "You will no longer be able to sign in with this passkey. You may be asked to sign in again before it is removed.",
+    "description": "The text of the same dialog."
+  },
+  "account.passkeys.remove.cancel": {
+    "message": "Keep it",
+    "description": "The button of the same dialog that closes it and keeps the passkey."
+  },
+  "account.passkeys.remove.confirm": {
+    "message": "Remove passkey",
+    "description": "The button of the same dialog that removes the passkey."
+  },
   "account.signed-out.title": {
     "message": "Signed out",
     "description": "The title of the page a person sees when they are not signed in to the account console."

@@ -7,10 +7,16 @@
  *   browser sends it, and the console's answer comes back as it is. The
  *   checks open a URL and nothing more, so they cannot sign in themselves;
  *   the console's own pages and headers are what they read. It answers `502`
- *   until the sign-in is done, and Playwright waits for it.
+ *   until the sign-in is done, and Playwright waits for it. A browser that
+ *   holds the cookie `qauth-checks-own-browser` keeps its own cookies: a
+ *   check that changes an account signs in a person of its own, through the
+ *   console and the fake realm, as a browser does, and the checks that read
+ *   the shared person's pages meanwhile see them unchanged.
  * - `127.0.0.1:4442`, the fake realm (`src/testing/fake-account-realm.ts`):
  *   its OpenID endpoints and its account API, which check the console's
- *   client key and token as QAuth does.
+ *   client key and token as QAuth does. A browser signs in as the person its
+ *   cookie `fake-realm-person` names, and its passkey set-up is a page on
+ *   `localhost:4442`, where the browser's authenticator creates the passkey.
  * - `127.0.0.1:4441`, the console: `dist/apps/account-console/server/index.mjs`,
  *   which the command in `pages.json` builds first (in the checks' mode, so
  *   `?state=` shows a section's loading and error states), with a session
@@ -51,7 +57,11 @@ const realm = await createFakeAccountRealm({
   issuer: REALM,
   clientKey: publicJwk,
   freshSeconds: 24 * 3600,
+  browser: { passkeyOrigin: `http://localhost:${REALM_PORT}` },
 });
+
+/** The cookie by which a browser keeps its own cookies at the front. */
+const OWN_BROWSER_COOKIE = 'qauth-checks-own-browser';
 
 // The console reads its client key from a file, as a deployment's secret
 // mount gives it; this one lives as long as the run.
@@ -140,7 +150,10 @@ const front = createServer((request, response) => {
     request.resume();
     return;
   }
-  const headers = { ...request.headers, cookie: sessionCookie };
+  const ownBrowser = (request.headers.cookie ?? '')
+    .split(';')
+    .some((pair) => pair.trim().startsWith(`${OWN_BROWSER_COOKIE}=`));
+  const headers = ownBrowser ? request.headers : { ...request.headers, cookie: sessionCookie };
   const upstream = httpRequest(
     { host: HOST, port: CONSOLE_PORT, method: request.method, path: request.url, headers },
     (answer) => {

@@ -1,0 +1,936 @@
+# The account console's passkeys page (#686; ACC-04, ADR-020 §1 and §3), as the console draws it
+# (apps/account-console/src/components/passkeys.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml), under the heading and line every page of a sign-in method has
+# (MethodPage, apps/account-console/src/components/sign-in-methods.tsx).
+#
+# - The page renders on the server and lists the passkeys without JavaScript; adding, renaming and removing run in its
+#   script (script: actions), which posts JSON to the console's action route. Add a passkey is rendered disabled until
+#   the script runs, and a browser without it reads why.
+# - Each passkey is an item of the list, named by its name as a heading, which describes its Rename and Remove: whether
+#   it syncs, where it is kept when the realm knows it, when it was added and when it last signed in (or Never). The
+#   only passkey of an account with no password says it is the only way in. Here one item stands for them all.
+# - What a change says sits above the list. After a removal it takes the focus, since the Remove that was pressed is
+#   gone with its passkey; after a rename, the dialog gives the focus back to Rename.
+# - The two dialogs are the design system's Dialog (libs/ui/src/interactive/dialog.tsx): the rename as a dialog with a
+#   form, the removal as an alert dialog, each labelled by its title; each traps the focus, gives it back to the
+#   button that opened it when it closes, and cannot be closed while its change is on its way.
+# - Not drawn: the shell, the way back to the sign-in and security section, the dates' text, the provider's name, the
+#   note that only the newest passkeys are shown, the empty list, the status while a change is on its way, and the link
+#   that continues a new sign-in by hand.
+schema: delurio-graph/0
+kind: ui
+id: account.console-passkeys
+flow: account.console-passkeys
+status: captured
+title: The account console's passkeys page
+catalog: catalog/en.json
+locales: [en]
+task: { key: Passkeys.task }
+changes: { key: Passkeys.changes }
+samples:
+  passkey: Phone
+  errorCode: service_unavailable
+
+focus:
+  passkeyRemoved: removedStatus
+  alreadyRemoved: alreadyRemovedStatus
+  renameClosed: renameButton
+  passkeyRenamed: renameButton
+  removalClosed: removeButton
+  nameRefused: nameField
+
+nodes:
+  passkeysPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:636
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Passkeys.heading }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/sign-in-methods.tsx:465
+  intro:
+    type: text
+    component: Text
+    text: { key: Passkeys.intro }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/sign-in-methods.tsx:466
+  addedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Passkeys.added, params: { passkey: passkey } }
+    in: [passkeyAdded]
+    source: apps/account-console/src/components/passkeys.tsx:117
+  recoveryCodesNote:
+    type: text
+    component: Text
+    text: { key: Passkeys.recoveryCodes }
+    in: [passkeyAdded]
+    source: apps/account-console/src/components/passkeys.tsx:119
+  noneAddedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Passkeys.noneAdded }
+    in: [noPasskeyAdded]
+    source: apps/account-console/src/components/passkeys.tsx:123
+  setUpGoneAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Passkeys.resultGone }
+    in: [setUpResultGone]
+    source: apps/account-console/src/components/account-action.tsx:352
+  renamedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Passkeys.renamed, params: { passkey: passkey } }
+    in: [passkeyRenamed]
+    source: apps/account-console/src/components/passkeys.tsx:127
+  removedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Passkeys.removed, params: { passkey: passkey } }
+    in: [passkeyRemoved]
+    source: apps/account-console/src/components/passkeys.tsx:133
+  alreadyRemovedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Passkeys.alreadyRemoved }
+    in: [alreadyRemoved]
+    source: apps/account-console/src/components/passkeys.tsx:97
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Passkeys.listHeading }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:561
+  passkeyList:
+    type: list
+    component: List
+    role: list
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:566
+  passkeyName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Passkeys.name, params: { passkey: passkey } }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:229
+  syncingLabel:
+    type: text
+    component: Text
+    text: { key: Passkeys.syncing }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:236
+  syncingValue:
+    type: text
+    component: Text
+    text: { oneOf: [Passkeys.synced, Passkeys.deviceBound] }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:238
+  providerLabel:
+    type: text
+    component: Text
+    text: { key: Passkeys.provider }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:246
+  createdLabel:
+    type: text
+    component: Text
+    text: { key: Passkeys.created }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:252
+  lastUsedLabel:
+    type: text
+    component: Text
+    text: { key: Passkeys.lastUsed }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:257
+  neverUsed:
+    type: text
+    component: Text
+    text: { key: Passkeys.neverUsed }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:260
+  onlyWayNote:
+    type: text
+    component: Text
+    text: { key: Passkeys.onlyWay }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:269
+  renameButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Passkeys.rename }
+    text: { key: Passkeys.rename }
+    emits: OPEN_RENAME
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:278
+  removeButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Passkeys.remove }
+    text: { key: Passkeys.remove }
+    emits: OPEN_REMOVE
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:287
+  addHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Passkeys.add.heading }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:466
+  addLead:
+    type: text
+    component: Text
+    text: { key: Passkeys.add.lead }
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:470
+  addButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Passkeys.add.button }
+    text: { key: Passkeys.add.button }
+    emits: ADD
+    in:
+      - passkeys_page.shown
+      - passkeyAdded
+      - noPasskeyAdded
+      - setUpResultGone
+      - addRefused
+      - addSignedOut
+      - renameClosed
+      - passkeyRenamed
+      - removalClosed
+      - passkeyRemoved
+      - alreadyRemoved
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:479
+  addRefusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [Passkeys.unavailable, Passkeys.refused] }
+    in: [addRefused]
+    source: apps/account-console/src/components/passkeys.tsx:101
+  addSignedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Passkeys.signedOut }
+    in: [addSignedOut]
+    source: apps/account-console/src/components/passkeys.tsx:106
+  renameDialog:
+    type: page
+    component: Page
+    role: dialog
+    name: { labelledBy: renameTitle }
+    in:
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:345
+  renameTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Passkeys.renameDialog.title }
+    in:
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:345
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Passkeys.renameDialog.label }
+    text: { key: Passkeys.renameDialog.label }
+    value: { literal: Phone }
+    in:
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:369
+  nameHelp:
+    type: text
+    component: Text
+    text: { key: Passkeys.renameDialog.help }
+    in:
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:383
+  nameError:
+    type: text
+    component: Text
+    text: { key: Passkeys.renameDialog.invalid }
+    in: [nameRefused]
+    source: apps/account-console/src/components/passkeys.tsx:387
+  renameCancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Passkeys.renameDialog.cancel }
+    text: { key: Passkeys.renameDialog.cancel }
+    emits: CANCEL
+    in:
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:351
+  renameSave:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Passkeys.renameDialog.save }
+    text: { key: Passkeys.renameDialog.save }
+    emits: SAVE
+    in:
+      - renaming
+      - nameRefused
+      - renameChanged
+      - renameSignedOut
+      - renameRefused
+      - renameUndecided
+      - renameSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:354
+  renameChangedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Passkeys.changed }
+    in: [renameChanged]
+    source: apps/account-console/src/components/passkeys.tsx:99
+  renameSignedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Passkeys.signedOut }
+    in: [renameSignedOut, removalSignedOut]
+    source: apps/account-console/src/components/passkeys.tsx:106
+  renameRefusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Passkeys.refused, params: { errorCode: errorCode } }
+    in: [renameRefused, removalRefused]
+    source: apps/account-console/src/components/passkeys.tsx:106
+  renameUndecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Passkeys.undecided, params: { errorCode: errorCode } }
+    in: [renameUndecided, removalUndecided]
+    source: apps/account-console/src/components/passkeys.tsx:106
+  signingInStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Passkeys.signingIn }
+    in: [renameSignsInAgain, removalSignsInAgain]
+    source: apps/account-console/src/components/passkeys.tsx:106
+  removeDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: removeTitle }
+    in:
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:431
+  removeTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Passkeys.removeDialog.title, params: { passkey: passkey } }
+    in:
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:432
+  removeBody:
+    type: text
+    component: Text
+    text: { key: Passkeys.removeDialog.body }
+    in:
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:446
+  keepButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Passkeys.removeDialog.cancel }
+    text: { key: Passkeys.removeDialog.cancel }
+    emits: CANCEL
+    in:
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:438
+  confirmRemove:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: Passkeys.removeDialog.confirm }
+    text: { key: Passkeys.removeDialog.confirm }
+    emits: CONFIRM
+    in:
+      - confirmingRemoval
+      - lastCredentialRefused
+      - secondFactorRefused
+      - removalSignedOut
+      - removalRefused
+      - removalUndecided
+      - removalSignsInAgain
+    source: apps/account-console/src/components/passkeys.tsx:441
+  lastCredentialAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Passkeys.lastCredential }
+    in: [lastCredentialRefused]
+    source: apps/account-console/src/components/passkeys.tsx:93
+  secondFactorAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Passkeys.secondFactor }
+    in: [secondFactorRefused]
+    source: apps/account-console/src/components/passkeys.tsx:95
+
+edges:
+  - { labelledBy: [renameDialog, renameTitle] }
+  - { labelledBy: [removeDialog, removeTitle] }
+  - { returnsFocus: [renameDialog, renameButton] }
+  - { returnsFocus: [removeDialog, removeButton] }
+
+rules:
+  - id: ask-before-removing
+    rule: >-
+      A passkey is removed only once the person confirms it in its alert dialog; Keep it and Escape close the dialog,
+      send nothing, and give the focus back to Remove.
+  - id: name-checked-before-sent
+    rule: >-
+      A name of no character, of more than 64, or with an angle bracket or a character that renders as nothing is said
+      under the field, which takes the focus, and is never sent.
+  - id: add-needs-script
+    rule: >-
+      Add a passkey works only once the page's script runs: the realm's set-up is a sign-in the page leaves for, and
+      the page reads its result back when the person returns.
