@@ -716,6 +716,9 @@ importers:
       '@qauth-labs/server-config':
         specifier: workspace:*
         version: link:../../libs/server/config
+      '@qauth-labs/shared-account-contract':
+        specifier: workspace:*
+        version: link:../../libs/shared/account-contract
       '@qauth-labs/shared-claim-mappers':
         specifier: workspace:*
         version: link:../../libs/shared/claim-mappers
@@ -765,9 +768,6 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
-      '@qauth-labs/shared-account-contract':
-        specifier: workspace:*
-        version: link:../../libs/shared/account-contract
       '@qauth-labs/shared-test-vectors':
         specifier: workspace:*
         version: link:../../libs/shared/test-vectors

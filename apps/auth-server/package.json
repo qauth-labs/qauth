@@ -39,6 +39,7 @@
     "@qauth-labs/realm-file": "workspace:*",
     "@qauth-labs/server-config": "workspace:*",
     "@qauth-labs/shared-validation": "workspace:*",
+    "@qauth-labs/shared-account-contract": "workspace:*",
     "@qauth-labs/shared-claim-mappers": "workspace:*",
     "@qauth-labs/shared-errors": "workspace:*",
     "@qauth-labs/shared-events": "workspace:*",
@@ -54,7 +55,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@qauth-labs/shared-account-contract": "workspace:*",
     "@qauth-labs/shared-test-vectors": "workspace:*",
     "@qauth-labs/shared-testing": "workspace:*",
     "@types/pngjs": "catalog:",
