@@ -10,8 +10,12 @@
  *   is done, and Playwright waits for it. `POST /__checks/sign-in`, which the
  *   front answers itself, signs the admin in again: a security operation
  *   needs a sign-in of the last five minutes, and a check that runs one
- *   (#679's end-to-end test) asks for it first. The new session is that
- *   browser's alone: the answer sets a cookie, `qauth-checks-session`, by
+ *   (#679's end-to-end test) asks for it first. Every such sign-in starts
+ *   from this script's one address, and the console lets an address start
+ *   only so many a minute (`src/server/sign-in-limit.ts`): one it refuses
+ *   (429) waits out the window its `Retry-After` names and starts again, as
+ *   a browser told so would, rather than failing the check that asked for
+ *   it (#704). The new session is that browser's alone: the answer sets a cookie, `qauth-checks-session`, by
  *   which the front sends it that session from then on. Every other browser
  *   keeps the session it had, so a page another check loaded, and the CSRF
  *   token the console bound to that session, keep working while the checks
@@ -152,9 +156,30 @@ async function consoleFetch(path: string, cookie?: string): Promise<Response> {
 const pairsOf = (response: Response): string[] =>
   response.headers.getSetCookie().map((cookie) => cookie.split(';')[0] ?? '');
 
+/** The longest a sign-in waits for the console's sign-in window to end. */
+const SIGN_IN_WAIT_MS = 65_000;
+
+/**
+ * Start a sign-in at the console. One the console refuses because this
+ * address started too many in its window (429) is started again once the
+ * window its `Retry-After` names has ended, for at most `SIGN_IN_WAIT_MS`.
+ */
+async function startSignIn(): Promise<Response> {
+  const deadline = Date.now() + SIGN_IN_WAIT_MS;
+  let start = await consoleFetch('/auth/login');
+  while (start.status === 429 && Date.now() < deadline) {
+    await start.body?.cancel();
+    const seconds = Number.parseInt(start.headers.get('retry-after') ?? '', 10);
+    const waitMs = Math.min(Number.isFinite(seconds) && seconds > 0 ? seconds : 1, 60) * 1000;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, deadline - Date.now())));
+    start = await consoleFetch('/auth/login');
+  }
+  return start;
+}
+
 /** Sign `subject` in through the console's own routes, as a browser would. */
 async function signIn(subject: string = ADMIN_SUBJECT): Promise<Session> {
-  const start = await consoleFetch('/auth/login');
+  const start = await startSignIn();
   const location = start.headers.get('location');
   if (start.status !== 302 || location === null) throw new Error(`sign-in: ${start.status}`);
   const login = pairsOf(start).join('; ');
