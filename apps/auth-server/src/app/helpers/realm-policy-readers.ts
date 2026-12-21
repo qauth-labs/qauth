@@ -89,6 +89,10 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // (`newFactorWindowOf` in `helpers/new-factors.ts`, #1064), read at the
   // binding.
   'accounts.newFactorWindowDays',
+  // Whether a person changes their own sign-in address (`accountPoliciesOf`
+  // in `helpers/account-policies.ts`, #690), which no environment key seeds:
+  // read by the account API's address read and change.
+  'accounts.allowIdentifierChange',
   // The ceremony app's error page (`ceremonyErrorPageOf` in
   // `helpers/ceremony-error-page.ts`, #1106), seeded by
   // `CEREMONY_APP_ERROR_PAGE` (#1118): read by an upstream provider's

@@ -202,6 +202,22 @@
                 "environmentBound": false
               }
             },
+            "allowIdentifierChange": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a person may change the address their account signs in with through the account API, after a fresh sign-in and a code mailed to the new address; off, only an admin changes it, and a contact address stays the person's to change.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
+                "seedEnv": null,
+                "direction": "false-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "credential-path"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
             "newFactorWindowDays": {
               "default": 7,
               "type": "integer",

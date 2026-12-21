@@ -60,6 +60,9 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   'sessions.idleTimeoutSeconds': [null, 'lower-is-stricter', 'loosening'],
   'accounts.requireVerifiedAccount': ['REQUIRE_VERIFIED_ACCOUNT', 'true-is-stricter', 'loosening'],
   'accounts.allowSignUp': ['ALLOW_SIGN_UP', 'false-is-stricter', 'loosening'],
+  // #690: on lets a person move their account to an address they prove, a
+  // `credential-path` loosening; no environment key seeds it.
+  'accounts.allowIdentifierChange': [null, 'false-is-stricter', 'loosening'],
   // #1064: neither way is stricter. A longer window keeps a factor bound
   // after a password-only sign-in removable with the password for longer; a
   // shorter one leaves the owner less time to undo an intruder's.
