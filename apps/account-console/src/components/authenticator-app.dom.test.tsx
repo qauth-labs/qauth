@@ -221,6 +221,9 @@ describe('setting up an authenticator app', () => {
     await press(button(en.t('account.recovery-codes.sheet.done')));
     expect(container.querySelector('[data-codes]')).toBeNull();
     expect(container.innerHTML).not.toContain(PREVIEW_RECOVERY_CODES.codes[0]);
+    // The Done that was pressed is gone with the sheet: the focus moves to what the page says.
+    const outcome = container.querySelector('[data-totp-outcome]');
+    await vi.waitFor(() => expect(document.activeElement).toBe(outcome));
   });
 
   it('says the app is added, and moves the focus there, with no codes for a later factor', async () => {

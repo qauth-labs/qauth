@@ -442,7 +442,14 @@ function AuthenticatorApp({
         </div>
       )}
       {codes === undefined ? null : (
-        <RecoveryCodeSheet set={codes} onDone={() => setCodesNow(null)} />
+        <RecoveryCodeSheet
+          set={codes}
+          onDone={() => {
+            // The sheet and its Done go: the focus moves to what the page says.
+            focusNext.current = 'outcome';
+            setCodesNow(null);
+          }}
+        />
       )}
       <Text data-totp-status={enabled ? 'on' : 'off'}>
         {enabled ? t('account.totp.status.on') : t('account.totp.status.off')}
