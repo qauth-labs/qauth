@@ -646,7 +646,10 @@ describe('the hosted account pages (#844, real containers)', () => {
     const page = await overview(browser);
     expect(page.body).toContain(escaped(who.email));
     expect(csrfOf(page.body).length).toBeGreaterThan(20);
-    expect(await eventsOf('user.signed_in', who.userId)).toEqual([{ method: 'password' }]);
+    // With the session it started and when (#689).
+    expect(await eventsOf('user.signed_in', who.userId)).toEqual([
+      { method: 'password', sid: expect.any(String), authenticatedAt: expect.any(String) },
+    ]);
   });
 
   it('refuses every change without a fresh sign-in with the strongest factor, and makes it after one (#663)', async () => {

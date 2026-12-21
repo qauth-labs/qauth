@@ -823,7 +823,7 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       actor: { type: 'user', id: userId },
       subject: { type: 'user', id: userId },
       request: { ip: BERLIN_ADDRESS, userAgent: FIREFOX_ON_LINUX },
-      data: { method: 'passkey', sid: randomUUID() },
+      data: { method: 'passkey', sid: randomUUID(), authenticatedAt: new Date().toISOString() },
     });
     const { token } = await consoleToken(userId);
 
