@@ -7,6 +7,7 @@ import {
   MAX_PENDING_PER_PERSON,
   PENDING_LIFETIME_MS,
   resumePath,
+  SignInRenewalNeeded,
 } from './account-actions';
 import { type AccountApi, AccountApiError } from './account-api';
 
@@ -260,6 +261,69 @@ describe('an action that ends the console’s refresh token (#685)', () => {
       reasons: ['too_short'],
       name: 'password.change',
     });
+  });
+
+  it('renews the sign-in before an action that needs a token naming the browser’s session, once (#688)', async () => {
+    const tokens = { named: false };
+    const calls: string[] = [];
+    const runner = createActionRunner({
+      actions: {
+        'test.keep': {
+          async run(api: AccountApi) {
+            if (!tokens.named) throw new SignInRenewalNeeded();
+            await api.call('POST', '/kept');
+            return null;
+          },
+        },
+      },
+    });
+    const api: AccountApi = {
+      async call(_method, path) {
+        calls.push(path);
+        return { status: 204, data: undefined };
+      },
+    };
+    const run = await runner.run(
+      api,
+      'person',
+      { action: 'run', name: 'test.keep', input: undefined },
+      '/sessions'
+    );
+    // A renewal with no `max_age`, coming back to resume the kept action.
+    expect(run.kind).toBe('renewSignIn');
+    const url = (run as { url: string }).url;
+    expect(url).not.toContain('maxAge');
+    expect(new URL(url, 'https://account.example').searchParams.get('returnTo')).toMatch(
+      /^\/sessions\?resume=/
+    );
+    expect(calls).toEqual([]);
+    // Another person cannot resume it.
+    expect(await runner.run(api, 'other', { action: 'resume', id: idOf(url) }, '/')).toEqual({
+      kind: 'closed',
+    });
+    tokens.named = true;
+    expect(
+      await runner.run(api, 'person', { action: 'resume', id: idOf(url) }, '/sessions')
+    ).toEqual({ kind: 'done', name: 'test.keep', data: null });
+    expect(calls).toEqual(['/kept']);
+
+    // A resumed run that still needs it is refused, never sent round again.
+    tokens.named = false;
+    const again = await runner.run(
+      api,
+      'person',
+      { action: 'run', name: 'test.keep', input: undefined },
+      '/sessions'
+    );
+    expect(
+      await runner.run(
+        api,
+        'person',
+        { action: 'resume', id: idOf((again as { url: string }).url) },
+        '/sessions'
+      )
+    ).toEqual({ kind: 'refused', status: 409, code: 'sign_in_not_renewed', name: 'test.keep' });
+    expect(calls).toEqual(['/kept']);
   });
 });
 

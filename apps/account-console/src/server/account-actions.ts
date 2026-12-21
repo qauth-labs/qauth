@@ -38,6 +38,16 @@ import { LOGIN_PATH } from './console-auth';
  * page with `?resume=<id>`. The realm's browser session, which the change
  * kept, signs the browser in again at once, the new session replaces the old
  * one, and back on the page the resume answers the kept result, once.
+ *
+ * An action that needs an access token issued through the browser's own
+ * session at the realm (#688: "sign out everywhere else" keeps the session
+ * the token names in its `sid`, and a refreshed token names none) throws
+ * {@link SignInRenewalNeeded} before it changes anything. The runner then
+ * keeps the action as it keeps one waiting for a challenge's sign-in, and
+ * answers `renewSignIn`: the console's sign-in with no `max_age`, which the
+ * realm's session answers at once, coming back with `?resume=<id>`. The
+ * resume runs the action with the new sign-in's token; one that still needs
+ * a renewal then is refused (`sign_in_not_renewed`), never sent round again.
  */
 
 /** How long an action waits for its sign-in: the realm's sign-in pages take minutes, not hours. */
@@ -94,6 +104,19 @@ export interface AccountAction {
   readonly renewsSignIn?: boolean;
 }
 
+/**
+ * Thrown by an action, before it changes anything, when the session's access
+ * token does not name the browser's session at the realm (its `sid`): a
+ * refreshed token does not. The runner renews the console's sign-in, whose
+ * code exchange gives a token that does, and runs the action again (#688).
+ */
+export class SignInRenewalNeeded extends Error {
+  constructor() {
+    super('The action needs an access token issued through the browser session.');
+    this.name = 'SignInRenewalNeeded';
+  }
+}
+
 /** The actions of the console's sections, by name, such as `password.change`. */
 export type AccountActions = Readonly<Record<string, AccountAction>>;
 
@@ -119,7 +142,9 @@ export type ActionResult =
       /**
        * Done, and the console's own refresh token with it: the console's
        * sign-in, which the page follows at once, coming back to read the
-       * kept result.
+       * kept result. Or not done yet, and waiting for that sign-in to give
+       * a token issued through the browser's session (`SignInRenewalNeeded`),
+       * coming back to resume the action.
        */
       readonly kind: 'renewSignIn';
       readonly url: string;
@@ -249,13 +274,17 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     return id;
   }
 
-  /** Run `name` once, and read what the account API answered. */
+  /**
+   * Run `name` once, and read what the account API answered. `resumed` says
+   * it comes back from a sign-in it waited for.
+   */
   async function attempt(
     api: AccountApi,
     owner: string,
     name: string,
     input: unknown,
-    returnTo: string
+    returnTo: string,
+    resumed = false
   ): Promise<ActionResult> {
     const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
     if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
@@ -264,6 +293,22 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       data = await action.run(api, input);
     } catch (error) {
       if (error instanceof SessionError) return { kind: 'signedOut' };
+      if (error instanceof SignInRenewalNeeded) {
+        // Once: a sign-in that came back without such a token is not tried again.
+        if (resumed) return { kind: 'refused', status: 409, code: 'sign_in_not_renewed', name };
+        // Nothing changed: the action waits for the sign-in that renews the token.
+        const id = keep({
+          kind: 'action',
+          owner,
+          name,
+          input,
+          until: now() + PENDING_LIFETIME_MS,
+        });
+        return {
+          kind: 'renewSignIn',
+          url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(returnTo, id))}`,
+        };
+      }
       if (!(error instanceof AccountApiError)) throw error;
       if (error.isFreshAuthenticationChallenge) {
         // Nothing changed: the action waits for the sign-in the API asks for.
@@ -326,7 +371,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       // Once: a second resume of the same id finds nothing.
       pending.delete(input.id);
       if (entry.kind === 'result') return entry.result;
-      return attempt(api, owner, entry.name, entry.input, returnTo);
+      return attempt(api, owner, entry.name, entry.input, returnTo, true);
     },
   };
 }
