@@ -25,7 +25,7 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 | `/profile`        | Profile (#698).                                                                                                                                                    |
 | `/security`       | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                |
 | `/security/…`     | The pages of the passkeys, the authenticator app and the recovery codes (`passkeys`, `authenticator-app`, `recovery-codes`), empty until #686 and #687 fill them.  |
-| `/sessions`       | Sessions (#688).                                                                                                                                                   |
+| `/sessions`       | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                        |
 | `/security-log`   | Security log (#689).                                                                                                                                               |
 | `/connected-apps` | Connected apps (#691).                                                                                                                                             |
 
@@ -87,6 +87,37 @@ A change ends every refresh-token family of the account, the console's own too (
 browser session, which the change kept, signs the browser in again without a page, and the page
 then says the password is changed.
 
+## Sessions
+
+`/sessions` (`src/components/sessions.tsx`) reads the account API's `account.sessions.list` on the
+server (`src/server/sessions.ts`), up to 100, the most recently used first, and lists each: its
+device, read from its user agent, its approximate location (a region and its country, or Unknown,
+from the realm's offline location database; never the address), when it signed in and when it
+was last active (dates in the reader's time zone once the page runs, in UTC in the server's
+render). The session this browser signed in through is marked "This session": the one the API
+marks `current`, or, when the token names none (a refreshed access token carries no `sid`), the
+one the console's own ID token named. Beyond 100, the page says only the most recent are shown.
+
+None of the section's changes asks for a recent sign-in: they only take access away.
+
+- **End session**, on every session but this browser's (whose sign-out is the header's): the
+  `sessions.end` action, which takes a session id alone. The session leaves the list and the page
+  says its device is signed out, or that it was already (`404`); the focus moves to what it says.
+- **Sign out everywhere…** opens an alert dialog, which keeps the focus inside while it is open,
+  cannot be closed while its change is on its way, and gives the focus back to the button when
+  it closes. It opens afresh each time, with "Stay signed in on this browser" off.
+  - Off, the `sessions.endAll` action ends every session, this browser's too, and every
+    refresh-token family of the account. The page then posts the console's own sign-out, which
+    goes through the realm's end-session endpoint to `/signed-out`.
+  - On, the `sessions.endOthers` action keeps this browser's session, which the API finds by the
+    token's `sid`: when the console's token names none, the action first renews the console's
+    sign-in (below) so that its token does, and runs once the browser is back. The end ends the
+    console's own refresh token too, so the console signs in again through the kept session, and
+    the page says every other browser and device was signed out.
+
+Apps that use the account are told of each end (back-channel logout) and can no longer renew
+their access; an access an app already holds runs out on its own, which the page says.
+
 ## Sign-in and sessions
 
 `src/server/console-auth.ts`, with `@qauth-labs/node`:
@@ -119,7 +150,8 @@ process's memory, so several instances of the console need sticky sessions.
 
 `POST /actions/account` (`src/server/account-actions.ts`) runs a change of a section for the
 signed-in person, and only the changes the sections register (`src/server/actions.ts`:
-`password.change` so far): it is no proxy to the account API. It takes JSON of 64 KiB at most, from the
+`password.change`, `sessions.end`, `sessions.endOthers` and `sessions.endAll` so far): it is no
+proxy to the account API. It takes JSON of 64 KiB at most, from the
 console's own pages, with the check value:
 
 - `{ "action": "run", "name": "<action>", "input": … }` runs the action. When the account API
@@ -132,7 +164,14 @@ console's own pages, with the check value:
   sign-in: the shell does it (`src/components/account-action.tsx`). An id that is unknown,
   expired, used or another person's answers `closed`.
 
-An action that ends the console's own refresh token (`renewsSignIn`, the password change) does
+An action that needs a token from a new sign-in before it changes anything (`sessions.endOthers`,
+whose token must name this browser's session) throws `SignInRenewalNeeded`: the console keeps it
+as it keeps a challenged one and answers `renewSignIn` with `?resume=<id>`, the console's sign-in
+with no `maxAge`, and the resume runs it. A resumed run that needs one again is refused
+(`409 sign_in_not_renewed`), never sent round again.
+
+An action that ends the console's own refresh token (`renewsSignIn`, the password change and
+`sessions.endOthers`) does
 not answer `done` at once: the console keeps the result for that person, for ten minutes and one
 read, and answers `{ "kind": "renewSignIn", "url": … }`, the console's sign-in with no `maxAge`,
 coming back to the page with `?renewed=<id>`. The page follows it at once, and so does the shell
