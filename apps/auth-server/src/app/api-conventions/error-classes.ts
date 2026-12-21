@@ -42,7 +42,9 @@ import { AccountAdministrationConflictError } from '../helpers/account-administr
 import { AccountDeletionConflictError } from '../helpers/account-deletion-errors';
 import {
   AccountFactorConflictError,
+  AddressChangeConflictError,
   DelegatedTokenRefusedError,
+  DisabledByRealmError,
   InsufficientUserAuthenticationError,
   InvalidCodeError,
   InvalidCurrentPasswordError,
@@ -467,6 +469,11 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // stand recovery codes in for).
   { errorClass: InvalidCodeError, code: 'invalid_code', oauthError: 'invalid_request' },
   { errorClass: AccountFactorConflictError, code: 'conflict', oauthError: 'invalid_request' },
+  // The account API's address change (#690): one the account's addresses
+  // do not take as they stand, and a sign-in address change the realm keeps
+  // for an admin.
+  { errorClass: AddressChangeConflictError, code: 'conflict', oauthError: 'invalid_request' },
+  { errorClass: DisabledByRealmError, code: 'disabled_by_realm', oauthError: 'access_denied' },
   // A "this wasn't me" on an entry the security log does not let be
   // reported (#689).
   { errorClass: SecurityLogReportConflictError, code: 'conflict', oauthError: 'invalid_request' },

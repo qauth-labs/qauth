@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { env } from '../../../config/env';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { rfc3339 } from '../../api-conventions/time';
+import { readAddresses } from '../../helpers/account-addresses';
 import { InvalidCurrentPasswordError } from '../../helpers/account-operation-errors';
 import {
   ACCOUNT_LOOKUP_RETRY_SECONDS,
@@ -113,7 +114,13 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
     config: { surface: 'api' },
     handler: async (request, reply) => {
       const realm = requestRealm(request);
-      const methods = await readSignInMethods(fastify, realm.id, tokenUserIdOf(request));
+      const userId = tokenUserIdOf(request);
+      const methods = await readSignInMethods(fastify, realm.id, userId);
+      // The account's notices go to its password's address, or to the
+      // contact address a code proved for an account without one (#690).
+      const hasContactAddress =
+        methods.password.address !== undefined ||
+        (await readAddresses(fastify, realm, userId)).contactAddress !== null;
       // `Cache-Control: no-store` comes from the account API's own hook.
       return reply.send({
         password: {
@@ -135,8 +142,7 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
           remaining: Math.min(methods.recoveryCodes.unused, MAX_RECOVERY_CODES),
         },
         linkedAccounts: { count: Math.min(methods.linkedCount, MAX_LINKED_ACCOUNTS) },
-        // The account's notices go to its password's address.
-        hasContactAddress: methods.password.address !== undefined,
+        hasContactAddress,
         freshAuthenticationFactor: methods.requiredFactor,
       });
     },
