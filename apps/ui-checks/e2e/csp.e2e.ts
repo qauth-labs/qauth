@@ -3472,19 +3472,20 @@ test.describe('the account console’s sessions page', () => {
           document.querySelector('[role="alertdialog"]')?.contains(document.activeElement) ?? false
       );
 
-    // By keyboard: the opener, then Enter.
+    // By keyboard: the opener, then Enter. The dialog moves the focus in a frame after it
+    // shows, so the check waits for it rather than reading it once.
     await opener.focus();
     await page.keyboard.press('Enter');
     await expect(dialog).toBeVisible();
-    expect(await focusInDialog()).toBe(true);
+    await expect.poll(focusInDialog, { message: 'when it opens' }).toBe(true);
     // Tab and Shift+Tab go round inside it, past every control and back, never out.
     for (let step = 0; step < 6; step += 1) {
       await page.keyboard.press('Tab');
-      expect(await focusInDialog(), `after Tab ${step + 1}`).toBe(true);
+      await expect.poll(focusInDialog, { message: `after Tab ${step + 1}` }).toBe(true);
     }
     for (let step = 0; step < 6; step += 1) {
       await page.keyboard.press('Shift+Tab');
-      expect(await focusInDialog(), `after Shift+Tab ${step + 1}`).toBe(true);
+      await expect.poll(focusInDialog, { message: `after Shift+Tab ${step + 1}` }).toBe(true);
     }
     // The choice to stay signed in here, by keyboard: the confirm button says what it does now.
     await dialog.getByLabel('Stay signed in on this browser').focus();
