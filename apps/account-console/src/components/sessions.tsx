@@ -253,27 +253,8 @@ const EVERYWHERE_ID = 'sign-out-everywhere';
  */
 function SignOutEverywhere({ csrf }: { readonly csrf: string }) {
   const { t } = useTranslator();
-  const { state, run } = useAccountAction(csrf);
   const [open, setOpen] = useState(false);
-  const [keep, setKeep] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
   const signOutForm = useRef<HTMLFormElement>(null);
-
-  const result = state.kind === 'finished' ? state.result : undefined;
-  // Following a sign-in, or signing out: the page is leaving, and nothing more is pressed.
-  const leaving = signingOut || result?.kind === 'renewSignIn' || result?.kind === 'signInAgain';
-  const pending = state.kind === 'running' || leaving;
-
-  const confirm = () => {
-    void run(keep ? SESSIONS_END_OTHERS_ACTION : SESSIONS_END_ALL_ACTION).then((answer) => {
-      if (answer.kind === 'done' && answer.name === SESSIONS_END_ALL_ACTION) {
-        // Every session ended, this browser's too: the console's sign-out
-        // drops its own and goes through the realm's end-session endpoint.
-        setSigningOut(true);
-        signOutForm.current?.submit();
-      }
-    });
-  };
 
   return (
     <section
@@ -294,55 +275,95 @@ function SignOutEverywhere({ csrf }: { readonly csrf: string }) {
         <input type="hidden" name="csrf" value={csrf} />
       </form>
       {open ? (
-        <Dialog
-          variant="alertdialog"
-          title={t('account.sessions.everywhere.dialog.title')}
-          dismissible={!pending}
+        // Mounted for each opening: it starts with this browser not kept and no answer.
+        <SignOutEverywhereDialog
+          csrf={csrf}
           onClose={() => setOpen(false)}
-          footer={
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setOpen(false)}
-                disabled={pending}
-              >
-                {t('account.sessions.everywhere.dialog.cancel')}
-              </Button>
-              <Button type="button" variant="destructive" onClick={confirm} loading={pending}>
-                {keep
-                  ? t('account.sessions.everywhere.dialog.confirm-others')
-                  : t('account.sessions.everywhere.dialog.confirm')}
-              </Button>
-            </>
-          }
-        >
-          <p>{t('account.sessions.everywhere.dialog.body')}</p>
-          <Checkbox
-            name="keepCurrent"
-            checked={keep}
-            onChange={setKeep}
-            disabled={pending}
-            description={t('account.sessions.everywhere.dialog.keep.description')}
-          >
-            {t('account.sessions.everywhere.dialog.keep')}
-          </Checkbox>
-          {signingOut ? (
-            <Alert variant="info">{t('account.sessions.everywhere.signing-out')}</Alert>
-          ) : result?.kind === 'renewSignIn' ? (
-            // Before the change, for a token that names this browser's
-            // session, or after it, for the console's own ended refresh
-            // token: either way the console signs in again, asking nothing.
-            <Alert variant="info">
-              {t('account.sessions.everywhere.renewing')}{' '}
-              <a href={result.url}>{t('account.action.renewing-link')}</a>
-            </Alert>
-          ) : result === undefined ? null : (
-            <ActionOutcome result={result} />
-          )}
-        </Dialog>
+          signOutHere={() => signOutForm.current?.submit()}
+        />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * The dialog of "Sign out everywhere": it ends every session, or every one
+ * but this browser's, and says what follows. Once every session ended, this
+ * browser's too, `signOutHere` signs the console out.
+ */
+function SignOutEverywhereDialog({
+  csrf,
+  onClose,
+  signOutHere,
+}: {
+  readonly csrf: string;
+  readonly onClose: () => void;
+  readonly signOutHere: () => void;
+}) {
+  const { t } = useTranslator();
+  const { state, run } = useAccountAction(csrf);
+  const [keep, setKeep] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const result = state.kind === 'finished' ? state.result : undefined;
+  // Following a sign-in, or signing out: the page is leaving, and nothing more is pressed.
+  const leaving = signingOut || result?.kind === 'renewSignIn' || result?.kind === 'signInAgain';
+  const pending = state.kind === 'running' || leaving;
+
+  const confirm = () => {
+    void run(keep ? SESSIONS_END_OTHERS_ACTION : SESSIONS_END_ALL_ACTION).then((answer) => {
+      if (answer.kind === 'done' && answer.name === SESSIONS_END_ALL_ACTION) {
+        // Every session ended, this browser's too: the console's sign-out
+        // drops its own and goes through the realm's end-session endpoint.
+        setSigningOut(true);
+        signOutHere();
+      }
+    });
+  };
+
+  return (
+    <Dialog
+      variant="alertdialog"
+      title={t('account.sessions.everywhere.dialog.title')}
+      dismissible={!pending}
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+            {t('account.sessions.everywhere.dialog.cancel')}
+          </Button>
+          <Button type="button" variant="destructive" onClick={confirm} loading={pending}>
+            {keep
+              ? t('account.sessions.everywhere.dialog.confirm-others')
+              : t('account.sessions.everywhere.dialog.confirm')}
+          </Button>
+        </>
+      }
+    >
+      <p>{t('account.sessions.everywhere.dialog.body')}</p>
+      <Checkbox
+        name="keepCurrent"
+        checked={keep}
+        onChange={setKeep}
+        disabled={pending}
+        description={t('account.sessions.everywhere.dialog.keep.description')}
+      >
+        {t('account.sessions.everywhere.dialog.keep')}
+      </Checkbox>
+      {signingOut ? (
+        <Alert variant="info">{t('account.sessions.everywhere.signing-out')}</Alert>
+      ) : result?.kind === 'renewSignIn' ? (
+        // Before the change, for a token that names this browser's
+        // session, or after it, for the console's own ended refresh
+        // token: either way the console signs in again, asking nothing.
+        <Alert variant="info">
+          {t('account.sessions.everywhere.renewing')}{' '}
+          <a href={result.url}>{t('account.action.renewing-link')}</a>
+        </Alert>
+      ) : result === undefined ? null : (
+        <ActionOutcome result={result} />
+      )}
+    </Dialog>
   );
 }
 

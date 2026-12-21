@@ -182,6 +182,28 @@ describe('sign out everywhere', () => {
     expect(bodies).toEqual([]);
   });
 
+  it('opens afresh each time: this browser not kept, and no earlier answer', async () => {
+    answering({ kind: 'refused', status: 502, code: 'account_api_unavailable' });
+    await renderPage();
+    const opener = button(en.t('account.sessions.everywhere.open'));
+    await press(opener);
+    await act(async () => {
+      dialogOf()?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+    });
+    await press(
+      button(en.t('account.sessions.everywhere.dialog.confirm-others'), dialogOf() ?? document)
+    );
+    expect(dialogOf()?.textContent).toContain(
+      en.t('account.action.undecided', { errorCode: 'account_api_unavailable' })
+    );
+    await press(button(en.t('account.sessions.everywhere.dialog.cancel'), dialogOf() ?? document));
+    await press(opener);
+    expect(dialogOf()?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(
+      false
+    );
+    expect(dialogOf()?.textContent).not.toContain('account_api_unavailable');
+  });
+
   it('closes on Escape, ending nothing, and gives the focus back', async () => {
     const bodies = answering({ kind: 'done', name: 'sessions.endAll', data: null });
     await renderPage();
