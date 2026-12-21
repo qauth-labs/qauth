@@ -481,6 +481,14 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       return rows[0]?.credential_id;
     },
 
+    async changeOwnPasswordIdentifier(realmId, userId, change, tx) {
+      if (!UUID_SHAPE.test(userId)) return undefined;
+      const { rows } = await tx.execute<{ credential_id: string }>(
+        sql`select "credential_id" from "users_change_own_password_identifier"(${realmId}::uuid, ${userId}::uuid, ${change.from}::varchar, ${change.to}::varchar)`
+      );
+      return rows[0]?.credential_id;
+    },
+
     /**
      * Replace `credential_data` wholesale (#238).
      *

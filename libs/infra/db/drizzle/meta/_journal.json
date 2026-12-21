@@ -834,6 +834,13 @@
       "when": 1797865807858,
       "tag": "0118_user_devices_security_log",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1797879565690,
+      "tag": "0119_users_change_own_password_identifier",
+      "breakpoints": true
     }
   ]
 }
