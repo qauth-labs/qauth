@@ -112,7 +112,9 @@ describe('migration 0119 (a person’s own sign-in address change)', () => {
     expect(body).toContain(
       'DELETE FROM public."email_verification_tokens" t WHERE t."credential_id" = v_credential_id;'
     );
-    expect(body).toContain('DELETE FROM public."user_invitations" i WHERE i."user_id" = p_user_id;');
+    expect(body).toContain(
+      'DELETE FROM public."user_invitations" i WHERE i."user_id" = p_user_id;'
+    );
   });
 
   it('leaves the api role no grant on user_invitations', () => {
