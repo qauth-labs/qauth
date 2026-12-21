@@ -2,6 +2,7 @@ import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
+import { env } from '../../../config/env';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
@@ -13,6 +14,11 @@ import {
   pageAccountSessions,
 } from '../../helpers/account-sessions';
 import { deviceLabelOf } from '../../helpers/device-label';
+import {
+  approximateLocationOf,
+  type DeviceLocator,
+  deviceLocator,
+} from '../../helpers/device-location';
 import { requestRealm } from '../../helpers/request-realm';
 import { tokenUserIdOf } from './token-subject';
 
@@ -30,10 +36,19 @@ import { tokenUserIdOf } from './token-subject';
  * session only takes access away (`accountOperation`). "This session" is the
  * one the token came through, by its `sid`. A session of another user, or
  * one that has ended, is 404, as one that does not exist.
+ *
+ * Each listed session carries its approximate location (#688): the country
+ * and region the offline location database the device code-entry page reads
+ * (`DEVICE_LOCATION_DB_PATH`, #660) holds for the address the session
+ * started from. Never the address itself; without the database, or for an
+ * address it holds no country for, the session has no `location`.
  */
 
 /** The longest device label the contract's `Device.label` holds. */
 const DEVICE_LABEL_MAX_LENGTH = 96;
+
+/** The longest region name the contract's `Location.region` holds: the locator's own bound. */
+const REGION_MAX_LENGTH = 64;
 
 /** A UUID, as a token's `sid` names a session. */
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -55,6 +70,24 @@ const sessionSchema = z.object({
         .meta({ description: 'A label from the user agent, such as `Firefox on Linux`.' }),
     })
     .meta({ description: 'The device the session came from.' }),
+  location: z
+    .object({
+      country: z
+        .string()
+        .regex(/^[A-Z]{2}$/)
+        .meta({ description: 'The country, ISO 3166-1 alpha-2.' }),
+      region: z
+        .string()
+        .min(1)
+        .max(REGION_MAX_LENGTH)
+        .optional()
+        .meta({ description: 'The region, when known.' }),
+    })
+    .optional()
+    .meta({
+      description:
+        'An approximate location from an offline address database, absent when unknown. Never the address itself.',
+    }),
 });
 
 /**
@@ -87,6 +120,23 @@ function ownerOf(request: FastifyRequest): AccountSessionOwner {
     clientId: request.jwtPayload?.clientId ?? null,
     ...(act === undefined || act === null ? {} : { act }),
   };
+}
+
+/**
+ * The offline location database the device code-entry page reads, opened
+ * once per process (`deviceLocator` keeps it by its paths, so both read the
+ * same one). Without `DEVICE_LOCATION_DB_PATH` it answers nothing.
+ */
+function sessionLocator(request: FastifyRequest): Promise<DeviceLocator> {
+  return deviceLocator(
+    {
+      ...(env.DEVICE_LOCATION_DB_PATH === undefined
+        ? {}
+        : { location: env.DEVICE_LOCATION_DB_PATH }),
+      ...(env.DEVICE_NETWORK_DB_PATH === undefined ? {} : { network: env.DEVICE_NETWORK_DB_PATH }),
+    },
+    request.log
+  );
 }
 
 /** The session the token came through: its `sid`, when it names one. */
@@ -125,7 +175,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
     preValidation: list.guard,
     schema: {
       description:
-        "List the token's user's live browser sessions, most recently used first: each one's device label, when it started and when it was last used, and `current` on the one the token came through (its `sid`). Never the session's address or cookie.",
+        "List the token's user's live browser sessions, most recently used first: each one's device label, its approximate location when the offline location database knows its address, when it started and when it was last used, and `current` on the one the token came through (its `sid`). Never the session's address or cookie.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -137,6 +187,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
     config: { surface: 'api' },
     handler: async (request, reply) => {
       const currentSid = tokenSessionIdOf(request);
+      const locator = await sessionLocator(request);
       const page = await pageAccountSessions(
         fastify,
         { realmId: requestRealm(request).id, userId: tokenUserIdOf(request) },
@@ -148,13 +199,17 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
       );
       // `Cache-Control: no-store` comes from the account API's own hook.
       return reply.send({
-        items: page.items.map((item) => ({
-          id: item.sid,
-          current: item.current,
-          createdAt: rfc3339(item.createdAt),
-          lastSeenAt: rfc3339(item.lastSeenAt),
-          device: { label: deviceLabelOf(item.userAgent) },
-        })),
+        items: page.items.map((item) => {
+          const location = approximateLocationOf(locator, item.ipAddress);
+          return {
+            id: item.sid,
+            current: item.current,
+            createdAt: rfc3339(item.createdAt),
+            lastSeenAt: rfc3339(item.lastSeenAt),
+            device: { label: deviceLabelOf(item.userAgent) },
+            ...(location === undefined ? {} : { location }),
+          };
+        }),
         nextCursor: page.nextCursor,
       });
     },

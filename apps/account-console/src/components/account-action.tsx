@@ -158,6 +158,8 @@ function doneMessage(t: Translator['t'], name: string): string {
   switch (name) {
     case 'password.change':
       return t('account.action.done.password-change');
+    case 'sessions.endOthers':
+      return t('account.action.done.sessions-end-others');
     default:
       return t('account.action.done');
   }

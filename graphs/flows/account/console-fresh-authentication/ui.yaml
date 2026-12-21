@@ -44,7 +44,7 @@ nodes:
     tone: success
     text: { key: AccountAction.done }
     in: [done, done.after_renewal]
-    source: apps/account-console/src/components/account-action.tsx:171
+    source: apps/account-console/src/components/account-action.tsx:173
   renewingAlert:
     type: status
     component: Status
@@ -52,7 +52,7 @@ nodes:
     tone: info
     text: { key: AccountAction.renewing }
     in: [renew_sign_in]
-    source: apps/account-console/src/components/account-action.tsx:174
+    source: apps/account-console/src/components/account-action.tsx:176
   renewingLink:
     type: action
     component: LinkButton
@@ -61,7 +61,7 @@ nodes:
     text: { key: AccountAction.renewingLink }
     emits: NAVIGATE
     in: [renew_sign_in]
-    source: apps/account-console/src/components/account-action.tsx:176
+    source: apps/account-console/src/components/account-action.tsx:178
   closedAlert:
     type: alert
     component: Alert
@@ -70,7 +70,7 @@ nodes:
     text: { key: AccountAction.closed }
     in: [closed.gone]
     when: "mark == 'resume'"
-    source: apps/account-console/src/components/account-action.tsx:180
+    source: apps/account-console/src/components/account-action.tsx:182
   closedAfterRenewalAlert:
     type: alert
     component: Alert
@@ -79,7 +79,7 @@ nodes:
     text: { key: AccountAction.closedAfterRenewal }
     in: [closed.gone]
     when: "mark == 'renewed'"
-    source: apps/account-console/src/components/account-action.tsx:300
+    source: apps/account-console/src/components/account-action.tsx:302
   signInAgainAlert:
     type: alert
     component: Alert
@@ -87,7 +87,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signInAgain }
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:183
+    source: apps/account-console/src/components/account-action.tsx:185
   signInAgainLink:
     type: action
     component: LinkButton
@@ -96,7 +96,7 @@ nodes:
     text: { key: AccountAction.signInAgainLink }
     emits: NAVIGATE
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:185
+    source: apps/account-console/src/components/account-action.tsx:187
   signedOutAlert:
     type: alert
     component: Alert
@@ -104,7 +104,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signedOut }
     in: [signed_out.session_ended, signed_out.no_session]
-    source: apps/account-console/src/components/account-action.tsx:189
+    source: apps/account-console/src/components/account-action.tsx:191
   refusedAlert:
     type: alert
     component: Alert
@@ -123,7 +123,7 @@ nodes:
       - payload_too_large.declared
       - payload_too_large.read
       - bad_request.input
-    source: apps/account-console/src/components/account-action.tsx:194
+    source: apps/account-console/src/components/account-action.tsx:196
   undecidedAlert:
     type: alert
     component: Alert
@@ -131,7 +131,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.undecided, params: { errorCode: errorCode } }
     in: [refused.unavailable]
-    source: apps/account-console/src/components/account-action.tsx:192
+    source: apps/account-console/src/components/account-action.tsx:194
 
 rules:
   - id: no-cause-in-the-page

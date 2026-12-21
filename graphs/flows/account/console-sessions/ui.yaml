@@ -1,0 +1,549 @@
+# The account console's sessions page (#688; ACC-06, ADR-020 §3), as the console draws it
+# (apps/account-console/src/components/sessions.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml).
+#
+# - The page renders on the server and lists the sessions without JavaScript; ending one and signing out everywhere
+#   run in its script (script: actions), which posts JSON to the console's action route.
+# - Each session is an item of the list, named by its device as a heading: its approximate location (a region and its
+#   country, or Unknown), when it signed in and when it was last active, as dates. This browser's is marked This
+#   session and has a note in place of a button; every other has End session, described by its device. Here one item
+#   stands for them all.
+# - What an end says takes the focus, since its button is gone with its session: that the device is signed out, that
+#   it was already, or any other outcome of a change (flows/account/console-fresh-authentication/ui.yaml).
+# - The confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx), labelled
+#   by its title and described by its body; it traps the focus, gives it back to Sign out everywhere… when it closes,
+#   and cannot be closed while its change is on its way. It opens afresh each time, with this browser not kept.
+# - Not drawn: the shell, the dates' text, the status while a change is on its way ("Working…"), the note that only the
+#   most recently used sessions are shown, the empty list, and the link that continues a renewed sign-in by hand.
+schema: delurio-graph/0
+kind: ui
+id: account.console-sessions
+flow: account.console-sessions
+status: captured
+title: The account console's sessions page
+catalog: catalog/en.json
+locales: [en]
+task: { key: Sessions.task }
+changes: { key: Sessions.changes }
+samples:
+  device: Safari on iPhone
+  region: Berlin
+  country: Germany
+  errorCode: service_unavailable
+
+focus:
+  sessionEnded: endedStatus
+  sessionAlreadyEnded: alreadyEndedStatus
+  endSignedOut: endSignedOutAlert
+  endRefused: endRefusedAlert
+  endUndecided: endUndecidedAlert
+  dialogClosed: everywhereOpen
+
+nodes:
+  sessionsPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:375
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Sessions.heading }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:389
+  intro:
+    type: text
+    component: Text
+    text: { key: Sessions.intro }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:390
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Sessions.listHeading }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:217
+  sessionList:
+    type: list
+    component: List
+    role: list
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:232
+  deviceName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Sessions.device, params: { device: device } }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:108
+  thisSessionMark:
+    type: text
+    component: Text
+    text: { key: Sessions.thisSession }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:113
+  locationLabel:
+    type: text
+    component: Text
+    text: { key: Sessions.location }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:121
+  locationValue:
+    type: text
+    component: Text
+    text: { oneOf: [Sessions.locationValue, Sessions.unknown] }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:57
+  createdLabel:
+    type: text
+    component: Text
+    text: { key: Sessions.created }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:126
+  lastSeenLabel:
+    type: text
+    component: Text
+    text: { key: Sessions.lastSeen }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:131
+  thisSessionNote:
+    type: text
+    component: Text
+    text: { key: Sessions.thisSessionNote }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:138
+  endButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Sessions.end }
+    text: { key: Sessions.end }
+    emits: END_SESSION
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:142
+  endedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Sessions.ended, params: { device: device } }
+    in: [sessionEnded]
+    source: apps/account-console/src/components/sessions.tsx:169
+  alreadyEndedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Sessions.alreadyEnded, params: { device: device } }
+    in: [sessionAlreadyEnded]
+    source: apps/account-console/src/components/sessions.tsx:172
+  endSignedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Sessions.signedOut }
+    in: [endSignedOut]
+    source: apps/account-console/src/components/account-action.tsx:191
+  endRefusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Sessions.refused, params: { errorCode: errorCode } }
+    in: [endRefused]
+    source: apps/account-console/src/components/account-action.tsx:196
+  endUndecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Sessions.undecided, params: { errorCode: errorCode } }
+    in: [endUndecided]
+    source: apps/account-console/src/components/account-action.tsx:194
+  everywhereHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Sessions.everywhere.heading }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:265
+  everywhereLead:
+    type: text
+    component: Text
+    text: { key: Sessions.everywhere.lead }
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:268
+  everywhereOpen:
+    type: action
+    component: Button
+    role: button
+    tone: danger
+    name: { key: Sessions.everywhere.open }
+    text: { key: Sessions.everywhere.open }
+    emits: OPEN_DIALOG
+    in:
+      [
+        sessions_section.shown,
+        confirming,
+        sessionEnded,
+        sessionAlreadyEnded,
+        endSignedOut,
+        endRefused,
+        endUndecided,
+        dialogClosed,
+        signedOutEverywhere,
+        everywhereSignedOut,
+        everywhereRefused,
+        everywhereUndecided,
+        othersSignedOut,
+      ]
+    source: apps/account-console/src/components/sessions.tsx:270
+  othersStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Sessions.othersDone }
+    in: [othersSignedOut]
+    source: apps/account-console/src/components/account-action.tsx:173
+  dialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: dialogTitle }
+    in:
+      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+    source: apps/account-console/src/components/sessions.tsx:325
+  dialogTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Sessions.dialog.title }
+    in:
+      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+    source: apps/account-console/src/components/sessions.tsx:327
+  dialogBody:
+    type: text
+    component: Text
+    text: { key: Sessions.dialog.body }
+    in:
+      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+    source: apps/account-console/src/components/sessions.tsx:343
+  keepBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    name: { key: Sessions.dialog.keep }
+    text: { key: Sessions.dialog.keep }
+    checked: false
+    emits: KEEP
+    in:
+      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+    source: apps/account-console/src/components/sessions.tsx:344
+  keepDescription:
+    type: text
+    component: Text
+    text: { key: Sessions.dialog.keepDescription }
+    in:
+      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+    source: apps/account-console/src/components/sessions.tsx:349
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Sessions.dialog.cancel }
+    text: { key: Sessions.dialog.cancel }
+    emits: CANCEL
+    in:
+      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+    source: apps/account-console/src/components/sessions.tsx:332
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { oneOf: [Sessions.dialog.confirm, Sessions.dialog.confirmOthers] }
+    text: { oneOf: [Sessions.dialog.confirm, Sessions.dialog.confirmOthers] }
+    emits: CONFIRM
+    in:
+      [confirming, signedOutEverywhere, everywhereSignedOut, everywhereRefused, everywhereUndecided]
+    source: apps/account-console/src/components/sessions.tsx:335
+  signingOutStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Sessions.dialog.signingOut }
+    in: [signedOutEverywhere]
+    source: apps/account-console/src/components/sessions.tsx:354
+  dialogSignedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Sessions.signedOut }
+    in: [everywhereSignedOut]
+    source: apps/account-console/src/components/account-action.tsx:191
+  dialogRefusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Sessions.refused, params: { errorCode: errorCode } }
+    in: [everywhereRefused]
+    source: apps/account-console/src/components/account-action.tsx:196
+  dialogUndecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Sessions.undecided, params: { errorCode: errorCode } }
+    in: [everywhereUndecided]
+    source: apps/account-console/src/components/account-action.tsx:194
+
+edges:
+  - { labelledBy: [dialog, dialogTitle] }
+  - { returnsFocus: [dialog, everywhereOpen] }
+
+rules:
+  - id: ask-before-everywhere
+    rule: >-
+      Signing out everywhere ends nothing until the person confirms it in its alert dialog; Cancel and Escape close
+      the dialog, send nothing, and give the focus back to Sign out everywhere….
+  - id: no-end-of-this-session
+    rule: >-
+      This browser's session has no End session of its own: the header's Sign out signs it out, and Sign out
+      everywhere ends it with the others unless the person keeps it.

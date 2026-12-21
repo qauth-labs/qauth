@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The account console's sessions, and sign out everywhere** ([#688],
+  ADR-020 §3). The sessions section lists where the person is signed
+  in, the most recently used first: each session's device, its
+  approximate location (or Unknown), when it signed in and when it was
+  last active, with this browser's session marked. One session ends at
+  once; "Sign out everywhere" asks first in a dialog that keeps the
+  focus and gives it back, and can keep this browser signed in. None of
+  them asks for a recent sign-in. Signing out everywhere ends every
+  session and every refresh token of the account, tells each app with a
+  back-channel logout URI, and signs the console out; keeping this
+  browser, the console signs in again through it. The account API's
+  session list gains each session's approximate `location` (`country`
+  and, where known, `region`), read from the offline database
+  `DEVICE_LOCATION_DB_PATH` names, which the device code-entry page
+  already reads; the address stays out of the answer.
+
 - **The account console's sign-in methods overview and password change**
   ([#685], ADR-020 §3, ADR-017 Decision 8, ADR-019 Decision 7). The
   sign-in and security section shows every way the person signs in,
@@ -8987,6 +9003,7 @@ It adds migrations 0068 and 0069.
 [#678]: https://github.com/qauth-labs/qauth/issues/678
 [#684]: https://github.com/qauth-labs/qauth/issues/684
 [#685]: https://github.com/qauth-labs/qauth/issues/685
+[#688]: https://github.com/qauth-labs/qauth/issues/688
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689
 [#694]: https://github.com/qauth-labs/qauth/issues/694

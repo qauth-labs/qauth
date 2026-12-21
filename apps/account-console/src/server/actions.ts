@@ -1,4 +1,12 @@
 import type { AccountActions } from './account-actions';
+import {
+  SESSION_END,
+  SESSION_END_ACTION,
+  SESSIONS_END_ALL,
+  SESSIONS_END_ALL_ACTION,
+  SESSIONS_END_OTHERS,
+  SESSIONS_END_OTHERS_ACTION,
+} from './sessions';
 import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
 
 /**
@@ -11,7 +19,13 @@ import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
  *
  * - `password.change` (#685): the sign-in and security section's password
  *   change (`sign-in-methods.ts`).
+ * - `sessions.end`, `sessions.endOthers` and `sessions.endAll` (#688): the
+ *   sessions section's ending of one session, signing out everywhere else,
+ *   and signing out everywhere (`sessions.ts`).
  */
 export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [PASSWORD_CHANGE_ACTION]: PASSWORD_CHANGE,
+  [SESSION_END_ACTION]: SESSION_END,
+  [SESSIONS_END_OTHERS_ACTION]: SESSIONS_END_OTHERS,
+  [SESSIONS_END_ALL_ACTION]: SESSIONS_END_ALL,
 });

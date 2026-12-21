@@ -8,7 +8,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 
 import { buildMmdb } from '../../testing/mmdb-writer';
-import { deviceLocator, deviceLocatorOf, locationOf, networkOf } from './device-location';
+import {
+  approximateLocationOf,
+  deviceLocator,
+  deviceLocatorOf,
+  locationOf,
+  networkOf,
+} from './device-location';
 import { MmdbError, type MmdbReader } from './mmdb';
 
 /**
@@ -115,6 +121,47 @@ describe('deviceLocatorOf', () => {
       )
     ).toEqual({ network: { asn: 64_500, name: 'Example Networks' } });
     expect(logger.warn).toHaveBeenCalledOnce();
+  });
+});
+
+describe('approximateLocationOf', () => {
+  const locator = (location: { country?: string; region?: string } | undefined) => ({
+    locate: (address: string | null) =>
+      address === null || location === undefined ? {} : { location },
+  });
+
+  it('gives the country and region of a session’s address (#688)', () => {
+    expect(
+      approximateLocationOf(locator({ country: 'NL', region: 'North Holland' }), '192.0.2.1')
+    ).toEqual({ country: 'NL', region: 'North Holland' });
+  });
+
+  it('gives the country alone when the database holds no region', () => {
+    expect(approximateLocationOf(locator({ country: 'JP' }), '192.0.2.1')).toEqual({
+      country: 'JP',
+    });
+  });
+
+  it('gives nothing for a region with no country, which the contract’s Location needs', () => {
+    expect(
+      approximateLocationOf(locator({ region: 'North Holland' }), '192.0.2.1')
+    ).toBeUndefined();
+  });
+
+  it('gives nothing without a database, or for a session whose address was not kept', () => {
+    expect(approximateLocationOf(deviceLocatorOf({}), '192.0.2.1')).toBeUndefined();
+    expect(approximateLocationOf(locator({ country: 'NL' }), null)).toBeUndefined();
+  });
+
+  it('never gives the network, nor the address', () => {
+    const shown = approximateLocationOf(
+      {
+        locate: () => ({ location: { country: 'NL' }, network: { asn: 64_500, name: 'Example' } }),
+      },
+      '192.0.2.1'
+    );
+    expect(shown).toEqual({ country: 'NL' });
+    expect(JSON.stringify(shown)).not.toContain('192.0.2.1');
   });
 });
 

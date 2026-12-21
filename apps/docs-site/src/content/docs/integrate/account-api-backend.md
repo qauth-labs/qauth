@@ -188,7 +188,10 @@ with no second factor or passkey.
 ## Sessions
 
 `GET /account/v1-rc.1/sessions` lists where the person is signed in, most recently used first: each
-session's device label, read from its user agent, when it started and when it was last used.
+session's device label, read from its user agent, its approximate `location` (a `country` code and,
+where known, a `region`) when the server has an offline location database
+(`DEVICE_LOCATION_DB_PATH`), when it started and when it was last used. The address itself is never
+in the answer; with no database, or none that knows the address, a session has no `location`.
 `current` marks the session your token came through, found by its `sid`; a refreshed token names
 none, so the list then marks none. Ending a session only takes access away, so none of the three
 operations needs a fresh sign-in, and each takes an act-chain token.

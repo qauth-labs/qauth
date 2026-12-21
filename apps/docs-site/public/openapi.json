@@ -4551,7 +4551,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "List the token's user's live browser sessions, most recently used first: each one's device label, when it started and when it was last used, and `current` on the one the token came through (its `sid`). Never the session's address or cookie.",
+        "description": "List the token's user's live browser sessions, most recently used first: each one's device label, its approximate location when the offline location database knows its address, when it started and when it was last used, and `current` on the one the token came through (its `sid`). Never the session's address or cookie.",
         "parameters": [
           {
             "schema": {
@@ -4638,6 +4638,27 @@
                             ],
                             "additionalProperties": false,
                             "description": "The device the session came from."
+                          },
+                          "location": {
+                            "description": "An approximate location from an offline address database, absent when unknown. Never the address itself.",
+                            "type": "object",
+                            "properties": {
+                              "country": {
+                                "type": "string",
+                                "pattern": "^[A-Z]{2}$",
+                                "description": "The country, ISO 3166-1 alpha-2."
+                              },
+                              "region": {
+                                "description": "The region, when known.",
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              }
+                            },
+                            "required": [
+                              "country"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [

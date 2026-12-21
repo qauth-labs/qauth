@@ -1,4 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   createFixtureNetwork,
@@ -17,12 +20,14 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
+  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   registerPasswordAccount,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { buildMmdb } from '../testing/mmdb-writer';
 
 /**
  * THE ACCOUNT API'S SESSIONS (#1110; ADR-017 Decision 8, ADR-019 Decisions 3
@@ -38,7 +43,13 @@ import {
  * - signing out everywhere ends every session, revokes every refresh family
  *   and sends the back-channel logouts, keeping the token's own session only
  *   when asked;
- * - another user's session answers `not_found`, untouched.
+ * - another user's session answers `not_found`, untouched;
+ * - the developer portal's management call, `POST /auth/logout`, signs out
+ *   everywhere the same way (#688).
+ *
+ * Each listed session carries the approximate location the offline location
+ * database holds for its address (#688): the suite's database knows
+ * 192.0.2.0/24 as Berlin, and no other address.
  *
  * The relying parties' back-channel logout URIs are local HTTPS receivers
  * behind the egress client's network edges, as the hosted account page suite
@@ -74,6 +85,10 @@ const CONSOLE_ID = 'account-console';
 const ACCOUNT_PAGE = '/ui/account';
 /** A public address the fixture DNS hands out; a local server stands for it. */
 const RECEIVER_ADDRESS = '93.184.215.14';
+/** The address the suite's location database places in Berlin. */
+const BERLIN_ADDRESS = '192.0.2.10';
+/** An address the suite's location database holds nothing for. */
+const UNKNOWN_ADDRESS = '198.51.100.7';
 const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 const FIREFOX_ON_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
 const SAFARI_ON_IPHONE =
@@ -93,6 +108,7 @@ interface ListedSession {
   readonly createdAt: string;
   readonly lastSeenAt: string;
   readonly device: { readonly label: string };
+  readonly location?: { readonly country: string; readonly region?: string };
 }
 
 describe('the account API’s sessions (#1110, real containers)', () => {
@@ -105,10 +121,29 @@ describe('the account API’s sessions (#1110, real containers)', () => {
   let signCookie: ((session: { sid: string; realmId: string }) => Promise<string>) | undefined;
   /** Sign-ins so far: each one's `auth_time` is its own, as its refresh families find it. */
   let signIns = 0;
+  /** Where the suite's location database lives. */
+  let locationDir: string | undefined;
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
+    locationDir = await mkdtemp(join(tmpdir(), 'account-sessions-location-'));
+    const locationDb = join(locationDir, 'city.mmdb');
+    await writeFile(
+      locationDb,
+      buildMmdb({
+        ipVersion: 6,
+        entries: [
+          {
+            network: '192.0.2.0/24',
+            data: {
+              country: { iso_code: 'DE', names: { en: 'Germany' } },
+              subdivisions: [{ iso_code: 'BE', names: { en: 'Berlin' } }],
+            },
+          },
+        ],
+      })
+    );
     infra = await startE2eInfrastructure();
     net = await createFixtureNetwork();
     receiver = await net.serve(RECEIVER_ADDRESS, (_req, _body, res) => {
@@ -119,6 +154,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
       INTERACTION_UI_ENABLED: 'true',
+      DEVICE_LOCATION_DB_PATH: locationDb,
       // Each case registers its own accounts from one address.
       REGISTRATION_RATE_LIMIT: '10000',
       VERIFICATION_RATE_LIMIT: '10000',
@@ -138,6 +174,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     await booted?.close();
     await net?.close();
     await infra?.teardown();
+    if (locationDir !== undefined) await rm(locationDir, { recursive: true, force: true });
   });
 
   beforeEach((ctx) => {
@@ -163,20 +200,27 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     return rows;
   }
 
-  /** A verified password account. */
-  function account(): Promise<string> {
-    return registerPasswordAccount(app(), `sessions-${randomUUID()}@example.test`);
+  /** A verified password account, under `email`. */
+  function account(email = `sessions-${randomUUID()}@example.test`): Promise<string> {
+    return registerPasswordAccount(app(), email);
   }
 
-  /** A browser signed in to the account with `userAgent`, as a sign-in creates it. */
-  async function signedIn(userId: string, userAgent = FIREFOX_ON_LINUX): Promise<Browser> {
+  /**
+   * A browser signed in to the account with `userAgent`, from `ipAddress`,
+   * as a sign-in creates it.
+   */
+  async function signedIn(
+    userId: string,
+    userAgent = FIREFOX_ON_LINUX,
+    ipAddress = BERLIN_ADDRESS
+  ): Promise<Browser> {
     if (signCookie === undefined) throw new Error('server not booted');
     const session = await app().sessionService.create({
       realmId,
       userId,
       authTime: Date.now() - 1_000 - ++signIns * 10,
       amr: ['pwd'],
-      ipAddress: '192.0.2.10',
+      ipAddress,
       userAgent,
     });
     const jar = new CookieJar();
@@ -342,10 +386,10 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     return rows.map((row) => row.data);
   }
 
-  it('lists the user’s live sessions, most recently used first, with a device label, and marks the token’s own', async () => {
+  it('lists the user’s live sessions, most recently used first, with a device label and an approximate location, and marks the token’s own', async () => {
     const userId = await account();
-    const laptop = await signedIn(userId, FIREFOX_ON_LINUX);
-    const phone = await signedIn(userId, SAFARI_ON_IPHONE);
+    const laptop = await signedIn(userId, FIREFOX_ON_LINUX, BERLIN_ADDRESS);
+    const phone = await signedIn(userId, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS);
     const ended = await signedIn(userId);
     await app().sessionService.revoke({
       realmId,
@@ -372,18 +416,29 @@ describe('the account API’s sessions (#1110, real containers)', () => {
       [laptop.sid, false, 'Firefox on Linux'],
       [phone.sid, true, 'Safari on iPhone'],
     ]);
+    // The laptop's address is in Berlin; the database knows nothing of the
+    // phone's, which has no location: the page says it is unknown.
+    expect(page.items.map((item) => item.location)).toEqual([
+      { country: 'DE', region: 'Berlin' },
+      undefined,
+    ]);
     for (const item of page.items) {
-      expect(Object.keys(item).sort()).toEqual([
-        'createdAt',
-        'current',
-        'device',
-        'id',
-        'lastSeenAt',
-      ]);
+      expect(Object.keys(item).sort()).toEqual(
+        [
+          'createdAt',
+          'current',
+          'device',
+          'id',
+          'lastSeenAt',
+          ...(item.id === laptop.sid ? ['location'] : []),
+        ].sort()
+      );
       expect(Date.parse(item.createdAt)).not.toBeNaN();
       expect(Date.parse(item.lastSeenAt)).toBeGreaterThanOrEqual(Date.parse(item.createdAt));
     }
-    expect(response.body).not.toContain('192.0.2.10');
+    // Never the address, nor the city the database does not hold.
+    expect(response.body).not.toContain(BERLIN_ADDRESS);
+    expect(response.body).not.toContain(UNKNOWN_ADDRESS);
     expect(response.body).not.toContain(someoneElse.sid);
 
     // A page at a time, with the list's own cursor; another list's is refused.
@@ -571,5 +626,65 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     });
     expect(refused.statusCode, refused.body).toBe(400);
     expect(await liveSessionsOf(userId)).toEqual([own.sid]);
+  });
+  it('signs out everywhere through the developer portal’s management call the same way: every session ends, every refresh family is revoked, and the apps get back-channel logouts (#688)', async () => {
+    const rp = await relyingParty('https://rp.egress.test/backchannel/portal');
+    await backChannelLogoutReady();
+    const email = `sessions-${randomUUID()}@example.test`;
+    const userId = await account(email);
+    const own = await signedIn(userId);
+    const phone = await signedIn(userId, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS);
+    await served(own.sid, [rp]);
+    await served(phone.sid, [rp]);
+    const families = [
+      await refreshFamily(userId, rp, own.authTime),
+      await refreshFamily(userId, rp, phone.authTime),
+      await refreshFamily(userId, rp, Date.now() - 86_400_000),
+    ];
+    const otherId = await account();
+    const theirs = await signedIn(otherId);
+
+    // The portal's server signs in with the password, as the portal's
+    // management token is minted (`assertManagementToken`, the system client
+    // alone), and signs the developer out everywhere.
+    const login = await app().inject({
+      method: 'POST',
+      url: '/auth/login',
+      payload: { email, password: E2E_PASSWORD },
+    });
+    expect(login.statusCode, login.body).toBe(200);
+    const portalToken = login.json<{ access_token: string }>().access_token;
+    const logout = await app().inject({
+      method: 'POST',
+      url: '/auth/logout',
+      headers: { authorization: `Bearer ${portalToken}` },
+    });
+
+    expect(logout.statusCode, logout.body).toBe(200);
+    expect(await liveSessionsOf(userId)).toEqual([]);
+    for (const browser of [own, phone]) {
+      expect(await accountPageStatus(browser)).toBe(303);
+    }
+    for (const family of families) expect(await revokedReasonOf(family)).toBe('logout');
+    expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);
+    await vi.waitFor(() => expect(receiver.requests).toHaveLength(2), {
+      timeout: 20_000,
+      interval: 200,
+    });
+    expect(await logoutTokens()).toEqual(
+      [`${rp.clientId} ${own.sid}`, `${rp.clientId} ${phone.sid}`].sort()
+    );
+    // Recorded as the account API's sign-out everywhere records it: no `sid`.
+    expect(await signedOutEventsOf(userId)).toEqual([{}]);
+
+    // The account API's token is no management token: it cannot sign out
+    // everywhere at the portal's route.
+    const refused = await app().inject({
+      method: 'POST',
+      url: '/auth/logout',
+      headers: { authorization: `Bearer ${await token(otherId, theirs)}` },
+    });
+    expect(refused.statusCode, refused.body).toBe(401);
+    expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);
   });
 });

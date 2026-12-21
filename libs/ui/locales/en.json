@@ -2707,6 +2707,10 @@
     "message": "Your password is changed. You stay signed in here, and you were signed out on other browsers and devices. Apps that use your account must sign in again once the access they hold runs out.",
     "description": "What the sign-in and security page says once the person's password is changed: every other browser and device signed in to the account was signed out, and no app can renew its access; an access an app already holds works until it runs out, as the realm's access token lifetime says."
   },
+  "account.action.done.sessions-end-others": {
+    "message": "You were signed out on every other browser and device. You stay signed in here. Apps that use your account must sign in again once the access they hold runs out.",
+    "description": "What the sessions page says once the person signed out everywhere but this browser: every other browser and device was signed out, and no app can renew its access; an access an app already holds works until it runs out, as the realm's access token lifetime says."
+  },
   "account.action.renewing": {
     "message": "Your change is saved. Signing you in again here…",
     "description": "What a page says while the account console signs the person in again after a change that ended its own sign-in, such as a password change. The person is asked nothing. The link to continue by hand follows."
@@ -2862,6 +2866,106 @@
   "account.security.password.throttled": {
     "message": "Too many wrong passwords. Wait a few minutes, then try again.",
     "description": "Shown above the button when the password was entered wrong too many times and this service holds the account's password attempts back for a while."
+  },
+  "account.sessions.list.heading": {
+    "message": "Where you're signed in",
+    "description": "The heading of the list of the person's sessions on the sessions page: each browser and device where they are signed in, the most recently used first."
+  },
+  "account.sessions.this-session": {
+    "message": "This session",
+    "description": "A mark beside the device of the session this browser is signed in through, in the list of sessions."
+  },
+  "account.sessions.this-session.note": {
+    "message": "You are using this session now. To sign out here, use Sign out at the top of the page.",
+    "description": "Under the session this browser is signed in through, which has no sign-out button of its own. \"Sign out\" is the button in the page's header (account.shell.sign-out)."
+  },
+  "account.sessions.location": {
+    "message": "Location",
+    "description": "The name of a session's approximate location, in the list of sessions."
+  },
+  "account.sessions.location.region": {
+    "message": "{region}, {country}",
+    "description": "A session's approximate location: {region} is a region or state, such as Berlin, and {country} the country's name, such as Germany."
+  },
+  "account.sessions.location.unknown": {
+    "message": "Unknown",
+    "description": "A session's location when the service does not know where its address is."
+  },
+  "account.sessions.created": {
+    "message": "Signed in",
+    "description": "The name of the time a session started, in the list of sessions."
+  },
+  "account.sessions.last-seen": {
+    "message": "Last active",
+    "description": "The name of the time a session was last used, in the list of sessions."
+  },
+  "account.sessions.end": {
+    "message": "End session",
+    "description": "The button under a session that signs that browser or device out at once. Screen readers read the device's name with it."
+  },
+  "account.sessions.ended": {
+    "message": "{device} is signed out.",
+    "description": "What the sessions page says once the person ended one session. {device} is the session's device, such as Firefox on Linux. Apps it signed in to are told; an access an app already holds works until it runs out."
+  },
+  "account.sessions.already-ended": {
+    "message": "{device} was already signed out.",
+    "description": "What the sessions page says when the person ended a session that had ended before, on another page or by itself. {device} is the session's device, such as Firefox on Linux."
+  },
+  "account.sessions.none": {
+    "message": "You are not signed in anywhere.",
+    "description": "The sessions page's list when the person has no session to show."
+  },
+  "account.sessions.more": {
+    "message": "Only your {count} most recently used sessions are shown. Signing out everywhere ends the others too.",
+    "description": "Under the list of sessions when the person has more sessions than the page shows. {count} is how many it shows."
+  },
+  "account.sessions.everywhere.heading": {
+    "message": "Sign out everywhere",
+    "description": "The heading of the block of the sessions page that signs the person out of every browser and device."
+  },
+  "account.sessions.everywhere.lead": {
+    "message": "Sign out of every browser and device where you're signed in, and stop the apps that use your account from renewing their access. Use it if you lost a device or signed in somewhere you don't trust.",
+    "description": "The text under the same heading, before the button. Do not promise that apps are signed out at once: an access an app already holds works until it runs out."
+  },
+  "account.sessions.everywhere.open": {
+    "message": "Sign out everywhere…",
+    "description": "The button that opens the confirmation of signing out everywhere. The ellipsis says a dialog asks first."
+  },
+  "account.sessions.everywhere.dialog.title": {
+    "message": "Sign out everywhere?",
+    "description": "The title of the dialog that confirms signing out of every browser and device."
+  },
+  "account.sessions.everywhere.dialog.body": {
+    "message": "You will be signed out on every browser and device where you're signed in. Apps that use your account must sign in again once the access they hold runs out.",
+    "description": "The text of the same dialog, above the choice to stay signed in on this browser."
+  },
+  "account.sessions.everywhere.dialog.keep": {
+    "message": "Stay signed in on this browser",
+    "description": "A checkbox in the same dialog: on, this browser's session is kept and every other one ends."
+  },
+  "account.sessions.everywhere.dialog.keep.description": {
+    "message": "Every other browser and device is still signed out.",
+    "description": "Help under the same checkbox."
+  },
+  "account.sessions.everywhere.dialog.cancel": {
+    "message": "Cancel",
+    "description": "The button that closes the same dialog and ends nothing."
+  },
+  "account.sessions.everywhere.dialog.confirm": {
+    "message": "Sign out everywhere",
+    "description": "The button that confirms signing out of every browser and device, this one too."
+  },
+  "account.sessions.everywhere.dialog.confirm-others": {
+    "message": "Sign out everywhere else",
+    "description": "The same button while \"Stay signed in on this browser\" is on: it signs out every browser and device but this one."
+  },
+  "account.sessions.everywhere.signing-out": {
+    "message": "You were signed out everywhere. Signing you out here…",
+    "description": "What the same dialog says once every session ended, while this browser is signed out of the account console."
+  },
+  "account.sessions.everywhere.renewing": {
+    "message": "Signing you in again here, without asking you anything…",
+    "description": "What the same dialog says while the account console signs this browser in again: to sign out everywhere else, and afterwards, since signing out everywhere ended the console's own access too. The link to continue by hand follows."
   },
   "account.signed-out.title": {
     "message": "Signed out",

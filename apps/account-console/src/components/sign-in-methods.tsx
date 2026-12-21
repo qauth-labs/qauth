@@ -96,7 +96,7 @@ function methodIntro(t: Translator['t'], method: MethodPageId): string {
  * Whether the page has hydrated: `false` in the server's render and the
  * first one in the browser, which must match it, `true` after.
  */
-function useHydrated(): boolean {
+export function useHydrated(): boolean {
   return useSyncExternalStore(noSubscription, onTheClient, onTheServer);
 }
 

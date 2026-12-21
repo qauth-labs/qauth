@@ -238,6 +238,10 @@ describe('the test locale', () => {
       // #603: the add-app wizard.
       app: 'A',
       environment: 'E',
+      // #688: the account console's sessions.
+      region: 'R',
+      country: 'C',
+      device: 'D',
       uri: 'U',
       // #607: the search box.
       query: 'Q',
