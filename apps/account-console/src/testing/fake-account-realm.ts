@@ -17,7 +17,12 @@
  *   methods (`/sign-in-methods`) and changes their password
  *   (`/password/change`) as QAuth does (#685): a wrong current password, a
  *   new one too short or on its breach list, and, once changed, every
- *   refresh token of the person ended.
+ *   refresh token of the person ended. It lists, ends and signs out each
+ *   person's sessions as QAuth does (#688), with no fresh sign-in asked:
+ *   one session per person for the browser the console signs in through,
+ *   kept across its sign-ins while it lives, as the realm's session cookie
+ *   keeps it, and fixed others of the person's; the access token of a code
+ *   names its session in `sid`, a refreshed one names none.
  *
  * It records every request it is sent. {@link FakeAccountRealm.handle} answers
  * a `Request`, so `checks/serve.mts` serves it over HTTP with Node alone.
@@ -64,6 +69,59 @@ export const FAKE_MIN_LENGTH = 15;
 
 /** When the person's password was set, until they change it: a fixed day, for the visual checks. */
 export const FAKE_PASSWORD_SET_AT = '2026-08-14T17:02:45Z';
+
+/** When the browser's session at the fake realm started and was last used: fixed, for the visual checks. */
+export const FAKE_SESSION_STARTED_AT = '2026-12-21T08:14:05Z';
+export const FAKE_SESSION_LAST_SEEN_AT = '2026-12-21T08:31:40Z';
+
+/** The person's session on a phone, which the console may end. */
+export const PHONE_SESSION_ID = '7c1e5a2b-4d3f-4b6a-9e8d-2f1a0b9c8d7e';
+/** The person's session on another computer, where the realm knows no location. */
+export const LAPTOP_SESSION_ID = 'a4b3c2d1-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+/** Another person's session, which the person may not end. */
+export const OTHER_PERSON_SESSION_ID = '5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9';
+
+/** A session at the fake realm, as `GET /sessions` lists it. */
+interface FakeSession {
+  readonly id: string;
+  readonly subject: string;
+  readonly createdAt: string;
+  readonly lastSeenAt: string;
+  readonly device: string;
+  readonly location?: { readonly country: string; readonly region?: string };
+  ended: boolean;
+}
+
+/** The sessions every fake realm starts with: the person's phone and laptop, and another person's. */
+function seededSessions(): FakeSession[] {
+  return [
+    {
+      id: PHONE_SESSION_ID,
+      subject: PERSON_SUBJECT,
+      createdAt: '2026-12-18T22:05:10Z',
+      lastSeenAt: '2026-12-20T23:41:00Z',
+      device: 'Safari on iPhone',
+      location: { country: 'JP', region: 'Tokyo' },
+      ended: false,
+    },
+    {
+      id: LAPTOP_SESSION_ID,
+      subject: PERSON_SUBJECT,
+      createdAt: '2026-11-30T09:12:00Z',
+      lastSeenAt: '2026-12-02T17:45:30Z',
+      device: 'Edge on Windows',
+      ended: false,
+    },
+    {
+      id: OTHER_PERSON_SESSION_ID,
+      subject: OTHER_SUBJECT,
+      createdAt: '2026-12-01T10:00:00Z',
+      lastSeenAt: '2026-12-01T10:30:00Z',
+      device: 'Chrome on Android',
+      ended: false,
+    },
+  ];
+}
 
 /** A person's sign-in methods, as the fake realm answers `/sign-in-methods`. */
 export interface FakeSignInMethods {
@@ -115,6 +173,8 @@ export interface PerformedChange {
 
 interface IssuedCode {
   readonly subject: string;
+  /** The browser's session at the realm the sign-in came through. */
+  readonly sid: string;
   readonly challenge: string;
   readonly nonce: string;
   readonly redirectUri: string;
@@ -125,6 +185,8 @@ interface IssuedToken {
   readonly subject: string;
   readonly authTime: number;
   readonly expiresAt: number;
+  /** The session a code's token came through; a refreshed token names none. */
+  readonly sid?: string;
 }
 
 export interface FakeAccountRealmOptions {
@@ -165,6 +227,17 @@ export interface FakeAccountRealm {
   setSignInMethods(subject: string, methods: FakeSignInMethods): void;
   /** `subject`'s password now. */
   passwordOf(subject: string): string;
+  /** The ids of `subject`'s live sessions, in no order. */
+  liveSessions(subject: string): readonly string[];
+  /** The browser's live session at the realm for `subject`, which a new sign-in reuses. */
+  browserSession(subject: string): string | undefined;
+  /** Whether `refreshToken` was issued and has not been used or revoked. */
+  refreshTokenLive(refreshToken: string): boolean;
+  /**
+   * Whether the access token of a code names its session in `sid` from now
+   * on, as QAuth's does (the default); `false` makes it as a refreshed one.
+   */
+  nameSessionInTokens(named: boolean): void;
 }
 
 /** A private JWK and its public half, for the console's client. */
@@ -225,7 +298,14 @@ export async function createFakeAccountRealm(
   const codes = new Map<string, IssuedCode>();
   let nextSubject = PERSON_SUBJECT;
   const accessTokens = new Map<string, IssuedToken>();
-  const refreshTokens = new Map<string, { subject: string; authTime: number; used: boolean }>();
+  const refreshTokens = new Map<
+    string,
+    { subject: string; authTime: number; used: boolean; sid?: string }
+  >();
+  const sessions: FakeSession[] = seededSessions();
+  /** The browser's session for each person, while it lives. */
+  const browserSessions = new Map<string, string>();
+  let namesSession = true;
   const usedAssertions = new Set<string>();
   const issued: string[] = [];
   const revoked: string[] = [];
@@ -260,7 +340,17 @@ export async function createFakeAccountRealm(
     }
   }
 
-  function issueTokens(subject: string, authTime: number): Record<string, unknown> {
+  /**
+   * Tokens for `subject`. `sid` is the session the sign-in came through: a
+   * code's access token names it, as QAuth's account token does; a refreshed
+   * one (`named: false`) does not, though its family keeps it.
+   */
+  function issueTokens(
+    subject: string,
+    authTime: number,
+    sid?: string,
+    named = true
+  ): Record<string, unknown> {
     counter += 1;
     const accessToken = `fake-access-token-${counter}-${crypto.randomUUID()}`;
     const refreshToken = `fake-refresh-token-${counter}-${crypto.randomUUID()}`;
@@ -268,8 +358,14 @@ export async function createFakeAccountRealm(
       subject,
       authTime,
       expiresAt: Math.floor(Date.now() / 1000) + 900,
+      ...(sid !== undefined && named ? { sid } : {}),
     });
-    refreshTokens.set(refreshToken, { subject, authTime, used: false });
+    refreshTokens.set(refreshToken, {
+      subject,
+      authTime,
+      used: false,
+      ...(sid === undefined ? {} : { sid }),
+    });
     issued.push(accessToken, refreshToken);
     return {
       access_token: accessToken,
@@ -287,7 +383,7 @@ export async function createFakeAccountRealm(
       const presented = refreshTokens.get(body.get('refresh_token') ?? '');
       if (presented === undefined || presented.used) return json(400, { error: 'invalid_grant' });
       presented.used = true;
-      return json(200, issueTokens(presented.subject, presented.authTime));
+      return json(200, issueTokens(presented.subject, presented.authTime, presented.sid, false));
     }
     const code = codes.get(body.get('code') ?? '');
     const verifier = body.get('code_verifier') ?? '';
@@ -307,7 +403,7 @@ export async function createFakeAccountRealm(
     const idToken = await new SignJWT({
       nonce: code.nonce,
       auth_time: now,
-      sid: `fake-session-${counter}`,
+      sid: code.sid,
       name: PERSON_NAME,
       amr: ['pwd'],
     })
@@ -319,7 +415,10 @@ export async function createFakeAccountRealm(
       .setExpirationTime(now + 900)
       .sign(privateKey);
     issued.push(idToken);
-    return json(200, { ...issueTokens(code.subject, now), id_token: idToken });
+    return json(200, {
+      ...issueTokens(code.subject, now, code.sid, namesSession),
+      id_token: idToken,
+    });
   }
 
   function authorize(authorizationUrl: string): string {
@@ -329,6 +428,7 @@ export async function createFakeAccountRealm(
     const redirectUri = query.get('redirect_uri') ?? '';
     codes.set(code, {
       subject: nextSubject,
+      sid: browserSessionFor(nextSubject),
       challenge: query.get('code_challenge') ?? '',
       nonce: query.get('nonce') ?? '',
       redirectUri,
@@ -339,6 +439,114 @@ export async function createFakeAccountRealm(
     callback.searchParams.set('state', query.get('state') ?? '');
     callback.searchParams.set('iss', issuer);
     return callback.href;
+  }
+
+  /**
+   * The browser's live session at the realm for `subject`: the one it signed
+   * in through before, while it lives, else a new one, as the realm's session
+   * cookie keeps one across sign-ins.
+   */
+  function browserSessionFor(subject: string): string {
+    const live = browserSessions.get(subject);
+    if (live !== undefined && sessions.some((session) => session.id === live && !session.ended)) {
+      return live;
+    }
+    const id = crypto.randomUUID();
+    sessions.push({
+      id,
+      subject,
+      createdAt: FAKE_SESSION_STARTED_AT,
+      lastSeenAt: FAKE_SESSION_LAST_SEEN_AT,
+      device: 'Firefox on Linux',
+      location: { country: 'DE', region: 'Berlin' },
+      ended: false,
+    });
+    browserSessions.set(subject, id);
+    return id;
+  }
+
+  /** End `session`: the refresh tokens its sign-ins started end with it. */
+  function endSession(session: FakeSession): void {
+    session.ended = true;
+    for (const token of refreshTokens.values()) {
+      if (token.sid === session.id) token.used = true;
+    }
+  }
+
+  /** `GET /sessions`, as QAuth answers it: the live ones, the most recently used first. */
+  function listSessions(held: IssuedToken, query: URLSearchParams): Response {
+    const limitText = query.get('limit') ?? '20';
+    const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
+    if (limit < 1 || limit > 100) return problem(400, 'validation_error', 'Bad Request');
+    const cursor = query.get('cursor');
+    let offset: number;
+    try {
+      offset = cursor === null ? 0 : Number(atob(cursor));
+    } catch {
+      offset = Number.NaN;
+    }
+    if (!Number.isInteger(offset) || offset < 0) {
+      return problem(400, 'invalid_cursor', 'Bad Request');
+    }
+    const live = sessions
+      .filter((session) => session.subject === held.subject && !session.ended)
+      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+    const page = live.slice(offset, offset + limit);
+    return json(
+      200,
+      {
+        items: page.map((session) => ({
+          id: session.id,
+          current: session.id === held.sid,
+          createdAt: session.createdAt,
+          lastSeenAt: session.lastSeenAt,
+          device: { label: session.device },
+          ...(session.location === undefined ? {} : { location: session.location }),
+        })),
+        nextCursor: offset + limit < live.length ? btoa(String(offset + limit)) : null,
+      },
+      { 'cache-control': 'no-store' }
+    );
+  }
+
+  /** `DELETE /sessions/{id}` and `POST /sessions/end-all`, as QAuth answers them. */
+  function changeSessions(
+    held: IssuedToken,
+    method: string,
+    path: string,
+    body: unknown
+  ): Response {
+    if (method === 'POST' && path === '/sessions/end-all') {
+      const keepCurrent =
+        typeof body === 'object' &&
+        body !== null &&
+        (body as Record<string, unknown>)['keepCurrent'];
+      if (keepCurrent !== undefined && typeof keepCurrent !== 'boolean') {
+        return problem(400, 'validation_error', 'Bad Request');
+      }
+      const keep = keepCurrent === true ? held.sid : undefined;
+      for (const session of sessions) {
+        if (session.subject === held.subject && !session.ended && session.id !== keep) {
+          endSession(session);
+        }
+      }
+      // Every refresh-token family of the person ends, the caller's own too.
+      for (const token of refreshTokens.values()) {
+        if (token.subject === held.subject) token.used = true;
+      }
+      changes.push({ subject: held.subject, method, path, body });
+      return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    }
+    const id = method === 'DELETE' ? /^\/sessions\/([0-9a-f-]{36})$/.exec(path)?.[1] : undefined;
+    if (id === undefined) return problem(404, 'not_found', 'Not Found');
+    // Another person's session, or one that has ended, is not found, as one that never was.
+    const session = sessions.find(
+      (candidate) => candidate.id === id && candidate.subject === held.subject && !candidate.ended
+    );
+    if (session === undefined) return problem(404, 'not_found', 'Not Found');
+    endSession(session);
+    changes.push({ subject: held.subject, method, path, body });
+    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   }
 
   /** The account API: a live Bearer token, then a read at once or a change with a recent sign-in. */
@@ -361,7 +569,22 @@ export async function createFakeAccountRealm(
         }
       );
     }
-    const path = new URL(request.url).pathname.slice(ACCOUNT_PREFIX.length - 1);
+    const url = new URL(request.url);
+    const path = url.pathname.slice(ACCOUNT_PREFIX.length - 1);
+    if (request.method === 'GET' && path === '/sessions')
+      return listSessions(held, url.searchParams);
+    // Ending a session asks for no recent sign-in: it only takes access away.
+    if (
+      path === '/sessions/end-all' ||
+      (request.method === 'DELETE' && path.startsWith('/sessions/'))
+    ) {
+      return changeSessions(
+        held,
+        request.method,
+        path,
+        text === '' ? undefined : (JSON.parse(text) as unknown)
+      );
+    }
     if (request.method === 'GET' && path === '/profile') {
       return json(200, { sub: held.subject, name: PERSON_NAME });
     }
@@ -485,5 +708,17 @@ export async function createFakeAccountRealm(
       methodsOf.set(subject, methods);
     },
     passwordOf,
+    liveSessions: (subject) =>
+      sessions
+        .filter((session) => session.subject === subject && !session.ended)
+        .map((session) => session.id),
+    browserSession(subject) {
+      const live = browserSessions.get(subject);
+      return sessions.some((session) => session.id === live && !session.ended) ? live : undefined;
+    },
+    refreshTokenLive: (refreshToken) => refreshTokens.get(refreshToken)?.used === false,
+    nameSessionInTokens(named) {
+      namesSession = named;
+    },
   };
 }
