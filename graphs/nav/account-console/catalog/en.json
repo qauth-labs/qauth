@@ -12,6 +12,7 @@
   "Nav.overview": "Overview",
   "Nav.passkeys": "Passkeys",
   "Nav.passkeysLink": "Add a passkey, or Manage passkeys",
+  "Nav.addPasskey": "Add a passkey",
   "Nav.profile": "Profile",
   "Nav.realmEndSession": "The realm's sign-out",
   "Nav.realmSignIn": "The realm's sign-in page",

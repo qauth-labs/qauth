@@ -163,13 +163,13 @@ states:
           the account API changed the password: the route keeps the result and answers renewSignIn, the page goes to
           the console's sign-in, which the realm's session answers without a page, and back on the page the result is
           read
-        source: apps/account-console/src/components/account-action.tsx:122
+        source: apps/account-console/src/components/account-action.tsx:137
       FAIL.freshSignIn:
         target: signInAgain
         say: >-
           the sign-in is older than the change allows, or was not made with the account's strongest factor: nothing
           changed, and the route keeps the change for the sign-in it asks for
-        source: apps/account-console/src/components/account-action.tsx:122
+        source: apps/account-console/src/components/account-action.tsx:137
       FAIL.wrongCurrent:
         target: currentPasswordRefused
         say: 'the current password is not the account’s: the attempt counts on its ladder'
@@ -199,7 +199,7 @@ states:
         say: >-
           nothing answered after the change may have reached the account: the console stops answering, or it could
           not reach the account API or read its answer; the password may have changed or not
-        source: apps/account-console/src/components/account-action.tsx:120
+        source: apps/account-console/src/components/account-action.tsx:135
 
   # The outcome of a change.
 
@@ -210,7 +210,7 @@ states:
       Every other browser and device signed in to the account was signed out, and no app can renew its access (an
       access an app already holds runs out on its own); this browser signed in again through the realm's session, and
       the page reads the change's result.
-    source: apps/account-console/src/components/account-action.tsx:173
+    source: apps/account-console/src/components/account-action.tsx:188
     response:
       body:
         outcome: 'changed: the page says the password is changed, the person stays signed in here and was signed out on other browsers and devices, and apps sign in again once the access they hold runs out'
@@ -218,7 +218,7 @@ states:
   signInAgain:
     type: final
     title: Go to the console's sign-in for a recent sign-in, the change kept
-    source: apps/account-console/src/components/account-action.tsx:122
+    source: apps/account-console/src/components/account-action.tsx:137
     response:
       body:
         outcome: >-
@@ -275,7 +275,7 @@ states:
     description: >-
       Nothing answered the change after it may have reached the account. Saying it was not made would have the person
       change it again with a password that may be the old one, on the account's attempt ladder.
-    source: apps/account-console/src/components/account-action.tsx:194
+    source: apps/account-console/src/components/account-action.tsx:216
     response:
       body:
         outcome: 'undecided: above the button, that the change may have been made, with its code, and to reload the page and check it'
