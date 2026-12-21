@@ -753,7 +753,7 @@
       "get": {
         "operationId": "account.signInMethods.get",
         "summary": "Read the sign-in methods",
-        "description": "Every way the person can sign in: whether a password is set, how many passkeys, whether TOTP is on, how many recovery codes are left, how many accounts are linked, whether there is a contact address, and the factor a fresh authentication must hold.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
+        "description": "Every way the person can sign in: whether a password is set and the length a new one must have, how many passkeys and whether the realm offers them, whether TOTP is on, how many recovery codes are left, how many accounts are linked, whether there is a contact address, and the factor a fresh authentication must hold.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sign-in methods"
         ],
@@ -787,10 +787,13 @@
                 "example": {
                   "password": {
                     "set": true,
-                    "changedAt": "2026-08-14T17:02:45Z"
+                    "changedAt": "2026-08-14T17:02:45Z",
+                    "minLength": 15,
+                    "maxLength": 256
                   },
                   "passkeys": {
-                    "count": 1
+                    "count": 1,
+                    "available": true
                   },
                   "totp": {
                     "enabled": false
@@ -8656,11 +8659,25 @@
                 "maxLength": 30,
                 "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$",
                 "description": "When it was last set; `null` without one, and for a password set before the server recorded the time."
+              },
+              "minLength": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256,
+                "description": "The fewest characters a new password may have: the realm’s password policy, which a change applies. A client shows it beside the new password."
+              },
+              "maxLength": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256,
+                "description": "The most characters a new password may have."
               }
             },
             "required": [
               "set",
-              "changedAt"
+              "changedAt",
+              "minLength",
+              "maxLength"
             ],
             "additionalProperties": false
           },
@@ -8672,10 +8689,15 @@
                 "minimum": 0,
                 "maximum": 100,
                 "description": "How many passkeys are bound."
+              },
+              "available": {
+                "type": "boolean",
+                "description": "Whether the realm offers passkeys: a person can add one, through the authorization endpoint’s `qauth_action=setup_passkey`. Without it a client offers none to add."
               }
             },
             "required": [
-              "count"
+              "count",
+              "available"
             ],
             "additionalProperties": false
           },

@@ -2803,7 +2803,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Read the token's user's sign-in methods at a glance: whether a password is set and when it was last set, how many passkeys, whether an authenticator app (TOTP) is on, how many recovery codes are left, how many upstream accounts and wallets are linked, whether there is a contact address, and the factor a fresh authentication must hold.",
+        "description": "Read the token's user's sign-in methods at a glance: whether a password is set, when it was last set and the length the realm's password policy asks of a new one, how many passkeys and whether the realm offers them (a person can add one through `qauth_action=setup_passkey`), whether an authenticator app (TOTP) is on, how many recovery codes are left, how many upstream accounts and wallets are linked, whether there is a contact address, and the factor a fresh authentication must hold.",
         "security": [
           {
             "bearerAuth": []
@@ -2842,11 +2842,23 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "minLength": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 256
+                        },
+                        "maxLength": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 256
                         }
                       },
                       "required": [
                         "set",
-                        "changedAt"
+                        "changedAt",
+                        "minLength",
+                        "maxLength"
                       ],
                       "additionalProperties": false
                     },
@@ -2857,10 +2869,14 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 100
+                        },
+                        "available": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
-                        "count"
+                        "count",
+                        "available"
                       ],
                       "additionalProperties": false
                     },
