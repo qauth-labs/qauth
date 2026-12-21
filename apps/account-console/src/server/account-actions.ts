@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { SessionError } from '@qauth-labs/node';
 
 import { type AccountApi, AccountApiError } from './account-api';
-import { LOGIN_PATH } from './console-auth';
+import { LOGIN_PATH, SETUP_PASSKEY_ACTION } from './console-auth';
 
 /**
  * THE CONSOLE'S ACTIONS AND THE FRESH-AUTHENTICATION CHALLENGE (#684, ACC-02).
@@ -48,6 +48,20 @@ import { LOGIN_PATH } from './console-auth';
  * realm's session answers at once, coming back with `?resume=<id>`. The
  * resume runs the action with the new sign-in's token; one that still needs
  * a renewal then is refused (`sign_in_not_renewed`), never sent round again.
+ *
+ * An action may ask for the recent sign-in itself, where the account API asks
+ * for none but the console does (#686: a passkey's rename), by throwing
+ * {@link FreshSignInNeeded} before it changes anything: the runner answers it
+ * as it answers the API's challenge. Each action is handed the facts of the
+ * session's sign-in to decide it ({@link ActionContext}).
+ *
+ * An action that adds a passkey (#686) cannot add it here: a passkey belongs
+ * to the realm's host, so the realm's own pages create it (ADR-020 §1). It
+ * declares so ({@link AccountAction.setsUpPasskey}): once it has run, the
+ * runner keeps its result for the person, as it keeps a renewal's, and
+ * answers `setUpPasskey`, the console's sign-in that asks the realm for a
+ * passkey set-up (`qauth_action=setup_passkey`), coming back to the page with
+ * `?renewed=<id>`, where the page reads the kept result back.
  */
 
 /** How long an action waits for its sign-in: the realm's sign-in pages take minutes, not hours. */
@@ -88,6 +102,21 @@ export const RENEWED_PARAMETER = 'renewed';
  */
 const SWEEP_INTERVAL_MS = 60_000;
 
+/**
+ * What the console knows of the session's sign-in: its ID token's
+ * `auth_time` (in seconds) and `amr`, each absent when the token named none.
+ */
+export interface SignInFacts {
+  readonly authTime?: number;
+  readonly amr?: readonly string[];
+}
+
+/** What an action is handed besides the account API and its input. */
+export interface ActionContext {
+  /** The sign-in of the session the action runs for. */
+  readonly signIn: SignInFacts;
+}
+
 /** One action a section registers: what it does with the account API, given its input. */
 export interface AccountAction {
   /**
@@ -96,12 +125,17 @@ export interface AccountAction {
    */
   readonly input?: (value: unknown) => unknown;
   /** Do it. What it returns is the page's, as JSON. */
-  readonly run: (api: AccountApi, input: unknown) => Promise<unknown>;
+  readonly run: (api: AccountApi, input: unknown, context: ActionContext) => Promise<unknown>;
   /**
    * Whether, once done, it has ended the console's own refresh token: the
    * runner then renews the sign-in before it answers the result.
    */
   readonly renewsSignIn?: boolean;
+  /**
+   * Whether, once run, it sends the person to the realm's passkey set-up
+   * (#686): the runner keeps what it returned and answers `setUpPasskey`.
+   */
+  readonly setsUpPasskey?: boolean;
 }
 
 /**
@@ -114,6 +148,41 @@ export class SignInRenewalNeeded extends Error {
   constructor() {
     super('The action needs an access token issued through the browser session.');
     this.name = 'SignInRenewalNeeded';
+  }
+}
+
+/**
+ * Thrown by an action, before it changes anything, when the console itself
+ * asks for a recent sign-in that the account API does not (#686: a passkey's
+ * rename, which the API takes after any sign-in): `maxAge` is the `max_age`
+ * the sign-in must meet, `0` for one now. The runner answers it as the API's
+ * fresh-authentication challenge.
+ */
+export class FreshSignInNeeded extends Error {
+  readonly maxAge: number;
+
+  constructor(maxAge: number) {
+    super('The action needs a recent sign-in with the account’s strongest factor.');
+    this.name = 'FreshSignInNeeded';
+    this.maxAge = maxAge;
+  }
+}
+
+/**
+ * Thrown by an action that refuses, before it calls anything that changes the
+ * account, for a reason of the console's own (#686: a realm that offers no
+ * passkeys to add): the runner answers it as a refusal with this status and
+ * code, as it answers one of the account API's.
+ */
+export class ActionRefused extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
+    super(`The action was refused: ${code}.`);
+    this.name = 'ActionRefused';
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -147,6 +216,15 @@ export type ActionResult =
        * coming back to resume the action.
        */
       readonly kind: 'renewSignIn';
+      readonly url: string;
+    }
+  | {
+      /**
+       * Run, and waiting for the realm's passkey set-up (#686): the console's
+       * sign-in that asks for it, which the page follows at once, coming back
+       * to read the kept result.
+       */
+      readonly kind: 'setUpPasskey';
       readonly url: string;
     }
   | {
@@ -223,9 +301,16 @@ type Pending = {
 export interface ActionRunner {
   /**
    * Run `input` with `api` for the person `owner` names (their subject).
-   * `returnTo` is the console page a new sign-in comes back to.
+   * `returnTo` is the console page a new sign-in comes back to; `signIn`,
+   * what the console knows of the session's sign-in (nothing by default).
    */
-  run(api: AccountApi, owner: string, input: ActionInput, returnTo: string): Promise<ActionResult>;
+  run(
+    api: AccountApi,
+    owner: string,
+    input: ActionInput,
+    returnTo: string,
+    signIn?: SignInFacts
+  ): Promise<ActionResult>;
 }
 
 export interface ActionRunnerOptions {
@@ -284,15 +369,19 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     name: string,
     input: unknown,
     returnTo: string,
+    signIn: SignInFacts,
     resumed = false
   ): Promise<ActionResult> {
     const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
     if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
     let data: unknown;
     try {
-      data = await action.run(api, input);
+      data = await action.run(api, input, { signIn });
     } catch (error) {
       if (error instanceof SessionError) return { kind: 'signedOut' };
+      if (error instanceof ActionRefused) {
+        return { kind: 'refused', status: error.status, code: error.code, name };
+      }
       if (error instanceof SignInRenewalNeeded) {
         // Once: a sign-in that came back without such a token is not tried again.
         if (resumed) return { kind: 'refused', status: 409, code: 'sign_in_not_renewed', name };
@@ -309,9 +398,15 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
           url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(returnTo, id))}`,
         };
       }
-      if (!(error instanceof AccountApiError)) throw error;
-      if (error.isFreshAuthenticationChallenge) {
-        // Nothing changed: the action waits for the sign-in the API asks for.
+      const challenge =
+        error instanceof FreshSignInNeeded
+          ? error.maxAge
+          : error instanceof AccountApiError && error.isFreshAuthenticationChallenge
+            ? (error.maxAge ?? 0)
+            : undefined;
+      if (challenge !== undefined) {
+        // Nothing changed: the action waits for the sign-in the API, or the
+        // console, asks for.
         const id = keep({
           kind: 'action',
           owner,
@@ -320,11 +415,9 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
           until: now() + PENDING_LIFETIME_MS,
         });
         const back = encodeURIComponent(resumePath(returnTo, id));
-        return {
-          kind: 'signInAgain',
-          url: `${LOGIN_PATH}?maxAge=${error.maxAge ?? 0}&returnTo=${back}`,
-        };
+        return { kind: 'signInAgain', url: `${LOGIN_PATH}?maxAge=${challenge}&returnTo=${back}` };
       }
+      if (!(error instanceof AccountApiError)) throw error;
       // Any other 401: the token is no longer good, as the pages read it.
       if (error.status === 401) return { kind: 'signedOut' };
       return {
@@ -337,6 +430,16 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       };
     }
     const done: ActionResult = { kind: 'done', name, data };
+    if (action.setsUpPasskey === true) {
+      // Nothing changed yet: the realm's pages add the passkey, and the page
+      // the set-up comes back to reads what the action kept.
+      const id = keep({ kind: 'result', owner, result: done, until: now() + PENDING_LIFETIME_MS });
+      const back = encodeURIComponent(resumePath(returnTo, id, RENEWED_PARAMETER));
+      return {
+        kind: 'setUpPasskey',
+        url: `${LOGIN_PATH}?action=${SETUP_PASSKEY_ACTION}&returnTo=${back}`,
+      };
+    }
     if (action.renewsSignIn !== true) return done;
     // The action ended the session's refresh token: the result waits for the
     // sign-in that renews it. Its input (a password) is not kept.
@@ -348,7 +451,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
   }
 
   return {
-    async run(api, owner, input, returnTo) {
+    async run(api, owner, input, returnTo, signIn = {}) {
       sweep();
       if (input.action === 'run') {
         const action = Object.hasOwn(actions, input.name) ? actions[input.name] : undefined;
@@ -360,7 +463,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         if (action.input !== undefined && checked === undefined) {
           return { kind: 'refused', status: 400, code: 'bad_request' };
         }
-        return attempt(api, owner, input.name, checked, returnTo);
+        return attempt(api, owner, input.name, checked, returnTo, signIn);
       }
       const entry = pending.get(input.id);
       // Another person's kept action reads as gone, the same as one never kept.
@@ -371,7 +474,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       // Once: a second resume of the same id finds nothing.
       pending.delete(input.id);
       if (entry.kind === 'result') return entry.result;
-      return attempt(api, owner, entry.name, entry.input, returnTo, true);
+      return attempt(api, owner, entry.name, entry.input, returnTo, signIn, true);
     },
   };
 }

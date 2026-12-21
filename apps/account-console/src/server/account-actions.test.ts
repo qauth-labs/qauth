@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   actionInputOf,
+  ActionRefused,
   createActionRunner,
+  FreshSignInNeeded,
   MAX_ACTION_INPUT_BYTES,
   MAX_PENDING_PER_PERSON,
   PENDING_LIFETIME_MS,
@@ -324,6 +326,108 @@ describe('an action that ends the console’s refresh token (#685)', () => {
       )
     ).toEqual({ kind: 'refused', status: 409, code: 'sign_in_not_renewed', name: 'test.keep' });
     expect(calls).toEqual(['/kept']);
+  });
+});
+
+describe('the passkeys page’s actions (#686)', () => {
+  const quietApi: AccountApi = { call: async () => ({ status: 200, data: null }) };
+
+  it('hands each action the facts of the session’s sign-in, none by default', async () => {
+    const seen: unknown[] = [];
+    const runner = createActionRunner({
+      actions: {
+        'test.read': {
+          run: async (_api, _input, context) => {
+            seen.push(context.signIn);
+            return null;
+          },
+        },
+      },
+    });
+    const input = { action: 'run', name: 'test.read', input: undefined } as const;
+    await runner.run(quietApi, 'person', input, '/');
+    await runner.run(quietApi, 'person', input, '/', { authTime: 1_800_000_000, amr: ['pwd'] });
+    expect(seen).toEqual([{}, { authTime: 1_800_000_000, amr: ['pwd'] }]);
+  });
+
+  it('answers a recent sign-in the console asks for as the account API’s challenge', async () => {
+    let fresh = false;
+    const runner = createActionRunner({
+      actions: {
+        'test.rename': {
+          run: async () => {
+            if (!fresh) throw new FreshSignInNeeded(0);
+            return { renamed: true };
+          },
+        },
+      },
+    });
+    const run = await runner.run(
+      quietApi,
+      'person',
+      { action: 'run', name: 'test.rename', input: undefined },
+      '/security/passkeys'
+    );
+    expect(run.kind).toBe('signInAgain');
+    const url = new URL((run as { url: string }).url, 'https://account.example');
+    expect(url.searchParams.get('maxAge')).toBe('0');
+    expect(url.searchParams.get('returnTo')).toMatch(/^\/security\/passkeys\?resume=/);
+    fresh = true;
+    expect(
+      await runner.run(quietApi, 'person', { action: 'resume', id: idOf(url.href) }, '/')
+    ).toEqual({ kind: 'done', name: 'test.rename', data: { renamed: true } });
+  });
+
+  it('answers a refusal of the console’s own as one of the account API’s', async () => {
+    const runner = createActionRunner({
+      actions: {
+        'test.add': {
+          run: async () => {
+            throw new ActionRefused(409, 'passkeys_unavailable');
+          },
+        },
+      },
+    });
+    expect(
+      await runner.run(
+        quietApi,
+        'person',
+        { action: 'run', name: 'test.add', input: undefined },
+        '/'
+      )
+    ).toEqual({ kind: 'refused', status: 409, code: 'passkeys_unavailable', name: 'test.add' });
+  });
+
+  it('sends the person to the realm’s passkey set-up, and keeps the result for them alone, once', async () => {
+    const runner = createActionRunner({
+      actions: {
+        'test.add': { run: async () => ({ known: [] }), setsUpPasskey: true },
+      },
+    });
+    const run = await runner.run(
+      quietApi,
+      'person',
+      { action: 'run', name: 'test.add', input: undefined },
+      '/security/passkeys'
+    );
+    expect(run.kind).toBe('setUpPasskey');
+    const url = new URL((run as { url: string }).url, 'https://account.example');
+    expect(url.pathname).toBe('/auth/login');
+    expect(url.searchParams.get('action')).toBe('setup_passkey');
+    expect(url.searchParams.has('maxAge')).toBe(false);
+    expect(url.searchParams.get('returnTo')).toMatch(/^\/security\/passkeys\?renewed=/);
+    const id = idOf(url.href);
+    expect(await runner.run(quietApi, 'other', { action: 'resume', id }, '/')).toEqual({
+      kind: 'closed',
+    });
+    expect(await runner.run(quietApi, 'person', { action: 'resume', id }, '/')).toEqual({
+      kind: 'done',
+      name: 'test.add',
+      data: { known: [] },
+    });
+    expect(await runner.run(quietApi, 'person', { action: 'resume', id }, '/')).toEqual({
+      kind: 'closed',
+    });
   });
 });
 

@@ -8,6 +8,7 @@ import {
   type ActionResult,
   type ActionRunner,
   createActionRunner,
+  type SignInFacts,
 } from './account-actions';
 import { accountApiOf } from './account-api';
 import { ACCOUNT_ACTIONS } from './actions';
@@ -406,7 +407,7 @@ export function createConsoleHandler(
     const owner = person.session.sub ?? `session:${person.session.id}`;
     let result: ActionResult;
     try {
-      result = await runner.run(api, owner, input, returnTo);
+      result = await runner.run(api, owner, input, returnTo, signInFactsOf(person));
     } catch (error) {
       // The account API could not be reached, or answered nothing the console
       // reads: the page gets JSON, the cause goes to the log by its name.
@@ -426,6 +427,22 @@ export function createConsoleHandler(
     }
     return json(200, result);
   }
+}
+
+/**
+ * What the session's ID token says of its sign-in (`auth_time`, `amr`), for
+ * an action that asks for a recent one itself (`account-actions.ts`).
+ */
+function signInFactsOf(person: SignedInPerson): SignInFacts {
+  const claims = person.session.claims as Readonly<Record<string, unknown>> | undefined;
+  const authTime = claims?.['auth_time'];
+  const amr = claims?.['amr'];
+  return {
+    ...(typeof authTime === 'number' && Number.isFinite(authTime) ? { authTime } : {}),
+    ...(Array.isArray(amr) && amr.every((value) => typeof value === 'string')
+      ? { amr: amr as string[] }
+      : {}),
+  };
 }
 
 /**
