@@ -431,6 +431,47 @@ describe('the passkeys page’s actions (#686)', () => {
   });
 });
 
+describe('the authenticator app page’s actions (#687)', () => {
+  it('refuses an action whose input would be stale after a new sign-in, and keeps nothing of it', async () => {
+    const { api, state } = challengingApi();
+    let newIds = 0;
+    const runner = createActionRunner({
+      actions: {
+        'test.confirm': {
+          input: (value: unknown) => value,
+          run: async (called: AccountApi, input: unknown) =>
+            (await called.call('POST', '/confirm', input)).data,
+          refusedOnChallenge: true,
+        },
+        'test.console': {
+          input: (value: unknown) => value,
+          run: async () => {
+            throw new FreshSignInNeeded(300);
+          },
+          refusedOnChallenge: true,
+        },
+      },
+      newId: () => {
+        newIds += 1;
+        return 'A'.repeat(22);
+      },
+    });
+    for (const name of ['test.confirm', 'test.console']) {
+      expect(
+        await runner.run(api, 'person', { action: 'run', name, input: { code: '123456' } }, '/')
+      ).toEqual({ kind: 'refused', status: 401, code: 'insufficient_user_authentication', name });
+    }
+    expect(state.calls).toBe(1);
+    // Nothing was kept under any id, so nothing can be resumed with the code.
+    expect(newIds).toBe(0);
+    state.fresh = true;
+    expect(await runner.run(api, 'person', { action: 'resume', id: 'A'.repeat(22) }, '/')).toEqual({
+      kind: 'closed',
+    });
+    expect(state.calls).toBe(1);
+  });
+});
+
 describe('the page’s post', () => {
   it('takes a run with a dotted name, or a resume with an id the console made', () => {
     expect(actionInputOf({ action: 'run', name: 'password.change', input: { a: 1 } })).toEqual({

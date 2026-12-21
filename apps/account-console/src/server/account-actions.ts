@@ -62,6 +62,13 @@ import { LOGIN_PATH, SETUP_PASSKEY_ACTION } from './console-auth';
  * answers `setUpPasskey`, the console's sign-in that asks the realm for a
  * passkey set-up (`qauth_action=setup_passkey`), coming back to the page with
  * `?renewed=<id>`, where the page reads the kept result back.
+ *
+ * An action whose input is stale once a new sign-in comes back (#687: an
+ * authenticator app's first code, which a repeat would send to the account's
+ * failure ladder long after the app showed it) declares it
+ * ({@link AccountAction.refusedOnChallenge}): a challenge then keeps nothing
+ * and refuses it (`401 insufficient_user_authentication`), and its page says
+ * how to start again.
  */
 
 /** How long an action waits for its sign-in: the realm's sign-in pages take minutes, not hours. */
@@ -136,6 +143,12 @@ export interface AccountAction {
    * (#686): the runner keeps what it returned and answers `setUpPasskey`.
    */
   readonly setsUpPasskey?: boolean;
+  /**
+   * Whether a fresh-authentication challenge refuses it rather than keeping
+   * its input for the new sign-in (#687): the runner answers
+   * `401 insufficient_user_authentication`, with nothing kept.
+   */
+  readonly refusedOnChallenge?: boolean;
 }
 
 /**
@@ -404,6 +417,10 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
           : error instanceof AccountApiError && error.isFreshAuthenticationChallenge
             ? (error.maxAge ?? 0)
             : undefined;
+      if (challenge !== undefined && action.refusedOnChallenge === true) {
+        // Nothing changed, and nothing is kept: its input would be stale.
+        return { kind: 'refused', status: 401, code: 'insufficient_user_authentication', name };
+      }
       if (challenge !== undefined) {
         // Nothing changed: the action waits for the sign-in the API, or the
         // console, asks for.
