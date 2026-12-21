@@ -316,7 +316,7 @@ export function createConsoleHandler(
         }
         return auth.login(request);
       }
-      return auth.callback(request);
+      return auth.callback(request, (from, to) => runner.moveKept(from, to));
     }
 
     let response: Response;
@@ -403,8 +403,12 @@ export function createConsoleHandler(
     // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
     const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
     const api = accountApiOf(person.session, auth.settings.accountApiUrl);
-    // The action is the person's, whichever of their sessions resumes it.
-    const owner = person.session.sub ?? `session:${person.session.id}`;
+    // The action is the person's, and their browser's: only the session that
+    // kept it, or the one its browser's new sign-in replaced it with, resumes it.
+    const owner = {
+      subject: person.session.sub ?? `session:${person.session.id}`,
+      session: person.session.id,
+    };
     let result: ActionResult;
     try {
       result = await runner.run(api, owner, input, returnTo, signInFactsOf(person));

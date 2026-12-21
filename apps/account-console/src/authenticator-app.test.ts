@@ -315,6 +315,32 @@ describe('removing the authenticator app', () => {
     expect((await page()).html).toContain('data-totp-status="off"');
   });
 
+  it('runs a kept removal only in the browser that kept it, never at another one’s fresh sign-in', async () => {
+    // A sign-in left open elsewhere, too old for a removal, keeps one and
+    // hands its link to the person, whose own fresh sign-in must not run it.
+    const { post, realm, newBrowser } = await signedIn();
+    realm.setSignInMethods(PERSON_SUBJECT, { ...DEFAULT_SIGN_IN_METHODS, totp: { enabled: true } });
+    realm.ageSignIn(600);
+    const run = await post({ action: 'run', name: 'totp.remove' });
+    expect(run.body.kind).toBe('signInAgain');
+    const url = urlOf(run.body);
+
+    const theirs = newBrowser();
+    await theirs.signIn(url);
+    const resumed = await theirs.fetch('/actions/account', {
+      method: 'POST',
+      headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        csrf: csrfValue(TEST_SESSION_SECRET, theirs.cookies.get(SESSION_COOKIE) ?? ''),
+        returnTo: PATH,
+        action: 'resume',
+        id: resumeIdOf(url),
+      }),
+    });
+    expect(await resumed.json()).toEqual({ kind: 'closed' });
+    expect(realm.changes()).toEqual([]);
+  });
+
   it('refuses the last second factor the realm requires, and says an app already gone', async () => {
     const { post, realm } = await signedIn();
     realm.setSignInMethods(PERSON_SUBJECT, { ...DEFAULT_SIGN_IN_METHODS, totp: { enabled: true } });

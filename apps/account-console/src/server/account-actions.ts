@@ -301,9 +301,26 @@ export function resumePath(
  * What the runner keeps for a person: an action waiting for its sign-in, or
  * the result of one done, waiting for the sign-in that renews the session.
  */
+/**
+ * Who runs an action: the person, by their subject, and the console session
+ * of the browser they run it from.
+ */
+export interface ActionOwner {
+  readonly subject: string;
+  readonly session: string;
+}
+
 type Pending = {
-  /** The person who started it: theirs from any session of theirs, so it outlives the new sign-in. */
-  readonly owner: string;
+  /** The person who started it. */
+  readonly subject: string;
+  /**
+   * The console session of the browser that started it, moved to the session
+   * each new sign-in of that browser replaces it with (`moveKept`), so it
+   * outlives the new sign-in. Only that browser resumes it: another session
+   * of the same person's, one a stale sign-in holds, cannot hand its change
+   * to the fresh sign-in the owner makes from a link it sent them.
+   */
+  readonly session: string;
   readonly until: number;
 } & (
   | { readonly kind: 'action'; readonly name: string; readonly input: unknown }
@@ -313,17 +330,23 @@ type Pending = {
 /** The runner of one process: the kept actions live in its memory. */
 export interface ActionRunner {
   /**
-   * Run `input` with `api` for the person `owner` names (their subject).
-   * `returnTo` is the console page a new sign-in comes back to; `signIn`,
-   * what the console knows of the session's sign-in (nothing by default).
+   * Run `input` with `api` for `owner`, the person and their browser's
+   * session. `returnTo` is the console page a new sign-in comes back to;
+   * `signIn`, what the console knows of the session's sign-in (nothing by
+   * default).
    */
   run(
     api: AccountApi,
-    owner: string,
+    owner: ActionOwner,
     input: ActionInput,
     returnTo: string,
     signIn?: SignInFacts
   ): Promise<ActionResult>;
+  /**
+   * A new sign-in of a browser replaced its session `from` with `to`: what
+   * `from` kept is now `to`'s, for the resume that comes back with it.
+   */
+  moveKept(from: string, to: string): void;
 }
 
 export interface ActionRunnerOptions {
@@ -353,7 +376,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
   function keep(entry: Pending): string {
     sweep();
     // One person's kept actions are bounded: the oldest of theirs goes first.
-    const theirs = [...pending].filter(([, other]) => other.owner === entry.owner);
+    const theirs = [...pending].filter(([, other]) => other.subject === entry.subject);
     for (const [id] of theirs.slice(0, Math.max(0, theirs.length - MAX_PENDING_PER_PERSON + 1))) {
       pending.delete(id);
     }
@@ -378,7 +401,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
    */
   async function attempt(
     api: AccountApi,
-    owner: string,
+    owner: ActionOwner,
     name: string,
     input: unknown,
     returnTo: string,
@@ -401,7 +424,8 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         // Nothing changed: the action waits for the sign-in that renews the token.
         const id = keep({
           kind: 'action',
-          owner,
+          subject: owner.subject,
+          session: owner.session,
           name,
           input,
           until: now() + PENDING_LIFETIME_MS,
@@ -426,7 +450,8 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         // console, asks for.
         const id = keep({
           kind: 'action',
-          owner,
+          subject: owner.subject,
+          session: owner.session,
           name,
           input,
           until: now() + PENDING_LIFETIME_MS,
@@ -450,7 +475,13 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     if (action.setsUpPasskey === true) {
       // Nothing changed yet: the realm's pages add the passkey, and the page
       // the set-up comes back to reads what the action kept.
-      const id = keep({ kind: 'result', owner, result: done, until: now() + PENDING_LIFETIME_MS });
+      const id = keep({
+        kind: 'result',
+        subject: owner.subject,
+        session: owner.session,
+        result: done,
+        until: now() + PENDING_LIFETIME_MS,
+      });
       const back = encodeURIComponent(resumePath(returnTo, id, RENEWED_PARAMETER));
       return {
         kind: 'setUpPasskey',
@@ -460,7 +491,13 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     if (action.renewsSignIn !== true) return done;
     // The action ended the session's refresh token: the result waits for the
     // sign-in that renews it. Its input (a password) is not kept.
-    const id = keep({ kind: 'result', owner, result: done, until: now() + PENDING_LIFETIME_MS });
+    const id = keep({
+      kind: 'result',
+      subject: owner.subject,
+      session: owner.session,
+      result: done,
+      until: now() + PENDING_LIFETIME_MS,
+    });
     return {
       kind: 'renewSignIn',
       url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(returnTo, id, RENEWED_PARAMETER))}`,
@@ -483,8 +520,14 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         return attempt(api, owner, input.name, checked, returnTo, signIn);
       }
       const entry = pending.get(input.id);
-      // Another person's kept action reads as gone, the same as one never kept.
-      if (entry === undefined || entry.owner !== owner || entry.until <= now()) {
+      // Another person's kept action, or another browser's, reads as gone, the
+      // same as one never kept.
+      if (
+        entry === undefined ||
+        entry.subject !== owner.subject ||
+        entry.session !== owner.session ||
+        entry.until <= now()
+      ) {
         if (entry !== undefined && entry.until <= now()) pending.delete(input.id);
         return { kind: 'closed' };
       }
@@ -492,6 +535,12 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       pending.delete(input.id);
       if (entry.kind === 'result') return entry.result;
       return attempt(api, owner, entry.name, entry.input, returnTo, signIn, true);
+    },
+
+    moveKept(from, to) {
+      for (const [id, entry] of pending) {
+        if (entry.session === from) pending.set(id, { ...entry, session: to });
+      }
     },
   };
 }

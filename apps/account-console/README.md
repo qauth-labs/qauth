@@ -254,13 +254,20 @@ console's own pages, with the check value:
   answers the fresh-authentication challenge (`401 insufficient_user_authentication` with
   `max_age`), or the action asks for a recent sign-in itself (`FreshSignInNeeded`, from the
   sign-in the session's ID token dates: its `auth_time` and `amr`), the console keeps the action
-  for that person, for ten minutes and one use (ten per person at most), and answers
+  for that person and the browser they ran it from, for ten minutes and one use (ten per person at
+  most), and answers
   `{ "kind": "signInAgain", "url": … }`: the console's sign-in with that `maxAge`, coming back to
   the page with `?resume=<id>`. An input larger than 8 KiB as JSON
   is refused (`413`), before the action runs.
 - `{ "action": "resume", "id": "…" }` runs the kept action once, back on the page after the new
   sign-in: the shell does it (`src/components/account-action.tsx`). An id that is unknown,
-  expired, used or another person's answers `closed`.
+  expired, used, another person's or another browser's answers `closed`.
+
+A kept action, or a kept result, belongs to the console session that kept it. The sign-in callback
+moves it to the session that replaces that one in the same browser (`src/server/console-auth.ts`),
+so the resume finds it after the new sign-in; another session of the same person's never does. A
+sign-in left open elsewhere, too old for a change, cannot keep the change and send the person a
+link whose fresh sign-in would make it.
 
 An action that needs a token from a new sign-in before it changes anything (`sessions.endOthers`,
 whose token must name this browser's session) throws `SignInRenewalNeeded`: the console keeps it

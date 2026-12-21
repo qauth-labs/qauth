@@ -98,8 +98,15 @@ export interface ConsoleAuth {
   readonly settings: ConsoleSettings;
   /** `GET /auth/login`: the redirect to the realm's authorization endpoint, with the login cookie. */
   login(request: Request): Promise<Response>;
-  /** `GET /auth/callback`: the code redeemed, the session started, the browser sent on. */
-  callback(request: Request): Promise<Response>;
+  /**
+   * `GET /auth/callback`: the code redeemed, the session started, the browser
+   * sent on. A session the browser had is replaced, and `replaced` told its id
+   * and the new one's.
+   */
+  callback(
+    request: Request,
+    replaced?: (previousSession: string, nextSession: string) => void
+  ): Promise<Response>;
   /** `POST /auth/logout`: the refresh token revoked, the session dropped, the browser sent to the realm's end-session endpoint. */
   logout(signedIn: SignedInPerson): Promise<Response>;
   /** The signed-in person the request's session cookie names, or `undefined`. */
@@ -216,7 +223,7 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       }
     },
 
-    async callback(request) {
+    async callback(request, replaced) {
       let result;
       try {
         result = await client.login.callback(request);
@@ -236,7 +243,9 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         if (!ended.revoked)
           log('warn', 'a replaced session could not revoke its refresh token', {});
       }
-      const { cookie } = await sessions.create(result, request);
+      const { session, cookie } = await sessions.create(result, request);
+      // What the old session kept (an action waiting for this sign-in) is the new one's.
+      if (previous !== undefined) replaced?.(previous.id, session.id);
       return seeOther(result.returnTo, [result.clearCookie, cookie]);
     },
 
