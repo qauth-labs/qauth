@@ -114,6 +114,30 @@ export function deviceLocatorOf(
   });
 }
 
+/** An approximate location as the account API's `Location` states it: a country, then a region. */
+export interface ApproximateLocation {
+  readonly country: string;
+  readonly region?: string;
+}
+
+/**
+ * Where an address is, approximately, for the account API's sessions
+ * (#688): the country and region the location database holds for it, or
+ * `undefined` when it holds no country, which the contract's `Location`
+ * needs. Never the address itself, nor its network.
+ */
+export function approximateLocationOf(
+  locator: DeviceLocator,
+  address: string | null
+): ApproximateLocation | undefined {
+  const location = locator.locate(address).location;
+  if (location?.country === undefined) return undefined;
+  return {
+    country: location.country,
+    ...(location.region === undefined ? {} : { region: location.region }),
+  };
+}
+
 /** The locators read so far, by the files they read. */
 const loaded = new Map<string, Promise<DeviceLocator>>();
 
