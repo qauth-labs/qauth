@@ -74,7 +74,8 @@ with passkeys, with an authenticator app, and passkey only.
 
 The password change takes the current password and a new one. The realm's length rule
 (`password.minLength` and `maxLength` of the read) stands under the new password before anything
-is sent, and the form says first that a change signs the person out everywhere else. It is the
+is sent, and the form says first what a change ends: the person's sign-ins on other browsers and
+devices, and every app's renewals (an access an app already holds runs out on its own). It is the
 `password.change` action (below): a wrong current password is said under its field, and a refused
 new password lists its reasons under it (`too_short`, `too_long`, `blocklisted`, `too_weak`,
 `breached`; a reason the console does not know is left out), each field marked `aria-invalid` and

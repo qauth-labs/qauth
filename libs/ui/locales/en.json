@@ -2700,8 +2700,8 @@
     "description": "What a page says when the account refused a change. {errorCode} is the refusal's code, such as not_found."
   },
   "account.action.done.password-change": {
-    "message": "Your password is changed. You stay signed in here; you were signed out everywhere else.",
-    "description": "What the sign-in and security page says once the person's password is changed: every other browser, device and app signed in to the account was signed out."
+    "message": "Your password is changed. You stay signed in here, and you were signed out on other browsers and devices. Apps that use your account must sign in again once the access they hold runs out.",
+    "description": "What the sign-in and security page says once the person's password is changed: every other browser and device signed in to the account was signed out, and no app can renew its access; an access an app already holds works until it runs out, as the realm's access token lifetime says."
   },
   "account.action.renewing": {
     "message": "Your change is saved. Signing you in again here…",
@@ -2808,8 +2808,8 @@
     "description": "The heading of the form that changes the person's password."
   },
   "account.security.password.lead": {
-    "message": "Changing your password signs you out everywhere else: on other browsers and devices, and in the apps that use your account. You stay signed in here.",
-    "description": "Under that heading, before the fields: what changing the password ends, said before it is changed."
+    "message": "Changing your password signs you out on other browsers and devices, and stops the apps that use your account from renewing their access: an app may keep working until the access it holds runs out. You stay signed in here.",
+    "description": "Under that heading, before the fields: what changing the password ends, said before it is changed. An access an app already holds is not ended: it runs out on its own, as the realm's access token lifetime says."
   },
   "account.security.password.current": {
     "message": "Current password",

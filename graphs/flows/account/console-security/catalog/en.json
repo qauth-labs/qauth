@@ -1,6 +1,6 @@
 {
   "Security.task": "See how you sign in, and change your password",
-  "Security.changes": "Changing your password signs you out everywhere else: on other browsers and devices, and in the apps that use your account. You stay signed in here.",
+  "Security.changes": "Changing your password signs you out on other browsers and devices, and stops the apps that use your account from renewing their access: an app may keep working until the access it holds runs out. You stay signed in here.",
   "Security.heading": "Sign-in and security",
   "Security.intro": "How you sign in: your password, passkeys, authenticator app and recovery codes.",
   "Security.methodsHeading": "Ways you sign in",
@@ -22,7 +22,7 @@
   "Security.codes.status": "{count} left",
   "Security.codes.manage": "Manage recovery codes",
   "Security.change.heading": "Change your password",
-  "Security.change.lead": "Changing your password signs you out everywhere else: on other browsers and devices, and in the apps that use your account. You stay signed in here.",
+  "Security.change.lead": "Changing your password signs you out on other browsers and devices, and stops the apps that use your account from renewing their access: an app may keep working until the access it holds runs out. You stay signed in here.",
   "Security.change.current": "Current password",
   "Security.change.wrongCurrent": "That is not your current password.",
   "Security.change.new": "New password",
@@ -33,6 +33,6 @@
   "Security.change.signedOut": "You were signed out. Sign in again to go on.",
   "Security.change.notChanged": "The change was not made ({errorCode}).",
   "Security.change.signInAgain": "For this change, sign in again: it needs a recent sign-in.",
-  "Security.change.changed": "Your password is changed. You stay signed in here; you were signed out everywhere else.",
+  "Security.change.changed": "Your password is changed. You stay signed in here, and you were signed out on other browsers and devices. Apps that use your account must sign in again once the access they hold runs out.",
   "Security.change.submit": "Change password"
 }
