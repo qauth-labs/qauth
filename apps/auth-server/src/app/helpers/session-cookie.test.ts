@@ -693,6 +693,11 @@ describe('device cookie (#689)', () => {
     expect(await readDeviceCookie(fastify, presenting(short), REALM_A)).toBeNull();
     const genuine = signByHand(key, DEVICE_COOKIE_NAME, REALM_A, 'A'.repeat(43));
     expect(await readDeviceCookie(fastify, presenting(genuine), REALM_A)).toBe('A'.repeat(43));
+    // A value whose escapes do not decode is no device cookie either, not an error.
+    expect(await readDeviceCookie(fastify, presenting('%'), REALM_A)).toBeNull();
+    expect(
+      await readDeviceCookie(fastify, presenting(`${kid}.%E0%A4%A.${mac}`), REALM_A)
+    ).toBeNull();
   });
 
   it('refuses to set a value that is not a device id', async () => {

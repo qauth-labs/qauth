@@ -696,12 +696,17 @@ export async function readDeviceCookie(
   request: FastifyRequest,
   realmId: string
 ): Promise<string | null> {
-  const payload = await verifyCookieValue(
-    fastify,
-    DEVICE_COOKIE_NAME,
-    realmId,
-    readCookie(request, DEVICE_COOKIE_NAME)
-  );
+  let presented: string | undefined;
+  try {
+    presented = readCookie(request, DEVICE_COOKIE_NAME);
+  } catch (error) {
+    // A value whose percent-escapes do not decode is no device cookie: the
+    // browser is a new device, as with any other cookie that does not verify,
+    // and is not let skip the record and its "new device" entry.
+    if (error instanceof URIError) return null;
+    throw error;
+  }
+  const payload = await verifyCookieValue(fastify, DEVICE_COOKIE_NAME, realmId, presented);
   return payload !== null && DEVICE_ID_PATTERN.test(payload) ? payload : null;
 }
 
