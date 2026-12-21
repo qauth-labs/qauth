@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   memory, never in an address, a server-rendered page or a log. A
   first code is never kept across a new sign-in: a confirmation whose
   sign-in grew too old is refused, and the page offers to start again.
+  A change kept for a new sign-in, on every page of the console, is now
+  resumed only in the browser that kept it, never by another session
+  of the same person's.
   No mailed code is asked for a first factor, as ADR-017's amendment
   of 2026-11-08 has it.
 
