@@ -37,8 +37,18 @@ samples:
   errorCode: service_unavailable
 
 focus:
+  settingUp: steps
+  startConflict: setUpButton
+  startSignedOut: setUpButton
+  startRefused: setUpButton
+  startUndecided: setUpButton
   codeMalformed: codeField
   wrongCode: codeField
+  setUpLapsed: restartButton
+  setUpTooOld: restartButton
+  confirmSignedOut: codeField
+  confirmRefused: codeField
+  confirmUndecided: codeField
   setUpCancelled: setUpButton
   appAdded: addedStatus
   showingRecoveryCodes: sheetHeading
@@ -84,7 +94,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:575
+    source: apps/account-console/src/components/authenticator-app.tsx:620
   heading:
     type: text
     component: Heading
@@ -299,7 +309,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:455
+    source: apps/account-console/src/components/authenticator-app.tsx:494
   statusOff:
     type: text
     component: Text
@@ -323,7 +333,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:455
+    source: apps/account-console/src/components/authenticator-app.tsx:494
   removeHeading:
     type: text
     component: Heading
@@ -344,7 +354,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:464
+    source: apps/account-console/src/components/authenticator-app.tsx:503
   removeLead:
     type: text
     component: Text
@@ -364,7 +374,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:466
+    source: apps/account-console/src/components/authenticator-app.tsx:505
   removeButton:
     type: action
     component: Button
@@ -388,7 +398,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:468
+    source: apps/account-console/src/components/authenticator-app.tsx:507
   setUpHeading:
     type: text
     component: Heading
@@ -413,7 +423,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:480
+    source: apps/account-console/src/components/authenticator-app.tsx:520
   setUpLead:
     type: text
     component: Text
@@ -429,7 +439,7 @@ nodes:
       - setUpCancelled
       - appRemoved
       - alreadyRemoved
-    source: apps/account-console/src/components/authenticator-app.tsx:484
+    source: apps/account-console/src/components/authenticator-app.tsx:524
   setUpButton:
     type: action
     component: Button
@@ -449,7 +459,7 @@ nodes:
       - setUpCancelled
       - appRemoved
       - alreadyRemoved
-    source: apps/account-console/src/components/authenticator-app.tsx:489
+    source: apps/account-console/src/components/authenticator-app.tsx:529
   conflictAlert:
     type: alert
     component: Alert
@@ -471,7 +481,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:215
+    source: apps/account-console/src/components/authenticator-app.tsx:242
   scan:
     type: text
     component: Text
@@ -485,7 +495,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:221
+    source: apps/account-console/src/components/authenticator-app.tsx:249
   qrCode:
     type: text
     component: Text
@@ -514,7 +524,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:228
+    source: apps/account-console/src/components/authenticator-app.tsx:256
   key:
     type: text
     component: Text
@@ -529,7 +539,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:232
+    source: apps/account-console/src/components/authenticator-app.tsx:260
   copyKey:
     type: action
     component: Button
@@ -546,7 +556,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:243
+    source: apps/account-console/src/components/authenticator-app.tsx:271
   codeField:
     type: field
     component: TextField
@@ -562,7 +572,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:262
+    source: apps/account-console/src/components/authenticator-app.tsx:290
   codeHint:
     type: text
     component: Text
@@ -576,19 +586,19 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:276
+    source: apps/account-console/src/components/authenticator-app.tsx:304
   codeInvalid:
     type: text
     component: Text
     text: { key: AuthenticatorApp.codeInvalid, params: { digits: digits } }
     in: [codeMalformed]
-    source: apps/account-console/src/components/authenticator-app.tsx:280
+    source: apps/account-console/src/components/authenticator-app.tsx:308
   wrongCodeText:
     type: text
     component: Text
     text: { key: AuthenticatorApp.wrongCode }
     in: [wrongCode]
-    source: apps/account-console/src/components/authenticator-app.tsx:280
+    source: apps/account-console/src/components/authenticator-app.tsx:308
   verifyButton:
     type: action
     component: Button
@@ -606,7 +616,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:286
+    source: apps/account-console/src/components/authenticator-app.tsx:314
   cancelButton:
     type: action
     component: Button
@@ -624,7 +634,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:289
+    source: apps/account-console/src/components/authenticator-app.tsx:317
   lapsedAlert:
     type: alert
     component: Alert
@@ -650,7 +660,7 @@ nodes:
     text: { key: AuthenticatorApp.restart }
     emits: START
     in: [setUpLapsed, setUpTooOld]
-    source: apps/account-console/src/components/authenticator-app.tsx:301
+    source: apps/account-console/src/components/authenticator-app.tsx:329
   signedOutAlert:
     type: alert
     component: Alert
@@ -694,7 +704,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:341
+    source: apps/account-console/src/components/authenticator-app.tsx:369
   removeTitle:
     type: text
     component: Heading
@@ -706,7 +716,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:341
+    source: apps/account-console/src/components/authenticator-app.tsx:369
   removeBody:
     type: text
     component: Text
@@ -717,7 +727,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:355
+    source: apps/account-console/src/components/authenticator-app.tsx:383
   keepButton:
     type: action
     component: Button
@@ -732,7 +742,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:347
+    source: apps/account-console/src/components/authenticator-app.tsx:375
   confirmRemove:
     type: action
     component: Button
@@ -748,7 +758,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:350
+    source: apps/account-console/src/components/authenticator-app.tsx:378
   secondFactorAlert:
     type: alert
     component: Alert
@@ -774,7 +784,8 @@ rules:
   - id: set-up-needs-script
     rule: >-
       Set up works only once the page's script runs: the key and its QR code are answered to the script, never
-      rendered by the server or put in the page's address.
+      rendered by the server or put in the page's address, and leaving the page forgets them before the browser's
+      back-forward cache keeps it.
   - id: codes-shown-once
     rule: >-
       The first recovery codes are shown once, from the page's memory: Done forgets them once the person ticks that

@@ -143,6 +143,10 @@ describe('setting up an authenticator app', () => {
     expect(qr?.getAttribute('viewBox')).toBe(`0 0 ${SET_UP.qr?.size} ${SET_UP.qr?.size}`);
     expect(qr?.querySelector('path')?.getAttribute('d')).toBe(SET_UP.qr?.path);
     expect(container.querySelector('[data-totp-key]')?.textContent).toBe(SECRET);
+    // Set up is gone: the set-up's first line takes the focus.
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(container.querySelector('[data-totp-set-up-start]'))
+    );
     expect(codeField().getAttribute('inputmode')).toBe('numeric');
     expect(codeField().getAttribute('autocomplete')).toBe('one-time-code');
     // No image address, and no link, carries the secret.
@@ -255,7 +259,13 @@ describe('setting up an authenticator app', () => {
           ? en.t('account.totp.set-up.lapsed')
           : en.t('account.totp.set-up.sign-in-too-old')
       );
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(button(en.t('account.totp.set-up.restart')))
+      );
       await press(button(en.t('account.totp.set-up.restart')));
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(container.querySelector('[data-totp-set-up-start]'))
+      );
       expect(bodies.map((body) => body['name'])).toEqual([
         'totp.enrol',
         'totp.confirm',
@@ -277,6 +287,31 @@ describe('setting up an authenticator app', () => {
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(button(en.t('account.totp.set-up.button')))
     );
+  });
+
+  it('forgets the set-up when the page is left, so no back-forward copy keeps its key', async () => {
+    answering({ kind: 'done', name: 'totp.enrol', data: SET_UP });
+    await renderPage();
+    await press(button(en.t('account.totp.set-up.button')));
+    expect(container.querySelector('[data-totp-key]')?.textContent).toBe(SECRET);
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(panel()).toBeNull();
+    expect(container.innerHTML).not.toContain(SECRET);
+  });
+
+  it('gives the focus back to the code’s field after a refusal that leaves the set-up open', async () => {
+    answering(
+      { kind: 'done', name: 'totp.enrol', data: SET_UP },
+      { kind: 'refused', status: 503, code: 'service_unavailable', name: 'totp.confirm' }
+    );
+    await renderPage();
+    await press(button(en.t('account.totp.set-up.button')));
+    await submitCode('123456');
+    expect(panel()).not.toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(codeField()));
+    expect(codeField().value).toBe('123456');
   });
 
   it('says why a set-up cannot start', async () => {
@@ -313,6 +348,28 @@ describe('removing the authenticator app', () => {
     );
     const outcome = container.querySelector('[data-totp-outcome]');
     await vi.waitFor(() => expect(document.activeElement).toBe(outcome));
+  });
+
+  it('takes the first recovery codes off the page when the app they came with is removed', async () => {
+    answering(
+      { kind: 'done', name: 'totp.enrol', data: SET_UP },
+      {
+        kind: 'done',
+        name: 'totp.confirm',
+        data: { enabledAt: '2026-12-21T09:31:00Z', recoveryCodes: PREVIEW_RECOVERY_CODES },
+      },
+      { kind: 'done', name: 'totp.remove', data: { removed: true } }
+    );
+    await renderPage();
+    await press(button(en.t('account.totp.set-up.button')));
+    await submitCode('123456');
+    expect(container.querySelector('[data-codes]')).not.toBeNull();
+    await press(button(en.t('account.totp.remove.button')));
+    await press(button(en.t('account.totp.remove.confirm'), alertDialogOf() ?? document));
+    await vi.waitFor(() => expect(outcomeText()).toBe(en.t('account.totp.removed')));
+    // The realm deletes the codes of a credential still new: none is left on the page.
+    expect(container.querySelector('[data-codes]')).toBeNull();
+    expect(container.innerHTML).not.toContain(PREVIEW_RECOVERY_CODES.codes[0]);
   });
 
   it('keeps it on Keep it, and gives the focus back to Remove', async () => {

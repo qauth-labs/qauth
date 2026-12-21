@@ -163,6 +163,24 @@ describe('the recovery codes page', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(saved));
   });
 
+  it('shows a second set as a sheet of its own: its box unticked, its heading focused', async () => {
+    const second = {
+      ...PREVIEW_RECOVERY_CODES,
+      codes: PREVIEW_RECOVERY_CODES.codes.map((code) => code.split('').reverse().join('')),
+    };
+    answering(DONE, { kind: 'done', name: 'recoveryCodes.regenerate', data: second });
+    await renderPage();
+    await regenerate();
+    await vi.waitFor(() => expect(shownCodes()).toHaveLength(10));
+    await press(container.querySelector<HTMLInputElement>('#recovery-codes-saved') as HTMLElement);
+    expect(container.querySelector<HTMLInputElement>('#recovery-codes-saved')?.checked).toBe(true);
+    await regenerate();
+    await vi.waitFor(() => expect(shownCodes()).toEqual(second.codes));
+    expect(container.querySelector<HTMLInputElement>('#recovery-codes-saved')?.checked).toBe(false);
+    const heading = container.querySelector('[data-recovery-code-sheet] h2');
+    await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
   it('forgets the codes when the page is left, so no back-forward copy keeps them', async () => {
     answering(DONE);
     await renderPage();

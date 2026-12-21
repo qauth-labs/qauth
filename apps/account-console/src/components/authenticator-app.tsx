@@ -147,6 +147,17 @@ function QrCode({ qr }: { readonly qr: TotpQrCode }) {
  * says so under the field, with the same key; a set-up that lapsed, or whose
  * sign-in grew too old, is said with a way to start again.
  */
+/**
+ * Whether a first code's answer asks for a new set-up: the one open lapsed
+ * (`404`), or the sign-in grew too old for it (`refusedOnChallenge`).
+ */
+function restartsOn(result: ActionResult): boolean {
+  return (
+    result.kind === 'refused' &&
+    (result.code === 'not_found' || result.code === 'insufficient_user_authentication')
+  );
+}
+
 function SetUpPanel({
   setUp,
   csrf,
@@ -168,22 +179,31 @@ function SetUpPanel({
   const { state, run } = useAccountAction(csrf);
   const [invalid, setInvalid] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
-  /** The field, emptied, takes the focus once it is enabled again after a refused code. */
-  const refocus = useRef(false);
+  const restartRef = useRef<HTMLButtonElement>(null);
+  /**
+   * What takes the focus once the field is enabled again after an answer: the
+   * field, emptied after a refused code (`code`) or as it is (`field`), or
+   * Start again when only a new set-up helps (`restart`).
+   */
+  const focusAfter = useRef<'code' | 'field' | 'restart' | undefined>(undefined);
   const result = state.kind === 'finished' ? state.result : undefined;
   const pending = state.kind === 'running';
 
   useEffect(() => {
+    const target = focusAfter.current;
+    if (target === undefined || pending) return;
+    focusAfter.current = undefined;
+    if (target === 'restart') {
+      restartRef.current?.focus();
+      return;
+    }
     const field = fieldRef.current;
-    if (!refocus.current || pending || field === null) return;
-    refocus.current = false;
-    field.value = '';
+    if (field === null) return;
+    if (target === 'code') field.value = '';
     field.focus();
   });
   const refusedCode = result?.kind === 'refused' && result.code === 'invalid_code';
-  const restart =
-    result?.kind === 'refused' &&
-    (result.code === 'not_found' || result.code === 'insufficient_user_authentication');
+  const restart = result !== undefined && restartsOn(result);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -201,7 +221,12 @@ function SetUpPanel({
         if (confirmed !== undefined) onConfirmed(confirmed);
         return;
       }
-      if (answer.kind === 'refused' && answer.code === 'invalid_code') refocus.current = true;
+      focusAfter.current =
+        answer.kind === 'refused' && answer.code === 'invalid_code'
+          ? 'code'
+          : restartsOn(answer)
+            ? 'restart'
+            : 'field';
     });
   };
 
@@ -212,7 +237,10 @@ function SetUpPanel({
       : undefined;
   return (
     <div className="flex flex-col gap-4" data-totp-set-up-panel="">
-      <Text>{t('account.totp.set-up.steps')}</Text>
+      {/* Where the focus goes when a set-up opens: the button that opened it is gone. */}
+      <div tabIndex={-1} data-totp-set-up-start="" className="outline-none">
+        <Text>{t('account.totp.set-up.steps')}</Text>
+      </div>
       <ol className="marker:text-muted-foreground flex list-decimal flex-col gap-5 ps-5">
         {/* A list item keeps its number only as a list item: each lays out its parts inside. */}
         {setUp.qr === undefined ? null : (
@@ -297,7 +325,7 @@ function SetUpPanel({
           <RefusalMessage result={result} />
           {restart ? (
             <div>
-              <Button type="button" variant="outline" onClick={onRestart}>
+              <Button ref={restartRef} type="button" variant="outline" onClick={onRestart}>
                 {t('account.totp.set-up.restart')}
               </Button>
             </div>
@@ -384,7 +412,8 @@ function AuthenticatorApp({
   const [removing, setRemoving] = useState(false);
   const outcomeRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
-  const focusNext = useRef<'outcome' | 'start' | undefined>(undefined);
+  const setUpRef = useRef<HTMLElement>(null);
+  const focusNext = useRef<'outcome' | 'start' | 'set-up' | undefined>(undefined);
   const setUpHeadingId = useId();
   const removeHeadingId = useId();
 
@@ -417,19 +446,29 @@ function AuthenticatorApp({
     if (target === undefined) return;
     focusNext.current = undefined;
     if (target === 'outcome') outcomeRef.current?.focus();
+    else if (target === 'set-up')
+      setUpRef.current?.querySelector<HTMLElement>('[data-totp-set-up-start]')?.focus();
     else startRef.current?.querySelector('button')?.focus();
   });
+
+  const settingUp = setUp !== undefined;
+  useEffect(() => {
+    if (!settingUp) return;
+    // The key is forgotten before the back-forward cache keeps the page.
+    const forget = () => flushSync(() => setSetUpNow(null));
+    window.addEventListener('pagehide', forget);
+    return () => window.removeEventListener('pagehide', forget);
+  }, [settingUp]);
 
   const startResult = start.state.kind === 'finished' ? start.state.result : undefined;
   const starting = start.state.kind === 'running' || startResult?.kind === 'signInAgain';
   const begin = () => {
     setOutcomeNow(undefined);
     void start.run(TOTP_ENROL_ACTION).then((answer) => {
-      if (answer.kind !== 'done') {
-        setSetUpNow(null);
-        return;
-      }
-      const opened = totpSetUpOf(answer.data);
+      // The set-up's first line takes the focus, or the button again with
+      // what the page says of a refusal.
+      const opened = answer.kind === 'done' ? totpSetUpOf(answer.data) : undefined;
+      focusNext.current = opened === undefined ? 'start' : 'set-up';
       setSetUpNow(opened ?? null);
     });
   };
@@ -472,6 +511,7 @@ function AuthenticatorApp({
         </section>
       ) : (
         <section
+          ref={setUpRef}
           aria-labelledby={setUpHeadingId}
           className="flex flex-col gap-3"
           data-totp-set-up=""
@@ -517,6 +557,8 @@ function AuthenticatorApp({
                 setSetUpNow(null);
               }}
               onRestart={() => {
+                // Set up takes the focus while the new set-up is on its way.
+                focusNext.current = 'start';
                 setSetUpNow(null);
                 begin();
               }}
@@ -535,6 +577,9 @@ function AuthenticatorApp({
             afterFocusReturns(() => {
               focusNext.current = 'outcome';
               setEnabledNow(false);
+              // A removed app takes the codes that came with it, if they are
+              // still shown: the realm deletes those of a credential still new.
+              setCodesNow(null);
               setOutcomeNow(
                 now
                   ? { kind: 'removed' }

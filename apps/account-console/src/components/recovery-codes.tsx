@@ -139,6 +139,8 @@ function RecoveryCodes({
   const [issued, setIssued] = useState<string | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
   const [savedNow, setSavedNow] = useState(false);
+  /** How many sets this page made: the key of the sheet that shows the last. */
+  const [sheets, setSheets] = useState(0);
   const savedRef = useRef<HTMLDivElement>(null);
   const focusSaved = useRef(false);
   const headingId = useId();
@@ -181,6 +183,8 @@ function RecoveryCodes({
       ) : null}
       {set === undefined ? null : (
         <RecoveryCodeSheet
+          // Each set is a sheet of its own: its box unticked, its heading focused.
+          key={sheets}
           set={set}
           onDone={() => {
             focusSaved.current = true;
@@ -245,6 +249,7 @@ function RecoveryCodes({
             afterFocusReturns(() => {
               setSavedNow(false);
               setIssued(made.issuedAt);
+              setSheets((count) => count + 1);
               setSetNow(made);
             });
           }}

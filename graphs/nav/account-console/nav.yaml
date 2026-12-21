@@ -120,7 +120,7 @@ pages:
     title: Nav.signInRoute
     kind: redirect
     frame: bare
-    source: apps/account-console/src/server/console-auth.ts:190
+    source: apps/account-console/src/server/console-auth.ts:197
   realmSignIn:
     route: "the realm's /oauth/authorize and its sign-in page"
     title: Nav.realmSignIn
@@ -131,7 +131,7 @@ pages:
     title: Nav.signOutRoute
     kind: redirect
     frame: bare
-    source: apps/account-console/src/server/console-auth.ts:243
+    source: apps/account-console/src/server/console-auth.ts:252
   realmEndSession:
     route: "the realm's end-session endpoint"
     title: Nav.realmEndSession
@@ -243,20 +243,20 @@ entries:
     to: passkeys
     how: link
     label: Nav.addPasskey
-    source: apps/account-console/src/components/recovery-codes.tsx:165
+    source: apps/account-console/src/components/recovery-codes.tsx:167
   - from: recoveryCodes
     to: authenticatorApp
     how: link
     label: Nav.setUpAuthenticatorApp
-    source: apps/account-console/src/components/recovery-codes.tsx:166
+    source: apps/account-console/src/components/recovery-codes.tsx:168
   - from: signOut
     to: realmEndSession
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:248
+    source: apps/account-console/src/server/console-auth.ts:257
   - from: signOut # a realm with no end-session endpoint
     to: signedOut
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:248
+    source: apps/account-console/src/server/console-auth.ts:257
   - { from: realmEndSession, to: signedOut, how: auto } # its post_logout_redirect_uri
   - from: signedOut
     to: signIn
@@ -271,11 +271,11 @@ entries:
   - from: signIn
     to: realmSignIn
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:195
+    source: apps/account-console/src/server/console-auth.ts:202
   - from: realmSignIn # back to returnTo, / by default
     to: start
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:240
+    source: apps/account-console/src/server/console-auth.ts:249
 
 goals:
   - id: person-reaches-the-security

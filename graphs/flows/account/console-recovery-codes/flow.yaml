@@ -66,7 +66,7 @@ guards:
   notSaved: 'not saved'
 
 effects:
-  refill: { set: { left: some } }
+  refill: { set: { left: some, saved: false } }
   tick: { set: { saved: true } }
   confirm: { set: { confirmed: true } }
   unconfirm: { set: { confirmed: false } }
@@ -108,7 +108,7 @@ states:
         say: >-
           the person presses Make new codes, which the page shows when the account has a passkey or an app: an alert
           dialog asks first
-        source: apps/account-console/src/components/recovery-codes.tsx:232
+        source: apps/account-console/src/components/recovery-codes.tsx:236
 
   readingCodes:
     title: Read how many codes are left, and the person's sign-in methods, through the account API
@@ -161,14 +161,15 @@ states:
         effect: [refill]
         say: >-
           the account API replaced the set, sent the "recovery codes regenerated" notice and answered the ten new codes;
-          the dialog closes and gives the focus back to its button, then the sheet's heading takes it
-        source: apps/account-console/src/components/recovery-codes.tsx:244
+          the dialog closes and gives the focus back to its button, then the codes are a sheet of their own, its box
+          unticked, whose heading takes it
+        source: apps/account-console/src/components/recovery-codes.tsx:248
       FAIL.freshSignIn:
         target: regenerationSignsInAgain
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           new set's request for the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:427
+        source: apps/account-console/src/server/account-actions.ts:451
       FAIL.conflict:
         target: conflictRefused
         say: 'the account has no passkey and no authenticator app: the new codes would replace nothing'
@@ -211,7 +212,7 @@ states:
         target: confirmingRegeneration
         effect: [unconfirm]
         say: 'the person presses Make new codes again, under the codes: an alert dialog asks first'
-        source: apps/account-console/src/components/recovery-codes.tsx:232
+        source: apps/account-console/src/components/recovery-codes.tsx:236
       LEAVE:
         target: codesLeft
         say: 'the person leaves or reloads the page: it forgets the codes before the browser keeps it'
@@ -230,7 +231,7 @@ states:
   codesSaved:
     type: final
     title: Forget the codes, and say so where the focus moves
-    source: apps/account-console/src/components/recovery-codes.tsx:179
+    source: apps/account-console/src/components/recovery-codes.tsx:181
     response:
       body:
         outcome: 'saved: the codes are gone from the page; each one signs in once if a passkey or the app is lost'
@@ -258,7 +259,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the request, and the page shows the new set once.
-    source: apps/account-console/src/server/account-actions.ts:435
+    source: apps/account-console/src/server/account-actions.ts:460
     response:
       body:
         outcome: 'regenerationSignsInAgain: the browser leaves for the sign-in; back on the page, the new set is shown'
@@ -300,7 +301,7 @@ states:
   recovery_codes_page.shown:
     type: final
     title: Say how many codes are left and when they were made, with Make new codes
-    source: apps/account-console/src/components/recovery-codes.tsx:262
+    source: apps/account-console/src/components/recovery-codes.tsx:267
     response:
       status: 200
       headers:
@@ -340,7 +341,7 @@ assertions:
   - id: no-new-set-without-a-second-factor
     never: "state == 'confirmingRegeneration' and not secondFactor"
     say: 'An account with no passkey and no authenticator app is offered no new set'
-    source: apps/account-console/src/components/recovery-codes.tsx:160
+    source: apps/account-console/src/components/recovery-codes.tsx:162
   - id: codes-forgotten-only-once-saved
     never: "state == 'codesSaved' and not saved"
     say: 'Done forgets the new codes only once the person ticked that they saved them'
