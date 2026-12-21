@@ -769,6 +769,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Babel. Of the 7.x consumers only fastify ships: it checks each plugin's
   declared `fastify` range at boot, and those ranges come from the plugins'
   code, never from a request.
+- **parse5 moved to 8.1.1 under the docs site**. parse5 8.1.1 fixes
+  GHSA-wp8c-jm64-5g84, a high-severity denial of service in its HTML
+  parser, and the 7.x line has no fix. The lockfile's one 7.x copy,
+  parse5 7.3.0, came through hast-util-raw 9.1.0 (docs site → Astro's
+  markdown pipeline → rehype-raw); hast-util-raw 9.2.2 asks for parse5
+  `^8.1.0`, so it moves to 9.2.2 and takes the fixed release. The parser
+  reaches only the docs site's build, where it reads the repository's own
+  Markdown; no QAuth server ships it.
 
 ## [0.3.1] - 2026-12-17
 
