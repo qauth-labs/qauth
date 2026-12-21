@@ -208,32 +208,32 @@ entries:
     to: passkeys
     how: link
     label: Nav.passkeysLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:188
+    source: apps/account-console/src/components/sign-in-methods.tsx:190
   - from: security # "Set up an authenticator app" without one, "Manage the authenticator app" with one
     to: authenticatorApp
     how: link
     label: Nav.authenticatorAppLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:202
+    source: apps/account-console/src/components/sign-in-methods.tsx:204
   - from: security # once the account has a passkey, an app or codes left
     to: recoveryCodes
     how: link
     label: Nav.recoveryCodesLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:213
+    source: apps/account-console/src/components/sign-in-methods.tsx:215
   - from: passkeys
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:455
+    source: apps/account-console/src/components/sign-in-methods.tsx:462
   - from: authenticatorApp
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:455
+    source: apps/account-console/src/components/sign-in-methods.tsx:462
   - from: recoveryCodes
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:455
+    source: apps/account-console/src/components/sign-in-methods.tsx:462
   - from: signOut
     to: realmEndSession
     how: auto

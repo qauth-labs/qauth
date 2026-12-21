@@ -261,6 +261,7 @@ describe('the password change', () => {
       kind: 'refused',
       status: 400,
       code: 'invalid_current_password',
+      name: 'password.change',
     });
     expect((await change(FAKE_PASSWORD, 'short')).body).toMatchObject({
       kind: 'refused',

@@ -1,6 +1,15 @@
 import { Alert } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type { ActionResult } from '../server/account-actions';
 
@@ -16,6 +25,12 @@ import type { ActionResult } from '../server/account-actions';
  * change) answers `renewSignIn` once done: the page follows the console's
  * sign-in at once, the realm's session signs the browser in again with no
  * page of its own, and the shell reads the kept result back the same way.
+ *
+ * A refusal the shell's resume reads goes to the page whose form started the
+ * action, when that page words it ({@link useResumedRefusal}: the password
+ * change says a wrong or refused password under its field); the shell says
+ * every other answer. An answer that leaves it open whether the change was
+ * made ({@link isUndecided}) never says it was not.
  */
 
 /** The action route. */
@@ -115,6 +130,29 @@ export function useAccountAction(
   return { state, run };
 }
 
+/** The codes of a refusal that came after the change may have reached the account. */
+const UNDECIDED_CODES: ReadonlySet<string> = new Set([
+  // The console's server could not reach the account API, or read its answer.
+  'account_api_unavailable',
+  // The page could not reach the console, or read its answer.
+  'account_console_unreachable',
+]);
+
+/**
+ * Whether a refusal leaves it open whether the change was made: nothing
+ * answered it, or something other than the account API did (a 5xx with no
+ * problem of the API's, as a proxy's timeout), once the call may have
+ * reached the account. Saying "not made" then would have the person make the
+ * change again: a password change, with a password that may be the old one,
+ * on the account's attempt ladder.
+ */
+export function isUndecided(result: ActionResult): boolean {
+  return (
+    result.kind === 'refused' &&
+    (UNDECIDED_CODES.has(result.code) || (result.status >= 500 && result.code === 'unknown'))
+  );
+}
+
 /** What a page says once `name` is done: the action's own words where it has them. */
 function doneMessage(t: Translator['t'], name: string): string {
   switch (name) {
@@ -150,10 +188,37 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
     case 'signedOut':
       return <Alert variant="warning">{t('account.action.signed-out')}</Alert>;
     case 'refused':
-      return (
+      return isUndecided(result) ? (
+        <Alert variant="warning">{t('account.action.undecided', { errorCode: result.code })}</Alert>
+      ) : (
         <Alert variant="error">{t('account.action.refused', { errorCode: result.code })}</Alert>
       );
   }
+}
+
+/** What the shell's resume read, for the pages under it. */
+interface Resumed {
+  readonly result: ActionResult | undefined;
+  /** Say `name`'s refusals on the calling page, not in the shell, until the returned function runs. */
+  readonly claim: (name: string) => () => void;
+}
+
+const ResumedContext = createContext<Resumed>({
+  result: undefined,
+  claim: () => () => undefined,
+});
+
+/**
+ * The refusal of the action `name` that the shell's resume read, for the
+ * page whose form started it: the page says it where it says its own, and
+ * the shell says nothing of it. `undefined` while there is none.
+ */
+export function useResumedRefusal(
+  name: string
+): Extract<ActionResult, { kind: 'refused' }> | undefined {
+  const { result, claim } = useContext(ResumedContext);
+  useEffect(() => claim(name), [claim, name]);
+  return result?.kind === 'refused' && result.name === name ? result : undefined;
 }
 
 /**
@@ -164,20 +229,37 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
  * followed: the change is made, and the sign-in asks the person nothing.
  * After a renewal (`?renewed=<id>`) the change was made already: a result
  * that is gone says to check the page, never that the change was not made.
+ * A refusal that the page under it claims ({@link useResumedRefusal}) is the
+ * page's to say.
  */
 export function ResumedAction({
   csrf,
   post = postAction,
   navigate = (url: string) => window.location.assign(url),
+  children,
 }: {
   readonly csrf: string;
   readonly post?: ActionPost;
   readonly navigate?: (url: string) => void;
+  /** The page, which can read a refusal of its own action. */
+  readonly children?: ReactNode;
 }) {
   const { t } = useTranslator();
   const [state, setState] = useState<ActionState>({ kind: 'idle' });
   const [afterRenewal, setAfterRenewal] = useState(false);
+  const [claims, setClaims] = useState<readonly string[]>([]);
   const started = useRef(false);
+
+  const claim = useCallback((name: string) => {
+    setClaims((names) => [...names, name]);
+    return () =>
+      setClaims((names) => {
+        const at = names.indexOf(name);
+        return at === -1 ? names : [...names.slice(0, at), ...names.slice(at + 1)];
+      });
+  }, []);
+  const result = state.kind === 'finished' ? state.result : undefined;
+  const resumed = useMemo(() => ({ result, claim }), [result, claim]);
 
   useEffect(() => {
     if (started.current) return;
@@ -203,19 +285,25 @@ export function ResumedAction({
       .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
   }, [csrf, post, navigate]);
 
-  if (state.kind === 'idle') return null;
+  const claimed =
+    result?.kind === 'refused' && result.name !== undefined && claims.includes(result.name);
   return (
-    <div data-resumed-action="">
-      {state.kind === 'running' ? (
-        <Alert variant="info">{t('account.action.resuming')}</Alert>
-      ) : state.result.kind === 'closed' && afterRenewal ? (
-        // The change ran before the renewed sign-in: a result gone by then
-        // (past its ten minutes, or kept by another instance) is no change
-        // "not made", which would have the person make it again.
-        <Alert variant="warning">{t('account.action.closed-after-renewal')}</Alert>
-      ) : (
-        <ActionOutcome result={state.result} />
+    <ResumedContext.Provider value={resumed}>
+      {state.kind === 'idle' || claimed ? null : (
+        <div data-resumed-action="">
+          {state.kind === 'running' ? (
+            <Alert variant="info">{t('account.action.resuming')}</Alert>
+          ) : state.result.kind === 'closed' && afterRenewal ? (
+            // The change ran before the renewed sign-in: a result gone by then
+            // (past its ten minutes, or kept by another instance) is no change
+            // "not made", which would have the person make it again.
+            <Alert variant="warning">{t('account.action.closed-after-renewal')}</Alert>
+          ) : (
+            <ActionOutcome result={state.result} />
+          )}
+        </div>
       )}
-    </div>
+      {children}
+    </ResumedContext.Provider>
   );
 }

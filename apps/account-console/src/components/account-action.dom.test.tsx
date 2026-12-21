@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ActionResult } from '../server/account-actions';
 import {
+  ActionOutcome,
   type ActionPost,
   type ActionState,
   postAction,
   ResumedAction,
   UNREACHABLE,
   useAccountAction,
+  useResumedRefusal,
 } from './account-action';
 
 // Opt into React's act() environment so effects flush synchronously.
@@ -105,14 +107,82 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('says the console could not be reached when the post fails', async () => {
+  it('says the console could not be reached when the post fails, never that the change was not made', async () => {
     window.history.replaceState(null, '', '/?resume=AAAAAAAAAAAAAAAAAAAAAA');
     const post = vi.fn<ActionPost>(async () => {
       throw new TypeError('network');
     });
     await render(<ResumedAction csrf={CSRF} post={post} />);
     expect(container.textContent).toContain(
-      en.t('account.action.refused', { errorCode: 'account_console_unreachable' })
+      en.t('account.action.undecided', { errorCode: 'account_console_unreachable' })
+    );
+  });
+
+  /** A page under the shell that words the refusals of `name` on its own form. */
+  function Claiming({ name }: { readonly name: string }) {
+    const refused = useResumedRefusal(name);
+    return <p data-claimed="">{refused?.code ?? 'none'}</p>;
+  }
+
+  it('hands a refusal to the page that words its action, and says nothing of it itself (#685)', async () => {
+    window.history.replaceState(null, '', '/security?resume=AAAAAAAAAAAAAAAAAAAAAA');
+    const refused: ActionResult = {
+      kind: 'refused',
+      status: 422,
+      code: 'weak_password',
+      reasons: ['breached'],
+      name: 'password.change',
+    };
+    await render(
+      <ResumedAction csrf={CSRF} post={vi.fn<ActionPost>(async () => refused)}>
+        <Claiming name="password.change" />
+      </ResumedAction>
+    );
+    expect(container.querySelector('[data-claimed]')?.textContent).toBe('weak_password');
+    expect(container.querySelector('[data-resumed-action]')).toBeNull();
+  });
+
+  it('says a refusal itself when no page words its action', async () => {
+    window.history.replaceState(null, '', '/security?resume=AAAAAAAAAAAAAAAAAAAAAA');
+    const refused: ActionResult = {
+      kind: 'refused',
+      status: 404,
+      code: 'not_found',
+      name: 'test.change',
+    };
+    await render(
+      <ResumedAction csrf={CSRF} post={vi.fn<ActionPost>(async () => refused)}>
+        <Claiming name="password.change" />
+      </ResumedAction>
+    );
+    expect(container.querySelector('[data-claimed]')?.textContent).toBe('none');
+    expect(container.querySelector('[data-resumed-action]')?.textContent).toBe(
+      en.t('account.action.refused', { errorCode: 'not_found' })
+    );
+  });
+});
+
+describe('what a finished action says', () => {
+  it('never says a change that may have reached the account was not made (#685)', async () => {
+    const undecided: ActionResult[] = [
+      { kind: 'refused', status: 502, code: 'account_api_unavailable' },
+      UNREACHABLE,
+      { kind: 'refused', status: 504, code: 'unknown', name: 'password.change' },
+    ];
+    for (const result of undecided) {
+      await render(<ActionOutcome result={result} />);
+      expect(container.textContent, JSON.stringify(result)).toBe(
+        en.t('account.action.undecided', {
+          errorCode: result.kind === 'refused' ? result.code : '',
+        })
+      );
+    }
+    // The account API's own refusal, with its code, is a change not made.
+    await render(
+      <ActionOutcome result={{ kind: 'refused', status: 503, code: 'service_unavailable' }} />
+    );
+    expect(container.textContent).toBe(
+      en.t('account.action.refused', { errorCode: 'service_unavailable' })
     );
   });
 });

@@ -10,7 +10,7 @@ import {
 } from 'react';
 
 import type { ActionResult } from '../server/account-actions';
-import { ActionOutcome, useAccountAction } from './account-action';
+import { ActionOutcome, useAccountAction, useResumedRefusal } from './account-action';
 import { headTranslator, pageTitle, sectionName } from './console-shell';
 import { sectionIntro } from './section';
 import {
@@ -28,9 +28,11 @@ import {
  *   the change, with the current password and a new one. The realm's length
  *   rule stands under the new password before anything is sent; a refusal
  *   names its reasons there (the policy's and the breach list's), and a wrong
- *   current password says so under that field. Saving it signs the person out
- *   everywhere else, which the form says first. A passkey-only account has no
- *   password block: setting a first password is no change of this section.
+ *   current password says so under that field, whether the page's own post
+ *   or the shell's resume after a new sign-in read it. Saving it signs the
+ *   person out on other browsers and devices, and stops the apps' renewals,
+ *   which the form says first. A passkey-only account has no password block:
+ *   setting a first password is no change of this section.
  * - Passkeys, the authenticator app and the recovery codes, each linking to
  *   its own page (#686, #687), which shows its empty state until its issue
  *   builds it. With no passkey where the realm offers them, the passkeys'
@@ -278,18 +280,23 @@ function PasswordChange({
 }) {
   const { t } = useTranslator();
   const { state, run } = useAccountAction(csrf);
+  // A change that waited for a new sign-in is finished by the shell's resume:
+  // its refusal is this form's to say, as one of the page's own post.
+  const resumed = useResumedRefusal(PASSWORD_CHANGE_ACTION);
   const currentRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLInputElement>(null);
-  const finished = state.kind === 'finished' ? state.result : preview;
+  const answered =
+    state.kind === 'finished' ? state.result : state.kind === 'idle' ? resumed : undefined;
+  const finished = answered ?? preview;
   const outcome = finished === undefined ? undefined : outcomeOf(finished);
 
   // After a refusal, focus goes to the field it is about, once.
   useEffect(() => {
-    if (state.kind !== 'finished') return;
-    const at = outcomeOf(state.result).at;
+    if (answered === undefined) return;
+    const at = outcomeOf(answered).at;
     if (at === 'current') currentRef.current?.focus();
     if (at === 'new') nextRef.current?.focus();
-  }, [state]);
+  }, [answered]);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

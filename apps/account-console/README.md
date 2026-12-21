@@ -148,9 +148,16 @@ or not anything else is kept or run.
 It answers `done` with the action's name and the API's data, `signedOut` when the account API no
 longer takes the session's token (any other `401`), `refused` with `502 account_api_unavailable`
 when the API cannot be reached (logged), and `refused` with the API's status, code, trace id and,
-for `weak_password`, its `reasons` otherwise. A
+for `weak_password`, its `reasons` otherwise, with the action's `name`. A
 body that is not a JSON object is refused `400` before its check value is read.
 `useAccountAction` is the browser side.
+
+In the browser, a refusal the shell's resume reads goes to the page whose form started the action
+when that page claims it (`useResumedRefusal`): the password change says a wrong or refused password
+under its field, as for its own post, and the shell says nothing of it. A refusal that may have come
+after the change reached the account (`account_api_unavailable`, the page's own
+`account_console_unreachable`, or a `5xx` with no problem of the API's, such as a proxy's timeout)
+never says the change was not made: it says it may have been, and to reload the page and check.
 
 ## Request rules
 

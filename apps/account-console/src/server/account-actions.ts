@@ -135,6 +135,12 @@ export type ActionResult =
       readonly traceId?: string;
       /** With `weak_password`: why the account API refused the new password. */
       readonly reasons?: readonly string[];
+      /**
+       * The action the account API refused, as the page named it: so the
+       * page whose form started it says the refusal there, under the field
+       * it is about, even when the shell's resume read it (#685).
+       */
+      readonly name?: string;
     }
   | { readonly kind: 'signedOut' };
 
@@ -282,6 +288,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         code: error.code ?? 'unknown',
         ...(error.traceId === undefined ? {} : { traceId: error.traceId }),
         ...(error.reasons === undefined ? {} : { reasons: error.reasons }),
+        name,
       };
     }
     const done: ActionResult = { kind: 'done', name, data };

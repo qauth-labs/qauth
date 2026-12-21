@@ -202,7 +202,7 @@ states:
       OPEN_PAGE:
         target: gatingPage
         say: 'the browser asks for a signed-in page of the console, such as /, /profile or /security'
-        source: apps/account-console/src/routes/_signed-in.tsx:25
+        source: apps/account-console/src/routes/_signed-in.tsx:26
       SIGN_OUT:
         target: checkingSignOut
         say: "the person presses Sign out in the console's header: the form posts to POST /auth/logout"

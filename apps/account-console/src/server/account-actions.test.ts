@@ -258,6 +258,7 @@ describe('an action that ends the console’s refresh token (#685)', () => {
       code: 'weak_password',
       traceId: 'trace',
       reasons: ['too_short'],
+      name: 'password.change',
     });
   });
 });

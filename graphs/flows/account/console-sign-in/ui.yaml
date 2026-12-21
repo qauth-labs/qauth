@@ -54,7 +54,7 @@ nodes:
     script: optional
     frame: never
     in: [page_shown, page_shown.loading, page_shown.error]
-    source: apps/account-console/src/routes/_signed-in.tsx:37
+    source: apps/account-console/src/routes/_signed-in.tsx:38
 
   # The shell of every page.
   consoleName:

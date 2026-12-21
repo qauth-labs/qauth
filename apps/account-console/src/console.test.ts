@@ -467,6 +467,7 @@ describe('an action', () => {
       status: 503,
       code: 'service_unavailable',
       traceId: FAKE_TRACE_ID,
+      name: 'test.read',
     });
     realm.failAccountApi({ unreachable: true });
     expect((await post({ action: 'run', name: 'test.read' })).body).toEqual({

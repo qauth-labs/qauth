@@ -2699,6 +2699,10 @@
     "message": "The change was not made ({errorCode}).",
     "description": "What a page says when the account refused a change. {errorCode} is the refusal's code, such as not_found."
   },
+  "account.action.undecided": {
+    "message": "We could not tell whether your change was made ({errorCode}). Reload this page and check it before you make the change again.",
+    "description": "What a page says when nothing answered a change, or something other than the account did, after the change may have reached the account: it may have been made. {errorCode} is the code, such as account_api_unavailable."
+  },
   "account.action.done.password-change": {
     "message": "Your password is changed. You stay signed in here, and you were signed out on other browsers and devices. Apps that use your account must sign in again once the access they hold runs out.",
     "description": "What the sign-in and security page says once the person's password is changed: every other browser and device signed in to the account was signed out, and no app can renew its access; an access an app already holds works until it runs out, as the realm's access token lifetime says."

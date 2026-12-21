@@ -8,6 +8,7 @@
   "AccountAction.signInAgainLink": "Sign in again",
   "AccountAction.signedOut": "You were signed out. Sign in again to go on.",
   "AccountAction.refused": "The change was not made ({errorCode}).",
+  "AccountAction.undecided": "We could not tell whether your change was made ({errorCode}). Reload this page and check it before you make the change again.",
   "AccountAction.changes": "Some changes to your account ask you to sign in again first. Nothing changes until you have, and then the change you asked for is made once. If you wait more than 10 minutes, or the change was made already, it is not made and you start it again.",
   "AccountAction.closedAfterRenewal": "Your change may have been made before you were signed in again here, and this page cannot show its result. Check this page before you make the change again."
 }

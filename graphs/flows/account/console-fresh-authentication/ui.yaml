@@ -12,6 +12,12 @@
 #   way on where the script could not. The renewal of the console's sign-in after a change that ended it (renewSignIn,
 #   #685) says the change is saved and carries the same kind of link. Back from a renewal (?renewed=<id>), a result
 #   that is gone says the change may have been made, and to check the page, never that it was not made.
+# - A refusal that may have come after the change reached the account says the change may have been made, with its
+#   code, and to reload the page and check (undecided): the account API could not be reached or read
+#   (account_api_unavailable), the page could not reach the console or read its answer, or a 5xx carried no problem of
+#   the API's, such as a proxy's timeout. Saying "not made" would have the person make the change again.
+# - A refusal of an action whose page words it on its own form (the password change's, under its fields) is the
+#   page's, whether the page's post or the shell's resume read it: the shell then says nothing of it.
 # - The done alert names the change where its section words it: the password change's says the person stays signed
 #   in there and was signed out on other browsers and devices (flows/account/console-security/ui.yaml).
 # - Not drawn: the status that says the change is being finished while the resume's post is on its way (an info Alert,
@@ -38,7 +44,7 @@ nodes:
     tone: success
     text: { key: AccountAction.done }
     in: [done, done.after_renewal]
-    source: apps/account-console/src/components/account-action.tsx:133
+    source: apps/account-console/src/components/account-action.tsx:171
   renewingAlert:
     type: status
     component: Status
@@ -46,7 +52,7 @@ nodes:
     tone: info
     text: { key: AccountAction.renewing }
     in: [renew_sign_in]
-    source: apps/account-console/src/components/account-action.tsx:136
+    source: apps/account-console/src/components/account-action.tsx:174
   renewingLink:
     type: action
     component: LinkButton
@@ -55,7 +61,7 @@ nodes:
     text: { key: AccountAction.renewingLink }
     emits: NAVIGATE
     in: [renew_sign_in]
-    source: apps/account-console/src/components/account-action.tsx:138
+    source: apps/account-console/src/components/account-action.tsx:176
   closedAlert:
     type: alert
     component: Alert
@@ -64,7 +70,7 @@ nodes:
     text: { key: AccountAction.closed }
     in: [closed.gone]
     when: "mark == 'resume'"
-    source: apps/account-console/src/components/account-action.tsx:142
+    source: apps/account-console/src/components/account-action.tsx:180
   closedAfterRenewalAlert:
     type: alert
     component: Alert
@@ -73,7 +79,7 @@ nodes:
     text: { key: AccountAction.closedAfterRenewal }
     in: [closed.gone]
     when: "mark == 'renewed'"
-    source: apps/account-console/src/components/account-action.tsx:215
+    source: apps/account-console/src/components/account-action.tsx:300
   signInAgainAlert:
     type: alert
     component: Alert
@@ -81,7 +87,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signInAgain }
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:145
+    source: apps/account-console/src/components/account-action.tsx:183
   signInAgainLink:
     type: action
     component: LinkButton
@@ -90,7 +96,7 @@ nodes:
     text: { key: AccountAction.signInAgainLink }
     emits: NAVIGATE
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:147
+    source: apps/account-console/src/components/account-action.tsx:185
   signedOutAlert:
     type: alert
     component: Alert
@@ -98,7 +104,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signedOut }
     in: [signed_out.session_ended, signed_out.no_session]
-    source: apps/account-console/src/components/account-action.tsx:151
+    source: apps/account-console/src/components/account-action.tsx:189
   refusedAlert:
     type: alert
     component: Alert
@@ -110,7 +116,6 @@ nodes:
       - refused.input_too_large
       - refused.bad_input
       - refused.account_api
-      - refused.unavailable
       - not_found.not_set_up
       - forbidden.foreign_origin
       - forbidden.csrf
@@ -118,7 +123,15 @@ nodes:
       - payload_too_large.declared
       - payload_too_large.read
       - bad_request.input
-    source: apps/account-console/src/components/account-action.tsx:154
+    source: apps/account-console/src/components/account-action.tsx:194
+  undecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AccountAction.undecided, params: { errorCode: errorCode } }
+    in: [refused.unavailable]
+    source: apps/account-console/src/components/account-action.tsx:192
 
 rules:
   - id: no-cause-in-the-page

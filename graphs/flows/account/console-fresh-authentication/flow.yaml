@@ -232,18 +232,18 @@ states:
       and its own path, where a new sign-in comes back to. The shell of every signed-in page posts the resume of a kept
       action when the address it came back to carries ?resume=<id>, takes the id out of the address, and says how it
       went.
-    source: apps/account-console/src/components/account-action.tsx:82
+    source: apps/account-console/src/components/account-action.tsx:97
     on:
       RUN:
         target: checkingPost
         effect: [askRun]
         say: 'the page posts { action: run, name, input } to POST /actions/account'
-        source: apps/account-console/src/components/account-action.tsx:99
+        source: apps/account-console/src/components/account-action.tsx:114
       RESUME:
         target: checkingPost
         effect: [askResume]
         say: 'the page the new sign-in came back to posts { action: resume, id } with the id from its address'
-        source: apps/account-console/src/components/account-action.tsx:197
+        source: apps/account-console/src/components/account-action.tsx:279
 
   checkingPost:
     title: Check the post
@@ -287,37 +287,37 @@ states:
       - guard: badInput
         target: bad_request.input
         say: 'the body is neither a run nor a resume'
-        source: apps/account-console/src/server/account-actions.ts:148
+        source: apps/account-console/src/server/account-actions.ts:154
       - guard: isRun
         target: checkingAction
         say: 'a run'
-        source: apps/account-console/src/server/account-actions.ts:301
+        source: apps/account-console/src/server/account-actions.ts:308
       - target: findingKept
         say: 'a resume'
-        source: apps/account-console/src/server/account-actions.ts:313
+        source: apps/account-console/src/server/account-actions.ts:320
 
   # A run.
 
   checkingAction:
     title: Find the action and check its input
     description: 'The action is looked up by its own name only (no inherited property of the registry answers), and takes its input through its own check before anything is called.'
-    source: apps/account-console/src/server/account-actions.ts:301
+    source: apps/account-console/src/server/account-actions.ts:308
     always:
       - guard: unknownAction
         target: refused.unknown_action
         say: 'no section registered the action: nothing is called'
-        source: apps/account-console/src/server/account-actions.ts:303
+        source: apps/account-console/src/server/account-actions.ts:310
       - guard: inputTooLarge
         target: refused.input_too_large
         say: 'the input is larger than any change of a section: nothing is called, and nothing is kept'
-        source: apps/account-console/src/server/account-actions.ts:304
+        source: apps/account-console/src/server/account-actions.ts:311
       - guard: badActionInput
         target: refused.bad_input
         say: "the action's own check refuses the input: nothing is called"
-        source: apps/account-console/src/server/account-actions.ts:309
+        source: apps/account-console/src/server/account-actions.ts:316
       - target: callingAccountApi
         say: 'the action is known, and takes the input'
-        source: apps/account-console/src/server/account-actions.ts:311
+        source: apps/account-console/src/server/account-actions.ts:318
 
   # A resume.
 
@@ -327,23 +327,23 @@ states:
       The id must name an action kept for this person, whichever of their sessions asks, and still within its 10
       minutes. Another person's action reads as gone, the same as one never kept. The action is taken out of the
       kept ones first, so a second resume of the same id finds nothing.
-    source: apps/account-console/src/server/account-actions.ts:313
+    source: apps/account-console/src/server/account-actions.ts:320
     always:
       - guard: pendingGone
         target: closed.gone
         say: 'nothing is kept under the id for this person'
-        source: apps/account-console/src/server/account-actions.ts:317
+        source: apps/account-console/src/server/account-actions.ts:324
       - guard: keptResult
         target: done.after_renewal
         say: "a result kept for the console's new sign-in: answered once, and the action is not run again"
-        source: apps/account-console/src/server/account-actions.ts:321
+        source: apps/account-console/src/server/account-actions.ts:328
       - guard: unknownAction
         target: refused.unknown_action
         say: 'the kept action is no longer registered: a defence, as the registry does not change while the console runs'
-        source: apps/account-console/src/server/account-actions.ts:255
+        source: apps/account-console/src/server/account-actions.ts:261
       - target: callingAccountApi
         say: 'the kept action is taken, once'
-        source: apps/account-console/src/server/account-actions.ts:322
+        source: apps/account-console/src/server/account-actions.ts:329
 
   # The call.
 
@@ -354,7 +354,7 @@ states:
       expired. An operation that needs a recent sign-in with the strongest factor is answered 401
       insufficient_user_authentication, with the max_age it needs in the problem or in WWW-Authenticate (RFC 9470 §3),
       and nothing changes.
-    source: apps/account-console/src/server/account-actions.ts:258
+    source: apps/account-console/src/server/account-actions.ts:264
     invoke: { external: accountApi }
     on:
       DONE:
@@ -364,25 +364,25 @@ states:
           say: >-
             the action ran and ended the console's own refresh token: its result is kept under a new random id, for 10
             minutes, for this person, and its input is not kept
-          source: apps/account-console/src/server/account-actions.ts:291
+          source: apps/account-console/src/server/account-actions.ts:298
         - target: done
           say: 'the action ran'
-          source: apps/account-console/src/server/account-actions.ts:288
+          source: apps/account-console/src/server/account-actions.ts:295
       FAIL.freshSignIn:
         target: sign_in_again
         effect: [keepAction]
         say: >-
           the sign-in is older than the operation allows: the action and its input are kept under a new random id,
           for 10 minutes, for this person, and the person's oldest kept action goes when they keep 10
-        source: apps/account-console/src/server/account-actions.ts:264
+        source: apps/account-console/src/server/account-actions.ts:270
       FAIL.session:
         target: signed_out.session_ended
         say: 'the session ended: its refresh token was refused, or the account API refused the token with 401'
-        source: apps/account-console/src/server/account-actions.ts:278
+        source: apps/account-console/src/server/account-actions.ts:284
       FAIL.refused:
         target: refused.account_api
         say: 'any other answer of the account API that refuses or fails the call; a 5xx is logged'
-        source: apps/account-console/src/server/account-actions.ts:279
+        source: apps/account-console/src/server/account-actions.ts:285
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the account API cannot be reached, or answers what the console cannot read: logged, and answered 502'
@@ -393,7 +393,7 @@ states:
   done:
     type: final
     title: Answer the action's result
-    source: apps/account-console/src/server/account-actions.ts:287
+    source: apps/account-console/src/server/account-actions.ts:294
     response:
       status: 200
       headers:
@@ -410,7 +410,7 @@ states:
     description: >-
       The result of an action that ended the console's sign-in, read back once on the page the renewed sign-in came
       back to, by whichever session of the person asks: the page says the change was made.
-    source: apps/account-console/src/server/account-actions.ts:321
+    source: apps/account-console/src/server/account-actions.ts:328
     response:
       status: 200
       headers:
@@ -427,7 +427,7 @@ states:
     description: >-
       The page goes to that address at once (flows/account/console-sign-in): the realm's browser session, which the
       change kept, signs the browser in again without a page, and back on the page the shell posts the resume.
-    source: apps/account-console/src/server/account-actions.ts:292
+    source: apps/account-console/src/server/account-actions.ts:299
     response:
       status: 200
       headers:
@@ -441,7 +441,7 @@ states:
     type: final
     title: Ask for a fresh sign-in, and keep the action
     description: 'The page goes to that address (flows/account/console-sign-in); back on the page, the shell posts the resume.'
-    source: apps/account-console/src/server/account-actions.ts:272
+    source: apps/account-console/src/server/account-actions.ts:278
     response:
       status: 200
       headers:
@@ -455,7 +455,7 @@ states:
     type: final
     title: Answer that the action to resume is gone
     description: 'Never kept, already resumed, kept for another person, or kept more than 10 minutes ago: the answers are the same, so nothing says which.'
-    source: apps/account-console/src/server/account-actions.ts:317
+    source: apps/account-console/src/server/account-actions.ts:324
     response:
       status: 200
       headers:
@@ -467,7 +467,7 @@ states:
   refused.unknown_action:
     type: final
     title: Refuse an action no section registered
-    source: apps/account-console/src/server/account-actions.ts:303
+    source: apps/account-console/src/server/account-actions.ts:310
     response:
       status: 200
       headers:
@@ -481,7 +481,7 @@ states:
   refused.input_too_large:
     type: final
     title: Refuse an action input larger than 8 KiB
-    source: apps/account-console/src/server/account-actions.ts:305
+    source: apps/account-console/src/server/account-actions.ts:312
     response:
       status: 200
       headers:
@@ -495,7 +495,7 @@ states:
   refused.bad_input:
     type: final
     title: Refuse an action whose input its section does not take
-    source: apps/account-console/src/server/account-actions.ts:309
+    source: apps/account-console/src/server/account-actions.ts:316
     response:
       status: 200
       headers:
@@ -509,7 +509,7 @@ states:
   refused.account_api:
     type: final
     title: Pass on the account API's refusal
-    source: apps/account-console/src/server/account-actions.ts:279
+    source: apps/account-console/src/server/account-actions.ts:285
     response:
       status: 200
       headers:
@@ -521,6 +521,7 @@ states:
         code: its problem code, or unknown
         traceId: its trace id, when it gave one
         reasons: 'the reasons it gave for refusing a new password (weak_password), when it gave from 1 to 8 reason codes'
+        name: "the action's name, as the page named it: the page whose form started it says the refusal there"
 
   refused.unavailable:
     type: final
@@ -542,7 +543,7 @@ states:
     type: final
     title: Answer that the session ended
     description: 'The session refused its refresh token, or the account API refused the token with 401 for another reason than the challenge.'
-    source: apps/account-console/src/server/account-actions.ts:260
+    source: apps/account-console/src/server/account-actions.ts:266
     response:
       status: 200
       headers:
@@ -665,7 +666,7 @@ assertions:
   - id: only-the-owner-resumes-a-kept-action
     never: "state == 'callingAccountApi' and action == 'resume' and pending != 'kept'"
     say: 'A kept action runs only for the person who kept it, within its 10 minutes, and once'
-    source: apps/account-console/src/server/account-actions.ts:315
+    source: apps/account-console/src/server/account-actions.ts:322
   - id: nothing-called-without-the-checks
     never: "state == 'callingAccountApi' and (origin == 'foreign' or csrf == 'wrong' or session != 'live' or contentType != 'json')"
     say: "The account API is called only for a JSON post from the console's own pages, with the session's check value"
@@ -673,8 +674,8 @@ assertions:
   - id: a-challenge-keeps-the-action
     never: "state == 'sign_in_again' and not actionKept"
     say: 'A fresh sign-in is asked for only with the action kept on the server, so the browser cannot change it meanwhile'
-    source: apps/account-console/src/server/account-actions.ts:264
+    source: apps/account-console/src/server/account-actions.ts:270
   - id: a-renewal-keeps-the-result
     never: "state == 'renew_sign_in' and not resultKept"
     say: "The console's sign-in is renewed only with the action's result kept, so the page can say the change was made"
-    source: apps/account-console/src/server/account-actions.ts:291
+    source: apps/account-console/src/server/account-actions.ts:298

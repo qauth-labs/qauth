@@ -18,8 +18,9 @@ const consoleView = createServerOnlyFn(loadConsoleView);
  *
  * It draws the shell around every signed-in page: the navigation, who is
  * signed in and the sign-out, and the outcome of an action that a new sign-in
- * came back to finish (`components/account-action.tsx`). A section's own
- * loading and error states render inside it, so the navigation stays.
+ * came back to finish (`components/account-action.tsx`), save a refusal the
+ * page under it says on its own form. A section's own loading and error
+ * states render inside it, so the navigation stays.
  */
 export const Route = createFileRoute('/_signed-in')({
   loader: () => consoleView(),
@@ -40,8 +41,9 @@ function SignedInLayout() {
   return (
     <ConsoleShell view={view} current={sectionOf(pathname)}>
       <div className="flex flex-col gap-6">
-        <ResumedAction csrf={view.csrf} />
-        <Outlet />
+        <ResumedAction csrf={view.csrf}>
+          <Outlet />
+        </ResumedAction>
       </div>
     </ConsoleShell>
   );

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ActionResult } from '../server/account-actions';
+import { ResumedAction } from './account-action';
 import { SecurityPage } from './sign-in-methods';
 import type { SignInMethods } from './sign-in-methods-data';
 
@@ -32,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
 });
 
@@ -133,5 +135,36 @@ describe('the password change form', () => {
     expect(container.textContent).toContain(
       en.t('account.action.refused', { errorCode: 'not_found' })
     );
+  });
+
+  it('says a refusal the shell read back after a new sign-in under its field, and moves focus there (#685)', async () => {
+    window.history.replaceState(null, '', '/security?resume=AAAAAAAAAAAAAAAAAAAAAA');
+    const bodies = answering({
+      kind: 'refused',
+      status: 422,
+      code: 'weak_password',
+      reasons: ['blocklisted'],
+      name: 'password.change',
+    });
+    await act(async () => {
+      root.render(
+        <I18nProvider locale="en">
+          <ResumedAction csrf="check">
+            <SecurityPage methods={PASSWORD_ONLY} csrf="check" />
+          </ResumedAction>
+        </I18nProvider>
+      );
+    });
+    expect(bodies).toEqual([
+      { csrf: 'check', returnTo: '/security', action: 'resume', id: 'AAAAAAAAAAAAAAAAAAAAAA' },
+    ]);
+    const nextField = container.querySelector<HTMLInputElement>('#new-password');
+    expect(nextField?.getAttribute('aria-invalid')).toBe('true');
+    expect(container.querySelector('[data-reason="blocklisted"]')?.textContent).toBe(
+      en.t('account.security.password.reason.blocklisted')
+    );
+    expect(document.activeElement).toBe(nextField);
+    // Said once, on the form: the shell's own alert stays out.
+    expect(container.querySelector('[data-resumed-action]')).toBeNull();
   });
 });
