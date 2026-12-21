@@ -90,7 +90,6 @@ const sessionSchema = z.object({
     }),
 });
 
-
 /**
  * "Sign out everywhere", as the contract's `EndAllSessionsRequest` states
  * it. The body is optional: none ends every session. The route takes it

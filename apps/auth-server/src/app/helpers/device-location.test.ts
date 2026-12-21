@@ -143,7 +143,9 @@ describe('approximateLocationOf', () => {
   });
 
   it('gives nothing for a region with no country, which the contract’s Location needs', () => {
-    expect(approximateLocationOf(locator({ region: 'North Holland' }), '192.0.2.1')).toBeUndefined();
+    expect(
+      approximateLocationOf(locator({ region: 'North Holland' }), '192.0.2.1')
+    ).toBeUndefined();
   });
 
   it('gives nothing without a database, or for a session whose address was not kept', () => {
@@ -153,7 +155,9 @@ describe('approximateLocationOf', () => {
 
   it('never gives the network, nor the address', () => {
     const shown = approximateLocationOf(
-      { locate: () => ({ location: { country: 'NL' }, network: { asn: 64_500, name: 'Example' } }) },
+      {
+        locate: () => ({ location: { country: 'NL' }, network: { asn: 64_500, name: 'Example' } }),
+      },
       '192.0.2.1'
     );
     expect(shown).toEqual({ country: 'NL' });
