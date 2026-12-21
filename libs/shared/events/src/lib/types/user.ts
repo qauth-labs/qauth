@@ -775,9 +775,9 @@ export const userIdentifierChanged = defineEventType({
   name: 'user.identifier_changed',
   version: 1,
   rc: 0,
-  title: 'Email address changed by an admin',
+  title: 'Email address changed',
   description:
-    'An admin changed an account’s email address through the admin API (`users.identifiers.update`), with an approval. For an account with a password, it is the address its password signs in with: `credentialId` names that credential, and the new address counts as unconfirmed until its mailbox proves it. For an account with no password, it is the contact address its set-up link goes to, with no `credentialId`: the earlier link stops working and a new one goes to the new address. The old address is told by email. Neither address is in the event.',
+    'An account’s email address changed: by an admin through the admin API (`users.identifiers.update`), with an approval, or by the person through the account API (`account.addressChange.confirm`), after a fresh sign-in and with the code mailed to the new address (#690). For an account with a password, it is the address its password signs in with: `credentialId` names that credential. An admin’s new address counts as unconfirmed until its mailbox proves it; the person’s is proved by the code, and their other sessions and refresh tokens end. For an account with no password, it is the contact address, with no `credentialId`: an admin’s change mails a new set-up link to the new address and stops the earlier one, and the person’s adds or replaces the account’s verified contact address. The old address is told by email. Neither address is in the event. The actor is the admin or the person.',
   category: 'user',
   severity: 'warning',
   since: 'v0.2.12',
