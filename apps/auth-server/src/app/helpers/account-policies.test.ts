@@ -32,6 +32,7 @@ describe('accountPoliciesOf (#528)', () => {
       passwordMinLength: 12,
       serviceName: 'Acme Sign-in',
       bruteForce: { enabled: true, maxAttempts: 7, windowSeconds: 120, lockoutSeconds: 60 },
+      allowIdentifierChange: true,
     });
     // The resolver's row, read once: no query.
     expect(from.policyStore.ofRealm).toHaveBeenCalledTimes(1);
@@ -54,7 +55,7 @@ describe('accountPoliciesOf (#528)', () => {
     expect(lax.bruteForce.enabled).toBe(false);
   });
 
-  it("gives a realm seeded with no key the server's defaults: verified accounts, score 2, 5 failures in 900 s lock for 900 s, and the password policy's 15 characters (#634)", () => {
+  it("gives a realm seeded with no key the server's defaults: verified accounts, score 2, 5 failures in 900 s lock for 900 s, the password policy's 15 characters (#634) and sign-in address changes allowed (#690)", () => {
     expect(accountPoliciesOf(sources(), testRealm({ id: 'r', policiesVersion: 1 }))).toEqual({
       requireVerifiedAccount: true,
       allowSignUp: false,
@@ -62,6 +63,8 @@ describe('accountPoliciesOf (#528)', () => {
       passwordMinLength: 15,
       serviceName: 'QAuth',
       bruteForce: { enabled: true, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 },
+      // The person changes their own sign-in address unless the realm keeps it for an admin (#690).
+      allowIdentifierChange: true,
     });
   });
 
