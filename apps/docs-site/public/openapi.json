@@ -4978,7 +4978,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "The token's account's security log, newest first: its sign-ins, new devices, wrong second factors after a right password, ended sessions and security changes, as far back as the realm keeps its user events (90 days by default). Each entry carries the device label and the approximate location its request gave, never the address. `kind` filters by one kind.",
+        "description": "The token's account's security log, newest first: its sign-ins, new devices, wrong second factors after a right password, ended sessions and security changes, as far back as the realm keeps its user events (90 days by default). An entry the person caused carries the device label and the approximate location its request gave, never the address; one an admin, a policy or QAuth caused carries neither. `kind` filters by one kind.",
         "parameters": [
           {
             "schema": {
@@ -5270,7 +5270,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Report a sign-in the person does not recognise (\"this wasn’t me\"): the browser session it started ends with its refresh-token families, the account’s next sign-in asks for a new password (the `update_password` required action), and the report is recorded (`user.sign_in_reported`). Only an entry the list marks `reportable`: another is `conflict`, and an entry that is not the account’s, or no longer in the log, is 404. It refuses an act-chain token.",
+        "description": "Report a sign-in the person does not recognise (\"this wasn’t me\"): the browser session it started ends with its refresh-token families, the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action), and the report is recorded (`user.sign_in_reported`). Only an entry the list marks `reportable`: another is `conflict`, and an entry that is not the account’s, or no longer in the log, is 404. It refuses an act-chain token.",
         "parameters": [
           {
             "schema": {

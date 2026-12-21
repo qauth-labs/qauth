@@ -214,6 +214,35 @@ function tokenSessionIdOf(request: FastifyRequest): string | undefined {
   return SESSION_ID.test(normalised) ? normalised : undefined;
 }
 
+/** Whether `session` was signed in at the token's `auth_time`, to the second the claim keeps. */
+function signedInAtTokenAuthTime(request: FastifyRequest, session: { authTime: number }): boolean {
+  const authTime = request.jwtPayload?.authTime;
+  return typeof authTime === 'number' && Math.floor(session.authTime / 1000) * 1000 === authTime;
+}
+
+/**
+ * The sessions of the sign-in the token came from, which "this wasn't me"
+ * never ends: the one its `sid` names, and each live session of the account
+ * signed in at its `auth_time`. A refreshed token names no `sid`, but keeps
+ * the `auth_time` of the sign-in its refresh family came from, which is
+ * also how a report finds the families it ends.
+ */
+async function tokenSessionsOf(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  realmId: string,
+  userId: string
+): Promise<ReadonlySet<string>> {
+  const own = new Set<string>();
+  const sid = tokenSessionIdOf(request);
+  if (sid !== undefined) own.add(sid);
+  if (typeof request.jwtPayload?.authTime !== 'number') return own;
+  for (const session of await fastify.repositories.sessions.listActiveForUser(realmId, userId)) {
+    if (signedInAtTokenAuthTime(request, session)) own.add(session.id.toLowerCase());
+  }
+  return own;
+}
+
 /** The start of the realm's log: as far back as the realm keeps its user events. */
 function windowStartOf(request: FastifyRequest): number {
   return Date.now() - requestRealm(request).userEventRetentionDays * DAY_MS;
@@ -268,7 +297,8 @@ function credentialTypeOf(event: EventEnvelope): CredentialType | undefined {
 interface PageContext {
   readonly userId: string;
   readonly locator: DeviceLocator;
-  readonly currentSid: string | undefined;
+  /** The sessions of the token's own sign-in ({@link tokenSessionsOf}). */
+  readonly ownSessions: ReadonlySet<string>;
   readonly reported: ReadonlySet<string>;
   readonly clientNames: ReadonlyMap<string, string>;
 }
@@ -277,20 +307,27 @@ interface PageContext {
 function reportableIn(
   kind: SecurityLogKindName,
   sid: string | undefined,
-  context: Pick<PageContext, 'currentSid' | 'reported'>
+  context: Pick<PageContext, 'ownSessions' | 'reported'>
 ): boolean {
   return (
     REPORTABLE_KINDS.has(kind) &&
     sid !== undefined &&
-    sid !== context.currentSid &&
+    !context.ownSessions.has(sid) &&
     !context.reported.has(sid)
   );
 }
 
-/** The entry of `event`, which is one of the log's. */
+/**
+ * The entry of `event`, which is one of the log's. The device and the
+ * place are those of the request that caused it, so only an entry the
+ * person caused carries them: an admin's change names no admin's browser
+ * or whereabouts to the account.
+ */
 function entryOf(event: EventEnvelope, kind: SecurityLogKindName, context: PageContext): Entry {
-  const userAgent = event.request?.userAgent;
-  const location = approximateLocationOf(context.locator, event.request?.ip ?? null);
+  const initiator = initiatorOf(event, context.userId);
+  const request = initiator === 'user' ? event.request : undefined;
+  const userAgent = request?.userAgent;
+  const location = approximateLocationOf(context.locator, request?.ip ?? null);
   const clientId = event.client?.id;
   const clientName = clientId === undefined ? undefined : context.clientNames.get(clientId);
   const credentialType = CREDENTIAL_KINDS.has(kind) ? credentialTypeOf(event) : undefined;
@@ -298,7 +335,7 @@ function entryOf(event: EventEnvelope, kind: SecurityLogKindName, context: PageC
     id: event.id,
     kind,
     occurredAt: rfc3339(Date.parse(event.time)),
-    initiator: initiatorOf(event, context.userId),
+    initiator,
     delegated: (event.actor?.delegationChain?.length ?? 0) > 0,
     ...(userAgent === undefined
       ? {}
@@ -371,7 +408,7 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
     preValidation: list.guard,
     schema: {
       description:
-        "The token's account's security log, newest first: its sign-ins, new devices, wrong second factors after a right password, ended sessions and security changes, as far back as the realm keeps its user events (90 days by default). Each entry carries the device label and the approximate location its request gave, never the address. `kind` filters by one kind.",
+        "The token's account's security log, newest first: its sign-ins, new devices, wrong second factors after a right password, ended sessions and security changes, as far back as the realm keeps its user events (90 days by default). An entry the person caused carries the device label and the approximate location its request gave, never the address; one an admin, a policy or QAuth caused carries neither. `kind` filters by one kind.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -410,7 +447,7 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
       const context: PageContext = {
         userId,
         locator,
-        currentSid: tokenSessionIdOf(request),
+        ownSessions: await tokenSessionsOf(fastify, request, realmId, userId),
         reported: await fastify.repositories.events.reportedSessions(
           realmId,
           userId,
@@ -434,7 +471,7 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
     preValidation: report.guard,
     schema: {
       description:
-        'Report a sign-in the person does not recognise ("this wasn’t me"): the browser session it started ends with its refresh-token families, the account’s next sign-in asks for a new password (the `update_password` required action), and the report is recorded (`user.sign_in_reported`). Only an entry the list marks `reportable`: another is `conflict`, and an entry that is not the account’s, or no longer in the log, is 404. It refuses an act-chain token.',
+        'Report a sign-in the person does not recognise ("this wasn’t me"): the browser session it started ends with its refresh-token families, the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action), and the report is recorded (`user.sign_in_reported`). Only an entry the list marks `reportable`: another is `conflict`, and an entry that is not the account’s, or no longer in the log, is 404. It refuses an act-chain token.',
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -463,14 +500,25 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
         throw new NotFoundError('Security log entry', entryId);
       }
       const sid = sessionOf(event);
-      const currentSid = tokenSessionIdOf(request);
       const before = await fastify.repositories.events.reportedSessions(
         realmId,
         userId,
         SIGN_IN_REPORTED,
         sid === undefined ? [] : [sid]
       );
-      if (sid === undefined || !reportableIn(kind, sid, { currentSid, reported: before })) {
+      // The token's own sign-in, ended or live: its `sid`, or, for a
+      // refreshed token, the `auth_time` the report's sweep of refresh
+      // families would find the token's own family by.
+      const session =
+        sid === undefined ? undefined : await fastify.repositories.sessions.findById(realmId, sid);
+      const own =
+        sid !== undefined &&
+        (sid === tokenSessionIdOf(request) ||
+          (session !== undefined &&
+            session.userId === userId &&
+            signedInAtTokenAuthTime(request, session)));
+      const ownSessions: ReadonlySet<string> = new Set(own && sid !== undefined ? [sid] : []);
+      if (sid === undefined || !reportableIn(kind, sid, { ownSessions, reported: before })) {
         throw new SecurityLogReportConflictError('the entry is not reportable');
       }
       const owner = {

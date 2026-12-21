@@ -231,6 +231,26 @@ function expectCompleted(answer: Answer): void {
   expect(location.searchParams.get('code')).toMatch(/.+/);
 }
 
+/**
+ * The kinds of `entries`, in order, except that a sign-in's two entries
+ * (its `signed_in` and its `new_device`) are written in the same moment, so
+ * their order among themselves is not fixed: a run of them is sorted.
+ */
+function kindsOf(entries: readonly Entry[]): string[] {
+  const kinds: string[] = [];
+  let run: string[] = [];
+  let at = '';
+  for (const entry of entries) {
+    if (entry.occurredAt !== at) {
+      kinds.push(...run.sort());
+      run = [];
+      at = entry.occurredAt;
+    }
+    run.push(entry.kind);
+  }
+  return [...kinds, ...run.sort()];
+}
+
 /** The authenticator app: the RFC 6238 code of `secret` at `at`. */
 function totpCodeAt(secret: Buffer, at: number): string {
   const counter = Buffer.alloc(8);
@@ -434,6 +454,27 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     return { sid: session.sid, token };
   }
 
+  /**
+   * An account API token as a refresh mints it for the console that runs
+   * through the session signed in at `authTime`: no `sid`, the sign-in's
+   * `auth_time` kept.
+   */
+  function refreshedToken(userId: string, authTime: number): Promise<string> {
+    return realmId().then((realm) =>
+      app().jwtUtils.signAccessToken(
+        { id: realm },
+        {
+          sub: userId,
+          clientId: CONSOLE_ID,
+          aud: contract.ACCOUNT_API_AUDIENCE,
+          scope: 'qauth:account:read qauth:account:write',
+          amr: ['pwd'],
+          authTime: Math.floor(authTime / 1000) * 1000,
+        }
+      )
+    );
+  }
+
   function call(
     method: 'GET' | 'POST',
     path: string,
@@ -476,7 +517,7 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     const entries = await log((await consoleToken(alice.userId)).token);
 
     // The sign-in and its new device, newest first; nothing of Bob's.
-    expect(entries.map((entry) => entry.kind)).toEqual(['new_device', 'signed_in']);
+    expect(entries.map((entry) => entry.kind).sort()).toEqual(['new_device', 'signed_in']);
     expect(Date.parse(entries[0]?.occurredAt ?? '')).toBeGreaterThanOrEqual(
       Date.parse(entries[1]?.occurredAt ?? '')
     );
@@ -513,11 +554,14 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     expect(laptop.cookies.get('__Host-qauth_device')).toMatch(/^[^.]+\.[A-Za-z0-9_-]{43}\.[^.]+$/);
     expectCompleted((await signIn(laptop, alice.email)).answer);
     const { token } = await consoleToken(alice.userId);
-    expect((await log(token)).map((entry) => entry.kind)).toEqual([
-      'signed_in',
-      'new_device',
-      'signed_in',
-    ]);
+    const twice = await log(token);
+    expect(twice[0]?.kind).toBe('signed_in');
+    expect(
+      twice
+        .slice(1)
+        .map((entry) => entry.kind)
+        .sort()
+    ).toEqual(['new_device', 'signed_in']);
 
     const phone = new Browser(port, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS);
     expectCompleted((await signIn(phone, alice.email)).answer);
@@ -533,7 +577,9 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     expect(rows).toHaveLength(2);
     const laptopId = (laptop.cookies.get('__Host-qauth_device') ?? '').split('.')[1] ?? '';
     expect(rows.map((row) => row.device_hash)).toContain(
-      createHash('sha256').update(laptopId, 'utf8').digest('hex')
+      createHash('sha256')
+        .update(`qauth-device-record/v1-rc.0\u0000${alice.userId}\u0000${laptopId}`, 'utf8')
+        .digest('hex')
     );
     const stored = JSON.stringify(
       await query('SELECT * FROM user_devices WHERE user_id = $1', [alice.userId])
@@ -585,21 +631,40 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       expect(list.body).not.toContain(address);
     }
     const entries = list.json<{ items: Entry[] }>().items;
-    expect(entries.map((entry) => entry.kind)).toEqual([
-      'new_device',
-      'signed_in',
-      'second_factor_failed',
-    ]);
+    expect(kindsOf(entries)).toEqual(['new_device', 'signed_in', 'second_factor_failed']);
     const failed = entries[2];
+    expect(failed?.kind).toBe('second_factor_failed');
     expect(failed?.device?.label).toMatch(/Firefox/);
     expect(failed?.location).toMatchObject({ country: 'DE' });
     // An address the database knows nothing of places the entry nowhere.
-    expect(entries[1]?.location).toBeUndefined();
-    expect(entries[1]?.client).toMatchObject({ client_id: AUTHORIZE_REQUEST.client_id });
+    const signedIn = entries.find((entry) => entry.kind === 'signed_in');
+    expect(signedIn?.location).toBeUndefined();
+    expect(signedIn?.client).toMatchObject({ client_id: AUTHORIZE_REQUEST.client_id });
     for (const entry of entries) {
       expect(Object.keys(entry)).not.toContain('ip');
       expect(Object.keys(entry)).not.toContain('ipAddress');
     }
+  });
+
+  it('names no admin’s browser or whereabouts on an entry an admin caused', async () => {
+    const realm = await realmId();
+    const alice = await account();
+    // An admin ended one of Alice's sessions, from the admin's own browser.
+    const ended = await app().repositories.events.emitInOwnTransaction({
+      type: 'urn:qauth:event:user.signed_out:v1-rc.0',
+      realm,
+      actor: { type: 'user', id: randomUUID() },
+      subject: { type: 'user', id: alice.userId },
+      request: { ip: BERLIN_ADDRESS, userAgent: FIREFOX_ON_LINUX },
+      data: { sid: randomUUID() },
+    });
+    const { token } = await consoleToken(alice.userId);
+
+    const [entry] = await log(token);
+
+    expect(entry).toMatchObject({ id: ended, initiator: 'admin', reportable: false });
+    expect(entry).not.toHaveProperty('device');
+    expect(entry).not.toHaveProperty('location');
   });
 
   // ── Criterion 4 ────────────────────────────────────────────────────────
@@ -677,6 +742,25 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       purpose: 'update_required',
       cause: 'user_report',
     });
+  });
+
+  it('never offers the sign-in a refreshed console token came from, and refuses its report', async () => {
+    const alice = await account();
+    expectCompleted((await signIn(new Browser(port), alice.email)).answer);
+    const [session] = await liveSessions(alice.userId);
+    if (session === undefined) throw new Error('the sign-in made no session');
+    // The console runs through that session; its refreshed token names no
+    // session, but keeps the sign-in's auth_time.
+    const token = await refreshedToken(alice.userId, Number(session.auth_time));
+
+    const entries = await log(token);
+
+    expect(entries.map((entry) => entry.kind).sort()).toEqual(['new_device', 'signed_in']);
+    expect(entries.filter((entry) => entry.reportable)).toEqual([]);
+    const signedIn = entries.find((entry) => entry.kind === 'signed_in');
+    const refused = await call('POST', `/security-log/${signedIn?.id}/report`, token);
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect((await liveSessions(alice.userId)).map((live) => live.id)).toEqual([session.id]);
   });
 
   // ── Criterion 5 ────────────────────────────────────────────────────────

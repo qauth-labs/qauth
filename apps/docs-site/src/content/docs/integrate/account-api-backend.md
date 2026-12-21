@@ -208,6 +208,25 @@ operations needs a fresh sign-in, and each takes an act-chain token.
 
 Access tokens already issued stay valid until they expire, on every path above.
 
+## Security log
+
+`GET /account/v1-rc.1/security-log` lists what happened to the account, newest first, a page at a
+time: its sign-ins, new devices, wrong second factors after a right password (a wrong password
+alone is never listed, so the log tells nobody which addresses hold an account), ended sessions
+and security changes. It reaches as far back as the realm keeps its user events, 90 days by
+default. Pass `kind` to list one kind. An entry the person caused carries the device label and,
+with a location database, the approximate location of its request; an admin's, a policy's or
+QAuth's carries neither. The address is never in the answer. Every browser sign-in recognises the
+browser by a signed `__Host-qauth_device` cookie, so the sign-in from a browser the account has
+not used before has a `new_device` entry beside its `signed_in`.
+
+`POST /account/v1-rc.1/security-log/{entryId}/report` is "this wasn't me" on an entry marked
+`reportable`: the session it started ends with its refresh-token families, the account's next
+sign-in on the sign-in engine's pages asks for a new password, and the report is recorded. The
+sign-in your own token came from is never reportable: by its `sid`, or by its `auth_time` once the
+token is refreshed. It needs no fresh sign-in, and refuses an act-chain token. Access tokens
+already issued from the reported session stay valid until they expire.
+
 ## An admin acting for the person
 
 An admin who acts for a person holds an act-chain token, which only an approved security operation
