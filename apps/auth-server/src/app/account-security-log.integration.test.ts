@@ -570,15 +570,19 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     expect(devices[0]?.device?.label).toMatch(/Safari/);
     expect(devices[1]?.device?.label).toMatch(/Firefox/);
     // One record per browser; the device id itself is stored as its hash only.
-    const rows = await query<{ device_hash: string }>(
-      'SELECT device_hash FROM user_devices WHERE user_id = $1',
+    const rows = await query<{ device_hash: string; user_id: string }>(
+      'SELECT device_hash, user_id::text AS user_id FROM user_devices WHERE user_id = $1',
       [alice.userId]
     );
     expect(rows).toHaveLength(2);
     const laptopId = (laptop.cookies.get('__Host-qauth_device') ?? '').split('.')[1] ?? '';
+    // The hash covers the account the row names, so the same browser leaves
+    // another account an unrelated hash.
+    const owner = rows[0]?.user_id ?? '';
+    expect(owner).toBe(alice.userId);
     expect(rows.map((row) => row.device_hash)).toContain(
       createHash('sha256')
-        .update(`qauth-device-record/v1-rc.0\u0000${alice.userId}\u0000${laptopId}`, 'utf8')
+        .update(`qauth-device-record/v1-rc.0\u0000${owner}\u0000${laptopId}`, 'utf8')
         .digest('hex')
     );
     const stored = JSON.stringify(
