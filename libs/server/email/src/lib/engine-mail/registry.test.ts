@@ -30,8 +30,12 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'code', purpose: 'verify_account', code: '123456', expiresInSeconds: 600 },
   { template: 'code', purpose: 'recovery', code: '87654321', expiresInSeconds: 600 },
   { template: 'code', purpose: 'confirm_sign_in', code: '654321', expiresInSeconds: 300 },
+  { template: 'code', purpose: 'confirm_address', code: '40718263', expiresInSeconds: 600 },
   { template: 'account_exists' },
   { template: 'account_exists', code: '24681357', expiresInSeconds: 600 },
+  { template: 'account_exists', attempt: 'address_change' },
+  { template: 'address_changed', use: 'sign_in' },
+  { template: 'address_changed', use: 'contact' },
   { template: 'password_changed' },
   { template: 'password_disabled', pass: PASS, passExpiresInSeconds: 86_400 },
   { template: 'send_ceiling', flow: 'reset', pass: PASS, passExpiresInSeconds: 86_400 },
@@ -384,6 +388,7 @@ describe('the engine mail registry (#637)', () => {
     ['verify_account', '12345678'],
     ['recovery', '87654321'],
     ['confirm_sign_in', '654321'],
+    ['confirm_address', '40718263'],
   ] as const)('puts the %s code in the mail and its subject apart', async (purpose, code) => {
     const { subject, text } = await renderEngineMail(
       { template: 'code', purpose, code, expiresInSeconds: 600 },
@@ -398,9 +403,41 @@ describe('the engine mail registry (#637)', () => {
   it('counts only the mails that carry a code toward the send caps', () => {
     const counted = EVERY_MAIL.filter(engineMailCarriesCode).map((mail) => mail.template);
 
-    expect(counted).toEqual(['code', 'code', 'code', 'code', 'account_exists']);
+    expect(counted).toEqual(['code', 'code', 'code', 'code', 'code', 'account_exists']);
     expect(engineMailCarriesCode({ template: 'account_exists' })).toBe(false);
+    expect(engineMailCarriesCode({ template: 'account_exists', attempt: 'address_change' })).toBe(
+      false
+    );
   });
+
+  it('tells an address’s owner of another account’s change to it, with no code (#690)', async () => {
+    const { subject, text } = await renderEngineMail(
+      { template: 'account_exists', attempt: 'address_change' },
+      { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+    );
+    const said = text.replace(/\s+/g, ' ');
+
+    expect(subject).toBe('You already have an account');
+    expect(said).toContain('asked to change its email address to this one');
+    expect(said).toContain('nothing was changed');
+    expect(said).not.toMatch(/[0-9]{6,8}/);
+  });
+
+  it.each([
+    ['sign_in', 'The email address of your account was changed', 'no longer signs in'],
+    ['contact', 'The contact address of your account was changed', 'no more security notices'],
+  ] as const)(
+    'tells the old address that the %s address changed, naming neither (#690)',
+    async (use, title, says) => {
+      const { subject, text } = await renderEngineMail(
+        { template: 'address_changed', use },
+        { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+      );
+      expect(subject).toBe(title);
+      expect(text.replace(/\s+/g, ' ')).toContain(says);
+      expect(text).not.toContain('@');
+    }
+  );
 
   it('lets no realm switch off the send-ceiling or password-disabled notice', () => {
     const everything = new Set<string>(ENGINE_MAIL_NAMES);
@@ -574,6 +611,20 @@ describe('the engine mail registry (#637)', () => {
       'a count of unused recovery codes that is no count',
       { template: 'recovery_code_used', unusedCodes: 1.5 },
     ],
+    [
+      'an address confirmation code of 6 digits',
+      { template: 'code', purpose: 'confirm_address', code: '123456', expiresInSeconds: 600 },
+    ],
+    [
+      'an address change that mails its owner a code',
+      { template: 'account_exists', attempt: 'address_change', code: '12345678' },
+    ],
+    [
+      'an address change that names a lifetime',
+      { template: 'account_exists', attempt: 'address_change', expiresInSeconds: 600 },
+    ],
+    ['an attempt it does not know', { template: 'account_exists', attempt: 'merge' }],
+    ['an address it does not know', { template: 'address_changed', use: 'phone' }],
     ['an unknown template', { template: 'welcome' }],
   ])('refuses %s', async (_label, mail) => {
     await expect(

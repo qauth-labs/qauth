@@ -3,10 +3,16 @@ import { createElement, type ReactElement } from 'react';
 import type { EmailInlineImage } from '../../types';
 import { formatDuration } from '../format-duration';
 import {
+  type AccountExistsAttempt,
   ENGINE_ACCOUNT_EXISTS_SUBJECT,
   EngineAccountExistsEmail,
 } from '../templates/engine/account-exists';
 import { AccountLinkEmail, accountLinkSubject } from '../templates/engine/account-link';
+import {
+  ADDRESS_CHANGED_SUBJECTS,
+  AddressChangedEmail,
+  type ChangedAddressUse,
+} from '../templates/engine/address-changed';
 import {
   ADMIN_ACCOUNT_CHANGE_SUBJECTS,
   AdminAccountChangeEmail,
@@ -107,9 +113,20 @@ export type EngineMail =
     }
   | {
       readonly template: 'account_exists';
+      /**
+       * What was tried with the address: a registration, unless said
+       * otherwise, or another account's address change to it (#690), which
+       * carries no code.
+       */
+      readonly attempt?: AccountExistsAttempt;
       /** The registration's code, when the start goes on to help the owner sign in. */
       readonly code?: string;
       readonly expiresInSeconds?: number;
+    }
+  | {
+      readonly template: 'address_changed';
+      /** Which address the person changed (#690): the one they sign in with, or the contact address. */
+      readonly use: ChangedAddressUse;
     }
   | { readonly template: 'password_changed' }
   | {
@@ -250,6 +267,8 @@ const CODE_LENGTHS: Readonly<Record<MailCodePurpose, readonly number[]>> = Objec
   verify_account: [6, 8],
   recovery: [8],
   confirm_sign_in: [6],
+  // A new address of an account (#690): the code alone binds it.
+  confirm_address: [8],
 });
 
 /** A code lives at most 10 minutes (ADR-017 Decision 5). */
@@ -339,6 +358,16 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesCode: (mail: MailOf<'account_exists'>) => mail.code !== undefined,
     subject: () => ENGINE_ACCOUNT_EXISTS_SUBJECT,
     element: (mail: MailOf<'account_exists'>, { baseUrl, brand }: EngineMailContext) => {
+      if (mail.attempt !== undefined && mail.attempt !== 'registration') {
+        if (mail.attempt !== 'address_change') {
+          throw new EngineMailError('not an attempt with the address of an account');
+        }
+        // An address change mails its code to no account's owner.
+        if (mail.code !== undefined || mail.expiresInSeconds !== undefined) {
+          throw new EngineMailError('an address change carries no code to an account’s owner');
+        }
+        return createElement(EngineAccountExistsEmail, { brand, baseUrl, attempt: mail.attempt });
+      }
       if (mail.code === undefined) {
         if (mail.expiresInSeconds !== undefined) {
           throw new EngineMailError('a lifetime without a code');
@@ -352,6 +381,23 @@ export const ENGINE_MAIL_TEMPLATES: {
         code: checkCode(mail.code, [8]),
         expiresIn: checkLifetime(mail.expiresInSeconds, CODE_MAX_EXPIRES_IN_SECONDS, 'a code'),
       });
+    },
+  }),
+  address_changed: Object.freeze({
+    // A notice about an identifier (ADR-020 §3, Emails): it always goes out.
+    realmMaySwitchOff: false,
+    carriesPass: false,
+    carriesCode: () => false,
+    subject: (mail: MailOf<'address_changed'>) => {
+      const subject = (ADDRESS_CHANGED_SUBJECTS as Record<string, string | undefined>)[mail.use];
+      if (subject === undefined) throw new EngineMailError('not an address of an account');
+      return subject;
+    },
+    element: (mail: MailOf<'address_changed'>, { baseUrl, brand }: EngineMailContext) => {
+      if (!Object.hasOwn(ADDRESS_CHANGED_SUBJECTS, mail.use)) {
+        throw new EngineMailError('not an address of an account');
+      }
+      return createElement(AddressChangedEmail, { brand, baseUrl, use: mail.use });
     },
   }),
   password_changed: Object.freeze({

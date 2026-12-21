@@ -3,8 +3,12 @@ import * as React from 'react';
 import type { MailBrand } from '../../engine-mail/brand';
 import { CodeBlock, EngineMailLayout, Paragraph } from './layout';
 
-/** Why a code was mailed: the purposes of the `email_code` step (ADR-017 Decisions 3 and 5). */
-export type MailCodePurpose = 'verify_account' | 'recovery' | 'confirm_sign_in';
+/**
+ * Why a code was mailed: the purposes of the `email_code` step (ADR-017
+ * Decisions 3 and 5), and `confirm_address`, the account API's proof of a new
+ * address before it becomes the account's (#690).
+ */
+export type MailCodePurpose = 'verify_account' | 'recovery' | 'confirm_sign_in' | 'confirm_address';
 
 export interface CodeEmailProps {
   readonly brand: MailBrand;
@@ -34,6 +38,13 @@ const COPY: Readonly<
     notYou:
       'If you did not ask for this code, you can safely ignore this email. Your password has not been changed, and nobody can change it without this code.',
   },
+  confirm_address: {
+    title: 'Confirm your new email address',
+    preview: 'Your code to use this email address for your account',
+    why: 'Someone asked to use this email address for their account. Enter this code to prove that this email address is yours:',
+    notYou:
+      'If you did not ask for this code, you can safely ignore this email. Nothing changes without it.',
+  },
   confirm_sign_in: {
     title: 'Confirm your sign-in',
     preview: 'Your code to finish signing in',
@@ -45,8 +56,9 @@ const COPY: Readonly<
 
 /**
  * A mailed code (PRO-14, #637; ADR-017 Decision 5): it proves control of the
- * mailbox, to verify an account, to recover one or to confirm a sign-in after
- * the password. It is never a sign-in factor on its own. No link: the code is
+ * mailbox, to verify an account, to recover one, to confirm a sign-in after
+ * the password or to confirm a new address (#690). It is never a sign-in
+ * factor on its own. No link: the code is
  * typed into the page that asked for it.
  */
 export function CodeEmail({ brand, baseUrl, purpose, code, expiresIn }: CodeEmailProps) {
