@@ -1922,6 +1922,9 @@ describe('the events of a client whose id is longer than an event holds (#616)',
   });
 });
 
+/** A session id, as the sign-in's `user.signed_in` names its session (#689). */
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 describe('the method of user.signed_in (#639)', () => {
   /** The `user.signed_in` event's data of the sign-in that completes after `round`. */
   async function signedInAfter(round: object): Promise<unknown> {
@@ -1957,11 +1960,17 @@ describe('the method of user.signed_in (#639)', () => {
         ],
       },
     };
-    expect(await signedInAfter(afterUpstream)).toEqual({ method: 'upstream' });
+    expect(await signedInAfter(afterUpstream)).toEqual({
+      method: 'upstream',
+      sid: expect.stringMatching(UUID_SHAPE),
+    });
   });
 
   it('is password otherwise', async () => {
-    expect(await signedInAfter(PASSWORD_ROUND)).toEqual({ method: 'password' });
+    expect(await signedInAfter(PASSWORD_ROUND)).toEqual({
+      method: 'password',
+      sid: expect.stringMatching(UUID_SHAPE),
+    });
   });
 });
 

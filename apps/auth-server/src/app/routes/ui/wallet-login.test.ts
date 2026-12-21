@@ -49,6 +49,12 @@ vi.mock('../../helpers/timing', () => ({
   ensureMinimumResponseTime: vi.fn().mockResolvedValue(undefined),
 }));
 
+// Device recognition has its own tests (helpers/sign-in-device.test.ts);
+// here it is a seam, so these tests assert the route calls it (#689).
+vi.mock('../../helpers/sign-in-device', () => ({
+  recognizeSignInDevice: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('../../helpers/wallet-presentation', () => ({
   resolveWalletPresentation: vi.fn().mockResolvedValue({ status: 'rejected' }),
 }));
@@ -76,6 +82,7 @@ import {
   readWalletFlowBindings,
   WALLET_FLOW_COOKIE_MAX_BINDINGS,
 } from '../../helpers/session-cookie';
+import { recognizeSignInDevice } from '../../helpers/sign-in-device';
 import { emitUserEvent } from '../../helpers/user-events';
 import { WALLET_LOGIN_RETURN_PATH } from '../../helpers/wallet-login-request';
 import { resolveWalletPresentation } from '../../helpers/wallet-presentation';
@@ -101,13 +108,15 @@ function emittedTypes(): string[] {
   return emitUserEventMock.mock.calls.map((c) => c[1]);
 }
 
-/** The wallet sign-in event of `user-1` under the test profile. */
-const WALLET_SIGNED_IN = [
-  expect.anything(),
-  'urn:qauth:event:user.signed_in:v1-rc.0',
-  { method: 'wallet', verifierProfile: 'oid4vp-1.0-base' },
-  { realmId: 'realm-1', userId: 'user-1', actor: 'user' },
-] as const;
+/** The wallet sign-in event of `user-1` under the test profile, for the session `sid`. */
+function walletSignedIn(sid: string) {
+  return [
+    expect.anything(),
+    'urn:qauth:event:user.signed_in:v1-rc.0',
+    { method: 'wallet', verifierProfile: 'oid4vp-1.0-base', sid },
+    { realmId: 'realm-1', userId: 'user-1', actor: 'user' },
+  ] as const;
+}
 
 function createReply() {
   const state: {
@@ -764,8 +773,15 @@ describe('wallet login — completion', () => {
     expect(fastify.repositories.users.findById).toHaveBeenCalledWith(REALM.id, 'user-1');
     expect(fastify.repositories.users.updateLastLogin).toHaveBeenCalledWith(REALM.id, 'user-1');
 
-    // Without the session id or the return path.
-    expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(...WALLET_SIGNED_IN);
+    // With the session it started (#689), without the return path.
+    const [sid] = sessionMints(fastify);
+    expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(...walletSignedIn(sid ?? ''));
+    // And its browser is recognised, or is a new device (#689).
+    expect(recognizeSignInDevice).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.anything(),
+      { realmId: 'realm-1', userId: 'user-1', sid }
+    );
 
     // Terminal: the flow and its signal are gone, so it cannot be replayed.
     expect([...sessionUtils.store.keys()].some((k) => k.startsWith('wallet-login:'))).toBe(false);
@@ -1524,7 +1540,9 @@ describe('wallet login — the return leg (#405)', () => {
       await sessionCookie(fastify, createdSessions(fastify)[0])
     );
     expect(fastify.repositories.users.updateLastLogin).toHaveBeenCalledWith(REALM.id, 'user-1');
-    expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(...WALLET_SIGNED_IN);
+    expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
+      ...walletSignedIn(sessionMints(fastify)[0] ?? '')
+    );
 
     // The signed-in page, byte for byte, with the ORIGINAL tab's continuation
     // only as a secondary link.

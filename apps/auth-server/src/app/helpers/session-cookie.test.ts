@@ -29,16 +29,21 @@ import {
   clearWalletFlowCookie,
   COOKIE_MAC_LABEL,
   csrfTokensEqual,
+  DEVICE_COOKIE_MAX_AGE_SECONDS,
+  DEVICE_COOKIE_NAME,
   findWalletFlowBinder,
   generateCsrfToken,
+  generateDeviceId,
   LOGIN_CSRF_COOKIE_NAME,
   readCookie,
+  readDeviceCookie,
   readSessionCookie,
   readSessionCookieAtSigner,
   readWalletFlowBindings,
   SESSION_COOKIE_MAX_SESSIONS,
   SESSION_COOKIE_NAME,
   sessionCookieHeader,
+  setDeviceCookie,
   setLoginCsrfCookie,
   setSessionCookie,
   setWalletFlowCookie,
@@ -636,6 +641,66 @@ describe('wallet-flow cookie (#493)', () => {
     clearWalletFlowCookie(reply);
 
     expect(cookies[0]).toContain('Max-Age=0');
+  });
+});
+
+describe('device cookie (#689)', () => {
+  /** A request that presents `value` as its device cookie. */
+  const presenting = (value: string) =>
+    ({ headers: { cookie: `${DEVICE_COOKIE_NAME}=${value}` } }) as never;
+
+  it('makes a random 256-bit id each time', () => {
+    const ids = new Set(Array.from({ length: 50 }, () => generateDeviceId()));
+    expect(ids.size).toBe(50);
+    for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('is signed with the realm cookie key, lasts 400 days, and is read back only in its realm', async () => {
+    const deviceId = generateDeviceId();
+    const { reply, cookies } = captureReply();
+    await setDeviceCookie(fastify, reply, REALM_A, deviceId);
+
+    const value = valueOf(cookies[0]);
+    expect(value.split('.')).toEqual([
+      (await currentKey(REALM_A)).kid,
+      deviceId,
+      expect.any(String),
+    ]);
+    expect(DEVICE_COOKIE_NAME).toBe('__Host-qauth_device');
+    expect(cookies[0]).toBe(
+      `${DEVICE_COOKIE_NAME}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${DEVICE_COOKIE_MAX_AGE_SECONDS}`
+    );
+    expect(DEVICE_COOKIE_MAX_AGE_SECONDS).toBe(400 * 86_400);
+    expect(await readDeviceCookie(fastify, presenting(value), REALM_A)).toBe(deviceId);
+    expect(await readDeviceCookie(fastify, presenting(value), REALM_B)).toBeNull();
+  });
+
+  it('reads no device from a missing, tampered or borrowed cookie, nor from one that holds no device id', async () => {
+    const { reply, cookies } = captureReply();
+    await setDeviceCookie(fastify, reply, REALM_A, generateDeviceId());
+    const [kid, , mac] = valueOf(cookies[0]).split('.');
+    const key = await currentKey(REALM_A);
+
+    expect(await readDeviceCookie(fastify, { headers: {} } as never, REALM_A)).toBeNull();
+    expect(
+      await readDeviceCookie(fastify, presenting(`${kid}.${generateDeviceId()}.${mac}`), REALM_A)
+    ).toBeNull();
+    // The login-CSRF cookie's signature names its own cookie.
+    const csrf = signByHand(key, LOGIN_CSRF_COOKIE_NAME, REALM_A, generateDeviceId());
+    expect(await readDeviceCookie(fastify, presenting(csrf), REALM_A)).toBeNull();
+    // Signed as the device cookie, but not an id the server makes.
+    const short = signByHand(key, DEVICE_COOKIE_NAME, REALM_A, 'not-a-device-id');
+    expect(await readDeviceCookie(fastify, presenting(short), REALM_A)).toBeNull();
+    const genuine = signByHand(key, DEVICE_COOKIE_NAME, REALM_A, 'A'.repeat(43));
+    expect(await readDeviceCookie(fastify, presenting(genuine), REALM_A)).toBe('A'.repeat(43));
+  });
+
+  it('refuses to set a value that is not a device id', async () => {
+    const { reply, cookies } = captureReply();
+    await expect(setDeviceCookie(fastify, reply, REALM_A, 'a.b')).rejects.toThrow(
+      'Not a device id'
+    );
+    expect(cookies).toEqual([]);
   });
 });
 

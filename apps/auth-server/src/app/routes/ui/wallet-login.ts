@@ -41,6 +41,7 @@ import {
   verifyLoginCsrfCookie,
   WALLET_FLOW_COOKIE_NAME,
 } from '../../helpers/session-cookie';
+import { recognizeSignInDevice } from '../../helpers/sign-in-device';
 import { emitUserEvent } from '../../helpers/user-events';
 import {
   advanceWalletLinkFlow,
@@ -726,9 +727,15 @@ async function advanceWalletLoginFlow(
   await emitUserEvent(
     request,
     'urn:qauth:event:user.signed_in:v1-rc.0',
-    { method: 'wallet', verifierProfile: flow.verifierProfile },
+    { method: 'wallet', verifierProfile: flow.verifierProfile, sid: session.sid },
     { realmId: flow.realmId, userId: user.id, actor: 'user' }
   );
+  // The browser is recognised, or is a new device (#689).
+  await recognizeSignInDevice(request, reply, {
+    realmId: flow.realmId,
+    userId: user.id,
+    sid: session.sid,
+  });
 
   // The browser's other accounts stay signed in (#548).
   const addition = await addBrowserAccount(fastify, request, session);

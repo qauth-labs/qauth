@@ -34,6 +34,7 @@ import { ladderEndUserIp } from './password-attempts';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { roundEnvironment } from './round-limits';
+import { recognizeSignInDevice } from './sign-in-device';
 import { finishHeldUpstreamLink } from './upstream-links';
 import { upstreamProviderCatalog } from './upstream-providers';
 import { emitUserEvent } from './user-events';
@@ -323,7 +324,7 @@ export async function finishAccountInteraction(
   options: { readonly method: AccountSignInMethod; readonly mailer: EngineMailer }
 ): Promise<string> {
   const realm = requestRealm(request);
-  const { userId, registered } = result.transaction;
+  const { userId, registered, sid } = result.transaction;
   // An account interaction always asks for a sign-in, and never registers.
   if (userId === undefined || registered === true) {
     throw new Error('an account interaction finished without a sign-in');
@@ -332,9 +333,13 @@ export async function finishAccountInteraction(
   await emitUserEvent(
     request,
     'urn:qauth:event:user.signed_in:v1-rc.0',
-    { method: options.method },
+    { method: options.method, ...(sid === undefined ? {} : { sid }) },
     { realmId: realm.id, userId, clientId: null, actor: 'user' }
   );
+  // The browser is recognised, or is a new device (#689).
+  if (sid !== undefined) {
+    await recognizeSignInDevice(request, reply, { realmId: realm.id, userId, sid });
+  }
   // A link whose provider proved nobody yet holds no identity: the person
   // came back from the provider, and signed in another way. Nothing is
   // attached.

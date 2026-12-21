@@ -15,7 +15,8 @@ import { requestRealm } from './request-realm';
 
 /**
  * The auth server's signed cookies (ADR-019 Decision 3 and Decision 9, issue
- * #493): the session cookie, the login-CSRF cookie and the wallet-flow cookie.
+ * #493): the session cookie, the login-CSRF cookie, the wallet-flow cookie
+ * and the device cookie (#689).
  *
  * ## Format
  *
@@ -649,6 +650,84 @@ export function clearLoginCsrfCookie(reply: FastifyReply): void {
   reply.header(
     'Set-Cookie',
     cookieHeader(LOGIN_CSRF_COOKIE_NAME, '', 0, env.SESSION_COOKIE_SECURE)
+  );
+}
+
+/**
+ * Cookie that lets QAuth recognise a browser at its next sign-in (#689,
+ * ADR-020 §3): it holds a random device id, signed with the realm's cookie
+ * key as every cookie of this module is, so a value QAuth did not set never
+ * passes for a device it knows. Each browser sign-in sets it, or sets it
+ * again, and the account keeps a record of the id's hash
+ * (`user_devices`): a sign-in whose browser holds no valid cookie, or one
+ * the account has no record of, is from a new device.
+ *
+ * It names a browser, not a person or a session: it carries no account,
+ * outlives every session, and a sign-out leaves it. `HttpOnly`, so a script
+ * on the page cannot copy it to another browser.
+ */
+export const DEVICE_COOKIE_NAME = '__Host-qauth_device';
+
+/**
+ * How long the device cookie lasts after the last sign-in that set it, in
+ * seconds: 400 days. Every sign-in sets it again, so a browser that signs in
+ * at least once in that time stays known.
+ */
+export const DEVICE_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
+
+/** A device id: 32 random bytes, base64url without padding. */
+const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+/** A new random device id: 256 bits, so no one guesses another browser's. */
+export function generateDeviceId(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+/**
+ * The device id the request's device cookie holds, when it verifies for the
+ * realm; `null` when it is absent, malformed, signed for another realm or
+ * cookie, tampered with, or signed by a key this process cannot check yet:
+ * a browser whose cookie does not verify is a new device.
+ *
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function readDeviceCookie(
+  fastify: CookieKeyHolder,
+  request: FastifyRequest,
+  realmId: string
+): Promise<string | null> {
+  const payload = await verifyCookieValue(
+    fastify,
+    DEVICE_COOKIE_NAME,
+    realmId,
+    readCookie(request, DEVICE_COOKIE_NAME)
+  );
+  return payload !== null && DEVICE_ID_PATTERN.test(payload) ? payload : null;
+}
+
+/**
+ * Set the device cookie for the realm, holding `deviceId`, for
+ * {@link DEVICE_COOKIE_MAX_AGE_SECONDS}.
+ *
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ * @throws Error when `deviceId` is not one {@link generateDeviceId} makes
+ */
+export async function setDeviceCookie(
+  fastify: CookieKeyHolder,
+  reply: FastifyReply,
+  realmId: string,
+  deviceId: string
+): Promise<void> {
+  if (!DEVICE_ID_PATTERN.test(deviceId)) throw new Error('Not a device id');
+  const value = await signCookieValue(fastify, DEVICE_COOKIE_NAME, realmId, deviceId);
+  reply.header(
+    'Set-Cookie',
+    cookieHeader(
+      DEVICE_COOKIE_NAME,
+      value,
+      DEVICE_COOKIE_MAX_AGE_SECONDS,
+      env.SESSION_COOKIE_SECURE
+    )
   );
 }
 

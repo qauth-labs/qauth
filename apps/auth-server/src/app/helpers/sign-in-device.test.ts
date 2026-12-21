@@ -1,0 +1,179 @@
+import { createHash } from 'node:crypto';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../config/env', () => ({
+  env: {
+    SESSION_COOKIE_TTL: 3600,
+    SESSION_COOKIE_SECURE: false,
+  },
+}));
+
+vi.mock('./user-events', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./user-events')>();
+  const { checkedEmitUserEvent } = await import('../../testing/user-events');
+  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+});
+
+import { createFakeCookieSigner } from '../../testing/cookie-keys';
+import {
+  DEVICE_COOKIE_NAME,
+  generateDeviceId,
+  setDeviceCookie,
+  signSessionCookie,
+} from './session-cookie';
+import { deviceHashOf, recognizeSignInDevice } from './sign-in-device';
+import { emitUserEvent } from './user-events';
+
+const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
+const OTHER_REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02';
+const USER = '0190d7a2-1111-7000-8000-000000000001';
+const SID = '0190d7a2-0000-7000-8000-00000000abcd';
+const NEW_DEVICE_SEEN = 'urn:qauth:event:user.new_device_seen:v1-rc.0';
+const SIGN_IN = { realmId: REALM, userId: USER, sid: SID };
+
+/**
+ * A server with the cookie signer, the device records and a transaction that
+ * hands its callback a marker, so a test sees what ran inside it.
+ */
+function harness(recorded: 'new' | 'known' = 'new') {
+  const signer = createFakeCookieSigner();
+  const tx = { marker: 'tx' };
+  const recordSignIn = vi.fn(async () => recorded);
+  const server = {
+    signer,
+    db: { transaction: vi.fn(async (run: (client: unknown) => unknown) => run(tx)) },
+    repositories: { userDevices: { recordSignIn } },
+  };
+  const warn = vi.fn();
+  const cookies: string[] = [];
+  const reply = {
+    header: (name: string, value: string) => {
+      if (name === 'Set-Cookie') cookies.push(value);
+      return reply;
+    },
+  };
+  /** A request from a browser that presents `cookie`, if any. */
+  const request = (cookie?: string) =>
+    ({
+      server,
+      headers: cookie === undefined ? {} : { cookie },
+      log: { warn },
+    }) as never;
+  return { server, signer, tx, recordSignIn, warn, cookies, reply: reply as never, request };
+}
+
+/** The value a `Set-Cookie` header sets. */
+function valueOf(header: string): string {
+  const pair = header.split(';')[0] ?? '';
+  return pair.slice(pair.indexOf('=') + 1);
+}
+
+describe('device recognition at a sign-in (#689)', () => {
+  beforeEach(() => {
+    vi.mocked(emitUserEvent).mockClear();
+  });
+
+  it('records a browser with no device cookie as a new device, in one transaction with its event, and sets the cookie', async () => {
+    const h = harness('new');
+
+    await recognizeSignInDevice(h.request(), h.reply, SIGN_IN);
+
+    expect(h.cookies).toHaveLength(1);
+    expect(h.cookies[0]).toMatch(new RegExp(`^${DEVICE_COOKIE_NAME}=`));
+    const deviceId = valueOf(h.cookies[0] ?? '').split('.')[1] ?? '';
+    expect(deviceId).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // The record keeps the id's hash, never the id.
+    expect(h.recordSignIn).toHaveBeenCalledExactlyOnceWith(
+      {
+        realmId: REALM,
+        userId: USER,
+        deviceHash: createHash('sha256').update(deviceId).digest('hex'),
+        at: expect.any(Number),
+      },
+      h.tx
+    );
+    expect(emitUserEvent).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      NEW_DEVICE_SEEN,
+      { sid: SID },
+      { realmId: REALM, userId: USER, clientId: null, actor: 'user', tx: h.tx }
+    );
+    expect(h.warn).not.toHaveBeenCalled();
+  });
+
+  it('knows a browser by its device cookie: the same id, no event, and the cookie set again', async () => {
+    const h = harness('known');
+    const deviceId = generateDeviceId();
+    const set: string[] = [];
+    await setDeviceCookie(
+      h.server,
+      { header: (_name: string, value: string) => set.push(value) } as never,
+      REALM,
+      deviceId
+    );
+
+    await recognizeSignInDevice(h.request(set[0]?.split(';')[0]), h.reply, {
+      ...SIGN_IN,
+      clientId: 'app',
+    });
+
+    expect(h.recordSignIn).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceHash: deviceHashOf(deviceId) }),
+      h.tx
+    );
+    expect(emitUserEvent).not.toHaveBeenCalled();
+    expect(valueOf(h.cookies[0] ?? '').split('.')[1]).toBe(deviceId);
+  });
+
+  it('names the client of the sign-in on the new-device event', async () => {
+    const h = harness('new');
+
+    await recognizeSignInDevice(h.request(), h.reply, { ...SIGN_IN, clientId: 'app' });
+
+    expect(vi.mocked(emitUserEvent).mock.calls[0]?.[3]).toMatchObject({ clientId: 'app' });
+  });
+
+  it('takes a cookie of another realm, a tampered one or another cookie’s value for no device', async () => {
+    const h = harness('new');
+    const set: string[] = [];
+    const capture = { header: (_name: string, value: string) => set.push(value) } as never;
+    const foreignId = generateDeviceId();
+    await setDeviceCookie(h.server, capture, OTHER_REALM, foreignId);
+    const session = await signSessionCookie(h.server, { sid: SID, realmId: REALM });
+    const presented = [
+      set[0]?.split(';')[0] ?? '',
+      `${DEVICE_COOKIE_NAME}=forged.${generateDeviceId()}.mac`,
+      `${DEVICE_COOKIE_NAME}=${session}`,
+    ];
+
+    for (const cookie of presented) {
+      h.cookies.length = 0;
+      await recognizeSignInDevice(h.request(cookie), h.reply, SIGN_IN);
+      const fresh = valueOf(h.cookies[0] ?? '').split('.')[1];
+      expect(fresh).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(fresh).not.toBe(foreignId);
+    }
+    expect(emitUserEvent).toHaveBeenCalledTimes(presented.length);
+  });
+
+  it('lets the sign-in stand when the records fail: logged, no cookie, nothing thrown', async () => {
+    const h = harness('new');
+    h.recordSignIn.mockRejectedValueOnce(new Error('database down'));
+
+    await expect(recognizeSignInDevice(h.request(), h.reply, SIGN_IN)).resolves.toBeUndefined();
+
+    expect(h.cookies).toEqual([]);
+    expect(emitUserEvent).not.toHaveBeenCalled();
+    expect(h.warn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ realmId: REALM }),
+      'device recognition failed; the sign-in stands'
+    );
+  });
+
+  it('hashes a device id as SHA-256 in lowercase hex', () => {
+    expect(deviceHashOf('abc')).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    );
+  });
+});
