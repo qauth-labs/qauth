@@ -620,6 +620,65 @@ describe('the account API’s addresses and their change (#690, real containers)
 
   // ── The contact address ────────────────────────────────────────────────
 
+  it('reads the address of an admin’s link as the contact address, and stops the link once the person moves away from it', async () => {
+    const userId = await passkeyOnlyAccount();
+    const own = await session(userId, ['pop']);
+    const bearer = await freshToken(userId, own, ['pop']);
+    // An admin sent the account a reset link, to an address of the admin's choice.
+    const linked = newAddress('linked');
+    const now = Date.now();
+    await query(
+      `INSERT INTO user_invitations (realm_id, user_id, address, token_hash, created_at, expires_at, delivery)
+       VALUES ($1, $2, $3, $4, $5, $6, 'mail')`,
+      [realmId, userId, linked, randomBytes(32), now, now + 86_400_000]
+    );
+
+    expect((await read(bearer)).json()).toMatchObject({
+      signInAddress: null,
+      contactAddress: linked,
+    });
+    expect((await read(bearer, SIGN_IN_METHODS)).json()).toMatchObject({
+      hasContactAddress: true,
+    });
+
+    const target = newAddress('moved');
+    expect((await start(bearer, 'contact', target)).statusCode).toBe(202);
+    const confirmed = await confirm(bearer, await codeMailedTo(target));
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+    expect(confirmed.json()).toMatchObject({ contactAddress: target });
+    // The link that went to the old address no longer sets anything up.
+    expect(await query('SELECT 1 FROM user_invitations WHERE user_id = $1', [userId])).toEqual([]);
+    await vi.waitFor(() => expect(templatesTo(linked)).toEqual(['address_changed']), {
+      timeout: 5_000,
+      interval: 20,
+    });
+  });
+
+  it('refuses a contact address change that an admin’s new link overtook', async () => {
+    const userId = await passkeyOnlyAccount();
+    const bearer = await freshToken(userId, undefined, ['pop']);
+    const target = newAddress('overtaken');
+
+    expect((await start(bearer, 'contact', target)).statusCode).toBe(202);
+    const code = await codeMailedTo(target);
+    // Meanwhile an admin gives the account a link to another address.
+    const linked = newAddress('admin');
+    const now = Date.now();
+    await query(
+      `INSERT INTO user_invitations (realm_id, user_id, address, token_hash, created_at, expires_at, delivery)
+       VALUES ($1, $2, $3, $4, $5, $6, 'mail')`,
+      [realmId, userId, linked, randomBytes(32), now, now + 86_400_000]
+    );
+
+    const confirmed = await confirm(bearer, code);
+    expect(confirmed.statusCode, confirmed.body).toBe(404);
+    expect((await read(bearer)).json()).toMatchObject({ contactAddress: linked });
+    expect(await query('SELECT 1 FROM user_invitations WHERE user_id = $1', [userId])).toHaveLength(
+      1
+    );
+    expect(await eventsOf(IDENTIFIER_CHANGED, userId)).toEqual([]);
+  });
+
   it('adds and replaces the contact address of an account without a password, ending nothing', async () => {
     const userId = await passkeyOnlyAccount();
     const own = await session(userId, ['pop']);

@@ -546,6 +546,12 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // verified, and the old one's verification tokens and the account's set-up
   // or reset link deleted. `api` holds no grant on `user_invitations`.
   '"users_change_own_password_identifier"(uuid, uuid, varchar, varchar)': ['api'],
+  // The account's contact address by the admin API's rule, which reads its
+  // set-up or reset link, and a person's own change of the contact address
+  // of an account without a password, which stops that link (migration 0119,
+  // #690).
+  '"users_own_contact_address"(uuid, uuid)': ['api'],
+  '"users_change_own_contact_address"(uuid, uuid, varchar, varchar)': ['api'],
   // An operator's link of an enterprise ID-JAG subject to an account, and its
   // removal (migration 0105, #432; ADR-011 gate 14): the one row the
   // jwt-bearer grant resolves the subject by, of an enterprise subject's type

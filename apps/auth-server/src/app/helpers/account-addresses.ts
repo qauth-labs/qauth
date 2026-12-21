@@ -1,8 +1,4 @@
-import {
-  EMAIL_ATTR_KEY,
-  PASSWORD_PROVIDER_TYPE,
-  SELF_REPORTED_SOURCE,
-} from '@qauth-labs/fastify-plugin-federation';
+import { PASSWORD_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import {
   EMAIL_CODE_MAX_WRONG_ANSWERS,
   EMAIL_CODE_SALT_PATTERN,
@@ -31,11 +27,13 @@ import { emitUserEvent } from './user-events';
  * change of either, proved by a code mailed to the new address.
  *
  * An account with a password signs in with its password's address
- * (`user_credentials.external_sub`), which is also where its notices go. An
- * account without one signs in with no address; its contact address is the
- * person's own `self_reported` `email` attribute, once a code proved it, and
- * it is no identifier: nothing signs in with it, and two accounts may hold
- * the same one. Accounts are never matched or linked by address.
+ * (`user_credentials.external_sub`), which is also its contact address. An
+ * account without one signs in with no address. Its contact address is read
+ * by the admin API's rule (`users_own_contact_address`, migration 0119): the
+ * address of the set-up or reset link an admin sent it, else the person's
+ * own `self_reported` `email` attribute, once a code proved it. It is no
+ * identifier: nothing signs in with it, and two accounts may hold the same
+ * one. Accounts are never matched or linked by address.
  *
  * A change starts with an 8-digit code mailed to the new address through the
  * capped sender (PRO-14). The start answers alike, in body and in timing,
@@ -57,9 +55,11 @@ import { emitUserEvent } from './user-events';
  * link; the account's unredeemed codes and refresh tokens end in it, and
  * `user.identifier_changed` is recorded. Then the sign-ins in progress end at
  * their next round and every other browser session ends, the one the token
- * names staying. A contact address is written verified and ends nothing.
- * The old address, if any, is told either way, by a notice no realm switches
- * off (ADR-020 §3, Emails).
+ * names staying. A contact address is written verified, and the account's
+ * set-up or reset link, which went to the old address, stops in the same
+ * transaction (`users_change_own_contact_address`); it ends no session. The
+ * old address, if any, is told either way, by a notice no realm switches off
+ * (ADR-020 §3, Emails).
  */
 
 /** Which address a change is for (`AddressChangeRequest.use`). */
@@ -69,7 +69,7 @@ export type AddressUse = 'sign_in' | 'contact';
 export interface AccountAddresses {
   /** The address the account signs in with; `null` for an account without a password. */
   readonly signInAddress: string | null;
-  /** Where notices go: the sign-in address, or a proved contact address; `null` for none. */
+  /** The contact address: the sign-in address, or for an account without one its link's or its proved one; `null` for none. */
   readonly contactAddress: string | null;
   /** Whether the realm lets the person change the sign-in address (`accounts.allowIdentifierChange`). */
   readonly signInAddressChange: 'allowed' | 'blocked';
@@ -116,18 +116,6 @@ async function passwordOf(fastify: FastifyInstance, realmId: string, userId: str
   return credential !== undefined && credential.realmId === realmId ? credential : undefined;
 }
 
-/** The proved contact address of an account without a password: its verified self-reported email. */
-async function contactAttributeOf(
-  fastify: FastifyInstance,
-  userId: string
-): Promise<string | null> {
-  const rows = await fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(
-    userId,
-    EMAIL_ATTR_KEY
-  );
-  return rows.find((row) => row.source === SELF_REPORTED_SOURCE)?.attrValue ?? null;
-}
-
 /** The account's addresses (`account.addresses.get`). */
 export async function readAddresses(
   fastify: FastifyInstance,
@@ -147,7 +135,7 @@ export async function readAddresses(
   }
   return {
     signInAddress: null,
-    contactAddress: await contactAttributeOf(fastify, userId),
+    contactAddress: await fastify.repositories.users.ownContactAddress(realm.id, userId),
     signInAddressChange,
   };
 }
@@ -526,29 +514,26 @@ async function changeContactAddress(
   held: HeldAddressChange
 ): Promise<AddressChangeConfirmation> {
   const { realm, userId, clientId } = owner;
-  // An account that took a password since the start has no contact address
-  // of its own: the change is gone.
-  if ((await passwordOf(fastify, realm.id, userId)) !== undefined) return { kind: 'not_found' };
-  await fastify.db.transaction(async (tx) => {
-    await fastify.repositories.userAttributes.upsertMany(
+  const changed = await fastify.db.transaction(async (tx) => {
+    // Nothing is written when the account took a password since the start,
+    // whose address is its contact address, or when an admin changed the
+    // contact address since: the change is gone.
+    const written = await fastify.repositories.users.changeOwnContactAddress(
+      realm.id,
       userId,
-      [
-        {
-          source: SELF_REPORTED_SOURCE,
-          attrKey: EMAIL_ATTR_KEY,
-          attrValue: held.address,
-          verified: true,
-        },
-      ],
+      { from: held.from, to: held.address },
       tx
     );
+    if (!written) return false;
     await emitUserEvent(
       request,
       'urn:qauth:event:user.identifier_changed:v1-rc.0',
       {},
       { tx, realmId: realm.id, userId, clientId, actor: 'user' }
     );
+    return true;
   });
+  if (!changed) return { kind: 'not_found' };
   if (held.from !== null) {
     deps.mailer.sendUncounted(realm, held.from, { template: 'address_changed', use: 'contact' });
   }

@@ -1738,9 +1738,10 @@ act-chain token. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`
 ### `GET /account/v1-rc.1/addresses`
 
 The user's addresses (#690): `signInAddress`, the address the account's password signs in with
-(`null` for an account without a password, such as a passkey-only one); `contactAddress`, where
-notices go, which is the sign-in address, or for an account without a password the contact address
-a mailed code proved (`null` for none); and `signInAddressChange`, `blocked` when the realm keeps
+(`null` for an account without a password, such as a passkey-only one); `contactAddress`, which is
+the sign-in address, or for an account without a password the address of the set-up or reset link an
+admin sent it, else the contact address a mailed code proved (`null` for none), as the admin API
+reads it too; and `signInAddressChange`, `blocked` when the realm keeps
 sign-in address changes for an admin (`accounts.allowIdentifierChange` off), `allowed` otherwise.
 A contact address is no identifier: nothing signs in with it. Takes an act-chain token. Errors:
 `401`, `403`.
@@ -1769,10 +1770,12 @@ replaces the old one, verified on the password and on the account's email attrib
 transaction that also ends the old address's verification links, any set-up or reset link, the
 account's unredeemed authorization codes and its refresh tokens, and records
 `user.identifier_changed`; then the sign-ins in progress and every other browser session end, the
-session the token names in `sid` staying. A contact address is written verified and ends nothing.
+session the token names in `sid` staying. A contact address is written verified and ends no session;
+the account's set-up or reset link, which went to the old address, stops with it.
 The old address, if any, gets the "address changed" notice, which no realm switches off. Answers the
 addresses after the change. A wrong code is `400` `invalid_code`, and the fifth ends the change;
-no started change, or one that lapsed or ended, is `404`; a realm that blocked sign-in address
+no started change, or one that lapsed or ended, or whose contact address an admin changed since the
+start, is `404`; a realm that blocked sign-in address
 changes since the start is `403` `disabled_by_realm`, and an address another account's password
 took since the start `409` `conflict`. Needs a fresh sign-in with the account's strongest factor
 and refuses an act-chain token. Errors: `400`, `401`, `403`, `404`, `409`, `503`.

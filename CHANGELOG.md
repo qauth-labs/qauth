@@ -27,8 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its other sessions and refresh tokens end, the one the change was
   made in staying, and the old address gets a notice no realm switches
   off. An account without a password adds or replaces a verified
-  contact address the same way, which is no identifier and ends
-  nothing. The account API serves it as `GET /account/v1-rc.1/addresses`,
+  contact address the same way, which is no identifier and ends no
+  session; a set-up or reset link an admin sent to the old address
+  stops with it. The account API and the admin API read the contact
+  address by one rule: the password's address, else the address of the
+  account's set-up or reset link, else the one the person proved
+  (`users_own_contact_address` and `users_change_own_contact_address`,
+  migration 0119). The account API serves it as `GET /account/v1-rc.1/addresses`,
   `POST /account/v1-rc.1/address-change` and `POST
   /account/v1-rc.1/address-change/confirm`; the fifth wrong code ends a
   change, and an address another account's password took meanwhile is

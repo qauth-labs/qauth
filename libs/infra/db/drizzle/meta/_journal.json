@@ -839,7 +839,7 @@
       "idx": 119,
       "version": "7",
       "when": 1797879565690,
-      "tag": "0119_users_change_own_password_identifier",
+      "tag": "0119_users_own_addresses",
       "breakpoints": true
     }
   ]
