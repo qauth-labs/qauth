@@ -134,3 +134,19 @@ export class AccountFactorConflictError extends Error {
     this.name = 'AccountFactorConflictError';
   }
 }
+
+/**
+ * A "this wasn't me" the security log does not take (#689): `409`, the
+ * `conflict` problem document, for an entry that is no sign-in, one that
+ * names no browser session, the sign-in of the session the token came
+ * through, or one reported already. The message names why, for the log only.
+ */
+export class SecurityLogReportConflictError extends Error {
+  readonly statusCode = 409;
+  readonly code = 'CONFLICT';
+
+  constructor(reason: string) {
+    super(`The security log entry cannot be reported: ${reason}.`);
+    this.name = 'SecurityLogReportConflictError';
+  }
+}
