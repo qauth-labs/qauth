@@ -231,8 +231,10 @@ describe('device records and the security log reads (real Postgres, #689)', () =
         ids.push(await store.emitInOwnTransaction(signedIn(realm, userId)));
       }
       const matches = [{ type: SIGNED_IN }];
-      const newestFirst = [...ids].reverse();
-      // Two at the same time are ordered by id, newest first.
+      // Newest first; two at the same time by id, descending. An id embeds its
+      // time first, and ids of one millisecond are not ordered among
+      // themselves, so the ids sorted give the order the read must keep.
+      const newestFirst = [...ids].sort().reverse();
       const page = await store.readSecurityLog(realm, userId, {
         matches,
         fromTime: 2_000,
