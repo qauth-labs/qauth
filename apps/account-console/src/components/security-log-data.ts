@@ -127,7 +127,7 @@ const PLACE_MAX = 64;
 const CLIENT_NAME_MAX = 255;
 
 /** An app's `client_id`, as the contract bounds it: printable ASCII, no space, quote, `<`, `>` or `\`. */
-const CLIENT_ID = /^[!#-;=?-[\]-~]{1,2048}$/;
+const CLIENT_ID = /^[\x21\x23-\x3b\x3d\x3f-\x5b\x5d-\x7e]{1,2048}$/;
 
 /** An entry's id: a UUID, as the account API names one. */
 export const ENTRY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
