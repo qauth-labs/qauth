@@ -705,7 +705,8 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
 
     // An address no mailbox proved is one a self-service reset would not
     // reach either: a password's unconfirmed address, and the invitation's
-    // address of an account that already holds a credential.
+    // address of an account that already holds a credential. Nor is the
+    // contact address a passkey-only person proved themselves (#690).
     const unproved = await passwordAccount();
     await app().dbPool.query(
       `UPDATE user_credentials
@@ -714,8 +715,13 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       [unproved.userId]
     );
     await bindPasskey(realm.id, invitedId);
+    await app().dbPool.query(
+      `INSERT INTO user_attributes (user_id, source, attr_key, attr_value, verified, created_at, updated_at)
+       VALUES ($1, 'self_reported', 'email', $2, true, $3, $3)`,
+      [passkeyOnly, `proved-${randomUUID().slice(0, 8)}@example.com`, Date.now()]
+    );
     sent.length = 0;
-    for (const userId of [unproved.userId, invitedId]) {
+    for (const userId of [unproved.userId, invitedId, passkeyOnly]) {
       const refused = await send(
         'POST',
         `${accountPath(realm.id, userId)}/links/send`,
