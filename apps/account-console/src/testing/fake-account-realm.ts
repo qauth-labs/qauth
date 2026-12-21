@@ -77,7 +77,7 @@
  * under `src/testing/` is part of the console's build.
  */
 import { Buffer } from 'node:buffer';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
 
 import {
   base64url,
@@ -1687,7 +1687,7 @@ document.getElementById('create').addEventListener('click', async () => {
       const holder = holderOf(subject, normalised);
       let code: string | null = null;
       if (holder === undefined) {
-        code = String(randomBytes(4).readUInt32BE(0) % 100_000_000).padStart(8, '0');
+        code = String(randomInt(100_000_000)).padStart(8, '0');
         mail.push({ to: normalised, account: subject, kind: 'address-code', code });
       } else {
         mail.push({ to: normalised, account: holder, kind: 'account-exists' });
