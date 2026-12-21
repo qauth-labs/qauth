@@ -42,6 +42,7 @@ export * from './user-attributes.repository';
 export * from './user-credentials.repository';
 export * from './user-recovery-codes.repository';
 export * from './user-required-actions.repository';
+export * from './user-devices.repository';
 export * from './user-session-epochs.repository';
 export * from './users.repository';
 export * from './webhook-destinations.repository';

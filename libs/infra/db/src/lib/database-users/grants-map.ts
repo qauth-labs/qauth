@@ -292,6 +292,12 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // account page, on `web` (#844), and in the account API, on `api`
   // (#1108), and an upstream account's unlink on `api` (#670).
   user_credentials: { web: SIUD, api: SIUD },
+  // The browsers that signed in to each account (#689): the browser
+  // sign-ins, on `web`, read an account's row for the device cookie's id,
+  // add one for a new browser, move a known one's last-seen time, and
+  // delete the least recently seen past the account's cap. No other role
+  // reads it: the security log's "new device" entries are events.
+  user_devices: { web: SIUD },
   // The invitations of the accounts an admin created (#1322): written by the
   // admin API through `users_invite` (migration 0098) alone, with the account
   // it invites; read by its user list and read of an account. A row holds a
@@ -467,6 +473,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint, text, text, text, bigint)':
     ['admin'],
   '"events_oldest_kept"(uuid)': ['admin'],
+  // The account security log (migration 0118, #689): a page of one
+  // account's own user events, one of them by id, and which of its sign-ins
+  // it already reported. The account API, on `api`, which reads only the
+  // token's own account.
+  '"events_security_log_page"(uuid, text, jsonb, bigint, bigint, uuid, integer)': ['api'],
+  '"events_security_log_entry"(uuid, text, uuid)': ['api'],
+  '"events_security_log_reported"(uuid, text, text, text[])': ['api'],
   // An operator's verification of an account (`users.verify`, migration
   // 0070, #1052): what the account's credentials prove, read without their
   // secrets, and the write of the verification's two columns alone.
