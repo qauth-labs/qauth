@@ -58,6 +58,7 @@ const CONSOLE_ID = 'account-console';
 const IDENTIFIER = stepUrn('identifier');
 const PASSWORD = stepUrn('password');
 const TOTP = stepUrn('totp');
+const RECOVERY_CODES = stepUrn('recovery_codes');
 const EMAIL_CODE = stepUrn('email_code');
 const NEW_PASSWORD = stepUrn('new_password');
 const DAY_MS = 86_400_000;
@@ -623,9 +624,12 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     expect(refused.status, refused.body).toBe(303);
     const elsewhere = new Browser(port, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS);
     const other = await signIn(elsewhere, alice.email);
-    expectCompleted(
-      await elsewhere.answer(other.id, TOTP, { otp: totpCodeAt(secret, Date.now()) })
-    );
+    const proved = await elsewhere.answer(other.id, TOTP, { otp: totpCodeAt(secret, Date.now()) });
+    expect(proved.status, proved.body).toBe(303);
+    // The account holds no confirmed recovery codes: its first set is shown
+    // before the sign-in completes.
+    expect((await elsewhere.read(other.id)).step).toBe(RECOVERY_CODES);
+    expectCompleted(await elsewhere.answer(other.id, RECOVERY_CODES, { acknowledged: 'true' }));
     const { token } = await consoleToken(alice.userId);
 
     const list = await call('GET', '/security-log', token);
