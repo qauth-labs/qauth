@@ -7,7 +7,8 @@
 # - What each page does is its flow's: the sign-in, the sign-out and the gate of the signed-in pages are
 #   flows/account/console-sign-in, and the change that asks for a recent sign-in and its resume are
 #   flows/account/console-fresh-authentication. The sign-in and security section is flows/account/console-security
-#   (#685, ACC-04), the sessions section flows/account/console-sessions (#688, ACC-06), and the pages of the passkeys,
+#   (#685, ACC-04), the sessions section flows/account/console-sessions (#688, ACC-06), the security log section
+#   flows/account/console-security-log (#689), and the pages of the passkeys,
 #   the authenticator app and the recovery codes under the sign-in and security section
 #   flows/account/console-passkeys (#686), flows/account/console-authenticator-app and
 #   flows/account/console-recovery-codes (#687, ACC-07); every other section is an empty state today, and each gets
@@ -101,7 +102,7 @@ pages:
     title: Nav.securityLog
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security-log.tsx:16
+    source: apps/account-console/src/routes/_signed-in/security-log.tsx:108
   connectedApps:
     route: /connected-apps
     title: Nav.connectedApps

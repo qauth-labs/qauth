@@ -210,7 +210,7 @@ states:
       Every other browser and device signed in to the account was signed out, and no app can renew its access (an
       access an app already holds runs out on its own); this browser signed in again through the realm's session, and
       the page reads the change's result.
-    source: apps/account-console/src/components/account-action.tsx:188
+    source: apps/account-console/src/components/account-action.tsx:190
     response:
       body:
         outcome: 'changed: the page says the password is changed, the person stays signed in here and was signed out on other browsers and devices, and apps sign in again once the access they hold runs out'
@@ -275,7 +275,7 @@ states:
     description: >-
       Nothing answered the change after it may have reached the account. Saying it was not made would have the person
       change it again with a password that may be the old one, on the account's attempt ladder.
-    source: apps/account-console/src/components/account-action.tsx:216
+    source: apps/account-console/src/components/account-action.tsx:218
     response:
       body:
         outcome: 'undecided: above the button, that the change may have been made, with its code, and to reload the page and check it'

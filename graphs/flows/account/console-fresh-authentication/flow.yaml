@@ -289,7 +289,7 @@ states:
         target: checkingPost
         effect: [askResume]
         say: 'the page the new sign-in came back to posts { action: resume, id } with the id from its address'
-        source: apps/account-console/src/components/account-action.tsx:332
+        source: apps/account-console/src/components/account-action.tsx:334
 
   checkingPost:
     title: Check the post

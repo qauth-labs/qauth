@@ -1,0 +1,566 @@
+# The account console's security log page (#689; ADR-020 §3), as the console draws it
+# (apps/account-console/src/components/security-log.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml).
+#
+# - The page renders on the server and works without JavaScript: the filter by kind is a GET form whose control is a
+#   native `<select>` (the design system's React Aria select adds a `<style>` element the console's policy refuses),
+#   and the older pages and the way back to every kind are links. Reporting a sign-in runs in its script
+#   (script: actions), which posts JSON to the console's action route.
+# - Each entry is an item of the list, named by what happened as a heading: when (in the browser's time zone, UTC
+#   until the page has loaded), the device, the approximate location, the app and the sign-in method, each only when
+#   the log knows it, and a note when an administrator, a security rule or the service caused it, or someone acted
+#   for the person. A sign-in the account API offers to report has This wasn't me, described by its heading and its
+#   time. Here one item stands for them all.
+# - What a report says takes the focus, since its button is gone from the entry: that the report is saved, that the
+#   sign-in was reported already, or that the entry is gone; any other outcome of a change is said in the dialog
+#   (flows/account/console-fresh-authentication/ui.yaml).
+# - The confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx), labelled
+#   by its title; it traps the focus, gives it back to This wasn't me when it closes, and cannot be closed while the
+#   report is on its way.
+# - Not drawn: the shell, the dates' text, the entry's facts the dialog repeats, the status while a change is on its
+#   way ("Working…"), Back to the newest on an older page, and the empty log and the one with nothing of the chosen
+#   kind, each a line in place of the list.
+schema: delurio-graph/0
+kind: ui
+id: account.console-security-log
+flow: account.console-security-log
+status: captured
+title: The account console's security log page
+catalog: catalog/en.json
+locales: [en]
+task: { key: SecurityLog.task }
+changes: { key: SecurityLog.changes }
+samples:
+  kind: Signed in on a new device
+  device: Safari on iPhone
+  city: Shibuya
+  region: Tokyo
+  country: Japan
+  errorCode: service_unavailable
+
+focus:
+  reported: reportedStatus
+  alreadyReported: alreadyReportedStatus
+  entryGone: entryGoneStatus
+  dialogClosed: reportOpen
+
+nodes:
+  logPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:557
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SecurityLog.heading }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:559
+  intro:
+    type: text
+    component: Text
+    text: { key: SecurityLog.intro }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:560
+  kindSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: SecurityLog.filter.label }
+    value: { key: SecurityLog.filter.all }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:519
+  showButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SecurityLog.filter.apply }
+    text: { key: SecurityLog.filter.apply }
+    emits: NAVIGATE
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:533
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [SecurityLog.listHeading, SecurityLog.listOlder] }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:452
+  # Shown while the address names a kind: what the list holds, and the way back to every kind.
+  filteredNote:
+    type: text
+    component: Text
+    text: { key: SecurityLog.filtered, params: { kind: kind } }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:457
+  everyKindLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: SecurityLog.everyKind }
+    text: { key: SecurityLog.everyKind }
+    emits: NAVIGATE
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:458
+  entryList:
+    type: list
+    component: List
+    role: list
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:473
+  entryHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SecurityLog.kind, params: { kind: kind } }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:254
+  reportedMark:
+    type: text
+    component: Text
+    text: { key: SecurityLog.reportedMark }
+    in: [reported, alreadyReported]
+    source: apps/account-console/src/components/security-log.tsx:259
+  whenLabel:
+    type: text
+    component: Text
+    text: { key: SecurityLog.when }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:171
+  deviceLabel:
+    type: text
+    component: Text
+    text: { key: SecurityLog.device }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:178
+  deviceValue:
+    type: text
+    component: Text
+    text: { key: SecurityLog.deviceValue, params: { device: device } }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:178
+  locationLabel:
+    type: text
+    component: Text
+    text: { key: SecurityLog.location }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:184
+  locationValue:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [SecurityLog.locationCityRegion, SecurityLog.locationCity, SecurityLog.locationRegion],
+      }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:116
+  appLabel:
+    type: text
+    component: Text
+    text: { key: SecurityLog.app }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:193
+  credentialLabel:
+    type: text
+    component: Text
+    text: { key: SecurityLog.credential }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:203
+  credentialValue:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            SecurityLog.credentialPassword,
+            SecurityLog.credentialPasskey,
+            SecurityLog.credentialTotp,
+            SecurityLog.credentialRecoveryCodes,
+          ],
+      }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:89
+  causeNote:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [SecurityLog.byAdmin, SecurityLog.byPolicy, SecurityLog.bySystem, SecurityLog.delegated],
+      }
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:224
+  reportOpen:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SecurityLog.report.open }
+    text: { key: SecurityLog.report.open }
+    emits: OPEN_REPORT
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:267
+  olderLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: SecurityLog.older }
+    text: { key: SecurityLog.older }
+    emits: NAVIGATE
+    in:
+      [
+        security_log_section.shown,
+        confirming,
+        reported,
+        alreadyReported,
+        entryGone,
+        dialogClosed,
+        reportSignedOut,
+        reportRefused,
+        reportUndecided,
+      ]
+    source: apps/account-console/src/components/security-log.tsx:487
+  # The outcome of a report, above the list; it takes the focus.
+  reportedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: SecurityLog.reported }
+    in: [reported]
+    source: apps/account-console/src/components/security-log.tsx:295
+  sessionsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: SecurityLog.sessionsLink }
+    text: { key: SecurityLog.sessionsLink }
+    emits: NAVIGATE
+    in: [reported]
+    source: apps/account-console/src/components/security-log.tsx:297
+  entryGoneStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: SecurityLog.report.notFound }
+    in: [entryGone]
+    source: apps/account-console/src/components/security-log.tsx:302
+  alreadyReportedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: SecurityLog.report.conflict }
+    in: [alreadyReported]
+    source: apps/account-console/src/components/security-log.tsx:305
+  # The dialog.
+  dialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: dialogTitle }
+    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    source: apps/account-console/src/components/security-log.tsx:341
+  dialogTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SecurityLog.report.title }
+    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    source: apps/account-console/src/components/security-log.tsx:343
+  dialogBody:
+    type: text
+    component: Text
+    text: { key: SecurityLog.report.body }
+    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    source: apps/account-console/src/components/security-log.tsx:357
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: SecurityLog.report.cancel }
+    text: { key: SecurityLog.report.cancel }
+    emits: CANCEL
+    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    source: apps/account-console/src/components/security-log.tsx:348
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: SecurityLog.report.confirm }
+    text: { key: SecurityLog.report.confirm }
+    emits: CONFIRM
+    in: [confirming, reportSignedOut, reportRefused, reportUndecided]
+    source: apps/account-console/src/components/security-log.tsx:351
+  dialogSignedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: SecurityLog.signedOut }
+    in: [reportSignedOut]
+    source: apps/account-console/src/components/account-action.tsx:215
+  dialogRefusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: SecurityLog.refused, params: { errorCode: errorCode } }
+    in: [reportRefused]
+    source: apps/account-console/src/components/account-action.tsx:220
+  dialogUndecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: SecurityLog.undecided, params: { errorCode: errorCode } }
+    in: [reportUndecided]
+    source: apps/account-console/src/components/account-action.tsx:218
+
+edges:
+  - { labelledBy: [dialog, dialogTitle] }
+  - { returnsFocus: [dialog, reportOpen] }
+
+rules:
+  - id: ask-before-report
+    rule: >-
+      A sign-in is reported only once the person confirms it in its alert dialog; Cancel and Escape close the dialog,
+      send nothing, and give the focus back to This wasn't me.
+  - id: no-report-of-this-session
+    rule: >-
+      The sign-in of the session the console runs through has no This wasn't me: the account API never offers it to
+      report, and the header's Sign out signs this browser out.
+  - id: place-never-an-address
+    rule: >-
+      An entry's location is a city, a region and a country, as the realm read them at the sign-in; the page never
+      shows a network address.

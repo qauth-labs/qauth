@@ -256,7 +256,7 @@ routes:
     GET /security/authenticator-app: { flow: [console-sign-in, console-authenticator-app] }
     GET /security/recovery-codes: { flow: [console-sign-in, console-recovery-codes] }
     GET /sessions: { flow: [console-sign-in, console-sessions] }
-    GET /security-log: { flow: [console-sign-in] }
+    GET /security-log: { flow: [console-sign-in, console-security-log] }
     GET /connected-apps: { flow: [console-sign-in] }
     POST /actions/account:
       {
