@@ -34,3 +34,36 @@ for (const width of PHONE_WIDTHS) {
     });
   });
 }
+
+// #686: the account console's passkey dialogs, which a press opens, at 360 and 320 px: the rename
+// and the removal's confirmation. Nothing is sent: the passkeys are the checks' preview.
+const ACCOUNT_PASSKEYS = TARGETS.find(
+  (target) => target.id === 'account-console/security-passkeys/with-passkeys'
+);
+for (const width of PHONE_WIDTHS) {
+  for (const [opener, dialogRole, dialogName] of [
+    ['Rename', 'dialog', 'Rename passkey'],
+    ['Remove', 'alertdialog', 'Remove Blue security key?'],
+  ] as const) {
+    test(`account-console/security-passkeys, the ${opener.toLowerCase()} dialog at ${width} px`, async ({
+      page,
+    }) => {
+      test.skip(
+        ACCOUNT_PASSKEYS === undefined,
+        'the account console is not among the apps checked'
+      );
+      const passkeys = ACCOUNT_PASSKEYS as NonNullable<typeof ACCOUNT_PASSKEYS>;
+      await checkPhone(page, passkeys.url, width, {
+        id: passkeys.id,
+        prepare: async (loaded) => {
+          await loaded
+            .getByRole('listitem')
+            .filter({ has: loaded.getByRole('heading', { name: 'Blue security key' }) })
+            .getByRole('button', { name: opener })
+            .click();
+          await expect(loaded.getByRole(dialogRole, { name: dialogName })).toBeVisible();
+        },
+      });
+    });
+  }
+}

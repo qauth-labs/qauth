@@ -296,6 +296,40 @@ for (const keep of [false, true]) {
   });
 }
 
+// #686: the account console's passkeys page, its two dialogs, which a press opens, in light and
+// dark: the rename, with the passkey's name in its field and then with a name it cannot take, and
+// the removal's confirmation. Nothing is sent: the passkeys are the checks' preview, not the
+// person's (`?state=with-passkeys`).
+const ACCOUNT_PASSKEYS = TARGETS.find(
+  (target) => target.id === 'account-console/security-passkeys/with-passkeys'
+);
+for (const [name, opener, dialogRole, dialogName, invalid] of [
+  ['the rename dialog', 'Rename', 'dialog', 'Rename passkey', false],
+  ['the rename dialog, with a name it cannot take', 'Rename', 'dialog', 'Rename passkey', true],
+  ['the remove dialog', 'Remove', 'alertdialog', 'Remove Blue security key?', false],
+] as const) {
+  test(`account-console/security-passkeys, ${name}`, async ({ page }) => {
+    test.skip(ACCOUNT_PASSKEYS === undefined, 'the account console is not among the apps checked');
+    const passkeys = ACCOUNT_PASSKEYS as NonNullable<typeof ACCOUNT_PASSKEYS>;
+    await checkPage(page, passkeys.url, {
+      id: passkeys.id,
+      prepare: async (loaded) => {
+        const entry = loaded
+          .getByRole('listitem')
+          .filter({ has: loaded.getByRole('heading', { name: 'Blue security key' }) });
+        await entry.getByRole('button', { name: opener }).click();
+        const dialog = loaded.getByRole(dialogRole, { name: dialogName });
+        await expect(dialog).toBeVisible();
+        if (invalid) {
+          await dialog.getByLabel('Name').fill('<b>key</b>');
+          await dialog.getByRole('button', { name: 'Save name' }).click();
+          await expect(dialog.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+        }
+      },
+    });
+  });
+}
+
 // #679: the admin console's administration screens, each form and review that a press opens: the
 // form of a new admin, its diff and the step-up dialog over it; the role editor's permission
 // picker; and the forms of a new service account and a new workload issuer. Nothing is saved:

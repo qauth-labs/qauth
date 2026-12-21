@@ -3422,6 +3422,99 @@ test.describe('the account console’s sign-in and security page', () => {
   });
 });
 
+// #686: the account console's passkeys page, with JavaScript on, under the console's own policy.
+// The passkeys are the checks' preview (`?state=with-passkeys`): a security key that never left
+// its device and a phone's synced passkey (apps/account-console/src/components/passkeys-data.ts).
+// Rename and Remove each open a modal dialog that keeps the focus inside while it is open and
+// gives it back to the button that opened it when it closes, by Escape, by Cancel or by Keep it.
+// Nothing is sent: a removal or a rename would act on passkeys the person does not hold, and
+// adding one would change the pages the other checks of the console read at the same time.
+test.describe('the account console’s passkeys page', () => {
+  const passkeysTarget = TARGETS.find(
+    (target) => target.id === 'account-console/security-passkeys/with-passkeys'
+  );
+  test.skip(passkeysTarget === undefined, 'the account console is not among the apps checked');
+
+  test('lists each passkey with what it is, and offers to add one once the page runs', async ({
+    page,
+  }) => {
+    const passkeys = passkeysTarget as NonNullable<typeof passkeysTarget>;
+    const policy = await watchPolicy(page);
+    await page.goto(passkeys.url, { waitUntil: 'networkidle' });
+    const entries = page.getByRole('region', { name: 'Your passkeys' }).getByRole('listitem');
+    await expect(entries).toHaveCount(2);
+    const key = entries.filter({ has: page.getByRole('heading', { name: 'Blue security key' }) });
+    await expect(key).toContainText('Only on the device that made it');
+    await expect(key).toContainText('Never');
+    await expect(key.getByRole('button', { name: 'Remove' })).toHaveAccessibleDescription(
+      'Blue security key'
+    );
+    const phone = entries.filter({ has: page.getByRole('heading', { name: 'Phone' }) });
+    await expect(phone).toContainText('Syncs to your other devices');
+    await expect(phone).toContainText('Example Passkey Manager');
+    await expect(page.getByRole('button', { name: 'Add a passkey' })).toBeEnabled();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  for (const [opener, role, name, closer, kind] of [
+    ['Remove', 'alertdialog', 'Remove Blue security key?', 'Keep it', 'an alert dialog'],
+    ['Rename', 'dialog', 'Rename passkey', 'Cancel', 'a dialog'],
+  ] as const) {
+    test(`asks in ${kind} that keeps the focus, and gives it back to ${opener} when it closes`, async ({
+      page,
+    }) => {
+      const passkeys = passkeysTarget as NonNullable<typeof passkeysTarget>;
+      const policy = await watchPolicy(page);
+      await page.goto(passkeys.url, { waitUntil: 'networkidle' });
+      const button = page
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('heading', { name: 'Blue security key' }) })
+        .getByRole('button', { name: opener });
+      const dialog = page.getByRole(role, { name });
+      const focusInDialog = () =>
+        page.evaluate(
+          (selector) => document.querySelector(selector)?.contains(document.activeElement) ?? false,
+          `[role="${role}"]`
+        );
+
+      // By keyboard: the button, then Enter. The dialog moves the focus in a frame after it
+      // shows, so the check waits for it rather than reading it once.
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await expect(dialog).toBeVisible();
+      await expect.poll(focusInDialog, { message: 'when it opens' }).toBe(true);
+      // Tab and Shift+Tab go round inside it, past every control and back, never out.
+      for (let step = 0; step < 5; step += 1) {
+        await page.keyboard.press('Tab');
+        await expect.poll(focusInDialog, { message: `after Tab ${step + 1}` }).toBe(true);
+      }
+      for (let step = 0; step < 5; step += 1) {
+        await page.keyboard.press('Shift+Tab');
+        await expect.poll(focusInDialog, { message: `after Shift+Tab ${step + 1}` }).toBe(true);
+      }
+      // Escape closes it, changing nothing, and the focus is back on the button.
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(button).toBeFocused();
+
+      // Its own close button does the same.
+      await button.click();
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('button', { name: closer }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(button).toBeFocused();
+      await expect(
+        page.getByRole('region', { name: 'Your passkeys' }).getByRole('listitem')
+      ).toHaveCount(2);
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    });
+  }
+});
+
 // #688: the account console's sessions page, with JavaScript on, under the console's own policy.
 // The person the checks server signed in to the fake realm has three sessions: this browser's
 // (Firefox on Linux, in Berlin), a phone's (in Tokyo) and a laptop's, whose location the realm does
