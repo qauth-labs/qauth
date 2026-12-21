@@ -744,6 +744,46 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     });
   });
 
+  it('ends the refresh family of a reported sign-in whose session QAuth no longer holds', async () => {
+    const alice = await account();
+    const { id: clientRow } = await client();
+    expectCompleted(
+      (await signIn(new Browser(port, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS), alice.email)).answer
+    );
+    const [strangers] = await liveSessions(alice.userId);
+    if (strangers === undefined) throw new Error('the sign-in made no session');
+    // A confidential client's family, which rotation keeps alive after the
+    // session it came from has ended and been purged.
+    const family = await app().repositories.refreshTokens.create({
+      tokenHash: randomBytes(32).toString('hex'),
+      userId: alice.userId,
+      oauthClientId: clientRow,
+      familyCreatedAt: Date.now(),
+      familySessionExpiresAt: null,
+      consentBasis: 'user' as const,
+      authTime: Number(strangers.auth_time),
+      amr: ['pwd'],
+      upstream: null,
+      scopes: ['openid'],
+      expiresAt: Date.now() + 600_000,
+    });
+    await query('DELETE FROM sessions WHERE id = $1::uuid', [strangers.id]);
+    const own = await consoleToken(alice.userId);
+    const signedIn = (await log(own.token, 'signed_in'))[0];
+    expect(signedIn).toMatchObject({ kind: 'signed_in', reportable: true });
+
+    const reported = await call('POST', `/security-log/${signedIn?.id}/report`, own.token);
+
+    expect(reported.statusCode, reported.body).toBe(204);
+    const [token] = await query<{ revoked: boolean }>(
+      'SELECT revoked FROM refresh_tokens WHERE id = $1::uuid',
+      [family.id]
+    );
+    expect(token?.revoked).toBe(true);
+    // The console's own session stays.
+    expect((await liveSessions(alice.userId)).map((session) => session.id)).toEqual([own.sid]);
+  });
+
   it('never offers the sign-in a refreshed console token came from, and refuses its report', async () => {
     const alice = await account();
     expectCompleted((await signIn(new Browser(port), alice.email)).answer);

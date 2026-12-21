@@ -23,8 +23,27 @@ export interface SignInDevice {
   readonly userId: string;
   /** The browser session the sign-in started. */
   readonly sid: string;
+  /** When the person proved who they are: the session's `auth_time`, epoch milliseconds. */
+  readonly authTime: number;
   /** The client the sign-in was for, as its `user.signed_in` names it; `null` for none. */
   readonly clientId?: string | null;
+}
+
+/**
+ * The members of a browser sign-in's `user.signed_in` that name its session
+ * (#689): its `sid`, and when the person proved who they are, the session's
+ * `auth_time`, which the refresh-token families of the sign-in carry too.
+ * Empty for a sign-in without a session.
+ */
+export function signedInSessionData(
+  sid: string | undefined,
+  authTime: number | undefined
+): { sid?: string; authenticatedAt?: string } {
+  if (sid === undefined) return {};
+  return {
+    sid,
+    ...(authTime === undefined ? {} : { authenticatedAt: new Date(authTime).toISOString() }),
+  };
 }
 
 /** What a device hash covers before the account and the id, so it is no other hash's input. */
@@ -83,7 +102,7 @@ export async function recognizeSignInDevice(
         await emitUserEvent(
           request,
           'urn:qauth:event:user.new_device_seen:v1-rc.0',
-          { sid: signIn.sid },
+          { sid: signIn.sid, authenticatedAt: new Date(signIn.authTime).toISOString() },
           {
             realmId: signIn.realmId,
             userId: signIn.userId,

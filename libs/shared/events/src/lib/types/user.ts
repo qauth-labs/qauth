@@ -39,8 +39,14 @@ export const userSignedIn = defineEventType({
     method: signInMethod(),
     verifierProfile: verifierProfile().optional(),
     sid: recordId(
-      'The browser session the sign-in started: the `sid` its ID tokens carry (#549). Absent for a sign-in that issued tokens without a browser session, such as `POST /auth/login`, and on events recorded before #689. A sign-in with a `sid` is the one a person may report as not theirs in the account security log.'
+      'The browser session the sign-in started: the `sid` its ID tokens carry (#549). Absent for a sign-in that issued tokens without a browser session, such as `POST /auth/login`, and on events recorded before #689. A sign-in with a `sid` and an `authenticatedAt` is the one a person may report as not theirs in the account security log.'
     ).optional(),
+    authenticatedAt: z.iso
+      .datetime()
+      .optional()
+      .describe(
+        'With `sid`: when the person proved who they are, the session’s `auth_time`, as an RFC 3339 time in UTC to the millisecond (#689). The refresh-token families the sign-in opens carry the same time, so a report of the sign-in finds them after the session is gone.'
+      ),
   }),
 });
 
@@ -156,6 +162,11 @@ export const userNewDeviceSeen = defineEventType({
   subject: 'user',
   data: z.strictObject({
     sid: recordId('The browser session the sign-in started: the `sid` its ID tokens carry.'),
+    authenticatedAt: z.iso
+      .datetime()
+      .describe(
+        'When the person proved who they are: the `authenticatedAt` of the same sign-in’s `user.signed_in`, as an RFC 3339 time in UTC to the millisecond.'
+      ),
   }),
   security: true,
   ssf: 'none',

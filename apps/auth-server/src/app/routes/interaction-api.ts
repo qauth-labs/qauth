@@ -123,7 +123,7 @@ import { buildRealmUrl } from '../helpers/realm-url';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
 import { serverPasswordPorts } from '../helpers/server-passwords';
-import { recognizeSignInDevice } from '../helpers/sign-in-device';
+import { recognizeSignInDevice, signedInSessionData } from '../helpers/sign-in-device';
 import { finishHeldUpstreamLink } from '../helpers/upstream-links';
 import {
   type UpstreamProviderCatalog,
@@ -1448,7 +1448,7 @@ export default async function (fastify: FastifyInstance) {
               location: await finishAuthorization(fastify, request, reply, result),
             });
           }
-          const { userId, registered, sid } = result.transaction;
+          const { userId, registered, sid, authTime } = result.transaction;
           // A registration (#640) signed nobody in: the account's own event,
           // `user.registered`, committed with it. Nor did a password reset
           // (#642), finished the same way: `user.password_reset` committed
@@ -1458,15 +1458,16 @@ export default async function (fastify: FastifyInstance) {
             await emitUserEvent(
               request,
               'urn:qauth:event:user.signed_in:v1-rc.0',
-              { method: signedInMethod, ...(sid === undefined ? {} : { sid }) },
+              { method: signedInMethod, ...signedInSessionData(sid, authTime) },
               { realmId: realm.id, userId, clientId: eventClientIdOf(result), actor: 'user' }
             );
             // The browser is recognised, or is a new device (#689).
-            if (sid !== undefined) {
+            if (sid !== undefined && authTime !== undefined) {
               await recognizeSignInDevice(request, reply, {
                 realmId: realm.id,
                 userId,
                 sid,
+                authTime,
                 clientId: eventClientIdOf(result),
               });
             }

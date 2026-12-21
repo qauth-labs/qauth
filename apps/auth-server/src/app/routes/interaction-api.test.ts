@@ -1963,6 +1963,7 @@ describe('the method of user.signed_in (#639)', () => {
     expect(await signedInAfter(afterUpstream)).toEqual({
       method: 'upstream',
       sid: expect.stringMatching(UUID_SHAPE),
+      authenticatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
     });
   });
 
@@ -1970,6 +1971,7 @@ describe('the method of user.signed_in (#639)', () => {
     expect(await signedInAfter(PASSWORD_ROUND)).toEqual({
       method: 'password',
       sid: expect.stringMatching(UUID_SHAPE),
+      authenticatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
     });
   });
 });

@@ -51,7 +51,8 @@ vi.mock('../../helpers/timing', () => ({
 
 // Device recognition has its own tests (helpers/sign-in-device.test.ts);
 // here it is a seam, so these tests assert the route calls it (#689).
-vi.mock('../../helpers/sign-in-device', () => ({
+vi.mock('../../helpers/sign-in-device', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../helpers/sign-in-device')>()),
   recognizeSignInDevice: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -113,7 +114,12 @@ function walletSignedIn(sid: string) {
   return [
     expect.anything(),
     'urn:qauth:event:user.signed_in:v1-rc.0',
-    { method: 'wallet', verifierProfile: 'oid4vp-1.0-base', sid },
+    {
+      method: 'wallet',
+      verifierProfile: 'oid4vp-1.0-base',
+      sid,
+      authenticatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+    },
     { realmId: 'realm-1', userId: 'user-1', actor: 'user' },
   ] as const;
 }
@@ -780,7 +786,7 @@ describe('wallet login — completion', () => {
     expect(recognizeSignInDevice).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       expect.anything(),
-      { realmId: 'realm-1', userId: 'user-1', sid }
+      { realmId: 'realm-1', userId: 'user-1', sid, authTime: expect.any(Number) }
     );
 
     // Terminal: the flow and its signal are gone, so it cannot be replayed.

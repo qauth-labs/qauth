@@ -9,7 +9,8 @@ vi.mock('../../helpers/timing', () => ({
 
 // Device recognition has its own tests (helpers/sign-in-device.test.ts);
 // here it is a seam, so these tests assert the route calls it (#689).
-vi.mock('../../helpers/sign-in-device', () => ({
+vi.mock('../../helpers/sign-in-device', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../helpers/sign-in-device')>()),
   recognizeSignInDevice: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -365,7 +366,11 @@ describe('UI /ui/login — CSRF defence', () => {
     expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       'urn:qauth:event:user.signed_in:v1-rc.0',
-      { method: 'password', sid: session.sid },
+      {
+        method: 'password',
+        sid: session.sid,
+        authenticatedAt: new Date(session.authTime).toISOString(),
+      },
       { realmId: 'realm-1', userId: 'user-1', actor: 'user' }
     );
     // And its browser is recognised, or is a new device (#689).
@@ -373,6 +378,7 @@ describe('UI /ui/login — CSRF defence', () => {
       realmId: 'realm-1',
       userId: 'user-1',
       sid: session.sid,
+      authTime: session.authTime,
     });
   });
 

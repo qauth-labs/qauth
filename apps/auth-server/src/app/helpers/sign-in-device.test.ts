@@ -22,7 +22,7 @@ import {
   setDeviceCookie,
   signSessionCookie,
 } from './session-cookie';
-import { deviceHashOf, recognizeSignInDevice } from './sign-in-device';
+import { deviceHashOf, recognizeSignInDevice, signedInSessionData } from './sign-in-device';
 import { emitUserEvent } from './user-events';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
@@ -30,7 +30,8 @@ const OTHER_REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02';
 const USER = '0190d7a2-1111-7000-8000-000000000001';
 const SID = '0190d7a2-0000-7000-8000-00000000abcd';
 const NEW_DEVICE_SEEN = 'urn:qauth:event:user.new_device_seen:v1-rc.0';
-const SIGN_IN = { realmId: REALM, userId: USER, sid: SID };
+const AUTH_TIME = 1_790_000_000_123;
+const SIGN_IN = { realmId: REALM, userId: USER, sid: SID, authTime: AUTH_TIME };
 
 /**
  * A server with the cookie signer, the device records and a transaction that
@@ -98,7 +99,7 @@ describe('device recognition at a sign-in (#689)', () => {
     expect(emitUserEvent).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       NEW_DEVICE_SEEN,
-      { sid: SID },
+      { sid: SID, authenticatedAt: '2026-09-21T14:13:20.123Z' },
       { realmId: REALM, userId: USER, clientId: null, actor: 'user', tx: h.tx }
     );
     expect(h.warn).not.toHaveBeenCalled();
@@ -194,5 +195,17 @@ describe('device recognition at a sign-in (#689)', () => {
     expect(deviceHashOf(USER, deviceId)).toBe(own);
     expect(deviceHashOf('0190d7a2-1111-7000-8000-000000000002', deviceId)).not.toBe(own);
     expect(own).not.toBe(createHash('sha256').update(deviceId).digest('hex'));
+  });
+});
+
+describe('signedInSessionData', () => {
+  it('names the session and its auth_time to the millisecond, or nothing without a session', () => {
+    expect(signedInSessionData(SID, AUTH_TIME)).toEqual({
+      sid: SID,
+      authenticatedAt: '2026-09-21T14:13:20.123Z',
+    });
+    expect(Date.parse(signedInSessionData(SID, AUTH_TIME).authenticatedAt ?? '')).toBe(AUTH_TIME);
+    expect(signedInSessionData(SID, undefined)).toEqual({ sid: SID });
+    expect(signedInSessionData(undefined, AUTH_TIME)).toEqual({});
   });
 });

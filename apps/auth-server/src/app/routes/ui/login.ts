@@ -41,7 +41,7 @@ import {
   setLoginCsrfCookie,
   verifyLoginCsrfCookie,
 } from '../../helpers/session-cookie';
-import { recognizeSignInDevice } from '../../helpers/sign-in-device';
+import { recognizeSignInDevice, signedInSessionData } from '../../helpers/sign-in-device';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { uiStylesheetLink } from '../../helpers/ui-assets';
 import { upstreamProviderCatalog } from '../../helpers/upstream-providers';
@@ -574,7 +574,7 @@ export default async function (fastify: FastifyInstance) {
       await emitUserEvent(
         request,
         'urn:qauth:event:user.signed_in:v1-rc.0',
-        { method: 'password', sid: session.sid },
+        { method: 'password', ...signedInSessionData(session.sid, session.authTime) },
         { realmId: realm.id, userId: user.id, actor: 'user' }
       );
       // The browser is recognised, or is a new device (#689).
@@ -582,6 +582,7 @@ export default async function (fastify: FastifyInstance) {
         realmId: realm.id,
         userId: user.id,
         sid: session.sid,
+        authTime: session.authTime,
       });
 
       // The browser's other accounts stay signed in (#548): the cookie lists

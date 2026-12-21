@@ -25,17 +25,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   holds a random device id; the account keeps only a SHA-256 of the id
   bound to the account, and a browser it has not seen is a "new device"
   entry (`user.new_device_seen`). "This wasn't me" on a sign-in, behind
-  a confirmation dialog, ends the session it started with its refresh
-  tokens, makes the account's next sign-in ask for a new password, and
-  records `user.sign_in_reported` (`POST
-  /account/v1-rc.1/security-log/{entryId}/report`); the sign-in of the
-  console's own session is not reportable. The new password is asked
+  a confirmation dialog, ends the session it started with the refresh
+  tokens its sign-in opened, found by the sign-in's time even once the
+  session is purged, makes the account's next sign-in ask for a new
+  password, and records `user.sign_in_reported` (`POST
+  /account/v1-rc.1/security-log/{entryId}/report`); the sign-in the
+  console's own token came from, by its `sid` or, once refreshed, its
+  `auth_time`, is not reportable. The new password is asked
   where the sign-in engine signs the person in (`INTERACTION_UI_ENABLED`
   on); the legacy `/ui/login` and `/auth/login` read no
   `update_password` until they move onto it ([#709], [#711]), so there
   a report ends the session but asks for nothing. An account with no
   address sees its log too. `user.signed_in` now names the session it
-  started (`sid`), and `user.sign_in_failed` the refused step (`step`).
+  started (`sid`) and when the person proved who they are
+  (`authenticatedAt`), and `user.sign_in_failed` the refused step
+  (`step`).
 
 - **The account console's authenticator app and recovery codes**
   ([#687], ADR-020 §3, ADR-017 Decision 8). The authenticator app page

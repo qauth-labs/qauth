@@ -166,7 +166,13 @@
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-          "description": "The browser session the sign-in started: the `sid` its ID tokens carry (#549). Absent for a sign-in that issued tokens without a browser session, such as `POST /auth/login`, and on events recorded before #689. A sign-in with a `sid` is the one a person may report as not theirs in the account security log."
+          "description": "The browser session the sign-in started: the `sid` its ID tokens carry (#549). Absent for a sign-in that issued tokens without a browser session, such as `POST /auth/login`, and on events recorded before #689. A sign-in with a `sid` and an `authenticatedAt` is the one a person may report as not theirs in the account security log."
+        },
+        "authenticatedAt": {
+          "description": "With `sid`: when the person proved who they are, the session’s `auth_time`, as an RFC 3339 time in UTC to the millisecond (#689). The refresh-token families the sign-in opens carry the same time, so a report of the sign-in finds them after the session is gone.",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
         }
       },
       "required": [
