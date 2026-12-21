@@ -45,7 +45,7 @@ async function render(node: React.ReactNode) {
 describe('the resumed action (the shell, back from a new sign-in)', () => {
   it('asks the server once to repeat the kept action, takes the id out of the address, and says how it went', async () => {
     window.history.replaceState(null, '', '/security?tab=password&resume=AAAAAAAAAAAAAAAAAAAAAA');
-    const post = vi.fn<ActionPost>(async () => ({ kind: 'done', data: null }));
+    const post = vi.fn<ActionPost>(async () => ({ kind: 'done', name: 'test.change', data: null }));
     await render(<ResumedAction csrf={CSRF} post={post} />);
     await render(<ResumedAction csrf={CSRF} post={post} />);
 
@@ -58,6 +58,28 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     });
     expect(`${window.location.pathname}${window.location.search}`).toBe('/security?tab=password');
     expect(container.textContent).toContain(en.t('account.action.done'));
+  });
+
+  it('follows a renewal at once, and names a password change once it is read back (#685)', async () => {
+    window.history.replaceState(null, '', '/security?resume=AAAAAAAAAAAAAAAAAAAAAA');
+    const url = '/auth/login?returnTo=%2Fsecurity%3Fresume%3DBBBBBBBBBBBBBBBBBBBBBB';
+    const renewing = vi.fn<ActionPost>(async () => ({ kind: 'renewSignIn', url }));
+    const navigate = vi.fn();
+    await render(<ResumedAction csrf={CSRF} post={renewing} navigate={navigate} />);
+    expect(navigate).toHaveBeenCalledWith(url);
+    expect(container.querySelector(`a[href="${url}"]`)).not.toBeNull();
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    window.history.replaceState(null, '', '/security?resume=BBBBBBBBBBBBBBBBBBBBBB');
+    const read = vi.fn<ActionPost>(async () => ({
+      kind: 'done',
+      name: 'password.change',
+      data: undefined,
+    }));
+    await render(<ResumedAction csrf={CSRF} post={read} navigate={navigate} />);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain(en.t('account.action.done.password-change'));
   });
 
   it('does nothing on a page that came back with no action to resume', async () => {
@@ -120,6 +142,15 @@ describe('a section’s action', () => {
       name: 'test.change',
       input: { note: 'n' },
     });
+    expect(navigate).toHaveBeenCalledWith(url);
+  });
+
+  it('follows a renewal of the sign-in at once, as a challenge', async () => {
+    const url = '/auth/login?returnTo=%2F%3Fresume%3Dx';
+    const post = vi.fn<ActionPost>(async () => ({ kind: 'renewSignIn', url }));
+    const navigate = vi.fn();
+    await render(<Probe post={post} navigate={navigate} seen={[]} results={[]} />);
+    await press();
     expect(navigate).toHaveBeenCalledWith(url);
   });
 

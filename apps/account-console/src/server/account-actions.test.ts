@@ -115,6 +115,117 @@ describe('the action runner', () => {
   });
 });
 
+describe('an action that ends the console’s refresh token (#685)', () => {
+  const renewing = {
+    'password.change': {
+      input: (value: unknown) => value,
+      run: async (api: AccountApi, input: unknown) =>
+        (await api.call('POST', '/password/change', input)).data,
+      renewsSignIn: true,
+    },
+  };
+
+  it('renews the sign-in once done, then answers the kept result once, to its person alone', async () => {
+    const runner = createActionRunner({ actions: renewing });
+    const seen: unknown[] = [];
+    const api: AccountApi = {
+      async call(_method, _path, body) {
+        seen.push(body);
+        return { status: 204, data: undefined };
+      },
+    };
+    const input = { currentPassword: 'old one', newPassword: 'a new and long one' };
+    const run = await runner.run(
+      api,
+      'person',
+      { action: 'run', name: 'password.change', input },
+      '/security'
+    );
+    expect(run.kind).toBe('renewSignIn');
+    const url = new URL((run as { url: string }).url, 'https://account.example');
+    // The console's own sign-in, with no max_age: the realm's session answers it.
+    expect(url.pathname).toBe('/auth/login');
+    expect(url.searchParams.has('maxAge')).toBe(false);
+    expect(url.searchParams.get('returnTo')).toMatch(/^\/security\?resume=[A-Za-z0-9_-]{22}$/);
+    // The passwords go nowhere but the API: not into the URL.
+    expect(url.href).not.toContain('long');
+    const id = idOf((run as { url: string }).url);
+
+    // Another person cannot read it, and reading it does not spend it.
+    expect(await runner.run(api, 'other', { action: 'resume', id }, '/security')).toEqual({
+      kind: 'closed',
+    });
+    expect(await runner.run(api, 'person', { action: 'resume', id }, '/security')).toEqual({
+      kind: 'done',
+      name: 'password.change',
+      data: undefined,
+    });
+    expect(await runner.run(api, 'person', { action: 'resume', id }, '/security')).toEqual({
+      kind: 'closed',
+    });
+    // The change ran once: a resume answers its result, never runs it again.
+    expect(seen).toEqual([input]);
+  });
+
+  it('renews the sign-in after a challenged change too, and keeps no result of a refusal', async () => {
+    let fresh = false;
+    const api: AccountApi = {
+      async call(_method, _path, body) {
+        if (!fresh) {
+          throw new AccountApiError(401, { code: 'insufficient_user_authentication', maxAge: 0 });
+        }
+        if ((body as { newPassword: string }).newPassword === 'short') {
+          throw new AccountApiError(422, {
+            code: 'weak_password',
+            traceId: 'trace',
+            reasons: ['too_short'],
+          });
+        }
+        return { status: 204, data: undefined };
+      },
+    };
+    const runner = createActionRunner({ actions: renewing });
+    const challenged = await runner.run(
+      api,
+      'person',
+      {
+        action: 'run',
+        name: 'password.change',
+        input: { currentPassword: 'old one', newPassword: 'a new and long one' },
+      },
+      '/security'
+    );
+    expect(challenged.kind).toBe('signInAgain');
+    expect((challenged as { url: string }).url).toContain('maxAge=0');
+    fresh = true;
+    const resumed = await runner.run(
+      api,
+      'person',
+      { action: 'resume', id: idOf((challenged as { url: string }).url) },
+      '/security'
+    );
+    expect(resumed.kind).toBe('renewSignIn');
+
+    const refused = await runner.run(
+      api,
+      'person',
+      {
+        action: 'run',
+        name: 'password.change',
+        input: { currentPassword: 'old one', newPassword: 'short' },
+      },
+      '/security'
+    );
+    expect(refused).toEqual({
+      kind: 'refused',
+      status: 422,
+      code: 'weak_password',
+      traceId: 'trace',
+      reasons: ['too_short'],
+    });
+  });
+});
+
 describe('the page’s post', () => {
   it('takes a run with a dotted name, or a resume with an id the console made', () => {
     expect(actionInputOf({ action: 'run', name: 'password.change', input: { a: 1 } })).toEqual({

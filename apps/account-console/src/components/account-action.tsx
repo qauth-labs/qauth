@@ -1,5 +1,5 @@
 import { Alert } from '@qauth-labs/ui';
-import { useTranslator } from '@qauth-labs/ui/i18n';
+import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ActionResult } from '../server/account-actions';
@@ -11,6 +11,11 @@ import type { ActionResult } from '../server/account-actions';
  * API asks for a recent sign-in, the page goes to the console's sign-in with
  * the `max_age` it asked for, and comes back with `?resume=<id>`: the shell's
  * {@link ResumedAction} then asks the server to repeat the action, once.
+ *
+ * An action that ended the console's own refresh token (#685, the password
+ * change) answers `renewSignIn` once done: the page follows the console's
+ * sign-in at once, the realm's session signs the browser in again with no
+ * page of its own, and the shell reads the kept result back the same way.
  */
 
 /** The action route. */
@@ -99,7 +104,7 @@ export function useAccountAction(
           ...(input === undefined ? {} : { input }),
         }).catch(() => UNREACHABLE);
         setState({ kind: 'finished', result });
-        if (result.kind === 'signInAgain') navigate(result.url);
+        if (result.kind === 'signInAgain' || result.kind === 'renewSignIn') navigate(result.url);
         return result;
       } finally {
         running.current = false;
@@ -110,12 +115,29 @@ export function useAccountAction(
   return { state, run };
 }
 
+/** What a page says once `name` is done: the action's own words where it has them. */
+function doneMessage(t: Translator['t'], name: string): string {
+  switch (name) {
+    case 'password.change':
+      return t('account.action.done.password-change');
+    default:
+      return t('account.action.done');
+  }
+}
+
 /** What a finished action's page says. */
 export function ActionOutcome({ result }: { readonly result: ActionResult }) {
   const { t } = useTranslator();
   switch (result.kind) {
     case 'done':
-      return <Alert variant="success">{t('account.action.done')}</Alert>;
+      return <Alert variant="success">{doneMessage(t, result.name)}</Alert>;
+    case 'renewSignIn':
+      return (
+        <Alert variant="info">
+          {t('account.action.renewing')}{' '}
+          <a href={result.url}>{t('account.action.renewing-link')}</a>
+        </Alert>
+      );
     case 'closed':
       return <Alert variant="warning">{t('account.action.closed')}</Alert>;
     case 'signInAgain':
@@ -138,14 +160,17 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
  * The shell's half of the challenge: on a page the console's sign-in came
  * back to with `?resume=<id>`, it asks the server to repeat the kept action,
  * takes the id out of the address, and says how it went. A second challenge
- * is shown, not followed: the person chooses to sign in again.
+ * is shown, not followed: the person chooses to sign in again. A renewal is
+ * followed: the change is made, and the sign-in asks the person nothing.
  */
 export function ResumedAction({
   csrf,
   post = postAction,
+  navigate = (url: string) => window.location.assign(url),
 }: {
   readonly csrf: string;
   readonly post?: ActionPost;
+  readonly navigate?: (url: string) => void;
 }) {
   const { t } = useTranslator();
   const [state, setState] = useState<ActionState>({ kind: 'idle' });
@@ -165,9 +190,12 @@ export function ResumedAction({
     );
     setState({ kind: 'running' });
     post({ csrf, returnTo: `${url.pathname}${url.search}`, action: 'resume', id })
-      .then((result) => setState({ kind: 'finished', result }))
+      .then((result) => {
+        setState({ kind: 'finished', result });
+        if (result.kind === 'renewSignIn') navigate(result.url);
+      })
       .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
-  }, [csrf, post]);
+  }, [csrf, post, navigate]);
 
   if (state.kind === 'idle') return null;
   return (

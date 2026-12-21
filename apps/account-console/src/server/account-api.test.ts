@@ -95,6 +95,32 @@ describe('the account API, as the console calls it', () => {
     }
   });
 
+  it('reads a weak password’s reasons, and only a short list of reason codes', async () => {
+    const reasonsOf = async (reasons: unknown) => {
+      const { session } = sessionAnswering(
+        problem(422, { code: 'weak_password', trace_id: 'trace', reasons })
+      );
+      const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
+      const error = await api.call('POST', '/password/change', {}).catch((caught) => caught);
+      expect(error).toBeInstanceOf(AccountApiError);
+      return (error as AccountApiError).reasons;
+    };
+    expect(await reasonsOf(['too_short', 'breached'])).toEqual(['too_short', 'breached']);
+    expect(await reasonsOf(['too_short', 'too_short'])).toEqual(['too_short']);
+    // A code the console does not know yet still passes: the page says nothing of it.
+    expect(await reasonsOf(['a_later_reason'])).toEqual(['a_later_reason']);
+    for (const odd of [
+      [],
+      'too_short',
+      ['Too short'],
+      ['<b>x</b>'],
+      [1],
+      Array.from({ length: 9 }, (_, index) => `r${index}`),
+    ]) {
+      expect(await reasonsOf(odd), JSON.stringify(odd)).toBeUndefined();
+    }
+  });
+
   it('reads a refusal with no problem document by its status alone', async () => {
     const { session } = sessionAnswering(new Response('<html>bad gateway</html>', { status: 502 }));
     const error = (await accountApiOf(session, 'https://id.example/account/v1-rc.1')
