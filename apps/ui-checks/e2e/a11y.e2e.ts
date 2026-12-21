@@ -269,6 +269,33 @@ test('account-console/overview, switched by hand to the other mode', async ({ pa
   });
 });
 
+// #688: the account console's sessions page, its "Sign out everywhere" confirmation, which a press
+// opens, in light and dark: as it opens, and with "Stay signed in on this browser" on. Nothing is
+// confirmed: it would end the one session every check of the console shares.
+const ACCOUNT_SESSIONS = TARGETS.find((target) => target.id === 'account-console/sessions');
+for (const keep of [false, true]) {
+  test(`account-console/sessions, the sign out everywhere dialog${keep ? ', keeping this browser' : ''}`, async ({
+    page,
+  }) => {
+    test.skip(ACCOUNT_SESSIONS === undefined, 'the account console is not among the apps checked');
+    const sessions = ACCOUNT_SESSIONS as NonNullable<typeof ACCOUNT_SESSIONS>;
+    await checkPage(page, sessions.url, {
+      id: sessions.id,
+      prepare: async (loaded) => {
+        await loaded.getByRole('button', { name: 'Sign out everywhere…' }).click();
+        const dialog = loaded.getByRole('alertdialog', { name: 'Sign out everywhere?' });
+        await expect(dialog).toBeVisible();
+        if (keep) {
+          await dialog.getByText('Stay signed in on this browser', { exact: true }).click();
+          await expect(
+            dialog.getByRole('button', { name: 'Sign out everywhere else' })
+          ).toBeVisible();
+        }
+      },
+    });
+  });
+}
+
 // #679: the admin console's administration screens, each form and review that a press opens: the
 // form of a new admin, its diff and the step-up dialog over it; the role editor's permission
 // picker; and the forms of a new service account and a new workload issuer. Nothing is saved:

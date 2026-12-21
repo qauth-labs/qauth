@@ -3421,3 +3421,94 @@ test.describe('the account console’s sign-in and security page', () => {
     await expect(page.getByLabel('Current password')).toHaveCount(0);
   });
 });
+
+// #688: the account console's sessions page, with JavaScript on, under the console's own policy.
+// The person the checks server signed in to the fake realm has three sessions: this browser's
+// (Firefox on Linux, in Berlin), a phone's (in Tokyo) and a laptop's, whose location the realm does
+// not know (apps/account-console/src/testing/fake-account-realm.ts). "Sign out everywhere" asks
+// first, in a modal dialog that keeps the focus inside while it is open and gives it back to the
+// button that opened it when it closes, by Escape or by Cancel. Nothing is ended: ending this
+// browser's session would sign out every check of the console, and ending another would change
+// the page its visual baseline shows.
+test.describe('the account console’s sessions page', () => {
+  const sessionsTarget = TARGETS.find((target) => target.id === 'account-console/sessions');
+  test.skip(sessionsTarget === undefined, 'the account console is not among the apps checked');
+
+  test('lists where the person is signed in, this browser’s session marked', async ({ page }) => {
+    const sessions = sessionsTarget as NonNullable<typeof sessionsTarget>;
+    const policy = await watchPolicy(page);
+    await page.goto(sessions.url, { waitUntil: 'networkidle' });
+    const list = page.getByRole('region', { name: "Where you're signed in" });
+    const entries = list.getByRole('listitem');
+    await expect(entries).toHaveCount(3);
+    const mine = entries.filter({ hasText: 'This session' });
+    await expect(mine).toHaveCount(1);
+    await expect(mine.getByRole('heading', { name: 'Firefox on Linux' })).toBeVisible();
+    await expect(mine).toContainText('Berlin, Germany');
+    await expect(mine.getByRole('button')).toHaveCount(0);
+    const phone = entries.filter({ has: page.getByRole('heading', { name: 'Safari on iPhone' }) });
+    await expect(phone).toContainText('Tokyo, Japan');
+    await expect(phone.getByRole('button', { name: 'End session' })).toHaveAccessibleDescription(
+      'Safari on iPhone'
+    );
+    const laptop = entries.filter({ has: page.getByRole('heading', { name: 'Edge on Windows' }) });
+    await expect(laptop).toContainText('Unknown');
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('asks first in a dialog that keeps the focus, and gives it back when it closes', async ({
+    page,
+  }) => {
+    const sessions = sessionsTarget as NonNullable<typeof sessionsTarget>;
+    const policy = await watchPolicy(page);
+    await page.goto(sessions.url, { waitUntil: 'networkidle' });
+    const opener = page.getByRole('button', { name: 'Sign out everywhere…' });
+    const dialog = page.getByRole('alertdialog', { name: 'Sign out everywhere?' });
+    const focusInDialog = () =>
+      page.evaluate(
+        () =>
+          document.querySelector('[role="alertdialog"]')?.contains(document.activeElement) ?? false
+      );
+
+    // By keyboard: the opener, then Enter.
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    expect(await focusInDialog()).toBe(true);
+    // Tab and Shift+Tab go round inside it, past every control and back, never out.
+    for (let step = 0; step < 6; step += 1) {
+      await page.keyboard.press('Tab');
+      expect(await focusInDialog(), `after Tab ${step + 1}`).toBe(true);
+    }
+    for (let step = 0; step < 6; step += 1) {
+      await page.keyboard.press('Shift+Tab');
+      expect(await focusInDialog(), `after Shift+Tab ${step + 1}`).toBe(true);
+    }
+    // The choice to stay signed in here, by keyboard: the confirm button says what it does now.
+    await dialog.getByLabel('Stay signed in on this browser').focus();
+    await page.keyboard.press('Space');
+    await expect(dialog.getByRole('button', { name: 'Sign out everywhere else' })).toBeVisible();
+    // Escape closes it, ending nothing, and the focus is back on the opener.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    // Cancel does the same.
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    // It opens afresh: this browser's session is not kept unless asked again.
+    await expect(dialog.getByLabel('Stay signed in on this browser')).not.toBeChecked();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    // Nothing ended: the three sessions are still listed.
+    await expect(
+      page.getByRole('region', { name: "Where you're signed in" }).getByRole('listitem')
+    ).toHaveCount(3);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
