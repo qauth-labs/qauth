@@ -26,7 +26,7 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 | `/security`       | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                |
 | `/security/…`     | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`). See below.                           |
 | `/sessions`       | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                        |
-| `/security-log`   | Security log (#689).                                                                                                                                               |
+| `/security-log`   | Security log (#689): the account's recent sign-ins and changes, by kind and a page at a time, and "This wasn't me" on a sign-in. See below.                        |
 | `/connected-apps` | Connected apps (#691).                                                                                                                                             |
 
 Each section shows its empty state until its issue fills it. A section route renders its loading
@@ -117,6 +117,35 @@ None of the section's changes asks for a recent sign-in: they only take access a
 
 Apps that use the account are told of each end (back-channel logout) and can no longer renew
 their access; an access an app already holds runs out on its own, which the page says.
+
+## Security log
+
+`/security-log` (`src/components/security-log.tsx`) reads the account API's
+`account.securityLog.list` on the server (`src/server/security-log.ts`), 20 entries a page, the
+newest first, and lists each: what happened (one of the contract's closed list of kinds), when,
+and what its event recorded of it: the device, read from its user agent, the approximate
+location (a city, a region and a country from the realm's offline location database; the API
+never sends an address), the app it concerns (the name it declared, else its `client_id`, as
+text), and the credential of a credential's change. An entry an admin, a realm policy or QAuth
+itself caused says so, as does one an admin or an agent made acting for the person. The log
+keeps the realm's retention window (90 days by default).
+
+- **The filter** is a form that loads the page again with `?kind=`, every kind in the
+  contract's order, and **Show older** a link to the next page with the API's `nextCursor`
+  (`?cursor=`); both work without JavaScript. A cursor the API refuses, as one past its time,
+  starts again from the newest page of the same kind.
+- **This wasn't me**, on each entry the API marks `reportable` (a sign-in not yet reported, never
+  the one of the session the console runs through), opens an alert dialog that says what a report
+  does, keeps the focus inside while it is open, and gives it back to the button when it closes.
+  The `securityLog.report` action takes an entry id alone and asks for no recent sign-in. The
+  report ends the session the sign-in started with its refresh-token families, and the account's
+  next sign-in asks for a new password; the dialog closes, the entry is marked reported, and the
+  focus moves to what the page says, with a link to the sessions page. An entry gone from the log
+  (`404`) leaves the list, and one reported already (`409`) is marked so.
+
+The console keeps its own copy of the log's kinds and credentials (`security-log-data.ts`), as
+it reaches no workspace library but the design system; a test holds them to the OpenAPI document
+the contract publishes.
 
 ## Passkeys
 
