@@ -64,6 +64,20 @@ function inputBytes(input: unknown): number {
 /** The query parameter that names the kept action on the page a sign-in comes back to. */
 export const RESUME_PARAMETER = 'resume';
 
+/**
+ * The query parameter that names a kept result on the page a renewed sign-in
+ * comes back to: the change was made before the sign-in, so a result that is
+ * gone by then is no change "not made" (`components/account-action.tsx`).
+ */
+export const RENEWED_PARAMETER = 'renewed';
+
+/**
+ * How often the runner clears what it keeps past its time, while it keeps
+ * anything: a kept action holds its input (the passwords of a password
+ * change), which must not outlive its ten minutes by more than this.
+ */
+const SWEEP_INTERVAL_MS = 60_000;
+
 /** One action a section registers: what it does with the account API, given its input. */
 export interface AccountAction {
   /**
@@ -146,11 +160,18 @@ export function actionInputOf(value: unknown): ActionInput | undefined {
 
 /**
  * `returnTo`, a path of the console, with `?resume=<id>` set: where the
- * sign-in that answers the challenge comes back to.
+ * sign-in that answers the challenge comes back to. A renewal of the sign-in
+ * names its kept result with `?renewed=<id>` instead.
  */
-export function resumePath(returnTo: string, id: string): string {
+export function resumePath(
+  returnTo: string,
+  id: string,
+  parameter: typeof RESUME_PARAMETER | typeof RENEWED_PARAMETER = RESUME_PARAMETER
+): string {
   const url = new URL(returnTo, 'http://console.invalid');
-  url.searchParams.set(RESUME_PARAMETER, id);
+  url.searchParams.delete(RESUME_PARAMETER);
+  url.searchParams.delete(RENEWED_PARAMETER);
+  url.searchParams.set(parameter, id);
   return `${url.pathname}${url.search}`;
 }
 
@@ -188,10 +209,20 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
   const now = options.now ?? Date.now;
   const newId = options.newId ?? (() => randomBytes(16).toString('base64url'));
   const pending = new Map<string, Pending>();
+  let sweeper: ReturnType<typeof setInterval> | undefined;
 
-  function keep(entry: Pending): string {
+  /** Clear what is kept past its time; stop sweeping once nothing is kept. */
+  function sweep(): void {
     const at = now();
     for (const [id, other] of pending) if (other.until <= at) pending.delete(id);
+    if (pending.size === 0 && sweeper !== undefined) {
+      clearInterval(sweeper);
+      sweeper = undefined;
+    }
+  }
+
+  function keep(entry: Pending): string {
+    sweep();
     // One person's kept actions are bounded: the oldest of theirs goes first.
     const theirs = [...pending].filter(([, other]) => other.owner === entry.owner);
     for (const [id] of theirs.slice(0, Math.max(0, theirs.length - MAX_PENDING_PER_PERSON + 1))) {
@@ -202,6 +233,12 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     if (pending.size > MAX_PENDING) {
       const oldest = pending.keys().next().value;
       if (oldest !== undefined) pending.delete(oldest);
+    }
+    // Swept whether or not anything else is kept or run meanwhile; the timer
+    // keeps no process alive.
+    if (sweeper === undefined) {
+      sweeper = setInterval(sweep, SWEEP_INTERVAL_MS);
+      sweeper.unref();
     }
     return id;
   }
@@ -254,12 +291,13 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     const id = keep({ kind: 'result', owner, result: done, until: now() + PENDING_LIFETIME_MS });
     return {
       kind: 'renewSignIn',
-      url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(returnTo, id))}`,
+      url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(returnTo, id, RENEWED_PARAMETER))}`,
     };
   }
 
   return {
     async run(api, owner, input, returnTo) {
+      sweep();
       if (input.action === 'run') {
         const action = Object.hasOwn(actions, input.name) ? actions[input.name] : undefined;
         if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };

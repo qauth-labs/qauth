@@ -2679,6 +2679,10 @@
     "message": "That change was not made: it waited too long, or it was already made. Start it again.",
     "description": "What a page says when the person comes back from signing in again to a change that is no longer waiting."
   },
+  "account.action.closed-after-renewal": {
+    "message": "Your change may have been made before you were signed in again here, and this page cannot show its result. Check this page before you make the change again.",
+    "description": "What a page says when the account console signed the person in again after a change that ended its sign-in, such as a password change, and could no longer read the change's result: the change was most likely made, so the person checks before making it again."
+  },
   "account.action.sign-in-again": {
     "message": "For this change, sign in again: it needs a recent sign-in.",
     "description": "What a page says when a change needs the person to sign in again. The link to do so follows."

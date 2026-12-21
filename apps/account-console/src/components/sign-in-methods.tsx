@@ -37,7 +37,10 @@ import {
  *   entry is an empty state that suggests adding one.
  *
  * The change runs on the console's server (`server/sign-in-methods.ts`):
- * the page posts the two passwords once and keeps them nowhere.
+ * the page posts the two passwords once and keeps neither. The console's
+ * server keeps them only while a recent sign-in the account API asks for is
+ * on its way (`server/account-actions.ts`: ten minutes at most, cleared
+ * within a minute after), and never past the change.
  */
 
 /** A method's own page, under the section. */

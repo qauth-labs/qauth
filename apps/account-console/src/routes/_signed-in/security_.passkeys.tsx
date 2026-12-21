@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { SectionEmpty } from '../../components/section';
-import { methodHead,MethodPage } from '../../components/sign-in-methods';
+import { methodHead, MethodPage } from '../../components/sign-in-methods';
 
 /**
  * The page of one way of signing in, `/security/passkeys`, which the sign-in

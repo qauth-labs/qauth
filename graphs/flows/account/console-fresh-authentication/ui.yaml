@@ -10,7 +10,8 @@
 # - The sign-in again alert carries a link to the console's sign-in for the max_age the account API asked for
 #   (flows/account/console-sign-in); the page also goes there on its own the moment the answer comes, so the link is the
 #   way on where the script could not. The renewal of the console's sign-in after a change that ended it (renewSignIn,
-#   #685) says the change is saved and carries the same kind of link.
+#   #685) says the change is saved and carries the same kind of link. Back from a renewal (?renewed=<id>), a result
+#   that is gone says the change may have been made, and to check the page, never that it was not made.
 # - The done alert names the change where its section words it: the password change's says the person stays signed
 #   in there and was signed out everywhere else (flows/account/console-security/ui.yaml).
 # - Not drawn: the status that says the change is being finished while the resume's post is on its way (an info Alert,
@@ -62,7 +63,17 @@ nodes:
     tone: warning
     text: { key: AccountAction.closed }
     in: [closed.gone]
+    when: "mark == 'resume'"
     source: apps/account-console/src/components/account-action.tsx:142
+  closedAfterRenewalAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AccountAction.closedAfterRenewal }
+    in: [closed.gone]
+    when: "mark == 'renewed'"
+    source: apps/account-console/src/components/account-action.tsx:215
   signInAgainAlert:
     type: alert
     component: Alert

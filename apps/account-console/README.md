@@ -134,9 +134,15 @@ console's own pages, with the check value:
 An action that ends the console's own refresh token (`renewsSignIn`, the password change) does
 not answer `done` at once: the console keeps the result for that person, for ten minutes and one
 read, and answers `{ "kind": "renewSignIn", "url": … }`, the console's sign-in with no `maxAge`,
-coming back to the page with `?resume=<id>`. The page follows it at once, and so does the shell
+coming back to the page with `?renewed=<id>`. The page follows it at once, and so does the shell
 when a resumed action answers it; back on the page, the resume answers the kept result. The
-action's input (the passwords) is not kept past the action.
+action's input (the passwords) is not kept past the action. A result that is gone by then (past its
+ten minutes, or kept by another instance of the console) is no change "not made": the change ran
+before the sign-in, so the shell says it may have been made and to check the page.
+
+A kept action holds its input, the passwords of a password change among them, in the console's
+memory while its sign-in is on its way: past its ten minutes it is cleared within a minute, whether
+or not anything else is kept or run.
 
 It answers `done` with the action's name and the API's data, `signedOut` when the account API no
 longer takes the session's token (any other `401`), `refused` with `502 account_api_unavailable`

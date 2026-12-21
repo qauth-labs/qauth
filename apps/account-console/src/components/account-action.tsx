@@ -162,6 +162,8 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
  * takes the id out of the address, and says how it went. A second challenge
  * is shown, not followed: the person chooses to sign in again. A renewal is
  * followed: the change is made, and the sign-in asks the person nothing.
+ * After a renewal (`?renewed=<id>`) the change was made already: a result
+ * that is gone says to check the page, never that the change was not made.
  */
 export function ResumedAction({
   csrf,
@@ -174,15 +176,18 @@ export function ResumedAction({
 }) {
   const { t } = useTranslator();
   const [state, setState] = useState<ActionState>({ kind: 'idle' });
+  const [afterRenewal, setAfterRenewal] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
     const url = new URL(window.location.href);
-    const id = url.searchParams.get('resume');
+    const renewed = url.searchParams.get('renewed');
+    const id = url.searchParams.get('resume') ?? renewed;
     if (id === null) return;
     started.current = true;
     url.searchParams.delete('resume');
+    url.searchParams.delete('renewed');
     window.history.replaceState(
       window.history.state,
       '',
@@ -191,6 +196,7 @@ export function ResumedAction({
     setState({ kind: 'running' });
     post({ csrf, returnTo: `${url.pathname}${url.search}`, action: 'resume', id })
       .then((result) => {
+        setAfterRenewal(renewed !== null);
         setState({ kind: 'finished', result });
         if (result.kind === 'renewSignIn') navigate(result.url);
       })
@@ -202,6 +208,11 @@ export function ResumedAction({
     <div data-resumed-action="">
       {state.kind === 'running' ? (
         <Alert variant="info">{t('account.action.resuming')}</Alert>
+      ) : state.result.kind === 'closed' && afterRenewal ? (
+        // The change ran before the renewed sign-in: a result gone by then
+        // (past its ten minutes, or kept by another instance) is no change
+        // "not made", which would have the person make it again.
+        <Alert variant="warning">{t('account.action.closed-after-renewal')}</Alert>
       ) : (
         <ActionOutcome result={state.result} />
       )}

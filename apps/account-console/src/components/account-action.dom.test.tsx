@@ -71,7 +71,7 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
 
     act(() => root.unmount());
     root = createRoot(container);
-    window.history.replaceState(null, '', '/security?resume=BBBBBBBBBBBBBBBBBBBBBB');
+    window.history.replaceState(null, '', '/security?renewed=BBBBBBBBBBBBBBBBBBBBBB');
     const read = vi.fn<ActionPost>(async () => ({
       kind: 'done',
       name: 'password.change',
@@ -80,6 +80,21 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     await render(<ResumedAction csrf={CSRF} post={read} navigate={navigate} />);
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain(en.t('account.action.done.password-change'));
+  });
+
+  it('never says a renewed change was not made when its result is gone (#685)', async () => {
+    window.history.replaceState(null, '', '/security?tab=password&renewed=BBBBBBBBBBBBBBBBBBBBBB');
+    const post = vi.fn<ActionPost>(async () => ({ kind: 'closed' }));
+    await render(<ResumedAction csrf={CSRF} post={post} navigate={vi.fn()} />);
+    expect(post).toHaveBeenCalledWith({
+      csrf: CSRF,
+      returnTo: '/security?tab=password',
+      action: 'resume',
+      id: 'BBBBBBBBBBBBBBBBBBBBBB',
+    });
+    expect(window.location.search).toBe('?tab=password');
+    expect(container.textContent).toContain(en.t('account.action.closed-after-renewal'));
+    expect(container.textContent).not.toContain(en.t('account.action.closed'));
   });
 
   it('does nothing on a page that came back with no action to resume', async () => {

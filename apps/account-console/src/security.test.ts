@@ -58,7 +58,8 @@ async function signedIn() {
 /** The `resume` id a console sign-in URL comes back with. */
 function resumeIdOf(url: string): string {
   const back = new URL(url, CONSOLE_ORIGIN).searchParams.get('returnTo') ?? '';
-  return new URL(back, CONSOLE_ORIGIN).searchParams.get('resume') ?? '';
+  const params = new URL(back, CONSOLE_ORIGIN).searchParams;
+  return params.get('resume') ?? params.get('renewed') ?? '';
 }
 
 describe('the sign-in and security page', () => {
@@ -210,7 +211,7 @@ describe('the password change', () => {
 
     const back = await browser.signIn(url);
     expect(back.status).toBe(303);
-    expect(back.headers.get('location')).toBe(`/security?resume=${resumeIdOf(url)}`);
+    expect(back.headers.get('location')).toBe(`/security?renewed=${resumeIdOf(url)}`);
     expect(browser.cookies.get(SESSION_COOKIE)).not.toBe(oldSession);
     // Back on the page, the shell reads the result, once.
     const resumed = await post({ action: 'resume', id: resumeIdOf(url) });

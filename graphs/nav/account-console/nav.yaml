@@ -208,32 +208,32 @@ entries:
     to: passkeys
     how: link
     label: Nav.passkeysLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:185
+    source: apps/account-console/src/components/sign-in-methods.tsx:188
   - from: security # "Set up an authenticator app" without one, "Manage the authenticator app" with one
     to: authenticatorApp
     how: link
     label: Nav.authenticatorAppLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:199
+    source: apps/account-console/src/components/sign-in-methods.tsx:202
   - from: security # once the account has a passkey, an app or codes left
     to: recoveryCodes
     how: link
     label: Nav.recoveryCodesLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:210
+    source: apps/account-console/src/components/sign-in-methods.tsx:213
   - from: passkeys
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:452
+    source: apps/account-console/src/components/sign-in-methods.tsx:455
   - from: authenticatorApp
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:452
+    source: apps/account-console/src/components/sign-in-methods.tsx:455
   - from: recoveryCodes
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:452
+    source: apps/account-console/src/components/sign-in-methods.tsx:455
   - from: signOut
     to: realmEndSession
     how: auto
@@ -275,4 +275,4 @@ notModeled:
   - 'the slot of the Authority Tree section in the shell, an item of the navigation that nothing fills yet (ADR-014, ADR-019 Decision 5)'
   - 'the mark of the current section (aria-current="page"), which a method page under the sign-in and security section gives that section, and the dark mode switch, which change no page'
   - "the password entry's Change password, a link to the change's form on the same page (#change-password)"
-  - "a change that ends the console's own sign-in, such as the password change, sends the browser to /auth/login?returnTo=<the page>?resume=<id>, which the realm's session answers without a page, back to that page (flows/account/console-fresh-authentication)"
+  - "a change that ends the console's own sign-in, such as the password change, sends the browser to /auth/login?returnTo=<the page>?renewed=<id>, which the realm's session answers without a page, back to that page (flows/account/console-fresh-authentication)"
