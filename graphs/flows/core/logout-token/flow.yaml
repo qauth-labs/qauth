@@ -292,7 +292,7 @@ states:
         target: invalidatingCodes
         effect: [endSessions]
         say: 'the sessions are ended'
-        source: apps/auth-server/src/app/helpers/browser-session.ts:272
+        source: apps/auth-server/src/app/helpers/browser-session.ts:275
       FAIL.server:
         target: server_error.store
         say: 'the session store fails'

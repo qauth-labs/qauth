@@ -507,6 +507,45 @@ describe('signOutBrowserAccount (#548)', () => {
     });
   });
 
+  it('keeps the cookie, and still answers the end, when another account cannot be read after it (#658)', async () => {
+    const [a, b] = [seed(USERS[0]), seed(USERS[1])];
+    const get = sessions.service.get.getMockImplementation()!;
+    // The service answers a failed read as no session unless asked to throw it.
+    sessions.service.get.mockImplementation(async (query) => {
+      if (query.sid !== b.sid) return get(query);
+      if (query.throwOnStoreError === true) throw new Error('database unavailable');
+      return null;
+    });
+    const { reply, cookies } = makeReply();
+
+    const outcome = await signOutBrowserAccount(
+      fastify,
+      makeRequest(await cookieOf([a.sid, b.sid])),
+      reply,
+      { sid: a.sid, userId: USERS[0] }
+    );
+
+    expect(outcome).toBe('ended');
+    // B is signed in still: the cookie that lists it is not rewritten without it.
+    expect(sessions.service.sessions.has(b.sid)).toBe(true);
+    expect(cookies).toEqual([]);
+  });
+
+  it('answers the end when the session’s side record cannot be dropped (#658)', async () => {
+    const a = seed(USERS[0]);
+    vi.mocked(fastify.redis.del).mockRejectedValueOnce(new Error('redis unavailable'));
+
+    const outcome = await signOutBrowserAccount(
+      fastify,
+      makeRequest(await cookieOf([a.sid])),
+      makeReply().reply,
+      { sid: a.sid, userId: USERS[0] }
+    );
+
+    expect(outcome).toBe('ended');
+    expect(sessions.service.sessions.has(a.sid)).toBe(false);
+  });
+
   it('ends nothing, and drops nothing, for a session of another user', async () => {
     const [a, b] = [seed(USERS[0]), seed(USERS[1])];
     const { reply, cookies } = makeReply();
