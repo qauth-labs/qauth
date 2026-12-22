@@ -28,11 +28,11 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 | `/security/…`      | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`). See below.                           |
 | `/sessions`        | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                        |
 | `/security-log`    | Security log (#689): the account's recent sign-ins and changes, by kind and a page at a time, and "This wasn't me" on a sign-in. See below.                        |
-| `/connected-apps`  | Connected apps (#691).                                                                                                                                             |
+| `/connected-apps`  | Connected apps (#691): the apps the person let use their account, a page at a time, and the removal of one's access. See below.                                    |
 
-Each section shows its empty state until its issue fills it. A section route renders its loading
-state while its loader runs and its error state (`libs/ui`'s `ErrorPage`, with the request's trace
-id) when it fails, both inside the shell, so the navigation stays.
+A section route renders its loading state while its loader runs and its error state (`libs/ui`'s
+`ErrorPage`, with the request's trace id) when it fails, both inside the shell, so the navigation
+stays.
 
 Every page under `src/routes/_signed-in` loads on the server alone (`src/server/console-data.ts`):
 the layout route reads the person the session cookie names, and with no session, or one that
@@ -189,6 +189,34 @@ keeps the realm's retention window (90 days by default).
 The console keeps its own copy of the log's kinds and credentials (`security-log-data.ts`), as
 it reaches no workspace library but the design system; a test holds them to the OpenAPI document
 the contract publishes.
+
+## Connected apps
+
+`/connected-apps` (`src/components/connected-apps.tsx`) reads the account API's
+`account.consents.list` on the server (`src/server/connected-apps.ts`), 50 apps a page, by when
+each was first allowed, the newest first, with **Show more** a link to the next page
+(`?cursor=`). A cursor the API refuses starts again from the first page.
+
+Each app is named as the consent screen names it (ADR-019 Decision 6), from the `client` member
+the auth server's display rules build, never from the raw `client_name`: its verified host first,
+the registrable domain in bold, or "Unverified app"; how the host was verified, or that nothing
+was; a warning on a shared hosting address; the name the app gave itself, marked as such; and a
+notice on a newly registered app. An unverified app that gave no name shows its client ID. An app
+whose `client` the page cannot read is shown as unverified, and nothing an app chose (a name, a
+scope) fails the page, so an app cannot keep the person from removing it. Under it, what the app
+may do, QAuth's own scopes in the consent screen's words and any other as it was asked for, and
+when the person last allowed it.
+
+- **Remove access** opens an alert dialog that says what the removal does and shows the app again,
+  keeps the focus inside while it is open, and gives it back to the button when it closes. The
+  `connectedApps.remove` action takes a consent id alone and asks for no recent sign-in. The
+  removal ends the consent with every refresh token and unredeemed code the app holds for the
+  account; an access token it holds works until it runs out, which the page says. The app then
+  leaves the list, and the focus moves to what the page says. One whose access was gone before
+  (`404`) leaves the list too.
+
+The console itself is not on the list as the migration runner provisions it: a first-party client
+(`web_redirect`) asks the person for no consent, so there is none to remove.
 
 ## Passkeys
 

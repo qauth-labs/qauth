@@ -1,6 +1,5 @@
 import { ErrorPage, Heading, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
-import { useId } from 'react';
 
 import { type ConsoleSection, sectionName } from './console-shell';
 
@@ -24,34 +23,12 @@ export function sectionIntro(t: Translator['t'], section: SectionId): string {
 }
 
 /**
- * The state a section's body is in (ADR-020 §5, criterion 4): `empty`
- * while it has nothing to show, `loading` while its details load, `error`
- * when they could not be loaded. Each section fills its body as it is built
- * (ACC-04 to ACC-12); until then every section is empty.
+ * The state a section's page is in when it is not showing its own contents
+ * (ADR-020 §5, criterion 4): `loading` while its details load, `error` when
+ * they could not be loaded. What a section shows, and what it says with
+ * nothing to show, is its own page's.
  */
-export type SectionState = 'empty' | 'loading' | 'error';
-
-/**
- * A section's empty state: the section has nothing to show, and says so.
- *
- * **Role:** a `region` named by its heading.
- */
-export function SectionEmpty() {
-  const { t } = useTranslator();
-  const headingId = useId();
-  return (
-    <section
-      aria-labelledby={headingId}
-      data-section-state="empty"
-      className="border-border rounded-surface flex flex-col gap-2 border p-4"
-    >
-      <Heading level={2} id={headingId}>
-        {t('account.section.empty.heading')}
-      </Heading>
-      <Text>{t('account.section.empty.body')}</Text>
-    </section>
-  );
-}
+export type SectionState = 'loading' | 'error';
 
 /**
  * A section's loading state: a busy region that a screen reader announces
@@ -87,8 +64,9 @@ export function SectionError({ traceId }: { readonly traceId: string }) {
 }
 
 /**
- * One section's page: its heading and its line, then its body in the state
- * it is in. The error state brings its own heading, so it stands alone.
+ * One section's page in a state of its route: its heading, its line and that
+ * it is loading, or the error state, which brings its own heading and so
+ * stands alone.
  */
 export function SectionPage({
   section,
@@ -105,7 +83,7 @@ export function SectionPage({
     <div className="flex flex-col gap-4">
       <Heading level={1}>{sectionName(t, section)}</Heading>
       <Text>{sectionIntro(t, section)}</Text>
-      {state === 'loading' ? <SectionLoading /> : <SectionEmpty />}
+      <SectionLoading />
     </div>
   );
 }

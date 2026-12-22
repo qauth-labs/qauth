@@ -2639,14 +2639,6 @@
     "message": "The apps you let use your account, and what each of them may do.",
     "description": "The first line of the connected apps section, and its line on the start page."
   },
-  "account.section.empty.heading": {
-    "message": "Nothing to show yet",
-    "description": "The heading of a section of the account console that has nothing to show."
-  },
-  "account.section.empty.body": {
-    "message": "When there is something here, you will see it on this page.",
-    "description": "The text under the same heading."
-  },
   "account.section.loading": {
     "message": "Loading…",
     "description": "What a section of the account console says while it loads. Read out by screen readers."
@@ -3802,6 +3794,130 @@
   "account.signed-out.not-set-up.explanation": {
     "message": "This account console cannot sign you in yet, so none of its pages open.",
     "description": "The second line of the same page."
+  },
+  "account.connected-apps.list.heading": {
+    "message": "Apps with access to your account",
+    "description": "The heading of the list of connected apps: the apps the person let use their account."
+  },
+  "account.connected-apps.none": {
+    "message": "No app has access to your account.",
+    "description": "The connected apps page's list when the person let no app use their account, or removed every one."
+  },
+  "account.connected-apps.none-here": {
+    "message": "No app is left on this page.",
+    "description": "The list when the person removed every app of the page shown, while there are other pages. Links to them follow."
+  },
+  "account.connected-apps.more": {
+    "message": "Show more",
+    "description": "The link under the list that shows the next page of connected apps."
+  },
+  "account.connected-apps.first": {
+    "message": "Back to the first apps",
+    "description": "The link under a later page of connected apps that goes back to the first page."
+  },
+  "account.connected-apps.unverified": {
+    "message": "Unverified app",
+    "description": "The first line of an app, where a verified app's web address stands, when the service could not verify who runs it."
+  },
+  "account.connected-apps.unverified-named": {
+    "message": "Unverified app (calls itself {name})",
+    "description": "An app the service could not verify, in one line, in what the page says after its access is removed. {name} is the name the app gave itself, which nobody checked, so it is marked as the app's own words."
+  },
+  "account.connected-apps.how.published": {
+    "message": "The app publishes its details at this address.",
+    "description": "Under an app's web address: how the service knows the address is the app's."
+  },
+  "account.connected-apps.how.operator": {
+    "message": "The operator of this service verified this address.",
+    "description": "Under an app's web address: the people who run the service checked that the address belongs to the app."
+  },
+  "account.connected-apps.how.unverified": {
+    "message": "This service could not verify who runs this app.",
+    "description": "Under \"Unverified app\"."
+  },
+  "account.connected-apps.shared-hosting": {
+    "message": "This address is on a shared hosting service, where anyone can publish an app. Check that the whole address is the one you expect.",
+    "description": "A warning under an app's web address when it belongs to a hosting service many people publish on, so only the full address says whose app it is."
+  },
+  "account.connected-apps.declared-name": {
+    "message": "Name given by the app: <name></name>",
+    "description": "The name the app gave itself, which nobody checked, so it is marked as the app's own words and shown under what the service verified. The page puts the name between the <name> tags; keep the tags, with nothing between them."
+  },
+  "account.connected-apps.client-id": {
+    "message": "App ID: <id></id>",
+    "description": "Under an unverified app that gave no name: the identifier the service knows it by, so two such apps can be told apart. The page puts the ID between the <id> tags; keep the tags, with nothing between them."
+  },
+  "account.connected-apps.new-client": {
+    "message": "This app registered itself recently.",
+    "description": "A warning on an app that registered itself with the service recently."
+  },
+  "account.connected-apps.scopes": {
+    "message": "What it may do",
+    "description": "The name of the list of what the person let an app do."
+  },
+  "account.connected-apps.scopes.none": {
+    "message": "Nothing beyond signing you in.",
+    "description": "In place of that list, when the app holds no named permission."
+  },
+  "account.connected-apps.scope.openid": {
+    "message": "Verify your identity",
+    "description": "What an app may do: confirm who the person is when they sign in to it. The same words as on the page where the person allowed the app."
+  },
+  "account.connected-apps.scope.profile": {
+    "message": "View your basic profile information",
+    "description": "What an app may do. The same words as on the page where the person allowed the app."
+  },
+  "account.connected-apps.scope.email": {
+    "message": "View your email address",
+    "description": "What an app may do. The same words as on the page where the person allowed the app."
+  },
+  "account.connected-apps.scope.offline-access": {
+    "message": "Keep you signed in when you are not using the app",
+    "description": "What an app may do. The same words as on the page where the person allowed the app."
+  },
+  "account.connected-apps.scope.agent-readonly": {
+    "message": "Read your data, without changing it",
+    "description": "What an app that acts for the person may do. The same words as on the page where the person allowed the app."
+  },
+  "account.connected-apps.scope.agent-admin": {
+    "message": "Change your settings and data",
+    "description": "What an app that acts for the person may do. The same words as on the page where the person allowed the app."
+  },
+  "account.connected-apps.scope.agent-exec": {
+    "message": "Take actions on your behalf",
+    "description": "What an app that acts for the person may do. The same words as on the page where the person allowed the app."
+  },
+  "account.connected-apps.granted": {
+    "message": "Allowed on",
+    "description": "The name of the time the person last let an app use their account."
+  },
+  "account.connected-apps.remove": {
+    "message": "Remove access",
+    "description": "The button under an app that takes its access to the account away. It opens a dialog that asks first. Screen readers read which app it is with it."
+  },
+  "account.connected-apps.remove.title": {
+    "message": "Remove this app's access?",
+    "description": "The title of the dialog that asks the person to confirm taking an app's access away. The app is shown under it."
+  },
+  "account.connected-apps.remove.body": {
+    "message": "The app can no longer renew its access to your account, and must ask you again to use it. Access it already holds works until it runs out.",
+    "description": "The text of the same dialog, under the app. Do not promise that the access ends at once: an access an app already holds works until it runs out."
+  },
+  "account.connected-apps.remove.cancel": {
+    "message": "Cancel",
+    "description": "The button that closes the same dialog and removes nothing."
+  },
+  "account.connected-apps.remove.confirm": {
+    "message": "Remove access",
+    "description": "The button that takes the app's access away."
+  },
+  "account.connected-apps.removed": {
+    "message": "Access removed: {app}. Access it already holds works until it runs out.",
+    "description": "What the connected apps page says once an app's access is removed. {app} is the app's verified web address, such as notes.example.com, or \"Unverified app\"."
+  },
+  "account.connected-apps.already-removed": {
+    "message": "That app no longer had access: {app}.",
+    "description": "What the connected apps page says when the person removed an app whose access was gone before, on another page or by an administrator. {app} is the app's verified web address, such as notes.example.com, or \"Unverified app\"."
   },
   "account.error.not-found.title": {
     "message": "Page not found",
