@@ -72,7 +72,12 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer({
+      ...baseEnvironment(infra, await generateJwtPem()),
+      // Each case registers its own accounts from one address.
+      REGISTRATION_RATE_LIMIT: '10000',
+      VERIFICATION_RATE_LIMIT: '10000',
+    });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
     emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
@@ -171,11 +176,11 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     const clientId = `app-${randomUUID()}`;
     const [row] = await query<{ id: string }>(
       `INSERT INTO oauth_clients
-         (realm_id, client_id, client_secret_hash, name, redirect_uris, grant_types,
+         (realm_id, client_id, client_secret_hash, name, redirect_uris, grant_types, scopes,
           token_endpoint_auth_method, developer_id,
           backchannel_logout_uri, backchannel_logout_uri_source)
        VALUES ($1, $2, 'h', 'App', '["https://rp.example/cb"]',
-               '["authorization_code", "refresh_token"]', 'none', $3, $4, $5)
+               '["authorization_code", "refresh_token"]', '["openid"]', 'none', $3, $4, $5)
        RETURNING id::text AS id`,
       [realmId, clientId, developerId, uri, uri === null ? null : 'client']
     );
