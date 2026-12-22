@@ -21,10 +21,12 @@ import {
   RETRY_AFTER_MAX_SECONDS,
   type StepNotice,
   totpKeyFile,
+  WALLET_QR_CODE_LABEL,
 } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
+import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
 import {
   accountCeremonies,
   accountRoundOf,
@@ -123,7 +125,7 @@ import { buildRealmUrl } from '../helpers/realm-url';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
 import { serverPasswordPorts } from '../helpers/server-passwords';
-import { recognizeSignInDevice, signedInSessionData } from '../helpers/sign-in-device';
+import { recordSignIn, type SignInMethod } from '../helpers/sign-in-record';
 import { finishHeldUpstreamLink } from '../helpers/upstream-links';
 import {
   type UpstreamProviderCatalog,
@@ -136,9 +138,15 @@ import {
   upstreamStarter,
 } from '../helpers/upstream-sign-in';
 import { emitUserEvent } from '../helpers/user-events';
+import {
+  decideWalletAnswer,
+  readWalletQrCode,
+  readWalletStatus,
+  walletStateFor,
+} from '../helpers/wallet-interaction';
 
 /**
- * THE INTERACTION API (#616, ADR-019 Decision 6): the eight operations of
+ * THE INTERACTION API (#616, ADR-019 Decision 6): the nine operations of
  * `/interaction/v1-rc.0` (`libs/shared/interaction-contract`), which the
  * ceremony app's pages call and a plain HTML form posts to.
  *
@@ -149,6 +157,7 @@ import { emitUserEvent } from '../helpers/user-events';
  * | `GET  …/{id}/recovery-codes` | not another origin, the flow cookie          |
  * | `GET  …/{id}/qr-code`        | not another origin, the flow cookie          |
  * | `GET  …/{id}/totp-key`       | not another origin, the flow cookie          |
+ * | `GET  …/{id}/wallet-status`  | not another origin, the flow cookie          |
  * | `POST …/{id}/answer`         | the realm origin, the flow cookie, the CSRF value |
  * | `POST …/{id}/cancel`         | the realm origin, the flow cookie, the CSRF value |
  * | `POST …/{id}/locale`         | the realm origin, the flow cookie, the CSRF value |
@@ -181,7 +190,11 @@ import { emitUserEvent } from '../helpers/user-events';
  * account it names is resolved against the browser's session cookie
  * (`answerInteraction`), and the interaction finishes for that account's
  * session, with no sign-in and no password; the request is then decided for
- * it, as after any other finish.
+ * it, as after any other finish. Nor does an answer to a wallet step (#620):
+ * `decideWalletAnswer` starts a presentation, asks how it stands or goes on
+ * after it, and a wallet on another device that proved the account completes
+ * the sign-in there. A wallet on this device completes it on the return leg
+ * instead (`interaction-wallet.ts`), and the answer that follows only goes on.
  *
  * An answer whose `type` is a switch signal (#619, `interaction-switch.ts`),
  * `add_account`, or `identifier` while the current step offers it as the
@@ -222,8 +235,13 @@ import { emitUserEvent } from '../helpers/user-events';
  * step's `otpauth://` URI, drawn here from the personal data, and its key
  * (`…/totp-key`) is the secret as plain text, which a page without
  * JavaScript links to for manual entry: the page shows both, and the
- * ceremony app's server never reads the secret. Another step gets
- * `410 already_shown`.
+ * ceremony app's server never reads the secret. The QR code of a
+ * `wallet_presentation` step (#620) is drawn at the same path, from the
+ * presentation request in progress. Another step gets `410 already_shown`.
+ *
+ * The status of a wallet's presentation (#620, `…/wallet-status`) is what the
+ * page asks while it waits. It completes nothing: once it is `ready`, the page
+ * answers the step.
  *
  * The language choice (#1365, `…/locale`) is checked as a cancel is, the
  * language tag's form included, and then keeps the tag on the interaction
@@ -384,6 +402,9 @@ function answerBodyOf(request: FastifyRequest): {
  * The answer members that carry a credential: a password, a one-time code of
  * any step, a recovery code, a passkey response (ADR-017 Decision 7's
  * credential rounds), and a device's user code, which can be guessed as well.
+ * And where the wallet is (#620): that answer starts a presentation, which
+ * stores a request and signs it, so it spends the sign-in form's budget as the
+ * start of a wallet sign-in always has.
  */
 const CREDENTIAL_MEMBERS: readonly string[] = [
   'password',
@@ -391,6 +412,7 @@ const CREDENTIAL_MEMBERS: readonly string[] = [
   'recovery_code',
   'webauthn_response',
   'user_code',
+  'device',
 ];
 
 /**
@@ -713,9 +735,6 @@ function decideAccountChoice(
  * runs no engine round ({@link decideConsent}), nor does one to a logout's
  * confirm step ({@link decideLogout}).
  */
-/** How a completed sign-in proved the person, for `user.signed_in`'s method. */
-type SignedInMethod = 'password' | 'upstream' | 'passkey';
-
 /**
  * How the start a mailed pass carries finished (#637): the address the reset
  * proved or the registration took, the prefill of the sign-in it goes on to.
@@ -734,7 +753,7 @@ interface MailedPassFinish {
 export function signedInMethodOf(
   verified: readonly { readonly step: string }[],
   amr: readonly string[]
-): SignedInMethod {
+): 'password' | 'upstream' | 'passkey' {
   if (verified.some((step) => step.step === 'upstream')) return 'upstream';
   return amr.includes('pop') ? 'passkey' : 'password';
 }
@@ -757,9 +776,14 @@ async function decideAnswer(
     readonly upstream: (started: UpstreamStarted) => void;
     /**
      * The sign-in completed: whether an upstream provider proved the account
-     * (#639), for `user.signed_in`'s method.
+     * (#639), or a wallet's credential did (#620), for `user.signed_in`.
      */
-    readonly signedIn: (method: SignedInMethod) => void;
+    readonly signedIn: (how: SignInMethod) => void;
+    /**
+     * The interaction finishes with no sign-in left to record (#620): a
+     * wallet's return leg recorded it, or a wallet link is over.
+     */
+    readonly concluded: () => void;
     /**
      * The next step's notice, for the result of a JSON answer to show: the
      * engine ended the transaction and the sign-in went back to its first
@@ -908,6 +932,21 @@ async function decideAnswer(
       });
     },
   });
+  const answeredType = memberOf(answer.fields, 'type');
+  const walletState = walletStateFor(state, answeredType);
+  if (walletState !== undefined) {
+    // A sign-in with a wallet, or the link of one (#620): no engine round
+    // runs, but for the way back to the sign-in's first step.
+    return decideWalletAnswer(request.server, request, reply, {
+      interactionId: interactionIdOf(request),
+      state: walletState,
+      type: answeredType,
+      given: read.answer as Record<string, unknown>,
+      restart: async () =>
+        decisionOf(reply, await engine.advance(null, null, context(Date.now())), answer.receivedAt),
+      answered,
+    });
+  }
   if (state.purpose !== 'mailed_pass' && state.step.name === UPSTREAM_LINK_STEP) {
     // The choice of #670: a new account, or the existing one.
     return decideUpstreamLinkChoice(request.server, request, reply, {
@@ -917,13 +956,13 @@ async function decideAnswer(
       decision: (read.answer as { decision: 'create' | 'link' }).decision,
       receivedAt: answer.receivedAt,
       context,
-      signedIn: () => answered.signedIn('upstream'),
+      signedIn: () => answered.signedIn({ method: 'upstream' }),
     });
   }
   let result: RoundResult = await engine.advance(
     state.signInTransaction,
     {
-      step: memberOf(answer.fields, 'type') as string,
+      step: answeredType as string,
       fields: answer.fields,
       encoding: answer.encoding,
     },
@@ -957,9 +996,9 @@ async function decideAnswer(
     // A sign-in an upstream provider proved, that a later step (a code)
     // completed here: the provider is how the person signed in. A
     // registration (#640) and a password reset (#642) sign nobody in.
-    answered.signedIn(
-      signedInMethodOf(state.signInTransaction?.verified ?? [], result.signIn.amr ?? [])
-    );
+    answered.signedIn({
+      method: signedInMethodOf(state.signInTransaction?.verified ?? [], result.signIn.amr ?? []),
+    });
   }
   if (state.purpose === 'mailed_pass' && result.kind === 'complete') {
     // The start a mailed pass carries finished (#637): the reset or the
@@ -1070,6 +1109,13 @@ export default async function (fastify: FastifyInstance) {
     timeWindow: env.AUTHORIZE_RATE_WINDOW * 1000,
     keyGenerator: realmRateLimitKey,
   };
+  // A page waiting for a wallet asks every few seconds (#620): a budget sized
+  // for that, of its own. See WALLET_LOGIN_STATUS_RATE_LIMIT.
+  const walletStatusRateLimit = {
+    max: WALLET_LOGIN_STATUS_RATE_LIMIT,
+    timeWindow: WALLET_LOGIN_STATUS_RATE_WINDOW_S * 1000,
+    keyGenerator: realmRateLimitKey,
+  };
   // An answer per address, in two buckets read once the body is parsed: one
   // that carries a credential spends the sign-in form's budget, as one
   // `POST /ui/login` does, and any other answer, such as the identifier
@@ -1160,7 +1206,7 @@ export default async function (fastify: FastifyInstance) {
     '/interaction/v1-rc.0/:interactionId/qr-code',
     {
       schema: {
-        description: `Draw the QR code of the current step as an SVG image (#654): the \`totp_setup\` step's \`otpauth://\` URI, for a page without JavaScript. Another step gets 410 \`already_shown\`. Needs the flow cookie; refused from another origin. ${contract}`,
+        description: `Draw the QR code of the current step as an SVG image: the \`totp_setup\` step's \`otpauth://\` URI (#654), or the presentation request of a \`wallet_presentation\` step whose wallet is on another device (#620). For a page without JavaScript. Another step gets 410 \`already_shown\`. Needs the flow cookie; refused from another origin. ${contract}`,
         tags: ['Interaction'],
         'x-qauth-stability': 'stable',
         'x-qauth-errors': [403, 410, 429],
@@ -1169,6 +1215,12 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       await requireRealmOrigin(request, 'unless_absent');
+      const wallet = await readWalletQrCode(request, interactionIdOf(request));
+      if (wallet !== undefined) {
+        return reply
+          .header('Content-Type', 'image/svg+xml; charset=utf-8')
+          .send(renderQrCodeSvg(wallet, WALLET_QR_CODE_LABEL));
+      }
       const { otpauthUri } = await readTotpSetupKey(request, interactionIdOf(request));
       const qr = encodeQrCode(otpauthUri);
       // The step grammar bounds the URI to 1024 characters, which a code holds.
@@ -1194,6 +1246,23 @@ export default async function (fastify: FastifyInstance) {
       await requireRealmOrigin(request, 'unless_absent');
       const { secret } = await readTotpSetupKey(request, interactionIdOf(request));
       return reply.header('Content-Type', 'text/plain; charset=utf-8').send(totpKeyFile(secret));
+    }
+  );
+
+  fastify.get(
+    '/interaction/v1-rc.0/:interactionId/wallet-status',
+    {
+      schema: {
+        description: `Ask how the wallet's presentation of the current \`wallet_presentation\` step stands (#620): \`pending\`, \`ready\` once the page should answer the step, or \`moved\` once the interaction stands at another one. It completes nothing. Needs the flow cookie; refused from another origin. ${contract}`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        'x-qauth-errors': [403, 410, 429],
+      },
+      config: { surface: 'browser', rateLimit: walletStatusRateLimit },
+    },
+    async (request, reply) => {
+      await requireRealmOrigin(request, 'unless_absent');
+      return reply.send({ status: await readWalletStatus(request, interactionIdOf(request)) });
     }
   );
 
@@ -1227,7 +1296,9 @@ export default async function (fastify: FastifyInstance) {
       let accountChosen = false;
       let device: DeviceOutcome | undefined;
       let mailedPass: MailedPassFinish | undefined;
-      let signedInMethod: SignedInMethod = 'password';
+      // How the person signed in, for the finish to record; `null` once the
+      // interaction finishes with nothing left to record (#620).
+      let signedIn: SignInMethod | null = { method: 'password' };
       let target: InteractionAnswerTarget = {
         id: interactionIdOf(request),
         csrf: memberOf(fields, 'csrf'),
@@ -1282,8 +1353,11 @@ export default async function (fastify: FastifyInstance) {
               upstream: (started) => {
                 upstream = started;
               },
-              signedIn: (method) => {
-                signedInMethod = method;
+              signedIn: (how) => {
+                signedIn = how;
+              },
+              concluded: () => {
+                signedIn = null;
               },
               noticed: (notice) => {
                 noticed = notice;
@@ -1425,7 +1499,7 @@ export default async function (fastify: FastifyInstance) {
             // it holds is attached, and the browser goes back to the page.
             return respond(request, reply, parsed.encoding, {
               location: await finishAccountInteraction(fastify, request, reply, result, {
-                method: signedInMethod,
+                how: signedIn,
                 mailer: engines.mailer,
               }),
             });
@@ -1448,29 +1522,19 @@ export default async function (fastify: FastifyInstance) {
               location: await finishAuthorization(fastify, request, reply, result),
             });
           }
-          const { userId, registered, sid, authTime } = result.transaction;
+          const { userId, registered } = result.transaction;
           // A registration (#640) signed nobody in: the account's own event,
           // `user.registered`, committed with it. Nor did a password reset
           // (#642), finished the same way: `user.password_reset` committed
-          // with the new password.
-          if (userId !== undefined && registered !== true) {
-            await fastify.repositories.users.updateLastLogin(realm.id, userId);
-            await emitUserEvent(
-              request,
-              'urn:qauth:event:user.signed_in:v1-rc.0',
-              { method: signedInMethod, ...signedInSessionData(sid, authTime) },
-              { realmId: realm.id, userId, clientId: eventClientIdOf(result), actor: 'user' }
-            );
-            // The browser is recognised, or is a new device (#689).
-            if (sid !== undefined && authTime !== undefined) {
-              await recognizeSignInDevice(request, reply, {
-                realmId: realm.id,
-                userId,
-                sid,
-                authTime,
-                clientId: eventClientIdOf(result),
-              });
-            }
+          // with the new password. A sign-in with a wallet on this device was
+          // recorded where the wallet's return leg completed it (#620).
+          if (userId !== undefined && registered !== true && signedIn !== null) {
+            await recordSignIn(fastify, request, reply, {
+              realmId: realm.id,
+              transaction: { ...result.transaction, userId },
+              clientId: eventClientIdOf(result),
+              how: signedIn,
+            });
           }
           // The interaction holds an upstream identity (#670): only the
           // sign-in to an existing account, just finished in this browser

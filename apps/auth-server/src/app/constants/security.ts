@@ -242,7 +242,7 @@ export const WALLET_LOGIN_FLOW_TTL_MS = 6 * 60 * 1000;
 /**
  * Lifetime of a same-device Response Code — the fresh secret the `direct_post`
  * Response Endpoint puts in the `redirect_uri` it hands a wallet, which the
- * wallet's browser must bring back to `/ui/wallet-login/return` (OID4VP 1.0
+ * wallet's browser must bring back to the wallet return leg (OID4VP 1.0
  * §8.2 and §14.2, HAIP 1.0 §5.1; #405, ADR-013).
  *
  * Policy, not tuning, and so a constant rather than an environment variable
@@ -275,15 +275,15 @@ export const WALLET_LOGIN_FLOW_TTL_MS = 6 * 60 * 1000;
 export const WALLET_RETURN_CODE_TTL_MS = 3 * 60 * 1000;
 
 /**
- * Lifetime of the done-marker a same-device return leg leaves for the tab
- * that started the flow (`wallet-login-done:<handle>`; #405, ADR-013).
+ * Lifetime of the done-marker a link's return leg leaves for the page that
+ * started it (`wallet-login-done:<handle>`; #405, ADR-013).
  *
- * Wallets open the `redirect_uri` in a NEW tab, while the OAuth client's
- * `state` and PKCE verifier live in the ORIGINAL tab's `sessionStorage`. So the
- * return leg mints the session in the shared cookie jar and leaves this marker
- * for the original tab's poll to consume ONCE — the marker carries the flow's
- * binder so only that browser can consume it, and it never mints anything
- * itself.
+ * A wallet opens the `redirect_uri` in a NEW tab, while the application that
+ * started the link through `/auth/link/wallet` waits in the ORIGINAL one. So
+ * the return leg links the credential and leaves this marker for that
+ * application's next poll to consume ONCE — the marker carries the flow's
+ * binder so only that browser can consume it. A sign-in leaves none: its
+ * outcome is the interaction's `wallet_result` step (#620).
  *
  * Deliberately DERIVED from {@link WALLET_LOGIN_FLOW_TTL_MS}, where the flow
  * TTL is derived from nothing: the marker is the flow's last word, and it
@@ -300,8 +300,8 @@ export const WALLET_RETURN_CODE_TTL_MS = 3 * 60 * 1000;
 export const WALLET_LOGIN_DONE_MARKER_TTL_MS = WALLET_LOGIN_FLOW_TTL_MS;
 
 /**
- * How often the wallet-login page asks the server whether the presentation has
- * arrived (#239).
+ * How often a page that waits for a wallet asks whether the presentation has
+ * arrived (#239): `poll_interval` of the `wallet_presentation` step (#620).
  *
  * A wallet round-trip is a human action — unlock the phone, open the wallet,
  * approve the disclosure — so sub-second polling buys nothing and costs a
@@ -312,19 +312,18 @@ export const WALLET_LOGIN_DONE_MARKER_TTL_MS = WALLET_LOGIN_FLOW_TTL_MS;
 export const WALLET_LOGIN_POLL_INTERVAL_MS = 3000;
 
 /**
- * Per-IP cap on wallet-login status polls, over
- * {@link WALLET_LOGIN_STATUS_RATE_WINDOW_S}.
+ * Per-IP cap on the status reads of a wallet's presentation, over
+ * {@link WALLET_LOGIN_STATUS_RATE_WINDOW_S}: the Interaction API's
+ * `…/wallet-status` (#620) and the return leg, each with a bucket of its own.
  *
  * The global default (`RATE_LIMIT_MAX`, 100/hour) is the wrong shape for a
  * polling endpoint: one legitimate five-minute wait would exhaust it and the
  * user would watch their own sign-in fail. This is the correction, not a
  * relaxation — it is still a hard cap, sized at roughly two concurrent flows
  * from one IP (each ~100 polls at {@link WALLET_LOGIN_POLL_INTERVAL_MS}), and
- * the endpoint it protects reveals nothing without an unguessable handle AND
- * the matching browser-binder cookie. For a cross-device flow the poll is
- * where the parked presentation is validated, but only once per presentation:
- * the poll that claims it validates, and every concurrent poll answers
- * `pending` (`claimWalletPresentation`, ANT-2026-IOU62CQU).
+ * the endpoints it protects reveal nothing without an unguessable value AND the
+ * matching cookie. A status read validates nothing: the answer to the step
+ * does, once per presentation (`claimWalletPresentation`, ANT-2026-IOU62CQU).
  */
 export const WALLET_LOGIN_STATUS_RATE_LIMIT = 200;
 

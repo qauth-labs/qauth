@@ -23,6 +23,7 @@ import {
   type VerifierProfile,
   type VerifierSigningMaterial,
 } from '@qauth-labs/fastify-plugin-federation';
+import { WALLET_RETURN_PATH } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
 import type { JWK } from 'jose';
 
@@ -97,8 +98,8 @@ import { storeWalletRequestObject } from './wallet-login-flow';
  * HAIP 1.0 §5.1), built by {@link buildWalletLoginReturnUri} from the SAME
  * issuer base as the `response_uri` and the `request_uri`. It is the one URL
  * of the three that a browser, not a wallet, ends up fetching — so its shape
- * (a query parameter, never a fragment) is decided here once, where the
- * noscript twins of the wallet pages can rely on it.
+ * (a query parameter, never a fragment) is decided here once: the return leg
+ * works without JavaScript.
  *
  * ## Whose issuer (#490)
  *
@@ -123,20 +124,20 @@ export const OID4VP_RESPONSE_PATH = '/oid4vp/response';
 export const OID4VP_REQUEST_OBJECT_PATH_PREFIX = '/oid4vp/request/';
 
 /**
- * Path of the same-device return leg (`routes/ui/wallet-login.ts`, #405).
+ * Path of the same-device return leg (`routes/interaction-wallet.ts`, #405),
+ * in the Interaction API's identifiers (#620).
  *
  * Where the `redirect_uri` a wallet is handed after a `direct_post` points
  * (OID4VP 1.0 §8.2), carrying the Response Code as its `response_code` query
  * parameter. Written here beside the two paths above for the same reason they
  * are together: every wallet-facing URL is built from one place, on one origin,
  * and none can drift from the route that serves it. The route registers the
- * path as a literal (`'/wallet-login/return'` under the `/ui` route prefix)
- * because the docs-site endpoint-coverage invariant reads route literals, not
- * constants; this constant is the EMITTING side's one spelling, and the
- * same-device E2E suite, which follows a real `redirect_uri` back into the
- * app, is what proves the two meet.
+ * path as a literal because the docs-site endpoint-coverage invariant reads
+ * route literals, not constants; this constant is the EMITTING side's one
+ * spelling, and the same-device E2E suite, which follows a real `redirect_uri`
+ * back into the app, is what proves the two meet.
  */
-export const WALLET_LOGIN_RETURN_PATH = '/ui/wallet-login/return';
+export const WALLET_LOGIN_RETURN_PATH = WALLET_RETURN_PATH;
 
 /**
  * DCQL Credential Query id used by the login flow.
@@ -421,15 +422,14 @@ export function walletLoginResponseUri(realm: RealmUrlSource): string {
  *
  * The code rides as a query parameter, not a fragment, though §8.2 permits
  * either (its fragment example is non-normative): a fragment never reaches the
- * server, which would make the landing JS-only, and every wallet page here has
- * a noscript twin. The exposure a query parameter adds — request logs, browser
+ * server, which would make the landing JS-only. The exposure a query parameter adds — request logs, browser
  * history, `Referer` — is closed elsewhere: the code is single-use, lives for
  * `WALLET_RETURN_CODE_TTL_MS`, pino redacts it from the logged `url`
  * (`config/logger.ts`), and the landing answers `no-store` / `no-referrer`.
  *
  * `encodeURIComponent` is the identity for the base64url alphabet a Response
  * Code is minted from, so the result is byte-for-byte
- * `<issuer>/ui/wallet-login/return?response_code=<code>`; it is applied anyway
+ * `<issuer>/interaction/v1-rc.0/wallet/return?response_code=<code>`; it is applied anyway
  * because a function that builds a URL must not lean on its caller's alphabet.
  *
  * Standalone rather than a field of {@link WalletLoginCapability}: the caller

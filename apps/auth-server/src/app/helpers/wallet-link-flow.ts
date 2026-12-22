@@ -6,28 +6,23 @@ import {
   dropWalletFlowBinding,
   findWalletFlowBinder,
   readCookie,
-  readWalletFlowBindings,
-  setWalletFlowCookie,
   WALLET_FLOW_COOKIE_NAME,
 } from './session-cookie';
 import { emitUserEvent } from './user-events';
+import { type StartedWalletFlow, startWalletFlow, type WalletFlowStart } from './wallet-flow-start';
 import {
   claimWalletPresentation,
-  createWalletLoginFlow,
   decideSignalGate,
   deleteWalletFlowDoneMarker,
-  deleteWalletLoginFlow,
-  deleteWalletPresentationSignal,
-  deleteWalletPresentationStash,
-  generateWalletFlowSecret,
   readWalletFlowDoneMarker,
   readWalletLoginFlow,
   readWalletPresentationSignalRecord,
+  terminateWalletFlow,
   type WalletFlowSurface,
   type WalletLoginFlow,
   writeWalletFlowDoneMarker,
 } from './wallet-login-flow';
-import { buildWalletLoginInvocation, resolveWalletLoginCapabilityIn } from './wallet-login-request';
+import { resolveWalletLoginCapabilityIn } from './wallet-login-request';
 import { linkWalletPresentation } from './wallet-presentation';
 
 /**
@@ -53,7 +48,7 @@ import { linkWalletPresentation } from './wallet-presentation';
  *    a different signed-in user, which would attach the attacker's wallet to the
  *    victim's flow (or the victim's account to the attacker's session).
  *
- * The mode discriminator is the fourth: `advanceWalletLoginFlow` refuses a
+ * The mode discriminator is the fourth: `advanceWalletSignInFlow` refuses a
  * `link` flow and this refuses a `login` one, so neither path can complete the
  * other's handle.
  *
@@ -70,8 +65,8 @@ import { linkWalletPresentation } from './wallet-presentation';
  * A link is made only with a wallet on THIS device, and it ends the way a
  * same-device login ends: the Response Endpoint hands the wallet a
  * `redirect_uri` carrying a Response Code (OID4VP 1.0 §8.2, §14.2; HAIP 1.0
- * §5.1), the wallet brings the browser to `/ui/wallet-login/return`, and the
- * link completes THERE — never by polling. The return route dispatches on
+ * §5.1), the wallet brings the browser to `/interaction/v1-rc.0/wallet/return`,
+ * and the link completes THERE — never by polling. The return route dispatches on
  * `mode` and, for a link flow, re-resolves the browser session before calling
  * {@link advanceWalletLinkFlow} with `via: 'return'`, so the three things above
  * must hold on that leg exactly as on the poll. Every flow is recorded as
@@ -98,13 +93,6 @@ export type WalletLinkFlowOutcome =
   | { status: 'conflict' }
   | { status: 'expired' }
   | { status: 'rejected' };
-
-/** A started linking flow, ready to render or return. */
-export interface StartedWalletLinkFlow {
-  readonly handle: string;
-  readonly invocationUri: string;
-  readonly expiresAt: number;
-}
 
 /**
  * Which surface is asking the state machine to advance (#405); see
@@ -147,6 +135,8 @@ export const WALLET_LINK_UNAVAILABLE = 'This server is not currently accepting w
  * @param request - the authenticated request (for its existing flow cookie).
  * @param reply - the reply, for the browser-binder cookie.
  * @param userId - `users.id` from a VERIFIED session.
+ * @param options - the interaction the link is a step of (#620); none for a
+ * link the JSON API starts.
  * @returns the handle and invocation URI, or `undefined` when this deployment
  * serves no wallet flows. The flow is ALWAYS same-device (ADR-013 as amended
  * 2026-11-07): there is no option for the other mode, so no caller can start
@@ -159,101 +149,16 @@ export async function startWalletLinkFlow(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  userId: string
-): Promise<StartedWalletLinkFlow | undefined> {
-  const realm = requestRealm(request);
-  const capability = await resolveWalletLoginCapabilityIn(fastify, realm);
+  userId: string,
+  options: Pick<WalletFlowStart, 'interactionId'> = {}
+): Promise<StartedWalletFlow | undefined> {
+  const capability = await resolveWalletLoginCapabilityIn(fastify, requestRealm(request));
   if (capability === undefined) return undefined;
-
-  // Same-device, always (ADR-013 as amended 2026-11-07): a constant rather
-  // than a choice, so a link completes only on the return leg.
-  const sameDevice = true;
-
-  const invocation = await buildWalletLoginInvocation(fastify, capability, realm);
-
-  await fastify.repositories.oid4vpRequestStates.create({
-    realmId: realm.id,
-    stateHash: invocation.stateHash,
-    nonce: invocation.nonce,
-    verifierProfile: capability.profile.id,
-    // Written on the ROW because the Response Endpoint decides from the row
-    // alone whether to hand the wallet a `redirect_uri` (#405); it cannot
-    // read the flow record and must not be able to. A boolean names no
-    // browser. See `WalletLoginFlow.sameDevice`.
-    sameDevice,
-    // Read off the built request, as the login route does (#377 Phase C).
-    responseMode: invocation.request.response_mode,
-    dcqlQuery: { ...invocation.request.dcql_query },
-    expiresAt: invocation.expiresAt,
-    // The per-request decryption key under direct_post.jwt — the same three
-    // columns the login route writes, for the same reason. See there.
-    ...(invocation.responseEncryption === undefined
-      ? {}
-      : {
-          responseEncryptionKid: invocation.responseEncryption.kid,
-          responseEncryptionPrivateJwk: invocation.responseEncryption.privateJwk,
-          responseEncryptionSealingKid: invocation.responseEncryption.sealingKid,
-        }),
-  });
-
-  const binder = generateWalletFlowSecret();
-  const handle = await createWalletLoginFlow(fastify, {
-    stateHash: invocation.stateHash,
-    // Linking asserts no identifier — the account is the session's. Stored empty
-    // rather than omitted so a reader cannot mistake an absent field for a lost
-    // one, and so nothing downstream can treat it as an account to resolve.
-    assertedIdentifier: '',
+  return startWalletFlow(fastify, request, reply, capability, {
     mode: 'link',
     linkUserId: userId,
-    invocationUri: invocation.invocationUri,
-    // Carried so the terminal outcome that ends this flow also removes the
-    // parked request object (#377). Absent for an unsigned request.
-    ...(invocation.requestObjectHandle === undefined
-      ? {}
-      : { requestObjectHandle: invocation.requestObjectHandle }),
-    nonce: invocation.nonce,
-    clientId: invocation.request.client_id,
-    dcqlQuery: { ...invocation.request.dcql_query },
-    // The same value, on the record the poll reads (#405): this is what makes
-    // the state machine refuse to complete the link by polling and wait for
-    // the return leg instead, and what its cross-device gate checks.
-    sameDevice,
-    returnTo: '/',
-    binder,
-    realmId: realm.id,
-    verifierProfile: capability.profile.id,
-    expiresAt: invocation.expiresAt,
-    createdAt: Date.now(),
+    ...options,
   });
-
-  // ADDED to whatever this browser already holds: a user may have a wallet
-  // login and a wallet link in flight at once, and replacing the cookie would
-  // strand one of them.
-  await setWalletFlowCookie(fastify, reply, realm.id, [
-    ...(await readWalletFlowBindings(
-      fastify,
-      realm.id,
-      readCookie(request, WALLET_FLOW_COOKIE_NAME)
-    )),
-    { handle, binder, expiresAt: invocation.expiresAt },
-  ]);
-
-  return {
-    handle,
-    invocationUri: invocation.invocationUri,
-    expiresAt: invocation.expiresAt,
-  };
-}
-
-/** Drop every trace of a finished linking flow. */
-async function terminate(
-  fastify: FastifyInstance,
-  handle: string,
-  flow: WalletLoginFlow
-): Promise<void> {
-  await deleteWalletLoginFlow(fastify, handle);
-  await deleteWalletPresentationSignal(fastify, flow.stateHash);
-  await deleteWalletPresentationStash(fastify, flow.stateHash);
 }
 
 /**
@@ -284,17 +189,17 @@ async function concludeReturnLeg(
     outcome,
     linkUserId: userId,
   });
-  await terminate(fastify, handle, flow);
+  await terminateWalletFlow(fastify, handle, flow);
 }
 
 /**
  * Read a linking flow, apply every gate, and advance it as far as it can go.
  *
  * The ONE place a linking flow changes state, shared by the JSON status
- * endpoint, the server-rendered page and — for a same-device link — the return
- * route (#405). Two surfaces observing one flow through two implementations is
- * how one of them ends up skipping the binder check; three would make it
- * certain.
+ * endpoint, the answer to an interaction's `wallet_presentation` step (#620)
+ * and the return route (#405). Two surfaces observing one flow through two
+ * implementations is how one of them ends up skipping the binder check; three
+ * would make it certain.
  *
  * Missing flow, wrong binder, wrong user, expired flow and a login-mode flow all
  * return `expired`: indistinguishable by design, so a handle harvested from a
@@ -401,7 +306,7 @@ export async function advanceWalletLinkFlow(
   }
 
   if (Date.now() >= flow.expiresAt) {
-    await terminate(fastify, handle, flow);
+    await terminateWalletFlow(fastify, handle, flow);
     return { status: 'expired' };
   }
 
@@ -413,7 +318,7 @@ export async function advanceWalletLinkFlow(
     if (via === 'return') {
       await concludeReturnLeg(fastify, handle, flow, userId, 'rejected');
     } else {
-      await terminate(fastify, handle, flow);
+      await terminateWalletFlow(fastify, handle, flow);
     }
     return { status: 'rejected' };
   }
@@ -433,7 +338,7 @@ export async function advanceWalletLinkFlow(
     if (via === 'return') {
       await concludeReturnLeg(fastify, handle, flow, userId, 'rejected');
     } else {
-      await terminate(fastify, handle, flow);
+      await terminateWalletFlow(fastify, handle, flow);
     }
     return { status: 'rejected' };
   }
@@ -478,7 +383,7 @@ export async function advanceWalletLinkFlow(
     // still ends a flow correctly on either surface if that ever changes. By
     // RETURN it ends in `concludeReturnLeg` below, AFTER the marker for the
     // original tab is written.
-    await terminate(fastify, handle, flow);
+    await terminateWalletFlow(fastify, handle, flow);
     // Burn only THIS flow's binding: another flow may still be pending in the
     // same browser, and clearing the whole cookie would strand it. The return
     // leg leaves the binding alone — see the JSDoc — so the original tab can
@@ -528,9 +433,7 @@ export async function advanceWalletLinkFlow(
  * missing flow, look for the done-marker the return leg left under this
  * handle. It is honoured only when this browser presents the flow's binder
  * (timing-safe, as the flow itself was gated), only for a marker of THIS
- * state machine's mode (a link poll must not eat a login flow's marker, whose
- * page is waiting to navigate), only for the session of the user the link was
- * made for (the same-user gate the live flow applied, so a browser whose
+ * state machine's mode, only for the session of the user the link was made for (the same-user gate the live flow applied, so a browser whose
  * session changed hands underneath the original tab reads nothing), and only
  * once: the marker is deleted and the cookie binding burned in the same
  * breath, so a second poll is `expired` again. Nothing is written to the

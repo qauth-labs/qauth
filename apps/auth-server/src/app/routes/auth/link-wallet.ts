@@ -50,8 +50,9 @@ import { isWalletLoginHandle } from '../../helpers/wallet-login-flow';
  * `apiCsrfToken` is created. That route is deprecated, and its list moved to the
  * account console (#691); it is kept only because this route takes its token from
  * it, so it can go once this route has another source. A session that has never obtained one therefore cannot start a link
- * through the JSON API — fail-closed, and the browser form at `/ui/wallet-link`
- * (which uses the signed double-submit login-CSRF cookie instead) is unaffected.
+ * through the JSON API — fail-closed, and the ceremony page a link starts at
+ * `/interaction/v1-rc.0/wallet/link` (#620, with the Interaction API's own CSRF
+ * value) is unaffected.
  *
  * ## Fail-closed registration
  *
@@ -79,7 +80,7 @@ import { isWalletLoginHandle } from '../../helpers/wallet-login-flow';
  * refused by the body schema with `400` `validation_error`, whose `errors`
  * names `/device`, as any other value outside the schema is. An absent field,
  * or no body at all, is same-device. The flow completes on the browser's
- * return leg (`GET /ui/wallet-login/return`, reached through the
+ * return leg (`GET /interaction/v1-rc.0/wallet/return`, reached through the
  * `redirect_uri` the Response Endpoint hands the wallet), and the poll here
  * reports `pending` until it does — OID4VP 1.0 §14.2, "MUST require the
  * frontend to pass the respective Response Code" — then `linked` once, from
@@ -164,7 +165,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          "Start linking a wallet credential to the signed-in account. Requires a valid session cookie and an `X-CSRF-Token` header matching the per-session token returned by `GET /consents`. Issues an OID4VP 1.0 presentation request in LINKING mode: the validated response is bound to the caller's authenticated users.id and is never used to resolve or create an account (ADR-009 §5). Linking is same-device only (ADR-013, amended 2026-11-07): the wallet must be on the device the browser runs on, the link completes on the browser's return leg at `GET /ui/wallet-login/return`, and the poll answers `pending` until then (OID4VP 1.0 §14.2, HAIP 1.0 §5.1). The optional `device` field accepts only `this`, which is also what an absent field or body means; `other` (cross-device) is refused with `400` `validation_error`. Issues #238, #405.",
+          "Start linking a wallet credential to the signed-in account. Requires a valid session cookie and an `X-CSRF-Token` header matching the per-session token returned by `GET /consents`. Issues an OID4VP 1.0 presentation request in LINKING mode: the validated response is bound to the caller's authenticated users.id and is never used to resolve or create an account (ADR-009 §5). Linking is same-device only (ADR-013, amended 2026-11-07): the wallet must be on the device the browser runs on, the link completes on the browser's return leg at `GET /interaction/v1-rc.0/wallet/return`, and the poll answers `pending` until then (OID4VP 1.0 §14.2, HAIP 1.0 §5.1). The optional `device` field accepts only `this`, which is also what an absent field or body means; `other` (cross-device) is refused with `400` `validation_error`. Issues #238, #405.",
         tags: ['Auth'],
         'x-qauth-stability': 'experimental',
         'x-qauth-errors': [400, 401, 404],

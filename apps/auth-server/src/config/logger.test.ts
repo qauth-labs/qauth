@@ -185,7 +185,7 @@ describe('buildLoggerOptions', () => {
     // A real request through Fastify's own request/response logging, so what is
     // asserted is the `req` serializer as the server actually uses it — not a
     // hand-built object. The code is what the wallet's browser brings back to
-    // `/ui/wallet-login/return`; the line must still carry the path.
+    // `/interaction/v1-rc.0/wallet/return`; the line must still carry the path.
     const captured: string[] = [];
     const stream = new Writable({
       write(chunk, _enc, cb) {
@@ -196,12 +196,12 @@ describe('buildLoggerOptions', () => {
 
     const loggerOptions = buildLoggerOptions(baseEnv) as LoggerOptions;
     const app = Fastify({ logger: { ...loggerOptions, stream } });
-    app.get('/ui/wallet-login/return', async () => ({ ok: true }));
+    app.get('/interaction/v1-rc.0/wallet/return', async () => ({ ok: true }));
 
     const code = 'gLDFeWTVs5PTZcgEjhwwPpTmxIkXIv0CpyHiURdO_-A';
     await app.inject({
       method: 'GET',
-      url: `/ui/wallet-login/return?response_code=${code}&next=1`,
+      url: `/interaction/v1-rc.0/wallet/return?response_code=${code}&next=1`,
       headers: { 'accept-version': '1.0.0' },
     });
     await app.close();
@@ -211,14 +211,14 @@ describe('buildLoggerOptions', () => {
 
     expect(serialized).not.toContain(code);
     expect(serialized).toContain(
-      `/ui/wallet-login/return?response_code=${LOG_REDACT_CENSOR}&next=1`
+      `/interaction/v1-rc.0/wallet/return?response_code=${LOG_REDACT_CENSOR}&next=1`
     );
 
     // Everything Fastify's default serializer carried is still there.
     const parsed = JSON.parse(requestLine ?? '{}') as { req?: Record<string, unknown> };
     expect(parsed.req).toMatchObject({
       method: 'GET',
-      url: `/ui/wallet-login/return?response_code=${LOG_REDACT_CENSOR}&next=1`,
+      url: `/interaction/v1-rc.0/wallet/return?response_code=${LOG_REDACT_CENSOR}&next=1`,
       version: '1.0.0',
       remoteAddress: '127.0.0.1',
     });
@@ -247,14 +247,14 @@ describe('buildLoggerOptions', () => {
 
     const loggerOptions = buildLoggerOptions(baseEnv) as LoggerOptions;
     const app = Fastify({ logger: { ...loggerOptions, stream } });
-    app.get('/ui/wallet-login/return', async (request) => ({
+    app.get('/interaction/v1-rc.0/wallet/return', async (request) => ({
       query: request.query as Record<string, unknown>,
     }));
 
     const code = 'M2vYt0a7pQxWJ1nR8sKd4LcE9bFgHiUoZ6yT3jN5wA0';
     const response = await app.inject({
       method: 'GET',
-      url: `/ui/wallet-login/return?response%5Fcode=${code}`,
+      url: `/interaction/v1-rc.0/wallet/return?response%5Fcode=${code}`,
     });
     await app.close();
 
@@ -263,7 +263,9 @@ describe('buildLoggerOptions', () => {
     const serialized = captured.join('');
     expect(serialized).not.toContain(code);
     // The name keeps the spelling the client used; only the value goes.
-    expect(serialized).toContain(`/ui/wallet-login/return?response%5Fcode=${LOG_REDACT_CENSOR}`);
+    expect(serialized).toContain(
+      `/interaction/v1-rc.0/wallet/return?response%5Fcode=${LOG_REDACT_CENSOR}`
+    );
   });
 
   it('logs no verification token from the mailed link, on the request line or the unknown-route line', async () => {
@@ -579,8 +581,8 @@ describe('redactLoggedUrl', () => {
   });
 
   it('censors the value and keeps the rest of the URL byte-for-byte', () => {
-    expect(redactLoggedUrl('/ui/wallet-login/return?response_code=abc-_XYZ')).toBe(
-      `/ui/wallet-login/return?response_code=${LOG_REDACT_CENSOR}`
+    expect(redactLoggedUrl('/interaction/v1-rc.0/wallet/return?response_code=abc-_XYZ')).toBe(
+      `/interaction/v1-rc.0/wallet/return?response_code=${LOG_REDACT_CENSOR}`
     );
     expect(redactLoggedUrl('/r?a=1&response_code=abc&b=%2F')).toBe(
       `/r?a=1&response_code=${LOG_REDACT_CENSOR}&b=%2F`
@@ -599,8 +601,8 @@ describe('redactLoggedUrl', () => {
       '%72%65%73%70%6F%6E%73%65%5F%63%6F%64%65',
       'response_%63ode',
     ]) {
-      expect(redactLoggedUrl(`/ui/wallet-login/return?${name}=abc-_XYZ`)).toBe(
-        `/ui/wallet-login/return?${name}=${LOG_REDACT_CENSOR}`
+      expect(redactLoggedUrl(`/interaction/v1-rc.0/wallet/return?${name}=abc-_XYZ`)).toBe(
+        `/interaction/v1-rc.0/wallet/return?${name}=${LOG_REDACT_CENSOR}`
       );
       expect(redactLoggedUrl(`/r?a=1&${name}=abc&b=%2F`)).toBe(
         `/r?a=1&${name}=${LOG_REDACT_CENSOR}&b=%2F`
@@ -722,7 +724,7 @@ describe('redactLoggedUrl', () => {
       '/r?x_response_code=notours',
       '/r?response_code_extra=notours',
       '/r?RESPONSE_CODE=casesensitive',
-      '/ui/wallet-login/return',
+      '/interaction/v1-rc.0/wallet/return',
     ]) {
       expect(redactLoggedUrl(url)).toBe(url);
     }
@@ -733,7 +735,7 @@ describe('serializeRequestForLog', () => {
   it('reproduces the six fields of the default serializer and nothing else', () => {
     const serialized = serializeRequestForLog({
       method: 'GET',
-      url: '/ui/wallet-login/return?response_code=secret',
+      url: '/interaction/v1-rc.0/wallet/return?response_code=secret',
       headers: { 'accept-version': '2.0.0', cookie: 'session=leaked' },
       host: 'auth.example.com',
       ip: '10.0.0.1',
@@ -742,7 +744,7 @@ describe('serializeRequestForLog', () => {
 
     expect(serialized).toEqual({
       method: 'GET',
-      url: `/ui/wallet-login/return?response_code=${LOG_REDACT_CENSOR}`,
+      url: `/interaction/v1-rc.0/wallet/return?response_code=${LOG_REDACT_CENSOR}`,
       version: '2.0.0',
       host: 'auth.example.com',
       remoteAddress: '10.0.0.1',

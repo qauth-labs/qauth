@@ -726,7 +726,7 @@ describe('buildWalletLoginReturnUri — the same-device redirect_uri (#405)', ()
   const code = generateOid4vpResponseCode();
 
   it('(OID4VP 1.0 §8.2) is an absolute URI on the issuer origin carrying the code as response_code', () => {
-    expect(WALLET_LOGIN_RETURN_PATH).toBe('/ui/wallet-login/return');
+    expect(WALLET_LOGIN_RETURN_PATH).toBe('/interaction/v1-rc.0/wallet/return');
     // The realm's issuer `response_uri` is built on; the `Host` header is
     // never consulted.
     expect(buildWalletLoginReturnUri(REALM, code)).toBe(

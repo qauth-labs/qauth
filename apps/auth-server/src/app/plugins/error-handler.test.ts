@@ -1477,7 +1477,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       // The `url` on the handler's line is a plain string key: pino's path
       // redaction cannot reach inside it and the `req` serializer never sees
       // it, so before #405's follow-up a 429 / 5xx / 409 on
-      // `/ui/wallet-login/return` wrote the same-device Response Code to the
+      // `/interaction/v1-rc.0/wallet/return` wrote the same-device Response Code to the
       // sink in the clear — and the 429 is thrown by `@fastify/rate-limit`
       // from an `onRequest` hook BEFORE the route burns the code, so that
       // line carried a code still redeemable for up to 3 min.
@@ -1502,7 +1502,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       });
       await app.register(errorHandler);
       await app.register(rateLimit, { max: 2, timeWindow: 60_000 });
-      app.get('/ui/wallet-login/return', async (request) => {
+      app.get('/interaction/v1-rc.0/wallet/return', async (request) => {
         if (request.headers['x-fail'] === 'unique') {
           throw new UniqueConstraintError('oid4vp_request_states_response_code_hash_unique');
         }
@@ -1510,7 +1510,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       });
 
       const code = 'gLDFeWTVs5PTZcgEjhwwPpTmxIkXIv0CpyHiURdO_-A';
-      const url = `/ui/wallet-login/return?response_code=${code}`;
+      const url = `/interaction/v1-rc.0/wallet/return?response_code=${code}`;
 
       const thrown = await app.inject({ method: 'GET', url });
       const conflict = await app.inject({ method: 'GET', url, headers: { 'x-fail': 'unique' } });
@@ -1530,7 +1530,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       const lines = captured
         .map((line) => JSON.parse(line) as { msg?: string; url?: string; statusCode?: number })
         .filter((line) => typeof line.url === 'string');
-      const redactedUrl = `/ui/wallet-login/return?response_code=${LOG_REDACT_CENSOR}`;
+      const redactedUrl = `/interaction/v1-rc.0/wallet/return?response_code=${LOG_REDACT_CENSOR}`;
 
       expect(lines.map((line) => line.msg)).toEqual([
         'Error occurred',

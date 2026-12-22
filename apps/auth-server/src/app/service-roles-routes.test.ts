@@ -242,18 +242,32 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // The realm the developer works in, which the portal's flow test console
   // reads (#715).
   'GET /developer/v1-rc.0/realm',
+  // The wallet ceremonies as steps of an interaction (#620): the status read
+  // of a presentation, the link's start and the return leg.
+  'GET /interaction/v1-rc.0/:interactionId/wallet-status',
+  'GET /interaction/v1-rc.0/wallet/link',
+  'GET /interaction/v1-rc.0/wallet/return',
 ];
 
 /**
  * The routes removed since: the metrics, which moved to the internal
- * listener as `GET /internal/metrics` (#500), and the consent routes the
- * account API replaced (#691).
+ * listener as `GET /internal/metrics` (#500), the consent routes the
+ * account API replaced (#691), and the wallet pages, which are the ceremony
+ * app's (#620).
  */
 const ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'GET /metrics',
   'DELETE /api/consents/:id',
   'DELETE /consents/:id',
   'GET /api/consents',
+  'GET /ui/wallet-link',
+  'GET /ui/wallet-link/:handle',
+  'GET /ui/wallet-login',
+  'GET /ui/wallet-login/:handle',
+  'GET /ui/wallet-login/:handle/status',
+  'GET /ui/wallet-login/return',
+  'POST /ui/wallet-link',
+  'POST /ui/wallet-login',
 ]);
 
 /**

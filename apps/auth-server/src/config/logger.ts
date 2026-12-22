@@ -101,9 +101,9 @@ export const LOG_REDACT_PATHS = [
  *   chooses what it carries on to its `GET` callback, so either can land in a
  *   callback URL; each is a bearer credential until it expires.
  * - `response_code`: the same-device Response Code the wallet's browser brings
- *   back to `/ui/wallet-login/return?response_code=…` (OID4VP 1.0 §8.2 and
- *   §14.2, #405, ADR-013). The code is single-use and short-lived, but a log
- *   line outlives both, and a value that must "ensure only the receiver of the
+ *   back to `/interaction/v1-rc.0/wallet/return?response_code=…` (OID4VP 1.0
+ *   §8.2 and §14.2, #405, ADR-013). The code is single-use and short-lived, but
+ *   a log line outlives both, and a value that must "ensure only the receiver of the
  *   redirect can fetch and process the Authorization Response" has no
  *   business in a log shipper.
  * - `token`: the email verification token in the link a verification mail

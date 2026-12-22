@@ -410,7 +410,7 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
  * a reason, rather than driving a landing the product never emits.
  */
 describe("parseOid4vpResponseAck — a wallet reads the Response Endpoint's answer (§8.2)", () => {
-  const RETURN = 'https://auth.example.com/ui/wallet-login/return';
+  const RETURN = 'https://auth.example.com/interaction/v1-rc.0/wallet/return';
   const CODE = 'A'.repeat(43);
 
   it('accepts the empty object — the cross-device acknowledgement — as "nothing to follow"', () => {
@@ -449,7 +449,9 @@ describe("parseOid4vpResponseAck — a wallet reads the Response Endpoint's answ
 
   it('refuses a RELATIVE redirect_uri — a wallet has no base to resolve it against', () => {
     expect(() =>
-      parseOid4vpResponseAck({ redirect_uri: `/ui/wallet-login/return?response_code=${CODE}` })
+      parseOid4vpResponseAck({
+        redirect_uri: `/interaction/v1-rc.0/wallet/return?response_code=${CODE}`,
+      })
     ).toThrow(/not an absolute URI/);
   });
 

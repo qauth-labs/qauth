@@ -146,7 +146,7 @@ import {
  * nothing here logs it, and the request logger redacts the `response_code`
  * query value when a browser brings it back (`config/logger.ts`).
  *
- * The `redirect_uri` is `<issuer>/ui/wallet-login/return?response_code=<code>`,
+ * The `redirect_uri` is `<issuer>/interaction/v1-rc.0/wallet/return?response_code=<code>`,
  * built from the request realm's issuer by `buildWalletLoginReturnUri` — never
  * from `Host` (#490).
  * It carries NOTHING browser-derived: no flow handle, no cookie, no session,

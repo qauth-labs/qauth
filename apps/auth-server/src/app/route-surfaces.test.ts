@@ -110,7 +110,8 @@ function maximalEnvironment(): Record<string, string> {
  * whose sign-in it completes. So is an approval's page (#617), which reads
  * the session cookie and sets the flow cookie of the interaction it starts,
  * beside the page it ends on, and so is the device code-entry page (#660),
- * beside its own.
+ * beside its own. So are the start of a wallet link and the wallet's return
+ * leg (#620), which read the session, flow and wallet binder cookies.
  */
 function isBrowserSessionRoute(route: RouteOptions): boolean {
   const { url } = route;
@@ -120,6 +121,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
   return (
     url.startsWith('/ui/') ||
     url.startsWith('/interaction/v1-rc.0/:interactionId') ||
+    url.startsWith('/interaction/v1-rc.0/wallet/') ||
     url === '/oauth/authorize' ||
     url === '/oauth/end-session' ||
     url.startsWith('/oauth/end-session/') ||
@@ -207,7 +209,8 @@ describe('route surface classes of the assembled app (#486)', () => {
     const urls = new Set(routes.map((route) => route.url));
     for (const url of [
       '/oid4vp/response',
-      '/ui/wallet-login',
+      '/interaction/v1-rc.0/wallet/link',
+      '/interaction/v1-rc.0/wallet/return',
       '/auth/link/wallet',
       '/.well-known/assetlinks.json',
       '/.well-known/ssf-configuration',

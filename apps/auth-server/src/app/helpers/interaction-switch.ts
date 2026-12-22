@@ -9,6 +9,7 @@ import {
   type InteractionStep,
   SELECT_ACCOUNT_STEP,
 } from './interaction-record';
+import { WALLET_STEPS } from './wallet-steps';
 
 /**
  * THE USER SWITCH'S SIGNALS (#619, #548, #964): which steps of an
@@ -85,13 +86,15 @@ const CONSENT_STEP = stepUrn('consent');
  * an `identifier` alternative is a passkey sign-up's way back to an email
  * address, and the pages read it so (`routes/ui/passkey.ts`), so a switch
  * there would turn the enrolment after a sign-in, or the passkey a recovery
- * code binds, into a sign-up page.
+ * code binds, into a sign-up page. And the wallet steps (#620): nobody is
+ * named before the wallet answers, and their own way back is `sign_in`.
  */
 const NO_SWITCH_STEPS: readonly string[] = Object.freeze([
   SELECT_ACCOUNT_STEP,
   stepUrn('upstream_link'),
   stepUrn('captcha'),
   stepUrn('webauthn_create'),
+  ...WALLET_STEPS,
 ]);
 
 /** The signal an answer's `type` names, if it names one. */

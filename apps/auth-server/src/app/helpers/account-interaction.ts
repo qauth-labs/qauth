@@ -1,6 +1,6 @@
 import { PASSWORD_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import { type RoundContext, signInAuditEvent } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { ceremonyPagePath } from '@qauth-labs/shared-interaction-contract';
+import { ceremonyPagePath, WALLET_LINK_START_PATH } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
@@ -23,9 +23,9 @@ import {
 } from './interaction-engines';
 import {
   ACCOUNT_PAGES_ENGINE_CLIENT_ID,
+  type AccountContinuePath,
   type AccountIntent,
   type AccountRequest,
-  type AccountReturnPath,
   type InteractionPersonalData,
   type InteractionStep,
   MAILED_PASS_ENGINE_CLIENT_ID,
@@ -34,7 +34,7 @@ import { ladderEndUserIp } from './password-attempts';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { roundEnvironment } from './round-limits';
-import { recognizeSignInDevice, signedInSessionData } from './sign-in-device';
+import { recordSignIn, type SignInMethod } from './sign-in-record';
 import { finishHeldUpstreamLink } from './upstream-links';
 import { upstreamProviderCatalog } from './upstream-providers';
 import { emitUserEvent } from './user-events';
@@ -53,6 +53,8 @@ import { emitUserEvent } from './user-events';
  * - Adding a passkey or setting up an authenticator app is the same fresh
  *   sign-in, after which the engine binds the factor through its own
  *   enrolment step (`RoundContext.enrol`), with its own rules.
+ * - Linking a wallet credential (#620) asks for no sign-in: it runs for the
+ *   browser session, and starts at `routes/interaction-wallet.ts`.
  * - Linking an upstream account (#670) starts at the provider; the fresh
  *   sign-in to this account in the same interaction attaches the identity it
  *   proved. That sign-in may go through another provider the account
@@ -63,7 +65,7 @@ import { emitUserEvent } from './user-events';
  * {@link ACCOUNT_PAGES_ENGINE_CLIENT_ID}, which no client can hold, and every
  * round asks for a fresh sign-in: no password reset stands in for one, and
  * nobody registers. Each finishes at the account page its record names, a
- * fixed path (`ACCOUNT_RETURN_PATHS`); a cancel goes back to it.
+ * fixed path (`ACCOUNT_CONTINUE_PATHS`); a cancel goes back to it.
  */
 
 /**
@@ -101,12 +103,14 @@ export const ACCOUNT_FINISH_NOTICES = {
   passkey: 'passkey',
   totp: 'totp',
   link: 'linked',
+  // The wallet link's own step said how it ended (#620).
+  wallet: undefined,
 } as const satisfies Record<AccountIntent, string | undefined>;
 
 /** The account page `path` on the realm's origin, with the notice to show, if any. */
 export function accountPageUrl(
   realm: Pick<RealmRow, 'issuer'>,
-  path: AccountReturnPath,
+  path: AccountContinuePath,
   notice?: string
 ): string {
   return buildRealmUrl(
@@ -117,8 +121,8 @@ export function accountPageUrl(
 
 /** What {@link startAccountCeremony} starts. */
 export interface AccountCeremony {
-  readonly intent: AccountIntent;
-  readonly returnTo: AccountReturnPath;
+  readonly intent: Exclude<AccountIntent, 'wallet'>;
+  readonly returnTo: AccountContinuePath;
   /** The browser session the page was opened with: absent for `sign_in`. */
   readonly session?: { readonly userId: string; readonly sid: string };
   /** For `link`: the upstream provider's type, which the realm has on. */
@@ -304,41 +308,40 @@ async function addressOf(
     : undefined;
 }
 
-/** How a finished account sign-in proved the person, for `user.signed_in`'s method. */
-export type AccountSignInMethod = 'password' | 'upstream' | 'passkey';
-
 /**
  * Finish an account interaction (#844): the sign-in it ended with is
  * recorded (`user.signed_in`, for no client), an upstream identity the
  * interaction holds is linked to the account it signed in to (#670), and the
- * browser goes back to the account page, with the notice of its intent. A
- * refused link goes instead to the `upstream_link` step with its reason
- * (#1081), the first step of a next account interaction on `reply`, whose
- * cancel goes back to the account page.
+ * browser goes back to the account page, with the notice of its intent. The
+ * sign-in a wallet's return leg completed is recorded already, and a wallet
+ * link holds none (#620). A refused upstream link goes instead to the
+ * `upstream_link` step with its reason (#1081), the first step of a next
+ * account interaction on `reply`, whose cancel goes back to the account page.
  */
 export async function finishAccountInteraction(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
   result: Extract<InteractionFinished, { readonly purpose: 'account' }>,
-  options: { readonly method: AccountSignInMethod; readonly mailer: EngineMailer }
+  options: {
+    /** How the person signed in; `null` when nothing is left to record (#620). */
+    readonly how: SignInMethod | null;
+    readonly mailer: EngineMailer;
+  }
 ): Promise<string> {
   const realm = requestRealm(request);
-  const { userId, registered, sid, authTime } = result.transaction;
+  const { userId, registered } = result.transaction;
   // An account interaction always asks for a sign-in, and never registers.
   if (userId === undefined || registered === true) {
     throw new Error('an account interaction finished without a sign-in');
   }
-  await fastify.repositories.users.updateLastLogin(realm.id, userId);
-  await emitUserEvent(
-    request,
-    'urn:qauth:event:user.signed_in:v1-rc.0',
-    { method: options.method, ...signedInSessionData(sid, authTime) },
-    { realmId: realm.id, userId, clientId: null, actor: 'user' }
-  );
-  // The browser is recognised, or is a new device (#689).
-  if (sid !== undefined && authTime !== undefined) {
-    await recognizeSignInDevice(request, reply, { realmId: realm.id, userId, sid, authTime });
+  if (options.how !== null) {
+    await recordSignIn(fastify, request, reply, {
+      realmId: realm.id,
+      transaction: { ...result.transaction, userId },
+      clientId: null,
+      how: options.how,
+    });
   }
   // A link whose provider proved nobody yet holds no identity: the person
   // came back from the provider, and signed in another way. Nothing is
@@ -378,5 +381,11 @@ export function cancelAccountInteraction(
   if (result.request.device !== undefined) {
     return deviceEndUrl(request.server, request, 'cancelled');
   }
-  return accountPageUrl(requestRealm(request), result.request.returnTo);
+  // A sign-in on the way to a wallet link (#620) that is given up goes to the
+  // account page: the link's start would only ask for the sign-in again.
+  const { returnTo } = result.request;
+  return accountPageUrl(
+    requestRealm(request),
+    returnTo === WALLET_LINK_START_PATH ? '/ui/account' : returnTo
+  );
 }

@@ -12,6 +12,7 @@ import {
   stepUrn,
   TRACE_ID_MAX_LENGTH,
   TRACE_ID_PATTERN,
+  WALLET_LINK_START_PATH,
 } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -87,7 +88,7 @@ const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * and so did an authorization record's optional `upstreamLink` (#670), and
  * the optional `restartNotice` (#1081), and the optional `traceId` (#1106),
  * and the optional `locale` (#1365), and the optional `noticeRetryAfter`
- * (#1369).
+ * (#1369), and the optional `walletFlow` (#620).
  */
 export const INTERACTION_RECORD_VERSION = 2;
 
@@ -338,6 +339,17 @@ export type InteractionRequest = z.infer<typeof authorizeQuerySchema>;
 /** The checked logout request a `logout` interaction is for (#675). */
 export type { LogoutRequest } from '../schemas/end-session';
 
+/**
+ * A reference to a wallet presentation in progress (#620): the handle its flow
+ * record is kept under. It opens nothing on its own: the browser must also
+ * hold the flow's binder (`__Host-qauth_wallet_flow`, ADR-013).
+ */
+export const walletFlowReferenceSchema = z.strictObject({
+  handle: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
+
+export type WalletFlowReference = z.infer<typeof walletFlowReferenceSchema>;
+
 /** What every record holds, whatever its purpose. */
 const recordFields = {
   v: z.literal(INTERACTION_RECORD_VERSION),
@@ -406,6 +418,13 @@ const recordFields = {
    * that continues the same request takes it over.
    */
   locale: z.string().max(LOCALE_TAG_MAX_LENGTH).regex(new RegExp(LOCALE_TAG_PATTERN)).optional(),
+  /**
+   * The wallet presentation the current step shows (#620), by the handle of
+   * its flow record (`wallet-login-flow.ts`), which holds the request and ends
+   * with it. Only a `wallet_presentation` step has one: the next state drops
+   * it, unless it shows the same presentation again.
+   */
+  walletFlow: walletFlowReferenceSchema.optional(),
   revision: z.int().min(0).max(1_000_000),
   createdAt: z.int().positive(),
   expiresAt: z.int().positive(),
@@ -476,8 +495,18 @@ const mailedPassRecordSchema = z.strictObject({
  *   the engine's own enrolment step (`RoundContext.enrol`).
  * - `link`: the sign-in at an upstream provider, then the fresh sign-in to
  *   this account that attaches the identity it proved (#670).
+ * - `wallet`: the link of a wallet credential to the account the browser is
+ *   signed in to (#620). It asks for no sign-in: its transaction is the
+ *   browser session's.
  */
-export const ACCOUNT_INTENTS = ['sign_in', 'reauthenticate', 'passkey', 'totp', 'link'] as const;
+export const ACCOUNT_INTENTS = [
+  'sign_in',
+  'reauthenticate',
+  'passkey',
+  'totp',
+  'link',
+  'wallet',
+] as const;
 
 export type AccountIntent = (typeof ACCOUNT_INTENTS)[number];
 
@@ -485,6 +514,16 @@ export type AccountIntent = (typeof ACCOUNT_INTENTS)[number];
 export const ACCOUNT_RETURN_PATHS = ['/ui/account', '/ui/account/password'] as const;
 
 export type AccountReturnPath = (typeof ACCOUNT_RETURN_PATHS)[number];
+
+/**
+ * Where an account interaction may return: an account page, or, for the
+ * sign-in a signed-out browser makes on its way to a wallet link, the start of
+ * that link (#620). A fixed list, as {@link ACCOUNT_RETURN_PATHS} is, which no
+ * request names.
+ */
+export const ACCOUNT_CONTINUE_PATHS = [...ACCOUNT_RETURN_PATHS, WALLET_LINK_START_PATH] as const;
+
+export type AccountContinuePath = (typeof ACCOUNT_CONTINUE_PATHS)[number];
 
 /**
  * A user code as the device authorization store normalizes it (#659): eight
@@ -506,7 +545,7 @@ export const accountDeviceEntrySchema = z.strictObject({
 /** What an `account` interaction holds (#844): its intent and the page it returns to. */
 export const accountRequestSchema = z.strictObject({
   intent: z.enum(ACCOUNT_INTENTS),
-  returnTo: z.enum(ACCOUNT_RETURN_PATHS),
+  returnTo: z.enum(ACCOUNT_CONTINUE_PATHS),
   /**
    * A sign-in the device code-entry page sent the browser through (#660):
    * once it finishes, the code entry starts for the account it signed in,

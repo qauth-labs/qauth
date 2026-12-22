@@ -88,7 +88,7 @@ export async function answerUnknownRouteBeforeBody(
  * envelope rather than the document an unknown path gets (#513).
  *
  * The request-target goes to the log through {@link redactLoggedUrl}: on
- * `/ui/wallet-login/return?response_code=…` the query holds a redeemable
+ * `/interaction/v1-rc.0/wallet/return?response_code=…` the query holds a redeemable
  * Response Code, and a client may send one to a wrong path too.
  */
 export function answerRouteNotFound(request: FastifyRequest, reply: FastifyReply): FastifyReply {
