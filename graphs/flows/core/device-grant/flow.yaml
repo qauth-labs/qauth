@@ -721,7 +721,7 @@ states:
       when one came; the browser goes to its ceremony page with the interaction id alone. The same sign-in starts again
       when the session ended before a decision, or is too old for a dangerous scope the consent grants, with the user
       code the entry found.
-    source: apps/auth-server/src/app/helpers/account-interaction.ts:243
+    source: apps/auth-server/src/app/helpers/account-interaction.ts:247
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -749,11 +749,11 @@ states:
         target: readingSignedInSession
         effect: [fromPage, moveOn]
         say: 'the person signs in, and the sign-in interaction finishes'
-        source: apps/auth-server/src/app/helpers/account-interaction.ts:342
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:345
       CANCEL:
         target: takingCancel
         say: 'the person cancels the sign-in'
-        source: apps/auth-server/src/app/helpers/account-interaction.ts:364
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:367
 
   readingSignedInSession:
     title: Read the session the sign-in opened
@@ -851,7 +851,7 @@ states:
     description: >-
       An interaction of purpose device for the session's account, at device_code ({ length: 8 }), with error
       invalid_user_code when the code the page brought named nothing.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1297
+    source: apps/auth-server/src/app/helpers/interaction.ts:1346
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -899,7 +899,7 @@ states:
         target: takingTurn
         effect: [moveOn, answerCode, fromAnswer]
         say: 'the person types the code the device shows: { user_code }, with the CSRF value of this view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:810
+        source: apps/auth-server/src/app/routes/interaction-api.ts:834
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of this view'
@@ -1040,7 +1040,7 @@ states:
       As every answer (#616), once the origin, the flow cookie, the CSRF value and the step grammar pass: one answer of
       the step is decided, and any other waits or is refused. A failure before the interaction finishes gives the turn
       back.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1210
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1279
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1064,7 +1064,7 @@ states:
       Under the session the interaction holds, which must still be live (#963): the record is deleted, its secret
       leaves the flow cookie, and interaction.answered is recorded. What the answer asks for runs after it, in a new
       interaction or in the store: an interaction never changes what it shows.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1958
+    source: apps/auth-server/src/app/helpers/interaction.ts:2028
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1074,7 +1074,7 @@ states:
           source: apps/auth-server/src/app/helpers/device-entry.ts:624
         - target: rereadingAuthorization
           say: 'a device_confirm or consent interaction finished'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1314
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1388
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the interaction expired, the expiry sweep took it first, or its session ended: nothing is decided'
@@ -1293,7 +1293,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel, at any step of the entry or at its sign-in: the record is deleted, its
       secret leaves the flow cookie, and interaction.cancelled is recorded. Nothing is decided: the device
       authorization stays pending until it expires, and its user code may be entered again until then.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1458
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1573
     invoke: { external: interactionStore }
     on:
       DONE:

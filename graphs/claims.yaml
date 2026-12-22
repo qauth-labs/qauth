@@ -51,14 +51,44 @@ operations:
   POST /ui/account/linked-accounts/link: { flow: [account-page] }
   POST /ui/account/linked-accounts/{linkedAccountId}/unlink: { flow: [account-page-changes] }
   GET /interaction/v1-rc.0/{interactionId}:
-    { flow: [consent, logout, upstream-link, approval, recovery-code, select-account] }
+    {
+      flow:
+        [
+          consent,
+          logout,
+          upstream-link,
+          approval,
+          recovery-code,
+          select-account,
+          wallet-sign-in,
+          wallet-link,
+        ],
+    }
   GET /interaction/v1-rc.0/{interactionId}/personal:
-    { flow: [consent, logout, approval, recovery-code, select-account] }
+    {
+      flow: [consent, logout, approval, recovery-code, select-account, wallet-sign-in, wallet-link],
+    }
+  GET /interaction/v1-rc.0/{interactionId}/qr-code: { flow: [totp, wallet-sign-in] }
+  GET /interaction/v1-rc.0/{interactionId}/wallet-status: { flow: [wallet-sign-in, wallet-link] }
+  GET /interaction/v1-rc.0/wallet/link: { flow: [wallet-link] }
+  GET /interaction/v1-rc.0/wallet/return: { flow: [wallet-sign-in, wallet-link] }
   GET /interaction/v1-rc.0/{interactionId}/recovery-codes: { flow: [recovery-code] }
   POST /interaction/v1-rc.0/{interactionId}/answer:
-    { flow: [consent, logout, upstream-link, approval, recovery-code, select-account] }
+    {
+      flow:
+        [
+          consent,
+          logout,
+          upstream-link,
+          approval,
+          recovery-code,
+          select-account,
+          wallet-sign-in,
+          wallet-link,
+        ],
+    }
   POST /interaction/v1-rc.0/{interactionId}/cancel:
-    { flow: [authorization, logout, approval, recovery-code] }
+    { flow: [authorization, logout, approval, recovery-code, wallet-link] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flow: [plugin-enable] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable: { flow: [plugin-enable] }
   DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flow: [account-delete] }

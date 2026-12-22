@@ -222,7 +222,7 @@ states:
         say: >-
           the person picks a provider: the upstream alternative of the first sign-in step (Interaction API), or a
           provider link of /ui/login, which sends the browser back to the authorization request with qauth_upstream
-        source: apps/auth-server/src/app/routes/interaction-api.ts:635
+        source: apps/auth-server/src/app/routes/interaction-api.ts:657
       ROUTE:
         target: resolvingProvider
         say: >-
@@ -513,11 +513,11 @@ states:
         target: signed_in.authorization_request
         effect: [signIn]
         say: 'signed in: the pages start the authorization request again under the new session'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1303
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1291
       - target: code_issued
         effect: [signIn]
         say: 'signed in: the interaction finishes the authorization request as the Interaction API does'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1304
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1292
 
   # Exits: success
 

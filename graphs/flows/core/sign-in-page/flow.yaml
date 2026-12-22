@@ -2,8 +2,8 @@
 # password sign-in. It was graphs/flows/core/sign-in until PRO-09 (#614) gave that directory to the sign-in engine's
 # own flow; this page keeps its own rules until the ceremony app serves the sign-in and the page is deleted (#709).
 # PRO-12 and SES-03 change this flow later, and change this graph first. It has no UI graph: the ceremony app replaces
-# the page, and CER-02 writes that graph. Wallet sign-in (/ui/wallet-login) is a federation flow, which the federation
-# beta graphs. The states run in the order the server runs them: the realm resolver and the rate limiter (onRequest
+# the page, and CER-02 writes that graph. Wallet sign-in is the federation flow graphs/flows/federation/wallet-sign-in,
+# which only the ceremony app offers (#620). The states run in the order the server runs them: the realm resolver and the rate limiter (onRequest
 # hooks), the route's schema, then the handler, first for the GET that renders the page, then for the POST that
 # carries the form, then for the GET that resumes an authorization request the sign-in interrupted.
 #
@@ -78,8 +78,6 @@ scope:
       password answers like a wrong password, after the decoy hash is verified"
     - "a rotation of the realm's cookie key changes the keys of the failure ladder, which are derived from it: every
       account's run of failures and its known addresses start afresh within a minute"
-    - 'the page offers "Sign in with your wallet" only when wallet federation is on and can serve the flow
-      (WALLET_FEDERATION_ENABLED, default off); that link starts the federation flow'
     - 'when the pending-authorization store cannot be written, /oauth/authorize puts the authorize URL itself in
       return_to instead of a handle: that is a same-origin path, and this flow redirects to it'
     - 'GET /ui/resume reads no session: whoever holds a live handle may resume it, and /oauth/authorize then checks
@@ -251,18 +249,18 @@ initial: idle
 states:
   idle:
     title: Wait for a sign-in request
-    source: apps/auth-server/src/app/routes/ui/login.ts:227
+    source: apps/auth-server/src/app/routes/ui/login.ts:199
     on:
       SHOW:
         target: showResolvingRealm
         say: >-
           GET /ui/login arrives: sent by /oauth/authorize or the consent screen with return_to=/ui/resume/<handle>, or
           opened directly
-        source: apps/auth-server/src/app/routes/ui/login.ts:228
+        source: apps/auth-server/src/app/routes/ui/login.ts:200
       SUBMIT:
         target: submitResolvingRealm
         say: 'POST /ui/login arrives for a page this walk did not render'
-        source: apps/auth-server/src/app/routes/ui/login.ts:275
+        source: apps/auth-server/src/app/routes/ui/login.ts:247
       RESUME:
         target: resumeResolvingRealm
         say: 'GET /ui/resume/<handle> arrives for a handle this walk did not sign in for'
@@ -307,7 +305,7 @@ states:
   showValidatingQuery:
     title: Check the query against the page's schema
     description: return_to is optional, and one string. A repeated return_to arrives as a list, which the schema refuses.
-    source: apps/auth-server/src/app/routes/ui/login.ts:239
+    source: apps/auth-server/src/app/routes/ui/login.ts:211
     always:
       - guard: inputInvalid
         target: validation_error.query
@@ -315,7 +313,7 @@ states:
         source: apps/auth-server/src/app/plugins/error-handler.ts:264
       - target: showReadingCsrfCookie
         say: 'the query matches the schema'
-        source: apps/auth-server/src/app/routes/ui/login.ts:247
+        source: apps/auth-server/src/app/routes/ui/login.ts:219
 
   showReadingCsrfCookie:
     title: Read the login-CSRF cookie
@@ -323,7 +321,7 @@ states:
       A login-CSRF cookie whose signature verifies is reused, so a page refreshed or opened in a second tab keeps
       matching the cookie; otherwise a new value of 32 random bytes is minted and set. return_to is checked here too,
       and an unsafe one is replaced by / on the page.
-    source: apps/auth-server/src/app/routes/ui/login.ts:252
+    source: apps/auth-server/src/app/routes/ui/login.ts:224
     always:
       - guard: cookieMalformed
         target: server_error.malformed_cookie
@@ -331,7 +329,7 @@ states:
         source: apps/auth-server/src/app/helpers/session-cookie.ts:337
       - target: rendered
         say: 'the page has its CSRF value'
-        source: apps/auth-server/src/app/routes/ui/login.ts:257
+        source: apps/auth-server/src/app/routes/ui/login.ts:229
 
   rendered:
     title: Show the sign-in page
@@ -340,7 +338,7 @@ states:
       The same value is in the signed cookie, as <kid>.<value>.<mac>: the HMAC-SHA256, under the realm's cookie key
       that kid names, of the cookie's name, the realm id, the kid and the value, which a page of another site can
       neither read nor forge.
-    source: apps/auth-server/src/app/routes/ui/login.ts:264
+    source: apps/auth-server/src/app/routes/ui/login.ts:236
     response:
       status: 200
       headers:
@@ -361,12 +359,12 @@ states:
             csrf_token: "the cookie's CSRF value (hidden)"
             email: 'type email, autocomplete username, empty'
             password: 'type password, autocomplete current-password'
-        links: 'Sign in with your wallet, only when wallet federation can serve the flow'
+        links: "one for each upstream provider the realm lists (#639), to the page's request routed to it"
     on:
       SUBMIT:
         target: submitResolvingRealm
         say: 'the user types the address and the password, and the browser posts the form'
-        source: apps/auth-server/src/app/routes/ui/login.ts:176
+        source: apps/auth-server/src/app/routes/ui/login.ts:157
 
   # POST /ui/login
 
@@ -393,7 +391,7 @@ states:
       LOGIN_RATE_LIMIT requests per LOGIN_RATE_WINDOW seconds, for each client address and realm, whatever the
       request ends in. This is the limiter, not the lockout: it counts requests, before the form is read, and its
       refusal is the error handler's problem document, not the page.
-    source: apps/auth-server/src/app/routes/ui/login.ts:287
+    source: apps/auth-server/src/app/routes/ui/login.ts:259
     always:
       - guard: rateLimited
         target: too_many_requests.login_limit
@@ -401,7 +399,7 @@ states:
         source: apps/auth-server/src/app/plugins/rate-limit.ts:25
       - target: submitValidatingForm
         say: 'the address is under its limit'
-        source: apps/auth-server/src/app/routes/ui/login.ts:287
+        source: apps/auth-server/src/app/routes/ui/login.ts:259
 
   submitValidatingForm:
     title: Check the form against the login form schema
@@ -409,7 +407,7 @@ states:
       loginFormSchema in apps/auth-server/src/app/schemas/auth.ts: email of 1 to 254 characters, with no format check,
       so that the refusal page can show what was typed; a password of at least one character, bounded; return_to
       optional; csrf_token of at least one character.
-    source: apps/auth-server/src/app/routes/ui/login.ts:283
+    source: apps/auth-server/src/app/routes/ui/login.ts:255
     always:
       - guard: inputInvalid
         target: validation_error.form
@@ -422,7 +420,7 @@ states:
   readingCsrfCookie:
     title: Read the login-CSRF cookie
     description: return_to is checked here too, and an unsafe one becomes /.
-    source: apps/auth-server/src/app/routes/ui/login.ts:304
+    source: apps/auth-server/src/app/routes/ui/login.ts:276
     always:
       - guard: cookieMalformed
         target: server_error.malformed_cookie
@@ -430,7 +428,7 @@ states:
         source: apps/auth-server/src/app/helpers/session-cookie.ts:337
       - target: checkingCsrf
         say: 'the cookie is absent or decodes'
-        source: apps/auth-server/src/app/routes/ui/login.ts:304
+        source: apps/auth-server/src/app/routes/ui/login.ts:276
 
   checkingCsrf:
     title: Check the posted CSRF value against the cookie
@@ -438,15 +436,15 @@ states:
       The signed double-submit defence against login CSRF: the cookie's signature, then a timing-safe comparison of
       its value with csrf_token. It runs before anything reads the database, so a forged post never reaches a
       password check; request.csrf_rejected is recorded.
-    source: apps/auth-server/src/app/routes/ui/login.ts:309
+    source: apps/auth-server/src/app/routes/ui/login.ts:281
     always:
       - guard: csrfMismatch
         target: forbidden.csrf_mismatch
         say: 'the cookie is missing, forged or holds another value'
-        source: apps/auth-server/src/app/routes/ui/login.ts:309
+        source: apps/auth-server/src/app/routes/ui/login.ts:281
       - target: checkingLockout
         say: "the posted value is the cookie's"
-        source: apps/auth-server/src/app/routes/ui/login.ts:334
+        source: apps/auth-server/src/app/routes/ui/login.ts:305
 
   checkingLockout:
     title: Refuse a locked-out address, else count the attempt
@@ -464,7 +462,7 @@ states:
         say: >-
           an identifier is locked out; the floor is waited out, then user.sign_in_failed is recorded with the reason
           locked_out
-        source: apps/auth-server/src/app/routes/ui/login.ts:373
+        source: apps/auth-server/src/app/routes/ui/login.ts:344
       - target: reservingAttempt
         effect: [countAttempt]
         say: 'the attempt is counted on the address being signed in to and on the client address'
@@ -481,7 +479,7 @@ states:
       run's counted failures came from such addresses, and is still counted; from then on it waits as any other
       address does, since many clients may share it (#968). Any error of the store, or of the cookie key the HMACs are
       derived from, refuses the attempt before a credential is read.
-    source: apps/auth-server/src/app/routes/ui/login.ts:395
+    source: apps/auth-server/src/app/routes/ui/login.ts:365
     always:
       - guard: ladderUnavailable
         target: service_unavailable.ladder
@@ -489,14 +487,14 @@ states:
         say: >-
           the ladder cannot answer; the floor is waited out, then user.sign_in_failed is recorded with the reason
           internal_error
-        source: apps/auth-server/src/app/routes/ui/login.ts:401
+        source: apps/auth-server/src/app/routes/ui/login.ts:371
       - guard: ladderWait
         target: too_many_requests.ladder_wait
         effect: [waitFloor]
         say: >-
           the account is inside its wait; the floor is waited out, then user.sign_in_failed is recorded with the
           reason locked_out
-        source: apps/auth-server/src/app/routes/ui/login.ts:413
+        source: apps/auth-server/src/app/routes/ui/login.ts:436
       - target: checkingPassword
         effect: [reserveAttempt]
         say: "the attempt is counted on the account's ladder, and the next wait set"
@@ -507,7 +505,7 @@ states:
     description: >-
       The password credential of the normalized address in this realm, then Argon2id against its hash. With no
       credential the password is verified against a decoy hash, so every outcome costs one verification.
-    source: apps/auth-server/src/app/routes/ui/login.ts:427
+    source: apps/auth-server/src/app/routes/ui/login.ts:396
     invoke: { action: UserCredential.findByRealmProviderSub }
     on:
       DONE:
@@ -535,20 +533,20 @@ states:
       F-08: under the realm's accounts.requireVerifiedAccount (#528), a password account is used only once its address
       is confirmed. It is read from the credential, before the users row, so an unconfirmed disabled account is refused
       here.
-    source: apps/auth-server/src/app/routes/ui/login.ts:441
+    source: apps/auth-server/src/app/routes/ui/login.ts:410
     always:
       - guard: unverifiedUnderTheGate
         target: invalid_credentials.account_not_verified
         effect: [waitFloor]
         say: 'the address is not confirmed, and the gate is on; the floor is waited out'
-        source: apps/auth-server/src/app/routes/ui/login.ts:457
+        source: apps/auth-server/src/app/routes/ui/login.ts:426
       - target: findingUser
         say: 'the address is confirmed, or the gate is off'
-        source: apps/auth-server/src/app/routes/ui/login.ts:444
+        source: apps/auth-server/src/app/routes/ui/login.ts:436
 
   findingUser:
     title: Read the user, for its enabled flag
-    source: apps/auth-server/src/app/routes/ui/login.ts:446
+    source: apps/auth-server/src/app/routes/ui/login.ts:415
     invoke: { action: User.findById }
     on:
       DONE:
@@ -556,10 +554,10 @@ states:
           target: invalid_credentials.account_disabled
           effect: [waitFloor]
           say: 'the user is disabled; the floor is waited out'
-          source: apps/auth-server/src/app/routes/ui/login.ts:457
+          source: apps/auth-server/src/app/routes/ui/login.ts:426
         - target: clearingFailures
           say: 'the user is enabled'
-          source: apps/auth-server/src/app/routes/ui/login.ts:494
+          source: apps/auth-server/src/app/routes/ui/login.ts:463
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
@@ -578,7 +576,7 @@ states:
     always:
       - target: creatingSession
         say: 'the attempt is settled'
-        source: apps/auth-server/src/app/routes/ui/login.ts:505
+        source: apps/auth-server/src/app/routes/ui/login.ts:474
 
   creatingSession:
     title: Create a new browser session
@@ -587,7 +585,7 @@ states:
       session service stores it in Postgres with the request's address and User-Agent and the sign-in time, where
       /auth/logout finds it by its user (#912), and the signed-in address is kept in the session's side record for the
       consent screen.
-    source: apps/auth-server/src/app/routes/ui/login.ts:505
+    source: apps/auth-server/src/app/routes/ui/login.ts:474
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -602,7 +600,7 @@ states:
 
   updatingLastLogin:
     title: Record the time of the sign-in on the user
-    source: apps/auth-server/src/app/routes/ui/login.ts:572
+    source: apps/auth-server/src/app/routes/ui/login.ts:541
     invoke: { action: User.updateLastLogin }
     on:
       DONE:
@@ -621,7 +619,7 @@ states:
   recordingSignIn:
     title: Record the sign-in
     description: The event urn:qauth:event:user.signed_in:v1-rc.0, with the method password.
-    source: apps/auth-server/src/app/routes/ui/login.ts:513
+    source: apps/auth-server/src/app/routes/ui/login.ts:482
     invoke: { external: eventStore }
     on:
       DONE:
@@ -629,18 +627,18 @@ states:
           target: redirectedToResume
           effect: [clearCsrfCookie]
           say: 'return_to resumes an authorization request; the session cookie is set and the login-CSRF one cleared'
-          source: apps/auth-server/src/app/routes/ui/login.ts:526
+          source: apps/auth-server/src/app/routes/ui/login.ts:495
         - guard: pathReturn
           target: signed_in
           effect: [clearCsrfCookie]
           say: 'return_to is a same-origin path; the session cookie is set and the login-CSRF one cleared'
-          source: apps/auth-server/src/app/routes/ui/login.ts:526
+          source: apps/auth-server/src/app/routes/ui/login.ts:495
         - target: signed_in.to_root
           effect: [clearCsrfCookie]
           say: >-
             return_to is absent or unsafe, so the browser goes to /; the session cookie is set and the login-CSRF one
             cleared
-          source: apps/auth-server/src/app/routes/ui/login.ts:297
+          source: apps/auth-server/src/app/routes/ui/login.ts:269
       FAIL.server:
         target: server_error.store
         say: 'the event store fails'
@@ -651,7 +649,7 @@ states:
     description: >-
       The success answer of the POST, as for signed_in, with /ui/resume/<handle> as its Location. The browser follows
       it at once.
-    source: apps/auth-server/src/app/routes/ui/login.ts:526
+    source: apps/auth-server/src/app/routes/ui/login.ts:495
     response:
       status: 302
       headers:
@@ -744,7 +742,7 @@ states:
     type: final
     title: Send the signed-in browser to return_to
     description: The session cookie is set, and the login-CSRF cookie is cleared now that the sign-in succeeded.
-    source: apps/auth-server/src/app/routes/ui/login.ts:526
+    source: apps/auth-server/src/app/routes/ui/login.ts:495
     response:
       status: 302
       headers:
@@ -763,7 +761,7 @@ states:
       return_to was absent, or isSafeReturnTo refused it: an absolute URL, a protocol-relative one (//host or /\host),
       one with a character the URL parser drops, one that resolves to another origin, or one over 16 KiB. QAuth is
       not an open redirector.
-    source: apps/auth-server/src/app/routes/ui/login.ts:297
+    source: apps/auth-server/src/app/routes/ui/login.ts:269
     response:
       status: 302
       headers:
@@ -781,7 +779,7 @@ states:
     description: >-
       The form is shown again with a new CSRF value, set in a new cookie, so the user can retry; the typed address is
       kept and the password is not. No password is checked and nothing is counted.
-    source: apps/auth-server/src/app/routes/ui/login.ts:321
+    source: apps/auth-server/src/app/routes/ui/login.ts:292
     response:
       status: 403
       headers:
@@ -801,7 +799,7 @@ states:
       Not counted, and no password is checked, even the right one. The answer waits out the 500 ms floor that every
       refused credential waits, so it takes as long as a wrong password. Distinct from the login limit, which is the
       rate limiter's problem document.
-    source: apps/auth-server/src/app/routes/ui/login.ts:385
+    source: apps/auth-server/src/app/routes/ui/login.ts:355
     response:
       status: 429
       headers:
@@ -820,7 +818,7 @@ states:
     description: >-
       Not counted, and no password is checked, even the right one; the answer waits out the 500 ms floor. The page is
       the lockout's: it does not say which of the two refused the attempt.
-    source: apps/auth-server/src/app/routes/ui/login.ts:422
+    source: apps/auth-server/src/app/routes/ui/login.ts:391
     response:
       status: 429
       headers:
@@ -837,7 +835,7 @@ states:
     description: >-
       Fail closed: no credential is read and no password checked. The answer waits out the 500 ms floor, and the
       error is logged for operators.
-    source: apps/auth-server/src/app/routes/ui/login.ts:411
+    source: apps/auth-server/src/app/routes/ui/login.ts:381
     response:
       status: 503
       headers:
@@ -854,7 +852,7 @@ states:
     description: >-
       user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The attempt stays counted,
       and the answer waits out the 500 ms floor.
-    source: apps/auth-server/src/app/routes/ui/login.ts:488
+    source: apps/auth-server/src/app/routes/ui/login.ts:457
     response:
       status: 401
       headers:
@@ -871,7 +869,7 @@ states:
     description: >-
       user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The attempt stays counted,
       and the answer waits out the 500 ms floor.
-    source: apps/auth-server/src/app/routes/ui/login.ts:488
+    source: apps/auth-server/src/app/routes/ui/login.ts:457
     response:
       status: 401
       headers:
@@ -889,7 +887,7 @@ states:
       user.sign_in_failed is recorded with the reason account_not_verified and the user as its subject; the answer is
       the wrong password's (it was a 403 of its own until ANT-2026-SPEMY9GU, which let anyone tell a free address from a
       registered one). The attempt stays counted, and the answer waits out the 500 ms floor.
-    source: apps/auth-server/src/app/routes/ui/login.ts:488
+    source: apps/auth-server/src/app/routes/ui/login.ts:457
     response:
       status: 401
       headers:
@@ -906,7 +904,7 @@ states:
     description: >-
       The password was right. user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The
       attempt stays counted, and the answer waits out the 500 ms floor.
-    source: apps/auth-server/src/app/routes/ui/login.ts:488
+    source: apps/auth-server/src/app/routes/ui/login.ts:457
     response:
       status: 401
       headers:
@@ -1010,7 +1008,7 @@ states:
     type: final
     title: Refuse a POST over the login limit
     description: The rate limiter's problem document, not the page; distinct from the lockout.
-    source: apps/auth-server/src/app/routes/ui/login.ts:287
+    source: apps/auth-server/src/app/routes/ui/login.ts:259
     response:
       status: 429
       headers:
@@ -1087,13 +1085,13 @@ assertions:
     say: >-
       No session is created for a form that does not carry the cookie's own CSRF value, or that any earlier check
       refuses: a page of another site cannot sign the browser in to an account of its choosing
-    source: apps/auth-server/src/app/routes/ui/login.ts:309
+    source: apps/auth-server/src/app/routes/ui/login.ts:281
   - id: no-session-for-a-refused-account
     never: 'sessionCreated and (noCredential or wrongPassword or userDisabled or unverifiedUnderTheGate)'
     say: >-
       A session is created only for an existing, enabled account and its right password, and under the gate only for
       a confirmed address
-    source: apps/auth-server/src/app/routes/ui/login.ts:457
+    source: apps/auth-server/src/app/routes/ui/login.ts:426
   - id: attempt-counted-before-the-password
     never: "state == 'checkingPassword' and not attemptCounted"
     say: 'Every password checked has been counted first, so guesses sent at once cannot outrun the lockout'
@@ -1103,20 +1101,20 @@ assertions:
     say: >-
       Every password checked has been reserved on the account's failure ladder first, so parallel guesses reach the
       verifier no more often than guesses sent one at a time (#615)
-    source: apps/auth-server/src/app/routes/ui/login.ts:395
+    source: apps/auth-server/src/app/routes/ui/login.ts:365
   - id: ladder-refusals-check-no-password
     never: >-
       state in ['too_many_requests.ladder_wait', 'service_unavailable.ladder'] and (attemptReserved or decoyVerified)
     say: >-
       An attempt inside the account's wait, or one the ladder cannot answer, is refused before any credential is read
       or password checked, and is not counted on the ladder
-    source: apps/auth-server/src/app/routes/ui/login.ts:413
+    source: apps/auth-server/src/app/routes/ui/login.ts:436
   - id: locked-out-checks-no-password
     never: "state == 'too_many_requests.locked_out' and attemptCounted"
     say: >-
       A locked-out attempt is refused before any password is checked, the right one too, and leaves no count behind:
       one that lost the race to arm the lockout gives back what it counted
-    source: apps/auth-server/src/app/routes/ui/login.ts:373
+    source: apps/auth-server/src/app/routes/ui/login.ts:344
   - id: csrf-before-the-lockout-and-the-database
     never: >-
       gate in ['malformedCookie', 'csrfMismatch'] and (attemptCounted or attemptReserved or state in
@@ -1124,7 +1122,7 @@ assertions:
     say: >-
       The CSRF pair is checked before the lockout is read or the attempt counted, and before the database is read: a
       forged post can neither lock an account out nor probe a password
-    source: apps/auth-server/src/app/routes/ui/login.ts:309
+    source: apps/auth-server/src/app/routes/ui/login.ts:281
   - id: every-refused-credential-waits-the-floor
     never: >-
       state in ['too_many_requests.locked_out', 'too_many_requests.ladder_wait', 'service_unavailable.ladder',
@@ -1133,7 +1131,7 @@ assertions:
     say: >-
       Every refused credential, the lockout and the ladder's refusals answer only once 500 ms have passed since the
       request arrived, so the time of the answer does not tell the causes apart
-    source: apps/auth-server/src/app/routes/ui/login.ts:458
+    source: apps/auth-server/src/app/routes/ui/login.ts:427
   - id: unknown-address-verifies-the-decoy
     never: "state == 'invalid_credentials.unknown_identifier' and not decoyVerified"
     say: 'An address with no account still costs one Argon2id verification, against the decoy hash'
@@ -1143,15 +1141,15 @@ assertions:
     say: >-
       A sign-in always creates a new session with a new sid, whatever session cookie the browser sent: the
       session-fixation defence
-    source: apps/auth-server/src/app/routes/ui/login.ts:505
+    source: apps/auth-server/src/app/routes/ui/login.ts:474
   - id: success-clears-the-login-csrf-cookie
     never: "state in ['redirectedToResume', 'signed_in', 'signed_in.to_root'] and not csrfCookieCleared"
     say: 'A successful sign-in clears the login-CSRF cookie, so its value cannot be reused'
-    source: apps/auth-server/src/app/routes/ui/login.ts:524
+    source: apps/auth-server/src/app/routes/ui/login.ts:493
   - id: only-same-origin-redirects
     never: "state in ['signed_in', 'redirectedToResume'] and returnTo == 'unsafe'"
     say: 'A sign-in redirects only to a same-origin relative path, else to /'
-    source: apps/auth-server/src/app/routes/ui/login.ts:297
+    source: apps/auth-server/src/app/routes/ui/login.ts:269
   - id: resumed-handle-is-burned
     never: "state == 'authorization_resumed' and not handleBurned"
     say: >-
