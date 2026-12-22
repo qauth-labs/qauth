@@ -126,11 +126,25 @@ function AppLead({ app }: { readonly app: ConnectedApp }) {
   );
 }
 
+/**
+ * Whether the app's id is shown: its first line does not tell it from
+ * another app. Anyone may register an unverified app under any name, a
+ * genuine one's included, and a shared host has many tenants. A person who
+ * removes one of two that look the same must see which.
+ */
+const showsClientId = ({ verified }: ConnectedApp): boolean =>
+  verified === undefined || verified.sharedHosting;
+
+/** The ids of the lines that name an app beside its first one, for the elements about it. */
+interface DetailIds {
+  readonly name: string;
+  readonly clientId: string;
+}
+
 /** What is known of an app under its first line, and what it says of itself. */
-function AppDetails({ app, nameId }: { readonly app: ConnectedApp; readonly nameId?: string }) {
+function AppDetails({ app, ids }: { readonly app: ConnectedApp; readonly ids?: DetailIds }) {
   const { t, rich } = useTranslator();
   const { verified, declaredName } = app;
-  const name = nameId === undefined ? {} : { id: nameId };
   return (
     <>
       <Text size="sm" tone="muted">
@@ -146,16 +160,26 @@ function AppDetails({ app, nameId }: { readonly app: ConnectedApp; readonly name
         </Alert>
       ) : null}
       {declaredName !== undefined ? (
-        <Text size="sm" tone="muted" data-declared-name="" {...name}>
+        <Text
+          size="sm"
+          tone="muted"
+          data-declared-name=""
+          {...(ids === undefined ? {} : { id: ids.name })}
+        >
           {rich('account.connected-apps.declared-name', {
             name: () => (
               <bdi className="text-foreground wrap-anywhere">{plainText(declaredName)}</bdi>
             ),
           })}
         </Text>
-      ) : verified === undefined ? (
-        // Nothing else tells two such apps apart.
-        <Text size="sm" tone="muted" data-client-id="" {...name}>
+      ) : null}
+      {showsClientId(app) ? (
+        <Text
+          size="sm"
+          tone="muted"
+          data-client-id=""
+          {...(ids === undefined ? {} : { id: ids.clientId })}
+        >
           {rich('account.connected-apps.client-id', {
             id: () => (
               <code className="text-foreground font-mono wrap-anywhere">
@@ -177,13 +201,15 @@ function AppDetails({ app, nameId }: { readonly app: ConnectedApp; readonly name
 /**
  * An app in one line of text, for what the page says after a removal: its
  * verified host, or that it is unverified, with the name it gave itself
- * marked as such. A declared name is never the line alone.
+ * marked as such, and its id, as another app may give the same name. A
+ * declared name is never the line alone.
  */
 export function appName(t: Translator['t'], app: ConnectedApp): string {
   if (app.verified !== undefined) return app.verified.host;
+  const id = plainText(app.clientId);
   return app.declaredName === undefined
-    ? t('account.connected-apps.unverified')
-    : t('account.connected-apps.unverified-named', { name: plainText(app.declaredName) });
+    ? t('account.connected-apps.unverified-nameless', { id })
+    : t('account.connected-apps.unverified-named', { name: plainText(app.declaredName), id });
 }
 
 /** One app: who it is, what it may do, since when, and the removal of its access. */
@@ -196,10 +222,13 @@ function AppEntry({
 }) {
   const { t } = useTranslator();
   const headingId = useId();
-  const nameId = useId();
-  // A verified app with no declared name has its host alone to go by.
-  const named = app.declaredName !== undefined || app.verified === undefined;
-  const label = named ? `${headingId} ${nameId}` : headingId;
+  const ids: DetailIds = { name: useId(), clientId: useId() };
+  // Every line that tells the app from another, as far as it has them.
+  const label = [
+    headingId,
+    ...(app.declaredName === undefined ? [] : [ids.name]),
+    ...(showsClientId(app) ? [ids.clientId] : []),
+  ].join(' ');
   return (
     <li
       aria-labelledby={label}
@@ -213,7 +242,7 @@ function AppEntry({
       >
         <AppLead app={app} />
       </Heading>
-      <AppDetails app={app} nameId={nameId} />
+      <AppDetails app={app} ids={ids} />
       <KeyValueList
         items={[
           {
@@ -246,7 +275,11 @@ function AppEntry({
 /** What a removal answered, and about which app. */
 export interface RemovalOutcome {
   readonly app: ConnectedApp;
-  /** Removed now, or before: on another page, by an admin, or by the app's end. */
+  /**
+   * Removed now, or gone before: on another page, by an admin, or by the
+   * app's end. An app allowed again since has a new entry, which this page
+   * does not hold, so one gone before is never said to have no access.
+   */
   readonly kind: 'removed' | 'already-removed';
 }
 
@@ -340,12 +373,12 @@ export function connectedAppsHref(cursor?: string): string {
     : `/connected-apps?${new URLSearchParams({ cursor })}`;
 }
 
-/** What the list says with no app in it: that none is connected, or that none is left on this page. */
-function NoApps({ onlyPage }: { readonly onlyPage: boolean }): ReactNode {
+/** What the list says with no app in it: that none is connected, when the page knows it, or that none is left on it. */
+function NoApps({ none }: { readonly none: boolean }): ReactNode {
   const { t } = useTranslator();
   return (
     <Text data-no-apps="">
-      {onlyPage ? t('account.connected-apps.none') : t('account.connected-apps.none-here')}
+      {none ? t('account.connected-apps.none') : t('account.connected-apps.none-here')}
     </Text>
   );
 }
@@ -365,6 +398,8 @@ function AppList({
   const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
   const [removing, setRemoving] = useState<ConnectedApp | undefined>(undefined);
   const [outcome, setOutcome] = useState<RemovalOutcome | undefined>(preview);
+  // An entry that was out of date: the app may be back under a newer one.
+  const [stale, setStale] = useState(preview?.kind === 'already-removed');
   const outcomeRef = useRef<HTMLDivElement>(null);
   const focusOutcome = useRef(false);
 
@@ -384,6 +419,7 @@ function AppList({
       focusOutcome.current = true;
       setRemoved((ids) => new Set([...ids, app.id]));
       setOutcome({ app, kind });
+      if (kind === 'already-removed') setStale(true);
     });
   };
 
@@ -401,7 +437,7 @@ function AppList({
         </div>
       )}
       {shown.length === 0 ? (
-        <NoApps onlyPage={onlyPage} />
+        <NoApps none={onlyPage && !stale} />
       ) : (
         <ul className="flex flex-col gap-3">
           {shown.map((app) => (

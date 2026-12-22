@@ -3,8 +3,8 @@ import { redirect } from '@tanstack/react-router';
 
 import {
   CONNECTED_APP_REMOVE_ACTION,
-  connectedAppRemoveInputOf,
   CONNECTED_APPS_PAGE_SIZE,
+  connectedAppRemoveInputOf,
   connectedAppsOf,
   type ConnectedAppsView,
 } from '../components/connected-apps-data';

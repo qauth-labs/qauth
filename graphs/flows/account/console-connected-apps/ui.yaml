@@ -8,17 +8,18 @@
 #   "Unverified app", and by the name it gave itself. The rest follows in the order of the consent screen
 #   (flows/core/consent-page): how it was verified, a warning on a shared hosting address, the name it gave itself,
 #   marked as such, and a notice on a newly registered app; then what it may do and when the person last allowed it.
-#   Remove access is described by the same first line and name. Here one item stands for them all, with every line an
-#   app may have. Nothing the app chose is a link, and none of its characters can reorder a line or hide.
+#   An unverified app and one on a shared hosting address also show their App ID, which tells two that look the same
+#   apart. Remove access is described by the lines that name the app. One item stands here for them all, with every
+#   line an app may have. Nothing the app chose is a link, and none of its characters can reorder a line or hide.
 # - What a removal says takes the focus, since its button is gone with the app: that the access is removed, or that
-#   the app had none any more; any other outcome of a change is said in the dialog
+#   the entry was out of date; any other outcome of a change is said in the dialog
 #   (flows/account/console-fresh-authentication/ui.yaml).
 # - The confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx), labelled
 #   by its title; it traps the focus, gives it back to the app's Remove access when it closes, and cannot be closed
 #   while the removal is on its way.
 # - Not drawn: the shell, the date's text, the app's lines the dialog repeats, Back to the first apps on a later page,
-#   and what stands in place of the list with nothing in it: that no app has access to the account, or that none is
-#   left on this page.
+#   and what stands in place of the list with nothing in it: that no app the person allowed keeps access, or that
+#   none is left on this page.
 schema: delurio-graph/0
 kind: ui
 id: account.console-connected-apps
@@ -59,7 +60,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:452
+    source: apps/account-console/src/components/connected-apps.tsx:488
   heading:
     type: text
     component: Heading
@@ -76,7 +77,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:454
+    source: apps/account-console/src/components/connected-apps.tsx:490
   intro:
     type: text
     component: Text
@@ -92,7 +93,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:455
+    source: apps/account-console/src/components/connected-apps.tsx:491
   listHeading:
     type: text
     component: Heading
@@ -109,7 +110,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:396
+    source: apps/account-console/src/components/connected-apps.tsx:432
   appList:
     type: list
     component: List
@@ -125,7 +126,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:406
+    source: apps/account-console/src/components/connected-apps.tsx:442
   # One app: its first line is one of these two, what the server verified or that it verified nothing.
   verifiedLead:
     type: text
@@ -179,7 +180,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:138
+    source: apps/account-console/src/components/connected-apps.tsx:152
   sharedHostingNote:
     type: text
     component: Text
@@ -195,7 +196,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:145
+    source: apps/account-console/src/components/connected-apps.tsx:159
   declaredName:
     type: text
     component: Text
@@ -211,8 +212,8 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:150
-  # Shown for an unverified app that gave no name alone: nothing else tells two of them apart.
+    source: apps/account-console/src/components/connected-apps.tsx:169
+  # Shown for an unverified app, or one on a shared hosting address: its first line does not tell it from another.
   clientId:
     type: text
     component: Text
@@ -228,7 +229,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:159
+    source: apps/account-console/src/components/connected-apps.tsx:183
   newClientNote:
     type: text
     component: Text
@@ -244,7 +245,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:170
+    source: apps/account-console/src/components/connected-apps.tsx:194
   scopesLabel:
     type: text
     component: Text
@@ -260,7 +261,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:221
+    source: apps/account-console/src/components/connected-apps.tsx:250
   # QAuth's own scopes in words, or that the app holds none.
   scopeValue:
     type: text
@@ -322,7 +323,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:226
+    source: apps/account-console/src/components/connected-apps.tsx:255
   removeOpen:
     type: action
     component: Button
@@ -342,7 +343,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:237
+    source: apps/account-console/src/components/connected-apps.tsx:266
   moreLink:
     type: action
     component: LinkButton
@@ -361,7 +362,7 @@ nodes:
         removalRefused,
         removalUndecided,
       ]
-    source: apps/account-console/src/components/connected-apps.tsx:415
+    source: apps/account-console/src/components/connected-apps.tsx:451
   # The outcome of a removal, above the list; it takes the focus.
   removedStatus:
     type: status
@@ -370,7 +371,7 @@ nodes:
     tone: success
     text: { key: ConnectedApps.removed, params: { app: app } }
     in: [removed]
-    source: apps/account-console/src/components/connected-apps.tsx:259
+    source: apps/account-console/src/components/connected-apps.tsx:292
   alreadyRemovedStatus:
     type: status
     component: Status
@@ -378,7 +379,7 @@ nodes:
     tone: info
     text: { key: ConnectedApps.alreadyRemoved, params: { app: app } }
     in: [alreadyRemoved]
-    source: apps/account-console/src/components/connected-apps.tsx:263
+    source: apps/account-console/src/components/connected-apps.tsx:296
   # The dialog.
   dialog:
     type: page
@@ -386,20 +387,20 @@ nodes:
     role: alertdialog
     name: { labelledBy: dialogTitle }
     in: [confirming, removalSignedOut, removalRefused, removalUndecided]
-    source: apps/account-console/src/components/connected-apps.tsx:306
+    source: apps/account-console/src/components/connected-apps.tsx:339
   dialogTitle:
     type: text
     component: Heading
     role: heading
     text: { key: ConnectedApps.dialog.title }
     in: [confirming, removalSignedOut, removalRefused, removalUndecided]
-    source: apps/account-console/src/components/connected-apps.tsx:308
+    source: apps/account-console/src/components/connected-apps.tsx:341
   dialogBody:
     type: text
     component: Text
     text: { key: ConnectedApps.dialog.body }
     in: [confirming, removalSignedOut, removalRefused, removalUndecided]
-    source: apps/account-console/src/components/connected-apps.tsx:328
+    source: apps/account-console/src/components/connected-apps.tsx:361
   cancelButton:
     type: action
     component: Button
@@ -409,7 +410,7 @@ nodes:
     text: { key: ConnectedApps.dialog.cancel }
     emits: CANCEL
     in: [confirming, removalSignedOut, removalRefused, removalUndecided]
-    source: apps/account-console/src/components/connected-apps.tsx:313
+    source: apps/account-console/src/components/connected-apps.tsx:346
   confirmButton:
     type: action
     component: Button
@@ -420,7 +421,7 @@ nodes:
     text: { key: ConnectedApps.dialog.confirm }
     emits: CONFIRM
     in: [confirming, removalSignedOut, removalRefused, removalUndecided]
-    source: apps/account-console/src/components/connected-apps.tsx:316
+    source: apps/account-console/src/components/connected-apps.tsx:349
   dialogSignedOutAlert:
     type: alert
     component: Alert

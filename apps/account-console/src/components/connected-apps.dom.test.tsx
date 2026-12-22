@@ -195,8 +195,9 @@ describe('the connected apps', () => {
     expect(printer.querySelector('[data-declared-name] bdi')?.textContent).toBe(
       'Photo \\u{202E}Printer'
     );
-    expect(printer.querySelector('[data-client-id]')).toBeNull();
-    // With no name either, the id tells it apart.
+    expect(named(removeButton(PRINTER), 'aria-describedby')).toBe(
+      'Unverified app | Name given by the app: Photo \\u{202E}Printer | App ID: dcr-1a2b3c4d5e6f'
+    );
     const nameless = entryOf(NAMELESS);
     expect(nameless.querySelector('[data-client-id]')?.textContent).toBe(
       'App ID: dcr-7f3a9c1e2b4d'
@@ -206,12 +207,40 @@ describe('the connected apps', () => {
     );
   });
 
-  it('warns of a shared hosting address', async () => {
+  it('tells two unverified apps of one name apart, in the list, the dialog and what it says after', async () => {
+    const copy: ConnectedApp = {
+      ...PRINTER,
+      id: '8a425163-7e8f-4a91-8ca3-be2f3a4b5c6d',
+      clientId: 'dcr-6f5e4d3c2b1a',
+    };
+    answering({ kind: 'done', name: 'connectedApps.remove', data: { removed: copy.id } });
+    await renderPage({ apps: { items: [PRINTER, copy], nextCursor: null }, later: false });
+    expect(named(entryOf(PRINTER), 'aria-labelledby')).not.toBe(
+      named(entryOf(copy), 'aria-labelledby')
+    );
+    await press(removeButton(copy));
+    expect(dialogOf()?.querySelector('[data-client-id]')?.textContent).toBe(
+      'App ID: dcr-6f5e4d3c2b1a'
+    );
+    await press(confirmButton());
+    await vi.waitFor(() => expect(isListed(copy)).toBe(false));
+    expect(isListed(PRINTER)).toBe(true);
+    expect(outcomeOf()?.textContent).toContain('App ID dcr-6f5e4d3c2b1a');
+  });
+
+  it('warns of a shared hosting address, and shows the app’s whole id', async () => {
     await renderPage();
     const shared = entryOf(SHARED);
+    expect(shared.querySelector('[data-client-id]')?.textContent).toBe(
+      'App ID: https://quick.pages.example/client.json'
+    );
+    // A verified host of its own tells an app apart.
+    expect(entryOf(NOTES).querySelector('[data-client-id]')).toBeNull();
     expect(shared.querySelector('[data-shared-hosting]')?.getAttribute('role')).toBe('note');
     expect(shared.textContent).toContain(en.t('account.connected-apps.how.operator'));
-    expect(named(shared, 'aria-labelledby')).toBe('quick.pages.example');
+    expect(named(shared, 'aria-labelledby')).toBe(
+      'quick.pages.example | App ID: https://quick.pages.example/client.json'
+    );
   });
 
   it('says what each app may do, QAuth’s own scopes in words, and since when', async () => {
@@ -312,15 +341,20 @@ describe('the removal of an app’s access', () => {
     );
   });
 
-  it('takes an app that had no access any more off the list, and says so', async () => {
+  it('takes an entry that was out of date off the list, and never says its app has no access', async () => {
     answering({ kind: 'refused', status: 404, code: 'not_found', name: 'connectedApps.remove' });
-    await renderPage();
+    // The only app listed: allowed again since, it has a newer entry this page does not hold.
+    await renderPage({ apps: { items: [NAMELESS], nextCursor: null }, later: false });
     await press(removeButton(NAMELESS));
     await press(confirmButton());
     await vi.waitFor(() => expect(isListed(NAMELESS)).toBe(false));
     expect(outcomeOf()?.textContent).toBe(
-      en.t('account.connected-apps.already-removed', { app: 'Unverified app' })
+      en.t('account.connected-apps.already-removed', {
+        app: 'Unverified app (App ID dcr-7f3a9c1e2b4d)',
+      })
     );
+    expect(container.textContent).not.toContain(en.t('account.connected-apps.none'));
+    expect(container.textContent).toContain(en.t('account.connected-apps.none-here'));
     await vi.waitFor(() => expect(document.activeElement).toBe(outcomeOf()));
   });
 
@@ -340,7 +374,7 @@ describe('the removal of an app’s access', () => {
     const bodies = answering({ kind: 'closed' });
     await renderPage(VIEW, { app: PRINTER, kind: 'removed' });
     expect(outcomeOf()?.textContent).toContain(
-      'Unverified app (calls itself Photo \\u{202E}Printer)'
+      'Unverified app (calls itself Photo \\u{202E}Printer, App ID dcr-1a2b3c4d5e6f)'
     );
     expect(bodies).toEqual([]);
   });
@@ -349,7 +383,7 @@ describe('the removal of an app’s access', () => {
 describe('appName', () => {
   it('names a verified app by its host, and never an unverified one by its own name alone', () => {
     expect(appName(en.t, NOTES)).toBe('notes.example.com');
-    expect(appName(en.t, NAMELESS)).toBe('Unverified app');
+    expect(appName(en.t, NAMELESS)).toBe('Unverified app (App ID dcr-7f3a9c1e2b4d)');
     expect(appName(en.t, PRINTER)).toMatch(/^Unverified app \(/);
   });
 });

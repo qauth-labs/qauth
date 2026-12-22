@@ -201,22 +201,27 @@ Each app is named as the consent screen names it (ADR-019 Decision 6), from the 
 the auth server's display rules build, never from the raw `client_name`: its verified host first,
 the registrable domain in bold, or "Unverified app"; how the host was verified, or that nothing
 was; a warning on a shared hosting address; the name the app gave itself, marked as such; and a
-notice on a newly registered app. An unverified app that gave no name shows its client ID. An app
-whose `client` the page cannot read is shown as unverified, and nothing an app chose (a name, a
+notice on a newly registered app. An unverified app, which may give any name, and one on a shared
+hosting address, which has many tenants, also show their client ID, so two that look the same can be
+told apart. An app whose `client` the page cannot read is shown as unverified, and nothing an app chose (a name, a
 scope) fails the page, so an app cannot keep the person from removing it. Under it, what the app
-may do, QAuth's own scopes in the consent screen's words and any other as it was asked for, and
-when the person last allowed it.
+may do and when the person last allowed it. QAuth's own scopes are in the words QAuth ships, and any
+other scope is its value as asked for: the account API sends the scopes alone, so a text the realm's
+scope catalog or a registered resource gives a scope on the consent screen does not show here.
 
 - **Remove access** opens an alert dialog that says what the removal does and shows the app again,
   keeps the focus inside while it is open, and gives it back to the button when it closes. The
   `connectedApps.remove` action takes a consent id alone and asks for no recent sign-in. The
   removal ends the consent with every refresh token and unredeemed code the app holds for the
   account; an access token it holds works until it runs out, which the page says. The app then
-  leaves the list, and the focus moves to what the page says. One whose access was gone before
-  (`404`) leaves the list too.
+  leaves the list, and the focus moves to what the page says. An entry that was gone before (`404`)
+  leaves the list too, and the page says it was out of date, not that the app has no access: an app
+  allowed again since has a new consent, which a reload shows.
 
-The console itself is not on the list as the migration runner provisions it: a first-party client
-(`web_redirect`) asks the person for no consent, so there is none to remove.
+An app the operator trusts as first party asks the person for no consent, so it is not on the list;
+its access ends with the session it came from. The console itself is one, as the migration runner
+provisions it (`web_redirect`). So the page never says that no app has access, only that none the
+person allowed keeps it.
 
 ## Passkeys
 

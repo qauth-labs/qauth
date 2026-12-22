@@ -76,7 +76,7 @@ states:
       OPEN_REMOVE:
         target: confirming
         say: 'the person presses Remove access under an app: a dialog opens'
-        source: apps/account-console/src/components/connected-apps.tsx:237
+        source: apps/account-console/src/components/connected-apps.tsx:266
 
   readingApps:
     title: Read a page of the person's consents through the account API
@@ -108,19 +108,18 @@ states:
     title: Ask the person to confirm the removal
     description: >-
       An alert dialog, Remove this app's access?, which shows who the app is as the list does and says that it can no
-      longer renew its access and must ask again, and that access it already holds works until it runs out; Cancel, and
-      Remove access. It keeps the focus inside while it is open, and gives it back to the app's Remove access when it
-      closes.
-    source: apps/account-console/src/components/connected-apps.tsx:306
+      longer renew its access, and that access it already holds works until it runs out; Cancel, and Remove access. It
+      keeps the focus inside while it is open, and gives it back to the app's Remove access when it closes.
+    source: apps/account-console/src/components/connected-apps.tsx:339
     on:
       CONFIRM:
         target: removing
         say: "the person presses the dialog's Remove access: the page posts the connectedApps.remove action with the consent's id"
-        source: apps/account-console/src/components/connected-apps.tsx:299
+        source: apps/account-console/src/components/connected-apps.tsx:332
       CANCEL:
         target: dialogClosed
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/connected-apps.tsx:313
+        source: apps/account-console/src/components/connected-apps.tsx:346
 
   removing:
     title: Remove the app's access through the console's action route
@@ -134,23 +133,23 @@ states:
       DONE:
         target: removed
         say: "the account API ended the consent with the app's refresh tokens"
-        source: apps/account-console/src/components/connected-apps.tsx:270
+        source: apps/account-console/src/components/connected-apps.tsx:303
       FAIL.alreadyGone:
         target: alreadyRemoved
-        say: 'the account API knows no consent of the person with that id: the app had no access any more'
-        source: apps/account-console/src/components/connected-apps.tsx:271
+        say: 'the account API knows no active consent of the person with that id: the entry was out of date'
+        source: apps/account-console/src/components/connected-apps.tsx:304
       FAIL.signedOut:
         target: removalSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/connected-apps.tsx:330
+        source: apps/account-console/src/components/connected-apps.tsx:363
       FAIL.refused:
         target: removalRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/connected-apps.tsx:330
+        source: apps/account-console/src/components/connected-apps.tsx:363
       FAIL.unanswered:
         target: removalUndecided
         say: 'nothing answered after the removal may have reached the account: the access may be gone or not'
-        source: apps/account-console/src/components/connected-apps.tsx:330
+        source: apps/account-console/src/components/connected-apps.tsx:363
 
   # The outcome of one removal.
 
@@ -160,26 +159,31 @@ states:
     description: >-
       The dialog closes and the focus goes back to its button, then moves to what the page says above the list, as the
       button leaves with the app.
-    source: apps/account-console/src/components/connected-apps.tsx:258
+    source: apps/account-console/src/components/connected-apps.tsx:291
     response:
       body:
         outcome: >-
           removed: above the list, that the access of the app, named by its verified host or as an unverified app, is
-          removed, and that access it already holds works until it runs out; the app is off the list, which says no app
-          has access once none is left
+          removed, and that access it already holds works until it runs out; the app is off the list, which says, once
+          it is empty, that no app the person allowed keeps access
 
   alreadyRemoved:
     type: final
-    title: Say the app had no access any more, and take it off the list
-    source: apps/account-console/src/components/connected-apps.tsx:262
+    title: Say the entry was out of date, and take it off the list
+    description: >-
+      That consent ended before, on another page or by an administrator. The app may have been allowed again since,
+      under a new consent this page does not hold, so the page never says that it, or any app, has no access.
+    source: apps/account-console/src/components/connected-apps.tsx:295
     response:
       body:
-        outcome: 'alreadyRemoved: above the list, that the app no longer had access; it is off the list'
+        outcome: >-
+          alreadyRemoved: above the list, that the access listed had already ended and nothing was removed, and to reload
+          the page if the app was allowed again since; the entry is off the list
 
   dialogClosed:
     type: final
     title: Close the dialog with nothing removed, the focus back on its button
-    source: apps/account-console/src/components/connected-apps.tsx:313
+    source: apps/account-console/src/components/connected-apps.tsx:346
     response:
       body:
         outcome: "closed: nothing removed, and the focus is back on the app's Remove access"
@@ -187,7 +191,7 @@ states:
   removalSignedOut:
     type: final
     title: Say, in the dialog, that the person was signed out
-    source: apps/account-console/src/components/connected-apps.tsx:330
+    source: apps/account-console/src/components/connected-apps.tsx:363
     response:
       body:
         outcome: 'removalSignedOut: in the dialog, that the person was signed out and signs in again to go on'
@@ -195,7 +199,7 @@ states:
   removalRefused:
     type: final
     title: Say, in the dialog, that nothing was removed, with the refusal's code
-    source: apps/account-console/src/components/connected-apps.tsx:330
+    source: apps/account-console/src/components/connected-apps.tsx:363
     response:
       body:
         outcome: 'removalRefused: in the dialog, that the change was not made, with its code'
@@ -203,7 +207,7 @@ states:
   removalUndecided:
     type: final
     title: Say, in the dialog, that the access may have been removed, and to check the page
-    source: apps/account-console/src/components/connected-apps.tsx:330
+    source: apps/account-console/src/components/connected-apps.tsx:363
     response:
       body:
         outcome: 'removalUndecided: in the dialog, that the change may have been made, with its code, and to reload and check'
@@ -213,7 +217,7 @@ states:
   connected_apps_section.shown:
     type: final
     title: List a page of the apps that may use the account, the newest first
-    source: apps/account-console/src/components/connected-apps.tsx:440
+    source: apps/account-console/src/components/connected-apps.tsx:476
     response:
       status: 200
       headers:
@@ -222,8 +226,8 @@ states:
       body: >-
         the connected apps page: each app with what the server verified about it first, then how, its warnings, the name
         it gave itself, what it may do, when the person last allowed it, and Remove access; a link to more apps while
-        there are more, and back to the first ones on a later page; or, with nothing to list, that no app has access to
-        the account
+        there are more, and back to the first ones on a later page; or, with nothing to list, that no app the person
+        allowed keeps access to the account
 
   connected_apps_section.restarted:
     type: final

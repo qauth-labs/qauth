@@ -3800,12 +3800,12 @@
     "description": "The heading of the list of connected apps: the apps the person let use their account."
   },
   "account.connected-apps.none": {
-    "message": "No app has access to your account.",
-    "description": "The connected apps page's list when the person let no app use their account, or removed every one."
+    "message": "No app you allowed keeps access to your account.",
+    "description": "The connected apps page's list when the person let no app use their account, or removed every one. Do not say that no app has access: an app the service's operator runs is not asked for and is not listed."
   },
   "account.connected-apps.none-here": {
     "message": "No app is left on this page.",
-    "description": "The list when the person removed every app of the page shown, while there are other pages. Links to them follow."
+    "description": "The list when the person removed every app of the page shown, while there may be others: on other pages, links to which follow, or allowed since the page was loaded."
   },
   "account.connected-apps.more": {
     "message": "Show more",
@@ -3820,8 +3820,12 @@
     "description": "The first line of an app, where a verified app's web address stands, when the service could not verify who runs it."
   },
   "account.connected-apps.unverified-named": {
-    "message": "Unverified app (calls itself {name})",
-    "description": "An app the service could not verify, in one line, in what the page says after its access is removed. {name} is the name the app gave itself, which nobody checked, so it is marked as the app's own words."
+    "message": "Unverified app (calls itself {name}, App ID {id})",
+    "description": "An app the service could not verify, in one line, in what the page says after its access is removed. {name} is the name the app gave itself, which nobody checked, so it is marked as the app's own words. {id} is the identifier the service knows it by, as another app may give the same name."
+  },
+  "account.connected-apps.unverified-nameless": {
+    "message": "Unverified app (App ID {id})",
+    "description": "The same line for an app that gave no name. {id} is the identifier the service knows it by."
   },
   "account.connected-apps.how.published": {
     "message": "The app publishes its details at this address.",
@@ -3845,7 +3849,7 @@
   },
   "account.connected-apps.client-id": {
     "message": "App ID: <id></id>",
-    "description": "Under an unverified app that gave no name: the identifier the service knows it by, so two such apps can be told apart. The page puts the ID between the <id> tags; keep the tags, with nothing between them."
+    "description": "Under an unverified app, or one on a shared hosting address: the identifier the service knows it by, which tells it from another app of the same name or address. The page puts the ID between the <id> tags; keep the tags, with nothing between them."
   },
   "account.connected-apps.new-client": {
     "message": "This app registered itself recently.",
@@ -3861,31 +3865,31 @@
   },
   "account.connected-apps.scope.openid": {
     "message": "Verify your identity",
-    "description": "What an app may do: confirm who the person is when they sign in to it. The same words as on the page where the person allowed the app."
+    "description": "What an app may do: confirm who the person is when they sign in to it. The words QAuth ships for this permission, as on the page where the person allowed the app unless the service changed them there."
   },
   "account.connected-apps.scope.profile": {
     "message": "View your basic profile information",
-    "description": "What an app may do. The same words as on the page where the person allowed the app."
+    "description": "What an app may do. The words QAuth ships for this permission, as on the page where the person allowed the app unless the service changed them there."
   },
   "account.connected-apps.scope.email": {
     "message": "View your email address",
-    "description": "What an app may do. The same words as on the page where the person allowed the app."
+    "description": "What an app may do. The words QAuth ships for this permission, as on the page where the person allowed the app unless the service changed them there."
   },
   "account.connected-apps.scope.offline-access": {
     "message": "Keep you signed in when you are not using the app",
-    "description": "What an app may do. The same words as on the page where the person allowed the app."
+    "description": "What an app may do. The words QAuth ships for this permission, as on the page where the person allowed the app unless the service changed them there."
   },
   "account.connected-apps.scope.agent-readonly": {
     "message": "Read your data, without changing it",
-    "description": "What an app that acts for the person may do. The same words as on the page where the person allowed the app."
+    "description": "What an app that acts for the person may do. The words QAuth ships for this permission, as on the page where the person allowed the app unless the service changed them there."
   },
   "account.connected-apps.scope.agent-admin": {
     "message": "Change your settings and data",
-    "description": "What an app that acts for the person may do. The same words as on the page where the person allowed the app."
+    "description": "What an app that acts for the person may do. The words QAuth ships for this permission, as on the page where the person allowed the app unless the service changed them there."
   },
   "account.connected-apps.scope.agent-exec": {
     "message": "Take actions on your behalf",
-    "description": "What an app that acts for the person may do. The same words as on the page where the person allowed the app."
+    "description": "What an app that acts for the person may do. The words QAuth ships for this permission, as on the page where the person allowed the app unless the service changed them there."
   },
   "account.connected-apps.granted": {
     "message": "Allowed on",
@@ -3900,8 +3904,8 @@
     "description": "The title of the dialog that asks the person to confirm taking an app's access away. The app is shown under it."
   },
   "account.connected-apps.remove.body": {
-    "message": "The app can no longer renew its access to your account, and must ask you again to use it. Access it already holds works until it runs out.",
-    "description": "The text of the same dialog, under the app. Do not promise that the access ends at once: an access an app already holds works until it runs out."
+    "message": "The app can no longer renew its access to your account. Access it already holds works until it runs out.",
+    "description": "The text of the same dialog, under the app. Do not promise that the access ends at once: an access an app already holds works until it runs out. Do not promise that the app asks again either: one the service's operator runs may not have to."
   },
   "account.connected-apps.remove.cancel": {
     "message": "Cancel",
@@ -3916,8 +3920,8 @@
     "description": "What the connected apps page says once an app's access is removed. {app} is the app's verified web address, such as notes.example.com, or \"Unverified app\"."
   },
   "account.connected-apps.already-removed": {
-    "message": "That app no longer had access: {app}.",
-    "description": "What the connected apps page says when the person removed an app whose access was gone before, on another page or by an administrator. {app} is the app's verified web address, such as notes.example.com, or \"Unverified app\"."
+    "message": "The access listed for {app} had already ended, so nothing was removed. If you allowed this app again since, reload this page to see it.",
+    "description": "What the connected apps page says when the entry the person removed was out of date: that access was gone before, on another page or by an administrator. The app may have been allowed again since, so do not say that it has no access. {app} is the app's verified web address, such as notes.example.com, or \"Unverified app\"."
   },
   "account.error.not-found.title": {
     "message": "Page not found",
