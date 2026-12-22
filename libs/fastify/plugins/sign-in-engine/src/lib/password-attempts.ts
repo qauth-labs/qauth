@@ -9,8 +9,8 @@ import {
 import type { HardActionArming } from './password-hard-action';
 
 /**
- * THE FAILURE LADDER FOR THE LEGACY LOGIN ROUTES (#615). `/ui/login` and
- * `/auth/login` check a password outside the sign-in engine; while they
+ * THE FAILURE LADDER FOR THE LEGACY PASSWORD ROUTES (#615). `/auth/login` and
+ * the email verification check a password outside the sign-in engine; while they
  * exist they reserve and count on the engine's ladder, beside their own lock,
  * so guesses at one account add up across every surface, and they apply its
  * hard action. The order is the engine's password step's:

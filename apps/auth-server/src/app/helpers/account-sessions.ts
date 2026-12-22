@@ -11,9 +11,7 @@ import { emitUserEvent } from './user-events';
  * THE ACCOUNT'S SESSIONS (#1110; ADR-017 Decision 8, ADR-019 Decision 3,
  * ADR-020 §3): the live browser sessions of an account, ending one, and
  * signing out everywhere, as the account API's `account.sessions.*`
- * operations and the hosted account page (#844) both make them. The page
- * calls with its browser session as the owner, the API with the token's
- * user; the rules are these functions', so the two never drift apart.
+ * operations make them for the token's user.
  *
  * - **The list** is the account's live sessions in its realm, most recently
  *   used first, through the session service (`listLiveForUser`): never an

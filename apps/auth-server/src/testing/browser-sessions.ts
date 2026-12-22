@@ -371,23 +371,7 @@ export function createMemorySessionRedis(): MemorySessionRedis {
 /** The values to seed into a session's side record. */
 export interface FakeSideRecordSeed {
   identifier?: string;
-  csrfToken?: string;
   apiCsrfToken?: string;
-  /** Bound scopes by `client_id`. */
-  consentScopes?: Record<string, string[]>;
-  /** Bound resources by `client_id`; each client needs `consentScopes` too. */
-  consentResources?: Record<string, string[]>;
-  /**
-   * Whether the bound page was an agent's, by `client_id`; each client needs
-   * `consentScopes` too. A client left out was shown as no agent.
-   */
-  consentAgent?: Record<string, boolean>;
-  /**
-   * Whether the bound page said a stored consent already covers the request
-   * and showed no box (#916), by `client_id`; each client needs
-   * `consentScopes` too. A client left out was shown the box.
-   */
-  consentStored?: Record<string, boolean>;
 }
 
 /**
@@ -457,29 +441,8 @@ export function createBrowserSessionFixture(): BrowserSessionFixture {
       if (side !== undefined) {
         await writeSessionSideRecord(fastify, session, {
           identifier: side.identifier,
-          csrfToken: side.csrfToken,
           apiCsrfToken: side.apiCsrfToken,
         });
-        for (const clientId of [
-          ...Object.keys(side.consentResources ?? {}),
-          ...Object.keys(side.consentAgent ?? {}),
-          ...Object.keys(side.consentStored ?? {}),
-        ]) {
-          if (side.consentScopes?.[clientId] === undefined) {
-            throw new Error(`seed consentScopes for ${clientId} with its other bindings`);
-          }
-        }
-        for (const [clientId, scopes] of Object.entries(side.consentScopes ?? {})) {
-          await writeSessionSideRecord(fastify, session, {
-            consent: {
-              clientId,
-              scopes,
-              resources: side.consentResources?.[clientId] ?? [],
-              agent: side.consentAgent?.[clientId] ?? false,
-              stored: side.consentStored?.[clientId] ?? false,
-            },
-          });
-        }
       }
       return { session, cookie: await sessionCookie({ signer }, session) };
     },

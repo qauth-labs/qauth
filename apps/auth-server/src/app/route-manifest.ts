@@ -11,8 +11,10 @@ import type { FastifyPluginAsync } from 'fastify';
  * registered, and a module without a role cannot be listed.
  *
  * - `web` registers the browser-session endpoints, the `browser` routes of
- *   #486: authorize, the ceremony pages (the email verification page
- *   `GET /auth/verify` among them), `/consents` and wallet linking.
+ *   #486: authorize, the Interaction API and its browser legs, the email
+ *   verification page and its form, `/consents` and wallet linking. No module
+ *   is under `/ui/`: the ceremony app serves those paths (ADR-019 Decision 5,
+ *   #709), and the auth server answers `404` there.
  * - `api` registers the routes a client or a server calls with its own
  *   credentials, and the documents about the realm: token, introspection,
  *   revocation, userinfo, registration, discovery, JWKS, the stylesheet and
@@ -247,11 +249,51 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/interaction-api'),
   },
   {
+    // The page an account ceremony with no app to go back to ends on (#709).
+    module: 'interaction-account',
+    roles: ['web'],
+    plugins: [],
+    repositories: [],
+    load: () => import('./routes/interaction-account'),
+  },
+  {
     module: 'interaction-document',
     roles: ['api'],
     plugins: [],
     repositories: [],
     load: () => import('./routes/interaction-document'),
+  },
+  {
+    // The start of an upstream provider an authorization request routes to
+    // (#639, #709).
+    module: 'interaction-upstream',
+    roles: ['web'],
+    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
+    repositories: [
+      'adminGrants',
+      'authorizationCodes',
+      'events',
+      'oauthClients',
+      'oauthConsents',
+      'protectedResources',
+      'realmAuthMethodPlugins',
+      'realmScopes',
+      'realmUpstreamProviders',
+      'realms',
+      'refreshTokens',
+      'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
+      'userAttributes',
+      'userCredentials',
+      // The browsers that signed in to each account (#689): device recognition.
+      'userDevices',
+      'userRecoveryCodes',
+      'userRequiredActions',
+      'userSessionEpochs',
+      'users',
+    ],
+    load: () => import('./routes/interaction-upstream'),
   },
   {
     module: 'interaction-wallet',
@@ -487,6 +529,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     plugins: ['email'],
     repositories: ['emailVerificationTokens', 'userCredentials', 'users'],
     load: () => import('./routes/auth/resend-verification'),
+  },
+  {
+    module: 'auth/verify-form',
+    prefix: '/auth',
+    roles: ['web'],
+    plugins: ['email', 'failureLadder', 'password'],
+    repositories: ['emailVerificationTokens', 'userAttributes', 'userCredentials', 'users'],
+    load: () => import('./routes/auth/verify-form'),
   },
   {
     module: 'auth/verify-page',
@@ -806,155 +856,6 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     plugins: ['jwt', 'ssf'],
     repositories: ['adminGrants', 'events', 'oauthClients', 'realms', 'ssfStreams'],
     load: () => import('./routes/ssf'),
-  },
-  {
-    module: 'ui/account',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: [
-      'breachedPasswords',
-      'dpop',
-      'egress',
-      'email',
-      'failureLadder',
-      'jwt',
-      'password',
-      'sessions',
-    ],
-    repositories: [
-      'adminGrants',
-      'authorizationCodes',
-      'events',
-      'oauthClients',
-      'oauthConsents',
-      'protectedResources',
-      'realmAuthMethodPlugins',
-      'realmScopes',
-      'realmUpstreamProviders',
-      'realms',
-      'refreshTokens',
-      'sessions',
-      // The audience mappers the consent step lists (#703).
-      'tokenMappers',
-      'userAttributes',
-      'userCredentials',
-      // The browsers that signed in to each account (#689): device recognition.
-      'userDevices',
-      'userRecoveryCodes',
-      'userRequiredActions',
-      'userSessionEpochs',
-      'users',
-    ],
-    load: () => import('./routes/ui/account'),
-  },
-  {
-    module: 'ui/consent',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: ['dpop', 'egress', 'sessions'],
-    repositories: [
-      'adminGrants',
-      'authorizationCodes',
-      'events',
-      'oauthClients',
-      'oauthConsents',
-      'protectedResources',
-      'realmScopes',
-      'refreshTokens',
-      'sessions',
-      // The audience mappers the consent step lists (#703).
-      'tokenMappers',
-      'users',
-    ],
-    load: () => import('./routes/ui/consent'),
-  },
-  {
-    module: 'ui/login',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: ['egress', 'failureLadder', 'federation', 'password', 'sessions'],
-    repositories: [
-      'adminGrants',
-      'events',
-      'realmAuthMethodPlugins',
-      'realmUpstreamProviders',
-      'userCredentials',
-      // The browsers that signed in to each account (#689): device recognition.
-      'userDevices',
-      'users',
-    ],
-    load: () => import('./routes/ui/login'),
-  },
-  {
-    module: 'ui/passkey',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: ['sessions'],
-    repositories: ['adminGrants', 'events', 'realms', 'userCredentials', 'users'],
-    load: () => import('./routes/ui/passkey'),
-  },
-  {
-    module: 'ui/recovery-codes',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: ['sessions'],
-    repositories: ['adminGrants', 'events', 'realms', 'userCredentials', 'users'],
-    load: () => import('./routes/ui/recovery-codes'),
-  },
-  {
-    module: 'ui/resume',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: [],
-    repositories: [],
-    load: () => import('./routes/ui/resume'),
-  },
-  {
-    module: 'ui/totp',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: ['sessions'],
-    repositories: ['adminGrants', 'events', 'realms', 'userCredentials', 'users'],
-    load: () => import('./routes/ui/totp'),
-  },
-  {
-    module: 'ui/upstream',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
-    repositories: [
-      'adminGrants',
-      'authorizationCodes',
-      'events',
-      'oauthClients',
-      'oauthConsents',
-      'protectedResources',
-      'realmAuthMethodPlugins',
-      'realmScopes',
-      'realmUpstreamProviders',
-      'realms',
-      'refreshTokens',
-      'sessions',
-      // The audience mappers the consent step lists (#703).
-      'tokenMappers',
-      'userAttributes',
-      'userCredentials',
-      // The browsers that signed in to each account (#689): device recognition.
-      'userDevices',
-      'userRecoveryCodes',
-      'userRequiredActions',
-      'userSessionEpochs',
-      'users',
-    ],
-    load: () => import('./routes/ui/upstream'),
-  },
-  {
-    module: 'ui/verify',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: ['email', 'failureLadder', 'password'],
-    repositories: ['emailVerificationTokens', 'userAttributes', 'userCredentials', 'users'],
-    load: () => import('./routes/ui/verify'),
   },
 ];
 

@@ -48,6 +48,30 @@ export const WALLET_RETURN_PATH = `${WALLET_RETURN_PREFIX}return`;
  */
 export const WALLET_LINK_START_PATH = `${WALLET_RETURN_PREFIX}link`;
 
+/**
+ * Reserved for the auth server's own start of an upstream identity provider
+ * (#639, #709), which a browser is sent to and no page calls: it needs
+ * QAuth's cookies, which the proxy strips under `/ui/`, as the wallet routes
+ * do. No operation of this document sits under it.
+ */
+export const UPSTREAM_START_PREFIX = `${INTERACTION_API_PREFIX}/upstream/`;
+
+/**
+ * Where the authorization endpoint sends a browser whose request routes to an
+ * upstream provider (`qauth_upstream`, `qauth_link`): it starts the provider
+ * of `type` in the interaction, and leads the browser on to it.
+ */
+export function upstreamStartPath(type: string, interactionId: string): string {
+  return `${UPSTREAM_START_PREFIX}${encodeURIComponent(type)}/start?interaction=${encodeURIComponent(interactionId)}`;
+}
+
+/**
+ * The auth server's own page an account ceremony with no app to go back to
+ * ends on (#709), when the realm names no ceremony error page: `?result=`
+ * says how it ended.
+ */
+export const ACCOUNT_STATUS_PATH = `${INTERACTION_API_PREFIX}/account/status`;
+
 /** The fixed path the auth server serves this document at. */
 export const INTERACTION_OPENAPI_PATH = `${INTERACTION_API_PREFIX}/openapi.json`;
 

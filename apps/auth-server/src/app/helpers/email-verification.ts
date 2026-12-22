@@ -61,7 +61,7 @@ export interface RetryAfterReply {
  * Verify an email address with the mailed token and the account's password.
  *
  * The one implementation of the rules below. `POST /auth/verify` (JSON) and
- * `POST /ui/verify` (the form of the emailed link's page) both call it and
+ * `POST /auth/verify/form` (the form of the emailed link's page) both call it and
  * differ only in how they answer: the JSON route lets the errors reach the
  * error handler, the form renders a page with the same status for each.
  *
@@ -87,9 +87,8 @@ export interface RetryAfterReply {
  * The token must not become a password oracle, though: the per-IP rate limit
  * of the calling route caps guesses per address, not per account. So the
  * password check sits under the failed-login lockout (#115) with the SAME
- * identifiers as POST /auth/login and POST /ui/login: wrong passwords here
- * count against the account, and an account locked on either login route is
- * locked here too.
+ * identifiers as POST /auth/login: wrong passwords here count against the
+ * account, and an account locked there is locked here too.
  *
  * The realm is the request's (#489): the token, its credential and its user
  * are found in the realm the request's host named, so a token mailed for

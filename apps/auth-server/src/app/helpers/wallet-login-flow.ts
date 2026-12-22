@@ -63,7 +63,7 @@ import {
  * ## Why Redis, and what is stored in it
  *
  * The same store that already holds live browser sessions and the
- * pending-authorization stash. The flow record holds the invocation URI, which
+ * interactions. The flow record holds the invocation URI, which
  * embeds the request `state` — a bearer value: whoever holds it can consume the
  * pending presentation request exactly once. That is a real property and it is
  * accepted deliberately. The DATABASE stores only `sha256(state)` so a read-only
@@ -333,9 +333,7 @@ export function generateWalletFlowSecret(): string {
 /**
  * Store a flow record and return the handle addressing it.
  *
- * @throws whatever the session store throws — unlike the pending-authorization
- * stash, a failed write here CANNOT degrade to an inline fallback (there is no
- * URL to inline), so the caller must surface it as a failed sign-in attempt
+ * @throws whatever the session store throws: the caller must surface it as a failed sign-in attempt
  * rather than render a page that will never advance.
  */
 export async function createWalletLoginFlow(

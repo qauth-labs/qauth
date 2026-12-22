@@ -20,7 +20,7 @@ import {
   PERMISSION_ERROR,
 } from '../testing/database-users';
 import {
-  allowConsentScreen,
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootAuthServerOptions,
@@ -29,6 +29,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
   registerPasswordAccount,
@@ -325,8 +326,8 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(authorize.statusCode, authorize.body).toBe(302);
     let location = authorize.headers['location'];
     if (typeof location !== 'string') throw new Error('authorize did not redirect');
-    if (location.startsWith('/ui/consent?')) {
-      location = await allowConsentScreen(web, jar.header() as string, location);
+    if (leadsToCeremonyPage(authorize)) {
+      location = await allowConsentStep(web, jar.header() as string, authorize);
     }
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`authorize returned no code: ${location}`);

@@ -1,22 +1,17 @@
-import type { ClientDisplay } from '@qauth-labs/shared-interaction-client';
 import type { FastifyReply } from 'fastify';
 
-import { allowFormActionTo, formActionSourceOf } from './form-action';
 import { html, render, safe, type SafeHtml } from './html';
 import { uiStylesheetLink } from './ui-assets';
 
-export { formActionSourceOf } from './form-action';
-
 /**
  * The pages of RP-initiated logout (#675, `graphs/flows/core/logout`): what
- * the end-session route and its status page show in the browser.
+ * the end-session route and its status page show in the browser, while the
+ * realm names no ceremony error page. The question itself, the
+ * `logout_confirm` step, is the ceremony app's.
  *
- * Server-rendered like `/ui/login`: no script, the `/ui` pages' stylesheet
- * (#472) and one inline `<style>` carrying the per-request CSP nonce, and
- * nothing loaded from another origin. The
- * confirm form posts its answer to the Interaction API and works without
- * JavaScript; it is drawn here only while `INTERACTION_UI_ENABLED` is off,
- * when no ceremony app draws the `logout_confirm` step.
+ * Server-rendered: no script, the pages' shared stylesheet (#472) and one
+ * inline `<style>` carrying the per-request CSP nonce, and nothing loaded from
+ * another origin.
  *
  * No page shows anything the request carried: the refusal names no
  * parameter, and the status page takes none.
@@ -24,23 +19,6 @@ export { formActionSourceOf } from './form-action';
 
 /** What a page shows. */
 export type EndSessionPage =
-  /**
-   * The `logout_confirm` step as a plain form: the account it signs out, the
-   * app that asked when the request named one, and the three decisions.
-   */
-  | {
-      readonly kind: 'confirm';
-      /** Where the form posts: the Interaction API's answer of this interaction. */
-      readonly action: string;
-      /** The step's URN, the answer's `type`. */
-      readonly step: string;
-      /** The CSRF value of the step view. */
-      readonly csrf: string;
-      /** The account signed in on this browser, by the identifier it signed in with. */
-      readonly identifier: string;
-      /** Who the app is, when the request named a client. */
-      readonly client?: ClientDisplay;
-    }
   /** The browser holds no session of the realm now. */
   | { readonly kind: 'signed_out' }
   /** The status page, while the browser still holds a session. */
@@ -59,44 +37,8 @@ export type EndSessionPage =
   /** A refused request: nothing ended, and the browser is not redirected. */
   | { readonly kind: 'refused'; readonly traceId: string };
 
-/** The app as the confirm page names it: its verified domain first, then its declared name. */
-function appOf(client: ClientDisplay): SafeHtml {
-  const domain = client.verifiedDomain?.host;
-  const declared = client.declaredName;
-  if (domain !== undefined && declared !== undefined) {
-    return html`<strong>${declared}</strong> (${domain})`;
-  }
-  if (domain !== undefined) return html`<strong>${domain}</strong>`;
-  if (declared !== undefined) {
-    return html`<strong>${declared}</strong> (a name the app gave itself)`;
-  }
-  return html`An app`;
-}
-
 function content(page: EndSessionPage): { title: string; body: SafeHtml } {
   switch (page.kind) {
-    case 'confirm':
-      return {
-        title: 'Sign out?',
-        body: html`<form method="post" action="${page.action}">
-          <h1>Sign out?</h1>
-          ${
-            page.client === undefined
-              ? html`<p>A sign-out was requested for this browser.</p>`
-              : html`<p>${appOf(page.client)} asks to sign you out.</p>`
-          }
-          <p>Signed in as <strong>${page.identifier}</strong>.</p>
-          <input type="hidden" name="type" value="${page.step}" />
-          <input type="hidden" name="csrf" value="${page.csrf}" />
-          <button type="submit" name="decision" value="logout">Sign out</button>
-          <button type="submit" name="decision" value="logout_all" class="secondary">
-            Sign out of all accounts
-          </button>
-          <button type="submit" name="decision" value="stay" class="secondary">
-            Stay signed in
-          </button>
-        </form>`,
-      };
     case 'signed_out':
       return {
         title: 'You are signed out',
@@ -177,26 +119,21 @@ export function endSessionPage(page: EndSessionPage, cspNonce: string): string {
 
 /**
  * Send a page with the headers every answer of these pages carries: HTML,
- * `Cache-Control: no-store` (the confirm form holds a CSRF value) and
- * `Referrer-Policy: no-referrer`, as the verification page sets it. A
- * confirm page whose answer may go back to an app allows that app's origin in
- * `form-action` beside the page's own ({@link formActionSourceOf}).
+ * `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, as the
+ * verification page sets it.
  *
  * @param reply - the reply to answer on.
  * @param statusCode - 200, or 400 for a refusal.
  * @param page - what to show.
- * @param returnTo - the registered URI the confirm form's answer may redirect to.
  */
 export function sendEndSessionPage(
   reply: FastifyReply,
   statusCode: number,
-  page: EndSessionPage,
-  returnTo?: string
+  page: EndSessionPage
 ): FastifyReply {
   reply.header('Content-Type', 'text/html; charset=utf-8');
   reply.header('Cache-Control', 'no-store');
   reply.header('Referrer-Policy', 'no-referrer');
-  allowFormActionTo(reply, returnTo === undefined ? undefined : formActionSourceOf(returnTo));
   reply.code(statusCode);
   return reply.send(endSessionPage(page, reply.cspNonce.style));
 }

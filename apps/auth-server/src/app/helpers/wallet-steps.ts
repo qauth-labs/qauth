@@ -127,14 +127,12 @@ const PASSKEY_STEP = stepUrn('webauthn_get');
  * Whether a sign-in with a wallet may stand beside `record`'s step, before
  * asking whether the realm can take a wallet's credential: beside the first
  * step of a sign-in, the identifier step or the passkey-first one, of an
- * authorization request or of the account page. Before anyone is named, so the
+ * authorization request or of an account interaction. Before anyone is named, so the
  * offer is the same for every account (ADR-017 Decision 4).
  *
  * Never where a wallet sign-in would drop what the interaction holds, or not
  * be what it asks for: a registration, a password reset, a set-up
- * (`qauth_action`, #1108), an upstream link (#670), or the account page's
- * fresh sign-in before a change, which asks for the account's strongest
- * factor (ADR-017 Decision 8).
+ * (`qauth_action`, #1108) or an upstream link (#670).
  */
 export function mayOfferWallet(record: InteractionRecord): boolean {
   if (record.purpose === 'authorization') {

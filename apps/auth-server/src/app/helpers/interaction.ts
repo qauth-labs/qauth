@@ -198,7 +198,7 @@ export interface InteractionView {
    * browser `303` to the client's `redirect_uri`, and Chromium and WebKit
    * check `form-action` on that redirect too (helpers/form-action.ts). The
    * URI's origin, or a native app's scheme. Absent when every answer stays on
-   * the realm origin (an account page, a logout).
+   * the realm origin (an account interaction, a logout).
    */
   readonly formAction?: string;
   /**
@@ -307,7 +307,7 @@ export type InteractionState =
       readonly request: AccountRequest;
       /** The upstream identity a `link` interaction attaches (#670, #844), while there is one. */
       readonly upstreamLink?: UpstreamLink;
-      /** The browser session the account page's interaction started for (#844). */
+      /** The browser session the account interaction started for (#844). */
       readonly carriedSession?: CarriedSession;
     })
   | (InteractionStateFields & {
@@ -1027,7 +1027,7 @@ async function createInteraction(
     await insertInteraction(request.server.redis, interactionIdHash(id), record);
   } catch (error) {
     // The request, or the request with its first step, is too large to hold
-    // through a ceremony, as the pending-authorization stash refuses one.
+    // through a ceremony.
     if (
       error instanceof InteractionRequestTooLargeError ||
       error instanceof InteractionRecordTooLargeError
@@ -1147,14 +1147,14 @@ export async function startMailedPassInteraction(
 
 /** The input of {@link startAccountInteraction}. */
 export interface StartAccountInteractionInput {
-  /** What the account page asked for, and the page the interaction returns to. */
+  /** What the interaction is for, and where it goes on to. */
   readonly request: AccountRequest;
   /** The first step: the identifier step, or the engine's passkey-first round. */
   readonly step: InteractionStep;
   readonly personal?: InteractionPersonalData;
   /** The engine's transaction of a passkey-first first step (#651). */
   readonly signInTransaction?: SignInTransaction;
-  /** The browser session the page was opened with, when there was one. */
+  /** The browser session it started with, when there was one. */
   readonly carriedSession?: CarriedSession;
   /**
    * Who the interaction is for, when it asks for no sign-in: the browser
@@ -1162,7 +1162,7 @@ export interface StartAccountInteractionInput {
    * that session to be live (#963).
    */
   readonly transaction?: InteractionTransaction;
-  /** The upstream link a `link` interaction asks for (#670): `requested`. */
+  /** The upstream link its sign-in holds (#670), when one follows a refused link (#1081). */
   readonly upstreamLink?: UpstreamLink;
   /**
    * The flow secrets the browser keeps: those a finished interaction left
@@ -1173,14 +1173,13 @@ export interface StartAccountInteractionInput {
 }
 
 /**
- * Start an interaction for the hosted account page (#844): a sign-in, a
- * fresh sign-in before a change, an enrolment or an upstream link, of
- * purpose `account`, in the request's realm, bound to this browser as
- * {@link startInteraction} binds one. It names no client, and its
- * transaction starts empty: whoever opened the page signs in again in it.
- * A wallet link (#620) is the exception: it is for the browser session it was
- * started with, whose transaction it holds. It finishes at the account page
- * its request names.
+ * Start an interaction of an account that no app's request started (#844): a
+ * sign-in or a wallet link, of purpose `account`, in the request's realm,
+ * bound to this browser as {@link startInteraction} binds one. It names no
+ * client, and a sign-in's transaction starts empty: whoever opened it signs
+ * in in it. A wallet link (#620) is for the browser session it was started
+ * with, whose transaction it holds. It goes on to the path its request names,
+ * or ends on the page that says how it ended.
  *
  * @throws {InvalidRequestError} as {@link startInteraction}
  */

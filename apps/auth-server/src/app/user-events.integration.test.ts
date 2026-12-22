@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  allowConsentScreen,
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -14,6 +14,7 @@ import {
   type E2eInfrastructure,
   extractCsrfToken,
   generateJwtPem,
+  leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
   registerPasswordAccount,
@@ -247,8 +248,8 @@ describe('user events go to the event store (real containers)', () => {
     let location = authorize.headers['location'];
     if (typeof location !== 'string') throw new Error('authorize did not redirect');
     // An agent client never skips the consent screen (ADR-015 Decision 11).
-    if (location.startsWith('/ui/consent?')) {
-      location = await allowConsentScreen(app, jar.header() as string, location);
+    if (leadsToCeremonyPage(authorize)) {
+      location = await allowConsentStep(app, jar.header() as string, authorize);
     }
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`authorize returned no code: ${location}`);

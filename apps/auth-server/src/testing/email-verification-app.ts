@@ -5,8 +5,8 @@ import { type Mock, vi } from 'vitest';
 
 import { securityHeadersPlugin } from '../app/plugins/security-headers';
 import verifyApiRoute from '../app/routes/auth/verify';
+import verifyFormRoute from '../app/routes/auth/verify-form';
 import verifyPageRoute from '../app/routes/auth/verify-page';
-import uiVerifyRoute from '../app/routes/ui/verify';
 import { createFakeCookieSigner } from './cookie-keys';
 import { createFakePasswordAttempts, type FakePasswordAttempts } from './password-attempts';
 import { testPolicyStore } from './realm-policies';
@@ -98,7 +98,7 @@ export interface EmailVerificationStubs {
 }
 
 /**
- * A Fastify instance with the three routes at `/auth/verify` and `/ui/verify`
+ * A Fastify instance with the three routes at `/auth/verify` and `/auth/verify/form`
  * — the JSON API, the mailed link's page and its form — behind the real
  * security headers (#113), form-body parser and Zod compilers, with the realm
  * resolver's decoration and the database, Redis and password hasher stubbed.
@@ -158,7 +158,7 @@ export async function buildEmailVerificationApp(): Promise<{
 
   await app.register(verifyApiRoute, { prefix: '/auth' });
   await app.register(verifyPageRoute, { prefix: '/auth' });
-  await app.register(uiVerifyRoute, { prefix: '/ui' });
+  await app.register(verifyFormRoute, { prefix: '/auth' });
   await app.ready();
   return { app, stubs };
 }

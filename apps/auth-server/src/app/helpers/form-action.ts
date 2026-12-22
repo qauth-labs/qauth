@@ -1,5 +1,3 @@
-import type { FastifyReply } from 'fastify';
-
 /**
  * THE `form-action` OF A PAGE WHOSE FORM'S ANSWER LEAVES THE REALM ORIGIN.
  *
@@ -31,20 +29,4 @@ export function formActionSourceOf(uri: string): string | undefined {
   }
   const source = url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : url.protocol;
   return CSP_SOURCE.test(source) ? source : undefined;
-}
-
-/**
- * Allow `source` (from {@link formActionSourceOf}) in the reply's
- * `form-action`, beside the page's own origin. Nothing changes for an
- * `undefined` source, or a reply whose policy names no `form-action 'self'`.
- */
-export function allowFormActionTo(reply: FastifyReply, source: string | undefined): void {
-  if (source === undefined || !CSP_SOURCE.test(source)) return;
-  const csp = reply.getHeader('content-security-policy');
-  if (typeof csp !== 'string' || !csp.includes("form-action 'self'")) return;
-  if (csp.includes(`form-action 'self' ${source}`)) return;
-  reply.header(
-    'Content-Security-Policy',
-    csp.replace("form-action 'self'", `form-action 'self' ${source}`)
-  );
 }

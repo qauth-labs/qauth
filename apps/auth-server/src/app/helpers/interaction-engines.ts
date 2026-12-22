@@ -48,7 +48,7 @@ import {
   createServerLadderParts,
   passwordFailureClearing,
 } from './password-attempts';
-import { mailedPassResetAllowed, resetAllowed, signInNotBefore } from './password-reset';
+import { resetAllowed, signInNotBefore } from './password-reset';
 import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
@@ -129,9 +129,8 @@ export interface InteractionEngines {
   readonly forRequest: <T>(request: FastifyRequest, rounds: () => Promise<T>) => Promise<T>;
   /**
    * The accounts' recovery codes (#649), which the engines redeem and show
-   * once. The hosted account page's regeneration (#844) calls `regenerate`,
-   * inside {@link forRequest}, after a fresh authentication, as the account
-   * API's does over its own ports (#1109, `account-factors.ts`).
+   * once. The account API's regeneration runs over ports of its own (#1109,
+   * `account-factors.ts`).
    */
   readonly recoveryCodes: RepositoryRecoveryCodes;
   /**
@@ -264,7 +263,7 @@ function engineCodeSender(
  * (`unclaimed-accounts.ts`).
  *
  * Both reset a password (#642; ADR-017 Decision 8) from the password step,
- * while the hosted pages are on and the client is usable (`resetAllowed`),
+ * while the client is usable (`resetAllowed`),
  * read again on every round: an 8-digit recovery code to an enabled account
  * with a password, any other authenticator the account holds, then a new
  * password that meets the realm's policy. The new password, the verified
@@ -304,10 +303,7 @@ export function createInteractionEngines(
 ): InteractionEngines {
   const fipa = options.transport === 'fipa';
   const mailer = createEngineMailer(fastify, options.tasks);
-  const ladder = createServerLadderParts(fastify, {
-    notices: mailer.passwordDisabledNotices,
-    hostedPages: env.INTERACTION_UI_ENABLED === true,
-  });
+  const ladder = createServerLadderParts(fastify, { notices: mailer.passwordDisabledNotices });
   // The round limits (#636): the end-user IP's and its bucket's. The
   // Interaction API's client is not authenticated, so no client row; the
   // FiPA endpoint's is (ADR-017 Decision 7).
@@ -347,16 +343,13 @@ export function createInteractionEngines(
   // The recovery codes (#649) and the authenticator app (#653), as the
   // account API builds them too (`factor-ports.ts`). The app is asked after
   // the first factor of an account that holds one, and set up when the MFA
-  // policy needs a second factor the account lacks; its hard action is armed
-  // only while the hosted pages, where a recovery code is redeemed, are on,
-  // and a passkey counts as a usable second factor only while passkey
-  // sign-in is on.
+  // policy needs a second factor the account lacks; a passkey counts as a
+  // usable second factor only while passkey sign-in is on.
   const { recoveryCodes, totp } = createServerFactorPorts(fastify, {
     mailer,
     realmOf,
     ladder: ladder.ladder,
     requestOf: () => roundRequests.getStore(),
-    hostedPages: env.INTERACTION_UI_ENABLED === true,
     passkeys: fastify.passkeySignIn === true,
   });
   // The one password policy (#634), as registration checks it.
@@ -447,7 +440,7 @@ export function createInteractionEngines(
       allowed: async ({ realmId, clientId }) => {
         // The start a mailed pass carries (#637; ADR-017 Decision 5): on the
         // hosted pages, for no client.
-        if (clientId === MAILED_PASS_ENGINE_CLIENT_ID) return !fipa && mailedPassResetAllowed();
+        if (clientId === MAILED_PASS_ENGINE_CLIENT_ID) return !fipa;
         const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
         // The FiPA endpoint (ADR-017 Decision 8): the client's first-party
         // `flows` list `reset`.
@@ -594,7 +587,7 @@ export function createInteractionEngines(
       recoveryCodes,
       // The session epoch (#642): a sign-in in progress that began before
       // its account's last reset ends, as does one that began before the
-      // account page last changed its password (#844).
+      // person last changed its password (#844).
       sessionEpochs: {
         notBefore: ({ realmId, userId }) => signInNotBefore(fastify, realmId, userId),
       },
@@ -627,7 +620,7 @@ export function createInteractionEngines(
  * would register an account but not the pass's address, and no sign-in: when
  * an account holds the address by the time its mailbox is proved, the
  * registration finds no first factor it may offer and ends with the engine's
- * `redirect`, and the person signs in at the account page instead.
+ * `redirect`, and the person signs in to that account instead.
  */
 export const MAILED_PASS_REGISTRATION_STEPS: NonNullable<RoundContext['serves']> = Object.freeze([
   'identifier',
@@ -663,11 +656,11 @@ export function requestRoundFlagsOf(
       ? { flow: 'register', serves: MAILED_PASS_REGISTRATION_STEPS }
       : { flow: 'reset' };
   }
-  // The authorization request, when the interaction is for one; the hosted
-  // account page's (#844) is for no client.
+  // The authorization request, when the interaction is for one; an account
+  // interaction (#844) is for no client.
   const authorization = state.purpose === 'authorization' ? state.request : undefined;
   // A set-up the request asks for (`qauth_action`, #1108): a fresh sign-in
-  // and the factor it binds, as on the account page; nobody registers.
+  // and the factor it binds; nobody registers.
   const setUp = asksForSetUp(authorization);
   return {
     // `prompt=create` (#640): the engine's rounds are a registration's; a

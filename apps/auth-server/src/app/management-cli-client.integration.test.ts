@@ -15,7 +15,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  allowConsentScreen,
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -23,6 +23,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  leadsToCeremonyPage,
   pkcePair,
   registerPasswordAccount,
   resetE2eState,
@@ -304,8 +305,8 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     });
     expect(response.statusCode, response.body).toBe(302);
     let location = response.headers['location'] as string;
-    const consentShown = location.startsWith('/ui/consent?');
-    if (consentShown) location = await allowConsentScreen(app(), cookie, location);
+    const consentShown = leadsToCeremonyPage(response);
+    if (consentShown) location = await allowConsentStep(app(), cookie, response);
 
     // The browser lands on the client's own listener, port included.
     const callback = new URL(location);

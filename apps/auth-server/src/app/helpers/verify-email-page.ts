@@ -5,18 +5,18 @@ import { uiStylesheetLink } from './ui-assets';
 
 /**
  * The page behind the emailed verification link (`GET /auth/verify?token=…`)
- * and the answers of its form (`POST /ui/verify`).
+ * and the answers of its form (`POST /auth/verify/form`).
  *
- * Server-rendered like `/ui/login`: no script, no inline style, the `/ui`
- * pages' stylesheet (#472), and nothing loaded from another origin. The form
- * posts to `/ui/verify` and works without JavaScript.
+ * Server-rendered: no script, no inline style, the pages' shared stylesheet
+ * (#472), and nothing loaded from another origin. The form works without
+ * JavaScript.
  *
  * Interim: the email-code step (#638) and the hosted account verification UI
  * (#644) replace link verification and this page.
  */
 
 /** Where the form posts. */
-export const VERIFY_FORM_ACTION = '/ui/verify';
+export const VERIFY_FORM_ACTION = '/auth/verify/form';
 
 /** What the page shows. */
 export type VerifyEmailPageState =

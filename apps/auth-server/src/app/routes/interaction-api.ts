@@ -31,6 +31,7 @@ import { env } from '../../config/env';
 import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
 import {
   accountCeremonies,
+  accountEndUrl,
   accountRoundOf,
   cancelAccountInteraction,
   engineClientIdOf,
@@ -41,7 +42,6 @@ import {
   ACCOUNT_SETUP_STEP,
   type AccountSetupAnswer,
   type AccountSetupDependencies,
-  accountSetupEndUrl,
   type AccountSetupResult,
   decideAccountSetup,
 } from '../helpers/account-setup';
@@ -892,9 +892,6 @@ async function decideAnswer(
   const signingInToLink =
     state.purpose !== 'mailed_pass' && state.upstreamLink?.state === 'signing_in';
   const realmId = requestRealm(request).id;
-  // The authorization request, when the interaction is for one; the hosted
-  // account page's (#844) is for no client.
-  const authorization = state.purpose === 'authorization' ? state.request : undefined;
   // The engine counts by the client id as it is; an event carries it only
   // when the envelope's bound allows (a CIMD URL can be longer).
   const eventClientId = eventClientIdOf(state);
@@ -909,18 +906,17 @@ async function decideAnswer(
     client: { id: engineClientId },
     // What the request asked for: a registration, the switch between a
     // sign-in and a registration, a fresh sign-in, the provider a link
-    // withholds. Every sign-in of the account page is a fresh one too, which
-    // may bind a factor (#844).
+    // withholds. Every sign-in of an account interaction is a fresh one too
+    // (#844).
     ...requestRoundFlagsOf(state, linking),
-    ...(state.purpose === 'account' ? accountRoundOf(state.request) : {}),
+    ...(state.purpose === 'account' ? accountRoundOf() : {}),
     receivedAt,
     ...ladderEndUserIp(request),
     environment,
     sendCode,
     // A pick of an upstream provider (#639) starts it, bound to this
-    // interaction once the round's state is written; the way back from the
-    // provider is this ceremony page. On a sign-in to link an upstream
-    // account (#670) the callback takes another provider only as proof of an
+    // interaction once the round's state is written. On a sign-in to link an
+    // upstream account (#670) the callback takes another provider only as proof of an
     // account that already holds the identity it proves. The start a mailed
     // pass carries (#637) is a reset or a registration, which no provider
     // proves: it offers none.
@@ -934,8 +930,6 @@ async function decideAnswer(
             {
               interactionId: interactionIdOf(request),
               revision: state.revision + 1,
-              mode: 'interaction',
-              wayBack: ceremonyPageUrl(request),
             },
             answered.upstream
           ),
@@ -1033,8 +1027,8 @@ async function decideAnswer(
     // An account holds the address now, which none did when the pass was
     // mailed: once its mailbox is proved, the registration has no first
     // factor it may offer (MAILED_PASS_REGISTRATION_STEPS), and nothing was
-    // created. The start ends, and the person signs in to that account at
-    // the account page, the address filled in (#637).
+    // created. The start ends, and the person signs in to that account, the
+    // address filled in (#637).
     const identifier = state.signInTransaction?.identifier;
     answered.mailedPass(identifier === undefined ? {} : { loginHint: identifier });
     return { kind: 'finished' };
@@ -1050,17 +1044,14 @@ async function decideAnswer(
 export default async function (fastify: FastifyInstance) {
   const engines = createInteractionEngines(fastify);
   const catalog = upstreamProviderCatalog(fastify);
-  // The sign-in an account set-up hands over to (#1388), as the account
-  // page starts it. Its engines' mail registers a hook, so its tasks are
-  // made here.
+  // The sign-in an account set-up hands over to (#1388). Its engines' mail
+  // registers a hook, so its tasks are made here.
   const ceremonies = accountCeremonies(fastify, createBackgroundTasks(fastify));
   // The sign-in a device code entry needs again (#660): its session ended
   // meanwhile, or is too old for what the consent grants. It carries the code
   // entry, which starts over once it finishes.
   const deviceSignIn: DeviceSignIn = (request, reply, entry) =>
     ceremonies.start(request, reply, {
-      intent: 'sign_in',
-      returnTo: '/ui/account',
       device: entry.userCode === undefined ? {} : { userCode: entry.userCode },
       ...(entry.secrets === undefined ? {} : { secrets: entry.secrets }),
     });
@@ -1135,9 +1126,9 @@ export default async function (fastify: FastifyInstance) {
     keyGenerator: realmRateLimitKey,
   };
   // An answer per address, in two buckets read once the body is parsed: one
-  // that carries a credential spends the sign-in form's budget, as one
-  // `POST /ui/login` does, and any other answer, such as the identifier
-  // before a password, the authorization endpoint's.
+  // that carries a credential spends the sign-in's own budget
+  // (`LOGIN_RATE_LIMIT`), and any other answer, such as the identifier before a
+  // password, the authorization endpoint's.
   const answerRateLimit = {
     hook: 'preHandler' as const,
     keyGenerator: interactionAnswerRateLimitKey,
@@ -1461,20 +1452,18 @@ export default async function (fastify: FastifyInstance) {
           }
           if (result.purpose === 'account_setup') {
             // The set-up ended (#1388). A stored credential goes on to a
-            // sign-in to the account page with it, in this browser: the
-            // set-up signed nobody in (ADR-017 Decisions 5 and 10). A link
-            // that could no longer be used goes to the account page.
+            // sign-in with it, in this browser: the set-up signed nobody in
+            // (ADR-017 Decisions 5 and 10). A link that could no longer be
+            // used ends on the page that says so.
             if (accountSetup === undefined)
               throw new Error('an account set-up finished without a result');
             if (accountSetup.kind === 'refused') {
               return respond(request, reply, parsed.encoding, {
-                location: accountSetupEndUrl(request),
+                location: accountEndUrl(fastify, request, 'refused'),
               });
             }
             return respond(request, reply, parsed.encoding, {
               location: await ceremonies.start(request, reply, {
-                intent: 'sign_in',
-                returnTo: '/ui/account',
                 secrets: result.continuation.secrets,
                 ...(accountSetup.loginHint === undefined
                   ? {}
@@ -1486,8 +1475,7 @@ export default async function (fastify: FastifyInstance) {
             // The start a mailed pass carried finished (#637): the password
             // is reset, or the account registered, and nobody signed in
             // (ADR-017 Decisions 5 and 10). The browser goes on to a sign-in
-            // to the account page with the address, as after an account's
-            // set-up (#1388).
+            // with the address, as after an account's set-up (#1388).
             if (mailedPass === undefined)
               throw new Error('a mailed pass start finished without its address');
             // The start is done: the pass takes no other past the caps, and
@@ -1501,8 +1489,6 @@ export default async function (fastify: FastifyInstance) {
               });
             return respond(request, reply, parsed.encoding, {
               location: await ceremonies.start(request, reply, {
-                intent: 'sign_in',
-                returnTo: '/ui/account',
                 secrets: result.continuation.secrets,
                 ...(mailedPass.loginHint === undefined ? {} : { loginHint: mailedPass.loginHint }),
               }),
@@ -1541,8 +1527,8 @@ export default async function (fastify: FastifyInstance) {
             });
           }
           if (result.purpose === 'account') {
-            // The account page's sign-in finished (#844): an upstream link
-            // it holds is attached, and the browser goes back to the page.
+            // An account's own ceremony finished (#844): an upstream link it
+            // holds is attached, and the browser goes on.
             return respond(request, reply, parsed.encoding, {
               location: await finishAccountInteraction(fastify, request, reply, result, {
                 how: signedIn,
@@ -1665,11 +1651,11 @@ export default async function (fastify: FastifyInstance) {
                       cancelDeviceInteraction(fastify, request)
                     : result.purpose === 'account_setup'
                       ? // Nothing was stored, and the set-up link works until it expires (#1388).
-                        accountSetupEndUrl(request)
+                        accountEndUrl(fastify, request, 'cancelled')
                       : result.purpose === 'mailed_pass'
-                        ? // Nothing was reset or registered: the account page,
-                          // which a signed-out browser signs in to (#637).
-                          accountSetupEndUrl(request)
+                        ? // Nothing was reset or registered, and the pass still
+                          // carries a start (#637).
+                          accountEndUrl(fastify, request, 'cancelled')
                         : await cancelAuthorization(fastify, request, result.request),
       });
     }

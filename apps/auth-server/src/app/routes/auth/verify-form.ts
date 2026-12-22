@@ -60,7 +60,7 @@ type VerifyForm = z.infer<typeof verifyFormSchema>;
  * verifies only at a host of its account's realm, whose issuer it names
  * (#870); at another realm's host it is an unknown token (`400`).
  *
- * Under `/ui/*` with the other browser forms, not on `POST /auth/verify`: that
+ * On a path of its own, not on `POST /auth/verify`: that
  * route is the stable JSON API, answers on endpoint hosts and reads no cookie,
  * and this one needs the login-CSRF cookie (a `browser` route).
  *
@@ -70,18 +70,20 @@ type VerifyForm = z.infer<typeof verifyFormSchema>;
  * wrong passwords count toward the failed-login lockout through the helper.
  *
  * Interim: the email-code step (#638) and the hosted account verification UI
- * (#644) replace link verification.
+ * (#644) replace link verification. It is not under `/ui/` (#709): the auth
+ * server answers nothing there (ADR-019 Decision 5), and the proxy strips the
+ * cookie this route needs.
  */
 export default async function (fastify: FastifyInstance) {
   fastify.withTypeProvider<ZodTypeProvider>().post(
-    '/verify',
+    '/verify/form',
     {
       schema: {
         description:
           'Submit the form of the emailed verification link (GET /auth/verify): the token and the account password. Verifies as POST /auth/verify does and answers a page with the status that route answers.',
         tags: ['UI'],
         'x-qauth-stability': 'stable',
-        // As on POST /ui/login: the schema's 400 (and the rate limiter's 429,
+        // The schema's 400 (and the rate limiter's 429,
         // listed for every limited route) are problem documents; the outcomes
         // in the table above, and the 403 of a failed CSRF check, are pages.
         'x-qauth-errors': [400],
@@ -99,7 +101,7 @@ export default async function (fastify: FastifyInstance) {
     async (request, reply) => {
       const body = request.body as VerifyForm;
 
-      // Signed double-submit CSRF, as POST /ui/login checks it: the cookie's
+      // Signed double-submit CSRF: the cookie's
       // signature, then a timing-safe comparison with the submitted field.
       const cookieCsrf = await verifyLoginCsrfCookie(
         fastify,

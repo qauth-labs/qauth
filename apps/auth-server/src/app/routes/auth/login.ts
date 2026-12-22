@@ -111,7 +111,7 @@ export default async function (fastify: FastifyInstance) {
         }
 
         // The per-account failure ladder (#615, ADR-017 Decision 7), beside
-        // the lock above and shared with /ui/login and the sign-in engine:
+        // the lock above and shared with the sign-in engine:
         // keyed on the address's keyed HMAC, it reserves the attempt before
         // the password is read. An attempt inside the account's wait is
         // refused like a locked one, neither verified nor counted; a store
@@ -192,8 +192,7 @@ export default async function (fastify: FastifyInstance) {
         // gate, or the account is disabled, throw the same generic error. None
         // of them may get a token, and none may be distinguishable from a
         // wrong password (same 401, same timing floor, same failed-attempt
-        // accounting) — as /ui/login does. The attempt, counted before
-        // verification, stays counted (#115).
+        // accounting). The attempt, counted before verification, stays counted (#115).
         if (check.status !== 'ok' || unverified || !user || !user.enabled) {
           // The attempt stays counted on the ladder. At its hard ceiling the
           // hard action (#615) may disable the password of an enabled

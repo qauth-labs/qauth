@@ -6,7 +6,7 @@ import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type J
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  allowConsentScreen,
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -15,6 +15,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
   registerPasswordAccount,
@@ -214,8 +215,8 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
     });
     expect(response.statusCode).toBe(302);
     let location = response.headers['location'] as string;
-    if (location.startsWith('/ui/consent?')) {
-      location = await allowConsentScreen(app, jar.header() as string, location);
+    if (leadsToCeremonyPage(response)) {
+      location = await allowConsentStep(app, jar.header() as string, response);
     }
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`authorize returned no code: ${location}`);

@@ -15,12 +15,12 @@ import { type VerifyBody, verifyBodySchema, verifyResponseSchema } from '../../s
  * The rules — token hashed before the lookup, one generic error for every
  * unusable token, single use, token AND password, the shared failed-login
  * lockout — live in `verifyEmailAddress()` (`helpers/email-verification.ts`),
- * which the emailed link's form (`POST /ui/verify`) calls too. This route is
+ * which the emailed link's form (`POST /auth/verify/form`) calls too. This route is
  * the JSON transport: errors reach the error handler as problem documents.
  *
  * Rate limiting prevents brute-force attacks (VERIFICATION_RATE_LIMIT requests
  * per VERIFICATION_RATE_WINDOW per address and realm, 10 per 15 minutes by
- * default); `POST /ui/verify` has the same limit.
+ * default); `POST /auth/verify/form` has the same limit.
  *
  * POST, never a verifying GET. Verifying is a state change with consequences:
  * it marks the credential's email as verified, and relying parties may link

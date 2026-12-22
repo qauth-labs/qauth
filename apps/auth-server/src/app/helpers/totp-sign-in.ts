@@ -38,12 +38,10 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  *   copied out of the signer's buffer, which is overwritten at once.
  * - **The issuer** an authenticator app shows: the host of the realm's
  *   issuer.
- * - **The hard action's arming** (ADR-017 Decision 7): the hosted pages are
- *   on (`INTERACTION_UI_ENABLED`, where a recovery code is redeemed), and the
- *   account keeps an unused recovery code or another usable second factor (a
- *   passkey that is not disabled, while passkey sign-in is on). Otherwise the
- *   100th wrong code disables nothing, and the ladder alone holds the guesses
- *   back.
+ * - **The hard action's arming** (ADR-017 Decision 7): the account keeps an
+ *   unused recovery code or another usable second factor (a passkey that is
+ *   not disabled, while passkey sign-in is on). Otherwise the 100th wrong
+ *   code disables nothing, and the ladder alone holds the guesses back.
  * - **The notices**, to the address of the account's password, as a passkey's
  *   are: "an authenticator app was added" after a binding, which also ends
  *   the TOTP counter's run; "your authenticator app was turned off" after the
@@ -161,11 +159,6 @@ export interface ServerTotpDependencies {
     binding: { readonly realmId: string; readonly userId: string; readonly credentialId: string },
     tx: EventTransaction
   ) => Promise<boolean>;
-  /**
-   * Whether the hosted pages are on (`INTERACTION_UI_ENABLED`): a recovery
-   * code is redeemed there, so without them the hard action is never armed.
-   */
-  readonly hostedPages: boolean;
   /** Whether passkey sign-in is on, so a passkey is a usable second factor. */
   readonly passkeys: boolean;
 }
@@ -207,7 +200,6 @@ export function createServerTotp(
       // (#1064), from its row.
       newFactorWindowMs: (realmId) => newFactorWindowIn(fastify, realmId),
       async hardActionArmed({ realmId, userId }) {
-        if (!deps.hostedPages) return false;
         // Only a set the person confirmed counts as a way back: one nobody
         // confirmed (a closed tab, a lost answer) was never seen for sure.
         const status = await deps.recoveryCodes.status({ realmId, userId });

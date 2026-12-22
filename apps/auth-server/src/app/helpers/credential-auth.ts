@@ -28,14 +28,13 @@ type UserCredential = NonNullable<
 >;
 
 /**
- * Shared password-credential check for both login surfaces (#228, ADR-002/003).
+ * The password-credential check of `POST /auth/login` (#228, ADR-002/003).
  *
  * Replaces the legacy `users.findByEmail` + `users.password_hash` read path
- * with the `user_credentials` lookup. Used by `routes/auth/login.ts` and
- * `routes/ui/login.ts`; every surrounding security behavior (lockout, timing
- * floor, audit, metrics, response bodies) stays in the routes, byte-identical.
+ * with the `user_credentials` lookup; every surrounding security behavior
+ * (lockout, timing floor, audit, metrics, response bodies) stays in the route.
  *
- * Every outcome costs exactly one argon2 verification. The routes' fixed
+ * Every outcome costs exactly one argon2 verification. The route's fixed
  * `ensureMinimumResponseTime` floor only pads fast answers, so it hides
  * nothing once argon2 jobs queue up (see `verifyAgainstDecoyHash`):
  * - credential missing → argon2 against a decoy hash, not a stored one

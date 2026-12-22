@@ -155,8 +155,8 @@ export async function createBrowserSession(
  * left for the next request. A signer this process cannot reach is not an
  * invalid cookie: that throws, and the cookie stays. A session whose user is
  * gone or disabled is revoked the same way: disabling an account must end the
- * sign-in it already holds, not only refuse the next one (as `/ui/login` and
- * every token grant already do).
+ * sign-in it already holds, not only refuse the next one (as every
+ * sign-in and token grant already do).
  *
  * The cookie may list the sessions of several accounts (#548). Only the
  * active one is read, and used: the browser acts as it. When it has ended,

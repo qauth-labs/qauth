@@ -28,9 +28,9 @@ declare module 'fastify' {
   interface FastifyInstance {
     /**
      * The per-account failure ladder (#615, ADR-017 Decision 7) as the legacy
-     * login routes use it: `/auth/login` and `/ui/login` reserve an attempt on
-     * it before the password is read, beside their own lock, and settle it
-     * after. Registered by the `failureLadder` role plugin.
+     * password routes use it: `/auth/login` and the email verification reserve
+     * an attempt on it before the password is read, beside their own lock, and
+     * settle it after. Registered by the `failureLadder` role plugin.
      */
     passwordAttempts: PasswordAttempts;
   }
@@ -107,35 +107,26 @@ export interface ServerLadderParts {
 export interface ServerHardActionSources {
   /** The owner's password-disabled notice (`createEngineMailer`). */
   readonly notices: PasswordDisabledNotices;
-  /**
-   * Whether the hosted pages are on (`INTERACTION_UI_ENABLED`): where the
-   * owner's reset runs (#642), and the start the disable notice's mailed
-   * pass carries (`mailed_pass` interactions, #637).
-   */
-  readonly hostedPages: boolean;
 }
 
 /**
- * The arming of the password's hard action: armed in a realm while the hosted
- * pages are on and the deployment can send the owner the password-disabled
- * notice (`createHardActionArming` asks the notice at every call).
+ * The arming of the password's hard action: armed in a realm while the
+ * deployment can send the owner the password-disabled notice
+ * (`createHardActionArming` asks the notice at every call).
  *
  * ADR-017 Decision 7 arms it only while every account it can reach has a way
- * back that a third party cannot exhaust. On the hosted pages that way is
- * there: the hosted reset (#642) clears the mark, the notice tells the owner
+ * back that a third party cannot exhaust. The Interaction API always offers
+ * it: the hosted reset (#642) clears the mark, the notice tells the owner
  * (#637), and its mailed pass takes the reset past the per-address send
  * ceiling a third party may hold the address at, on the page its link opens.
- * Without the hosted pages there is no reset, so the hard action stays
- * unarmed: the ladder counts and makes attempts wait, the 100th consecutive
+ * Unarmed, the ladder counts and makes attempts wait, the 100th consecutive
  * failure only logs a warning, and a disabled mark is ignored and cleared by
- * the next successful sign-in. The authenticator app's hard action is armed
- * only while the hosted pages are on too (`totp-sign-in.ts`). Armed, it still
- * reaches only a password whose address the mailbox proved, which the reset
- * by mail reaches (`createPasswordHardAction`).
+ * the next successful sign-in. Armed, it still reaches only a password whose
+ * address the mailbox proved, which the reset by mail reaches
+ * (`createPasswordHardAction`).
  */
 export function serverHardActionArming(sources: ServerHardActionSources): HardActionArmingSources {
-  const { hostedPages, notices } = sources;
-  return Object.freeze({ hostedReset: () => hostedPages, notices });
+  return Object.freeze({ hostedReset: () => true, notices: sources.notices });
 }
 
 /**
@@ -145,8 +136,8 @@ export function serverHardActionArming(sources: ServerHardActionSources): HardAc
  * API directly (#616). Both key an account by the same HMAC of the same
  * cookie key, so one run of failures counts across them.
  *
- * The hard action is armed by {@link serverHardActionArming}: while the hosted
- * pages are on and the owner can be told.
+ * The hard action is armed by {@link serverHardActionArming}: while the owner
+ * can be told.
  *
  * A rotation of the realm's cookie key changes every digest: every account's
  * run of failures and known IPs start afresh within a minute of it.

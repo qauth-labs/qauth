@@ -46,8 +46,8 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // The token endpoint: the ceiling of a token for the admin API (ADR-019
   // Decision 7), which no environment key seeds.
   'tokens.adminAccessTokenLifespanSeconds',
-  // The password sign-ins (`/auth/login`, `/ui/login`) and the email
-  // verification (`accountPoliciesOf` in `helpers/account-policies.ts`,
+  // The password sign-in `/auth/login` and the email verification
+  // (`accountPoliciesOf` in `helpers/account-policies.ts`,
   // #528): the verified-account gate and the failed-login lockout.
   // Registration: the password policy's minimum length (#634) and lowest
   // score.

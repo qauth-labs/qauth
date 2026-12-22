@@ -7,7 +7,7 @@ import { html, type SafeHtml } from './html';
 import { UI_PAGE_CSS } from './ui-page-css';
 
 /**
- * THE /ui PAGES' STYLESHEET AND FONTS (#472): QAuth's design system
+ * THE SERVER-RENDERED PAGES' STYLESHEET AND FONTS (#472): QAuth's design system
  * (`@qauth-labs/ui`) on the pages the auth server renders.
  *
  * - One stylesheet: the fonts' `@font-face` rules, the design system's
@@ -26,8 +26,8 @@ import { UI_PAGE_CSS } from './ui-page-css';
  * immutable cache.
  *
  * The files are under `/assets/ui/`, outside `/ui/`: the pages that link them
- * include some outside `/ui/` (`GET /auth/verify`, `GET /auth/pass`, the
- * end-session pages, the authorization-error page), and ADR-019 Decision 5
+ * are all outside it (`GET /auth/verify`, `GET /auth/pass`, the end-session
+ * pages, the authorization-error page), and ADR-019 Decision 5
  * gives `/ui/*`, `/ui/assets/` with it, to the ceremony app. A reverse proxy
  * that splits the two (`deploy/reference/proxy`) sends this path to the auth
  * server with every other one, and passes its `Cache-Control` through.

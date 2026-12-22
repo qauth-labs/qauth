@@ -25,7 +25,7 @@ import { tokenUserIdOf } from './token-subject';
 /**
  * The account API's authenticator app (#1109; ADR-017 Decision 8, ADR-020
  * §3, ADR-019 Decision 7): its enrolment and its removal, on the logic the
- * sign-in engine's set-up step and the hosted account page use
+ * sign-in engine's set-up step uses
  * (`helpers/account-factors.ts`, `helpers/account-credentials.ts`).
  *
  *   POST   /totp/enrollment           — start one: the secret, shown once

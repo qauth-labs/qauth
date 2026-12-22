@@ -7,10 +7,11 @@
  * refuses to boot when a route has none, so a new route cannot ship without a
  * decision about where it may answer.
  *
- * - `browser` — reads or sets the browser session cookie: `/oauth/authorize`,
- *   the `/ui/*` ceremony pages, `/consents` and `/auth/link/wallet`; and the
- *   page the verification mail links to (`GET /auth/verify`), which sets the
- *   login-CSRF cookie its form (`POST /ui/verify`) checks. Answers on the
+ * - `browser` — reads or sets a cookie of the browser's: `/oauth/authorize`,
+ *   the Interaction API and its browser legs, `/consents` and
+ *   `/auth/link/wallet`; and the page the verification mail links to
+ *   (`GET /auth/verify`), which sets the login-CSRF cookie its form
+ *   (`POST /auth/verify/form`) checks. Answers on the
  *   realm's primary host only; on an endpoint host it is `421`, because the
  *   session belongs to the realm host (ADR-019 Decision 3).
  * - `api` — called by a client or a server with its own credentials: token,

@@ -74,10 +74,9 @@ import { upstreamProviderCatalog } from './upstream-providers';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
- * THE AUTHORIZATION REQUEST'S INTERACTIONS (#628, ADR-019 Decision 6): with
- * `INTERACTION_UI_ENABLED` on, where `/oauth/authorize` used to send the
- * person to `/ui/login` or `/ui/consent`, it starts an interaction instead and
- * redirects to the ceremony page with the interaction id only. No URL carries
+ * THE AUTHORIZATION REQUEST'S INTERACTIONS (#628, ADR-019 Decision 6): where
+ * a person must act, `/oauth/authorize` starts an interaction and redirects
+ * to the ceremony page with the interaction id only. No URL carries
  * the authorization request's parameters: the interaction record holds the
  * validated request.
  *

@@ -23,8 +23,7 @@ export const PASSWORD_CHANGE_CUTOFF_TTL_MS =
   SIGN_IN_TRANSACTION_MAX_AGE_MS + SIGN_IN_TRANSACTION_CLOCK_SKEW_MS;
 
 /**
- * Record that the account page changed the user's password at `at` (epoch
- * ms, #844): a sign-in in progress that began no later than it belongs to
+ * Record that the user's password changed at `at` (epoch ms, #844): a sign-in in progress that began no later than it belongs to
  * the old password, and its next round ends it.
  */
 export async function recordPasswordChange(

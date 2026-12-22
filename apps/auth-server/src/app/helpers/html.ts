@@ -1,8 +1,8 @@
 /**
- * Tiny HTML escape + template helper for the server-rendered login/consent
- * pages (issue #150). We do this inline instead of pulling in a templating
- * dep because the pages are two static forms and the server already ships
- * server-rendered responses nowhere else.
+ * Tiny HTML escape + template helper for the pages the auth server draws
+ * itself (issue #150): the emailed links' pages, the error and waiting pages,
+ * and the ends no app is waiting for. We do this inline instead of pulling in
+ * a templating dep because the pages are a few static forms and notices.
  *
  * SECURITY: every interpolated value passes through `esc()`. The tag
  * function `html` handles that automatically; the only place callers are

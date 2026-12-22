@@ -10,7 +10,7 @@ import { decodeProtectedHeader } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  allowConsentScreen,
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -18,6 +18,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
   registerPasswordAccount,
@@ -216,8 +217,8 @@ describe('the token response carries the access token signature beside it (#1233
     expect(authorize.statusCode, authorize.body).toBe(302);
     let location = String(authorize.headers['location']);
     // An agent always gets the consent screen (ADR-015 Decision 11).
-    if (location.startsWith('/ui/consent?')) {
-      location = await allowConsentScreen(app(), cookie, location);
+    if (leadsToCeremonyPage(authorize)) {
+      location = await allowConsentStep(app(), cookie, authorize);
     }
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`authorize returned no code: ${location}`);

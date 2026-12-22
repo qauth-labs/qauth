@@ -84,8 +84,7 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *
  * Neither writes the reply: each returns what the request comes to, and the
  * caller answers it. Where the person must act ({@link AuthorizationOutcome}
- * `sign_in` or `consent`), the endpoint sends them to the server-rendered
- * pages, or with `INTERACTION_UI_ENABLED` on starts an interaction
+ * `sign_in` or `consent`), the endpoint starts an interaction
  * (`authorization-interaction.ts`); the Interaction API starts the next one.
  * Every event the endpoint has written is written here, unchanged.
  */
@@ -436,8 +435,8 @@ export async function decideAuthorization(
     // the client hanging until its timeout. The same check exists for the
     // authenticated step-up path further down; this is the branch that runs
     // BEFORE any session is resolved, and it also keeps a logged-out
-    // client's silent-renewal polling from creating a pending-authorization
-    // stash or an interaction on every poll.
+    // client's silent-renewal polling from creating an interaction on every
+    // poll.
     //
     // `redirect_uri` matched the client's registration above, but unless an
     // operator provisioned the client, whoever registered it (open DCR, a
@@ -765,8 +764,8 @@ export async function decideAuthorization(
         // code so /oauth/token can set the access token's `aud` claim to
         // exactly what the client requested. Reached on the consent-skip
         // path (returning user, prior consent covers the requested scopes at
-        // these resources); the consent-screen path mints its codes in
-        // ui/consent.ts. The same validated set the consent was checked
+        // these resources); the consent step mints its codes when
+        // it is answered. The same validated set the consent was checked
         // against above.
         resource: resources,
         state: query.state ?? null,

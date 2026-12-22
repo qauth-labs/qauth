@@ -2,7 +2,6 @@ import { DELETION_CONFIRMATION } from '@qauth-labs/shared-account-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
-import { env } from '../../../config/env';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import {
   type AccountDeletionOwner,
@@ -82,10 +81,7 @@ export function registerAccountDeletionRoutes(
   const deps = {
     mailer,
     clearPasswordFailures: passwordFailureClearing(
-      createServerLadderParts(fastify, {
-        notices: mailer.passwordDisabledNotices,
-        hostedPages: env.INTERACTION_UI_ENABLED === true,
-      })
+      createServerLadderParts(fastify, { notices: mailer.passwordDisabledNotices })
     ),
   };
   const preview = accountOperation({

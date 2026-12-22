@@ -1,13 +1,14 @@
-import { PASSWORD_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import { type RoundContext, signInAuditEvent } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { ceremonyPagePath, WALLET_LINK_START_PATH } from '@qauth-labs/shared-interaction-contract';
+import { ACCOUNT_STATUS_PATH, ceremonyPagePath } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
 import { identifierPrefill, identifierStep } from './authorization-interaction';
 import type { BackgroundTasks } from './background-tasks';
+import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
 import { continueDeviceEntryAfterSignIn, deviceEndUrl } from './device-entry';
 import type { EngineMailer } from './engine-mail';
+import { html, render } from './html';
 import {
   continueAtStep,
   type InteractionCancelResult,
@@ -24,7 +25,6 @@ import {
 import {
   ACCOUNT_PAGES_ENGINE_CLIENT_ID,
   type AccountContinuePath,
-  type AccountIntent,
   type AccountRequest,
   type InteractionPersonalData,
   type InteractionStep,
@@ -35,42 +35,40 @@ import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { roundEnvironment } from './round-limits';
 import { recordSignIn, type SignInMethod } from './sign-in-record';
+import { uiStylesheetLink } from './ui-assets';
 import { finishHeldUpstreamLink } from './upstream-links';
 import { upstreamProviderCatalog } from './upstream-providers';
 import { emitUserEvent } from './user-events';
 
 /**
- * THE ACCOUNT PAGE'S INTERACTIONS (#844; ADR-017 Decisions 4 and 8, ADR-020
- * §1): every ceremony the hosted account page needs runs as an interaction of
- * the Interaction API, of purpose `account`, on the realm origin, on the one
- * sign-in engine. The page never checks a factor itself.
+ * THE ACCOUNT'S OWN INTERACTIONS (#844; ADR-017 Decisions 4 and 8, ADR-020
+ * §1): the ceremonies of an account that no app's authorization request
+ * started run as interactions of the Interaction API, of purpose `account`,
+ * on the realm origin, on the one sign-in engine:
  *
- * - A browser with no session signs in (`sign_in`) and comes back.
- * - A change that asks for a fresh authentication sends the person through a
- *   fresh sign-in first (`reauthenticate`): the engine's downgrade rule makes
- *   it hold the account's strongest bound factor, and passkey-first asks for
- *   a passkey before anything else while passkey sign-in is on.
- * - Adding a passkey or setting up an authenticator app is the same fresh
- *   sign-in, after which the engine binds the factor through its own
- *   enrolment step (`RoundContext.enrol`), with its own rules.
- * - Linking a wallet credential (#620) asks for no sign-in: it runs for the
- *   browser session, and starts at `routes/interaction-wallet.ts`.
- * - Linking an upstream account (#670) starts at the provider; the fresh
- *   sign-in to this account in the same interaction attaches the identity it
- *   proved. That sign-in may go through another provider the account
- *   already holds (#1080), never the one it links. Nothing is matched by an
- *   email or anything else.
+ * - `sign_in`: the sign-in on the way to a wallet link (#620) or to a device
+ *   code entry (#660), and the one after an account set-up or the start a
+ *   mailed pass carried (#1388, #637).
+ * - `wallet`: the link of a wallet credential (#620). It asks for no sign-in:
+ *   it runs for the browser session, and starts at
+ *   `routes/interaction-wallet.ts`.
+ *
+ * What the account console asks a person to do on the realm origin (a passkey
+ * set-up, `qauth_action`; an upstream link, `qauth_link`) is an authorization
+ * request of the console's, not one of these.
  *
  * The engine binds an account interaction's transaction to
  * {@link ACCOUNT_PAGES_ENGINE_CLIENT_ID}, which no client can hold, and every
  * round asks for a fresh sign-in: no password reset stands in for one, and
- * nobody registers. Each finishes at the account page its record names, a
- * fixed path (`ACCOUNT_CONTINUE_PATHS`); a cancel goes back to it.
+ * nobody registers. Each finishes at the fixed path its record names, the
+ * start of the wallet link, or else at the page that says how it ended
+ * ({@link accountEndUrl}): no app is waiting for the person, and the auth
+ * server serves no account page (ADR-019 Decision 5).
  */
 
 /**
  * The engine client id of an interaction's rounds: the request's client, or
- * none for the account page and for the start a mailed pass carries (#637).
+ * none for an account interaction and for the start a mailed pass carries (#637).
  */
 export function engineClientIdOf(
   state: Extract<
@@ -83,52 +81,17 @@ export function engineClientIdOf(
   return state.request.client_id;
 }
 
-/**
- * What an account interaction's every round adds to the context: a fresh
- * sign-in, and the factor its intent binds.
- */
-export function accountRoundOf(
-  request: AccountRequest
-): Pick<RoundContext, 'freshSignIn' | 'enrol'> {
-  return {
-    freshSignIn: true,
-    ...(request.intent === 'passkey' || request.intent === 'totp' ? { enrol: request.intent } : {}),
-  };
+/** What an account interaction's every round adds to the context: a fresh sign-in. */
+export function accountRoundOf(): Pick<RoundContext, 'freshSignIn'> {
+  return { freshSignIn: true };
 }
 
-/** The notice the account page shows once an interaction of `intent` finished. */
-export const ACCOUNT_FINISH_NOTICES = {
-  sign_in: undefined,
-  reauthenticate: 'confirmed',
-  passkey: 'passkey',
-  totp: 'totp',
-  link: 'linked',
-  // The wallet link's own step said how it ended (#620).
-  wallet: undefined,
-} as const satisfies Record<AccountIntent, string | undefined>;
-
-/** The account page `path` on the realm's origin, with the notice to show, if any. */
-export function accountPageUrl(
-  realm: Pick<RealmRow, 'issuer'>,
-  path: AccountContinuePath,
-  notice?: string
-): string {
-  return buildRealmUrl(
-    realm,
-    notice === undefined ? path : `${path}?${new URLSearchParams({ notice }).toString()}`
-  );
-}
-
-/** What {@link startAccountCeremony} starts. */
+/** The sign-in {@link AccountCeremonies.start} starts. */
 export interface AccountCeremony {
-  readonly intent: Exclude<AccountIntent, 'wallet'>;
-  readonly returnTo: AccountContinuePath;
-  /** The browser session the page was opened with: absent for `sign_in`. */
-  readonly session?: { readonly userId: string; readonly sid: string };
-  /** For `link`: the upstream provider's type, which the realm has on. */
-  readonly provider?: string;
+  /** Where the browser goes once it is signed in; absent, the page that says so. */
+  readonly returnTo?: AccountContinuePath;
   /**
-   * For `sign_in` after an account set-up's password (#1388): the address it
+   * After an account set-up's password (#1388): the address it
    * signs in with. The sign-in starts at the identifier step with it as the
    * prefill, before passkey-first, which would ask for a passkey first.
    */
@@ -139,18 +102,17 @@ export interface AccountCeremony {
    */
   readonly secrets?: readonly string[];
   /**
-   * For `sign_in` from the device code-entry page (#660): the code entry
+   * From the device code-entry page (#660): the code entry
    * the sign-in carries, with the user code `verification_uri_complete`
    * brought, if any. It starts once the sign-in finishes, and a cancel ends it.
    */
   readonly device?: AccountRequest['device'];
 }
 
-/** Starts the account page's interactions; built once, while the routes register. */
+/** Starts the account's sign-ins; built once, while the routes register. */
 export interface AccountCeremonies {
   /**
-   * Start one and answer where the browser goes: its ceremony page, or, for
-   * a `link`, the route that starts the provider in it.
+   * Start one and answer where the browser goes: its ceremony page.
    *
    * @throws {InvalidRequestError} when the interaction cannot be held
    */
@@ -159,12 +121,10 @@ export interface AccountCeremonies {
     reply: FastifyReply,
     ceremony: AccountCeremony
   ) => Promise<string>;
-  /** The sign-in engines, for the page's own reads (the mailer). */
-  readonly engines: () => InteractionEngines;
 }
 
 /**
- * The account page's ceremonies. `tasks` must be created while the routes
+ * The account's sign-ins. `tasks` must be created while the routes
  * register: the engines' mail registers a hook.
  */
 export function accountCeremonies(
@@ -182,22 +142,19 @@ export function accountCeremonies(
    * engine's round 0, which asks for a discoverable passkey before anything
    * else and offers the password, the identifier and the realm's providers
    * beside it; otherwise, or with a `loginHint` (#1388), the identifier step,
-   * the hint or the session's address as its prefill, with the providers
-   * beside it.
+   * the hint as its prefill, with the providers beside it.
    */
   const firstStep = async (
     request: FastifyRequest,
     reply: FastifyReply,
     realm: RealmRow,
-    account: AccountRequest,
-    session: AccountCeremony['session'],
     loginHint?: string
   ): Promise<{
     readonly step: InteractionStep;
     readonly personal: InteractionPersonalData;
     readonly signInTransaction?: StartAccountInteractionInput['signInTransaction'];
   }> => {
-    if (fastify.passkeySignIn === true && account.intent !== 'link' && loginHint === undefined) {
+    if (fastify.passkeySignIn === true && loginHint === undefined) {
       const engine = engines();
       // The round limits' environment is the realm's: the page is no client.
       const environment = await roundEnvironment(fastify, realm, ACCOUNT_PAGES_ENGINE_CLIENT_ID);
@@ -205,7 +162,7 @@ export function accountCeremonies(
         engine.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount).advance(null, null, {
           realm: { id: realm.id },
           client: { id: ACCOUNT_PAGES_ENGINE_CLIENT_ID },
-          ...accountRoundOf(account),
+          ...accountRoundOf(),
           receivedAt: Date.now(),
           ...ladderEndUserIp(request),
           environment,
@@ -243,80 +200,132 @@ export function accountCeremonies(
     const providers = await upstreamProviderCatalog(fastify).offered(realm.id);
     return {
       step: identifierStep(providers),
-      personal: identifierPrefill(
-        loginHint ??
-          (session === undefined ? undefined : await addressOf(fastify, realm.id, session.userId))
-      ),
+      personal: identifierPrefill(loginHint),
     };
   };
 
   return Object.freeze({
-    engines,
     async start(request: FastifyRequest, reply: FastifyReply, ceremony: AccountCeremony) {
       const realm = requestRealm(request);
       const account: AccountRequest = {
-        intent: ceremony.intent,
-        returnTo: ceremony.returnTo,
-        ...(ceremony.intent === 'sign_in' && ceremony.device !== undefined
-          ? { device: ceremony.device }
-          : {}),
+        intent: 'sign_in',
+        ...(ceremony.returnTo === undefined ? {} : { returnTo: ceremony.returnTo }),
+        ...(ceremony.device === undefined ? {} : { device: ceremony.device }),
       };
-      if (ceremony.intent === 'link' && ceremony.provider === undefined) {
-        throw new Error('an upstream link names its provider');
-      }
-      const first = await firstStep(
-        request,
-        reply,
-        realm,
-        account,
-        ceremony.session,
-        ceremony.intent === 'sign_in' ? ceremony.loginHint : undefined
-      );
       const started = await startAccountInteraction(request, reply, {
         request: account,
-        ...first,
+        ...(await firstStep(request, reply, realm, ceremony.loginHint)),
         ...(ceremony.secrets === undefined ? {} : { secrets: ceremony.secrets }),
-        ...(ceremony.session === undefined ? {} : { carriedSession: ceremony.session }),
-        ...(ceremony.intent === 'link' && ceremony.provider !== undefined
-          ? { upstreamLink: { state: 'requested', provider: ceremony.provider } }
-          : {}),
       });
-      if (ceremony.intent === 'link' && ceremony.provider !== undefined) {
-        const type = encodeURIComponent(ceremony.provider);
-        return buildRealmUrl(
-          realm,
-          `/ui/upstream/${type}/start?interaction=${encodeURIComponent(started.id)}`
-        );
-      }
       return buildRealmUrl(realm, ceremonyPagePath(started.id));
     },
   });
 }
 
-/** The address the account's password credential holds in the realm, if any. */
-async function addressOf(
-  fastify: FastifyInstance,
-  realmId: string,
-  userId: string
-): Promise<string | undefined> {
-  const credential = await fastify.repositories.userCredentials.findByUserIdAndType(
-    userId,
-    PASSWORD_PROVIDER_TYPE
+/**
+ * How an account ceremony with no app to go back to ended (#709), for the
+ * page it ends on: `signed_in`, the browser is signed in; `closed`, the last
+ * step said how it ended; `cancelled`, the person gave it up; `refused`, the
+ * link that started it could no longer be used.
+ */
+export const ACCOUNT_RESULTS = ['signed_in', 'closed', 'cancelled', 'refused'] as const;
+
+export type AccountResult = (typeof ACCOUNT_RESULTS)[number];
+
+/**
+ * The page an account ceremony ends on: the realm's ceremony error page with
+ * `account_finished` and `result` when it names one, else the auth server's
+ * own page ({@link answerAccountStatus}).
+ */
+export function accountEndUrl(
+  fastify: Pick<FastifyInstance, 'policyStore'>,
+  request: FastifyRequest,
+  result: AccountResult
+): string {
+  const realm = requestRealm(request);
+  const errorPage = ceremonyErrorPageOf(fastify, realm);
+  if (errorPage !== null) {
+    return ceremonyErrorPageUrl(request, errorPage, 'account_finished', { result });
+  }
+  return buildRealmUrl(realm, `${ACCOUNT_STATUS_PATH}?result=${result}`);
+}
+
+/** What the auth server's own page says, by how the ceremony ended. */
+const PAGES: Readonly<Record<AccountResult, { readonly title: string; readonly text: string }>> = {
+  signed_in: {
+    title: 'You are signed in',
+    text: 'This browser is signed in. Go back to the app you want to use, or close this page.',
+  },
+  closed: {
+    title: 'You are done here',
+    text: 'You can close this page and go back to the app you came from.',
+  },
+  cancelled: {
+    title: 'Nothing was changed',
+    text: 'You stopped before the end. You can close this page, or open the link again to start over.',
+  },
+  refused: {
+    title: 'This link can no longer be used',
+    text: 'It expired, or it was used already. Nothing was changed. Ask for a new link if you still need one.',
+  },
+};
+
+/**
+ * The page an account ceremony ends on (`GET {@link ACCOUNT_STATUS_PATH}`):
+ * what its `result` says, one of {@link ACCOUNT_RESULTS}; any other value, or
+ * none, reads as `closed`, the page that claims nothing. The query is anyone's
+ * to write, so the page changes nothing and shows nothing of it. A realm that
+ * names its ceremony error page gets `303` to it with the same result.
+ * Nothing is cached, and no `Referer` leaves it.
+ */
+export function answerAccountStatus(
+  fastify: Pick<FastifyInstance, 'policyStore'>,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  result: unknown
+): FastifyReply {
+  const ending: AccountResult =
+    typeof result === 'string' && (ACCOUNT_RESULTS as readonly string[]).includes(result)
+      ? (result as AccountResult)
+      : 'closed';
+  reply.header('Cache-Control', 'no-store');
+  reply.header('Referrer-Policy', 'no-referrer');
+  if (ceremonyErrorPageOf(fastify, requestRealm(request)) !== null) {
+    return reply.redirect(accountEndUrl(fastify, request, ending), 303);
+  }
+  const { title, text } = PAGES[ending];
+  const body = render(
+    html`<!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <meta name="robots" content="noindex" />
+          <title>${title} — QAuth</title>
+          ${uiStylesheetLink()}
+        </head>
+        <body>
+          <main class="card">
+            <h1>${title}</h1>
+            <p>${text}</p>
+          </main>
+        </body>
+      </html>`
   );
-  return credential !== undefined && credential.realmId === realmId
-    ? credential.externalSub
-    : undefined;
+  reply.header('Content-Type', 'text/html; charset=utf-8');
+  return reply.code(200).send(body);
 }
 
 /**
  * Finish an account interaction (#844): the sign-in it ended with is
  * recorded (`user.signed_in`, for no client), an upstream identity the
  * interaction holds is linked to the account it signed in to (#670), and the
- * browser goes back to the account page, with the notice of its intent. The
- * sign-in a wallet's return leg completed is recorded already, and a wallet
- * link holds none (#620). A refused upstream link goes instead to the
- * `upstream_link` step with its reason (#1081), the first step of a next
- * account interaction on `reply`, whose cancel goes back to the account page.
+ * browser goes on: to the code entry the interaction carries (#660), to the
+ * path its record names, or to the page that says how it ended
+ * ({@link accountEndUrl}). The sign-in a wallet's return leg completed is
+ * recorded already, and a wallet link holds none (#620). A refused upstream
+ * link goes instead to the `upstream_link` step with its reason (#1081), the
+ * first step of a next account interaction on `reply`.
  */
 export async function finishAccountInteraction(
   fastify: FastifyInstance,
@@ -359,33 +368,23 @@ export async function finishAccountInteraction(
   if (result.request.device !== undefined) {
     return continueDeviceEntryAfterSignIn(fastify, request, reply, result);
   }
-  if (held.kind === 'linked') {
-    return accountPageUrl(realm, result.request.returnTo, ACCOUNT_FINISH_NOTICES.link);
-  }
-  return accountPageUrl(
-    realm,
-    result.request.returnTo,
-    result.request.intent === 'link' ? undefined : ACCOUNT_FINISH_NOTICES[result.request.intent]
-  );
+  const { returnTo, intent } = result.request;
+  if (returnTo !== undefined) return buildRealmUrl(realm, returnTo);
+  return accountEndUrl(fastify, request, intent === 'wallet' ? 'closed' : 'signed_in');
 }
 
 /**
- * Where a cancelled account interaction goes: back to its account page, or,
- * for a sign-in the device code-entry page sent the browser through (#660),
- * the page that says nothing was decided.
+ * Where a cancelled account interaction goes: the page that says nothing was
+ * changed, or, for a sign-in the device code-entry page sent the browser
+ * through (#660), the page that says nothing was decided. A sign-in on the way
+ * to a wallet link (#620) that is given up ends there too: the link's start
+ * would only ask for the sign-in again.
  */
 export function cancelAccountInteraction(
   request: FastifyRequest,
   result: Extract<InteractionCancelResult, { readonly purpose: 'account' }>
 ): string {
-  if (result.request.device !== undefined) {
-    return deviceEndUrl(request.server, request, 'cancelled');
-  }
-  // A sign-in on the way to a wallet link (#620) that is given up goes to the
-  // account page: the link's start would only ask for the sign-in again.
-  const { returnTo } = result.request;
-  return accountPageUrl(
-    requestRealm(request),
-    returnTo === WALLET_LINK_START_PATH ? '/ui/account' : returnTo
-  );
+  return result.request.device === undefined
+    ? accountEndUrl(request.server, request, 'cancelled')
+    : deviceEndUrl(request.server, request, 'cancelled');
 }

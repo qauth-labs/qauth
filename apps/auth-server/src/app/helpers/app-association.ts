@@ -3,7 +3,7 @@ import type { AndroidAppFingerprints } from '@qauth-labs/server-config';
 /**
  * The platform association files (ADR-017 Decision 14, issue #467): the
  * documents that let a native app use the passkeys of the realm's RP ID, so
- * one passkey works in every first-party app and on the hosted `/ui/login`.
+ * one passkey works in every first-party app and on the hosted sign-in.
  *
  * Platform rules, re-read for this change (2026-10-22):
  *

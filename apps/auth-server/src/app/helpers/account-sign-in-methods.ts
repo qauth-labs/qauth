@@ -14,14 +14,10 @@ import { isNewCredential } from './new-factors';
 
 /**
  * THE ACCOUNT'S SIGN-IN METHODS (#844, #1107, #1108; ADR-017 Decision 8,
- * ADR-020 §3): what the hosted account page's overview and the account API's
- * `account.signInMethods.get` and `account.passkeys.*` read of one account,
- * from one place.
- *
- * The page shows each passkey and the linked accounts' list; the API answers
- * counts. Both read the account's credentials of the realm, its recovery
- * codes' status and the factor a fresh authentication must prove
- * (`requiredFactorOf`) here, so the two never disagree.
+ * ADR-020 §3): what the account API's `account.signInMethods.get` and
+ * `account.passkeys.*` read of one account, from one place: its credentials
+ * of the realm, its recovery codes' status and the factor a fresh
+ * authentication must prove (`requiredFactorOf`).
  */
 
 /** One credential row of an account, as the repository returns it. */

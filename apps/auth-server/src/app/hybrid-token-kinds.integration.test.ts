@@ -29,7 +29,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  allowConsentScreen,
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -39,6 +39,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
   registerPasswordAccount,
@@ -358,8 +359,8 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     expect(authorize.statusCode, authorize.body).toBe(302);
     let location = String(authorize.headers['location']);
     // An agent always gets the consent screen (ADR-015 Decision 11).
-    if (location.startsWith('/ui/consent?')) {
-      location = await allowConsentScreen(app(), cookie, location);
+    if (leadsToCeremonyPage(authorize)) {
+      location = await allowConsentStep(app(), cookie, authorize);
     }
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`authorize returned no code: ${location}`);

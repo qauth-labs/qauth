@@ -34,8 +34,7 @@ import { tokenUserIdOf } from './token-subject';
 /**
  * The account API's passkeys (#1108; ADR-020 §1 and §3, ADR-017 Decision 8,
  * ADR-019 Decision 7): the passkeys bound to the token's user, their rename
- * and their removal, on the logic the hosted account page uses
- * (`helpers/account-credentials.ts`).
+ * and their removal (`helpers/account-credentials.ts`).
  *
  *   GET    /passkeys                 — list, newest first, a page at a time
  *   GET    /passkeys/{passkeyId}     — read one, with its ETag
@@ -60,7 +59,7 @@ import { tokenUserIdOf } from './token-subject';
 /** The longest name the contract's `Passkey.nickname` holds. */
 const NICKNAME_MAX_LENGTH = 64;
 
-/** The name a passkey the person never named is shown with, as on the account page. */
+/** The name a passkey the person never named is shown with. */
 export const UNNAMED_PASSKEY_NICKNAME = 'Passkey';
 
 /** The contract's display text, compiled once. */

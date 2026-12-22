@@ -10,7 +10,8 @@ import { CEREMONY_PAGE_PREFIX } from './identifiers';
  * sign-in began whose answer cannot go back to the client (#708, #1374), one
  * the authorization endpoint's rate limit refused (#1374), the pages an
  * RP-initiated logout ends on, the end of an admin enrolment (#621), the
- * end of an approval (#617) and the end of a device code entry (#660).
+ * end of an approval (#617), the end of a device code entry (#660) and the
+ * end of an account ceremony no app started (#709).
  * A realm may name a page of its ceremony app for them, its
  * `ceremonyApp.errorPage` policy: a path on the realm origin under `/ui/`,
  * which the ceremony app serves as it serves `/ui/interaction/{id}`. With it
@@ -45,6 +46,8 @@ export const ERROR_PAGE_CODES = {
     'An approval ended: `result` says how. `approved`: the approval was given, and the requester runs the operation once every approval it needs is in. `denied`: the approval was declined for good, and the operation never runs with it. `cancelled`: the person decided nothing, and the approval stays pending until it expires.',
   device_finished:
     'A device code entry at `{issuer}/device` ended (RFC 8628 §3.3): `result` says how. `approved`: the person approved the request, and the device signs in at its next poll: the page tells the person to return to it. `denied`: the person denied it, and the device gets `access_denied`. `cancelled`: the person decided nothing, and the code may be entered again until it expires. `expired`: the code expired, or was used, before the decision. `refused`: the client may no longer be approved, and nothing was decided.',
+  account_finished:
+    'An account ceremony ended with no app to go back to: an account’s set-up or reset through a mailed link, or the link of a wallet credential. `result` says how. `signed_in`: the browser is signed in now, and the person goes on to the app they want to use. `closed`: the ceremony’s last page said how it ended, and nothing is left to do. `cancelled`: the person gave it up, and nothing was changed. `refused`: the link could no longer be used, and nothing was changed.',
 } as const;
 
 /** A code of {@link ERROR_PAGE_CODES}. */
@@ -67,7 +70,7 @@ export const ERROR_PAGE_PARAMETERS = {
   signed_in:
     'With `approval_refused`: `false` when the browser held no session of the realm, `true` otherwise.',
   result:
-    'With `approval_finished`: `approved`, `denied` or `cancelled`. With `device_finished`: `approved`, `denied`, `cancelled`, `expired` or `refused`.',
+    'With `approval_finished`: `approved`, `denied` or `cancelled`. With `device_finished`: `approved`, `denied`, `cancelled`, `expired` or `refused`. With `account_finished`: `signed_in`, `closed`, `cancelled` or `refused`.',
 } as const;
 
 /** A member of the error page's query. */
@@ -87,7 +90,7 @@ export const ERROR_PAGE_RULES: readonly string[] = [
 export function errorPageDescription(): string {
   const code = (value: string) => `\`${value}\``;
   return [
-    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, an authorization request refused before any sign-in began whose answer cannot go back to the client (#708, #1374) or refused by the authorization endpoint's rate limit (#1374), the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), the end of an approval, refused, given, declined or cancelled (#617), and the end of a device code entry, approved, denied, cancelled, expired or refused (#660). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page, save for a refused or rate-limited authorization request, which it answers with the OAuth error body in JSON. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
+    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, an authorization request refused before any sign-in began whose answer cannot go back to the client (#708, #1374) or refused by the authorization endpoint's rate limit (#1374), the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), the end of an approval, refused, given, declined or cancelled (#617), the end of a device code entry, approved, denied, cancelled, expired or refused (#660), and the end of an account ceremony no app started (#709). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page, save for a refused or rate-limited authorization request, which it answers with the OAuth error body in JSON. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
     [
       '| Code | Meaning |',
       '| ---- | ------- |',

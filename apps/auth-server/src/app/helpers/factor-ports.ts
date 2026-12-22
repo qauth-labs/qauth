@@ -17,8 +17,7 @@ import { createServerTotp, type ServerTotpDependencies } from './totp-sign-in';
  *
  * - The sign-in engines (`interaction-engines.ts`) ask for a code at
  *   sign-in, bind an authenticator app at a set-up step and show a set of
- *   recovery codes once; the hosted account page reaches them through an
- *   account interaction and regenerates a set through them.
+ *   recovery codes once.
  * - The account API (`account-factors.ts`) starts and confirms an
  *   authenticator-app enrolment and regenerates the set, with the same
  *   secret, the same binding and the same set.
@@ -46,8 +45,6 @@ export interface ServerFactorPortsDependencies {
   readonly clientIdOf?: (request: FastifyRequest) => string | null;
   /** Name a new binding on its sign-in's session, in its transaction (#1064). */
   readonly nameNewBinding?: ServerTotpDependencies['nameNewBinding'];
-  /** Whether the hosted pages, where a recovery code is redeemed, are on. */
-  readonly hostedPages: boolean;
   /** Whether passkey sign-in is on, so a passkey is a usable second factor. */
   readonly passkeys: boolean;
 }
@@ -60,14 +57,12 @@ export function createServerFactorPorts(
   const { mailer, realmOf, requestOf } = deps;
   // The recovery codes (#649): taken with their event, and told to the user.
   const recoveryCodes = createServerRecoveryCodes(fastify, { mailer, realmOf, requestOf });
-  // The authenticator app (#653). Its hard action is armed only while the
-  // hosted pages, where a recovery code is redeemed, are on.
+  // The authenticator app (#653).
   const totp = createServerTotp(fastify, {
     mailer,
     realmOf,
     recoveryCodes,
     ladder: deps.ladder,
-    hostedPages: deps.hostedPages,
     passkeys: deps.passkeys,
     requestOf,
     ...(deps.clientIdOf === undefined ? {} : { clientIdOf: deps.clientIdOf }),
