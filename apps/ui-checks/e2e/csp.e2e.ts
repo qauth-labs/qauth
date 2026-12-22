@@ -4068,3 +4068,125 @@ test.describe('the account console’s connected apps', () => {
     }
   });
 });
+
+// #692: the account console's account deletion, with JavaScript on, under the console's own policy.
+// The page asks for a typed word, then asks once more in a modal dialog that keeps the focus inside
+// while it is open and gives it back to the button that opened it when it closes, by Escape or by
+// Cancel; that check deletes nothing, as every check of the console shares the person's account. The
+// one that deletes signs in a person of its own, a new one each run (as #691's).
+test.describe('the account console’s account deletion', () => {
+  const deletionTarget = TARGETS.find(
+    (target) => target.id === 'account-console/security-delete-account'
+  );
+  test.skip(deletionTarget === undefined, 'the account console is not among the apps checked');
+
+  test('asks for the word, then in a dialog that keeps the focus and gives it back when it closes', async ({
+    page,
+  }) => {
+    const deletion = deletionTarget as NonNullable<typeof deletionTarget>;
+    const policy = await watchPolicy(page);
+    const posts: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST') posts.push(request.url());
+    });
+    await page.goto(deletion.url, { waitUntil: 'networkidle' });
+    const goes = page.getByRole('region', { name: 'What is deleted' });
+    await expect(goes).toContainText('Connected apps');
+    await expect(goes).toContainText('4 apps');
+    const field = page.getByLabel('Type “delete” to confirm');
+    const opener = page.getByRole('button', { name: 'Delete account…' });
+    const dialog = page.getByRole('alertdialog', { name: 'Delete your account for good?' });
+    const focusInDialog = () =>
+      page.evaluate(
+        () =>
+          document.querySelector('[role="alertdialog"]')?.contains(document.activeElement) ?? false
+      );
+
+    // Another word opens nothing: it is said under the field, which keeps the focus.
+    await field.focus();
+    await page.keyboard.type('yes');
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveAccessibleDescription(
+      'That is not the word. Type “delete”, then try again.'
+    );
+    await expect(field).toBeFocused();
+    await expect(dialog).toHaveCount(0);
+
+    // By keyboard: the word, in any letter case, then the button.
+    await field.fill('');
+    await page.keyboard.type('Delete');
+    await page.keyboard.press('Tab');
+    await expect(opener).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Nobody can undo this.');
+    await expect.poll(focusInDialog, { message: 'when it opens' }).toBe(true);
+    // Tab and Shift+Tab go round inside it, past every control and back, never out.
+    for (let step = 0; step < 4; step += 1) {
+      await page.keyboard.press('Tab');
+      await expect.poll(focusInDialog, { message: `after Tab ${step + 1}` }).toBe(true);
+    }
+    for (let step = 0; step < 4; step += 1) {
+      await page.keyboard.press('Shift+Tab');
+      await expect.poll(focusInDialog, { message: `after Shift+Tab ${step + 1}` }).toBe(true);
+    }
+    // Escape closes it, deleting nothing, and the focus is back on the opener.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    // Cancel does the same.
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Keep my account' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    expect(posts).toEqual([]);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('deletes the account by keyboard, and ends signed out', async ({ browser }) => {
+    const front = new URL((deletionTarget as NonNullable<typeof deletionTarget>).url).origin;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: randomUUID(), url: front },
+      ]);
+      const page = await context.newPage();
+      const policy = await watchPolicy(page);
+      // From the sign-in and security section, whose last block links to the page.
+      await page.goto(`${front}/auth/login?returnTo=${encodeURIComponent('/security')}`, {
+        waitUntil: 'networkidle',
+      });
+      await page.getByRole('link', { name: 'Go to account deletion' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Delete your account');
+      const field = page.getByLabel('Type “delete” to confirm');
+      // The button takes the press once the page's script runs.
+      await expect(page.getByRole('button', { name: 'Delete account…' })).toBeEnabled();
+      await field.focus();
+      await page.keyboard.type('delete');
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('alertdialog', { name: 'Delete your account for good?' });
+      await dialog.getByRole('button', { name: 'Delete account' }).focus();
+      await page.keyboard.press('Enter');
+
+      await page.waitForURL(`${front}/signed-out?deleted=true`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account is deleted');
+      await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+      // The console keeps no session of the account: its cookie is gone, and its pages are shut.
+      const cookies = await context.cookies(front);
+      expect(cookies.filter((cookie) => cookie.name.endsWith('qauth-session'))).toEqual([]);
+      await page.goto(`${front}/security`, { waitUntil: 'networkidle' });
+      expect(new URL(page.url()).pathname).toBe('/signed-out');
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+});
