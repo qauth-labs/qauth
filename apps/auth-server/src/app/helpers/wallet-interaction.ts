@@ -72,7 +72,7 @@ import {
  *   verifier.
  *
  * Nothing here takes a URL from the browser: the interaction holds the request
- * the sign-in is for, so there is no `return_to`.
+ * the sign-in is for, so no address says where to go back to.
  */
 
 /** The interactions a wallet step can be part of. */

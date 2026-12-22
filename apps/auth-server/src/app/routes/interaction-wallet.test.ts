@@ -1027,6 +1027,23 @@ describe('wallet sign-in: refusals neither enumerate nor leak (#236)', () => {
     expect(sessions.service.create).not.toHaveBeenCalled();
   });
 
+  it('(OID4VP 1.0 §14.2) treats a valid-looking but wrong binder as expired — only the browser that started a cross-device flow can fetch its outcome', async () => {
+    const other = await startSignIn('other');
+    const { browser, id, flow } = await startSignIn('other');
+    wallet(flow);
+    vi.mocked(resolveWalletPresentation).mockResolvedValue(AUTHENTICATED);
+    // A binder cookie this server signed, for a flow of another browser.
+    const binder = other.browser.cookies.get(WALLET_FLOW_COOKIE_NAME);
+    expect(binder).toBeDefined();
+    expect(binder).not.toBe(browser.cookies.get(WALLET_FLOW_COOKIE_NAME));
+    browser.cookies.set(WALLET_FLOW_COOKIE_NAME, binder as string);
+    const response = await browser.answer(id, { type: PRESENTATION });
+    expect(signsIn(response)).toBe(false);
+    expect(outcomeOf(await browser.read(id))).toBe('expired');
+    expect(resolveWalletPresentation).not.toHaveBeenCalled();
+    expect(sessions.service.create).not.toHaveBeenCalled();
+  });
+
   it('(OID4VP 1.0 §14.2) takes no answer from another browser, whatever it knows', async () => {
     const { browser, id, flow } = await startSignIn('other');
     wallet(flow);
