@@ -42,7 +42,7 @@ describe('walletReturnRefusalPage (#405)', () => {
   it('scrubs the Response Code from the address bar with a nonced inline script', () => {
     expect(page).toContain('<script nonce="script-nonce">');
     expect(page).toContain(`history.replaceState(null, '', "${returnPath}")`);
-    // The styles are the /ui stylesheet (#472), which needs no nonce.
+    // The styles are the pages’ stylesheet (#472), which needs no nonce.
     expect(page).toContain(`<link rel="stylesheet" href="${UI_STYLESHEET_URL}" />`);
     expect(page).not.toContain('<style');
     expect(page).toContain('<meta name="robots" content="noindex" />');

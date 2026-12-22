@@ -1,18 +1,10 @@
 import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
-import * as contract from '@qauth-labs/shared-account-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { emitUserEvent, sideRecord, writeSessionSideRecord } = vi.hoisted(() => {
-  const sideRecord: { accountCsrfToken?: string } = {};
-  return {
-    emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'event-id'),
-    sideRecord,
-    writeSessionSideRecord: vi.fn(async (_fastify: unknown, _session: unknown, update: object) => {
-      Object.assign(sideRecord, update);
-    }),
-  };
-});
+const { emitUserEvent } = vi.hoisted(() => ({
+  emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'event-id'),
+}));
 // The helpers' modules read the environment at import; these rules read none of it.
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 vi.mock('./user-events', () => ({ emitUserEvent }));
@@ -25,20 +17,11 @@ vi.mock('./upstream-providers', () => ({
   }),
 }));
 vi.mock('./session-side-record', () => ({
-  readSessionSideRecord: vi.fn(async () => ({ ...sideRecord })),
-  writeSessionSideRecord,
   deleteSessionSideRecord: vi.fn(async () => undefined),
 }));
 
-import {
-  ACCOUNT_PAGE_CHANGES,
-  accountCsrfAccepted,
-  accountCsrfToken,
-  checkFreshAuthentication,
-  regenerateRecoveryCodes,
-  removeCredential,
-} from './account-changes';
-import { FRESH_AUTHENTICATION_MAX_AGE_SECONDS } from './account-operation-guard';
+import { removeCredential } from './account-credentials';
+import { regenerateRecoveryCodes } from './account-factors';
 import type { EngineMailer } from './engine-mail';
 import type { InteractionEngines } from './interaction-engines';
 
@@ -47,7 +30,6 @@ const OTHER_REALM_ID = '00000000-0000-4000-8000-0000000000bb';
 const USER_ID = '00000000-0000-4000-8000-000000000001';
 const SID = '00000000-0000-4000-8000-0000000000c1';
 const NOW = Date.UTC(2026, 10, 7, 12);
-const REFUSED = 'urn:qauth:event:request.account_operation_refused:v1-rc.0';
 const REALM = { id: REALM_ID, issuer: 'https://auth.example.com' };
 const REQUEST = { id: 'request-1', realm: REALM } as unknown as FastifyRequest;
 const ADDRESS = 'ada@example.com';
@@ -160,266 +142,6 @@ function server(
 beforeEach(() => {
   emitUserEvent.mockClear();
   sendUncounted.mockClear();
-  writeSessionSideRecord.mockClear();
-  delete sideRecord.accountCsrfToken;
-});
-
-describe('ACCOUNT_PAGE_CHANGES (#844)', () => {
-  it('holds the account API contract’s fresh-authentication rule of each operation', () => {
-    for (const change of Object.values(ACCOUNT_PAGE_CHANGES)) {
-      expect(
-        contract.operationNamed(change.operationId).freshAuthentication,
-        change.operationId
-      ).toBe(change.freshAuthentication);
-    }
-  });
-});
-
-describe('checkFreshAuthentication (#844, #663)', () => {
-  it('lets a change that asks for none through without a read', async () => {
-    const { fastify } = server([]);
-    const verdict = await checkFreshAuthentication(
-      fastify,
-      REQUEST,
-      session(['pwd'], 3_600_000),
-      ACCOUNT_PAGE_CHANGES.sessionsEndAll,
-      NOW
-    );
-    expect(verdict).toEqual({ kind: 'fresh' });
-    expect(fastify.repositories.userCredentials.findAllByUserId).not.toHaveBeenCalled();
-    expect(emitUserEvent).not.toHaveBeenCalled();
-  });
-
-  it('refuses a sign-in older than five minutes, and records the refusal', async () => {
-    const { fastify } = server([credential('password')]);
-    const verdict = await checkFreshAuthentication(
-      fastify,
-      REQUEST,
-      session(['pwd'], (FRESH_AUTHENTICATION_MAX_AGE_SECONDS + 1) * 1000),
-      ACCOUNT_PAGE_CHANGES.passwordChange,
-      NOW
-    );
-    expect(verdict).toEqual({
-      kind: 'refused',
-      reason: 'authentication_too_old',
-      requiredFactor: 'pwd',
-    });
-    expect(emitUserEvent).toHaveBeenCalledWith(
-      REQUEST,
-      REFUSED,
-      {
-        operation: 'account.password.change',
-        reason: 'authentication_too_old',
-        maxAge: FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
-      },
-      { realmId: REALM_ID, userId: USER_ID, clientId: null, actor: 'user' }
-    );
-  });
-
-  it('asks for the strongest factor the account holds: a passkey over a password', async () => {
-    const { fastify } = server([credential('password'), credential('webauthn')]);
-    const refused = await checkFreshAuthentication(
-      fastify,
-      REQUEST,
-      session(['pwd']),
-      ACCOUNT_PAGE_CHANGES.passwordChange,
-      NOW
-    );
-    expect(refused).toEqual({
-      kind: 'refused',
-      reason: 'strongest_factor_missing',
-      requiredFactor: 'pop',
-    });
-    expect(emitUserEvent).toHaveBeenCalledWith(
-      REQUEST,
-      REFUSED,
-      {
-        operation: 'account.password.change',
-        reason: 'strongest_factor_missing',
-        requiredFactor: 'pop',
-        maxAge: 0,
-      },
-      expect.objectContaining({ userId: USER_ID })
-    );
-    const fresh = await checkFreshAuthentication(
-      fastify,
-      REQUEST,
-      session(['pop', 'mfa']),
-      ACCOUNT_PAGE_CHANGES.passwordChange,
-      NOW
-    );
-    expect(fresh).toEqual({ kind: 'fresh' });
-  });
-
-  it('reads the factors of the session’s realm only', async () => {
-    const { fastify } = server([credential('password'), credential('webauthn', OTHER_REALM_ID)]);
-    const verdict = await checkFreshAuthentication(
-      fastify,
-      REQUEST,
-      session(['pwd']),
-      ACCOUNT_PAGE_CHANGES.passwordChange,
-      NOW
-    );
-    expect(verdict).toEqual({ kind: 'fresh' });
-  });
-
-  it('takes a recovery code in place of the strongest factor only where the contract lets it', async () => {
-    const rows = [credential('password'), credential('totp')];
-    const { fastify } = server(rows, { sessionRow: { userId: USER_ID, recoveryCodeUsed: true } });
-    expect(
-      await checkFreshAuthentication(
-        fastify,
-        REQUEST,
-        session(['pwd']),
-        ACCOUNT_PAGE_CHANGES.totpRemove,
-        NOW
-      )
-    ).toEqual({ kind: 'fresh' });
-    expect(
-      await checkFreshAuthentication(
-        fastify,
-        REQUEST,
-        session(['pwd']),
-        ACCOUNT_PAGE_CHANGES.recoveryCodesRegenerate,
-        NOW
-      )
-    ).toMatchObject({ kind: 'refused', reason: 'strongest_factor_missing', requiredFactor: 'otp' });
-  });
-
-  it('never takes another account’s recovery-code sign-in, or a session without one', async () => {
-    const rows = [credential('password'), credential('webauthn')];
-    for (const sessionRow of [
-      { userId: '00000000-0000-4000-8000-000000000002', recoveryCodeUsed: true },
-      { userId: USER_ID, recoveryCodeUsed: false },
-      undefined,
-    ]) {
-      const { fastify } = server(rows, sessionRow === undefined ? {} : { sessionRow });
-      expect(
-        await checkFreshAuthentication(
-          fastify,
-          REQUEST,
-          session(['pwd']),
-          ACCOUNT_PAGE_CHANGES.passkeyRemove,
-          NOW
-        )
-      ).toMatchObject({ kind: 'refused', reason: 'strongest_factor_missing' });
-    }
-  });
-});
-
-describe('checkFreshAuthentication with a new factor (#1064)', () => {
-  it('counts no new factor as the strongest: the password is fresh enough', async () => {
-    const { fastify } = server([
-      credential('password'),
-      credential('webauthn', REALM_ID, NOW + DAY),
-    ]);
-    expect(
-      await checkFreshAuthentication(
-        fastify,
-        REQUEST,
-        session(['pwd']),
-        ACCOUNT_PAGE_CHANGES.passwordChange,
-        NOW
-      )
-    ).toEqual({ kind: 'fresh' });
-    // Once its window is over, it is the strongest factor again.
-    const { fastify: later } = server([
-      credential('password'),
-      credential('webauthn', REALM_ID, NOW),
-    ]);
-    expect(
-      await checkFreshAuthentication(
-        later,
-        REQUEST,
-        session(['pwd']),
-        ACCOUNT_PAGE_CHANGES.passwordChange,
-        NOW
-      )
-    ).toMatchObject({ kind: 'refused', requiredFactor: 'pop' });
-  });
-
-  it('lets the password alone remove a credential while it is new, and only that one', async () => {
-    const settled = credential('webauthn');
-    const fresh = credential('webauthn', REALM_ID, NOW + DAY);
-    const { fastify } = server([credential('password'), settled, fresh]);
-    const check = (id: string, amr: readonly string[] = ['pwd']) =>
-      checkFreshAuthentication(
-        fastify,
-        REQUEST,
-        session(amr),
-        ACCOUNT_PAGE_CHANGES.passkeyRemove,
-        NOW,
-        { type: 'passkey', id }
-      );
-    expect(await check(fresh.id)).toEqual({ kind: 'fresh' });
-    expect(await check(settled.id)).toMatchObject({ kind: 'refused', requiredFactor: 'pop' });
-    // A sign-in that proved no password removes nothing with it.
-    expect(await check(fresh.id, ['pop', 'mfa'])).toMatchObject({ kind: 'refused' });
-    // An old sign-in is too old for the password too.
-    const old = await checkFreshAuthentication(
-      fastify,
-      REQUEST,
-      session(['pwd'], (FRESH_AUTHENTICATION_MAX_AGE_SECONDS + 1) * 1000),
-      ACCOUNT_PAGE_CHANGES.passkeyRemove,
-      NOW,
-      { type: 'passkey', id: fresh.id }
-    );
-    expect(old).toMatchObject({ kind: 'refused', reason: 'authentication_too_old' });
-  });
-
-  it('takes no strongest factor a sign-in proved only through a new credential', async () => {
-    const settled = credential('webauthn');
-    const fresh = credential('webauthn', REALM_ID, NOW + DAY);
-    const verdict = (newCredentialIds: string[]) =>
-      checkFreshAuthentication(
-        server([credential('password'), settled, fresh], {
-          sessionRow: { userId: USER_ID, recoveryCodeUsed: false, newCredentialIds },
-        }).fastify,
-        REQUEST,
-        session(['pop', 'mfa']),
-        ACCOUNT_PAGE_CHANGES.passwordChange,
-        NOW
-      );
-    expect(await verdict([fresh.id])).toMatchObject({
-      kind: 'refused',
-      reason: 'strongest_factor_missing',
-    });
-    expect(await verdict([])).toEqual({ kind: 'fresh' });
-  });
-});
-
-describe('the account CSRF value (#844)', () => {
-  it('is minted once per session and kept with it', async () => {
-    const { fastify } = server([]);
-    const first = await accountCsrfToken(fastify, session(['pwd']));
-    expect(first.length).toBeGreaterThan(20);
-    expect(writeSessionSideRecord).toHaveBeenCalledTimes(1);
-    expect(await accountCsrfToken(fastify, session(['pwd']))).toBe(first);
-    expect(writeSessionSideRecord).toHaveBeenCalledTimes(1);
-  });
-
-  it('accepts the session’s value and records any other post as request.csrf_rejected', async () => {
-    const { fastify } = server([]);
-    const token = await accountCsrfToken(fastify, session(['pwd']));
-    expect(await accountCsrfAccepted(fastify, REQUEST, session(['pwd']), token)).toBe(true);
-    expect(emitUserEvent).not.toHaveBeenCalled();
-    for (const provided of [undefined, '', `${token}x`]) {
-      expect(await accountCsrfAccepted(fastify, REQUEST, session(['pwd']), provided)).toBe(false);
-    }
-    expect(emitUserEvent).toHaveBeenCalledTimes(3);
-    expect(emitUserEvent).toHaveBeenCalledWith(
-      REQUEST,
-      'urn:qauth:event:request.csrf_rejected:v1-rc.0',
-      { form: 'account' },
-      { realmId: REALM_ID, userId: USER_ID, clientId: null, actor: 'user' }
-    );
-  });
-
-  it('refuses every post while the session holds no value', async () => {
-    const { fastify } = server([]);
-    expect(await accountCsrfAccepted(fastify, REQUEST, session(['pwd']), '')).toBe(false);
-    expect(await accountCsrfAccepted(fastify, REQUEST, session(['pwd']), undefined)).toBe(false);
-  });
 });
 
 describe('removeCredential (#844)', () => {

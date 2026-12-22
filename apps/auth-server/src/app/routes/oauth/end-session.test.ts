@@ -1,11 +1,7 @@
 import formbody from '@fastify/formbody';
 import type { IdTokenHint } from '@qauth-labs/fastify-plugin-jwt';
 import { JWTInvalidError } from '@qauth-labs/shared-errors';
-import {
-  ceremonyPagePath,
-  INTERACTION_API_PREFIX,
-  stepUrn,
-} from '@qauth-labs/shared-interaction-contract';
+import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +13,6 @@ vi.mock('../../../config/env', () => ({
     AUTHORIZE_RATE_LIMIT_LENIENT: 600,
     AUTHORIZE_RATE_WINDOW: 60,
     REDIRECT_URI_CUSTOM_SCHEMES: [] as string[],
-    INTERACTION_UI_ENABLED: false,
     INTERACTION_TTL: 1800,
     SESSION_COOKIE_SECURE: true,
     SESSION_COOKIE_TTL: 3600,
@@ -35,7 +30,6 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
   return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
 });
 
-import { env } from '../../../config/env';
 import {
   type BrowserSessionFixture,
   browserSessionsCookie,
@@ -221,7 +215,6 @@ let verifyIdTokenHint: ReturnType<typeof vi.fn>;
 /** The sweep of a logout-only session's refresh families (#1144). */
 let revokeFamiliesOfSession: ReturnType<typeof vi.fn>;
 
-const mutableEnv = env as { INTERACTION_UI_ENABLED: boolean };
 /** The realm's ceremony app error page (#1106): none unless a test sets one. */
 let errorPage: string | null = null;
 
@@ -231,8 +224,8 @@ async function buildApp(): Promise<FastifyInstance> {
   instance.setSerializerCompiler(serializerCompiler);
   await instance.register(errorHandler);
   instance.setNotFoundHandler(answerRouteNotFound);
-  // As `app.ts` registers them: the security headers (the CSP the confirm
-  // page widens) and the form body parser, before the routes.
+  // As `app.ts` registers them: the security headers and the form body
+  // parser, before the routes.
   await instance.register(securityHeadersPlugin);
   await instance.register(formbody);
   supplyRequestRealm(instance, REALM);
@@ -278,12 +271,10 @@ async function buildApp(): Promise<FastifyInstance> {
 beforeEach(async () => {
   vi.mocked(emitUserEvent).mockClear();
   sessionRows.clear();
-  mutableEnv.INTERACTION_UI_ENABLED = false;
   app = await buildApp();
 });
 
 afterEach(async () => {
-  mutableEnv.INTERACTION_UI_ENABLED = false;
   errorPage = null;
   await app.close();
 });
@@ -369,6 +360,31 @@ function expectRefused(response: LightMyRequestResponse, reason: string): void {
   expect(clearsSessionCookie(response)).toBe(false);
   expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
   expect(eventOf('urn:qauth:event:user.sign_out_failed:v1-rc.0').data).toEqual({ reason });
+}
+
+/** The interaction of the ceremony page a response sends the browser to, read back from the store. */
+async function startedInteraction(response: LightMyRequestResponse) {
+  const id = String(response.headers.location).split('/').at(-1) as string;
+  expect(response.headers.location).toBe(ceremonyPagePath(id));
+  const raw = await app.redis.get(REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(id)));
+  expect(raw).not.toBeNull();
+  return interactionRecordSchema.parse(JSON.parse(raw as string));
+}
+
+/**
+ * The person is asked to confirm: the browser goes to the ceremony page of an
+ * interaction at the `logout_confirm` step, and nothing ended. Answers the
+ * interaction's record.
+ */
+async function expectConfirm(response: LightMyRequestResponse) {
+  expect(response.statusCode, response.body).toBe(303);
+  expect(response.headers['cache-control']).toBe('no-store');
+  const record = await startedInteraction(response);
+  expect(record).toMatchObject({ purpose: 'logout', step: { name: LOGOUT_CONFIRM } });
+  expect(sessions.service.revoke).not.toHaveBeenCalled();
+  expect(clearsSessionCookie(response)).toBe(false);
+  expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+  return record;
 }
 
 describe('a valid hint that names the account of the session (RP-Initiated Logout 1.0 §2, #675)', () => {
@@ -536,14 +552,7 @@ describe('several accounts on the browser (#548)', () => {
 
     const response = await endSession({ id_token_hint: 'hint.alice.no-sid' }, cookie);
 
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.body).toContain('alice@example.com');
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
-    const action = /action="([^"]+)"/.exec(response.body)?.[1] as string;
-    const raw = await app.redis.get(
-      REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(action.split('/').at(-2) as string))
-    );
-    const record = interactionRecordSchema.parse(JSON.parse(raw as string));
+    const record = await expectConfirm(response);
     expect(record).toMatchObject({ carriedSession: { userId: USER_ID, sid: SID } });
     expect(record.personal).toEqual({
       accounts: [
@@ -567,23 +576,11 @@ describe('a hint that does not verify (RP-Initiated Logout 1.0 §4, #675)', () =
     // Without a return URI, the browser is asked to confirm.
     vi.mocked(emitUserEvent).mockClear();
     const asked = await endSession({ id_token_hint: 'not-a-token' }, cookie);
-    expect(asked.statusCode).toBe(200);
-    expect(asked.body).toContain('Sign out?');
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
+    await expectConfirm(asked);
   });
 });
 
 describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', () => {
-  /** The interaction a confirm page posts to, read back from the store. */
-  async function confirmRecord(response: LightMyRequestResponse) {
-    const action = /action="([^"]+)"/.exec(response.body)?.[1] as string;
-    const raw = await app.redis.get(
-      REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(action.split('/').at(-2) as string))
-    );
-    expect(raw).not.toBeNull();
-    return interactionRecordSchema.parse(JSON.parse(raw as string));
-  }
-
   it.each([
     'hint.alice.classical',
     'hint.alice.expired.other-session.classical',
@@ -597,12 +594,7 @@ describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', 
         cookie
       );
 
-      expect(response.statusCode, response.body).toBe(200);
-      expect(response.body).toContain('Sign out?');
-      expect(sessions.service.revoke).not.toHaveBeenCalled();
-      expect(clearsSessionCookie(response)).toBe(false);
-      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
-      await expect(confirmRecord(response)).resolves.toMatchObject({
+      expect(await expectConfirm(response)).toMatchObject({
         carriedSession: { userId: USER_ID, sid: SID },
       });
     }
@@ -618,8 +610,8 @@ describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', 
       },
       cookie
     );
-    expect(response.body).toContain('Notes');
-    await expect(confirmRecord(response)).resolves.toMatchObject({
+    expect(await expectConfirm(response)).toMatchObject({
+      client: { declaredName: 'Notes' },
       request: { client_id: 'notes-app', post_logout_redirect_uri: RETURN_URI, state: STATE },
     });
   });
@@ -652,9 +644,7 @@ describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', 
       cookie
     );
 
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.body).toContain('Sign out?');
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
+    await expectConfirm(response);
   });
 
   it('expired, ends the session its sid names even when the browser acts as another account', async () => {
@@ -707,9 +697,7 @@ describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', 
 
     const response = await endSession({ id_token_hint: 'hint.alice.classical' }, cookie);
 
-    expect(response.statusCode, response.body).toBe(200);
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
-    const record = await confirmRecord(response);
+    const record = await expectConfirm(response);
     expect(record).toMatchObject({ carriedSession: { userId: OTHER_USER_ID, sid: session.sid } });
     expect(record.personal).toEqual({
       accounts: [
@@ -919,7 +907,8 @@ describe('a logout-only session the hint names (#1144)', () => {
       cookie
     );
 
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode).toBe(303);
+    expect((await startedInteraction(response)).step.name).toBe(LOGOUT_CONFIRM);
     expect(sessions.service.revoke).toHaveBeenCalledTimes(1);
     expect(sessions.service.revoke).toHaveBeenCalledWith(
       expect.objectContaining({ sid: LOGOUT_ONLY_SID })
@@ -1042,7 +1031,7 @@ describe('a client the operator did not set up (RFC 9700 §4.11.2, #675)', () =>
     });
     expect(response.statusCode).toBe(400);
     expect(response.headers.location).toBeUndefined();
-    // No link and no refresh: the one href is the /ui stylesheet.
+    // No link and no refresh: the one href is the pages' stylesheet.
     expect([...response.body.matchAll(/href="([^"]*)"/g)].map(([, href]) => href)).toEqual([
       UI_STYLESHEET_URL,
     ]);
@@ -1051,58 +1040,36 @@ describe('a client the operator did not set up (RFC 9700 §4.11.2, #675)', () =>
 });
 
 describe('the confirm step (RP-Initiated Logout 1.0 §2, #675)', () => {
-  /** The interaction the request started, read back from the store. */
-  async function storedInteraction(id: string) {
-    const raw = await app.redis.get(REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(id)));
-    expect(raw).not.toBeNull();
-    return interactionRecordSchema.parse(JSON.parse(raw as string));
-  }
-
-  it('asks the person to confirm when no hint is given: a form posting to the Interaction API, nothing ended', async () => {
+  it('asks the person to confirm when no hint is given: an interaction at its ceremony page, nothing ended', async () => {
     const cookie = await signedIn();
     const response = await endSession(
       { client_id: 'notes-app', post_logout_redirect_uri: RETURN_URI, state: STATE },
       cookie
     );
 
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.headers['content-type']).toMatch(/^text\/html/);
-    expect(response.headers['cache-control']).toBe('no-store');
-    const action = /action="([^"]+)"/.exec(response.body)?.[1];
-    expect(action).toMatch(new RegExp(`^${INTERACTION_API_PREFIX}/[A-Za-z0-9_-]{43}/answer$`));
-    expect(response.body).toContain(`name="type" value="${LOGOUT_CONFIRM}"`);
-    expect(response.body).toMatch(/name="csrf" value="[A-Za-z0-9_-]{43}"/);
-    expect(response.body).toContain('alice@example.com');
-    expect(response.body).toContain('Notes');
-    for (const decision of ['logout', 'logout_all', 'stay']) {
-      expect(response.body).toContain(`name="decision" value="${decision}"`);
-    }
+    // The record holds the checked request, the session and what the step
+    // shows, never a hint.
+    const record = await expectConfirm(response);
+    expect(record).toMatchObject({
+      request: { client_id: 'notes-app', post_logout_redirect_uri: RETURN_URI, state: STATE },
+      carriedSession: { userId: USER_ID, sid: SID },
+      client: { declaredName: 'Notes' },
+      personal: { accounts: [{ identifier: 'alice@example.com', current: true }] },
+    });
+    // The URL carries the interaction's id and nothing of the request.
+    expect(response.headers.location).not.toContain('?');
+    // The interaction is bound to this browser by its flow cookie.
+    expect(setCookies(response).some((line) => line.startsWith('__Host-qauth_flow='))).toBe(true);
 
-    // Nothing ended: the session is live and its cookie stays.
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
-    expect(clearsSessionCookie(response)).toBe(false);
-    expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
     const created = eventOf('urn:qauth:event:interaction.created:v1-rc.0');
     expect(created.data).toMatchObject({ purpose: 'logout', step: LOGOUT_CONFIRM });
     expect(created.options).toMatchObject({ userId: USER_ID, clientId: 'notes-app' });
-
-    // The record holds the checked request and the session, never a hint.
-    const id = String(action).split('/').at(-2) as string;
-    const record = await storedInteraction(id);
-    expect(record).toMatchObject({
-      purpose: 'logout',
-      request: { client_id: 'notes-app', post_logout_redirect_uri: RETURN_URI, state: STATE },
-      carriedSession: { userId: USER_ID, sid: SID },
-      step: { name: LOGOUT_CONFIRM },
-    });
   });
 
   it('asks the person to confirm when a valid hint names another account', async () => {
     const cookie = await signedIn();
     const response = await endSession({ id_token_hint: 'hint.bob' }, cookie);
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain('Sign out?');
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
+    await expectConfirm(response);
   });
 
   it('asks the person to confirm when a valid hint names the account but another session by its sid, a suspect request (RP-Initiated Logout 1.0 §2)', async () => {
@@ -1115,21 +1082,13 @@ describe('the confirm step (RP-Initiated Logout 1.0 §2, #675)', () => {
       },
       cookie
     );
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.headers.location).toBeUndefined();
-    expect(response.body).toContain('Sign out?');
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
-    expect(clearsSessionCookie(response)).toBe(false);
-    expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+    await expectConfirm(response);
   });
 
   it('asks the person to confirm when a valid hint of the account carries no sid: it names no session', async () => {
     const cookie = await signedIn();
     const response = await endSession({ id_token_hint: 'hint.alice.no-sid' }, cookie);
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.body).toContain('Sign out?');
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
-    expect(clearsSessionCookie(response)).toBe(false);
+    await expectConfirm(response);
   });
 
   it.each(['deleted-app', 'disabled-app', 'suspended-app'])(
@@ -1137,48 +1096,10 @@ describe('the confirm step (RP-Initiated Logout 1.0 §2, #675)', () => {
     async (clientId) => {
       const cookie = await signedIn();
       const response = await endSession({ id_token_hint: `hint.alice.${clientId}` }, cookie);
-      expect(response.statusCode, response.body).toBe(200);
-      expect(response.body).toContain('Sign out?');
       // No client is shown: the request names none the realm trusts.
-      expect(response.body).toContain('A sign-out was requested for this browser.');
-      expect(sessions.service.revoke).not.toHaveBeenCalled();
-      expect(clearsSessionCookie(response)).toBe(false);
-      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+      expect(await expectConfirm(response)).not.toHaveProperty('client');
     }
   );
-
-  it('asks the person to confirm through the ceremony app with INTERACTION_UI_ENABLED on', async () => {
-    mutableEnv.INTERACTION_UI_ENABLED = true;
-    const cookie = await signedIn();
-    const response = await endSession({ client_id: 'notes-app' }, cookie);
-
-    expect(response.statusCode, response.body).toBe(303);
-    expect(response.headers['cache-control']).toBe('no-store');
-    const location = String(response.headers.location);
-    const id = location.split('/').at(-1) as string;
-    expect(location).toBe(ceremonyPagePath(id));
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
-    expect(eventOf('urn:qauth:event:interaction.created:v1-rc.0').data).toMatchObject({
-      purpose: 'logout',
-    });
-    // The interaction is bound to this browser by its flow cookie.
-    expect(setCookies(response).some((line) => line.startsWith('__Host-qauth_flow='))).toBe(true);
-    expect((await storedInteraction(id)).purpose).toBe('logout');
-  });
-
-  it('widens the confirm page’s form-action to the return URI’s origin only', async () => {
-    const cookie = await signedIn();
-    const withReturn = await endSession(
-      { client_id: 'notes-app', post_logout_redirect_uri: RETURN_URI },
-      cookie
-    );
-    expect(withReturn.headers['content-security-policy']).toContain(
-      "form-action 'self' https://notes.example.com;"
-    );
-
-    const without = await endSession({ client_id: 'notes-app' }, cookie);
-    expect(without.headers['content-security-policy']).toContain("form-action 'self';");
-  });
 });
 
 describe('a malformed request (#675)', () => {
@@ -1328,10 +1249,8 @@ describe("the realm's error page (#1106)", () => {
     expect(errorPageQuery(outside)).toContainEqual(['signed_out', 'true']);
   });
 
-  it('keeps the confirm page, which has an interaction to answer', async () => {
-    const response = await endSession({}, await signedIn());
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.body).toContain(`${INTERACTION_API_PREFIX}/`);
+  it('keeps the confirm step, which has an interaction to answer', async () => {
+    await expectConfirm(await endSession({}, await signedIn()));
   });
 });
 

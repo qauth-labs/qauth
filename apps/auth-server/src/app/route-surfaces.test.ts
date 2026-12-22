@@ -78,8 +78,6 @@ function maximalEnvironment(): Record<string, string> {
     // OpenID protocol, because SSF 1.0 §8.1 defines no error body (#513).
     SSF_TRANSMITTER_ENABLED: 'true',
     // The switches `openapi-export.ts --surface maximal` sets, for the same routes.
-    INTERACTION_UI_ENABLED: 'true',
-    CEREMONY_APP_DEPLOYED: 'true',
     WALLET_FEDERATION_ENABLED: 'true',
     OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
     OID4VP_SUBJECT_RESOLUTION: 'asserted-lookup',
@@ -98,10 +96,11 @@ function maximalEnvironment(): Record<string, string> {
 
 /**
  * The routes that read or set a browser cookie: the session cookie, the
- * login-CSRF cookie of a form that posts to a `/ui/*` route, or the flow
+ * login-CSRF cookie of the emailed verification link's form, or the flow
  * cookie of an interaction (the Interaction API, #616; its contract document
  * is a `meta` route). The page the verification mail links to,
- * `GET /auth/verify`, is one; `POST /auth/verify` beside it is the JSON API.
+ * `GET /auth/verify`, is one, with the form it posts to; `POST /auth/verify`
+ * beside it is the JSON API.
  * So are the end-session endpoint and its status page (#675), which read and
  * clear the session cookie, and the landing of a mailed pass link (#637),
  * which sets the flow cookie of the interaction it starts, as the start of
@@ -111,7 +110,9 @@ function maximalEnvironment(): Record<string, string> {
  * the session cookie and sets the flow cookie of the interaction it starts,
  * beside the page it ends on, and so is the device code-entry page (#660),
  * beside its own. So are the start of a wallet link and the wallet's return
- * leg (#620), which read the session, flow and wallet binder cookies.
+ * leg (#620), which read the session, flow and wallet binder cookies, the
+ * start of an upstream provider (#639), which reads the flow cookie, and the
+ * page an account ceremony ends on (#709). No route is under `/ui/`.
  */
 function isBrowserSessionRoute(route: RouteOptions): boolean {
   const { url } = route;
@@ -119,9 +120,11 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     return [route.method].flat().every((method) => method === 'GET' || method === 'HEAD');
   }
   return (
-    url.startsWith('/ui/') ||
     url.startsWith('/interaction/v1-rc.0/:interactionId') ||
     url.startsWith('/interaction/v1-rc.0/wallet/') ||
+    url.startsWith('/interaction/v1-rc.0/upstream/') ||
+    url === '/interaction/v1-rc.0/account/status' ||
+    url === '/auth/verify/form' ||
     url === '/oauth/authorize' ||
     url === '/oauth/end-session' ||
     url.startsWith('/oauth/end-session/') ||
@@ -167,11 +170,7 @@ const savedEnv = new Map<string, string | undefined>();
 
 beforeAll(async () => {
   for (const key of Object.keys(process.env)) {
-    if (
-      /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|CORS_|FIRST_PARTY_|INTERACTION_UI_ENABLED$|CEREMONY_APP_DEPLOYED$)/.test(
-        key
-      )
-    ) {
+    if (/^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|CORS_|FIRST_PARTY_)/.test(key)) {
       savedEnv.set(key, process.env[key]);
       delete process.env[key];
     }
@@ -340,6 +339,49 @@ describe('no CORS on the browser surface of the assembled app (#930)', () => {
         }
       }
     }
+  });
+});
+
+/**
+ * Whether a route's path is one the ceremony app serves (ADR-019 Decision 5):
+ * `/ui` or anything beside or below it, in any letter case and after any run
+ * of slashes, so no spelling a proxy or a router folds together slips past.
+ */
+function isCeremonyPath(url: string): boolean {
+  return /^\/*ui/i.test(url);
+}
+
+describe('no route under /ui/ in the assembled app (#709; ADR-019 Decision 5)', () => {
+  it('registers none, in any letter case; its own files are under /assets/ui/', () => {
+    const urls = routes.map((route) => route.url);
+    expect(urls.filter(isCeremonyPath)).toEqual([]);
+    expect(urls).toContain('/assets/ui/:file');
+  });
+
+  it.each(['/ui', '/ui/login', '/UI/login', '/Ui/:page', '//ui/login', '/ui/*', '/ui-next/login'])(
+    'would report %s',
+    (url) => {
+      expect(isCeremonyPath(url)).toBe(true);
+    }
+  );
+
+  it.each([
+    ['GET', '/ui/login'],
+    ['POST', '/ui/login'],
+    ['GET', '/ui/consent'],
+    ['POST', '/ui/consent'],
+    ['GET', '/ui/resume/x'],
+    ['GET', '/ui/account'],
+    ['GET', '/ui/upstream/oidc_corp'],
+    ['POST', '/ui/verify'],
+    ['GET', '/ui/interaction/x'],
+    ['GET', '/ui/'],
+  ] as const)('answers 404 to %s %s, and sets no cookie', async (method, url) => {
+    const response = await booted().inject({ method, url });
+    expect(response.statusCode).toBe(404);
+    // The router's own answer: no route took the request.
+    expect(response.json()).toMatchObject({ message: `Route ${method}:${url} not found` });
+    expect(response.headers['set-cookie']).toBeUndefined();
   });
 });
 

@@ -6,6 +6,7 @@ import {
 } from '@qauth-labs/fastify-plugin-federation';
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import {
+  ACCOUNT_STATUS_PATH,
   ceremonyPagePath,
   INTERACTION_API_PREFIX,
   stepUrn,
@@ -34,7 +35,6 @@ const { envMock } = vi.hoisted(() => ({
     SESSION_COOKIE_TTL: 3600,
     SESSION_COOKIE_SECURE: true,
     INTERACTION_TTL: 1800,
-    INTERACTION_UI_ENABLED: true as boolean,
     LOGIN_RATE_LIMIT: 5,
     LOGIN_RATE_WINDOW: 900,
     REGISTRATION_RATE_LIMIT: 3,
@@ -170,7 +170,10 @@ const USER_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_USER_ID = '55555555-5555-4555-8555-555555555555';
 const CREDENTIAL_ID = '66666666-6666-4666-8666-666666666666';
 const IDENTIFIER_VALUE = 'alice@example.com';
-const ACCOUNT_PAGE = `${ORIGIN}/ui/account`;
+/** The page a link that ran to its result goes on to. */
+const CLOSED_PAGE = `${ORIGIN}${ACCOUNT_STATUS_PATH}?result=closed`;
+/** The page a sign-in that was given up ends on. */
+const CANCELLED_PAGE = `${ORIGIN}${ACCOUNT_STATUS_PATH}?result=cancelled`;
 
 const IDENTIFIER = stepUrn('identifier');
 const SIGN_IN = stepUrn('sign_in');
@@ -539,7 +542,6 @@ beforeEach(async () => {
   vi.clearAllMocks();
   Object.assign(envMock, {
     WALLET_FEDERATION_ENABLED: true,
-    INTERACTION_UI_ENABLED: true,
     OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
     OID4VP_REQUESTED_VCT: ['urn:example:pid'],
     OID4VP_WALLET_INVOCATION_ENDPOINT: 'openid4vp://',
@@ -604,14 +606,6 @@ describe('wallet sign-in: the capability check (#296, #299, #620)', () => {
     await rebuild();
     const browser = new Browser();
     expect((await browser.follow(generateOid4vpResponseCode())).statusCode).toBe(404);
-    expect((await browser.get(WALLET_LINK_START_PATH)).statusCode).toBe(404);
-  });
-
-  it('keeps the return leg, and starts no link, while the hosted pages are off', async () => {
-    Object.assign(envMock, { INTERACTION_UI_ENABLED: false });
-    await rebuild();
-    const browser = new Browser();
-    expect((await browser.follow('junk')).body).toBe(REFUSAL_PAGE);
     expect((await browser.get(WALLET_LINK_START_PATH)).statusCode).toBe(404);
   });
 
@@ -1377,7 +1371,7 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
     });
   });
 
-  it('cancels that sign-in to the account page, not back into the link', async () => {
+  it('ends that sign-in, when cancelled, on the page that says so, not back in the link', async () => {
     const browser = new Browser();
     const opened = await browser.get(WALLET_LINK_START_PATH);
     const id = String(opened.headers['location']).split('/').at(-1) as string;
@@ -1392,7 +1386,7 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
       },
       payload: JSON.stringify({ csrf }),
     });
-    expect(cancelled.json()).toEqual({ result: 'redirect', location: ACCOUNT_PAGE });
+    expect(cancelled.json()).toEqual({ result: 'redirect', location: CANCELLED_PAGE });
   });
 
   it('asks a signed-in person to confirm, for a wallet on this device, with no identifier', async () => {
@@ -1430,7 +1424,7 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
       outcome: 'unavailable',
     });
     const done = await browser.answer(id, { type: RESULT });
-    expect(done.json()).toEqual({ result: 'redirect', location: ACCOUNT_PAGE });
+    expect(done.json()).toEqual({ result: 'redirect', location: CLOSED_PAGE });
     expect(eventTypes()).toEqual([]);
   });
 
@@ -1495,11 +1489,11 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
     );
     expect(store.has(`wallet-login:${handle}`)).toBe(false);
 
-    // The original tab shows the same, and goes on to the account page. A link
-    // signs nobody in.
+    // The original tab shows the same, and goes on to the page that says
+    // it is done. A link signs nobody in.
     expect(outcomeOf(await browser.read(id))).toBe('linked');
     const done = await browser.answer(id, { type: RESULT });
-    expect(done.json()).toEqual({ result: 'redirect', location: ACCOUNT_PAGE });
+    expect(done.json()).toEqual({ result: 'redirect', location: CLOSED_PAGE });
     expect(eventTypes()).toEqual([WALLET_LINKED_EVENT]);
     expect(updateLastLogin).not.toHaveBeenCalled();
     expect(recognizeSignInDevice).not.toHaveBeenCalled();
@@ -1527,9 +1521,9 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
       expect(outcomeOf(await browser.read(id))).toBe(status);
       expect(eventTypes()).toEqual([WALLET_LINK_FAILED_EVENT]);
       const next = await browser.answer(id, { type: RESULT });
-      // A conflict goes back to the account page; a refusal can be tried again.
+      // A conflict ends the link; a refusal can be tried again.
       if (status === 'conflict') {
-        expect(next.json()).toEqual({ result: 'redirect', location: ACCOUNT_PAGE });
+        expect(next.json()).toEqual({ result: 'redirect', location: CLOSED_PAGE });
       } else {
         expect((await browser.read(id)).step).toBe(WALLET_LINK);
       }

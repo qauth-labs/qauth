@@ -270,11 +270,11 @@ describe('realm resolver plugin (#486)', () => {
       await app.register(realmResolverPlugin, { lookup: standardTable().lookup });
       // Inside a plugin, as the autoloaded routes are.
       app.register(async (routes) => {
-        routes.get('/ui/new-page', async () => 'unclassified');
+        routes.get('/new-page', async () => 'unclassified');
       });
 
       await expect(app.ready()).rejects.toThrow(
-        "Route GET /ui/new-page has no config.surface; set one of 'browser', 'api', 'meta', 'none'"
+        "Route GET /new-page has no config.surface; set one of 'browser', 'api', 'meta', 'none'"
       );
     });
 

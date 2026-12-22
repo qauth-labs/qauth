@@ -70,13 +70,12 @@ describe('session cookie Secure attribute (#109, production default)', () => {
     expect(cookie).toContain('Max-Age=0');
   });
 
-  it('the login-CSRF and wallet-flow cookies emit Secure on set and clear', async () => {
-    const { clearLoginCsrfCookie, clearWalletFlowCookie, setLoginCsrfCookie, setWalletFlowCookie } =
+  it('the login-CSRF cookie emits Secure on set, and the wallet-flow cookie on set and clear', async () => {
+    const { clearWalletFlowCookie, setLoginCsrfCookie, setWalletFlowCookie } =
       await import('./session-cookie');
     const fastify = { signer: createFakeCookieSigner() };
     const cookies = [
       await captureCookie((reply) => setLoginCsrfCookie(fastify, reply, REALM, 'token')),
-      await captureCookie((reply) => clearLoginCsrfCookie(reply)),
       await captureCookie((reply) =>
         setWalletFlowCookie(fastify, reply, REALM, [
           { handle: 'h', binder: 'b', expiresAt: Date.now() + 60_000 },

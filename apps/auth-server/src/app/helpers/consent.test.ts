@@ -10,7 +10,6 @@ import {
   administrativeConsentFor,
   administrativeConsentScopes,
   administrativeConsentStands,
-  agentPersistenceLine,
   canSkipConsent,
   describeDuration,
   filterRequestedScopes,
@@ -508,22 +507,5 @@ describe('describeDuration', () => {
 
   it('drops a fraction of a second', () => {
     expect(describeDuration(3600.9)).toBe('1 hour');
-  });
-});
-
-describe('agentPersistenceLine', () => {
-  it('says only "until you revoke it" without a realm limit', () => {
-    expect(agentPersistenceLine(null)).toBe('It may keep working until you revoke it.');
-  });
-
-  it('names the realm limit as a duration from the sign-in when the realm sets one', () => {
-    expect(agentPersistenceLine(86_400)).toBe(
-      'It may keep working until you revoke it, or until 1 day after you signed in, ' +
-        'whichever comes first.'
-    );
-    expect(agentPersistenceLine(5400)).toBe(
-      'It may keep working until you revoke it, or until 1 hour and 30 minutes after you ' +
-        'signed in, whichever comes first.'
-    );
   });
 });

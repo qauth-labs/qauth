@@ -7,7 +7,6 @@ import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import {
   ACCOUNT_SETUP_STEP,
-  accountSetupEndUrl,
   type AccountSetupResult,
   decideAccountSetup,
   startAccountSetup,
@@ -23,7 +22,7 @@ vi.mock('./interaction', () => ({ startAccountSetupInteraction }));
  * THE SET-UP OF AN ACCOUNT AN ADMIN CREATED (#1388), with its repositories,
  * the password ports, the WebAuthn provider and the interaction store faked:
  * what opening a link reads and refuses, what an answer stores and in which
- * transaction, and where a set-up ends. The integration suite
+ * transaction. The integration suite
  * (`account-setup.integration.test.ts`) runs it end to end.
  */
 
@@ -869,12 +868,5 @@ describe('a reset link: an account that holds a password', () => {
     await expect(decideReset(server, { webauthn_response: '{}' }, 'copy')).rejects.toThrow(
       /new password/
     );
-  });
-});
-
-describe('where a set-up that stored nothing ends', () => {
-  it("is the realm's account page", () => {
-    const { request } = fakeServer();
-    expect(accountSetupEndUrl(request)).toMatch(/\/ui\/account$/);
   });
 });

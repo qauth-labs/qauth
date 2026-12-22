@@ -22,17 +22,17 @@ import {
 import { hashEmail } from '../../helpers/auth-events';
 import { LOGIN_CSRF_COOKIE_NAME } from '../../helpers/session-cookie';
 import { VERIFY_FORM_ERRORS } from '../../helpers/verify-email-page';
-import verifyApiRoute from '../auth/verify';
-import verifyPageRoute from '../auth/verify-page';
-import uiVerifyRoute from './verify';
+import verifyApiRoute from './verify';
+import verifyFormRoute from './verify-form';
+import verifyPageRoute from './verify-page';
 
 /**
- * POST /ui/verify — the form of the emailed link's page. It verifies through
- * the same function as POST /auth/verify, and answers each outcome with the
- * status that route answers, so the page tells a caller no more than the JSON
- * API does.
+ * POST /auth/verify/form — the form of the emailed link's page. It verifies
+ * through the same function as POST /auth/verify, and answers each outcome with
+ * the status that route answers, so the page tells a caller no more than the
+ * JSON API does.
  */
-describe('POST /ui/verify (the form of the emailed link)', () => {
+describe('POST /auth/verify/form (the form of the emailed link)', () => {
   const TOKEN = '0123456789abcdef'.repeat(4);
   const PASSWORD = 'registrant-password';
   let app: FastifyInstance;
@@ -64,7 +64,7 @@ describe('POST /ui/verify (the form of the emailed link)', () => {
     const opened = await openLink();
     return app.inject({
       method: 'POST',
-      url: '/ui/verify',
+      url: '/auth/verify/form',
       remoteAddress: options.ip,
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
@@ -262,7 +262,7 @@ describe('POST /ui/verify (the form of the emailed link)', () => {
     expect(stubs.verifyPassword).toHaveBeenCalledTimes(5);
   });
 
-  describe('CSRF (signed double-submit, as /ui/login)', () => {
+  describe('CSRF (signed double-submit)', () => {
     it('refuses a post with no login-CSRF cookie before any lookup, with a fresh token', async () => {
       const res = await submitForm({}, { cookie: '' });
 
@@ -308,7 +308,7 @@ describe('POST /ui/verify (the form of the emailed link)', () => {
     ]) {
       const form = await app.inject({
         method: 'POST',
-        url: '/ui/verify',
+        url: '/auth/verify/form',
         headers: {
           'content-type': 'application/x-www-form-urlencoded',
           cookie: opened.cookie,
@@ -333,10 +333,10 @@ describe('POST /ui/verify (the form of the emailed link)', () => {
     });
     await probe.register(verifyApiRoute, { prefix: '/auth' });
     await probe.register(verifyPageRoute, { prefix: '/auth' });
-    await probe.register(uiVerifyRoute, { prefix: '/ui' });
+    await probe.register(verifyFormRoute, { prefix: '/auth' });
     await probe.ready();
 
-    const form = seen.get('POST /ui/verify')?.config;
+    const form = seen.get('POST /auth/verify/form')?.config;
     const api = seen.get('POST /auth/verify')?.config;
     expect(form?.surface).toBe('browser');
     expect(form?.rateLimit).toEqual(api?.rateLimit);

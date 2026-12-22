@@ -105,7 +105,7 @@ describe('safeCustomSchemeUrl (#239)', () => {
   });
 
   it('refuses a relative reference and non-string/empty input', () => {
-    expect(safeCustomSchemeUrl('/ui/login')).toBeUndefined();
+    expect(safeCustomSchemeUrl('/device')).toBeUndefined();
     expect(safeCustomSchemeUrl('no-scheme')).toBeUndefined();
     expect(safeCustomSchemeUrl('')).toBeUndefined();
     expect(safeCustomSchemeUrl(undefined)).toBeUndefined();

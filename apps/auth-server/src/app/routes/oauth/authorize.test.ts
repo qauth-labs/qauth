@@ -29,8 +29,8 @@ beforeEach(() => {
 
 const { egressGet, startInteraction, passkeyStart } = vi.hoisted(() => ({
   egressGet: vi.fn(),
-  // With INTERACTION_UI_ENABLED on, the interaction the endpoint starts
-  // (#628); its record and flow cookie are `helpers/interaction.test.ts`'s.
+  // The interaction the endpoint starts (#628); its record and flow cookie
+  // are `helpers/interaction.test.ts`'s.
   startInteraction: vi.fn(),
   // The passkey-first start (#651, #655), while passkey sign-in is on; its
   // round is `helpers/passkey-first.test.ts`'s.
@@ -56,8 +56,6 @@ vi.mock('../../../config/env', () => ({
     CIMD_MAX_DOCUMENT_BYTES: 65536,
     CIMD_FETCH_TIMEOUT_MS: 5000,
     REDIRECT_URI_CUSTOM_SCHEMES: [] as string[],
-    // Set per suite by `describeModes`.
-    INTERACTION_UI_ENABLED: false,
   },
 }));
 
@@ -101,31 +99,6 @@ beforeEach(() => {
   }));
 });
 
-/** The env the route reads, writable for `describeModes`. */
-const mutableEnv = env as { INTERACTION_UI_ENABLED: boolean };
-
-/**
- * Every suite of this file runs twice (#628): with the server-rendered pages
- * (INTERACTION_UI_ENABLED off, the default) and with interactions. The checks
- * and the decision are the same code in both modes, so every request that
- * fails, fails the same way in both; only how the person is sent to sign in
- * or to consent differs, which {@link expectSignIn} and {@link expectConsent}
- * check for the mode.
- */
-function describeModes(name: string, suite: () => void): void {
-  for (const ui of [false, true]) {
-    describe(`${name} — INTERACTION_UI_ENABLED=${ui}`, () => {
-      beforeEach(() => {
-        mutableEnv.INTERACTION_UI_ENABLED = ui;
-      });
-      afterEach(() => {
-        mutableEnv.INTERACTION_UI_ENABLED = false;
-      });
-      suite();
-    });
-  }
-}
-
 /** The input of the interaction {@link expectSignIn} or {@link expectConsent} last saw. */
 let lastStarted: StartInteractionInput | undefined;
 
@@ -148,16 +121,10 @@ function startedInteraction(): StartInteractionInput {
 }
 
 /**
- * The person was sent to sign in: to `/ui/login`, the authorize URL parked
- * behind `return_to`, or, with interactions, to the ceremony page of an
- * interaction at the identifier step, the id the only parameter.
+ * The person was sent to sign in: to the ceremony page of an interaction at
+ * the identifier step, the id the only parameter.
  */
 function expectSignIn(state: { readonly redirected?: string }): void {
-  if (!env.INTERACTION_UI_ENABLED) {
-    expect(state.redirected).toContain('/ui/login?return_to=');
-    expect(startInteraction).not.toHaveBeenCalled();
-    return;
-  }
   expect(state.redirected).toBe(ceremonyPagePath(INTERACTION_ID));
   const input = takeStartedInteraction();
   expect(input.step.name).toBe(stepUrn('identifier'));
@@ -165,26 +132,14 @@ function expectSignIn(state: { readonly redirected?: string }): void {
 }
 
 /**
- * The person was sent to consent: to `/ui/consent` with the authorize
- * parameters, or, with interactions, to the ceremony page of an interaction
- * at the consent step, bound to the browser session.
+ * The person was sent to consent: to the ceremony page of an interaction at
+ * the consent step, bound to the browser session.
  */
 function expectConsent(state: { readonly redirected?: string }): void {
-  if (!env.INTERACTION_UI_ENABLED) {
-    expect(state.redirected).toContain('/ui/consent?');
-    expect(startInteraction).not.toHaveBeenCalled();
-    return;
-  }
   expect(state.redirected).toBe(ceremonyPagePath(INTERACTION_ID));
   const input = takeStartedInteraction();
   expect(input.step.name).toBe(stepUrn('consent'));
   expect(input.transaction).toMatchObject({ userId: expect.any(String), sid: expect.any(String) });
-}
-
-/** {@link expectSignIn} or {@link expectConsent}, by name, for a table of cases. */
-function expectHop(state: { readonly redirected?: string }, hop: 'sign_in' | 'consent'): void {
-  if (hop === 'sign_in') expectSignIn(state);
-  else expectConsent(state);
 }
 
 interface TestContext {
@@ -322,13 +277,6 @@ function makeFastify() {
     signer: sessions.signer,
     // The realm's policies: no ceremony app error page, unless a test says otherwise (#708).
     policyStore: testPolicyStore(),
-    sessionUtils: {
-      getSession: vi.fn(),
-      // #316 follow-up: the login bounce parks the pending authorize URL here
-      // instead of nesting it in `return_to`.
-      setSession: vi.fn().mockResolvedValue(undefined),
-      deleteSession: vi.fn().mockResolvedValue(undefined),
-    },
     redis: {
       // Where a session's side record and its user's index live.
       ...sessions.redis,
@@ -369,8 +317,8 @@ const BASE_QUERY = {
   scope: 'email',
 };
 
-describeModes('GET /oauth/authorize — session-cookie integration', () => {
-  it('redirects unauthenticated requests to /ui/login with return_to', async () => {
+describe('GET /oauth/authorize — session-cookie integration', () => {
+  it('sends an unauthenticated request to sign in, in an interaction that holds it', async () => {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
@@ -389,25 +337,11 @@ describeModes('GET /oauth/authorize — session-cookie integration', () => {
 
     expect(state.redirected).toBeDefined();
     expectSignIn(state);
-    if (env.INTERACTION_UI_ENABLED) {
-      // #628: the interaction holds the validated request; no URL carries it,
-      // and nothing is parked for a `/ui/resume` round trip.
-      expect(startedInteraction().request).toMatchObject(BASE_QUERY);
-      expect(fastify.sessionUtils.setSession).not.toHaveBeenCalled();
-      return;
-    }
-    // #316 follow-up: `return_to` carries a short single-use handle, NOT the
-    // nested authorize query string (which inflated the Location header past a
-    // reverse proxy's buffer once `state` was allowed up to 2048 chars). The
-    // authorize URL itself is parked in Redis.
-    expect(state.redirected).toContain(encodeURIComponent('/ui/resume/'));
-    expect(state.redirected).not.toContain(encodeURIComponent('/oauth/authorize'));
-    const pending = (fastify.sessionUtils.setSession as unknown as Mock).mock.calls[0];
-    expect(pending[0]).toMatch(/^pending-authz:[A-Za-z0-9_-]{43}$/);
-    expect((pending[1] as { authorizeUrl: string }).authorizeUrl).toContain('/oauth/authorize');
+    // #628: the interaction holds the validated request; no URL carries it.
+    expect(startedInteraction().request).toMatchObject(BASE_QUERY);
   });
 
-  it('redirects to /ui/consent when session is valid but no prior consent', async () => {
+  it('asks for consent when the session is valid but there is no prior consent', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
@@ -634,7 +568,7 @@ describeModes('GET /oauth/authorize — session-cookie integration', () => {
   // ADR-019 Decision 1: a session signs its user in to its own realm only. A
   // cookie whose session lives in another realm is no sign-in here, even with
   // a consent that would otherwise mint a code at once.
-  it('treats a session cookie of another realm as no session and sends the browser to /ui/login', async () => {
+  it('treats a session cookie of another realm as no session and sends the browser to sign in', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
@@ -978,7 +912,7 @@ describeModes('GET /oauth/authorize — session-cookie integration', () => {
   });
 });
 
-describeModes('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
+describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
   it('issues a code from a form-encoded POST body, identically to GET', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
@@ -1077,7 +1011,7 @@ describeModes('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     }
   );
 
-  it('reconstructs a lossless return_to from the POST body on the login round-trip', async () => {
+  it('holds the POST body as the request the sign-in goes on with', async () => {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
@@ -1097,37 +1031,21 @@ describeModes('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     );
 
     expectSignIn(state);
-    if (env.INTERACTION_UI_ENABLED) {
-      // #628: the interaction holds the validated body as the request.
-      expect(startedInteraction().request).toMatchObject({
-        client_id: 'app-123',
-        code_challenge: BASE_QUERY.code_challenge,
-        scope: 'email',
-        state: BASE_QUERY.state,
-      });
-      return;
-    }
-    // The POST params are reconstructed into an authorize URL so the GET
-    // round-trip reproduces the request (PKCE challenge, scope, state,
-    // client_id survive). #316 follow-up: that URL is parked server-side under
-    // a handle, so the losslessness is asserted on the stash, not on the header.
-    const stashed = (fastify.sessionUtils.setSession as unknown as Mock).mock.calls[0][1] as {
-      authorizeUrl: string;
-    };
-    const resumed = new URL(stashed.authorizeUrl, 'http://placeholder');
-    expect(resumed.pathname).toBe('/oauth/authorize');
-    expect(resumed.searchParams.get('client_id')).toBe('app-123');
-    expect(resumed.searchParams.get('code_challenge')).toBe(BASE_QUERY.code_challenge);
-    expect(resumed.searchParams.get('scope')).toBe('email');
-    expect(resumed.searchParams.get('state')).toBe(BASE_QUERY.state);
+    // #628: the interaction holds the validated body as the request.
+    expect(startedInteraction().request).toMatchObject({
+      client_id: 'app-123',
+      code_challenge: BASE_QUERY.code_challenge,
+      scope: 'email',
+      state: BASE_QUERY.state,
+    });
   });
 
-  it('carries no structure of the POST body into the rebuilt URL (nested dpop_jkt)', async () => {
+  it('converts no structure of the POST body to a string (nested dpop_jkt)', async () => {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    // The schema refuses this body; the rebuild must not convert it either.
+    // The schema refuses this body; the handler must not convert it either.
     // `String()` of an array nested a few thousand levels deep joins it at
     // every level, a second or more of event-loop time per request.
     const toString = vi.fn(() => 'x');
@@ -1149,16 +1067,6 @@ describeModes('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
 
     expectSignIn(state);
     expect(toString).not.toHaveBeenCalled();
-    if (env.INTERACTION_UI_ENABLED) return;
-    const stashed = (fastify.sessionUtils.setSession as unknown as Mock).mock.calls[0][1] as {
-      authorizeUrl: string;
-    };
-    const resumed = new URL(stashed.authorizeUrl, 'http://placeholder');
-    expect(resumed.searchParams.get('client_id')).toBe('app-123');
-    // The outer list's flat item goes on, for /oauth/authorize to check again;
-    // the nested list and the object do not.
-    expect(resumed.searchParams.getAll('dpop_jkt')).toEqual(['']);
-    expect(resumed.searchParams.has('nonce')).toBe(false);
   });
 
   it('binds RFC 8707 resource from the POST body onto the code', async () => {
@@ -1196,7 +1104,7 @@ describeModes('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
   });
 });
 
-describeModes('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
+describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
   const CIMD_ID = 'https://app.example.com/client-metadata.json';
 
   function cimdDoc(redirectUris: string[]) {
@@ -1264,11 +1172,6 @@ describeModes('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', ()
       jwtUtils: {
         extractFromHeader: vi.fn(),
         verifyAccessToken: vi.fn(),
-      },
-      sessionUtils: {
-        getSession: vi.fn(),
-        setSession: vi.fn().mockResolvedValue(undefined),
-        deleteSession: vi.fn().mockResolvedValue(undefined),
       },
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     };
@@ -1613,7 +1516,7 @@ describeModes('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', ()
 // operator-seeded one) can hold `javascript:` or `data:`. Authorize must not
 // follow it, whatever the request does next (here: prompt=none, no session,
 // an operator-provisioned client that would otherwise get the 302).
-describeModes('GET /oauth/authorize — redirect URI scheme gate', () => {
+describe('GET /oauth/authorize — redirect URI scheme gate', () => {
   it.each(['javascript:alert(document.domain)//', 'data:text/html,hi', 'myapp:/callback'])(
     'refuses a registered %s before any redirect, in every environment',
     async (uri) => {
@@ -1738,7 +1641,7 @@ describeModes('GET /oauth/authorize — redirect URI scheme gate', () => {
   });
 });
 
-describeModes('GET /oauth/authorize — plain-http redirect gate', () => {
+describe('GET /oauth/authorize — plain-http redirect gate', () => {
   it('refuses a registered non-loopback http redirect_uri in every environment', async () => {
     for (const environment of ['development', 'staging', 'production']) {
       const { fastify, ctx } = makeFastify();
@@ -1772,7 +1675,7 @@ describeModes('GET /oauth/authorize — plain-http redirect gate', () => {
   });
 });
 
-describeModes('GET /oauth/authorize — several accounts on one browser (#548)', () => {
+describe('GET /oauth/authorize — several accounts on one browser (#548)', () => {
   const ALICE = { sid: 'sid-alice', userId: 'user-alice', identifier: 'alice@example.com' };
   const BOB = { sid: 'sid-bob', userId: 'user-bob', identifier: 'bob@example.com' };
 
@@ -1986,7 +1889,7 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
     expect(refused.state.redirected).toBe(notHeld.state.redirected);
   });
 
-  it('takes the hints out of the consent page and makes the account a hint names the one the browser acts as only there', async () => {
+  it('asks the account a hint names for the consent, holds no ID token, and changes no cookie', async () => {
     const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
       login_hint: BOB.identifier,
       id_token_hint: 'hint.for.bob',
@@ -2000,36 +1903,21 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
 
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
     expectConsent(state);
-    if (env.INTERACTION_UI_ENABLED) {
-      // The interaction carries Bob's session; the browser still acts as Alice.
-      expect(startedInteraction().transaction).toMatchObject({ userId: BOB.userId, sid: BOB.sid });
-      expect(startedInteraction().request).not.toHaveProperty('id_token_hint');
-      expect(state.headers['Set-Cookie']).toBeUndefined();
-      return;
-    }
-    expect(state.redirected).not.toContain('hint');
-    expect(state.redirected).toContain('state=xyz');
-    const cookie = state.headers['Set-Cookie'];
-    const value = cookie.split(';')[0].slice('__Host-qauth_session='.length);
-    await expect(readSessionCookie(fastify, REALM.id, value)).resolves.toEqual({
-      sessionIds: [BOB.sid, ALICE.sid],
-      activeSessionId: BOB.sid,
-    });
+    // The interaction carries Bob's session; the browser still acts as Alice.
+    expect(startedInteraction().transaction).toMatchObject({ userId: BOB.userId, sid: BOB.sid });
+    expect(startedInteraction().request).not.toHaveProperty('id_token_hint');
+    expect(state.headers['Set-Cookie']).toBeUndefined();
   });
 
   /**
-   * With interactions, the account chooser (#657): an interaction at the
-   * `select_account` step that lists `choices`, carries no session in and
-   * holds the request with its prompt. Without, the sign-in page.
+   * The account chooser (#657): an interaction at the `select_account` step
+   * that lists `choices`, carries no session in and holds the request with its
+   * prompt.
    */
   function expectChooser(
     state: { readonly redirected?: string },
     choices: readonly { sid: string; identifier: string; current: boolean }[]
   ): void {
-    if (!env.INTERACTION_UI_ENABLED) {
-      expectSignIn(state);
-      return;
-    }
     expect(state.redirected).toBe(ceremonyPagePath(INTERACTION_ID));
     const input = takeStartedInteraction();
     expect(input.step).toEqual({
@@ -2055,14 +1943,6 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
 
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
     expectChooser(state, [{ sid: ALICE.sid, identifier: ALICE.identifier, current: true }]);
-    if (env.INTERACTION_UI_ENABLED) return;
-    // The return trip replays the request without the prompt, or the sign-in
-    // would be asked for again; the intent stays with it.
-    const [, pending] = (fastify.sessionUtils.setSession as unknown as Mock).mock.calls[0];
-    expect(pending).toMatchObject({ intent: 'select_account' });
-    expect(pending.authorizeUrl).not.toContain('prompt=');
-    expect(pending.authorizeUrl).not.toContain('login_hint=');
-    expect(pending.authorizeUrl).toContain('state=xyz');
   });
 
   it('lists every account for prompt=select_account, the one the browser acts as first, and changes no cookie', async () => {
@@ -2088,10 +1968,8 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
 
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
     expectSignIn(state);
-    if (env.INTERACTION_UI_ENABLED) {
-      expect(startedInteraction()).not.toHaveProperty('accountChoices');
-      expect(startedInteraction().request).toMatchObject({ prompt: 'select_account' });
-    }
+    expect(startedInteraction()).not.toHaveProperty('accountChoices');
+    expect(startedInteraction().request).toMatchObject({ prompt: 'select_account' });
   });
 
   it('goes on with the active account without a prompt, and with the one a hint names, which becomes active', async () => {
@@ -2116,7 +1994,7 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
     });
   });
 
-  it('asks for a sign-in when a hint names an account the browser does not hold, its return trip without the hint', async () => {
+  it('asks for a sign-in when a hint names an account the browser does not hold, pre-filled with the hint', async () => {
     const { fastify, state, call } = await authorizeWithAccounts([ALICE], {
       login_hint: 'carol@example.com',
     });
@@ -2125,14 +2003,9 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
 
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
     expectSignIn(state);
-    if (env.INTERACTION_UI_ENABLED) {
-      // Pre-filled with the hint; the session in the browser is not shown.
-      expect(startedInteraction()).not.toHaveProperty('carriedSession');
-      return;
-    }
-    const [, pending] = (fastify.sessionUtils.setSession as unknown as Mock).mock.calls[0];
-    expect(pending.authorizeUrl).not.toContain('login_hint=');
-    expect(pending).not.toHaveProperty('intent');
+    // The session in the browser is not shown.
+    expect(startedInteraction().personal).toEqual({ login_hint: 'carol@example.com' });
+    expect(startedInteraction()).not.toHaveProperty('carriedSession');
   });
 
   it('asks the account a hint names to sign in again for prompt=login, and keeps the other', async () => {
@@ -2150,7 +2023,7 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
   });
 });
 
-describeModes('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)', () => {
+describe('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)', () => {
   // An agent capped at `readonly` whose ALLOWLIST nevertheless contains
   // `agent:exec` — the exact escalation the cap must block even though the
   // ordinary allowlist would permit the scope.
@@ -2169,8 +2042,8 @@ describeModes('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
     // Existing consent covers the requested scopes, so the cap check is the
     // only refusal in play. An agent never skips the consent screen (ADR-015
-    // Decision 11, #845), so a request within the cap goes to it; the screen's
-    // POST mints the code (ui/consent.test.ts).
+    // Decision 11, #845), so a request within the cap goes to it; the consent
+    // step's answer mints the code (helpers/authorization-interaction.test.ts).
     (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
       scopes: ['agent:readonly', 'agent:exec', 'email'],
       revokedAt: null,
@@ -2205,14 +2078,10 @@ describeModes('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)
   it('lets an in-cap scope through to the consent screen', async () => {
     const { fastify, state } = await runAuthorize(READONLY_AGENT, 'agent:readonly', 'sid-ro-2');
     expectConsent(state);
-    if (env.INTERACTION_UI_ENABLED) {
-      // #628: the consent step lists the scope; the URL carries none.
-      expect(startedInteraction().step.params).toMatchObject({
-        scopes: [{ scope: 'agent:readonly', sensitive: false, dangerous: false }],
-      });
-    } else {
-      expect(state.redirected).toContain('scope=agent%3Areadonly');
-    }
+    // #628: the consent step lists the scope; the URL carries none.
+    expect(startedInteraction().step.params).toMatchObject({
+      scopes: [{ scope: 'agent:readonly', sensitive: false, dangerous: false }],
+    });
     expect(state.redirected).not.toContain('error=');
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
   });
@@ -2233,7 +2102,7 @@ describeModes('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)
   });
 });
 
-describeModes('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', () => {
+describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', () => {
   // Client whose allowlist includes a dangerous (write:*) scope.
   const DANGEROUS_CLIENT = {
     ...CLIENT,
@@ -2389,7 +2258,7 @@ describeModes('GET /oauth/authorize — step-up authentication (ADR-007 §2, #18
   // max_age=0 MUST terminate. After login re-mints the session, the second
   // authorize sees a sub-second-old auth_time; with OIDC second-granularity
   // (floor), max_age=0 is satisfied (0 > 0 is false) and a code is minted
-  // rather than bouncing to /ui/login again forever.
+  // rather than asking for a sign-in again forever.
   it('max_age=0 TERMINATES: a just-logged-in (sub-second) session mints the code', async () => {
     const { fastify, state } = await run({
       client: CLIENT,
@@ -2399,7 +2268,6 @@ describeModes('GET /oauth/authorize — step-up authentication (ADR-007 §2, #18
       maxAge: '0',
       sid: 'sid-su-6b',
     });
-    expect(state.redirected).not.toContain('/ui/login');
     expect(startInteraction).not.toHaveBeenCalled();
     expect(state.redirected).toContain('code=');
     expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
@@ -2431,8 +2299,6 @@ describeModes('GET /oauth/authorize — step-up authentication (ADR-007 §2, #18
     });
     expect(state.redirected).toContain('https://example.com/cb');
     expect(state.redirected).toContain('error=login_required');
-    expect(state.redirected).not.toContain('/ui/login');
-    expect(state.redirected).not.toContain('/ui/consent');
     expect(startInteraction).not.toHaveBeenCalled();
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
   });
@@ -2447,7 +2313,6 @@ describeModes('GET /oauth/authorize — step-up authentication (ADR-007 §2, #18
       sid: 'sid-su-9',
     });
     expect(state.redirected).toContain('error=consent_required');
-    expect(state.redirected).not.toContain('/ui/consent');
     expect(startInteraction).not.toHaveBeenCalled();
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
   });
@@ -2481,7 +2346,6 @@ describeModes('GET /oauth/authorize — step-up authentication (ADR-007 §2, #18
     });
     expect(state.redirected).toContain('https://example.com/cb');
     expect(state.redirected).toContain('error=consent_required');
-    expect(state.redirected).not.toContain('/ui/consent');
     expect(startInteraction).not.toHaveBeenCalled();
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
   });
@@ -2846,7 +2710,7 @@ describeModes('GET /oauth/authorize — step-up authentication (ADR-007 §2, #18
   });
 });
 
-describeModes('GET /oauth/authorize — the retired Bearer path (#524)', () => {
+describe('GET /oauth/authorize — the retired Bearer path (#524)', () => {
   // The legacy Bearer path authenticated the user from the developer portal's
   // token, with no sign-in and no consent screen. It is gone: a request that
   // carries only an `Authorization` header is a request without a session.
@@ -2895,10 +2759,10 @@ describeModes('GET /oauth/authorize — the retired Bearer path (#524)', () => {
   });
 });
 
-describeModes('GET /oauth/authorize — disabled user', () => {
+describe('GET /oauth/authorize — disabled user', () => {
   // A session established before the account was disabled must not yield a
-  // code: the session is ended and the login page shown.
-  it('sends a session whose user has been disabled back to /ui/login', async () => {
+  // code: the session is ended and the person asked to sign in.
+  it('sends a session whose user has been disabled back to sign in', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
@@ -2940,90 +2804,87 @@ describeModes('GET /oauth/authorize — disabled user', () => {
   });
 });
 
-describeModes(
-  'GET /oauth/authorize — environment localhost redirect gate (ADR-008 §5, #197)',
-  () => {
-    // A client that has registered an http://localhost redirect (exact-matched).
-    const LOCALHOST_CLIENT = {
-      ...CLIENT,
-      redirectUris: ['http://localhost:3000/cb'],
+describe('GET /oauth/authorize — environment localhost redirect gate (ADR-008 §5, #197)', () => {
+  // A client that has registered an http://localhost redirect (exact-matched).
+  const LOCALHOST_CLIENT = {
+    ...CLIENT,
+    redirectUris: ['http://localhost:3000/cb'],
+  };
+  const LOCALHOST_QUERY = {
+    ...BASE_QUERY,
+    redirect_uri: 'http://localhost:3000/cb',
+  };
+
+  async function run(realmEnv: string, clientEnv: string) {
+    const { fastify, ctx } = makeFastify();
+    await authorizeRoute(fastify);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+      ...LOCALHOST_CLIENT,
+      environment: clientEnv,
+    });
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+
+    const { reply, state } = createReply();
+    return {
+      fastify,
+      state,
+      call: () =>
+        ctx.handler!(
+          {
+            query: LOCALHOST_QUERY,
+            url: '/oauth/authorize?response_type=code&client_id=app-123',
+            headers: {},
+            ip: '127.0.0.1',
+            realm: testRealm({
+              id: 'realm-1',
+              maxEnvironmentLaxity: realmEnv as RealmRow['maxEnvironmentLaxity'],
+            }),
+          },
+          reply
+        ),
     };
-    const LOCALHOST_QUERY = {
-      ...BASE_QUERY,
-      redirect_uri: 'http://localhost:3000/cb',
-    };
-
-    async function run(realmEnv: string, clientEnv: string) {
-      const { fastify, ctx } = makeFastify();
-      await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
-        ...LOCALHOST_CLIENT,
-        environment: clientEnv,
-      });
-      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-
-      const { reply, state } = createReply();
-      return {
-        fastify,
-        state,
-        call: () =>
-          ctx.handler!(
-            {
-              query: LOCALHOST_QUERY,
-              url: '/oauth/authorize?response_type=code&client_id=app-123',
-              headers: {},
-              ip: '127.0.0.1',
-              realm: testRealm({
-                id: 'realm-1',
-                maxEnvironmentLaxity: realmEnv as RealmRow['maxEnvironmentLaxity'],
-              }),
-            },
-            reply
-          ),
-      };
-    }
-
-    // ADR-008 (revised): http://localhost (loopback) redirects are the RFC 8252
-    // standard for native / CLI clients (incl. MCP clients). They pass the gate
-    // whenever PKCE is enforced — true for staging/production — so loopback +
-    // PKCE works against a production AS. "Passing the gate" means the request
-    // is not rejected and flows on to the unauthenticated login redirect (these
-    // requests carry no session).
-    it('production realm/client PERMITS http://localhost (PKCE enforced — RFC 8252)', async () => {
-      const { state, call } = await run('production', 'production');
-      await call();
-      expectSignIn(state);
-    });
-
-    it('staging client PERMITS http://localhost (PKCE enforced)', async () => {
-      const { state, call } = await run('staging', 'staging');
-      await call();
-      expectSignIn(state);
-    });
-
-    it('an UNSET environment fails safe to production, which PERMITS http://localhost (PKCE enforced)', async () => {
-      const { state, call } = await run('bogus', 'also-bogus');
-      await call();
-      expectSignIn(state);
-    });
-
-    it('development realm/client PERMITS http://localhost (passes the gate, proceeds to login)', async () => {
-      const { state, call } = await run('development', 'development');
-      // Not rejected by the gate — flows on to the unauthenticated login redirect
-      // (the request carries no session), proving the localhost URI was allowed.
-      await call();
-      expectSignIn(state);
-    });
-
-    it('a production realm caps a development client but still PERMITS http://localhost (PKCE enforced)', async () => {
-      const { state, call } = await run('production', 'development');
-      await call();
-      expectSignIn(state);
-    });
   }
-);
 
-describeModes('GET /oauth/authorize — loopback redirect on any port (RFC 8252 §7.3, #414)', () => {
+  // ADR-008 (revised): http://localhost (loopback) redirects are the RFC 8252
+  // standard for native / CLI clients (incl. MCP clients). They pass the gate
+  // whenever PKCE is enforced — true for staging/production — so loopback +
+  // PKCE works against a production AS. "Passing the gate" means the request
+  // is not rejected and flows on to the unauthenticated login redirect (these
+  // requests carry no session).
+  it('production realm/client PERMITS http://localhost (PKCE enforced — RFC 8252)', async () => {
+    const { state, call } = await run('production', 'production');
+    await call();
+    expectSignIn(state);
+  });
+
+  it('staging client PERMITS http://localhost (PKCE enforced)', async () => {
+    const { state, call } = await run('staging', 'staging');
+    await call();
+    expectSignIn(state);
+  });
+
+  it('an UNSET environment fails safe to production, which PERMITS http://localhost (PKCE enforced)', async () => {
+    const { state, call } = await run('bogus', 'also-bogus');
+    await call();
+    expectSignIn(state);
+  });
+
+  it('development realm/client PERMITS http://localhost (passes the gate, proceeds to login)', async () => {
+    const { state, call } = await run('development', 'development');
+    // Not rejected by the gate — flows on to the unauthenticated login redirect
+    // (the request carries no session), proving the localhost URI was allowed.
+    await call();
+    expectSignIn(state);
+  });
+
+  it('a production realm caps a development client but still PERMITS http://localhost (PKCE enforced)', async () => {
+    const { state, call } = await run('production', 'development');
+    await call();
+    expectSignIn(state);
+  });
+});
+
+describe('GET /oauth/authorize — loopback redirect on any port (RFC 8252 §7.3, #414)', () => {
   // A logged-in user with standing consent, so a matching request issues a
   // code straight away: the test sees both the stored redirect_uri and the
   // Location header.
@@ -3117,283 +2978,273 @@ describeModes('GET /oauth/authorize — loopback redirect on any port (RFC 8252 
   });
 });
 
-describeModes(
-  "GET /oauth/authorize — the realm's error page for a refusal it cannot redirect (#708)",
-  () => {
-    const ERROR_PAGE = '/ui/error';
+describe("GET /oauth/authorize — the realm's error page for a refusal it cannot redirect (#708)", () => {
+  const ERROR_PAGE = '/ui/error';
 
-    /** Run the route for `client` (none: an unknown `client_id`) with `query` over {@link BASE_QUERY}. */
-    async function run(options: {
-      client?: Record<string, unknown>;
-      query?: Record<string, string>;
-      errorPage?: string | null;
-    }) {
-      const { fastify, ctx } = makeFastify();
-      // DPoP on, so a malformed `dpop_jkt` is refused (RFC 9449 §10).
-      (fastify as unknown as { dpop: unknown }).dpop = {
-        algorithms: ['ES256'],
-        verifyRequest: vi.fn(),
-      };
-      (fastify as any).policyStore = testPolicyStore(
-        {},
-        {
-          ceremonyApp: {
-            errorPage: options.errorPage === undefined ? ERROR_PAGE : options.errorPage,
-          },
-        }
-      );
-      await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        options.client
-      );
-      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-      const { reply, state } = createReply();
-      const query = { ...BASE_QUERY, ...options.query };
-      const outcome = await ctx.handler!(
-        {
-          id: 'req-708',
-          query,
-          url: `/oauth/authorize?${new URLSearchParams(query).toString()}`,
-          headers: {},
-          ip: '127.0.0.1',
+  /** Run the route for `client` (none: an unknown `client_id`) with `query` over {@link BASE_QUERY}. */
+  async function run(options: {
+    client?: Record<string, unknown>;
+    query?: Record<string, string>;
+    errorPage?: string | null;
+  }) {
+    const { fastify, ctx } = makeFastify();
+    // DPoP on, so a malformed `dpop_jkt` is refused (RFC 9449 §10).
+    (fastify as unknown as { dpop: unknown }).dpop = {
+      algorithms: ['ES256'],
+      verifyRequest: vi.fn(),
+    };
+    (fastify as any).policyStore = testPolicyStore(
+      {},
+      {
+        ceremonyApp: {
+          errorPage: options.errorPage === undefined ? ERROR_PAGE : options.errorPage,
         },
-        reply
-      ).catch((err: unknown) => ({ thrown: err }));
-      return { fastify, state, outcome };
-    }
-
-    /** The error page's query the route sent the browser to: never the client. */
-    function errorPageQuery(state: ReturnType<typeof createReply>['state']): [string, string][] {
-      expect(state.statusCode).toBe(303);
-      expect(state.headers['Cache-Control']).toBe('no-store');
-      const location = new URL(String(state.redirected));
-      expect(location.pathname).toBe(ERROR_PAGE);
-      expect(location.hostname).not.toBe('example.com');
-      return [...location.searchParams];
-    }
-
-    it.each([
-      ['an unknown client_id', undefined],
-      ['a disabled client', { ...CLIENT, enabled: false }],
-      ['a client the operator suspended', { ...CLIENT, suspended: true }],
-      [
-        'a client not registered for the code grant',
-        { ...CLIENT, grantTypes: ['client_credentials'] },
-      ],
-      ['a client not registered for response_type=code', { ...CLIENT, responseTypes: [] }],
-    ])("sends %s to it as the client's fault, and never to the client", async (_label, client) => {
-      const { fastify, state } = await run({ client });
-
-      expect(errorPageQuery(state)).toEqual([
-        ['code', 'authorization_refused'],
-        ['trace_id', 'req-708'],
-        ['reason', 'client'],
-      ]);
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ['a redirect_uri the client did not register', 'https://evil.example/cb'],
-      ['a redirect_uri with an added query', 'https://example.com/cb?x=1'],
-    ])("sends %s to it as the request's fault, naming no URI", async (_label, redirectUri) => {
-      const { state } = await run({ client: CLIENT, query: { redirect_uri: redirectUri } });
-
-      expect(errorPageQuery(state)).toEqual([
-        ['code', 'authorization_refused'],
-        ['trace_id', 'req-708'],
-        ['reason', 'request'],
-      ]);
-      expect(String(state.redirected)).not.toContain('evil.example');
-      expect(String(state.redirected)).not.toContain('xyz');
-    });
-
-    it('answers in place, as before, in a realm that names no error page', async () => {
-      const { state, outcome } = await run({ client: undefined, errorPage: null });
-
-      expect((outcome as { thrown: unknown }).thrown).toBeInstanceOf(InvalidRequestError);
-      expect(state.redirected).toBeUndefined();
-    });
-
-    it('still sends an error it may redirect back to the client', async () => {
-      // A malformed `dpop_jkt` is refused by the same checks, after the client and its redirect URI.
-      const { state } = await run({ client: CLIENT, query: { dpop_jkt: 'not a thumbprint' } });
-
-      expect(state.redirected?.startsWith('https://example.com/cb?')).toBe(true);
-      expect(state.redirected).toContain('error=invalid_request');
-    });
+      }
+    );
+    await authorizeRoute(fastify);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+      options.client
+    );
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    const { reply, state } = createReply();
+    const query = { ...BASE_QUERY, ...options.query };
+    const outcome = await ctx.handler!(
+      {
+        id: 'req-708',
+        query,
+        url: `/oauth/authorize?${new URLSearchParams(query).toString()}`,
+        headers: {},
+        ip: '127.0.0.1',
+      },
+      reply
+    ).catch((err: unknown) => ({ thrown: err }));
+    return { fastify, state, outcome };
   }
-);
 
-describeModes(
-  'GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization response (#282)',
-  () => {
-    // The issuer of the realm this suite's requests are resolved to (REALM),
-    // the `iss` of the tokens the realm signs (#491).
-    const RAW_ISSUER = 'https://auth.example.com';
+  /** The error page's query the route sent the browser to: never the client. */
+  function errorPageQuery(state: ReturnType<typeof createReply>['state']): [string, string][] {
+    expect(state.statusCode).toBe(303);
+    expect(state.headers['Cache-Control']).toBe('no-store');
+    const location = new URL(String(state.redirected));
+    expect(location.pathname).toBe(ERROR_PAGE);
+    expect(location.hostname).not.toBe('example.com');
+    return [...location.searchParams];
+  }
 
+  it.each([
+    ['an unknown client_id', undefined],
+    ['a disabled client', { ...CLIENT, enabled: false }],
+    ['a client the operator suspended', { ...CLIENT, suspended: true }],
+    [
+      'a client not registered for the code grant',
+      { ...CLIENT, grantTypes: ['client_credentials'] },
+    ],
+    ['a client not registered for response_type=code', { ...CLIENT, responseTypes: [] }],
+  ])("sends %s to it as the client's fault, and never to the client", async (_label, client) => {
+    const { fastify, state } = await run({ client });
+
+    expect(errorPageQuery(state)).toEqual([
+      ['code', 'authorization_refused'],
+      ['trace_id', 'req-708'],
+      ['reason', 'client'],
+    ]);
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a redirect_uri the client did not register', 'https://evil.example/cb'],
+    ['a redirect_uri with an added query', 'https://example.com/cb?x=1'],
+  ])("sends %s to it as the request's fault, naming no URI", async (_label, redirectUri) => {
+    const { state } = await run({ client: CLIENT, query: { redirect_uri: redirectUri } });
+
+    expect(errorPageQuery(state)).toEqual([
+      ['code', 'authorization_refused'],
+      ['trace_id', 'req-708'],
+      ['reason', 'request'],
+    ]);
+    expect(String(state.redirected)).not.toContain('evil.example');
+    expect(String(state.redirected)).not.toContain('xyz');
+  });
+
+  it('answers in place, as before, in a realm that names no error page', async () => {
+    const { state, outcome } = await run({ client: undefined, errorPage: null });
+
+    expect((outcome as { thrown: unknown }).thrown).toBeInstanceOf(InvalidRequestError);
+    expect(state.redirected).toBeUndefined();
+  });
+
+  it('still sends an error it may redirect back to the client', async () => {
+    // A malformed `dpop_jkt` is refused by the same checks, after the client and its redirect URI.
+    const { state } = await run({ client: CLIENT, query: { dpop_jkt: 'not a thumbprint' } });
+
+    expect(state.redirected?.startsWith('https://example.com/cb?')).toBe(true);
+    expect(state.redirected).toContain('error=invalid_request');
+  });
+});
+
+describe('GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization response (#282)', () => {
+  // The issuer of the realm this suite's requests are resolved to (REALM),
+  // the `iss` of the tokens the realm signs (#491).
+  const RAW_ISSUER = 'https://auth.example.com';
+
+  /**
+   * The value discovery publishes as `issuer`. Every assertion below compares
+   * the redirect's `iss` against THIS rather than a hard-coded literal: the
+   * acceptance criterion is byte-equality between the two documents, so the
+   * test must break if either side starts shaping the issuer differently.
+   */
+  function discoveryIssuer(raw: string): string {
+    return buildAuthorizationServerMetadata({ issuer: raw })['issuer'] as string;
+  }
+
+  /** The `iss` a redirect actually carried, percent-decoded as a client reads it. */
+  function issOf(redirected: string | undefined): string | null {
+    expect(redirected).toBeDefined();
+    return new URL(redirected as string).searchParams.get('iss');
+  }
+
+  interface RunOptions {
+    client?: Record<string, unknown>;
+    query?: Record<string, unknown>;
+    /** Browser session (default: fresh, valid). `null` drops the cookie entirely. */
+    session?: { authTime?: number } | null;
+    /** Prior consent used to reach the consent-skip / code-issuance path. */
+    consent?: Record<string, unknown> | null;
     /**
-     * The value discovery publishes as `issuer`. Every assertion below compares
-     * the redirect's `iss` against THIS rather than a hard-coded literal: the
-     * acceptance criterion is byte-equality between the two documents, so the
-     * test must break if either side starts shaping the issuer differently.
+     * The issuer of the request's realm, to prove `iss` tracks the realm row
+     * verbatim (#490).
      */
-    function discoveryIssuer(raw: string): string {
-      return buildAuthorizationServerMetadata({ issuer: raw })['issuer'] as string;
-    }
-
-    /** The `iss` a redirect actually carried, percent-decoded as a client reads it. */
-    function issOf(redirected: string | undefined): string | null {
-      expect(redirected).toBeDefined();
-      return new URL(redirected as string).searchParams.get('iss');
-    }
-
-    interface RunOptions {
-      client?: Record<string, unknown>;
-      query?: Record<string, unknown>;
-      /** Browser session (default: fresh, valid). `null` drops the cookie entirely. */
-      session?: { authTime?: number } | null;
-      /** Prior consent used to reach the consent-skip / code-issuance path. */
-      consent?: Record<string, unknown> | null;
-      /**
-       * The issuer of the request's realm, to prove `iss` tracks the realm row
-       * verbatim (#490).
-       */
-      realmIssuer?: string;
-    }
-
-    async function run(opts: RunOptions = {}) {
-      const { fastify, ctx, sessions } = makeFastify();
-      await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        opts.client ?? CLIENT
-      );
-      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
-        opts.consent === undefined
-          ? { scopes: ['email', 'read:foo'], revokedAt: null }
-          : opts.consent
-      );
-
-      const headers: Record<string, string> = {};
-      if (opts.session !== null) {
-        const { cookie } = await sessions.signIn({
-          realmId: REALM.id,
-          userId: 'user-1',
-          ...opts.session,
-        });
-        headers['cookie'] = cookie;
-      }
-
-      const query = { ...BASE_QUERY, ...opts.query };
-      const { reply, state } = createReply();
-      await ctx.handler!(
-        {
-          query,
-          url: `/oauth/authorize?response_type=code&client_id=${query.client_id}&scope=${encodeURIComponent(String(query.scope))}`,
-          headers,
-          ip: '127.0.0.1',
-          ...(opts.realmIssuer === undefined
-            ? {}
-            : { realm: testRealm({ id: REALM.id, issuer: opts.realmIssuer }) }),
-        },
-        reply
-      );
-      return { fastify, state };
-    }
-
-    it('success response carries `iss` alongside the code (RFC 9207 §2)', async () => {
-      const { fastify, state } = await run();
-      expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
-      expect(state.redirected).toContain('code=');
-      expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW_ISSUER));
-    });
-
-    // RFC 9700 §4.11.2: these three run before any user interaction and no
-    // working flow depends on the redirect, so a client that may not use this
-    // endpoint is answered with a 400 and never redirected — for every client,
-    // since DCR alone can register one that fails them, with any redirect URI.
-    it.each([
-      ['client disabled', { enabled: false }],
-      // ANT-2026-DR5XI3LV: an operator's suspension, whatever `enabled` says.
-      ['client suspended by the operator', { enabled: true, suspended: true }],
-      ['grant type not allowed', { grantTypes: ['client_credentials'] }],
-      ['response type not allowed', { responseTypes: [] }],
-    ])('unauthorized_client (%s) is a 400, never a redirect', async (_label, override) => {
-      for (const client of [
-        { ...CLIENT, ...override },
-        {
-          ...CLIENT,
-          ...override,
-          provisionedByOperator: false,
-          dynamicRegisteredAt: Date.now() - 400 * 24 * 60 * 60 * 1000,
-        },
-      ]) {
-        await expect(run({ client })).rejects.toMatchObject({
-          message: 'unauthorized_client',
-          statusCode: 400,
-        });
-      }
-    });
-
-    it('invalid_scope (agent scope-mode cap exceeded) carries `iss`', async () => {
-      const { state } = await run({
-        client: {
-          ...CLIENT,
-          clientId: 'agent-ro',
-          scopes: ['agent:readonly', 'agent:exec', 'email'],
-          isAgent: true,
-          maxAgentMode: 'readonly',
-        },
-        query: { client_id: 'agent-ro', scope: 'agent:exec' },
-        consent: { scopes: ['agent:readonly', 'agent:exec', 'email'], revokedAt: null },
-      });
-      expect(state.redirected).toContain('error=invalid_scope');
-      expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW_ISSUER));
-    });
-
-    it('prompt=none interaction_required-class errors carry `iss` (OIDC Core §3.1.2.1 path)', async () => {
-      // A dangerous scope on a stale session would normally bounce to /ui/login;
-      // prompt=none converts that into a bare error redirect, which is still an
-      // authorization response and so still needs the mix-up defence.
-      const { state } = await run({
-        client: { ...CLIENT, clientId: 'app-danger', scopes: ['read:foo', 'write:foo', 'email'] },
-        query: { client_id: 'app-danger', scope: 'write:foo', prompt: 'none' },
-        session: { authTime: Date.now() - STEP_UP_FRESH_AUTH_WINDOW_MS * 10 },
-        consent: { scopes: ['read:foo', 'write:foo', 'email'], revokedAt: null },
-      });
-      expect(state.redirected).toContain('error=login_required');
-      expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW_ISSUER));
-    });
-
-    it('emits `iss` VERBATIM — a mixed-case issuer with a port and a path matches discovery byte for byte', async () => {
-      // Guards the acceptance criterion directly: whatever shaping discovery
-      // applies (trailing-slash strip and nothing else), the redirect applies the
-      // same. `new URL(...)` would have lower-cased the host and dropped :443.
-      // The realm row holds the issuer without a trailing slash (a CHECK refuses
-      // one), the form discovery publishes.
-      const RAW = 'https://Auth.EXAMPLE.com:8443/idp';
-      const { state } = await run({ realmIssuer: RAW });
-      expect(state.redirected).toContain('code=');
-      expect(discoveryIssuer(RAW)).toBe(RAW);
-      expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW));
-    });
-
-    it("emits the request realm's issuer, not JWT_ISSUER (ADR-019 Decision 1, #490)", async () => {
-      const { state } = await run({ realmIssuer: 'https://b.example.com' });
-      expect(state.redirected).toContain('code=');
-      expect(issOf(state.redirected)).toBe('https://b.example.com');
-    });
-
-    it('does NOT attach `iss` to internal /ui redirects (they are not authorization responses)', async () => {
-      // /ui/login and /ui/consent, and the ceremony page (#628), are
-      // same-origin UI hops, not RFC 6749 §4.1.2 responses to the client.
-      // Emitting `iss` there would be meaningless noise and would leak into the
-      // return_to round-trip.
-      const { state } = await run({ session: null });
-      expectSignIn(state);
-      expect(state.redirected).not.toContain('iss=');
-    });
+    realmIssuer?: string;
   }
-);
+
+  async function run(opts: RunOptions = {}) {
+    const { fastify, ctx, sessions } = makeFastify();
+    await authorizeRoute(fastify);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+      opts.client ?? CLIENT
+    );
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
+      opts.consent === undefined ? { scopes: ['email', 'read:foo'], revokedAt: null } : opts.consent
+    );
+
+    const headers: Record<string, string> = {};
+    if (opts.session !== null) {
+      const { cookie } = await sessions.signIn({
+        realmId: REALM.id,
+        userId: 'user-1',
+        ...opts.session,
+      });
+      headers['cookie'] = cookie;
+    }
+
+    const query = { ...BASE_QUERY, ...opts.query };
+    const { reply, state } = createReply();
+    await ctx.handler!(
+      {
+        query,
+        url: `/oauth/authorize?response_type=code&client_id=${query.client_id}&scope=${encodeURIComponent(String(query.scope))}`,
+        headers,
+        ip: '127.0.0.1',
+        ...(opts.realmIssuer === undefined
+          ? {}
+          : { realm: testRealm({ id: REALM.id, issuer: opts.realmIssuer }) }),
+      },
+      reply
+    );
+    return { fastify, state };
+  }
+
+  it('success response carries `iss` alongside the code (RFC 9207 §2)', async () => {
+    const { fastify, state } = await run();
+    expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    expect(state.redirected).toContain('code=');
+    expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW_ISSUER));
+  });
+
+  // RFC 9700 §4.11.2: these three run before any user interaction and no
+  // working flow depends on the redirect, so a client that may not use this
+  // endpoint is answered with a 400 and never redirected — for every client,
+  // since DCR alone can register one that fails them, with any redirect URI.
+  it.each([
+    ['client disabled', { enabled: false }],
+    // ANT-2026-DR5XI3LV: an operator's suspension, whatever `enabled` says.
+    ['client suspended by the operator', { enabled: true, suspended: true }],
+    ['grant type not allowed', { grantTypes: ['client_credentials'] }],
+    ['response type not allowed', { responseTypes: [] }],
+  ])('unauthorized_client (%s) is a 400, never a redirect', async (_label, override) => {
+    for (const client of [
+      { ...CLIENT, ...override },
+      {
+        ...CLIENT,
+        ...override,
+        provisionedByOperator: false,
+        dynamicRegisteredAt: Date.now() - 400 * 24 * 60 * 60 * 1000,
+      },
+    ]) {
+      await expect(run({ client })).rejects.toMatchObject({
+        message: 'unauthorized_client',
+        statusCode: 400,
+      });
+    }
+  });
+
+  it('invalid_scope (agent scope-mode cap exceeded) carries `iss`', async () => {
+    const { state } = await run({
+      client: {
+        ...CLIENT,
+        clientId: 'agent-ro',
+        scopes: ['agent:readonly', 'agent:exec', 'email'],
+        isAgent: true,
+        maxAgentMode: 'readonly',
+      },
+      query: { client_id: 'agent-ro', scope: 'agent:exec' },
+      consent: { scopes: ['agent:readonly', 'agent:exec', 'email'], revokedAt: null },
+    });
+    expect(state.redirected).toContain('error=invalid_scope');
+    expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW_ISSUER));
+  });
+
+  it('prompt=none interaction_required-class errors carry `iss` (OIDC Core §3.1.2.1 path)', async () => {
+    // A dangerous scope on a stale session would normally ask for a sign-in;
+    // prompt=none converts that into a bare error redirect, which is still an
+    // authorization response and so still needs the mix-up defence.
+    const { state } = await run({
+      client: { ...CLIENT, clientId: 'app-danger', scopes: ['read:foo', 'write:foo', 'email'] },
+      query: { client_id: 'app-danger', scope: 'write:foo', prompt: 'none' },
+      session: { authTime: Date.now() - STEP_UP_FRESH_AUTH_WINDOW_MS * 10 },
+      consent: { scopes: ['read:foo', 'write:foo', 'email'], revokedAt: null },
+    });
+    expect(state.redirected).toContain('error=login_required');
+    expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW_ISSUER));
+  });
+
+  it('emits `iss` VERBATIM — a mixed-case issuer with a port and a path matches discovery byte for byte', async () => {
+    // Guards the acceptance criterion directly: whatever shaping discovery
+    // applies (trailing-slash strip and nothing else), the redirect applies the
+    // same. `new URL(...)` would have lower-cased the host and dropped :443.
+    // The realm row holds the issuer without a trailing slash (a CHECK refuses
+    // one), the form discovery publishes.
+    const RAW = 'https://Auth.EXAMPLE.com:8443/idp';
+    const { state } = await run({ realmIssuer: RAW });
+    expect(state.redirected).toContain('code=');
+    expect(discoveryIssuer(RAW)).toBe(RAW);
+    expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW));
+  });
+
+  it("emits the request realm's issuer, not JWT_ISSUER (ADR-019 Decision 1, #490)", async () => {
+    const { state } = await run({ realmIssuer: 'https://b.example.com' });
+    expect(state.redirected).toContain('code=');
+    expect(issOf(state.redirected)).toBe('https://b.example.com');
+  });
+
+  it('does NOT attach `iss` to the redirect to the ceremony page (it is no authorization response)', async () => {
+    // The ceremony page (#628) is a same-origin UI hop, not an RFC 6749
+    // §4.1.2 response to the client: `iss` there would be meaningless noise.
+    const { state } = await run({ session: null });
+    expectSignIn(state);
+    expect(state.redirected).not.toContain('iss=');
+  });
+});
 
 /**
  * RFC 9700 §4.11.2 ("Authorization Server as Open Redirector"): the AS may
@@ -3408,139 +3259,134 @@ describeModes(
  * for such a client — at any age. Operator-provisioned clients keep the
  * automatic redirect OpenID Connect requires.
  */
-describeModes(
-  'GET /oauth/authorize — error responses for clients no operator provisioned (RFC 9700 §4.11.2)',
-  () => {
-    const ATTACKER_CB = 'https://login-qauth.attacker.example/sign-in';
-    const DCR_CLIENT = {
-      ...CLIENT,
-      clientId: 'dcr-client',
-      redirectUris: [ATTACKER_CB],
-      provisionedByOperator: false,
-      // Long past DYNAMIC_CLIENT_BADGE_DAYS: who registered it has not changed.
-      dynamicRegisteredAt: Date.now() - 400 * 24 * 60 * 60 * 1000,
-      metadata: { registrationType: 'dynamic' },
-    };
-    // What `POST /api/clients` writes for an account anyone can open: no DCR or
-    // CIMD marker at all, which the earlier rule read as trusted.
-    const DEVELOPER_CLIENT = {
-      ...CLIENT,
-      clientId: '0190a000-0000-7000-8000-0000000000d1',
-      redirectUris: [ATTACKER_CB],
-      provisionedByOperator: false,
-      developerId: '0190a000-0000-7000-8000-00000000000a',
-      dynamicRegisteredAt: null,
-      metadata: null,
-    };
-    // A CIMD client is covered in the CIMD suite above, which resolves a real
-    // document through the (mocked) network layer.
+describe('GET /oauth/authorize — error responses for clients no operator provisioned (RFC 9700 §4.11.2)', () => {
+  const ATTACKER_CB = 'https://login-qauth.attacker.example/sign-in';
+  const DCR_CLIENT = {
+    ...CLIENT,
+    clientId: 'dcr-client',
+    redirectUris: [ATTACKER_CB],
+    provisionedByOperator: false,
+    // Long past DYNAMIC_CLIENT_BADGE_DAYS: who registered it has not changed.
+    dynamicRegisteredAt: Date.now() - 400 * 24 * 60 * 60 * 1000,
+    metadata: { registrationType: 'dynamic' },
+  };
+  // What `POST /api/clients` writes for an account anyone can open: no DCR or
+  // CIMD marker at all, which the earlier rule read as trusted.
+  const DEVELOPER_CLIENT = {
+    ...CLIENT,
+    clientId: '0190a000-0000-7000-8000-0000000000d1',
+    redirectUris: [ATTACKER_CB],
+    provisionedByOperator: false,
+    developerId: '0190a000-0000-7000-8000-00000000000a',
+    dynamicRegisteredAt: null,
+    metadata: null,
+  };
+  // A CIMD client is covered in the CIMD suite above, which resolves a real
+  // document through the (mocked) network layer.
 
-    async function run(
-      client: Record<string, unknown>,
-      opts: { prompt?: string; session?: boolean; scope?: string; consent?: unknown } = {}
-    ) {
-      const { fastify, ctx, sessions } = makeFastify();
-      await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        client
-      );
-      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
-        opts.consent
-      );
-      const headers: Record<string, string> = {};
-      if (opts.session) {
-        const { cookie } = await sessions.signIn({
-          sid: 'sid-untrusted',
-          realmId: REALM.id,
-          userId: 'user-1',
-        });
-        headers['cookie'] = cookie;
-      }
-      const query = {
-        ...BASE_QUERY,
-        client_id: client.clientId,
-        redirect_uri: (client.redirectUris as string[])[0],
-        scope: opts.scope ?? 'email',
-        ...(opts.prompt ? { prompt: opts.prompt } : {}),
-      };
-      const { reply, state } = createReply();
-      await ctx.handler!(
-        { query, url: '/oauth/authorize?response_type=code', headers, ip: '127.0.0.1' },
-        reply
-      );
-      return { fastify, state };
+  async function run(
+    client: Record<string, unknown>,
+    opts: { prompt?: string; session?: boolean; scope?: string; consent?: unknown } = {}
+  ) {
+    const { fastify, ctx, sessions } = makeFastify();
+    await authorizeRoute(fastify);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
+      opts.consent
+    );
+    const headers: Record<string, string> = {};
+    if (opts.session) {
+      const { cookie } = await sessions.signIn({
+        sid: 'sid-untrusted',
+        realmId: REALM.id,
+        userId: 'user-1',
+      });
+      headers['cookie'] = cookie;
     }
-
-    function expectShownNotRedirected(
-      state: { statusCode?: number; redirected?: string; body?: unknown },
-      error: string
-    ) {
-      expect(state.redirected).toBeUndefined();
-      expect(state.statusCode).toBe(400);
-      const body = state.body as string;
-      expect(body).toContain(`<code>${error}</code>`);
-      expect(body).toContain('login-qauth.attacker.example');
-    }
-
-    it('prompt=none with no session: a dynamically registered client gets login_required on the issuer, not a 302', async () => {
-      const { state } = await run(DCR_CLIENT, { prompt: 'none' });
-      expectShownNotRedirected(state, 'login_required');
-    });
-
-    it('prompt=none with no session: a client a developer created through POST /api/clients gets login_required on the issuer, not a 302', async () => {
-      const { state } = await run(DEVELOPER_CLIENT, { prompt: 'none' });
-      expectShownNotRedirected(state, 'login_required');
-    });
-
-    it('prompt=none with a session but no consent: a developer-created client gets consent_required on the issuer', async () => {
-      const { state } = await run(DEVELOPER_CLIENT, { prompt: 'none', session: true });
-      expectShownNotRedirected(state, 'consent_required');
-    });
-
-    it('a client with no provisioning marker at all is not trusted (fail closed)', async () => {
-      const { provisionedByOperator: _omitted, ...unmarked } = CLIENT;
-      const { state } = await run(
-        { ...unmarked, redirectUris: [ATTACKER_CB] } as Record<string, unknown>,
-        { prompt: 'none' }
-      );
-      expectShownNotRedirected(state, 'login_required');
-    });
-
-    it('prompt=none with no session: an operator-provisioned client keeps the OIDC redirect', async () => {
-      const { state } = await run(CLIENT, { prompt: 'none' });
-      expect(state.statusCode).toBe(302);
-      expect(state.redirected).toContain('https://example.com/cb');
-      expect(state.redirected).toContain('error=login_required');
-      // No user is signed in: the requesting client is the actor.
-      expect(emitUserEventMock).toHaveBeenCalledWith(
-        expect.anything(),
-        'urn:qauth:event:step_up.required:v1-rc.0',
-        { reason: 'prompt_none_no_session', error: 'login_required' },
-        { realmId: 'realm-1', clientId: CLIENT.clientId, actor: 'client' }
-      );
-    });
-
-    it('prompt=none with a session but no consent: consent_required is shown, not redirected', async () => {
-      const { state } = await run(DCR_CLIENT, { prompt: 'none', session: true });
-      expectShownNotRedirected(state, 'consent_required');
-    });
-
-    it('agent scope-mode refusal with a session: invalid_scope is shown, not redirected', async () => {
-      const { fastify, state } = await run(
-        { ...DCR_CLIENT, scopes: ['agent:exec', 'email'] },
-        { session: true, scope: 'agent:exec' }
-      );
-      expectShownNotRedirected(state, 'invalid_scope');
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    });
-
-    it('the interactive path is unchanged: no session goes to the login page', async () => {
-      const { state } = await run(DCR_CLIENT);
-      expectSignIn(state);
-    });
+    const query = {
+      ...BASE_QUERY,
+      client_id: client.clientId,
+      redirect_uri: (client.redirectUris as string[])[0],
+      scope: opts.scope ?? 'email',
+      ...(opts.prompt ? { prompt: opts.prompt } : {}),
+    };
+    const { reply, state } = createReply();
+    await ctx.handler!(
+      { query, url: '/oauth/authorize?response_type=code', headers, ip: '127.0.0.1' },
+      reply
+    );
+    return { fastify, state };
   }
-);
+
+  function expectShownNotRedirected(
+    state: { statusCode?: number; redirected?: string; body?: unknown },
+    error: string
+  ) {
+    expect(state.redirected).toBeUndefined();
+    expect(state.statusCode).toBe(400);
+    const body = state.body as string;
+    expect(body).toContain(`<code>${error}</code>`);
+    expect(body).toContain('login-qauth.attacker.example');
+  }
+
+  it('prompt=none with no session: a dynamically registered client gets login_required on the issuer, not a 302', async () => {
+    const { state } = await run(DCR_CLIENT, { prompt: 'none' });
+    expectShownNotRedirected(state, 'login_required');
+  });
+
+  it('prompt=none with no session: a client a developer created through POST /api/clients gets login_required on the issuer, not a 302', async () => {
+    const { state } = await run(DEVELOPER_CLIENT, { prompt: 'none' });
+    expectShownNotRedirected(state, 'login_required');
+  });
+
+  it('prompt=none with a session but no consent: a developer-created client gets consent_required on the issuer', async () => {
+    const { state } = await run(DEVELOPER_CLIENT, { prompt: 'none', session: true });
+    expectShownNotRedirected(state, 'consent_required');
+  });
+
+  it('a client with no provisioning marker at all is not trusted (fail closed)', async () => {
+    const { provisionedByOperator: _omitted, ...unmarked } = CLIENT;
+    const { state } = await run(
+      { ...unmarked, redirectUris: [ATTACKER_CB] } as Record<string, unknown>,
+      { prompt: 'none' }
+    );
+    expectShownNotRedirected(state, 'login_required');
+  });
+
+  it('prompt=none with no session: an operator-provisioned client keeps the OIDC redirect', async () => {
+    const { state } = await run(CLIENT, { prompt: 'none' });
+    expect(state.statusCode).toBe(302);
+    expect(state.redirected).toContain('https://example.com/cb');
+    expect(state.redirected).toContain('error=login_required');
+    // No user is signed in: the requesting client is the actor.
+    expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'urn:qauth:event:step_up.required:v1-rc.0',
+      { reason: 'prompt_none_no_session', error: 'login_required' },
+      { realmId: 'realm-1', clientId: CLIENT.clientId, actor: 'client' }
+    );
+  });
+
+  it('prompt=none with a session but no consent: consent_required is shown, not redirected', async () => {
+    const { state } = await run(DCR_CLIENT, { prompt: 'none', session: true });
+    expectShownNotRedirected(state, 'consent_required');
+  });
+
+  it('agent scope-mode refusal with a session: invalid_scope is shown, not redirected', async () => {
+    const { fastify, state } = await run(
+      { ...DCR_CLIENT, scopes: ['agent:exec', 'email'] },
+      { session: true, scope: 'agent:exec' }
+    );
+    expectShownNotRedirected(state, 'invalid_scope');
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+  });
+
+  it('the interactive path is unchanged: no session goes to the login page', async () => {
+    const { state } = await run(DCR_CLIENT);
+    expectSignIn(state);
+  });
+});
 
 /**
  * Regression suite for qauth-labs/qauth#316 — long opaque `state` / `nonce`.
@@ -3551,7 +3397,8 @@ describeModes(
  * only moved the failure to the next step of the SAME flow:
  *
  *   1. this route's `authorizeQuerySchema` (400 "querystring/state Too big")
- *   2. the /ui/consent form mirror  (400 "body/state Too big")  — consent.test.ts
+ *   2. the consent form's mirror of it (400 "body/state Too big"); the
+ *      interaction holds the request whole, so no form carries it now
  *   3. `authorization_codes.state`/`.nonce` varchar(255) (500 at code-mint)
  *      — covered in libs/infra/db repositories.integration.test.ts, since this
  *        harness mocks the repositories and therefore cannot observe the DDL.
@@ -3560,7 +3407,7 @@ describeModes(
  * context into `state`, which lands ~275 chars with a workspace open but under
  * 255 with an empty window. LONG_STATE below reproduces the over-cap shape.
  */
-describeModes('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
+describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
   /**
    * A realistic Cursor-shaped `state`: base64url of a JSON blob carrying
    * workspace + attempt context. 282 chars — comfortably over the old 255 cap
@@ -3661,9 +3508,9 @@ describeModes('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
   });
 
   it('carries the full state through the consent hop when consent is required', async () => {
-    // The consent round-trip is where the flow used to die one step later: the
-    // authorize query schema accepted the value, then the form mirror rejected
-    // it. The return query must carry the state whole for that hop to work.
+    // The consent hop is where the flow used to die one step later: the
+    // authorize query schema accepted the value, then the consent form refused
+    // it. The interaction must hold the state whole for that hop to work.
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
@@ -3690,200 +3537,177 @@ describeModes('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
 
     expectConsent(state);
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    if (env.INTERACTION_UI_ENABLED) {
-      // #628: the interaction holds them whole; the ceremony path carries none.
-      expect(startedInteraction().request).toMatchObject({ state: LONG_STATE, nonce: LONG_NONCE });
-      return;
-    }
-    const consentUrl = new URL(state.redirected as string, 'https://auth.example.com');
-    expect(consentUrl.searchParams.get('state')).toBe(LONG_STATE);
-    expect(consentUrl.searchParams.get('nonce')).toBe(LONG_NONCE);
+    // #628: the interaction holds them whole; the ceremony path carries none.
+    expect(startedInteraction().request).toMatchObject({ state: LONG_STATE, nonce: LONG_NONCE });
   });
 });
 
-describeModes(
-  'GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 9449 §10, #480)',
-  () => {
-    const JKT = '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I';
+describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 9449 §10, #480)', () => {
+  const JKT = '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I';
 
-    /** A signed-in user whose stored consent covers the request, so a code is minted. */
-    async function issueCode(dpopOn: boolean, dpopJkt: unknown) {
-      const { fastify, ctx, sessions } = makeFastify();
-      (fastify as unknown as { dpop: unknown }).dpop = dpopOn
-        ? { algorithms: ['ES256'], verifyRequest: vi.fn() }
-        : null;
-      await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        CLIENT
-      );
-      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
-        scopes: ['email', 'read:foo'],
-        revokedAt: null,
-      });
-      const { cookie } = await sessions.signIn({
-        sid: 'sid-dpop',
-        realmId: REALM.id,
-        userId: 'user-1',
-      });
-      const { reply, state } = createReply();
-      await ctx.handler!(
-        {
-          query: { ...BASE_QUERY, dpop_jkt: dpopJkt },
-          url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
-          headers: { cookie },
-          ip: '127.0.0.1',
-        },
-        reply
-      );
-      return { fastify, state };
-    }
+  /** A signed-in user whose stored consent covers the request, so a code is minted. */
+  async function issueCode(dpopOn: boolean, dpopJkt: unknown) {
+    const { fastify, ctx, sessions } = makeFastify();
+    (fastify as unknown as { dpop: unknown }).dpop = dpopOn
+      ? { algorithms: ['ES256'], verifyRequest: vi.fn() }
+      : null;
+    await authorizeRoute(fastify);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      scopes: ['email', 'read:foo'],
+      revokedAt: null,
+    });
+    const { cookie } = await sessions.signIn({
+      sid: 'sid-dpop',
+      realmId: REALM.id,
+      userId: 'user-1',
+    });
+    const { reply, state } = createReply();
+    await ctx.handler!(
+      {
+        query: { ...BASE_QUERY, dpop_jkt: dpopJkt },
+        url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
+        headers: { cookie },
+        ip: '127.0.0.1',
+      },
+      reply
+    );
+    return { fastify, state };
+  }
 
-    it('stores the thumbprint on the code while DPoP is on', async () => {
-      const { fastify, state } = await issueCode(true, JKT);
+  it('stores the thumbprint on the code while DPoP is on', async () => {
+    const { fastify, state } = await issueCode(true, JKT);
+    const [created] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+      .calls[0];
+    expect(created.dpopJkt).toBe(JKT);
+    expect(state.redirected).toContain('code=');
+  });
+
+  it('refuses a dpop_jkt that is not a SHA-256 thumbprint, before any code is minted', async () => {
+    const { fastify, state } = await issueCode(true, 'not-a-thumbprint');
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(state.redirected).toContain('error=invalid_request');
+    expect(state.redirected).toContain('state=xyz');
+    expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error: 'invalid_request', reason: 'dpop_jkt_malformed' },
+      expect.objectContaining({ clientId: CLIENT.clientId })
+    );
+  });
+
+  it('reads no dpop_jkt while DPoP is off: the code is unbound, whatever the value', async () => {
+    // Before DPoP the schema stripped the parameter, so a repeated one or one
+    // of any length went through; with DPoP off it still does.
+    for (const value of [JKT, 'not-a-thumbprint', [JKT, JKT], 'x'.repeat(5000)]) {
+      const { fastify, state } = await issueCode(false, value);
       const [created] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
         .calls[0];
-      expect(created.dpopJkt).toBe(JKT);
+      expect(created.dpopJkt).toBeNull();
       expect(state.redirected).toContain('code=');
-    });
-
-    it('refuses a dpop_jkt that is not a SHA-256 thumbprint, before any code is minted', async () => {
-      const { fastify, state } = await issueCode(true, 'not-a-thumbprint');
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-      expect(state.redirected).toContain('error=invalid_request');
-      expect(state.redirected).toContain('state=xyz');
-      expect(emitUserEventMock).toHaveBeenCalledWith(
-        expect.anything(),
-        'urn:qauth:event:authorization.failed:v1-rc.0',
-        { error: 'invalid_request', reason: 'dpop_jkt_malformed' },
-        expect.objectContaining({ clientId: CLIENT.clientId })
-      );
-    });
-
-    it('reads no dpop_jkt while DPoP is off: the code is unbound, whatever the value', async () => {
-      // Before DPoP the schema stripped the parameter, so a repeated one or one
-      // of any length went through; with DPoP off it still does.
-      for (const value of [JKT, 'not-a-thumbprint', [JKT, JKT], 'x'.repeat(5000)]) {
-        const { fastify, state } = await issueCode(false, value);
-        const [created] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
-          .calls[0];
-        expect(created.dpopJkt).toBeNull();
-        expect(state.redirected).toContain('code=');
-      }
-    });
-  }
-);
-
-describeModes(
-  'GET /oauth/authorize — resources that take different access-token algorithms (#1177)',
-  () => {
-    const RSA_RESOURCE = 'https://api.example.com/v1';
-    const OTHER_RESOURCE = 'https://api2.example.com/v1';
-
-    type Client = Omit<typeof CLIENT, 'audience'> & { audience: string[] | null };
-
-    /** A client that lists both resources in its `audience`, as the operator set it. */
-    const LISTING_CLIENT: Client = { ...CLIENT, audience: [RSA_RESOURCE, OTHER_RESOURCE] };
-
-    /**
-     * An unauthenticated request for `resource`, in a realm whose RSA_RESOURCE
-     * asks for RS256, from `client`, one that lists it unless named.
-     */
-    async function authorizeFor(resource: string[], client: Client = LISTING_CLIENT) {
-      const { fastify, ctx } = makeFastify();
-      const listByRealm = vi.fn(async () => [
-        {
-          resource: RSA_RESOURCE,
-          scopes: [],
-          anyClient: true,
-          clientIds: [],
-          accessTokenSigningAlg: 'RS256',
-        },
-      ]);
-      Object.assign(fastify.repositories, { protectedResources: { listByRealm } });
-      await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        client
-      );
-      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-      const { reply, state } = createReply();
-      await ctx.handler!(
-        {
-          query: { ...BASE_QUERY, resource },
-          url: '/oauth/authorize',
-          headers: {},
-          ip: '127.0.0.1',
-        },
-        reply
-      );
-      return { fastify, state, listByRealm };
     }
+  });
+});
 
-    it('refuses them with invalid_target at the redirect URI, before anyone signs in', async () => {
-      const { fastify, state } = await authorizeFor([RSA_RESOURCE, OTHER_RESOURCE]);
+describe('GET /oauth/authorize — resources that take different access-token algorithms (#1177)', () => {
+  const RSA_RESOURCE = 'https://api.example.com/v1';
+  const OTHER_RESOURCE = 'https://api2.example.com/v1';
+
+  type Client = Omit<typeof CLIENT, 'audience'> & { audience: string[] | null };
+
+  /** A client that lists both resources in its `audience`, as the operator set it. */
+  const LISTING_CLIENT: Client = { ...CLIENT, audience: [RSA_RESOURCE, OTHER_RESOURCE] };
+
+  /**
+   * An unauthenticated request for `resource`, in a realm whose RSA_RESOURCE
+   * asks for RS256, from `client`, one that lists it unless named.
+   */
+  async function authorizeFor(resource: string[], client: Client = LISTING_CLIENT) {
+    const { fastify, ctx } = makeFastify();
+    const listByRealm = vi.fn(async () => [
+      {
+        resource: RSA_RESOURCE,
+        scopes: [],
+        anyClient: true,
+        clientIds: [],
+        accessTokenSigningAlg: 'RS256',
+      },
+    ]);
+    Object.assign(fastify.repositories, { protectedResources: { listByRealm } });
+    await authorizeRoute(fastify);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    const { reply, state } = createReply();
+    await ctx.handler!(
+      {
+        query: { ...BASE_QUERY, resource },
+        url: '/oauth/authorize',
+        headers: {},
+        ip: '127.0.0.1',
+      },
+      reply
+    );
+    return { fastify, state, listByRealm };
+  }
+
+  it('refuses them with invalid_target at the redirect URI, before anyone signs in', async () => {
+    const { fastify, state } = await authorizeFor([RSA_RESOURCE, OTHER_RESOURCE]);
+    const refused = new URL(state.redirected as string);
+    expect(`${refused.origin}${refused.pathname}`).toBe(CLIENT.redirectUris[0]);
+    expect(refused.searchParams.get('error')).toBe('invalid_target');
+    expect(refused.searchParams.get('error_description')).toContain('different algorithms');
+    expect(refused.searchParams.get('state')).toBe('xyz');
+    expect(startInteraction).not.toHaveBeenCalled();
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error: 'invalid_target', reason: 'audience_algorithm_conflict' },
+      expect.objectContaining({ clientId: CLIENT.clientId })
+    );
+  });
+
+  it('lets the resource alone, or resources of one algorithm, go on to sign-in', async () => {
+    for (const resource of [[RSA_RESOURCE], [OTHER_RESOURCE, 'https://api3.example.com/v1']]) {
+      const { state } = await authorizeFor(resource);
+      expectSignIn(state);
+    }
+  });
+
+  it('refuses the resource to a client whose audience does not list it, before anyone signs in', async () => {
+    for (const resource of [[RSA_RESOURCE], [OTHER_RESOURCE, RSA_RESOURCE]]) {
+      emitUserEventMock.mockClear();
+      const { fastify, state } = await authorizeFor(resource, CLIENT);
       const refused = new URL(state.redirected as string);
-      expect(`${refused.origin}${refused.pathname}`).toBe(CLIENT.redirectUris[0]);
       expect(refused.searchParams.get('error')).toBe('invalid_target');
-      expect(refused.searchParams.get('error_description')).toContain('different algorithms');
-      expect(refused.searchParams.get('state')).toBe('xyz');
+      expect(refused.searchParams.get('error_description')).toBe(
+        'requested resource is outside the client audience allowlist'
+      );
       expect(startInteraction).not.toHaveBeenCalled();
       expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:authorization.failed:v1-rc.0',
-        { error: 'invalid_target', reason: 'audience_algorithm_conflict' },
+        { error: 'invalid_target', reason: 'resource_outside_client_audience' },
         expect.objectContaining({ clientId: CLIENT.clientId })
       );
-    });
+    }
+    // A resource that asked for no algorithm of its own needs no listing.
+    expectSignIn((await authorizeFor([OTHER_RESOURCE], CLIENT)).state);
+  });
 
-    it('lets the resource alone, or resources of one algorithm, go on to sign-in', async () => {
-      for (const resource of [[RSA_RESOURCE], [OTHER_RESOURCE, 'https://api3.example.com/v1']]) {
-        const { state } = await authorizeFor(resource);
-        expectSignIn(state);
-      }
+  it('reads no registration for QAuth API audiences alone', async () => {
+    const { listByRealm } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.0'], {
+      ...CLIENT,
+      audience: ['urn:qauth:aud:developer:v1-rc.0'],
     });
-
-    it('refuses the resource to a client whose audience does not list it, before anyone signs in', async () => {
-      for (const resource of [[RSA_RESOURCE], [OTHER_RESOURCE, RSA_RESOURCE]]) {
-        emitUserEventMock.mockClear();
-        const { fastify, state } = await authorizeFor(resource, CLIENT);
-        const refused = new URL(state.redirected as string);
-        expect(refused.searchParams.get('error')).toBe('invalid_target');
-        expect(refused.searchParams.get('error_description')).toBe(
-          'requested resource is outside the client audience allowlist'
-        );
-        expect(startInteraction).not.toHaveBeenCalled();
-        expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-        expect(emitUserEventMock).toHaveBeenCalledWith(
-          expect.anything(),
-          'urn:qauth:event:authorization.failed:v1-rc.0',
-          { error: 'invalid_target', reason: 'resource_outside_client_audience' },
-          expect.objectContaining({ clientId: CLIENT.clientId })
-        );
-      }
-      // A resource that asked for no algorithm of its own needs no listing.
-      expectSignIn((await authorizeFor([OTHER_RESOURCE], CLIENT)).state);
-    });
-
-    it('reads no registration for QAuth API audiences alone', async () => {
-      const { listByRealm } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.0'], {
-        ...CLIENT,
-        audience: ['urn:qauth:aud:developer:v1-rc.0'],
-      });
-      expect(listByRealm).not.toHaveBeenCalled();
-      startInteraction.mockClear();
-    });
-  }
-);
+    expect(listByRealm).not.toHaveBeenCalled();
+    startInteraction.mockClear();
+  });
+});
 
 describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
-  beforeEach(() => {
-    mutableEnv.INTERACTION_UI_ENABLED = true;
-  });
-  afterEach(() => {
-    mutableEnv.INTERACTION_UI_ENABLED = false;
-  });
-
   /** The endpoint, for `query`, with a client allowing `scopes`, and `cookie` when signed in. */
   async function authorize(
     query: Record<string, unknown>,
@@ -3928,7 +3752,6 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
     expectSignIn(state);
     expect(state.redirected).toBe(`/ui/interaction/${INTERACTION_ID}`);
     expect(startedInteraction().request).toMatchObject({ state: state2048 });
-    expect(fastify.sessionUtils.setSession).not.toHaveBeenCalled();
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
   });
 
@@ -4025,7 +3848,7 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
  * The routing parameter (`qauth_upstream`, #639): a request that needs a
  * sign-in and names one of the realm's upstream providers that is on,
  * hidden or not, starts an interaction and goes to the route that starts
- * the provider, in either sign-in UI. A value that names nothing is ignored.
+ * the provider. A value that names nothing is ignored.
  */
 describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)', () => {
   const PROVIDER_ROW = {
@@ -4039,10 +3862,6 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
     marksVerified: true,
     config: {},
   };
-
-  afterEach(() => {
-    mutableEnv.INTERACTION_UI_ENABLED = false;
-  });
 
   async function route(query: Record<string, unknown>, row: unknown) {
     const { fastify, ctx } = makeFastify();
@@ -4059,23 +3878,21 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
     return { state, find };
   }
 
-  for (const ui of [false, true]) {
-    it(`starts a hidden provider the realm has on, with INTERACTION_UI_ENABLED=${ui}`, async () => {
-      mutableEnv.INTERACTION_UI_ENABLED = ui;
-      const { state, find } = await route({ qauth_upstream: 'oidc_corp' }, PROVIDER_ROW);
+  it('starts a hidden provider the realm has on', async () => {
+    const { state, find } = await route({ qauth_upstream: 'oidc_corp' }, PROVIDER_ROW);
 
-      expect(find).toHaveBeenCalledWith(REALM.id, 'oidc_corp');
-      expect(state.redirected).toBe(`/ui/upstream/oidc_corp/start?interaction=${INTERACTION_ID}`);
-      const input = takeStartedInteraction();
-      expect(input.step.name).toBe(stepUrn('identifier'));
-      // The interaction holds the request without the route.
-      expect(input.request).not.toHaveProperty('qauth_upstream');
-      expect(input.request).toMatchObject({ client_id: BASE_QUERY.client_id });
-    });
-  }
+    expect(find).toHaveBeenCalledWith(REALM.id, 'oidc_corp');
+    expect(state.redirected).toBe(
+      `/interaction/v1-rc.0/upstream/oidc_corp/start?interaction=${INTERACTION_ID}`
+    );
+    const input = takeStartedInteraction();
+    expect(input.step.name).toBe(stepUrn('identifier'));
+    // The interaction holds the request without the route.
+    expect(input.request).not.toHaveProperty('qauth_upstream');
+    expect(input.request).toMatchObject({ client_id: BASE_QUERY.client_id });
+  });
 
   it("lists the realm's listed providers beside the first step, never a hidden one", async () => {
-    mutableEnv.INTERACTION_UI_ENABLED = true;
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
@@ -4100,7 +3917,6 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
   });
 
   it('ignores a provider the realm has not, or has off', async () => {
-    mutableEnv.INTERACTION_UI_ENABLED = true;
     for (const row of [undefined, { ...PROVIDER_ROW, enabled: false }]) {
       const { state } = await route({ qauth_upstream: 'oidc_corp' }, row);
 
@@ -4135,13 +3951,6 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
   /** A client whose operator-set flow list names `register`. */
   const REGISTERING_CLIENT = { ...CLIENT, scopes: ['openid', 'email'], hostedFlows: ['register'] };
   const CREATE_QUERY = { prompt: 'create', scope: 'openid email' };
-
-  beforeEach(() => {
-    mutableEnv.INTERACTION_UI_ENABLED = true;
-  });
-  afterEach(() => {
-    mutableEnv.INTERACTION_UI_ENABLED = false;
-  });
 
   /**
    * The endpoint, for `query`, with `client`, in a realm whose
@@ -4313,12 +4122,6 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
 
   it('refuses prompt=create in a realm that does not allow sign-up with invalid_request', async () => {
     const { state } = await create({}, { signUp: false });
-    expectRefused(state, 'invalid_request', 'registration_not_offered');
-  });
-
-  it('refuses prompt=create while the Interaction API is off, whatever the realm allows', async () => {
-    mutableEnv.INTERACTION_UI_ENABLED = false;
-    const { state } = await create({});
     expectRefused(state, 'invalid_request', 'registration_not_offered');
   });
 

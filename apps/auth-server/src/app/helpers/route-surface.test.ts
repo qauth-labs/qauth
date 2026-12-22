@@ -12,8 +12,8 @@ describe('route surfaces (#486)', () => {
   });
 
   it('fails a route with no surface class, naming the route', () => {
-    expect(routeSurfaceProblem({ method: 'GET', url: '/ui/new-page' })).toBe(
-      "Route GET /ui/new-page has no config.surface; set one of 'browser', 'api', 'meta', 'none'"
+    expect(routeSurfaceProblem({ method: 'GET', url: '/new-page' })).toBe(
+      "Route GET /new-page has no config.surface; set one of 'browser', 'api', 'meta', 'none'"
     );
     expect(routeSurfaceProblem({ method: 'POST', url: '/x', config: {} })).toMatch(
       /^Route POST \/x has no config\.surface/

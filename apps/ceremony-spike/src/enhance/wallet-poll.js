@@ -2,11 +2,10 @@
 /**
  * The wallet QR page's poller, as a file from 'self'.
  *
- * The auth server's pending page (`apps/auth-server/src/app/routes/ui/
- * wallet-login.ts`) carries the same loop as an inline script under the
- * request's script nonce. The proxy's policy has no nonce, so the ceremony app
- * serves it as `/ui/assets/wallet-poll-<hash>.js` and the page hands it what
- * it needs in `data-*` attributes: no inline script, no inline data.
+ * The proxy's policy has no nonce, so an inline script would not run: the
+ * ceremony app serves the loop as `/ui/assets/wallet-poll-<hash>.js` and the
+ * page hands it what it needs in `data-*` attributes: no inline script, no
+ * inline data.
  */
 const region = document.getElementById('wallet-status');
 if (region instanceof HTMLElement) {

@@ -45,12 +45,12 @@ async function buildApp(options: CorsPluginOptions): Promise<FastifyInstance> {
     for (const { method, url, surface } of ROUTES) {
       scope.route({ method, url, config: { surface }, handler: async () => ({ url }) });
     }
-    // Under a prefix, with a parameter, as the route manifest registers `/ui/*`.
+    // Under a prefix, with a parameter, as the route manifest registers the Interaction API.
     await scope.register(
-      async (ui) => {
-        ui.get('/resume/:handle', { config: { surface: 'browser' } }, async () => ({ ui: true }));
+      async (api) => {
+        api.get('/:id', { config: { surface: 'browser' } }, async () => ({ api: true }));
       },
-      { prefix: '/ui' }
+      { prefix: '/interaction/v1-rc.0' }
     );
   });
   await instance.ready();
@@ -135,7 +135,10 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
     expectRefusedPreflight(await preflight('/oauth/authorize', 'GET'), 'GET /oauth/authorize');
     expectRefusedPreflight(await preflight('/oauth/authorize', 'POST'), 'POST /oauth/authorize');
     expectRefusedPreflight(await preflight('/auth/verify', 'GET'), 'GET /auth/verify');
-    expectRefusedPreflight(await preflight('/ui/resume/abc', 'GET'), 'GET /ui/resume/:handle');
+    expectRefusedPreflight(
+      await preflight('/interaction/v1-rc.0/abc', 'GET'),
+      'GET /interaction/v1-rc.0/:id'
+    );
   });
 
   it('answers no preflight for a browser path whatever method it announces', async () => {
@@ -144,7 +147,7 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
       ['/oauth/authorize', 'PUT'],
       ['/oauth/authorize', 'DELETE'],
       ['/oauth/authorize', 'GET, GET'],
-      ['/ui/resume/abc', 'POST'],
+      ['/interaction/v1-rc.0/abc', 'POST'],
       // No route of another surface serves PUT beside the verification page.
       ['/auth/verify', 'PUT'],
     ] as const) {
@@ -163,8 +166,8 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
       '/oauth/authorize/',
       '/oauth/authorize?client_id=spa&response_type=code',
       '/oauth/%61uthorize',
-      '/ui/resume/abc/',
-      '/ui/resume/a%2Fb',
+      '/interaction/v1-rc.0/abc/',
+      '/interaction/v1-rc.0/a%2Fb',
     ]) {
       expectRefusedPreflight(await preflight(url, 'GET'), url);
     }
@@ -178,7 +181,7 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
       ['GET', '/oauth/authorize/'],
       ['GET', '/oauth/%61uthorize'],
       ['GET', '/auth/verify'],
-      ['GET', '/ui/resume/abc'],
+      ['GET', '/interaction/v1-rc.0/abc'],
     ] as const) {
       const response = await call(method, url);
       expect(response.statusCode, `${method} ${url}`).toBe(200);

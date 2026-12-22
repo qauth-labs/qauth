@@ -25,7 +25,7 @@ describe('which redirects leave the realm origin (#619)', () => {
 
   it('stays for the realm origin: the next ceremony page, a relative path, another port is another origin', () => {
     expect(leavingUrlOf(REALM, 'https://auth.example.com/ui/interaction/abc')).toBeUndefined();
-    expect(leavingUrlOf(REALM, '/ui/account')).toBeUndefined();
+    expect(leavingUrlOf(REALM, '/device')).toBeUndefined();
     expect(leavingUrlOf(REALM, 'https://auth.example.com:8443/x')).toBe(
       'https://auth.example.com:8443/x'
     );
