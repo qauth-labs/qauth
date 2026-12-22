@@ -724,8 +724,11 @@ describe('wallet sign-in: the request the page shows', () => {
     expect(await browser.personal(id)).toEqual({});
   });
 
-  it('says a request too large for a QR code cannot be shown', async () => {
-    envMock.OID4VP_WALLET_INVOCATION_ENDPOINT = `openid4vp://${'a'.repeat(4000)}`;
+  it.each([
+    ['any QR code', 4000],
+    ['the largest QR code the contract holds', 1060],
+  ])('says a request too large for %s cannot be shown', async (_label, length) => {
+    envMock.OID4VP_WALLET_INVOCATION_ENDPOINT = `openid4vp://${'a'.repeat(length)}`;
     const { browser, id } = await startSignIn('other');
     expect((await browser.read(id)).params[PRESENTATION]).toMatchObject({ presentable: false });
     expect((await browser.get(`${INTERACTION_API_PREFIX}/${id}/qr-code`)).statusCode).toBe(410);
@@ -1354,7 +1357,8 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
     expect(opened.headers['cache-control']).toBe('no-store');
     expect(opened.headers['referrer-policy']).toBe('no-referrer');
     const location = String(opened.headers['location']);
-    expect(location).toMatch(new RegExp(`^${ORIGIN}/ui/interaction/[A-Za-z0-9_-]{43}$`));
+    expect(location.startsWith(ORIGIN)).toBe(true);
+    expect(location.slice(ORIGIN.length)).toMatch(/^\/ui\/interaction\/[A-Za-z0-9_-]{43}$/);
     const id = location.split('/').at(-1) as string;
     expect((await browser.read(id)).step).toBe(IDENTIFIER);
     expect(createRow).not.toHaveBeenCalled();
