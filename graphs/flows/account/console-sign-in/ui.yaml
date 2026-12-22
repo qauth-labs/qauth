@@ -18,10 +18,10 @@
 #   not drawn there.
 # - The signed-in shell lists the six sections, each a link, who is signed in when the ID token names them, and Sign
 #   out. The slot of the Authority Tree section is an item of the same list, which that section fills in its beta
-#   (ADR-014); it draws nothing today. Every section is an empty state today. Its loading and error states are drawn
-#   in the shell too, so the navigation stays; the error state names no cause and shows the request's trace id.
-# - The start page, /, draws its own heading and the sections with their lines, as links, in place of a section's
-#   empty state, and the section pages draw their own heading and line above the state. The heading and the line are
+#   (ADR-014); it draws nothing today. What a section shows is its own flow's; its loading and error states are drawn
+#   here, in the shell, so the navigation stays; the error state names no cause and shows the request's trace id.
+# - The start page, /, draws its own heading and the sections with their lines, as links, and the section pages draw
+#   their own heading and line above their contents, or above the loading state. The heading and the line are
 #   one node each here, with the text of whichever page it is.
 # - Not drawn: the mark of the current section (aria-current="page"), the console's error pages (the not-found page of
 #   the sign-in routes while the console has no sign-in settings, and the error page of a request that fails), which are
@@ -167,7 +167,7 @@ nodes:
     in: [page_shown, page_shown.loading, page_shown.error]
     source: apps/account-console/src/components/console-shell.tsx:107
 
-  # The page of a section, above its state.
+  # The page of a section, above its contents or its loading state.
   sectionHeading:
     type: text
     component: Heading
@@ -185,7 +185,7 @@ nodes:
           ],
       }
     in: [page_shown, page_shown.loading]
-    source: apps/account-console/src/components/section.tsx:106
+    source: apps/account-console/src/components/section.tsx:84
   sectionIntro:
     type: text
     component: Text
@@ -202,22 +202,7 @@ nodes:
           ],
       }
     in: [page_shown, page_shown.loading]
-    source: apps/account-console/src/components/section.tsx:107
-
-  # The empty state: the section has nothing to show, and says so.
-  emptyHeading:
-    type: text
-    component: Heading
-    role: heading
-    text: { key: AccountSignIn.section.empty.heading }
-    in: [page_shown]
-    source: apps/account-console/src/components/section.tsx:48
-  emptyBody:
-    type: text
-    component: Text
-    text: { key: AccountSignIn.section.empty.body }
-    in: [page_shown]
-    source: apps/account-console/src/components/section.tsx:51
+    source: apps/account-console/src/components/section.tsx:85
 
   # The loading state: a busy region that a screen reader announces once, and nothing to press meanwhile.
   loadingStatus:
@@ -227,7 +212,7 @@ nodes:
     tone: info
     text: { key: AccountSignIn.section.loading }
     in: [page_shown.loading]
-    source: apps/account-console/src/components/section.tsx:63
+    source: apps/account-console/src/components/section.tsx:41
 
   # The error state: the console's error design, in the shell, with the request's trace id.
   errorTitle:
@@ -236,25 +221,25 @@ nodes:
     role: heading
     text: { key: AccountSignIn.section.error.title }
     in: [page_shown.error]
-    source: apps/account-console/src/components/section.tsx:80
+    source: apps/account-console/src/components/section.tsx:57
   errorDescription:
     type: text
     component: Text
     text: { key: AccountSignIn.section.error.description }
     in: [page_shown.error]
-    source: apps/account-console/src/components/section.tsx:81
+    source: apps/account-console/src/components/section.tsx:58
   errorAction:
     type: text
     component: Text
     text: { key: AccountSignIn.section.error.action }
     in: [page_shown.error]
-    source: apps/account-console/src/components/section.tsx:82
+    source: apps/account-console/src/components/section.tsx:59
   errorTraceId:
     type: text
     component: Text
     text: { key: AccountSignIn.traceId, params: { traceId: traceId } }
     in: [page_shown.error]
-    source: apps/account-console/src/components/section.tsx:83
+    source: apps/account-console/src/components/section.tsx:60
 
   # The signed-out page.
   heading:

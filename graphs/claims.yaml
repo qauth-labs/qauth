@@ -263,7 +263,7 @@ routes:
     GET /security/recovery-codes: { flow: [console-sign-in, console-recovery-codes] }
     GET /sessions: { flow: [console-sign-in, console-sessions] }
     GET /security-log: { flow: [console-sign-in, console-security-log] }
-    GET /connected-apps: { flow: [console-sign-in] }
+    GET /connected-apps: { flow: [console-sign-in, console-connected-apps] }
     POST /actions/account:
       {
         flow:
@@ -275,6 +275,7 @@ routes:
             console-authenticator-app,
             console-recovery-codes,
             console-address,
+            console-connected-apps,
           ],
       }
   # The routes of the developer portal (apps/developer-portal, #710), by app, as the consoles' above: its paths are kept

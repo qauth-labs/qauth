@@ -1,0 +1,257 @@
+# The account console's connected apps section (#691; ADR-020 §1 and §3, ADR-019 Decision 6): /connected-apps, which
+# lists the apps the person let use their account, and removes one's access.
+#
+# - Written with the console's code, so every state cites it (`source:`): the route and its loader
+#   (apps/account-console/src/routes/_signed-in/connected-apps.tsx, loadConnectedApps in
+#   apps/account-console/src/server/connected-apps.ts), the page, its list and its dialog
+#   (apps/account-console/src/components/connected-apps.tsx), and the action the page runs (CONNECTED_APP_REMOVE in the
+#   same server file).
+# - The account API is an `external` effect: account.consents.list for the page, 50 apps at a time from the cursor the
+#   address names, and account.consents.delete for a removal, each with the session's token. Whose consents they are,
+#   who an app is by the client display rules, what a removal ends (the consent, with every refresh token and unredeemed
+#   code the app holds for the account) and its 404 for a consent that is not the person's or was removed before are
+#   the API's. A removal asks for no recent sign-in.
+# - The later pages are GET loads of the same page (`?cursor=`), with no script: each is an opening of the page here. A
+#   cursor the API refuses starts again from the first page.
+# - The removal runs through the console's action route (flows/account/console-fresh-authentication), drawn here as
+#   one `external` effect: the route's own checks are drawn there.
+# - Exits: the page's loader answers are HTTP answers, named `connected_apps_section.<what it shows>` and
+#   `sign_in_required.<cause>`; a removal's outcome is what the page says, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: account.console-connected-apps
+status: captured
+title: See the apps that may use the account, and remove one's access
+summary: >-
+  The connected apps page reads the person's active consents from the account API and lists them, the newest first,
+  fifty at a time with a link to more. Each app leads with what the server verified about it, its host with the
+  registrable domain in bold, or "Unverified app"; then how it was verified or that nothing was, a warning on a shared
+  hosting address, the name the app gave itself, marked as such, a notice on a newly registered app, what it may do and
+  when the person last allowed it. "Remove access" opens an alert dialog that shows the app again, says what the
+  removal does and asks first; it keeps the focus while it is open and gives it back to its button when it closes.
+  Once the access is removed, the dialog closes, the app leaves the list, and the page says so.
+
+scope:
+  shows: 'one opening of the connected apps page, the first or a later one, or the removal of one app from it'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate before the page's own loader runs, and its sign-out (flows/account/console-sign-in)"
+    - "the action route's checks (flows/account/console-fresh-authentication)"
+    - "the account API's own checks and what a removal does: the consent ends with every refresh token and unredeemed
+      code the app holds for the account, the event is recorded, and an access token the app holds works until it runs
+      out"
+    - 'how a consent is given (flows/core/consent-page), and the client display rules that say who an app is'
+    - 'the upstream accounts and the wallets linked to the account, which are no apps and have lists of their own'
+    - "the checks' build's previews of each state (?state=), which no production build has"
+
+failures:
+  readingApps:
+    from: accountApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    staleCursor: [cursor_refused]
+    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+  removing:
+    from: actionRoute
+    alreadyGone: [not_found]
+    signedOut: [session_ended, unauthorized]
+    refused: [bad_request, forbidden, service_unavailable]
+    unanswered: [network, timeout, account_api_unavailable]
+
+# The main story: a person sees an app they no longer use, and removes its access.
+main:
+  events: [OPEN_REMOVE, CONFIRM, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the connected apps page to open, or for an app to be removed on it
+    source: apps/account-console/src/routes/_signed-in/connected-apps.tsx:77
+    on:
+      OPEN_PAGE:
+        target: readingApps
+        say: >-
+          a signed-in person opens the console's /connected-apps, or a page of it: the links to more apps and back to
+          the first ones load it again, with ?cursor= or without
+        source: apps/account-console/src/routes/_signed-in/connected-apps.tsx:88
+      OPEN_REMOVE:
+        target: confirming
+        say: 'the person presses Remove access under an app: a dialog opens'
+        source: apps/account-console/src/components/connected-apps.tsx:237
+
+  readingApps:
+    title: Read a page of the person's consents through the account API
+    description: >-
+      account.consents.list with the session's token, 50 apps, the newest first, from the cursor the address names, if
+      any. An answer that is no page of consents fails the page. What an app chose about itself never does: a name or a
+      scope of any length is shown, and an app whose display data the console cannot read is shown as unverified.
+    source: apps/account-console/src/server/connected-apps.ts:35
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        target: connected_apps_section.shown
+        say: "the account API answers a page of the person's consents"
+        source: apps/account-console/src/server/connected-apps.ts:61
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the account API refused its token with 401'
+        source: apps/account-console/src/server/connected-apps.ts:48
+      FAIL.staleCursor:
+        target: connected_apps_section.restarted
+        say: 'the account API refused the cursor with 400'
+        source: apps/account-console/src/server/connected-apps.ts:52
+      FAIL.failed:
+        target: connected_apps_section.failed
+        say: 'any other refusal or failure, or an answer the console cannot read'
+        source: apps/account-console/src/server/connected-apps.ts:55
+
+  confirming:
+    title: Ask the person to confirm the removal
+    description: >-
+      An alert dialog, Remove this app's access?, which shows who the app is as the list does and says that it can no
+      longer renew its access and must ask again, and that access it already holds works until it runs out; Cancel, and
+      Remove access. It keeps the focus inside while it is open, and gives it back to the app's Remove access when it
+      closes.
+    source: apps/account-console/src/components/connected-apps.tsx:306
+    on:
+      CONFIRM:
+        target: removing
+        say: "the person presses the dialog's Remove access: the page posts the connectedApps.remove action with the consent's id"
+        source: apps/account-console/src/components/connected-apps.tsx:299
+      CANCEL:
+        target: dialogClosed
+        say: 'Cancel or Escape close the dialog: nothing is sent'
+        source: apps/account-console/src/components/connected-apps.tsx:313
+
+  removing:
+    title: Remove the app's access through the console's action route
+    description: >-
+      POST /actions/account with the session's check value: the route takes a consent id alone, of the API's form, and
+      runs account.consents.delete with the session's token. No recent sign-in is asked. The dialog cannot be closed
+      while the removal is on its way.
+    source: apps/account-console/src/server/connected-apps.ts:70
+    invoke: { external: actionRoute }
+    on:
+      DONE:
+        target: removed
+        say: "the account API ended the consent with the app's refresh tokens"
+        source: apps/account-console/src/components/connected-apps.tsx:270
+      FAIL.alreadyGone:
+        target: alreadyRemoved
+        say: 'the account API knows no consent of the person with that id: the app had no access any more'
+        source: apps/account-console/src/components/connected-apps.tsx:271
+      FAIL.signedOut:
+        target: removalSignedOut
+        say: 'the session ended, or the account API refused its token'
+        source: apps/account-console/src/components/connected-apps.tsx:330
+      FAIL.refused:
+        target: removalRefused
+        say: 'any other refusal the account API or the route gave, with its code'
+        source: apps/account-console/src/components/connected-apps.tsx:330
+      FAIL.unanswered:
+        target: removalUndecided
+        say: 'nothing answered after the removal may have reached the account: the access may be gone or not'
+        source: apps/account-console/src/components/connected-apps.tsx:330
+
+  # The outcome of one removal.
+
+  removed:
+    type: final
+    title: Say the app's access is removed, and take the app off the list
+    description: >-
+      The dialog closes and the focus goes back to its button, then moves to what the page says above the list, as the
+      button leaves with the app.
+    source: apps/account-console/src/components/connected-apps.tsx:258
+    response:
+      body:
+        outcome: >-
+          removed: above the list, that the access of the app, named by its verified host or as an unverified app, is
+          removed, and that access it already holds works until it runs out; the app is off the list, which says no app
+          has access once none is left
+
+  alreadyRemoved:
+    type: final
+    title: Say the app had no access any more, and take it off the list
+    source: apps/account-console/src/components/connected-apps.tsx:262
+    response:
+      body:
+        outcome: 'alreadyRemoved: above the list, that the app no longer had access; it is off the list'
+
+  dialogClosed:
+    type: final
+    title: Close the dialog with nothing removed, the focus back on its button
+    source: apps/account-console/src/components/connected-apps.tsx:313
+    response:
+      body:
+        outcome: "closed: nothing removed, and the focus is back on the app's Remove access"
+
+  removalSignedOut:
+    type: final
+    title: Say, in the dialog, that the person was signed out
+    source: apps/account-console/src/components/connected-apps.tsx:330
+    response:
+      body:
+        outcome: 'removalSignedOut: in the dialog, that the person was signed out and signs in again to go on'
+
+  removalRefused:
+    type: final
+    title: Say, in the dialog, that nothing was removed, with the refusal's code
+    source: apps/account-console/src/components/connected-apps.tsx:330
+    response:
+      body:
+        outcome: 'removalRefused: in the dialog, that the change was not made, with its code'
+
+  removalUndecided:
+    type: final
+    title: Say, in the dialog, that the access may have been removed, and to check the page
+    source: apps/account-console/src/components/connected-apps.tsx:330
+    response:
+      body:
+        outcome: 'removalUndecided: in the dialog, that the change may have been made, with its code, and to reload and check'
+
+  # The loader's answers.
+
+  connected_apps_section.shown:
+    type: final
+    title: List a page of the apps that may use the account, the newest first
+    source: apps/account-console/src/components/connected-apps.tsx:440
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the connected apps page: each app with what the server verified about it first, then how, its warnings, the name
+        it gave itself, what it may do, when the person last allowed it, and Remove access; a link to more apps while
+        there are more, and back to the first ones on a later page; or, with nothing to list, that no app has access to
+        the account
+
+  connected_apps_section.restarted:
+    type: final
+    title: Start again from the first page
+    source: apps/account-console/src/server/connected-apps.ts:53
+    response:
+      status: 307
+      headers:
+        Location: /connected-apps
+        Cache-Control: no-store
+
+  connected_apps_section.failed:
+    type: final
+    title: Say the connected apps could not be read
+    source: apps/account-console/src/routes/_signed-in/connected-apps.tsx:92
+    response:
+      status: 500
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the page with the section's error state in the shell, and the request's trace id to quote"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/account-console/src/server/connected-apps.ts:48
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store

@@ -1,0 +1,465 @@
+# The account console's connected apps page (#691; ADR-020 §3, ADR-019 Decision 6), as the console draws it
+# (apps/account-console/src/components/connected-apps.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml).
+#
+# - The page renders on the server; the links to more apps and back to the first ones work without JavaScript.
+#   Removing an app's access runs in its script (script: actions), which posts JSON to the console's action route.
+# - Each app is an item of the list, named by its first line as a heading, what the server verified about it or
+#   "Unverified app", and by the name it gave itself. The rest follows in the order of the consent screen
+#   (flows/core/consent-page): how it was verified, a warning on a shared hosting address, the name it gave itself,
+#   marked as such, and a notice on a newly registered app; then what it may do and when the person last allowed it.
+#   Remove access is described by the same first line and name. Here one item stands for them all, with every line an
+#   app may have. Nothing the app chose is a link, and none of its characters can reorder a line or hide.
+# - What a removal says takes the focus, since its button is gone with the app: that the access is removed, or that
+#   the app had none any more; any other outcome of a change is said in the dialog
+#   (flows/account/console-fresh-authentication/ui.yaml).
+# - The confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx), labelled
+#   by its title; it traps the focus, gives it back to the app's Remove access when it closes, and cannot be closed
+#   while the removal is on its way.
+# - Not drawn: the shell, the date's text, the app's lines the dialog repeats, Back to the first apps on a later page,
+#   and what stands in place of the list with nothing in it: that no app has access to the account, or that none is
+#   left on this page.
+schema: delurio-graph/0
+kind: ui
+id: account.console-connected-apps
+flow: account.console-connected-apps
+status: captured
+title: The account console's connected apps page
+catalog: catalog/en.json
+locales: [en]
+task: { key: ConnectedApps.task }
+changes: { key: ConnectedApps.changes }
+samples:
+  host: notes.example.com
+  name: Example Notes
+  clientId: dcr-7f3a9c1e2b4d
+  scope: notes:read
+  app: notes.example.com
+  errorCode: service_unavailable
+
+focus:
+  removed: removedStatus
+  alreadyRemoved: alreadyRemovedStatus
+  dialogClosed: removeOpen
+
+nodes:
+  appsPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:452
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ConnectedApps.heading }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:454
+  intro:
+    type: text
+    component: Text
+    text: { key: ConnectedApps.intro }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:455
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ConnectedApps.listHeading }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:396
+  appList:
+    type: list
+    component: List
+    role: list
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:406
+  # One app: its first line is one of these two, what the server verified or that it verified nothing.
+  verifiedLead:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ConnectedApps.verifiedHost, params: { host: host } }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:120
+  unverifiedLead:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ConnectedApps.unverified }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:114
+  howVerified:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf: [ConnectedApps.howPublished, ConnectedApps.howOperator, ConnectedApps.howUnverified],
+      }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:138
+  sharedHostingNote:
+    type: text
+    component: Text
+    text: { key: ConnectedApps.sharedHosting }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:145
+  declaredName:
+    type: text
+    component: Text
+    text: { key: ConnectedApps.declaredName, params: { name: name } }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:150
+  # Shown for an unverified app that gave no name alone: nothing else tells two of them apart.
+  clientId:
+    type: text
+    component: Text
+    text: { key: ConnectedApps.clientId, params: { clientId: clientId } }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:159
+  newClientNote:
+    type: text
+    component: Text
+    text: { key: ConnectedApps.newClient }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:170
+  scopesLabel:
+    type: text
+    component: Text
+    text: { key: ConnectedApps.scopes }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:221
+  # QAuth's own scopes in words, or that the app holds none.
+  scopeValue:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            ConnectedApps.scopeOpenid,
+            ConnectedApps.scopeProfile,
+            ConnectedApps.scopeEmail,
+            ConnectedApps.scopeOfflineAccess,
+            ConnectedApps.scopeAgentReadonly,
+            ConnectedApps.scopeAgentAdmin,
+            ConnectedApps.scopeAgentExec,
+            ConnectedApps.scopesNone,
+          ],
+      }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:74
+  otherScopeValue:
+    type: text
+    component: Text
+    text: { key: ConnectedApps.scopeOther, params: { scope: scope } }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:76
+  grantedLabel:
+    type: text
+    component: Text
+    text: { key: ConnectedApps.granted }
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:226
+  removeOpen:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: ConnectedApps.remove }
+    text: { key: ConnectedApps.remove }
+    emits: OPEN_REMOVE
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:237
+  moreLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ConnectedApps.more }
+    text: { key: ConnectedApps.more }
+    emits: NAVIGATE
+    in:
+      [
+        connected_apps_section.shown,
+        confirming,
+        removed,
+        alreadyRemoved,
+        dialogClosed,
+        removalSignedOut,
+        removalRefused,
+        removalUndecided,
+      ]
+    source: apps/account-console/src/components/connected-apps.tsx:415
+  # The outcome of a removal, above the list; it takes the focus.
+  removedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: ConnectedApps.removed, params: { app: app } }
+    in: [removed]
+    source: apps/account-console/src/components/connected-apps.tsx:259
+  alreadyRemovedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ConnectedApps.alreadyRemoved, params: { app: app } }
+    in: [alreadyRemoved]
+    source: apps/account-console/src/components/connected-apps.tsx:263
+  # The dialog.
+  dialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: dialogTitle }
+    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    source: apps/account-console/src/components/connected-apps.tsx:306
+  dialogTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ConnectedApps.dialog.title }
+    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    source: apps/account-console/src/components/connected-apps.tsx:308
+  dialogBody:
+    type: text
+    component: Text
+    text: { key: ConnectedApps.dialog.body }
+    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    source: apps/account-console/src/components/connected-apps.tsx:328
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ConnectedApps.dialog.cancel }
+    text: { key: ConnectedApps.dialog.cancel }
+    emits: CANCEL
+    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    source: apps/account-console/src/components/connected-apps.tsx:313
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: ConnectedApps.dialog.confirm }
+    text: { key: ConnectedApps.dialog.confirm }
+    emits: CONFIRM
+    in: [confirming, removalSignedOut, removalRefused, removalUndecided]
+    source: apps/account-console/src/components/connected-apps.tsx:316
+  dialogSignedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ConnectedApps.signedOut }
+    in: [removalSignedOut]
+    source: apps/account-console/src/components/account-action.tsx:215
+  dialogRefusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConnectedApps.refused, params: { errorCode: errorCode } }
+    in: [removalRefused]
+    source: apps/account-console/src/components/account-action.tsx:220
+  dialogUndecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ConnectedApps.undecided, params: { errorCode: errorCode } }
+    in: [removalUndecided]
+    source: apps/account-console/src/components/account-action.tsx:218
+
+edges:
+  - { labelledBy: [dialog, dialogTitle] }
+  - { returnsFocus: [dialog, removeOpen] }
+
+rules:
+  - id: ask-before-removal
+    rule: >-
+      An app's access is removed only once the person confirms it in its alert dialog; Cancel and Escape close the
+      dialog, send nothing, and give the focus back to the app's Remove access.
+  - id: verified-first
+    rule: >-
+      An app is led by what the server verified about it, or by Unverified app; the name it gave itself comes after,
+      marked as its own words, and is never the first line, in the list, in the dialog and in what the page says after a
+      removal.
+  - id: no-app-hides
+    rule: >-
+      Nothing an app chose about itself, its name or its scopes, keeps the page from listing it with its Remove access.
