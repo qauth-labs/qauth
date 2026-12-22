@@ -7,10 +7,10 @@ a process of its own, with its own Postgres user and its own certificate, behind
 | Service                                             | Role                                                                                                       |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `signer`                                            | The KEK and every private key. Serves the other roles' signing calls over mutual TLS.                      |
-| `web-1`, `web-2`                                    | The browser-session endpoints: authorize, sign-in, consent, end-session. One shared session store.         |
+| `web-1`, `web-2`                                    | The browser-session endpoints: authorize, the Interaction API, end-session. One shared session store.      |
 | `api-1`, `api-2`                                    | Token, introspection, revocation, userinfo, registration, discovery, JWKS, the account and developer APIs. |
 | `proxy`                                             | The reference nginx rules, unchanged, with this deployment's `proxy/site/`.                                |
-| `ceremony-app`                                      | A stub under `/ui/*` that echoes what it receives, until the reference ceremony app ships.                 |
+| `ceremony-app`                                      | The reference ceremony app: the sign-in and consent pages, under `/ui/*`.                                  |
 | `postgres`, `redis`, `db-users`, `migration-runner` | The store, the users per role, the migrations and the grants.                                              |
 
 ## What it shows
@@ -31,12 +31,17 @@ a process of its own, with its own Postgres user and its own certificate, behind
 - **The proxy's rules.** Browser-session paths go to the web nodes, every other path to the api
   nodes, `/ui/*` to the ceremony app; `/metrics` and `/internal/*` answer `404`, and an unknown
   host `421`.
+- **Browser sign-in.** The ceremony app shows each step under `/ui/*` and its forms post to the web
+  nodes, all on the realm origin, through the proxy. The app's server reads a step from a web node
+  over `qauth-edge`, under the realm's host, which is a network alias of both web nodes. The auth
+  server serves no `/ui/*` path itself. A web node's port stays unpublished: a node reached
+  directly is outside the proxy's rules.
 - **Two networks.** The proxy and the ceremony app are on `qauth-edge` with the web and api nodes
   only. Postgres, Redis and the signer are on `qauth-internal`, which neither of them joins.
 
 `apps/distributed-e2e` runs this file and proves each of these:
 `pnpm nx run distributed-e2e:test-integration` (Docker, Docker Compose 2.24 or later, `openssl`; it builds
-both images from the checkout).
+the three images from the checkout).
 
 ## What it leaves out
 
@@ -44,14 +49,6 @@ both images from the checkout).
   operations (#437) and the event delivery routes (#441). Until then their jobs do not run here:
   `approval-expiry` (admin) and `event-retention` (delivery), and no SSF stream, webhook or
   back-channel logout is sent. The migration runner still grants their users.
-- **Browser sign-in through the proxy.** The proxy sends `/ui/*` to the ceremony app and strips
-  QAuth's cookies there, as the reference rules say. The auth server still renders its own
-  `/ui` pages on the web nodes until the reference ceremony app ships, so sign-in works only on a
-  web node directly, as the end-to-end suite does it from the test host. Do not publish a web
-  node's port to serve sign-in: a node reached directly is outside the proxy's rules (the cookie
-  stripping, the `404` for `/metrics` and `/internal/*`, the one trusted proxy address). Until the
-  app ships, this deployment shows the roles; it is not a front for browser sign-in, and the
-  `ceremony-app` stub is a test server to replace, not to serve.
 - **Production secrets handling.** The scripts make a test CA, test certificates and random
   passwords. Issue the role certificates from your own CA, mesh or SPIFFE agent, the realm
   host's from a public CA, and keep the KEK in a KMS adapter or a secret store
@@ -77,20 +74,23 @@ Then add to `.env` the images to run, pinned by digest
 ```bash
 QAUTH_AUTH_SERVER_IMAGE=ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
 QAUTH_MIGRATION_RUNNER_IMAGE=ghcr.io/qauth-labs/qauth/migration-runner@sha256:<digest>
+QAUTH_CEREMONY_APP_IMAGE=registry.example.com/qauth-ceremony-app@sha256:<digest>
 SMTP_HOST=smtp.example.com
 SMTP_USER=…
 SMTP_PASSWORD=…
 EMAIL_FROM_ADDRESS=no-reply@example.com
 ```
 
-and start it:
+The releases publish no ceremony-app image yet: build it from the checkout of the same release
+(`docker build -f apps/ceremony-app/Dockerfile .`) and push it to your registry. Then start it:
 
 ```bash
 docker compose up -d
 ```
 
 `auth.example.com` is an example realm host: replace it in `docker-compose.yml` (`JWT_ISSUER`,
-`EMAIL_BASE_URL`), `proxy/site/realms.conf` and `QAUTH_REALM_HOST` for `make-certs.sh`.
+`EMAIL_BASE_URL`, the web nodes' network alias and the ceremony app's `INTERACTION_API_URL`),
+`proxy/site/realms.conf` and `QAUTH_REALM_HOST` for `make-certs.sh`.
 
 ## The files
 

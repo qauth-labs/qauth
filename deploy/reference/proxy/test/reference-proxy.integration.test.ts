@@ -1049,4 +1049,91 @@ describe('the reference proxy (#482)', () => {
       await expectReachedNeitherStub(response);
     });
   });
+
+  // The `realm-origin` service of docker-compose.yml, http://localhost:3000:
+  // these rules over plain http, with deploy/local in place of the TLS servers.
+  describe('the local stack’s realm origin (deploy/local, #709)', () => {
+    const LOCAL_ROOT = join(PROXY_ROOT, '..', '..', 'local');
+    let origin: string | undefined;
+    let stepReads: string | undefined;
+
+    beforeAll(async () => {
+      if (!prerequisites || network === undefined) return;
+      const container = await docker(
+        'run',
+        '--detach',
+        '--label',
+        'qauth-test=reference-proxy',
+        '--network',
+        network,
+        '--publish',
+        '127.0.0.1::3000',
+        '--publish',
+        '127.0.0.1::3001',
+        // The mounts of docker-compose.yml.
+        ...[
+          [join(PROXY_ROOT, 'nginx.conf'), 'nginx.conf'],
+          [join(PROXY_ROOT, 'qauth'), 'qauth'],
+          [join(LOCAL_ROOT, 'default-server.conf'), 'qauth/default-server.conf'],
+          [join(PROXY_ROOT, 'site', 'upstreams.conf'), 'site/upstreams.conf'],
+          [join(PROXY_ROOT, 'site', 'bot-challenge.conf'), 'site/bot-challenge.conf'],
+          [join(LOCAL_ROOT, 'realm-origin.conf'), 'site/realms.conf'],
+        ].flatMap(([from, to]) => ['--volume', `${from}:/etc/nginx/${to}:ro`]),
+        NGINX_IMAGE
+      );
+      started.push(container);
+      const published = async (port: number) =>
+        `http://127.0.0.1:${(await docker('port', container, `${port}/tcp`)).split('\n')[0].split(':').pop()}`;
+      origin = await published(3000);
+      stepReads = await published(3001);
+      await until('the local realm origin', async () => (await fetch(`${origin}/health`)).ok);
+    }, 90_000);
+
+    it('sends /ui/* to the ceremony app with no cookie, and every other path to the auth server', async () => {
+      if (!prerequisites) return;
+      const page = await fetch(`${origin}${INTERACTION_PAGE}`, {
+        headers: { cookie: QAUTH_COOKIES },
+      });
+      const ui = (await page.json()) as Echo;
+      expect(ui.upstream).toBe('ceremony-app');
+      expect(ui.headers.cookie).toBeUndefined();
+      expect(page.headers.get('content-security-policy')).toBe(REFERENCE_CSP);
+      expect(page.headers.get('cache-control')).toBe('no-store');
+
+      const authorize = (await (
+        await fetch(`${origin}/oauth/authorize?x=1`, { headers: { cookie: QAUTH_COOKIES } })
+      ).json()) as Echo;
+      expect(authorize).toMatchObject({ upstream: 'auth-server', url: '/oauth/authorize?x=1' });
+      expect(authorize.headers.cookie).toBe(QAUTH_COOKIES);
+
+      for (const path of ['/UI/login', '/ui%2Flogin', '/ui', '/metrics']) {
+        const refused = await fetch(`${origin}${path}`);
+        expect(refused.status, path).toBe(404);
+        expect(refused.headers.get('x-stub-upstream'), path).toBeNull();
+      }
+    });
+
+    it('passes the ceremony app’s step reads on as localhost, and nothing else', async () => {
+      if (!prerequisites) return;
+      const path = `/interaction/v1-rc.0/${'A'.repeat(43)}`;
+      const read = (await (
+        await fetch(`${stepReads}${path}`, { headers: { cookie: QAUTH_COOKIES } })
+      ).json()) as Echo;
+      expect(read).toMatchObject({ upstream: 'auth-server', url: path });
+      expect(read.headers).toMatchObject({ host: 'localhost', 'x-forwarded-host': 'localhost' });
+      expect(read.headers.cookie).toBeUndefined();
+
+      for (const [method, refusedPath] of [
+        ['GET', '/oauth/authorize'],
+        ['GET', `${path}/personal`],
+        ['GET', '/ui/login'],
+        ['POST', path],
+        ['POST', `${path}/answer`],
+      ] as const) {
+        const refused = await fetch(`${stepReads}${refusedPath}`, { method });
+        expect([403, 404], `${method} ${refusedPath}`).toContain(refused.status);
+        expect(refused.headers.get('x-stub-upstream'), refusedPath).toBeNull();
+      }
+    });
+  });
 });
