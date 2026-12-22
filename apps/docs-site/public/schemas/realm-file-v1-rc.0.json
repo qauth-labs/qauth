@@ -218,6 +218,20 @@
                 "environmentBound": false
               }
             },
+            "allowSelfDeletion": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a person may delete their own account through the account API, after a fresh sign-in with their strongest factor and a typed confirmation; off, only an admin deletes it, as is always so for an account that administers the realm.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
+                "seedEnv": null,
+                "direction": "false-is-stricter",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
             "newFactorWindowDays": {
               "default": 7,
               "type": "integer",

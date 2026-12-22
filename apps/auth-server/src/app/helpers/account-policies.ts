@@ -42,6 +42,12 @@ export interface AccountPolicies {
    * contact address is no identifier, and stays the person's to change.
    */
   readonly allowIdentifierChange: boolean;
+  /**
+   * `accounts.allowSelfDeletion` (#692): whether a person may delete their
+   * own account through the account API. Off, the deletion is refused
+   * `disabled_by_realm` and only an admin makes it.
+   */
+  readonly allowSelfDeletion: boolean;
   /** `password.minScore`: the lowest zxcvbn score, 0 to 4, a new password may have. */
   readonly passwordMinScore: number;
   /**
@@ -89,6 +95,7 @@ export function accountPoliciesOf(
     requireVerifiedAccount: accounts.requireVerifiedAccount,
     allowSignUp: accounts.allowSignUp,
     allowIdentifierChange: accounts.allowIdentifierChange,
+    allowSelfDeletion: accounts.allowSelfDeletion,
     passwordMinScore: password.minScore,
     passwordMinLength: password.minLength,
     serviceName: mail.fromName,

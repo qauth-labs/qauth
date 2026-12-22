@@ -479,6 +479,8 @@ export interface AdminRealmPolicyPatchInput {
     allowSignUp?: unknown;
     /** Whether a person may change the address their account signs in with through the account API, after a fresh sign-in and a code mailed to the new address; off, only an admin changes it, and a contact address stays the person's to change. null gives it its default; the merged value is checked against the policy schema (422). */
     allowIdentifierChange?: unknown;
+    /** Whether a person may delete their own account through the account API, after a fresh sign-in with their strongest factor and a typed confirmation; off, only an admin deletes it, as is always so for an account that administers the realm. null gives it its default; the merged value is checked against the policy schema (422). */
+    allowSelfDeletion?: unknown;
     /** How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window. null gives it its default; the merged value is checked against the policy schema (422). */
     newFactorWindowDays?: unknown;
   };
@@ -2054,6 +2056,7 @@ export interface AdminRealm {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
       allowIdentifierChange: boolean;
+      allowSelfDeletion: boolean;
       newFactorWindowDays: number;
     };
     signIn: {
@@ -2279,6 +2282,7 @@ export interface AdminRealmCreated {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
       allowIdentifierChange: boolean;
+      allowSelfDeletion: boolean;
       newFactorWindowDays: number;
     };
     signIn: {
@@ -2485,6 +2489,7 @@ export interface AdminOperatorRealmSplit {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
       allowIdentifierChange: boolean;
+      allowSelfDeletion: boolean;
       newFactorWindowDays: number;
     };
     signIn: {

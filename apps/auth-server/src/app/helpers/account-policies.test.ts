@@ -33,6 +33,7 @@ describe('accountPoliciesOf (#528)', () => {
       serviceName: 'Acme Sign-in',
       bruteForce: { enabled: true, maxAttempts: 7, windowSeconds: 120, lockoutSeconds: 60 },
       allowIdentifierChange: true,
+      allowSelfDeletion: true,
     });
     // The resolver's row, read once: no query.
     expect(from.policyStore.ofRealm).toHaveBeenCalledTimes(1);
@@ -65,6 +66,8 @@ describe('accountPoliciesOf (#528)', () => {
       bruteForce: { enabled: true, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 },
       // The person changes their own sign-in address unless the realm keeps it for an admin (#690).
       allowIdentifierChange: true,
+      // And deletes their own account, unless the realm keeps that too (#692).
+      allowSelfDeletion: true,
     });
   });
 

@@ -16,7 +16,7 @@ export const REALM_POLICIES_PAGE_PATH =
   'apps/docs-site/src/content/docs/reference/realm-policies.md';
 
 /** The date the page's hand-written prose was last checked; change it with the prose. */
-export const REALM_POLICIES_PAGE_LAST_VERIFIED = '2026-12-18';
+export const REALM_POLICIES_PAGE_LAST_VERIFIED = '2026-12-22';
 
 /** Where the schema lives, as the page names it. */
 const SOURCE_PATH = 'libs/server/realm-policy';
@@ -162,7 +162,7 @@ scopes a dynamically registered client may hold, whether and from which hosts th
 Client ID Metadata Document, the mail transport and sender, whether the hosted sign-in offers a
 passkey after a password sign-in, the ceremony app's error page, whether a resource server a
 developer registers waits for an admin's approval, and whether a person may change the address
-their account signs in with. The rest are still read from
+their account signs in with or delete their account. The rest are still read from
 the environment, for every realm: the verification link's lifetime and resend rule. The
 \`admin\` group, which no environment key seeds, is read from the realm row as well: the two-admin
 rule reads its operations, and the operator realm's token endpoint its trusted workload issuers,

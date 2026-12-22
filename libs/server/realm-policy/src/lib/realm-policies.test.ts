@@ -38,6 +38,7 @@ const TABLE_DEFAULTS: RealmPolicies = {
     requireVerifiedAccount: true,
     allowSignUp: false,
     allowIdentifierChange: true,
+    allowSelfDeletion: true,
     newFactorWindowDays: 7,
   },
   signIn: {
