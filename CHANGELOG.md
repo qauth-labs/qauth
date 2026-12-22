@@ -726,7 +726,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/developer/v1-rc.0/consents`, whose representation differs (the
   upgrade guide has the names). `GET /consents` stays, deprecated, for
   the CSRF token `POST /auth/link/wallet` takes from it, until wallet
-  linking has another source.
+  linking has another source ([#1497]).
 
 ### Security
 
@@ -10004,6 +10004,7 @@ token carries; see Changed.
 [#690]: https://github.com/qauth-labs/qauth/issues/690
 [#691]: https://github.com/qauth-labs/qauth/issues/691
 [#692]: https://github.com/qauth-labs/qauth/issues/692
+[#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 
 - **Schema**: migration 0012 drops the vestigial

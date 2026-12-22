@@ -78,8 +78,8 @@
     },
     {
       "operation": "GET /consents/",
-      "reason": "Deprecated since #524. Kept only for the CSRF token POST /auth/link/wallet takes from it; it goes once wallet linking has another source for the token (#691). The error-format suite checks only its 401 without a browser session (errors/no-legacy-shape).",
-      "issue": "#691"
+      "reason": "Deprecated since #524. Kept only for the CSRF token POST /auth/link/wallet takes from it; it goes once wallet linking has another source for the token (#1497). The error-format suite checks only its 401 without a browser session (errors/no-legacy-shape).",
+      "issue": "#1497"
     },
     {
       "operation": "GET /developer/v1-rc.0/clients",
