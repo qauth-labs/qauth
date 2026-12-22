@@ -10,7 +10,7 @@ import { createSignInAccount } from './users';
 /**
  * The authorization code flow of the seeded confidential client, driven as a
  * browser and a client would drive it: an authorization request with PKCE,
- * the sign-in page and the consent screen, then the token endpoint.
+ * the sign-in and consent steps, then the token endpoint.
  */
 
 /** The redirect URI `seed/clients.json` registers for the confidential client. Nothing listens on it. */

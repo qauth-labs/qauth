@@ -7,10 +7,9 @@ import { expectProblem } from '../../helpers/error-shape';
 
 /**
  * The Interaction API's operations (ADR-019 Decision 6), as a client that
- * holds no interaction sees them. No default deployment starts an
- * interaction yet (the authorization endpoint will), so these tests check
- * what every caller can reach: an interaction the server does not hold, a
- * request from another site, a body of another media type. Each answer is a
+ * holds no interaction sees them: an interaction the server does not hold, a
+ * request from another site, a body of another media type. The suites that sign
+ * a person in (`oauth/authorization-code`) drive the steps themselves. Each answer is a
  * bare problem document (no `detail`, no `instance`), is never stored, and
  * carries no CORS header.
  */
@@ -80,6 +79,11 @@ describe('[GET /interaction/v1-rc.0/{interactionId}] the step read', () => {
       headers: { origin: 'https://other.example' },
       redirect: 'manual',
     });
+    await expectBareProblem(response, 410, 'interaction_expired');
+  });
+
+  it('answers an id that cannot name an interaction the same way', async () => {
+    const response = await fetch(interactionUrl('not-an-interaction', ''), { redirect: 'manual' });
     await expectBareProblem(response, 410, 'interaction_expired');
   });
 });

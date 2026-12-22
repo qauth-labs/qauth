@@ -3,16 +3,15 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { serverPath, wireConfig } from '../../config';
-import { authorizationRequest, SEEDED_REDIRECT_URI } from '../../fixtures/authorization';
+import { SEEDED_REDIRECT_URI } from '../../fixtures/authorization';
 
 /**
- * The provider links of the hosted sign-in page and the routed start of an
- * upstream identity provider (ADR-020 §3, #639), as a browser that names a
- * provider the realm does not have sees them. A default deployment configures
- * no upstream provider, so these tests check what every caller can reach:
- * each refusal is the one HTML error page with the request's trace id, never
- * stored, and sends nothing to the client: no redirect, and not its redirect
- * URI.
+ * The routed start of an upstream identity provider (ADR-020 §3, #639), as a
+ * browser that names a provider the realm does not have sees it. A default
+ * deployment configures no upstream provider, so this checks what every caller
+ * can reach: the refusal is the one HTML error page with the request's trace
+ * id, never stored, and sends nothing to the client: no redirect, and not its
+ * redirect URI. The auth server's integration tests start a provider.
  */
 
 const { baseUrl } = wireConfig();
@@ -38,20 +37,10 @@ async function expectErrorPage(response: Response): Promise<void> {
   expect(body, 'nothing of the client reaches the page').not.toContain(SEEDED_REDIRECT_URI);
 }
 
-describe('[GET /ui/upstream/{type}] ADR-020 §3 — a provider link of the sign-in page', () => {
-  it('answers a provider the realm does not have with the error page, sending the browser nowhere', async () => {
-    const { url } = authorizationRequest();
-
-    await expectErrorPage(
-      await get(`/ui/upstream/${ABSENT_TYPE}`, { return_to: `${url.pathname}${url.search}` })
-    );
-  });
-});
-
-describe('[GET /ui/upstream/{type}/start] ADR-020 §3 — the start of a provider a request routes to', () => {
+describe('[GET /interaction/v1-rc.0/upstream/{type}/start] ADR-020 §3 — the start of a provider a request routes to', () => {
   it('answers a provider the realm does not have with the error page, starting nothing', async () => {
     await expectErrorPage(
-      await get(`/ui/upstream/${ABSENT_TYPE}/start`, {
+      await get(`/interaction/v1-rc.0/upstream/${ABSENT_TYPE}/start`, {
         interaction: randomBytes(32).toString('base64url'),
       })
     );

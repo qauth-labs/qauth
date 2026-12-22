@@ -48,9 +48,11 @@ test that cites a registered spec section counts as evidence for that row.
   unit test that needs no server, fails when an `/oauth/*` or `/.well-known/*` operation of the
   document has no such call in any `*.wire.test.ts`, unless it is experimental and
   `suites/experimental/` checks it: the early warning before the run.
-- **A browser is a cookie jar and the redirects it follows.** `helpers/browser.ts` signs in on
-  `/ui/login` and answers `/ui/consent` from the HTML forms the server renders, and stops at the
-  client's redirect URI, which it never requests. `fixtures/authorization.ts` builds the seeded
+- **A browser is a cookie jar and the redirects it follows.** The authorization endpoint sends it to
+  a ceremony page (`/ui/interaction/<id>`), which the auth server does not serve. So
+  `helpers/browser.ts` does what that page does: it reads each step from the Interaction API, answers
+  it from the server's origin (`helpers/interaction.ts`), and stops at the client's redirect URI,
+  which it never requests. The suite needs no ceremony app. `fixtures/authorization.ts` builds the seeded
   client's authorization requests (PKCE, `state`, `nonce`) and token requests.
 - **What a default deployment hides comes from `src/fixtures/experimental.ts` only.** The auth
   server's tests generate it from the maximal OpenAPI export and the experimental-feature registry
@@ -104,7 +106,7 @@ You need Docker and a workspace install (`pnpm install`).
    ```
 
    The suite makes its accounts through `POST /auth/register`, which a realm's sign-up switch
-   closes (`ALLOW_SIGN_UP`, off by default), and signs them in through `/ui/login`, and the
+   closes (`ALLOW_SIGN_UP`, off by default), and signs them in through the Interaction API, and the
    server signs in only verified accounts by default. Through Compose, open sign-up, let
    unverified accounts sign in and leave `QAUTH_WIRE_MAIL_URL` unset:
 
@@ -125,8 +127,13 @@ You need Docker and a workspace install (`pnpm install`).
 2. **Start it.** The migration runner runs before the server does.
 
    ```bash
-   docker compose up -d --build auth-server
+   docker compose up -d --build auth-server realm-origin
    ```
+
+   `realm-origin` is the proxy that publishes port 3000: it sends `/ui/` to the ceremony app and the
+   rest to the auth server. `suites/errors/ui-paths.wire.test.ts` checks that the auth server
+   itself answers nothing under `/ui/`, so it fails through the proxy and passes in CI, which
+   starts the auth server alone.
 
 3. **Seed the realm and the client.** The seed command provisions clients into an existing realm
    and prints each generated secret once. It runs from this checkout, against the port the compose

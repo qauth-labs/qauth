@@ -12,6 +12,7 @@ import {
 } from '../../fixtures/authorization';
 import { expectOAuthError } from '../../helpers/error-shape';
 import { getJsonObject } from '../../helpers/http';
+import { interactionIdOf } from '../../helpers/interaction';
 import { call } from '../../helpers/operations';
 
 /**
@@ -124,7 +125,10 @@ describe('[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — login_hint, at most
 
     expect(response.status).toBe(302);
     const location = new URL(response.headers.get('location') ?? '', baseUrl);
-    expect(location.pathname, 'a sign-in page of the issuer, not the client').toMatch(/^\/ui\//);
+    expect(
+      interactionIdOf(location),
+      'a ceremony page of the issuer, not the client'
+    ).toBeDefined();
     expect(location.searchParams.get('error')).toBeNull();
   });
 
@@ -148,7 +152,10 @@ describe('[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — ui_locales, at most
 
     expect(response.status).toBe(302);
     const location = new URL(response.headers.get('location') ?? '', baseUrl);
-    expect(location.pathname, 'a sign-in page of the issuer, not the client').toMatch(/^\/ui\//);
+    expect(
+      interactionIdOf(location),
+      'a ceremony page of the issuer, not the client'
+    ).toBeDefined();
     expect(location.searchParams.get('error')).toBeNull();
   });
 
@@ -167,7 +174,10 @@ describe("[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — the browser's accou
 
     expect(response.status).toBe(302);
     const location = new URL(response.headers.get('location') ?? '', baseUrl);
-    expect(location.pathname, 'a sign-in page of the issuer, not the client').toMatch(/^\/ui\//);
+    expect(
+      interactionIdOf(location),
+      'a ceremony page of the issuer, not the client'
+    ).toBeDefined();
     expect(location.searchParams.has('code')).toBe(false);
   });
 
@@ -178,7 +188,10 @@ describe("[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — the browser's accou
 
     expect(response.status).toBe(302);
     const location = new URL(response.headers.get('location') ?? '', baseUrl);
-    expect(location.pathname, 'a sign-in page of the issuer, not the client').toMatch(/^\/ui\//);
+    expect(
+      interactionIdOf(location),
+      'a ceremony page of the issuer, not the client'
+    ).toBeDefined();
   });
 
   it('refuses an id_token_hint over 8192 characters with 400 invalid_request, without redirecting (§3.1.2.1)', async () => {
@@ -218,7 +231,7 @@ describe('[GET /oauth/authorize] RFC 9207 §2 — iss on every authorization res
       session = await newBrowser();
     });
 
-    // `prompt=consent` shows the consent screen whatever the user allowed
+    // `prompt=consent` shows the consent step whatever the user allowed
     // before, so this test does not depend on the order the tests run in.
     it('adds iss to the access_denied error the user’s denial sends back (§2; RFC 6749 §4.1.2.1)', async () => {
       const request = authorizationRequest({ prompt: 'consent' });

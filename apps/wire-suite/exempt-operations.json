@@ -22,11 +22,6 @@
       "issue": "#711"
     },
     {
-      "operation": "GET /auth/verify",
-      "reason": "The page of the emailed verification link; its form posts to POST /ui/verify. The email-code step of #638 replaces link verification.",
-      "issue": "#638"
-    },
-    {
       "operation": "POST /auth/verify",
       "reason": "ADR-017 removes it, in #711. The suite calls it only to verify accounts through the mail sink (src/fixtures/users.ts); no test checks the route itself.",
       "issue": "#711"
@@ -175,16 +170,6 @@
       "operation": "DELETE /developer/v1-rc.0/consents/{consentId}",
       "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
-    },
-    {
-      "operation": "GET /ui/resume/{handle}",
-      "reason": "The code flow tests pass through it after the sign-in, but no test checks it on its own. #709 deletes it with the other server-rendered pages.",
-      "issue": "#709"
-    },
-    {
-      "operation": "POST /ui/verify",
-      "reason": "The form of the emailed verification link's page (GET /auth/verify). The email-code step of #638 replaces link verification.",
-      "issue": "#638"
     }
   ]
 }
