@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Deleting one's own account** ([#692], ADR-018 §3, ADR-020 §3,
+  ADR-019 Decision 7). The account console's sign-in and security
+  section links to a page that says what goes with the account (its
+  sessions, connected apps and ways of signing in and, for a developer,
+  the apps and API keys it owns) and what stays. The person types a
+  word and confirms in a dialog, after a recent sign-in with the
+  account's strongest factor; the browser then ends on a signed-out
+  page that says the account is deleted. The account API serves it as
+  `GET` and `POST /account/v1-rc.1/deletion`. One transaction ends every
+  session, queues a back-channel logout to each app that has a logout
+  URI and deletes the account with every row keyed to it, its refresh
+  tokens included, and the developer clients and API keys it owns; a
+  resource server it registered stays, with no owner. Audit records and
+  events keep the account's id, `user.deleted` names the person as its
+  actor, and a last "your account was deleted" mail goes to the
+  account's address, if it has one. An act-chain token is refused. A new
+  realm policy, `accounts.allowSelfDeletion` (**on by default**, for
+  existing realms too), keeps deletions for an admin when off: the
+  operation answers `403 disabled_by_realm` and the page says to ask the
+  administrator. An admin's account, and one that owns the client of a
+  service account, are never deleted this way (`409 conflict`). Migration
+  0120 adds the two database functions that hold the rule and the
+  deletion.
 - **The account console's connected apps** ([#691], ADR-020 §1 and §3,
   ADR-019 Decision 6). The page lists the apps the person let use their
   account, the newest first, 50 a page. Each leads with what the server
@@ -9979,6 +10002,7 @@ token carries; see Changed.
 [#680]: https://github.com/qauth-labs/qauth/issues/680
 [#690]: https://github.com/qauth-labs/qauth/issues/690
 [#691]: https://github.com/qauth-labs/qauth/issues/691
+[#692]: https://github.com/qauth-labs/qauth/issues/692
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 
 - **Schema**: migration 0012 drops the vestigial
