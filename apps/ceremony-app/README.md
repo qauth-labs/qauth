@@ -166,7 +166,9 @@ the new password's refusals, the bot challenge), and the password reset's and th
 update's (#645: the reset's start, its code for a known, an unknown, a passkey and a TOTP
 account, the factor page, a listed password's update and each cause the update may name), and
 the TOTP screens' (#654: a sign-in's code, the required set-up and its QR read, which answers
-the auth server's image of the stub's key, `checks/totp-qr-code.svg`). The `csp` suite loads every page under that policy and
+the auth server's image of the stub's key, `checks/totp-qr-code.svg`), and the wallet screens'
+(#620: the sign-in and the link, the wait on another device, whose QR read answers
+`checks/wallet-qr-code.svg`, and on this one, and every way each ends). The `csp` suite loads every page under that policy and
 fails on any violation the browser reports. CI's `ceremony-smoke` job builds the image and checks
 its answers against the same stub.
 
@@ -447,6 +449,34 @@ ADR-020 §3): no page offers a choice. Both pages load the sign-in script, and w
   hides the link once the script shows the key. The secret is in no URL. A refused first code keeps the same key; a valid one binds it, and a first enrolment
   goes on to its recovery codes.
 
+### Wallet sign-in and wallet link ([#620])
+
+The `wallet`, `wallet_link`, `wallet_presentation` and `wallet_result` steps
+(`src/screens/wallet/`), whose UI graphs are `graphs/flows/federation/wallet-sign-in/ui.yaml` and
+`graphs/flows/federation/wallet-link/ui.yaml`. The pages say what the auth server's own wallet
+pages said; the federation beta redesigns them.
+
+- **"Sign in with your wallet"** stands above the address on the first sign-in page and on the
+  passkey-first page (the `wallet` slot of `src/screens/sign-in/slots.tsx`), only while the read
+  offers the step: the auth server offers it when wallet federation is on, a verifier profile is
+  selected and a credential type is set.
+- **Sign-in**: the account and where the wallet is, in one form with two buttons, "Scan with a
+  wallet on another device" and "Use a wallet on this device". There is no wallet sign-in without
+  naming the account (ADR-009 §1).
+- **Link**: `/interaction/v1-rc.0/wallet/link` starts it for a signed-in person. It asks for no
+  account and offers a wallet on this device alone (ADR-013).
+- **The wait**: for another device, the Interaction API's QR code of the request (an `<img>`, as
+  the authenticator app's); for this device, "Open my wallet". The link's address carries the
+  request, so this app's server never holds it: `src/enhance/wallet.js` sets it from the personal
+  read, and without JavaScript the page says the wallet cannot be opened from it. The script asks
+  how the wallet stands (`GET /interaction/v1-rc.0/{id}/wallet-status`, the only place it asks) at
+  the interval the step names and answers the step when it is ready; without it, "Check whether
+  your wallet has responded" does the same.
+- **The result**: signed in, linked, or why not, in one sentence that never says more than the
+  auth server does. A sign-in the wallet completed in another tab goes on by itself, in the tab
+  that holds the client's request. The wallet brings the browser back to the auth server, not to
+  this app: the return leg needs the `__Host-qauth_wallet_flow` cookie, which no `/ui/` page gets.
+
 ### Approval and admin enrolment ([#622])
 
 The `approval` and `admin_enrolment` steps (`src/screens/approval/`, `src/screens/admin-enrolment/`),
@@ -512,6 +542,7 @@ which a tag rule cannot tell from the static one.
 
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#619]: https://github.com/qauth-labs/qauth/issues/619
+[#620]: https://github.com/qauth-labs/qauth/issues/620
 [#622]: https://github.com/qauth-labs/qauth/issues/622
 [#630]: https://github.com/qauth-labs/qauth/issues/630
 [#635]: https://github.com/qauth-labs/qauth/issues/635

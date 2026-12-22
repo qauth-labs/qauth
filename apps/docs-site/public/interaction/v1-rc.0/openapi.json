@@ -3,7 +3,7 @@
   "info": {
     "title": "QAuth Interaction API",
     "version": "v1-rc.0",
-    "description": "The Interaction API is how a sign-in page reaches the QAuth engine (ADR-019 Decision 6). The reference ceremony app, and any UI that replaces it, reads the current step of an interaction, answers it and follows the result, until the interaction ends in a redirect. It shares its step grammar with the FiPA authorization challenge endpoint, the transport for first-party native apps (ADR-017 Decision 3): a step is the same object on both, and only the envelope differs.\n\nStatus: this document is the contract, published before the implementation. The auth server serves it today; the operations it describes arrive with the Interaction API implementation.\n\n## Rules\n\n- Browser-facing and same-origin. A page calls the API on the realm origin it was served from. A flow cookie (`__Host-qauth_flow`) and a CSRF value protect it, and the server sends no CORS headers.\n- Typed data from the auth server’s own records, never HTML. Every string a response carries is an enum, a constant or a bounded value with a pattern. A display value has no markup bracket, no control, format, private-use or unassigned character, no line separator, and no space at either end.\n- No URL carries `return_to`, a redirect or a client parameter. A page reads one opaque interaction id from its own URL, and the client, the redirect target and everything else it shows come from the API.\n- The interaction id alone reads the current step, with no personal data. Personal data, such as the account chooser’s list, needs the flow cookie and a same-origin request. Answering a step or cancelling the interaction needs the flow cookie, the step’s CSRF value and a same-origin request.\n- Every operation answers with `Cache-Control: no-store`.\n\n## Versioning\n\n- The path carries the major version. Until QAuth 1.0.0 it is a release candidate, `/interaction/v1-rc.<M>` (today `/interaction/v1-rc.0`), and nothing about it is promised: a breaking change raises `<M>`. The release that ships 1.0.0 serves `/interaction/v1`.\n- Within a major version, changes are additive only: new operations, new steps, new optional request members, new response members, and new values of an extensible set (step names, problem codes, fonts).\n- A client ignores response members it does not know, and a page shows its error page for a step it does not know. A request with a member the operation does not declare is refused.\n- The published schemas close response objects (`additionalProperties: false`) to describe this version exactly. A later version may add members, so a client must not validate responses strictly against an older schema, and ignores the members it does not know.\n- Removing or renaming a member, changing a type, tightening validation, changing a status code, removing an operation or a step, and adding to a closed set, such as a step’s errors, need a new major version.\n- A successor major version is served beside the previous one for at least 12 months, and the previous one stays until the next major release of QAuth.\n- A step is named `urn:qauth:ia:<name>:v1-rc.<M>` until 1.0.0 and `urn:qauth:ia:<name>:v1` from then on, with the same release candidate as the path. QAuth never renames a step; if a registry of standard step names appears, its names are added beside QAuth’s.\n\n## Paths\n\n- The prefix `/interaction/v1-rc.0/wallet/` is reserved for the wallet return leg (ADR-013). No operation of this document is served under it.\n- The auth server serves this document at `/interaction/v1-rc.0/openapi.json`.\n\n## Error page\n\nSome endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, an authorization request refused before any sign-in began whose answer cannot go back to the client (#708, #1374) or refused by the authorization endpoint's rate limit (#1374), the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), the end of an approval, refused, given, declined or cancelled (#617), and the end of a device code entry, approved, denied, cancelled, expired or refused (#660). A realm may name its ceremony app's error page for them, in its `ceremonyApp.errorPage` policy. With it set, the auth server answers `303 See Other` to that path with the query below and renders no page; without it, it renders its own page, save for a refused or rate-limited authorization request, which it answers with the OAuth error body in JSON. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's `error` with the refusing request's `trace_id`.\n\n| Code | Meaning |\n| ---- | ------- |\n| `interaction_expired` | An upstream provider sent the browser back for a sign-in with no interaction left to continue: it expired or ended, it moved on, or the browser is not the one that started it. Nothing was signed in, and nothing went to the client. |\n| `authorization_refused` | An authorization request was refused before any sign-in began, and its answer cannot go back to the client (RFC 6749 §4.1.2.1): `reason` says whether the client or the request is at fault. Nothing was signed in, and nothing went to the client. |\n| `too_many_requests` | An authorization request was refused because the browser’s address sent more of them than the authorization endpoint takes in its window (#1374). Nothing was signed in, and nothing went to the client: the person goes back to the app and starts again a few minutes later. |\n| `logout_refused` | An app’s sign-out request was refused: it named a return URI the app did not register, a client that is not the ID token hint’s audience, or a client that may not be used. Nothing was signed out. |\n| `logout_finished` | A sign-out ended with no app the browser is sent back to: `signed_out` says whether this browser now holds no session of the realm, `accounts` which accounts the person chose to sign out of, and `host`, when present, names the app the person would go back to, which the browser is not sent to because the operator did not set the app up. |\n| `admin_enrolment_refused` | An admin enrolment URL stored no passkey this time: its token is unknown, used, expired or damaged; its account is gone or disabled; passkey sign-in is off on the server (`WEBAUTHN_ENABLED`); or the enrolment was spent, expired or its account disabled or deleted before the passkey could be stored. Every one of these gets this code alone, so the page says only that the link registered no passkey. A URL refused while passkey sign-in is off works once it is on, until it expires; the operator who ran the break-glass CLI knows which case applies. |\n| `admin_enrolment_finished` | An admin enrolment ended: `enrolled` says whether the account’s first passkey was stored. With `true` the admin signs in with it from now on, and cannot approve another admin’s request for 7 days; with `false` the person cancelled, nothing was stored, and the URL works until it expires. |\n| `approval_refused` | An approval URL decided nothing: the approval is unknown, of another realm, not this account’s to approve, no longer pending or expired, the server cannot verify an approval yet, or the approval could no longer be given when the answer came. Every one of these gets this code alone, so an approval id cannot be probed. `signed_in=false` says only that the browser held no session of the realm: the person signs in, then opens the URL again. |\n| `approval_finished` | An approval ended: `result` says how. `approved`: the approval was given, and the requester runs the operation once every approval it needs is in. `denied`: the approval was declined for good, and the operation never runs with it. `cancelled`: the person decided nothing, and the approval stays pending until it expires. |\n| `device_finished` | A device code entry at `{issuer}/device` ended (RFC 8628 §3.3): `result` says how. `approved`: the person approved the request, and the device signs in at its next poll: the page tells the person to return to it. `denied`: the person denied it, and the device gets `access_denied`. `cancelled`: the person decided nothing, and the code may be entered again until it expires. `expired`: the code expired, or was used, before the decision. `refused`: the client may no longer be approved, and nothing was decided. |\n\n| Query member | Holds |\n| ------------ | ----- |\n| `code` | Always: one of the codes. A page that does not know a code shows a general message. |\n| `trace_id` | The id the server logged the request that sent the browser here under, as a problem document’s `trace_id` (ADR-019 Decision 7): the page shows it, so an operator can find the request. Absent when that id is not one a `trace_id` can carry. |\n| `signed_out` | With `logout_finished`: `true` when this browser holds no session of the realm, `false` when it is still signed in: the person chose to stay or, with `accounts=one`, signed out of one account while another stays signed in. |\n| `host` | With `logout_finished` and `signed_out=true`, at most: the host of the app’s registered return URI, in ASCII form, for a web app the operator did not set up. Text to show, never a link. |\n| `accounts` | With `logout_finished`, at most: `all`, with `signed_out=true`, when the person chose, at the confirm step, to sign out of every account on the browser, and every one of them was signed out; `one`, with `signed_out=false`, when they chose to sign out of the account the step showed, it was signed out, and another account stays signed in on the browser. |\n| `reason` | With `authorization_refused`: `client` when the `client_id` names no client this realm lets use the authorization endpoint (unknown, a Client ID Metadata Document that was refused, disabled or suspended, or not registered for the code flow; the page does not say which), `request` when the `redirect_uri` is not one the client registered, or not one its environment permits, or when `client_id` or `redirect_uri` is missing, repeated, malformed or over its bound (#1374). A request the endpoint refuses for another parameter comes here only when its client or its `redirect_uri` is refused, with that reason (#1374). |\n| `enrolled` | With `admin_enrolment_finished`: `true` when the account’s first passkey was stored, `false` when the person cancelled. |\n| `signed_in` | With `approval_refused`: `false` when the browser held no session of the realm, `true` otherwise. |\n| `result` | With `approval_finished`: `approved`, `denied` or `cancelled`. With `device_finished`: `approved`, `denied`, `cancelled`, `expired` or `refused`. |\n\n- The page is a path of the ceremony app on the realm origin, under `/ui/` as `/ui/interaction/{interactionId}` is. The realm names it in its `ceremonyApp.errorPage` policy; the policy takes nothing but such a path, so the auth server never sends the browser to another origin from it.\n- Every member of the query is display data, as anyone can write the same URL. The page trusts nothing navigational from it (ADR-019 Decision 5): it never builds a link or a redirect from `host` or any other member, and it shows each as text. It changes nothing and asks for nothing, so a forged query can only show a wrong message.\n- The page reads no interaction: there is none to read, and no step to answer. The person’s way on is their own, such as going back to the app they came from; the realm’s brand `help` link says where to get help.",
+    "description": "The Interaction API is how a sign-in page reaches the QAuth engine (ADR-019 Decision 6). The reference ceremony app, and any UI that replaces it, reads the current step of an interaction, answers it and follows the result, until the interaction ends in a redirect. It shares its step grammar with the FiPA authorization challenge endpoint, the transport for first-party native apps (ADR-017 Decision 3): a step is the same object on both, and only the envelope differs.\n\nStatus: this document is the contract, published before the implementation. The auth server serves it today; the operations it describes arrive with the Interaction API implementation.\n\n## Rules\n\n- Browser-facing and same-origin. A page calls the API on the realm origin it was served from. A flow cookie (`__Host-qauth_flow`) and a CSRF value protect it, and the server sends no CORS headers.\n- Typed data from the auth server’s own records, never HTML. Every string a response carries is an enum, a constant or a bounded value with a pattern. A display value has no markup bracket, no control, format, private-use or unassigned character, no line separator, and no space at either end.\n- No URL carries `return_to`, a redirect or a client parameter. A page reads one opaque interaction id from its own URL, and the client, the redirect target and everything else it shows come from the API.\n- The interaction id alone reads the current step, with no personal data. Personal data, such as the account chooser’s list, needs the flow cookie and a same-origin request. Answering a step or cancelling the interaction needs the flow cookie, the step’s CSRF value and a same-origin request.\n- Every operation answers with `Cache-Control: no-store`.\n\n## Versioning\n\n- The path carries the major version. Until QAuth 1.0.0 it is a release candidate, `/interaction/v1-rc.<M>` (today `/interaction/v1-rc.0`), and nothing about it is promised: a breaking change raises `<M>`. The release that ships 1.0.0 serves `/interaction/v1`.\n- Within a major version, changes are additive only: new operations, new steps, new optional request members, new response members, and new values of an extensible set (step names, problem codes, fonts).\n- A client ignores response members it does not know, and a page shows its error page for a step it does not know. A request with a member the operation does not declare is refused.\n- The published schemas close response objects (`additionalProperties: false`) to describe this version exactly. A later version may add members, so a client must not validate responses strictly against an older schema, and ignores the members it does not know.\n- Removing or renaming a member, changing a type, tightening validation, changing a status code, removing an operation or a step, and adding to a closed set, such as a step’s errors, need a new major version.\n- A successor major version is served beside the previous one for at least 12 months, and the previous one stays until the next major release of QAuth.\n- A step is named `urn:qauth:ia:<name>:v1-rc.<M>` until 1.0.0 and `urn:qauth:ia:<name>:v1` from then on, with the same release candidate as the path. QAuth never renames a step; if a registry of standard step names appears, its names are added beside QAuth’s.\n\n## Paths\n\n- The prefix `/interaction/v1-rc.0/wallet/` is reserved for the auth server’s own wallet routes: the return leg of a wallet on the same device (ADR-013) and the start of a wallet link. A browser is sent there; no operation of this document is served under it.\n- The auth server serves this document at `/interaction/v1-rc.0/openapi.json`.\n\n## Error page\n\nSome endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, an authorization request refused before any sign-in began whose answer cannot go back to the client (#708, #1374) or refused by the authorization endpoint's rate limit (#1374), the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), the end of an approval, refused, given, declined or cancelled (#617), and the end of a device code entry, approved, denied, cancelled, expired or refused (#660). A realm may name its ceremony app's error page for them, in its `ceremonyApp.errorPage` policy. With it set, the auth server answers `303 See Other` to that path with the query below and renders no page; without it, it renders its own page, save for a refused or rate-limited authorization request, which it answers with the OAuth error body in JSON. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's `error` with the refusing request's `trace_id`.\n\n| Code | Meaning |\n| ---- | ------- |\n| `interaction_expired` | An upstream provider sent the browser back for a sign-in with no interaction left to continue: it expired or ended, it moved on, or the browser is not the one that started it. Nothing was signed in, and nothing went to the client. |\n| `authorization_refused` | An authorization request was refused before any sign-in began, and its answer cannot go back to the client (RFC 6749 §4.1.2.1): `reason` says whether the client or the request is at fault. Nothing was signed in, and nothing went to the client. |\n| `too_many_requests` | An authorization request was refused because the browser’s address sent more of them than the authorization endpoint takes in its window (#1374). Nothing was signed in, and nothing went to the client: the person goes back to the app and starts again a few minutes later. |\n| `logout_refused` | An app’s sign-out request was refused: it named a return URI the app did not register, a client that is not the ID token hint’s audience, or a client that may not be used. Nothing was signed out. |\n| `logout_finished` | A sign-out ended with no app the browser is sent back to: `signed_out` says whether this browser now holds no session of the realm, `accounts` which accounts the person chose to sign out of, and `host`, when present, names the app the person would go back to, which the browser is not sent to because the operator did not set the app up. |\n| `admin_enrolment_refused` | An admin enrolment URL stored no passkey this time: its token is unknown, used, expired or damaged; its account is gone or disabled; passkey sign-in is off on the server (`WEBAUTHN_ENABLED`); or the enrolment was spent, expired or its account disabled or deleted before the passkey could be stored. Every one of these gets this code alone, so the page says only that the link registered no passkey. A URL refused while passkey sign-in is off works once it is on, until it expires; the operator who ran the break-glass CLI knows which case applies. |\n| `admin_enrolment_finished` | An admin enrolment ended: `enrolled` says whether the account’s first passkey was stored. With `true` the admin signs in with it from now on, and cannot approve another admin’s request for 7 days; with `false` the person cancelled, nothing was stored, and the URL works until it expires. |\n| `approval_refused` | An approval URL decided nothing: the approval is unknown, of another realm, not this account’s to approve, no longer pending or expired, the server cannot verify an approval yet, or the approval could no longer be given when the answer came. Every one of these gets this code alone, so an approval id cannot be probed. `signed_in=false` says only that the browser held no session of the realm: the person signs in, then opens the URL again. |\n| `approval_finished` | An approval ended: `result` says how. `approved`: the approval was given, and the requester runs the operation once every approval it needs is in. `denied`: the approval was declined for good, and the operation never runs with it. `cancelled`: the person decided nothing, and the approval stays pending until it expires. |\n| `device_finished` | A device code entry at `{issuer}/device` ended (RFC 8628 §3.3): `result` says how. `approved`: the person approved the request, and the device signs in at its next poll: the page tells the person to return to it. `denied`: the person denied it, and the device gets `access_denied`. `cancelled`: the person decided nothing, and the code may be entered again until it expires. `expired`: the code expired, or was used, before the decision. `refused`: the client may no longer be approved, and nothing was decided. |\n\n| Query member | Holds |\n| ------------ | ----- |\n| `code` | Always: one of the codes. A page that does not know a code shows a general message. |\n| `trace_id` | The id the server logged the request that sent the browser here under, as a problem document’s `trace_id` (ADR-019 Decision 7): the page shows it, so an operator can find the request. Absent when that id is not one a `trace_id` can carry. |\n| `signed_out` | With `logout_finished`: `true` when this browser holds no session of the realm, `false` when it is still signed in: the person chose to stay or, with `accounts=one`, signed out of one account while another stays signed in. |\n| `host` | With `logout_finished` and `signed_out=true`, at most: the host of the app’s registered return URI, in ASCII form, for a web app the operator did not set up. Text to show, never a link. |\n| `accounts` | With `logout_finished`, at most: `all`, with `signed_out=true`, when the person chose, at the confirm step, to sign out of every account on the browser, and every one of them was signed out; `one`, with `signed_out=false`, when they chose to sign out of the account the step showed, it was signed out, and another account stays signed in on the browser. |\n| `reason` | With `authorization_refused`: `client` when the `client_id` names no client this realm lets use the authorization endpoint (unknown, a Client ID Metadata Document that was refused, disabled or suspended, or not registered for the code flow; the page does not say which), `request` when the `redirect_uri` is not one the client registered, or not one its environment permits, or when `client_id` or `redirect_uri` is missing, repeated, malformed or over its bound (#1374). A request the endpoint refuses for another parameter comes here only when its client or its `redirect_uri` is refused, with that reason (#1374). |\n| `enrolled` | With `admin_enrolment_finished`: `true` when the account’s first passkey was stored, `false` when the person cancelled. |\n| `signed_in` | With `approval_refused`: `false` when the browser held no session of the realm, `true` otherwise. |\n| `result` | With `approval_finished`: `approved`, `denied` or `cancelled`. With `device_finished`: `approved`, `denied`, `cancelled`, `expired` or `refused`. |\n\n- The page is a path of the ceremony app on the realm origin, under `/ui/` as `/ui/interaction/{interactionId}` is. The realm names it in its `ceremonyApp.errorPage` policy; the policy takes nothing but such a path, so the auth server never sends the browser to another origin from it.\n- Every member of the query is display data, as anyone can write the same URL. The page trusts nothing navigational from it (ADR-019 Decision 5): it never builds a link or a redirect from `host` or any other member, and it shows each as text. It changes nothing and asks for nothing, so a forged query can only show a wrong message.\n- The page reads no interaction: there is none to read, and no step to answer. The person’s way on is their own, such as going back to the app they came from; the realm’s brand `help` link says where to get help.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -1718,6 +1718,262 @@
                       ],
                       "expiresAt": "2026-10-26T10:00:00Z"
                     }
+                  },
+                  "wallet": {
+                    "summary": "urn:qauth:ia:wallet:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:wallet:v1-rc.0",
+                      "alternatives": [
+                        "urn:qauth:ia:sign_in:v1-rc.0"
+                      ],
+                      "params": {
+                        "urn:qauth:ia:wallet:v1-rc.0": {},
+                        "urn:qauth:ia:sign_in:v1-rc.0": {}
+                      },
+                      "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                      "client": {
+                        "kind": "cimd",
+                        "verifiedDomain": {
+                          "host": "app.example.com",
+                          "registrableDomain": "example.com",
+                          "sharedHosting": false
+                        },
+                        "redirect": {
+                          "target": "host",
+                          "host": "app.example.com"
+                        },
+                        "declaredName": "Example Notes",
+                        "newClient": false
+                      },
+                      "brand": {
+                        "logo": {
+                          "light": {
+                            "url": "/ui/assets/logo-3f9a1c2e.svg",
+                            "width": 160,
+                            "height": 40
+                          }
+                        },
+                        "colors": {
+                          "light": {
+                            "primary": "#1f5fbf"
+                          },
+                          "dark": {
+                            "primary": "#7aa7ef",
+                            "background": "#10141a"
+                          }
+                        },
+                        "font": "inter",
+                        "links": {
+                          "privacy": "https://example.com/privacy",
+                          "help": "https://example.com/help"
+                        },
+                        "strings": {
+                          "en": {
+                            "name": "Example",
+                            "title": "Sign in to Example"
+                          }
+                        },
+                        "darkMode": "enabled"
+                      },
+                      "uiLocales": [
+                        "en"
+                      ],
+                      "expiresAt": "2026-10-26T10:00:00Z"
+                    }
+                  },
+                  "wallet_link": {
+                    "summary": "urn:qauth:ia:wallet_link:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:wallet_link:v1-rc.0",
+                      "alternatives": [],
+                      "params": {
+                        "urn:qauth:ia:wallet_link:v1-rc.0": {}
+                      },
+                      "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                      "client": {
+                        "kind": "cimd",
+                        "verifiedDomain": {
+                          "host": "app.example.com",
+                          "registrableDomain": "example.com",
+                          "sharedHosting": false
+                        },
+                        "redirect": {
+                          "target": "host",
+                          "host": "app.example.com"
+                        },
+                        "declaredName": "Example Notes",
+                        "newClient": false
+                      },
+                      "brand": {
+                        "logo": {
+                          "light": {
+                            "url": "/ui/assets/logo-3f9a1c2e.svg",
+                            "width": 160,
+                            "height": 40
+                          }
+                        },
+                        "colors": {
+                          "light": {
+                            "primary": "#1f5fbf"
+                          },
+                          "dark": {
+                            "primary": "#7aa7ef",
+                            "background": "#10141a"
+                          }
+                        },
+                        "font": "inter",
+                        "links": {
+                          "privacy": "https://example.com/privacy",
+                          "help": "https://example.com/help"
+                        },
+                        "strings": {
+                          "en": {
+                            "name": "Example",
+                            "title": "Sign in to Example"
+                          }
+                        },
+                        "darkMode": "enabled"
+                      },
+                      "uiLocales": [
+                        "en"
+                      ],
+                      "expiresAt": "2026-10-26T10:00:00Z"
+                    }
+                  },
+                  "wallet_presentation": {
+                    "summary": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+                      "alternatives": [
+                        "urn:qauth:ia:wallet:v1-rc.0",
+                        "urn:qauth:ia:sign_in:v1-rc.0"
+                      ],
+                      "params": {
+                        "urn:qauth:ia:wallet_presentation:v1-rc.0": {
+                          "purpose": "sign_in",
+                          "device": "this",
+                          "presentable": true,
+                          "poll_interval": 3,
+                          "expires_at": "2026-10-26T09:35:00Z"
+                        },
+                        "urn:qauth:ia:wallet:v1-rc.0": {},
+                        "urn:qauth:ia:sign_in:v1-rc.0": {}
+                      },
+                      "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                      "client": {
+                        "kind": "cimd",
+                        "verifiedDomain": {
+                          "host": "app.example.com",
+                          "registrableDomain": "example.com",
+                          "sharedHosting": false
+                        },
+                        "redirect": {
+                          "target": "host",
+                          "host": "app.example.com"
+                        },
+                        "declaredName": "Example Notes",
+                        "newClient": false
+                      },
+                      "brand": {
+                        "logo": {
+                          "light": {
+                            "url": "/ui/assets/logo-3f9a1c2e.svg",
+                            "width": 160,
+                            "height": 40
+                          }
+                        },
+                        "colors": {
+                          "light": {
+                            "primary": "#1f5fbf"
+                          },
+                          "dark": {
+                            "primary": "#7aa7ef",
+                            "background": "#10141a"
+                          }
+                        },
+                        "font": "inter",
+                        "links": {
+                          "privacy": "https://example.com/privacy",
+                          "help": "https://example.com/help"
+                        },
+                        "strings": {
+                          "en": {
+                            "name": "Example",
+                            "title": "Sign in to Example"
+                          }
+                        },
+                        "darkMode": "enabled"
+                      },
+                      "uiLocales": [
+                        "en"
+                      ],
+                      "expiresAt": "2026-10-26T10:00:00Z"
+                    }
+                  },
+                  "wallet_result": {
+                    "summary": "urn:qauth:ia:wallet_result:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:wallet_result:v1-rc.0",
+                      "alternatives": [
+                        "urn:qauth:ia:sign_in:v1-rc.0"
+                      ],
+                      "params": {
+                        "urn:qauth:ia:wallet_result:v1-rc.0": {
+                          "purpose": "sign_in",
+                          "outcome": "rejected"
+                        },
+                        "urn:qauth:ia:sign_in:v1-rc.0": {}
+                      },
+                      "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                      "client": {
+                        "kind": "cimd",
+                        "verifiedDomain": {
+                          "host": "app.example.com",
+                          "registrableDomain": "example.com",
+                          "sharedHosting": false
+                        },
+                        "redirect": {
+                          "target": "host",
+                          "host": "app.example.com"
+                        },
+                        "declaredName": "Example Notes",
+                        "newClient": false
+                      },
+                      "brand": {
+                        "logo": {
+                          "light": {
+                            "url": "/ui/assets/logo-3f9a1c2e.svg",
+                            "width": 160,
+                            "height": 40
+                          }
+                        },
+                        "colors": {
+                          "light": {
+                            "primary": "#1f5fbf"
+                          },
+                          "dark": {
+                            "primary": "#7aa7ef",
+                            "background": "#10141a"
+                          }
+                        },
+                        "font": "inter",
+                        "links": {
+                          "privacy": "https://example.com/privacy",
+                          "help": "https://example.com/help"
+                        },
+                        "strings": {
+                          "en": {
+                            "name": "Example",
+                            "title": "Sign in to Example"
+                          }
+                        },
+                        "darkMode": "enabled"
+                      },
+                      "uiLocales": [
+                        "en"
+                      ],
+                      "expiresAt": "2026-10-26T10:00:00Z"
+                    }
                   }
                 }
               }
@@ -2215,6 +2471,38 @@
                         }
                       }
                     }
+                  },
+                  "wallet": {
+                    "summary": "urn:qauth:ia:wallet:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:wallet:v1-rc.0",
+                      "data": {}
+                    }
+                  },
+                  "wallet_link": {
+                    "summary": "urn:qauth:ia:wallet_link:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:wallet_link:v1-rc.0",
+                      "data": {}
+                    }
+                  },
+                  "wallet_presentation": {
+                    "summary": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+                      "data": {
+                        "urn:qauth:ia:wallet_presentation:v1-rc.0": {
+                          "invocation_uri": "openid4vp://?client_id=x509_san_dns%3Aauth.example.com&request_uri=https%3A%2F%2Fauth.example.com%2Foid4vp%2Frequest%2FQm9vbGVhbi1ub3QtYS1yZWFsLXN0YXRl"
+                        }
+                      }
+                    }
+                  },
+                  "wallet_result": {
+                    "summary": "urn:qauth:ia:wallet_result:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:wallet_result:v1-rc.0",
+                      "data": {}
+                    }
                   }
                 }
               }
@@ -2593,7 +2881,7 @@
       "get": {
         "operationId": "interactions.qrCode.get",
         "summary": "Draw the current step’s QR code",
-        "description": "The QR code of the current step as an SVG image, drawn on the server (#654): for `totp_setup`, the `otpauth://` URI of its personal data, which an authenticator app scans. A page without JavaScript shows it as an image of the realm origin, so the ceremony app’s server never reads the secret. Only the browser that started the interaction can read it: the request needs the flow cookie. The read refuses a request from another origin with 403 `forbidden`: one whose `Sec-Fetch-Site` is present and not `same-origin`, or whose `Origin` is present and not the realm origin (`null` included). A request with neither header is allowed, such as from a browser that sends neither (Safari before 16.4): the server sends no CORS headers, so a page on another origin cannot read the answer anyway, and the check is defence in depth. The server checks the origin, then the flow cookie. A step with no QR code answers 410 `already_shown`.",
+        "description": "The QR code of the current step as an SVG image, drawn on the server (#654): for `totp_setup`, the `otpauth://` URI of its personal data, which an authenticator app scans; for `wallet_presentation` with `device` `other`, the presentation request, which a wallet on another device scans (#620). A page without JavaScript shows it as an image of the realm origin, so the ceremony app’s server never reads the secret. Only the browser that started the interaction can read it: the request needs the flow cookie. The read refuses a request from another origin with 403 `forbidden`: one whose `Sec-Fetch-Site` is present and not `same-origin`, or whose `Origin` is present and not the realm origin (`null` included). A request with neither header is allowed, such as from a browser that sends neither (Safari before 16.4): the server sends no CORS headers, so a page on another origin cannot read the answer anyway, and the check is defence in depth. The server checks the origin, then the flow cookie. A step with no QR code answers 410 `already_shown`.",
         "tags": [
           "Interaction"
         ],
@@ -2629,7 +2917,7 @@
                 "schema": {
                   "type": "string",
                   "maxLength": 234514,
-                  "pattern": "^<svg xmlns=\"http://www\\.w3\\.org/2000/svg\" viewBox=\"0 0 [0-9]{1,3} [0-9]{1,3}\" width=\"100%\" height=\"100%\" shape-rendering=\"crispEdges\" role=\"img\" aria-label=\"QR code of an authenticator app key\"><rect width=\"[0-9]{1,3}\" height=\"[0-9]{1,3}\" fill=\"#ffffff\"/><path d=\"(?:M[0-9]{1,3},[0-9]{1,3}h1v1h-1z)*\" fill=\"#111111\"/></svg>$",
+                  "pattern": "^<svg xmlns=\"http://www\\.w3\\.org/2000/svg\" viewBox=\"0 0 [0-9]{1,3} [0-9]{1,3}\" width=\"100%\" height=\"100%\" shape-rendering=\"crispEdges\" role=\"img\" aria-label=\"(?:QR code of an authenticator app key|QR code of a wallet request)\"><rect width=\"[0-9]{1,3}\" height=\"[0-9]{1,3}\" fill=\"#ffffff\"/><path d=\"(?:M[0-9]{1,3},[0-9]{1,3}h1v1h-1z)*\" fill=\"#111111\"/></svg>$",
                   "description": "The SVG document of the code: a light square and the dark modules as one path of unit squares, with the server’s accessible name. Nothing else: no text, no script, no style, no link."
                 }
               }
@@ -2996,6 +3284,208 @@
         }
       }
     },
+    "/interaction/v1-rc.0/{interactionId}/wallet-status": {
+      "get": {
+        "operationId": "interactions.walletStatus.get",
+        "summary": "Read how a wallet’s presentation stands",
+        "description": "Whether the wallet of the current `wallet_presentation` step has responded (#620; ADR-013), for the page that waits for it. The read changes nothing: a page answers the step to go on, and a wallet on the same device completes it by bringing the browser back to the auth server. At any other step the answer is `moved`. Only the browser that started the interaction can read it: the request needs the flow cookie. The read refuses a request from another origin with 403 `forbidden`: one whose `Sec-Fetch-Site` is present and not `same-origin`, or whose `Origin` is present and not the realm origin (`null` included). A request with neither header is allowed, such as from a browser that sends neither (Safari before 16.4): the server sends no CORS headers, so a page on another origin cannot read the answer anyway, and the check is defence in depth. The server checks the origin, then the flow cookie. A sign-in the wallet completed in another tab gives the browser a new flow cookie, so one read in between may get 410 `interaction_expired`: a page asks again until the step’s `expires_at`.",
+        "tags": [
+          "Interaction"
+        ],
+        "x-qauth-stability": "stable",
+        "security": [
+          {
+            "flowCookie": []
+          }
+        ],
+        "x-qauth-flow-cookie": "required",
+        "x-qauth-csrf": "none",
+        "parameters": [
+          {
+            "name": "interactionId",
+            "in": "path",
+            "required": true,
+            "description": "The interaction id the page read from its own URL.",
+            "schema": {
+              "$ref": "#/components/schemas/InteractionId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How the presentation stands.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletStatus"
+                },
+                "example": {
+                  "status": "pending"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden`.",
+            "x-qauth-problem-codes": [
+              "forbidden"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#forbidden",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "code": "forbidden",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone: `interaction_expired`.",
+            "x-qauth-problem-codes": [
+              "interaction_expired"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#interaction-expired",
+                  "title": "Interaction expired",
+                  "status": 410,
+                  "code": "interaction_expired",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#misdirected-request",
+                  "title": "Misdirected request",
+                  "status": 421,
+                  "code": "misdirected_request",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#too-many-requests",
+                  "title": "Too many requests",
+                  "status": 429,
+                  "code": "too_many_requests",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#internal-error",
+                  "title": "Internal error",
+                  "status": 500,
+                  "code": "internal_error",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#service-unavailable",
+                  "title": "Service unavailable",
+                  "status": 503,
+                  "code": "service_unavailable",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/interaction/v1-rc.0/{interactionId}/answer": {
       "post": {
         "operationId": "interactions.answer",
@@ -3227,6 +3717,37 @@
                     "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
                     "decision": "approve",
                     "webauthn_response": "{\"id\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"rawId\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0\",\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAQ\",\"signature\":\"MEUCIQDzVOkaFj9Kf2m9VE3e3Jx1yX2w\",\"userHandle\":\"b2Zmc2V0LXVzZXItaGFuZGxl\"},\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{}}"
+                  }
+                },
+                "wallet": {
+                  "summary": "urn:qauth:ia:wallet:v1-rc.0",
+                  "value": {
+                    "type": "urn:qauth:ia:wallet:v1-rc.0",
+                    "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                    "login_hint": "alice@example.com",
+                    "device": "this"
+                  }
+                },
+                "wallet_link": {
+                  "summary": "urn:qauth:ia:wallet_link:v1-rc.0",
+                  "value": {
+                    "type": "urn:qauth:ia:wallet_link:v1-rc.0",
+                    "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                    "device": "this"
+                  }
+                },
+                "wallet_presentation": {
+                  "summary": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+                  "value": {
+                    "type": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+                    "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE"
+                  }
+                },
+                "wallet_result": {
+                  "summary": "urn:qauth:ia:wallet_result:v1-rc.0",
+                  "value": {
+                    "type": "urn:qauth:ia:wallet_result:v1-rc.0",
+                    "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE"
                   }
                 }
               }
@@ -4120,6 +4641,285 @@
                     "value": {
                       "result": "redirect",
                       "location": "https://auth.example.com/approvals/status?result=approved"
+                    }
+                  },
+                  "wallet": {
+                    "summary": "urn:qauth:ia:wallet:v1-rc.0",
+                    "value": {
+                      "result": "step",
+                      "interaction": {
+                        "step": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+                        "alternatives": [
+                          "urn:qauth:ia:wallet:v1-rc.0",
+                          "urn:qauth:ia:sign_in:v1-rc.0"
+                        ],
+                        "params": {
+                          "urn:qauth:ia:wallet_presentation:v1-rc.0": {
+                            "purpose": "sign_in",
+                            "device": "this",
+                            "presentable": true,
+                            "poll_interval": 3,
+                            "expires_at": "2026-10-26T09:35:00Z"
+                          },
+                          "urn:qauth:ia:wallet:v1-rc.0": {},
+                          "urn:qauth:ia:sign_in:v1-rc.0": {}
+                        },
+                        "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                        "client": {
+                          "kind": "cimd",
+                          "verifiedDomain": {
+                            "host": "app.example.com",
+                            "registrableDomain": "example.com",
+                            "sharedHosting": false
+                          },
+                          "redirect": {
+                            "target": "host",
+                            "host": "app.example.com"
+                          },
+                          "declaredName": "Example Notes",
+                          "newClient": false
+                        },
+                        "brand": {
+                          "logo": {
+                            "light": {
+                              "url": "/ui/assets/logo-3f9a1c2e.svg",
+                              "width": 160,
+                              "height": 40
+                            }
+                          },
+                          "colors": {
+                            "light": {
+                              "primary": "#1f5fbf"
+                            },
+                            "dark": {
+                              "primary": "#7aa7ef",
+                              "background": "#10141a"
+                            }
+                          },
+                          "font": "inter",
+                          "links": {
+                            "privacy": "https://example.com/privacy",
+                            "help": "https://example.com/help"
+                          },
+                          "strings": {
+                            "en": {
+                              "name": "Example",
+                              "title": "Sign in to Example"
+                            }
+                          },
+                          "darkMode": "enabled"
+                        },
+                        "uiLocales": [
+                          "en"
+                        ],
+                        "expiresAt": "2026-10-26T10:00:00Z"
+                      }
+                    }
+                  },
+                  "wallet_link": {
+                    "summary": "urn:qauth:ia:wallet_link:v1-rc.0",
+                    "value": {
+                      "result": "step",
+                      "interaction": {
+                        "step": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+                        "alternatives": [
+                          "urn:qauth:ia:wallet:v1-rc.0",
+                          "urn:qauth:ia:sign_in:v1-rc.0"
+                        ],
+                        "params": {
+                          "urn:qauth:ia:wallet_presentation:v1-rc.0": {
+                            "purpose": "sign_in",
+                            "device": "this",
+                            "presentable": true,
+                            "poll_interval": 3,
+                            "expires_at": "2026-10-26T09:35:00Z"
+                          },
+                          "urn:qauth:ia:wallet:v1-rc.0": {},
+                          "urn:qauth:ia:sign_in:v1-rc.0": {}
+                        },
+                        "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                        "client": {
+                          "kind": "cimd",
+                          "verifiedDomain": {
+                            "host": "app.example.com",
+                            "registrableDomain": "example.com",
+                            "sharedHosting": false
+                          },
+                          "redirect": {
+                            "target": "host",
+                            "host": "app.example.com"
+                          },
+                          "declaredName": "Example Notes",
+                          "newClient": false
+                        },
+                        "brand": {
+                          "logo": {
+                            "light": {
+                              "url": "/ui/assets/logo-3f9a1c2e.svg",
+                              "width": 160,
+                              "height": 40
+                            }
+                          },
+                          "colors": {
+                            "light": {
+                              "primary": "#1f5fbf"
+                            },
+                            "dark": {
+                              "primary": "#7aa7ef",
+                              "background": "#10141a"
+                            }
+                          },
+                          "font": "inter",
+                          "links": {
+                            "privacy": "https://example.com/privacy",
+                            "help": "https://example.com/help"
+                          },
+                          "strings": {
+                            "en": {
+                              "name": "Example",
+                              "title": "Sign in to Example"
+                            }
+                          },
+                          "darkMode": "enabled"
+                        },
+                        "uiLocales": [
+                          "en"
+                        ],
+                        "expiresAt": "2026-10-26T10:00:00Z"
+                      }
+                    }
+                  },
+                  "wallet_presentation": {
+                    "summary": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+                    "value": {
+                      "result": "step",
+                      "interaction": {
+                        "step": "urn:qauth:ia:wallet_result:v1-rc.0",
+                        "alternatives": [
+                          "urn:qauth:ia:sign_in:v1-rc.0"
+                        ],
+                        "params": {
+                          "urn:qauth:ia:wallet_result:v1-rc.0": {
+                            "purpose": "sign_in",
+                            "outcome": "rejected"
+                          },
+                          "urn:qauth:ia:sign_in:v1-rc.0": {}
+                        },
+                        "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                        "client": {
+                          "kind": "cimd",
+                          "verifiedDomain": {
+                            "host": "app.example.com",
+                            "registrableDomain": "example.com",
+                            "sharedHosting": false
+                          },
+                          "redirect": {
+                            "target": "host",
+                            "host": "app.example.com"
+                          },
+                          "declaredName": "Example Notes",
+                          "newClient": false
+                        },
+                        "brand": {
+                          "logo": {
+                            "light": {
+                              "url": "/ui/assets/logo-3f9a1c2e.svg",
+                              "width": 160,
+                              "height": 40
+                            }
+                          },
+                          "colors": {
+                            "light": {
+                              "primary": "#1f5fbf"
+                            },
+                            "dark": {
+                              "primary": "#7aa7ef",
+                              "background": "#10141a"
+                            }
+                          },
+                          "font": "inter",
+                          "links": {
+                            "privacy": "https://example.com/privacy",
+                            "help": "https://example.com/help"
+                          },
+                          "strings": {
+                            "en": {
+                              "name": "Example",
+                              "title": "Sign in to Example"
+                            }
+                          },
+                          "darkMode": "enabled"
+                        },
+                        "uiLocales": [
+                          "en"
+                        ],
+                        "expiresAt": "2026-10-26T10:00:00Z"
+                      }
+                    }
+                  },
+                  "wallet_result": {
+                    "summary": "urn:qauth:ia:wallet_result:v1-rc.0",
+                    "value": {
+                      "result": "step",
+                      "interaction": {
+                        "step": "urn:qauth:ia:wallet:v1-rc.0",
+                        "alternatives": [
+                          "urn:qauth:ia:sign_in:v1-rc.0"
+                        ],
+                        "params": {
+                          "urn:qauth:ia:wallet:v1-rc.0": {},
+                          "urn:qauth:ia:sign_in:v1-rc.0": {}
+                        },
+                        "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                        "client": {
+                          "kind": "cimd",
+                          "verifiedDomain": {
+                            "host": "app.example.com",
+                            "registrableDomain": "example.com",
+                            "sharedHosting": false
+                          },
+                          "redirect": {
+                            "target": "host",
+                            "host": "app.example.com"
+                          },
+                          "declaredName": "Example Notes",
+                          "newClient": false
+                        },
+                        "brand": {
+                          "logo": {
+                            "light": {
+                              "url": "/ui/assets/logo-3f9a1c2e.svg",
+                              "width": 160,
+                              "height": 40
+                            }
+                          },
+                          "colors": {
+                            "light": {
+                              "primary": "#1f5fbf"
+                            },
+                            "dark": {
+                              "primary": "#7aa7ef",
+                              "background": "#10141a"
+                            }
+                          },
+                          "font": "inter",
+                          "links": {
+                            "privacy": "https://example.com/privacy",
+                            "help": "https://example.com/help"
+                          },
+                          "strings": {
+                            "en": {
+                              "name": "Example",
+                              "title": "Sign in to Example"
+                            }
+                          },
+                          "darkMode": "enabled"
+                        },
+                        "uiLocales": [
+                          "en"
+                        ],
+                        "expiresAt": "2026-10-26T10:00:00Z"
+                      }
                     }
                   }
                 }
@@ -5801,6 +6601,94 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "step": {
+                  "const": "urn:qauth:ia:wallet:v1-rc.0"
+                }
+              },
+              "required": [
+                "step"
+              ]
+            },
+            "then": {
+              "properties": {
+                "params": {
+                  "type": "object",
+                  "required": [
+                    "urn:qauth:ia:wallet:v1-rc.0"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "step": {
+                  "const": "urn:qauth:ia:wallet_link:v1-rc.0"
+                }
+              },
+              "required": [
+                "step"
+              ]
+            },
+            "then": {
+              "properties": {
+                "params": {
+                  "type": "object",
+                  "required": [
+                    "urn:qauth:ia:wallet_link:v1-rc.0"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "step": {
+                  "const": "urn:qauth:ia:wallet_presentation:v1-rc.0"
+                }
+              },
+              "required": [
+                "step"
+              ]
+            },
+            "then": {
+              "properties": {
+                "params": {
+                  "type": "object",
+                  "required": [
+                    "urn:qauth:ia:wallet_presentation:v1-rc.0"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "step": {
+                  "const": "urn:qauth:ia:wallet_result:v1-rc.0"
+                }
+              },
+              "required": [
+                "step"
+              ]
+            },
+            "then": {
+              "properties": {
+                "params": {
+                  "type": "object",
+                  "required": [
+                    "urn:qauth:ia:wallet_result:v1-rc.0"
+                  ]
+                }
+              }
+            }
           }
         ]
       },
@@ -5833,7 +6721,11 @@
           "urn:qauth:ia:logout_confirm:v1-rc.0",
           "urn:qauth:ia:admin_enrolment:v1-rc.0",
           "urn:qauth:ia:account_setup:v1-rc.0",
-          "urn:qauth:ia:approval:v1-rc.0"
+          "urn:qauth:ia:approval:v1-rc.0",
+          "urn:qauth:ia:wallet:v1-rc.0",
+          "urn:qauth:ia:wallet_link:v1-rc.0",
+          "urn:qauth:ia:wallet_presentation:v1-rc.0",
+          "urn:qauth:ia:wallet_result:v1-rc.0"
         ],
         "description": "A step name, `urn:qauth:ia:<name>:v1-rc.0`. A page shows its error page for a step it does not know."
       },
@@ -5937,6 +6829,18 @@
           },
           "urn:qauth:ia:approval:v1-rc.0": {
             "$ref": "#/components/schemas/ApprovalParams"
+          },
+          "urn:qauth:ia:wallet:v1-rc.0": {
+            "$ref": "#/components/schemas/WalletParams"
+          },
+          "urn:qauth:ia:wallet_link:v1-rc.0": {
+            "$ref": "#/components/schemas/WalletLinkParams"
+          },
+          "urn:qauth:ia:wallet_presentation:v1-rc.0": {
+            "$ref": "#/components/schemas/WalletPresentationParams"
+          },
+          "urn:qauth:ia:wallet_result:v1-rc.0": {
+            "$ref": "#/components/schemas/WalletResultParams"
           }
         }
       },
@@ -6017,6 +6921,18 @@
           },
           {
             "$ref": "#/components/schemas/ApprovalAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/WalletAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/WalletLinkAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/WalletPresentationAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/WalletResultAnswer"
           }
         ],
         "discriminator": {
@@ -6046,7 +6962,11 @@
             "urn:qauth:ia:logout_confirm:v1-rc.0": "#/components/schemas/LogoutConfirmAnswer",
             "urn:qauth:ia:admin_enrolment:v1-rc.0": "#/components/schemas/AdminEnrolmentAnswer",
             "urn:qauth:ia:account_setup:v1-rc.0": "#/components/schemas/AccountSetupAnswer",
-            "urn:qauth:ia:approval:v1-rc.0": "#/components/schemas/ApprovalAnswer"
+            "urn:qauth:ia:approval:v1-rc.0": "#/components/schemas/ApprovalAnswer",
+            "urn:qauth:ia:wallet:v1-rc.0": "#/components/schemas/WalletAnswer",
+            "urn:qauth:ia:wallet_link:v1-rc.0": "#/components/schemas/WalletLinkAnswer",
+            "urn:qauth:ia:wallet_presentation:v1-rc.0": "#/components/schemas/WalletPresentationAnswer",
+            "urn:qauth:ia:wallet_result:v1-rc.0": "#/components/schemas/WalletResultAnswer"
           }
         }
       },
@@ -6242,8 +7162,38 @@
           },
           "urn:qauth:ia:approval:v1-rc.0": {
             "$ref": "#/components/schemas/ApprovalPersonalData"
+          },
+          "urn:qauth:ia:wallet:v1-rc.0": {
+            "$ref": "#/components/schemas/WalletPersonalData"
+          },
+          "urn:qauth:ia:wallet_link:v1-rc.0": {
+            "$ref": "#/components/schemas/WalletLinkPersonalData"
+          },
+          "urn:qauth:ia:wallet_presentation:v1-rc.0": {
+            "$ref": "#/components/schemas/WalletPresentationPersonalData"
+          },
+          "urn:qauth:ia:wallet_result:v1-rc.0": {
+            "$ref": "#/components/schemas/WalletResultPersonalData"
           }
         }
+      },
+      "WalletStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "moved"
+            ],
+            "description": "`pending`: nothing to do yet. `ready`: answer the step. `moved`: the interaction stands at another step; read it again."
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
       },
       "ClientDisplay": {
         "type": "object",
@@ -9588,6 +10538,247 @@
           "approvalsRequired",
           "approvalsGiven"
         ],
+        "additionalProperties": false
+      },
+      "WalletParams": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "x-qauth-step": {
+          "name": "urn:qauth:ia:wallet:v1-rc.0",
+          "transports": [
+            "interaction"
+          ],
+          "errors": [],
+          "amr": []
+        }
+      },
+      "WalletAnswer": {
+        "type": "object",
+        "description": "An answer to `urn:qauth:ia:wallet:v1-rc.0`.",
+        "properties": {
+          "type": {
+            "const": "urn:qauth:ia:wallet:v1-rc.0",
+            "description": "The step this request answers."
+          },
+          "csrf": {
+            "$ref": "#/components/schemas/Csrf"
+          },
+          "login_hint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320,
+            "description": "The email address or username of the account the person means (ADR-009 §1). It is never looked up before the wallet has answered, so the answer is the same whether or not an account holds it."
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "this",
+              "other"
+            ],
+            "description": "Where the wallet is: on this device (`this`), which a link opens and which brings the browser back when it is done, or on another one (`other`), which scans a QR code."
+          }
+        },
+        "required": [
+          "type",
+          "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "WalletPersonalData": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "WalletLinkParams": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "x-qauth-step": {
+          "name": "urn:qauth:ia:wallet_link:v1-rc.0",
+          "transports": [
+            "interaction"
+          ],
+          "errors": [],
+          "amr": []
+        }
+      },
+      "WalletLinkAnswer": {
+        "type": "object",
+        "description": "An answer to `urn:qauth:ia:wallet_link:v1-rc.0`.",
+        "properties": {
+          "type": {
+            "const": "urn:qauth:ia:wallet_link:v1-rc.0",
+            "description": "The step this request answers."
+          },
+          "csrf": {
+            "$ref": "#/components/schemas/Csrf"
+          },
+          "device": {
+            "const": "this",
+            "description": "The wallet is on this device: the only value."
+          }
+        },
+        "required": [
+          "type",
+          "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "WalletLinkPersonalData": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "WalletPresentationParams": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "sign_in",
+              "link"
+            ],
+            "description": "What the credential is for: to sign in (`sign_in`), or to be added to the account of the signed-in person (`link`)."
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "this",
+              "other"
+            ],
+            "description": "Where the wallet is: `this` for a link that opens it, `other` for a QR code it scans."
+          },
+          "presentable": {
+            "type": "boolean",
+            "description": "Whether the page can show the request: `false` for a request too long for a QR code, or a link a page must not open. The page then says so and offers to start again."
+          },
+          "poll_interval": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60,
+            "description": "How many seconds to wait between two reads of the status."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 30,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$",
+            "description": "When the presentation request ends. An answer after it is too late."
+          }
+        },
+        "required": [
+          "purpose",
+          "device",
+          "presentable",
+          "poll_interval",
+          "expires_at"
+        ],
+        "additionalProperties": false,
+        "x-qauth-step": {
+          "name": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+          "transports": [
+            "interaction"
+          ],
+          "errors": [],
+          "amr": []
+        }
+      },
+      "WalletPresentationAnswer": {
+        "type": "object",
+        "description": "An answer to `urn:qauth:ia:wallet_presentation:v1-rc.0`.",
+        "properties": {
+          "type": {
+            "const": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+            "description": "The step this request answers."
+          },
+          "csrf": {
+            "$ref": "#/components/schemas/Csrf"
+          }
+        },
+        "required": [
+          "type",
+          "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "WalletPresentationPersonalData": {
+        "type": "object",
+        "properties": {
+          "invocation_uri": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 8192,
+            "pattern": "^[a-z][a-z0-9+.-]*:[!$-;=?-\\[\\]-~]+$",
+            "not": {
+              "type": "string",
+              "pattern": "^(?:javascript|data|vbscript|file|blob):"
+            },
+            "description": "For `device` `this`, the link that opens the wallet with the request. The request can be answered once, so only the browser that started it reads the link, and a page needs JavaScript to show it. Absent for `other`, for a request that cannot be shown, and once the request has ended."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WalletResultParams": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "sign_in",
+              "link"
+            ],
+            "description": "What the credential is for: to sign in (`sign_in`), or to be added to the account of the signed-in person (`link`)."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "signed_in",
+              "linked",
+              "rebound",
+              "conflict",
+              "rejected",
+              "expired",
+              "unavailable"
+            ],
+            "description": "How it ended: `signed_in`; `linked`, a credential added; `rebound`, the account’s own credential replaced; `conflict`, the credential is linked to another account; `rejected`; `expired`, the request ended first; `unavailable`, the realm takes no wallet credentials now."
+          }
+        },
+        "required": [
+          "purpose",
+          "outcome"
+        ],
+        "additionalProperties": false,
+        "x-qauth-step": {
+          "name": "urn:qauth:ia:wallet_result:v1-rc.0",
+          "transports": [
+            "interaction"
+          ],
+          "errors": [],
+          "amr": []
+        }
+      },
+      "WalletResultAnswer": {
+        "type": "object",
+        "description": "An answer to `urn:qauth:ia:wallet_result:v1-rc.0`.",
+        "properties": {
+          "type": {
+            "const": "urn:qauth:ia:wallet_result:v1-rc.0",
+            "description": "The step this request answers."
+          },
+          "csrf": {
+            "$ref": "#/components/schemas/Csrf"
+          }
+        },
+        "required": [
+          "type",
+          "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "WalletResultPersonalData": {
+        "type": "object",
+        "properties": {},
         "additionalProperties": false
       }
     }

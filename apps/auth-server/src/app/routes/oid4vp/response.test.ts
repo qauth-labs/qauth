@@ -1598,7 +1598,7 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
           (row as { sameDevice: boolean }).sameDevice
             ? {
                 redirect_uri: expect.stringMatching(
-                  /^https:\/\/auth\.example\.com\/ui\/wallet-login\/return\?response_code=[A-Za-z0-9_-]{43}$/
+                  /^https:\/\/auth\.example\.com\/interaction\/v1-rc\.0\/wallet\/return\?response_code=[A-Za-z0-9_-]{43}$/
                 ),
               }
             : {}
@@ -1805,7 +1805,7 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     // `JWT_ISSUER` or the request's `Host` (#490).
     expect(url.origin).toBe(ISSUER);
     expect(url.protocol).toBe('https:');
-    expect(url.pathname).toBe('/ui/wallet-login/return');
+    expect(url.pathname).toBe('/interaction/v1-rc.0/wallet/return');
     expect(url.username).toBe('');
     expect(url.password).toBe('');
     expect(url.hash).toBe('');
@@ -1813,7 +1813,7 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     expect([...url.searchParams.keys()]).toEqual(['response_code']);
     expect(url.searchParams.get('response_code')).toMatch(RESPONSE_CODE_SHAPE);
     expect(redirectUri).toBe(
-      `${ISSUER}/ui/wallet-login/return?response_code=${url.searchParams.get('response_code')}`
+      `${ISSUER}/interaction/v1-rc.0/wallet/return?response_code=${url.searchParams.get('response_code')}`
     );
     // Nothing browser- or request-derived rides along: not the state, not its
     // digest, not the row, not the caller's address or agent.
@@ -1839,7 +1839,9 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     );
 
     expect(new URL(body.redirect_uri as string).origin).toBe('https://id.other.example');
-    expect(new URL(body.redirect_uri as string).pathname).toBe('/ui/wallet-login/return');
+    expect(new URL(body.redirect_uri as string).pathname).toBe(
+      '/interaction/v1-rc.0/wallet/return'
+    );
     expect(body.redirect_uri).not.toContain('jwt-issuer.example.net');
   });
 

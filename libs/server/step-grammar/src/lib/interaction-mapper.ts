@@ -79,6 +79,10 @@ export const INTERACTION_STEP_MAPPERS: InteractionMapperTable = Object.freeze({
   admin_enrolment: same,
   account_setup: same,
   approval: same,
+  wallet: same,
+  wallet_link: same,
+  wallet_presentation: same,
+  wallet_result: same,
 });
 
 /** The step grammar's members of a step read. */

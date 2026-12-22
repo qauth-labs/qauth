@@ -45,6 +45,10 @@ const INTERACTION_ONLY_STEPS = [
   'admin_enrolment',
   'account_setup',
   'approval',
+  'wallet',
+  'wallet_link',
+  'wallet_presentation',
+  'wallet_result',
 ];
 
 const validator = componentValidator(INTERACTION_OPENAPI);
@@ -124,6 +128,10 @@ describe('the steps', () => {
       admin_enrolment: [],
       account_setup: [],
       approval: [],
+      wallet: [],
+      wallet_link: [],
+      wallet_presentation: [],
+      wallet_result: [],
     });
   });
 

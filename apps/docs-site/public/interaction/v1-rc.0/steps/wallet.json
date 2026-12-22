@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.qauth.dev/interaction/v1-rc.0/steps/wallet.json",
+  "title": "urn:qauth:ia:wallet:v1-rc.0",
+  "description": "Asks which account the person means and where their wallet is (#620). A credential names no account of its own, so the person does (ADR-009 §1): `login_hint` says which account, and the credential then proves it is theirs. It is offered as an alternative of a sign-in’s first step, alike for every account, and only while the realm can take a wallet’s credential: wallet federation is on, a verifier profile is selected and a credential type is set. As an alternative it is also a path marker: an answer with neither `login_hint` nor `device` shows this step itself, so a plain button leads to it. With both, the server builds a presentation request and the next step is `wallet_presentation`; an answer with only one of the two is refused with `invalid_answer`. `sign_in` beside it goes back to the sign-in’s first step. No account is ever created here. The step works without JavaScript, and so does the whole sign-in with `device` `other`; with `this` the next step needs it, to open the wallet.",
+  "x-qauth-transports": [
+    "interaction"
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "urn:qauth:ia:wallet:v1-rc.0",
+      "description": "The step name."
+    },
+    "params": {
+      "$ref": "#/$defs/params"
+    },
+    "answer": {
+      "$ref": "#/$defs/answer"
+    },
+    "personal": {
+      "$ref": "#/$defs/personal"
+    },
+    "amr": {
+      "$ref": "#/$defs/amr"
+    }
+  },
+  "required": [
+    "type",
+    "params",
+    "answer",
+    "personal",
+    "amr"
+  ],
+  "examples": [
+    {
+      "type": "urn:qauth:ia:wallet:v1-rc.0",
+      "params": {},
+      "answer": {
+        "login_hint": "alice@example.com",
+        "device": "this"
+      },
+      "personal": {},
+      "amr": []
+    }
+  ],
+  "$defs": {
+    "params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "answer": {
+      "type": "object",
+      "properties": {
+        "login_hint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320,
+          "description": "The email address or username of the account the person means (ADR-009 §1). It is never looked up before the wallet has answered, so the answer is the same whether or not an account holds it."
+        },
+        "device": {
+          "type": "string",
+          "enum": [
+            "this",
+            "other"
+          ],
+          "description": "Where the wallet is: on this device (`this`), which a link opens and which brings the browser back when it is done, or on another one (`other`), which scans a QR code."
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "login_hint": "alice@example.com",
+          "device": "this"
+        }
+      ]
+    },
+    "personal": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "amr": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [],
+      "description": "The RFC 8176 `amr` values a successful answer adds to the transaction: none, because the step proves no authenticator."
+    }
+  }
+}

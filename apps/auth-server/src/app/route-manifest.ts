@@ -104,7 +104,7 @@ export interface RouteModule {
 /** `/health` and `/ready`: every process answers for itself. */
 const EVERY_ROLE: readonly ServiceRole[] = SERVICE_ROLE_NAMES;
 
-/** The signed-in user's wallet linking and wallet sign-in. */
+/** The signed-in user's wallet linking. */
 const WALLET_FLOW_REPOSITORIES: readonly RepositoryName[] = [
   'adminGrants',
   'events',
@@ -220,6 +220,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'groups',
       'oauthClients',
       'oauthConsents',
+      // The presentation a wallet step starts (#620).
+      'oid4vpRequestStates',
       'protectedResources',
       'realmAuthMethodPlugins',
       'realmBrandLogos',
@@ -250,6 +252,36 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     plugins: [],
     repositories: [],
     load: () => import('./routes/interaction-document'),
+  },
+  {
+    module: 'interaction-wallet',
+    roles: ['web'],
+    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
+    repositories: [
+      'adminGrants',
+      'authorizationCodes',
+      'events',
+      'oauthClients',
+      'oauthConsents',
+      'oid4vpRequestStates',
+      'protectedResources',
+      'realmAuthMethodPlugins',
+      'realmScopes',
+      'realmUpstreamProviders',
+      'realms',
+      'refreshTokens',
+      'sessions',
+      'tokenMappers',
+      'userAttributes',
+      'userCredentials',
+      // The browsers that signed in to each account (#689): device recognition.
+      'userDevices',
+      'userRecoveryCodes',
+      'userRequiredActions',
+      'userSessionEpochs',
+      'users',
+    ],
+    load: () => import('./routes/interaction-wallet'),
   },
   {
     module: 'ready',
@@ -923,23 +955,6 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     plugins: ['email', 'failureLadder', 'password'],
     repositories: ['emailVerificationTokens', 'userAttributes', 'userCredentials', 'users'],
     load: () => import('./routes/ui/verify'),
-  },
-  {
-    module: 'ui/wallet-link',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: ['sessions'],
-    repositories: WALLET_FLOW_REPOSITORIES,
-    load: () => import('./routes/ui/wallet-link'),
-  },
-  {
-    module: 'ui/wallet-login',
-    prefix: '/ui',
-    roles: ['web'],
-    plugins: ['sessions'],
-    // The browsers that signed in to each account (#689): device recognition.
-    repositories: [...WALLET_FLOW_REPOSITORIES, 'userDevices'],
-    load: () => import('./routes/ui/wallet-login'),
   },
 ];
 

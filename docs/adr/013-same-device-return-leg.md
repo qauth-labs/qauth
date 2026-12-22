@@ -1,7 +1,7 @@
 # ADR-013: Same-Device Return Leg — the OID4VP Response Code on Both Verifier Profiles
 
 **Status:** Accepted
-**Date:** 2026-09-11 (amended 2026-11-07)
+**Date:** 2026-09-11 (amended 2026-11-07, 2026-12-22)
 **Authors:** QAuth Team
 
 > **Amended 2026-11-07:** linking a wallet to an account is same-device only;
@@ -18,6 +18,39 @@
 > residual-risk section relies on (ADR-009 §2, amended 2026-11-07). Decision 1
 > and the sections on residual risk and consequences are read with this
 > amendment.
+
+> **Amended 2026-12-22 (#620):** the browser pages of wallet sign-in and wallet
+> linking are steps of the Interaction API, drawn by the ceremony app (ADR-019
+> Decisions 5 and 6). The auth server serves no `/ui/wallet-login` and no
+> `/ui/wallet-link` any more. The Response Code, the order burn then bind, the
+> `__Host-qauth_wallet_flow` binder, the deadlines and the one refusal page stay
+> as decided below. What changes:
+>
+> - **The return leg** (decisions 4 and 5) is
+>   `GET /interaction/v1-rc.0/wallet/return`, outside `/ui/`, whose requests
+>   reach the ceremony app without QAuth's cookies. A return also needs the
+>   interaction the flow is a step of, held by this browser's
+>   `__Host-qauth_flow` cookie and still showing this presentation; without it
+>   the landing is a foreign one.
+> - **The device choice** (decision 1) is an answer to the `wallet` step, which
+>   has no default: an answer with an identifier and no device is refused. A
+>   link's `wallet_link` step takes `this` alone.
+> - **The poll** (decision 7) is two calls.
+>   `GET /interaction/v1-rc.0/{id}/wallet-status` says whether the page should go
+>   on, and completes nothing; the answer to the step, with its CSRF value, is
+>   the `via: 'poll'` surface.
+> - **Where the sign-in goes** is the interaction's to say: the flow record holds
+>   no `returnTo`, and no address carries one. The signed-in page's secondary
+>   link leads to the interaction's page.
+> - **A refusal the browser may see** (decision 5), such as a wallet that
+>   declined, sends it to the interaction's page (`303`), which says so, instead
+>   of rendering a `401` page.
+> - **The done-marker** (decision 8) is left only by a link
+>   `POST /auth/link/wallet` started, for that API's poll. An interaction needs
+>   none: it stands at `wallet_result` until the tab that started it goes on.
+>
+> The invariants the text below pins on `routes/ui/wallet-login.test.ts` and
+> `routes/ui/wallet-link.test.ts` are pinned by `routes/interaction-wallet.test.ts`.
 
 ## Context
 

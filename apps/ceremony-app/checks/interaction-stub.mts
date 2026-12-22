@@ -128,6 +128,17 @@
  *   enrolment token starts, and `ADMIN_ENROLMENT_REFUSED_ID`, the same after
  *   a refused passkey.
  *
+ * - A wallet (#620): `WALLET_OFFERED_ID`, the first sign-in page of a realm
+ *   that accepts wallets, "Sign in with your wallet" above the address;
+ *   `WALLET_ID`, the page it leads to; `WALLET_OTHER_ID` and `WALLET_HERE_ID`,
+ *   the wait for a wallet on another device (its QR code) and on this one
+ *   (its link), whose wallet never answers, so each check sees them;
+ *   `WALLET_ANSWERED_ID`, the first of the two once the wallet answered;
+ *   `WALLET_NO_CODE_ID` and `WALLET_NO_LINK_ID`, a request each cannot show;
+ *   and `WALLET_RESULTS`, how a sign-in ended: signed in, refused, too late,
+ *   and wallets no longer accepted. A link: `WALLET_LINK_ID`, its page,
+ *   `WALLET_LINK_HERE_ID`, the wait, and `WALLET_LINK_RESULTS`, how it ended.
+ *
  * Any other id has ended (`410`), as the API answers it, among them
  * `REGISTRATION_CLOSED_ID`: a registration that started while sign-up was
  * allowed, which the engine ends (`interaction_expired`) once the realm or
@@ -223,6 +234,17 @@
  *   leads to `admin_enrolment_finished` with `enrolled=true`, a wrong one to
  *   `ADMIN_ENROLMENT_REFUSED_ID`; an answer with no response or with a
  *   member the step does not take is refused (`400`).
+ * - A wallet (#620): the `wallet` step with neither an account nor a device
+ *   leads to its page (`WALLET_ID`); with both, to the wait for the device
+ *   named (`WALLET_ANSWERED_ID` for `other`, `WALLET_HERE_ID` for `this`);
+ *   with one alone it is refused (`400`), and `throttled@example.com` is
+ *   throttled. The wait's own answer signs in at `WALLET_ANSWERED_ID`, goes
+ *   on to the linked page at `WALLET_LINK_HERE_ID`, as after the wallet
+ *   brought the browser back, and shows the same page anywhere else. A
+ *   result's answer goes to the client after `signed_in`, back to the start
+ *   of a new try after a refusal or a late answer, and else to the sign-in's
+ *   first step, or to the account page (`ACCOUNT_PAGE`) for a link. A link's
+ *   cancel goes there too.
  * - The language picker (`/locale`, #1365): with the CSRF value, a language
  *   tag in the contract's form is kept for the interaction, and a form post
  *   gets `303` back to its page (JSON, the read as it now is); the step
@@ -279,8 +301,14 @@
  * text; any other step's reads answer `410 already_shown`. An approval's
  * personal read answers its operation, the requester's note, whose request it
  * is and how many approvals it has; the admin enrolment's, the new passkey's
- * user. Every personal read, download, QR read and key read answers
- * `Cache-Control: no-store`.
+ * user. The wait for a wallet on this device names the link that opens it,
+ * and its status read (`/wallet-status`) is `ready` at `WALLET_ANSWERED_ID`,
+ * `pending` at any other wait and `moved` at any other step; the wait for a
+ * wallet on another device draws its QR code (`wallet-qr-code.svg`). The
+ * result `signed_in` refuses its personal read (`403`), as in a browser that
+ * did not start the sign-in, so its page stays to be looked at: with the
+ * read, its script answers it at once. Every personal read, download, QR
+ * read, key read and status read answers `Cache-Control: no-store`.
  *
  * Node built-ins only, run with Node's type stripping. Run as a program, it
  * listens on `PORT` (default 4431) and `HOST` (default 127.0.0.1).
@@ -520,6 +548,48 @@ export const UPDATE_BLOCKLISTED_ID = 'dXBkYXRlLWJsb2NrbGlzdGVkLWludGVyYWN0aW9uLT
 /** A registration the engine ended once sign-up stopped being allowed: ended, as any unknown id. */
 export const REGISTRATION_CLOSED_ID = 'cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
 
+/** The first sign-in page of a realm that accepts wallets, and the page its button leads to (#620). */
+export const WALLET_OFFERED_ID = 'c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24';
+export const WALLET_ID = 'd2FsbGV0LXN0ZXAtc2lnbi1pbi1pbnRlcmFjdGlvbi0';
+
+/** The wait for a wallet on another device, the same once it answered, and on this device. */
+export const WALLET_OTHER_ID = 'd2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU';
+export const WALLET_ANSWERED_ID = 'd2FsbGV0LXJlcXVlc3Qtb3RoZXItYW5zd2VyZWQtaW4';
+export const WALLET_HERE_ID = 'd2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI';
+
+/** A wallet's request too large for a QR code, and one whose link a page must not open. */
+export const WALLET_NO_CODE_ID = 'd2FsbGV0LXJlcXVlc3QtdG9vLWxhcmdlLWludGVyYWM';
+export const WALLET_NO_LINK_ID = 'd2FsbGV0LXJlcXVlc3Qtbm8tbGluay1pbnRlcmFjdGk';
+
+/** The page that links a wallet's credential to the signed-in account, and its wait. */
+export const WALLET_LINK_ID = 'd2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0';
+export const WALLET_LINK_HERE_ID = 'd2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0';
+
+/** How a wallet sign-in ended, by its outcome. */
+export const WALLET_RESULTS = {
+  signed_in: 'd2FsbGV0LXNpZ25lZC1pbi1pbnRlcmFjdGlvbi1vZi0',
+  rejected: 'd2FsbGV0LXJlamVjdGVkLWludGVyYWN0aW9uLW9mLTM',
+  expired: 'd2FsbGV0LWV4cGlyZWQtaW50ZXJhY3Rpb24tb2YtMzI',
+  unavailable: 'd2FsbGV0LXVuYXZhaWxhYmxlLWludGVyYWN0aW9uLW8',
+} as const;
+
+/** How a wallet link ended, by its outcome. */
+export const WALLET_LINK_RESULTS = {
+  linked: 'd2FsbGV0LWxpbmtlZC1pbnRlcmFjdGlvbi1vZi0zMi0',
+  rebound: 'd2FsbGV0LXJlYm91bmQtaW50ZXJhY3Rpb24tb2YtMzI',
+  conflict: 'd2FsbGV0LWNvbmZsaWN0LWludGVyYWN0aW9uLW9mLTM',
+  rejected: 'd2FsbGV0LWxpbmstcmVqZWN0ZWQtaW50ZXJhY3Rpb24',
+  expired: 'd2FsbGV0LWxpbmstZXhwaXJlZC1pbnRlcmFjdGlvbi0',
+  unavailable: 'd2FsbGV0LWxpbmstdW5hdmFpbGFibGUtaW50ZXJhY3Q',
+} as const;
+
+/** The link that opens the wallet on this device, as the personal read gives it (#620). */
+export const WALLET_INVOCATION_URI =
+  'openid4vp://?client_id=x509_san_dns%3Aauth.example.com&request_uri=https%3A%2F%2Fauth.example.com%2Foid4vp%2Frequest%2Fc3R1Yi13YWxsZXQtcmVxdWVzdC1zdGF0ZS1vZi0zMi0&request_uri_method=post';
+
+/** The account page, which a wallet link's end and its cancel go back to. */
+const ACCOUNT_PAGE = '/ui/account';
+
 /** Where the realm origin serves the stub's logos (`serve.mts`). */
 export const LOGO_PATH = '/brand/logo.svg';
 export const DARK_LOGO_PATH = '/brand/logo-dark.svg';
@@ -571,6 +641,9 @@ export const TOTP_URI = `otpauth://totp/Example:totp%40example.com?secret=${TOTP
  * stub runs on Node built-ins alone.
  */
 const TOTP_QR_CODE = readFileSync(new URL('./totp-qr-code.svg', import.meta.url), 'utf8');
+
+/** The QR code of a wallet's request: the auth server's image of `WALLET_INVOCATION_URI`, drawn the same way. */
+const WALLET_QR_CODE = readFileSync(new URL('./wallet-qr-code.svg', import.meta.url), 'utf8');
 
 /** The address a registration names when no account holds it. */
 export const NEW_ACCOUNT = 'new@example.com';
@@ -626,6 +699,10 @@ const TOTP_SETUP = step('totp_setup');
 const ACCOUNT_SETUP = step('account_setup');
 const APPROVAL = step('approval');
 const ADMIN_ENROLMENT = step('admin_enrolment');
+const WALLET = step('wallet');
+const WALLET_LINK = step('wallet_link');
+const WALLET_PRESENTATION = step('wallet_presentation');
+const WALLET_RESULT = step('wallet_result');
 
 /**
  * The RP ID of every passkey the stub asks for: a browser at
@@ -944,6 +1021,34 @@ function newPasswordRead(
   });
 }
 
+/** The wait for a wallet (#620), for a sign-in or a link, on this device or another one. */
+function walletWaitRead(
+  purpose: 'sign_in' | 'link',
+  device: 'this' | 'other',
+  presentable = true
+): StepRead {
+  const alternatives = purpose === 'sign_in' ? ['wallet', 'sign_in'] : ['wallet_link'];
+  return stepRead('wallet_presentation', 'enabled', alternatives, {
+    params: {
+      [WALLET_PRESENTATION]: {
+        purpose,
+        device,
+        presentable,
+        poll_interval: 1,
+        expires_at: '2030-01-01T00:00:00Z',
+      },
+    },
+  });
+}
+
+/** How a wallet's presentation ended (#620): a sign-in that did not complete offers another way. */
+function walletResultRead(purpose: 'sign_in' | 'link', outcome: string): StepRead {
+  const alternatives = purpose === 'sign_in' && outcome !== 'signed_in' ? ['sign_in'] : [];
+  return stepRead('wallet_result', 'enabled', alternatives, {
+    params: { [WALLET_RESULT]: { purpose, outcome } },
+  });
+}
+
 /** A new recovery-code set's read, its codes shown already or not. */
 function codesRead(shown: boolean): StepRead {
   return stepRead('recovery_codes', 'enabled', [], {
@@ -1157,6 +1262,21 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [RESET_NEW_PASSWORD_TOO_SHORT_ID, newPasswordRead('reset', ['too_short'])],
   [RESET_NEW_PASSWORD_BLOCKLISTED_ID, newPasswordRead('reset', ['blocklisted'])],
   [UPDATE_CODE_ID, resetCodeRead(['identifier'])],
+  [WALLET_OFFERED_ID, stepRead('identifier', 'enabled', ['wallet'])],
+  [WALLET_ID, stepRead('wallet', 'enabled', ['sign_in'])],
+  [WALLET_LINK_ID, stepRead('wallet_link', 'enabled')],
+  [WALLET_OTHER_ID, walletWaitRead('sign_in', 'other')],
+  [WALLET_ANSWERED_ID, walletWaitRead('sign_in', 'other')],
+  [WALLET_HERE_ID, walletWaitRead('sign_in', 'this')],
+  [WALLET_NO_CODE_ID, walletWaitRead('sign_in', 'other', false)],
+  [WALLET_NO_LINK_ID, walletWaitRead('sign_in', 'this', false)],
+  [WALLET_LINK_HERE_ID, walletWaitRead('link', 'this')],
+  ...Object.entries(WALLET_RESULTS).map(
+    ([outcome, id]) => [id, walletResultRead('sign_in', outcome)] as const
+  ),
+  ...Object.entries(WALLET_LINK_RESULTS).map(
+    ([outcome, id]) => [id, walletResultRead('link', outcome)] as const
+  ),
   ...(
     [
       [UPDATE_BREACHED_ID, 'breached'],
@@ -1321,6 +1441,10 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
       excludeCredentials: [{ type: 'public-key', id: 'bG9zdC1wYXNza2V5LWNyZWRlbnRpYWwtaWQ' }],
     },
   ],
+  // The link that opens the wallet on this device (#620): personal data, read by the browser alone.
+  ...[WALLET_HERE_ID, WALLET_LINK_HERE_ID].map(
+    (id) => [id, { invocation_uri: WALLET_INVOCATION_URI }] as const
+  ),
   // The reset's code names the address typed, known or not (#645).
   [RESET_CODE_UNKNOWN_ID, { identifier: UNKNOWN_ACCOUNT }],
   ...[RESET_CODE_PASSKEY_ID, RESET_PASSKEY_ID].map(
@@ -1637,6 +1761,51 @@ function enrolmentOutcome(read: StepRead, answer: Record<string, unknown>): Outc
   return { kind: 'go', location: enrolmentEnd(true) };
 }
 
+/** The params of a wallet step's read, by the step (#620). */
+function walletParams(read: StepRead): { purpose?: string; outcome?: string } {
+  return (read['params'] as Record<string, object> | undefined)?.[read.step] ?? {};
+}
+
+/** What an answer to a wallet step leads to (#620), or `undefined` for any other step's. */
+function walletOutcome(
+  id: string,
+  read: StepRead,
+  answer: Record<string, unknown>
+): Outcome | undefined {
+  const type = answer['type'];
+  const device = answer['device'];
+  if (type === WALLET) {
+    const hint = answer['login_hint'];
+    if (hint === undefined && device === undefined)
+      return { kind: 'go', location: page(WALLET_ID) };
+    if (typeof hint !== 'string' || hint === '' || (device !== 'this' && device !== 'other')) {
+      return { kind: 'problem', status: 400 };
+    }
+    if (hint === 'throttled@example.com') return { kind: 'problem', status: 429, retryAfter: 30 };
+    return { kind: 'go', location: page(device === 'this' ? WALLET_HERE_ID : WALLET_ANSWERED_ID) };
+  }
+  if (type === WALLET_LINK) {
+    if (device === undefined) return { kind: 'go', location: page(WALLET_LINK_ID) };
+    return device === 'this'
+      ? { kind: 'go', location: page(WALLET_LINK_HERE_ID) }
+      : { kind: 'problem', status: 400 };
+  }
+  if (type === WALLET_PRESENTATION) {
+    if (id === WALLET_ANSWERED_ID) return { kind: 'go', location: CLIENT_CALLBACK };
+    return {
+      kind: 'go',
+      location: page(id === WALLET_LINK_HERE_ID ? WALLET_LINK_RESULTS.linked : id),
+    };
+  }
+  if (type !== WALLET_RESULT) return undefined;
+  const { purpose, outcome } = walletParams(read);
+  if (outcome === 'signed_in') return { kind: 'go', location: CLIENT_CALLBACK };
+  if (outcome === 'rejected' || outcome === 'expired') {
+    return { kind: 'go', location: page(purpose === 'link' ? WALLET_LINK_ID : WALLET_ID) };
+  }
+  return { kind: 'go', location: purpose === 'link' ? ACCOUNT_PAGE : page(INTERACTION_ID) };
+}
+
 /** What the stub does with `answer` to the interaction `id`, at `read`. */
 function outcomeOf(
   id: string,
@@ -1649,6 +1818,8 @@ function outcomeOf(
   if (typeof type !== 'string' || (type !== read.step && !read.alternatives.includes(type))) {
     return { kind: 'problem', status: 400 };
   }
+  const wallet = walletOutcome(id, read, answer);
+  if (wallet !== undefined) return wallet;
   const registration = read.alternatives.includes(step('sign_in'));
   if (type === PASSWORD_RESET) {
     // Beside the password the sign-in holds the address: the code goes to it.
@@ -1917,11 +2088,15 @@ function refusedFormPage(
 const CANCELLED_PAGES: ReadonlyMap<string, string> = new Map([
   [APPROVAL, approvalEnd('cancelled')],
   [ADMIN_ENROLMENT, enrolmentEnd(false)],
+  // A link's alone: a sign-in's wait offers no cancel, but another way to sign in (#620).
+  [WALLET_LINK, ACCOUNT_PAGE],
+  [WALLET_PRESENTATION, ACCOUNT_PAGE],
 ]);
 
 /**
  * The cancel of an interaction: its CSRF value, then the client with `access_denied`; or, for an
- * approval or an admin enrolment, the error page that says nothing was decided or stored.
+ * approval or an admin enrolment, the error page that says nothing was decided or stored; for a
+ * wallet link, the account page.
  */
 async function cancel(
   request: IncomingMessage,
@@ -2046,6 +2221,8 @@ export function createInteractionStub(): Server {
         return;
       }
       if (request.method === 'GET' && operation === 'personal') {
+        // Not the browser that started the sign-in: its page stays, and answers nothing by itself.
+        if (id === WALLET_RESULTS.signed_in) return problem(response, 403, 'forbidden');
         let data = PERSONAL.get(id) ?? {};
         if (interaction.step === RECOVERY_CODES_STEP) {
           const codes = takeCodes(id, state);
@@ -2083,14 +2260,33 @@ export function createInteractionStub(): Server {
         response.end(`${TOTP_SECRET}\n`);
         return;
       }
+      if (request.method === 'GET' && operation === 'wallet-status') {
+        // How the wallet's presentation stands (#620): it completes nothing.
+        const status =
+          interaction.step !== WALLET_PRESENTATION
+            ? 'moved'
+            : id === WALLET_ANSWERED_ID
+              ? 'ready'
+              : 'pending';
+        response.writeHead(200, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+        });
+        response.end(JSON.stringify({ status }));
+        return;
+      }
       if (request.method === 'GET' && operation === 'qr-code') {
-        // The set-up's QR code, as the auth server draws it; any other step shows none.
-        if (interaction.step !== TOTP_SETUP) return problem(response, 410, 'already_shown');
+        // The set-up's QR code or a wallet request's (#620), as the auth server draws them; any
+        // other step shows none.
+        const wallet = id === WALLET_OTHER_ID || id === WALLET_ANSWERED_ID;
+        if (!wallet && interaction.step !== TOTP_SETUP) {
+          return problem(response, 410, 'already_shown');
+        }
         response.writeHead(200, {
           'content-type': 'image/svg+xml; charset=utf-8',
           'cache-control': 'no-store',
         });
-        response.end(TOTP_QR_CODE);
+        response.end(wallet ? WALLET_QR_CODE : TOTP_QR_CODE);
         return;
       }
       if (request.method === 'POST' && operation === 'cancel') {

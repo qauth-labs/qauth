@@ -82,6 +82,7 @@ import {
   takeRestartNotice,
   TOTP_SETUP_STEP,
   type UpstreamLink,
+  type WalletFlowReference,
   writeInteractionState,
 } from './interaction-record';
 import {
@@ -95,6 +96,13 @@ import { requestRealm } from './request-realm';
 import { readCookie, readSessionCookie, SESSION_COOKIE_NAME } from './session-cookie';
 import { totpSetupDisplay } from './totp-sign-in';
 import { emitUserEvent } from './user-events';
+import { walletLoginOfferedIn } from './wallet-login-request';
+import {
+  mayOfferWallet,
+  WALLET_PRESENTATION_STEP,
+  walletPresentationPersonal,
+  withWallet,
+} from './wallet-steps';
 
 /**
  * THE INTERACTION API'S STATE AND ITS RULES (#592, ADR-019 Decision 6).
@@ -272,6 +280,8 @@ interface InteractionStateFields {
   readonly revision: number;
   /** Who the client is, as the step read showed it (#629): the consent step's. */
   readonly client?: ClientDisplay;
+  /** The wallet presentation a `wallet_presentation` step shows (#620). */
+  readonly walletFlow?: WalletFlowReference;
 }
 
 /**
@@ -377,6 +387,8 @@ export type InteractionDecision =
        * other next state keeps no notice.
        */
       readonly restartNotice?: StepNotice;
+      /** The wallet presentation the step shows (#620). Absent, the state holds none. */
+      readonly walletFlow?: WalletFlowReference;
     }
   /**
    * The answer proved who the user is: a new browser session (a new `sid`)
@@ -429,8 +441,16 @@ export type InteractionAnswerResult =
    * processed. Nothing changed.
    */
   | { readonly kind: 'stale' }
-  /** The answer was processed; the interaction waits at this step. */
-  | { readonly kind: 'step'; readonly view: InteractionView }
+  /**
+   * The answer was processed; the interaction waits at this step. `signedIn`:
+   * the answer proved who the user is on the way to it, under this
+   * transaction's new browser session. The caller records the sign-in.
+   */
+  | {
+      readonly kind: 'step';
+      readonly view: InteractionView;
+      readonly signedIn?: InteractionTransaction;
+    }
   /** The answer finished the interaction. */
   | InteractionFinished;
 
@@ -890,6 +910,26 @@ export interface StartInteractionInput {
   readonly accountChoices?: readonly AccountChoice[];
 }
 
+/**
+ * `draft` with what stands beside its step for the realm and the request,
+ * beyond what the engine offers: a sign-in with a wallet, while the realm can
+ * take a wallet's credential (#620), and the user switch's signals (#619).
+ * Applied wherever an interaction's step is written, so every way a sign-in's
+ * first step reaches the record offers the same.
+ */
+async function withOfferedAlternatives(
+  request: FastifyRequest,
+  draft: InteractionRecord
+): Promise<InteractionRecord> {
+  const offered =
+    env.WALLET_FEDERATION_ENABLED === true &&
+    mayOfferWallet(draft) &&
+    (await walletLoginOfferedIn(request.server, requestRealm(request)))
+      ? { ...draft, step: withWallet(draft.step) }
+      : draft;
+  return { ...offered, step: withSwitchAlternatives(offered) };
+}
+
 /** What {@link startInteraction} returns. */
 export interface StartedInteraction {
   /** The interaction id: for the redirect to the ceremony path, and nothing else. */
@@ -976,8 +1016,9 @@ async function createInteraction(
     createdAt: now,
     expiresAt: input.expiresAt ?? now + lifetimeMs(),
   };
-  // "Not you?" and "Use another account" beside a sign-in's step (#619).
-  const record: InteractionRecord = { ...draft, step: withSwitchAlternatives(draft) };
+  // A sign-in with a wallet (#620), and "Not you?" and "Use another account"
+  // beside a sign-in's step (#619).
+  const record = await withOfferedAlternatives(request, draft);
   try {
     await insertInteraction(request.server.redis, interactionIdHash(id), record);
   } catch (error) {
@@ -1111,6 +1152,12 @@ export interface StartAccountInteractionInput {
   readonly signInTransaction?: SignInTransaction;
   /** The browser session the page was opened with, when there was one. */
   readonly carriedSession?: CarriedSession;
+  /**
+   * Who the interaction is for, when it asks for no sign-in: the browser
+   * session of a wallet link (#620), as a device code entry's. A finish needs
+   * that session to be live (#963).
+   */
+  readonly transaction?: InteractionTransaction;
   /** The upstream link a `link` interaction asks for (#670): `requested`. */
   readonly upstreamLink?: UpstreamLink;
   /**
@@ -1127,7 +1174,9 @@ export interface StartAccountInteractionInput {
  * purpose `account`, in the request's realm, bound to this browser as
  * {@link startInteraction} binds one. It names no client, and its
  * transaction starts empty: whoever opened the page signs in again in it.
- * It finishes at the account page its request names.
+ * A wallet link (#620) is the exception: it is for the browser session it was
+ * started with, whose transaction it holds. It finishes at the account page
+ * its request names.
  *
  * @throws {InvalidRequestError} as {@link startInteraction}
  */
@@ -1470,6 +1519,22 @@ export async function readRecoveryCodes(
   return codes;
 }
 
+/**
+ * The current step of the interaction this browser owns, with the wallet
+ * presentation it shows, if any (#620): what the reads of the presentation in
+ * progress start from (`wallet-interaction.ts`).
+ *
+ * @throws {InteractionExpiredError} when the id names no live interaction or
+ *   the flow cookie does not bind it
+ */
+export async function readBoundInteraction(
+  request: FastifyRequest,
+  id: unknown
+): Promise<Pick<InteractionRecord, 'realmId' | 'step' | 'walletFlow'>> {
+  const { record } = await locateBound(request, id);
+  return record;
+}
+
 /** The key of a `totp_setup` step, as its personal data holds it (#653, #654). */
 export interface TotpSetupKey {
   /** The shared secret, 160 bits in base32, unpadded. */
@@ -1570,6 +1635,10 @@ async function shownPersonalData(
   record: InteractionRecord
 ): Promise<InteractionPersonalData> {
   if (record.step.name === SELECT_ACCOUNT_STEP) return chooserPersonalData(request, record);
+  // The link that opens the wallet is kept with the presentation, never here (#620).
+  if (record.step.name === WALLET_PRESENTATION_STEP) {
+    return walletPresentationPersonal(request.server, record);
+  }
   if (record.step.name !== TOTP_SETUP_STEP) return record.personal;
   const sealed = record.signInTransaction?.totpEnrolment?.sealed;
   const userId = record.signInTransaction?.subject;
@@ -1792,6 +1861,7 @@ function stateOf(taken: InteractionRecord): InteractionState {
     revision: taken.revision,
     // Written only by `createInteraction`, from `clientDisplay`'s output.
     ...(taken.client === undefined ? {} : { client: taken.client as unknown as ClientDisplay }),
+    ...(taken.walletFlow === undefined ? {} : { walletFlow: taken.walletFlow }),
   };
   if (taken.purpose === 'authorization') {
     return {
@@ -2027,6 +2097,7 @@ async function settleAnswer(
     const drafted: InteractionRecord = {
       ...withoutStateNotes(withUpstreamLink(taken, decision.upstreamLink)),
       ...(decision.restartNotice === undefined ? {} : { restartNotice: decision.restartNotice }),
+      ...(decision.walletFlow === undefined ? {} : { walletFlow: decision.walletFlow }),
       step,
       ...refusalTraceOf(request, step),
       personal: decision.personal ?? {},
@@ -2040,8 +2111,7 @@ async function settleAnswer(
           }),
       revision: taken.revision + 1,
     };
-    // "Not you?" and "Use another account" beside a sign-in's step (#619).
-    const next: InteractionRecord = { ...drafted, step: withSwitchAlternatives(drafted) };
+    const next = await withOfferedAlternatives(request, drafted);
     const written = await writeInteractionState(redis, bound.idHash, next);
     settled.done = true;
     // The record was gone (the expiry sweep took it): nothing to answer.
@@ -2156,7 +2226,7 @@ async function settleAnswer(
     revision: taken.revision + 1,
   };
   // As at a next step: once someone signed in, the switch leaves that account.
-  const next: InteractionRecord = { ...drafted, step: withSwitchAlternatives(drafted) };
+  const next = await withOfferedAlternatives(request, drafted);
   const written = await writeInteractionState(redis, bound.idHash, next);
   settled.done = true;
   if (!written) refuse(request, 'expired');
@@ -2172,7 +2242,7 @@ async function settleAnswer(
   await answered('authenticated', next);
   await endReplacedSession(request, taken, session.sid);
   await endDisplacedSessions(request.server, addition);
-  return { kind: 'step', view: viewOf(next) };
+  return { kind: 'step', view: viewOf(next), signedIn: proved };
 }
 
 /**
@@ -2241,15 +2311,16 @@ async function settleAccountChoice(
 }
 
 /**
- * `taken` without the restart notice (#1081), its wait (#1369) and the trace
- * id (#1106) of its state: a next state keeps none of them, and writes its
- * own.
+ * `taken` without the restart notice (#1081), its wait (#1369), the trace id
+ * (#1106) and the wallet presentation (#620) of its state: a next state keeps
+ * none of them, and writes its own.
  */
 function withoutStateNotes(taken: InteractionRecord): InteractionRecord {
   if (
     taken.restartNotice === undefined &&
     taken.noticeRetryAfter === undefined &&
-    taken.traceId === undefined
+    taken.traceId === undefined &&
+    taken.walletFlow === undefined
   ) {
     return taken;
   }
@@ -2257,6 +2328,7 @@ function withoutStateNotes(taken: InteractionRecord): InteractionRecord {
   delete rest.restartNotice;
   delete rest.noticeRetryAfter;
   delete rest.traceId;
+  delete rest.walletFlow;
   return rest;
 }
 

@@ -6,6 +6,7 @@ import {
   QR_CODE_IMAGE_MAX_LENGTH,
   QR_CODE_IMAGE_PATTERN,
   TOTP_KEY_FILE_PATTERN,
+  WALLET_QR_CODE_LABEL,
 } from './qr-code-image';
 import { RECOVERY_CODES_FILE_PATTERN } from './recovery-codes-file';
 import { DISPLAY_SOURCES, DISPLAY_TEXT_PATTERN, type JsonSchema } from './schema-kit';
@@ -201,11 +202,12 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     }
   });
 
-  it('admits as the QR code an image of modules alone: no text, script, style or link (#654)', () => {
+  it('admits as the QR code an image of modules alone: no text, script, style or link (#654, #620)', () => {
     const pattern = new RegExp(QR_CODE_IMAGE_PATTERN, 'u');
     const image = (path: string, label = 'QR code of an authenticator app key') =>
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="100%" height="100%" shape-rendering="crispEdges" role="img" aria-label="${label}"><rect width="29" height="29" fill="#ffffff"/><path d="${path}" fill="#111111"/></svg>`;
     expect(pattern.test(image('M4,4h1v1h-1zM5,4h1v1h-1z'))).toBe(true);
+    expect(pattern.test(image('M4,4h1v1h-1z', WALLET_QR_CODE_LABEL))).toBe(true);
     for (const sample of [
       ...FORBIDDEN_SAMPLES.map((text) => image(text)),
       image('M4,4h1v1h-1z', 'JBSWY3DPEHPK3PXP'),

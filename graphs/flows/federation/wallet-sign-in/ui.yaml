@@ -1,0 +1,354 @@
+# The wallet sign-in screens (#620; ADR-009 §1, ADR-013, ADR-019 Decision 6, ADR-020 §5), as the reference ceremony app
+# draws them (apps/ceremony-app/src/screens/wallet). They are the pages the auth server drew itself, moved to the
+# ceremony app with their words; the federation beta redesigns them.
+#
+# - The page that waits shows one way in, by the device the person chose: a QR code or a link, never both.
+# - The QR code is an image the auth server draws, so it is there without JavaScript. The link is personal data: the
+#   page's script reads it with the flow cookie and gives the button its address. Without JavaScript, or in a browser
+#   that did not start the sign-in, the page says it cannot open the wallet (ADR-020 §5 criterion 5 lets the wallet
+#   step need it).
+# - The script asks how the wallet stands and answers the step by itself; "Check whether your wallet has responded" does
+#   the same without it, and the script hides it.
+# - Refusals of an answer (429, 503) keep the page and show the sign-in pages' message on it, as core.sign-in draws it.
+# - Not drawn: the return leg's own pages, which the auth server renders in the tab the wallet opened (flow.yaml says
+#   each one's words); and the language picker (#1365), which answers no step.
+schema: delurio-graph/0
+kind: ui
+id: federation.wallet-sign-in
+flow: federation.wallet-sign-in
+status: proposed
+title: The wallet sign-in screens
+catalog: catalog/en.json
+locales: [en]
+task: { key: Wallet.task }
+changes: { key: Wallet.changes }
+
+nodes:
+  # On the first page of a sign-in, above the address (core.sign-in's identifierPage, or the passkey-first page).
+  firstPage:
+    type: page
+    component: Page
+    in: [idle]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  startButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Wallet.start }
+    text: { key: Wallet.start }
+    emits: PICK
+    in: [idle]
+    when: "offer == 'on'"
+    source: apps/ceremony-app/src/screens/wallet/wallet-control.tsx
+
+  # The account, and where the wallet is.
+  walletPage:
+    type: page
+    component: Page
+    in: [choosingDevice]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/wallet/wallet-screen.tsx
+  walletHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Wallet.heading }
+    in: [choosingDevice]
+    source: apps/ceremony-app/src/screens/wallet/wallet-screen.tsx
+  walletLead:
+    type: text
+    component: Text
+    text: { key: Wallet.lead }
+    in: [choosingDevice]
+    source: apps/ceremony-app/src/screens/wallet/wallet-screen.tsx
+  accountField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Wallet.account.label }
+    text: { key: Wallet.account.label }
+    value: { literal: '' }
+    in: [choosingDevice]
+    source: apps/ceremony-app/src/screens/wallet/wallet-screen.tsx
+  accountHint:
+    type: text
+    component: Text
+    text: { key: Wallet.account.hint }
+    in: [choosingDevice]
+    source: apps/ceremony-app/src/screens/wallet/wallet-screen.tsx
+  # The first button of the form, which Enter in the field presses: it cannot strand a person on a device with no
+  # wallet.
+  scanButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Wallet.device.other }
+    text: { key: Wallet.device.other }
+    emits: SCAN
+    in: [choosingDevice]
+    source: apps/ceremony-app/src/screens/wallet/wallet-screen.tsx
+  openHereButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Wallet.device.this }
+    text: { key: Wallet.device.this }
+    emits: OPEN_HERE
+    in: [choosingDevice]
+    source: apps/ceremony-app/src/screens/wallet/wallet-screen.tsx
+  deviceHint:
+    type: text
+    component: Text
+    text: { key: Wallet.device.hint }
+    in: [choosingDevice]
+    source: apps/ceremony-app/src/screens/wallet/wallet-screen.tsx
+  passwordInsteadButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Wallet.passwordInstead }
+    text: { key: Wallet.passwordInstead }
+    emits: PASSWORD
+    in: [choosingDevice]
+    source: apps/ceremony-app/src/screens/wallet/wallet-screen.tsx
+
+  # The wait for the wallet.
+  waitPage:
+    type: page
+    component: Page
+    in: [waitingForScan, waitingForReturn, sayingCannotShow]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  waitHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Wallet.wait.heading }
+    in: [waitingForScan, waitingForReturn, sayingCannotShow]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  cannotShowAlert:
+    type: alert
+    component: Alert
+    role: alert
+    text: { oneOf: [Wallet.wait.noCode, Wallet.wait.noLink] }
+    in: [sayingCannotShow]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  scanLine:
+    type: text
+    component: Text
+    text: { key: Wallet.wait.scan }
+    in: [waitingForScan]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  # The auth server's image of the presentation request: there without JavaScript.
+  qrCode:
+    type: text
+    component: Text
+    role: img
+    name: { key: Wallet.wait.qr }
+    in: [waitingForScan]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  openLine:
+    type: text
+    component: Text
+    text: { key: Wallet.wait.open }
+    in: [waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  # Shown by the script, once it read the link from the personal read.
+  openLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: confirm
+    name: { key: Wallet.wait.openLink }
+    text: { key: Wallet.wait.openLink }
+    in: [waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  # In the link's place until the script has it: JavaScript is off, or the browser did not start the sign-in.
+  noLinkAlert:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Wallet.wait.needsScript }
+    in: [waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  waitStatus:
+    type: text
+    component: Text
+    role: status
+    text: { oneOf: [Wallet.wait.waiting, Wallet.wait.waitingHere] }
+    in: [waitingForScan, waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  # Hidden by the script, which does the same by itself.
+  checkHint:
+    type: text
+    component: Text
+    text: { key: Wallet.wait.checkHint }
+    in: [waitingForScan, waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  checkButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Wallet.wait.check }
+    text: { key: Wallet.wait.check }
+    emits: CHECK
+    in: [waitingForScan, waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  startAgainButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Wallet.wait.startAgain }
+    text: { key: Wallet.wait.startAgain }
+    emits: START_AGAIN
+    in: [waitingForScan, waitingForReturn, sayingCannotShow]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  waitPasswordButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Wallet.wait.password }
+    text: { key: Wallet.wait.password }
+    emits: PASSWORD
+    in: [waitingForScan, waitingForReturn, sayingCannotShow]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+
+  # How it ended, in the tab that started it.
+  resultPage:
+    type: page
+    component: Page
+    in: [sayingSignedIn, sayingRejected, sayingExpired, sayingUnavailable]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  signedInHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Wallet.signedIn.heading }
+    in: [sayingSignedIn]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  signedInMessage:
+    type: alert
+    component: Alert
+    role: status
+    text: { key: Wallet.signedIn.message }
+    in: [sayingSignedIn]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  rejectedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Wallet.rejected.heading }
+    in: [sayingRejected]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  rejectedMessage:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Wallet.rejected.message }
+    in: [sayingRejected]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  expiredHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Wallet.expired.heading }
+    in: [sayingExpired]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  expiredMessage:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Wallet.expired.message }
+    in: [sayingExpired]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  unavailableHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Wallet.unavailable.heading }
+    in: [sayingUnavailable]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  unavailableMessage:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Wallet.unavailable.message }
+    in: [sayingUnavailable]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  # After a sign-in the script presses it by itself: nothing is left to ask.
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Wallet.continue }
+    text: { key: Wallet.continue }
+    emits: CONTINUE
+    in: [sayingSignedIn, sayingUnavailable]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  tryAgainButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Wallet.tryAgain }
+    text: { key: Wallet.tryAgain }
+    emits: TRY_AGAIN
+    in: [sayingRejected, sayingExpired]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  resultPasswordButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Wallet.password }
+    text: { key: Wallet.password }
+    emits: PASSWORD
+    in: [sayingRejected, sayingExpired, sayingUnavailable]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  # The way out when the new session has ended since, and "Continue" is refused.
+  resultCancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Wallet.cancel }
+    text: { key: Wallet.cancel }
+    emits: CANCEL
+    in: [sayingSignedIn]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+
+edges:
+  - { labelledBy: [accountField, accountHint] }
+  - { triggers: [startButton, checkingOffer] }
+  - { triggers: [scanButton, checkingRealm] }
+  - { triggers: [openHereButton, checkingRealm] }
+
+rules:
+  - id: same-for-every-account
+    rule: >-
+      Nothing on these pages comes from an account: the offer, the wait and the refusal are the same for an account that
+      exists, one that does not and one with no wallet credential (ADR-009 §1, ADR-017 Decision 4).
+  - id: one-way-in
+    rule: 'A page that waits shows the QR code or the link, never both: a request works for one of them alone (ADR-013).'
+  - id: status-through-the-interaction-api
+    rule: >-
+      The pages learn how the wallet stands from GET /interaction/v1-rc.0/<id>/wallet-status alone, and the ceremony
+      app's server reads neither it, the link nor the code (ADR-019 Decision 6).
+  - id: no-return-address
+    rule: >-
+      No page carries a return URL: the interaction holds the request the sign-in is for, and the auth server says
+      where the browser goes next (ADR-019 Decision 5).

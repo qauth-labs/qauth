@@ -260,11 +260,11 @@ async function pollStatus(routes: Map<string, Handler>, handle: string, cookie?:
 }
 
 /**
- * Complete a link on the return leg, as `GET /ui/wallet-login/return` does once
+ * Complete a link on the return leg, as `GET /interaction/v1-rc.0/wallet/return` does once
  * it has spent the Response Code and found this browser's flow and session:
  * the state machine with `via: 'return'` for the session's user. A link
  * completes only there (ADR-013 as amended 2026-11-07); the route itself is
- * driven in `routes/ui/wallet-link.test.ts`, and what this suite pins is what
+ * driven in `routes/interaction-wallet.test.ts`, and what this suite pins is what
  * the poll here reports afterwards.
  */
 async function returnLeg(fastify: FastifyInstance, handle: string, userId: string, cookie: string) {
@@ -619,8 +619,8 @@ describe('wallet linking API — completion gates (#238)', () => {
  * The same-device leg of a link (#405, ADR-013), as the JSON API sees it.
  *
  * Titles are conformance evidence: each cites the spec alias and section the
- * matrix row pins. The return route itself lives in `routes/ui/wallet-login.ts`
- * and is driven end to end in `routes/ui/wallet-link.test.ts`; what this
+ * matrix row pins. The return route itself lives in `routes/interaction-wallet.ts`
+ * and is driven end to end in `routes/interaction-wallet.test.ts`; what this
  * suite pins is that the poll — this endpoint — never completes a same-device
  * link, rejects one at the deadline, and reports the return leg's outcome
  * ONCE from the marker it leaves. The status JSON shape is unchanged.

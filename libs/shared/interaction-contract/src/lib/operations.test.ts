@@ -5,6 +5,8 @@ import {
   FLOW_COOKIE_NAME,
   INTERACTION_API_PREFIX,
   INTERACTION_OPENAPI_PATH,
+  WALLET_LINK_START_PATH,
+  WALLET_RETURN_PATH,
   WALLET_RETURN_PREFIX,
 } from './identifiers';
 import { INTERACTION_OPENAPI } from './openapi';
@@ -53,13 +55,14 @@ const variantsOf = (schema: JsonSchema): JsonSchema[] => {
 };
 
 describe('the Interaction API operations', () => {
-  it('are the four of #590, read, read personal data, answer, cancel, the download of #650, the QR code and key of #654 and the language choice of #1365', () => {
+  it('are the four of #590, read, read personal data, answer, cancel, the download of #650, the QR code and key of #654, the wallet status of #620 and the language choice of #1365', () => {
     expect(operations.map(({ operation }) => operation['operationId'])).toEqual([
       'interactions.get',
       'interactions.personal.get',
       'interactions.recoveryCodes.get',
       'interactions.qrCode.get',
       'interactions.totpKey.get',
+      'interactions.walletStatus.get',
       'interactions.answer',
       'interactions.cancel',
       'interactions.locale.set',
@@ -69,6 +72,8 @@ describe('the Interaction API operations', () => {
   it('all sit under the versioned prefix, and none under the reserved wallet prefix', () => {
     expect(document['x-qauth-reserved-prefixes']).toEqual([WALLET_RETURN_PREFIX]);
     expect(WALLET_RETURN_PREFIX).toBe('/interaction/v1-rc.0/wallet/');
+    expect(WALLET_RETURN_PATH).toBe('/interaction/v1-rc.0/wallet/return');
+    expect(WALLET_LINK_START_PATH).toBe('/interaction/v1-rc.0/wallet/link');
     for (const { at, path } of operations) {
       expect(path.startsWith(`${INTERACTION_API_PREFIX}/`), at).toBe(true);
       expect(path.startsWith(WALLET_RETURN_PREFIX), at).toBe(false);
@@ -118,6 +123,7 @@ describe('the Interaction API operations', () => {
       'interactions.recoveryCodes.get': ['required', 'none'],
       'interactions.qrCode.get': ['required', 'none'],
       'interactions.totpKey.get': ['required', 'none'],
+      'interactions.walletStatus.get': ['required', 'none'],
       'interactions.answer': ['required', 'required'],
       'interactions.cancel': ['required', 'required'],
       'interactions.locale.set': ['required', 'required'],

@@ -372,9 +372,9 @@ describe('the done-marker for the original tab (#405)', () => {
   const handle = generateWalletFlowSecret();
   const marker = {
     binder: generateWalletFlowSecret(),
-    mode: 'login' as const,
-    redirectTo: '/x',
-    sessionId: 'session-1',
+    mode: 'link' as const,
+    outcome: 'linked',
+    linkUserId: 'u',
   };
 
   it('is written under its own namespace, keyed by the flow handle, for the flow TTL', async () => {
@@ -397,13 +397,13 @@ describe('the done-marker for the original tab (#405)', () => {
 
     expect(await readWalletFlowDoneMarker(fastify, handle)).toBeNull();
 
-    store.set(`wallet-login-done:${handle}`, { mode: 'login', redirectTo: '/x' });
+    store.set(`wallet-login-done:${handle}`, { mode: 'link', outcome: 'linked' });
     expect(await readWalletFlowDoneMarker(fastify, handle)).toBeNull();
   });
 
   it('carries a refusal as a word, and a completed link as its own word', async () => {
     const { fastify } = makeFastify();
-    const refused = { binder: marker.binder, mode: 'login' as const, outcome: 'rejected' };
+    const refused = { binder: marker.binder, mode: 'link' as const, outcome: 'rejected' };
     await writeWalletFlowDoneMarker(fastify, handle, refused);
     expect(await readWalletFlowDoneMarker(fastify, handle)).toEqual(refused);
 
@@ -424,7 +424,7 @@ describe('the done-marker for the original tab (#405)', () => {
     expect(await readWalletFlowDoneMarker(fastify, handle)).toBeNull();
   });
 
-  it('never throws on a store failure: the sign-in already happened', async () => {
+  it('never throws on a store failure: the link already happened', async () => {
     const { fastify, raw } = makeFastify();
     raw.sessionUtils.setSession.mockRejectedValueOnce(new Error('redis down'));
     await expect(writeWalletFlowDoneMarker(fastify, handle, marker)).resolves.toBeUndefined();

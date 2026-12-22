@@ -25,11 +25,28 @@ export const INTERACTION_API_VERSION =
 export const INTERACTION_API_PREFIX = `/interaction/${INTERACTION_API_VERSION}`;
 
 /**
- * Reserved for the wallet return leg (ADR-013): the same-device redirect a
- * wallet follows after its presentation. No operation of this document sits
- * under it; the federation area defines the operations there.
+ * Reserved for the auth server's own wallet routes (ADR-013, #620), which a
+ * browser is sent to and no page calls: the same-device redirect a wallet
+ * follows after its presentation ({@link WALLET_RETURN_PATH}) and the start of
+ * a wallet link ({@link WALLET_LINK_START_PATH}). They need QAuth's cookies,
+ * which the proxy strips under `/ui/`. No operation of this document sits
+ * under it.
  */
 export const WALLET_RETURN_PREFIX = `${INTERACTION_API_PREFIX}/wallet/`;
+
+/**
+ * Where a wallet on this device brings the browser back (ADR-013), with the
+ * single-use Response Code as `response_code`.
+ */
+export const WALLET_RETURN_PATH = `${WALLET_RETURN_PREFIX}return`;
+
+/**
+ * The link a signed-in person opens to add a wallet credential to their
+ * account (#620): it starts an interaction at the `wallet_link` step for the
+ * browser's session, after a sign-in when it has none, and sends the browser
+ * to the ceremony page.
+ */
+export const WALLET_LINK_START_PATH = `${WALLET_RETURN_PREFIX}link`;
 
 /** The fixed path the auth server serves this document at. */
 export const INTERACTION_OPENAPI_PATH = `${INTERACTION_API_PREFIX}/openapi.json`;

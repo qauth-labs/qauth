@@ -1,8 +1,16 @@
+import {
+  ceremonyPagePath,
+  stepUrn,
+  WALLET_LINK_START_PATH,
+  WALLET_RETURN_PATH,
+} from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  advanceWallet,
+  answerInteractionStep,
   backdateWalletPresentationSignal,
   baseEnvironment,
   bootAuthServer,
@@ -18,12 +26,15 @@ import {
   makeLegacyCrossDeviceLinkFlow,
   type PemKeyPair,
   pkcePair,
+  readApiCsrfToken,
+  readInteractionStep,
   registerPasswordAccount,
   REQUIRED_TEST_ENVIRONMENT,
   resetE2eState,
   signInWithPassword,
+  startApiWalletLink,
   startE2eInfrastructure,
-  type StartedWalletFlow,
+  type StartedWalletLogin,
   startWalletLink,
   startWalletLogin,
   withoutNonces,
@@ -78,6 +89,14 @@ import { WALLET_RETURN_CODE_TTL_MS } from './constants';
  *   route and matched against the browser's binder cookie, three seams no
  *   unit test holds at once.
  *
+ * ## The browser
+ *
+ * Both flows are steps of an interaction (#620): the suite answers them
+ * through the Interaction API in the ceremony app's place, with the requests
+ * its pages and its script (`apps/ceremony-app/src/enhance/wallet.js`) make,
+ * and the return leg is the auth server's own page. The pages themselves are
+ * checked in a browser by the ceremony app's `ui-checks`.
+ *
  * ## The wallet is not the code under test
  *
  * `src/testing/mock-wallet.ts` is built on `@qauth-labs/core-crypto` and `jose`
@@ -93,6 +112,9 @@ import { WALLET_RETURN_CODE_TTL_MS } from './constants';
  * a pass while asserting nothing.
  */
 
+/** The realm's public origin. */
+const ISSUER = new URL(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'] as string).origin;
+
 /** The realm every deployment in this suite uses. `OID4VP_*` maps key on it. */
 const REALM = 'master';
 
@@ -104,6 +126,13 @@ const UNTRUSTED_ISSUER = 'https://rogue-issuer.example.net';
 const CLIENT_ID = 'e2e-wallet-client';
 const REDIRECT_URI = 'https://client.example.com/callback';
 const SCOPES = ['openid', 'email', 'profile'];
+/** The same client, as a wallet sign-in's authorization request names it. */
+const CLIENT = { clientId: CLIENT_ID, redirectUri: REDIRECT_URI, scopes: SCOPES };
+
+/** The steps an interaction with a wallet stands at (#620). */
+const WALLET = stepUrn('wallet');
+const WALLET_LINK = stepUrn('wallet_link');
+const WALLET_RESULT = stepUrn('wallet_result');
 
 /** Selectively disclosable claims the mock credential carries. */
 const CREDENTIAL_CLAIMS = {
@@ -143,6 +172,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
+      INTERACTION_UI_ENABLED: 'true',
       WALLET_FEDERATION_ENABLED: 'true',
       OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
       OID4VP_REQUESTED_VCT: DEFAULT_VCT,
@@ -241,7 +271,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
   }
 
   /** A started wallet sign-in — the harness's shape, named for the reader. */
-  type StartedFlow = StartedWalletFlow;
+  type StartedFlow = StartedWalletLogin;
 
   /**
    * POST a wallet response to the `direct_post` endpoint.
@@ -270,7 +300,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
    */
   const SESSION_COOKIE = '__Host-qauth_session';
 
-  /** The one refusal page `/ui/wallet-login/return` renders, by its title. */
+  /** The one refusal page the return leg renders, by its title. */
   const RETURN_REFUSAL_TITLE = 'Finish signing in where you started';
 
   /**
@@ -302,25 +332,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     return new URL(location).searchParams.get('code') !== null;
   }
 
-  /** Poll the flow's status endpoint once, absorbing any cookie it sets. */
-  async function pollStatus(
-    app: FastifyInstance,
-    flow: StartedFlow
-  ): Promise<{ status: string; redirect_to?: string }> {
-    const response = await app.inject({
-      method: 'GET',
-      url: `/ui/wallet-login/${flow.handle}/status`,
-      headers: {
-        ...(flow.jar.header() === undefined ? {} : { cookie: flow.jar.header() as string }),
-      },
-    });
-    flow.jar.absorb(response.headers['set-cookie']);
-    return response.json() as { status: string; redirect_to?: string };
-  }
-
   /**
-   * Run a complete CROSS-DEVICE wallet sign-in: start the flow with no device
-   * choice (the pre-#405 default), let the wallet answer, poll.
+   * Run a complete CROSS-DEVICE wallet sign-in: start the flow for a wallet on
+   * another device, let the wallet answer, and let the page go on.
    *
    * Asserts on the way that the response endpoint acknowledged with exactly
    * `{}` — OID4VP 1.0 §14.2: the Response Code technique "is not applicable to
@@ -335,12 +349,12 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     wallet: MockWallet,
     identifier: string
   ): Promise<{ status: string; jar: CookieJar; flow: StartedFlow }> {
-    const flow = await startWalletLogin(app, identifier);
+    const flow = await startWalletLogin(app, identifier, { client: CLIENT });
     const response = await wallet.buildResponse(flow.invocationUri);
     const posted = await postWalletResponse(app, response.formBody);
     expect(posted.statusCode).toBe(200);
     expect(posted.body).toEqual({});
-    const outcome = await pollStatus(app, flow);
+    const outcome = await advanceWallet(app, flow);
     return { status: outcome.status, jar: flow.jar, flow };
   }
 
@@ -354,7 +368,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     wallet: MockWallet,
     identifier: string
   ): Promise<{ flow: StartedFlow; redirectUri: string; responseCode: string }> {
-    const flow = await startWalletLogin(app, identifier, { device: 'this' });
+    const flow = await startWalletLogin(app, identifier, { client: CLIENT, device: 'this' });
     const response = await wallet.buildResponse(flow.invocationUri);
     const posted = await postWalletResponse(app, response.formBody);
     expect(posted.statusCode).toBe(200);
@@ -409,6 +423,15 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       throw new Error(`authorize returned no code: ${location}`);
     }
 
+    return redeemCode(app, code, pkce.verifier);
+  }
+
+  /** Redeem `code` as the client does, and return its ID token's claims. */
+  async function redeemCode(
+    app: FastifyInstance,
+    code: string,
+    codeVerifier: string
+  ): Promise<Record<string, unknown>> {
     const token = await app.inject({
       method: 'POST',
       url: '/oauth/token',
@@ -418,7 +441,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         code,
         redirect_uri: REDIRECT_URI,
         client_id: CLIENT_ID,
-        code_verifier: pkce.verifier,
+        code_verifier: codeVerifier,
       }).toString(),
     });
 
@@ -428,6 +451,22 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       throw new Error(`token response carried no id_token: ${token.body}`);
     }
     return decodeJwtClaims(body.id_token);
+  }
+
+  /**
+   * The end of the sign-in the client asked for: `location` is its redirect
+   * URI with a code and its own `state`, and the code redeems with the PKCE
+   * verifier of the request that started the interaction.
+   */
+  async function redeemAtClient(
+    app: FastifyInstance,
+    flow: StartedFlow,
+    location: string | undefined
+  ): Promise<Record<string, unknown>> {
+    expect(location?.startsWith(`${REDIRECT_URI}?`), location).toBe(true);
+    const { searchParams } = new URL(location as string);
+    expect(searchParams.get('state')).toBe('e2e-wallet-state');
+    return redeemCode(app, String(searchParams.get('code')), flow.codeVerifier);
   }
 
   /** Boot a deployment, seed it, and hand it to the body — then close it. */
@@ -483,7 +522,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const unused = 'nobody@example.com';
           await linkedAccount(app, alice, taken);
 
-          // Cross-device: the poll answers the two identically, no session.
+          // Cross-device: the step answers the two identically, no session.
           const onTaken = await signInWithWallet(app, mallory, taken);
           const onUnused = await signInWithWallet(app, mallory, unused);
           expect(onTaken.status).toBe('rejected');
@@ -491,8 +530,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           expect(onTaken.jar.get(SESSION_COOKIE)).toBeUndefined();
           expect(onUnused.jar.get(SESSION_COOKIE)).toBeUndefined();
 
-          // Same-device: the return leg renders the same page with the same
-          // status and sets the same cookies (by name) — no session for either.
+          // Same-device: the return leg sends each browser back to its own
+          // interaction, which says the same, and sets the same cookies (by
+          // name) — no session for either.
           const takenLeg = await presentOnThisDevice(app, mallory, taken);
           const takenLanding = await followRedirect(app, takenLeg.flow.jar, takenLeg.redirectUri);
           const unusedLeg = await presentOnThisDevice(app, mallory, unused);
@@ -501,10 +541,29 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             unusedLeg.flow.jar,
             unusedLeg.redirectUri
           );
-          expect(takenLanding.statusCode).toBe(401);
-          expect(unusedLanding.statusCode).toBe(takenLanding.statusCode);
-          expect(decodeHtmlEntities(unusedLanding.body)).toContain('Sign-in was not completed');
-          expect(withoutNonces(unusedLanding.body)).toBe(withoutNonces(takenLanding.body));
+          for (const [leg, landing] of [
+            [takenLeg, takenLanding],
+            [unusedLeg, unusedLanding],
+          ] as const) {
+            expect(landing.statusCode).toBe(303);
+            expect(landing.body).toBe('');
+            expect(landing.headers['location']).toBe(
+              `${ISSUER}${ceremonyPagePath(leg.flow.interactionId)}`
+            );
+          }
+          const [takenEnd, unusedEnd] = await Promise.all(
+            [takenLeg, unusedLeg].map(({ flow }) => readInteractionStep(app, flow.interactionId))
+          );
+          expect(takenEnd?.step).toBe(WALLET_RESULT);
+          expect(takenEnd?.params[WALLET_RESULT]).toEqual({
+            purpose: 'sign_in',
+            outcome: 'rejected',
+          });
+          expect({ ...unusedEnd, csrf: '', expiresAt: '' }).toEqual({
+            ...takenEnd,
+            csrf: '',
+            expiresAt: '',
+          });
           expect(setCookieNames(unusedLanding.headers)).toEqual(
             setCookieNames(takenLanding.headers)
           );
@@ -768,8 +827,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           // (1) Sign in with the password so the linking flow has a session.
           const jar = await signInWithPassword(app, email, password);
 
-          // (2) Link the wallet through the server-rendered linking screen —
-          // on this device, the only way a link is made (ADR-013 as amended
+          // (2) Link the wallet from the hosted linking page — on this device, the only way a link is made (ADR-013 as amended
           // 2026-11-07): the wallet is handed a redirect_uri and brings the
           // signed-in browser back, which completes the link.
           const link = await startWalletLink(app, jar);
@@ -820,10 +878,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const userId = await registerPasswordAccount(app, email, password);
           const jar = await signInWithPassword(app, email, password);
 
-          // The pending page offers the deep link and no QR.
+          // The page gets the deep link and no QR code (the harness refuses both).
           const link = await startWalletLink(app, jar);
-          expect(link.page).toMatch(/href="openid4vp:/);
-          expect(link.page).not.toContain('<svg');
+          expect(link.invocationUri).toMatch(/^openid4vp:/);
 
           // The wallet answers; the acknowledgement carries the return leg.
           const walletResponse = await wallet.buildResponse(link.invocationUri);
@@ -833,9 +890,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           if (ack.redirectUri === undefined)
             throw new Error('no redirect_uri for a same-device link');
 
-          // Until the browser comes back, the link poll must NOT complete it
+          // Until the browser comes back, the waiting tab must NOT complete it
           // (OID4VP 1.0 §14.2) — and nothing has been written.
-          expect(await pollLink(app, jar, link.handle)).toEqual({ status: 'pending' });
+          expect(await advanceWallet(app, link)).toEqual({ status: 'pending' });
           expect(
             (
               await app.repositories.userCredentials.findAllByRealmAndExternalSub(
@@ -853,13 +910,12 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           expect(landed.headers['cache-control']).toBe('no-store');
           expect(landed.headers['referrer-policy']).toBe('no-referrer');
 
-          // The original tab's poll finds the done-marker: `linked` ONCE, then
-          // the flow is gone.
-          expect(await pollLink(app, jar, link.handle)).toEqual({
-            status: 'linked',
-            message: 'Your wallet credential is now linked to this account.',
-          });
-          expect((await pollLink(app, jar, link.handle)).status).toBe('expired');
+          // The original tab finds the interaction at its result. Going on from
+          // it leads back to the account page, and the interaction is over.
+          expect(await advanceWallet(app, link)).toEqual({ status: 'linked' });
+          const done = await answerInteractionStep(app, link, { type: WALLET_RESULT });
+          expect(done.json()).toEqual({ result: 'redirect', location: `${ISSUER}/ui/account` });
+          expect(await advanceWallet(app, link)).toEqual({ status: 'gone' });
 
           // The account holds two credentials under one users.id.
           const rows = await app.repositories.userCredentials.findAllByRealmAndExternalSub(
@@ -873,6 +929,45 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const replay = await followRedirect(app, jar, ack.redirectUri);
           expect(replay.statusCode).toBe(200);
           expect(replay.body).toContain(RETURN_REFUSAL_TITLE);
+        }
+      );
+    }, 180_000);
+
+    it('links through the JSON API, whose poll answers `linked` once after the return leg (#238, #405)', async () => {
+      const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+      const { wallet } = await walletHolding(issuer);
+
+      await withDeployment(
+        walletEnabledEnv({
+          OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
+          OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+        }),
+        async ({ app, ids }) => {
+          const email = 'linked-by-api@example.com';
+          await registerPasswordAccount(app, email);
+          const jar = await signInWithPassword(app, email);
+
+          // An application's own page: no interaction, a handle and a poll.
+          const link = await startApiWalletLink(app, jar);
+          const posted = await postWalletResponse(
+            app,
+            (await wallet.buildResponse(link.invocationUri)).formBody
+          );
+          const { redirectUri } = parseOid4vpResponseAck(posted.body);
+          if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
+          expect(await pollLink(app, jar, link.handle)).toEqual({ status: 'pending' });
+
+          const landed = await followRedirect(app, jar, redirectUri);
+          expect(landed.statusCode).toBe(200);
+          expect(landed.body).toContain('Wallet credential linked');
+
+          // The poll finds the done-marker: `linked` ONCE, then the flow is gone.
+          expect(await pollLink(app, jar, link.handle)).toEqual({
+            status: 'linked',
+            message: 'Your wallet credential is now linked to this account.',
+          });
+          expect((await pollLink(app, jar, link.handle)).status).toBe('expired');
+          expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password', 'wallet']);
         }
       );
     }, 180_000);
@@ -936,12 +1031,16 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
               );
             const before = await requestRows();
 
-            // (1) The cross-device mode is refused at both starts, with the
-            // 400 validation_error problem, before anything is written.
+            // (1) The cross-device mode is refused at both starts, with a 400
+            // problem document, before anything is written.
             const api = await app.inject({
               method: 'POST',
               url: '/auth/link/wallet',
-              headers: { 'content-type': 'application/json', cookie: jar.header() as string },
+              headers: {
+                'content-type': 'application/json',
+                cookie: jar.header() as string,
+                'x-csrf-token': await readApiCsrfToken(app, jar),
+              },
               payload: { device: 'other' },
             });
             expect(api.statusCode).toBe(400);
@@ -951,27 +1050,23 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
               errors: [{ pointer: '/device' }],
             });
 
-            const confirm = await app.inject({
+            const opened = await app.inject({
               method: 'GET',
-              url: '/ui/wallet-link',
+              url: WALLET_LINK_START_PATH,
               headers: { cookie: jar.header() as string },
             });
-            expect(confirm.body).not.toContain('value="other"');
-            jar.absorb(confirm.headers['set-cookie']);
-            const form = await app.inject({
-              method: 'POST',
-              url: '/ui/wallet-link',
-              headers: {
-                'content-type': 'application/x-www-form-urlencoded',
-                cookie: jar.header() as string,
-              },
-              payload: new URLSearchParams({
-                csrf_token: extractCsrfToken(confirm.body),
-                device: 'other',
-              }).toString(),
+            expect(opened.statusCode).toBe(303);
+            jar.absorb(opened.headers['set-cookie']);
+            const page = {
+              jar,
+              interactionId: String(opened.headers['location']).split('/').at(-1) as string,
+            };
+            const step = await answerInteractionStep(app, page, {
+              type: WALLET_LINK,
+              device: 'other',
             });
-            expect(form.statusCode).toBe(400);
-            expect(form.json()).toMatchObject({ code: 'validation_error' });
+            expect(step.statusCode).toBe(400);
+            expect(step.json()).toMatchObject({ code: 'invalid_answer' });
             expect(await requestRows()).toBe(before);
 
             // (2) The only link there is, answered by a wallet on another
@@ -989,7 +1084,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             const elsewhere = await followRedirect(app, new CookieJar(), redirectUri);
             expect(elsewhere.statusCode).toBe(200);
             expect(elsewhere.body).toContain(RETURN_REFUSAL_TITLE);
-            expect((await pollLink(app, jar, relayed.handle)).status).toBe('rejected');
+            expect((await advanceWallet(app, relayed)).status).toBe('rejected');
             // The code is spent: the starter cannot redeem it either.
             const late = await followRedirect(app, jar, redirectUri);
             expect(late.body).toContain(RETURN_REFUSAL_TITLE);
@@ -997,7 +1092,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             // (3) A cross-device flow still pending from before the upgrade:
             // the wallet is answered `{}` as a QR flow was, and the starter's
             // poll — which used to complete the link — refuses it.
-            const legacy = await startWalletLink(app, jar);
+            const legacy = await startApiWalletLink(app, jar);
             await makeLegacyCrossDeviceLinkFlow(app, legacy.handle);
             const legacyAnswer = await postWalletResponse(
               app,
@@ -1212,11 +1307,15 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
 
       await withDeployment(
-        { ...baseEnvironment(infra, jwt), WALLET_FEDERATION_ENABLED: 'false' },
+        {
+          ...baseEnvironment(infra, jwt),
+          INTERACTION_UI_ENABLED: 'true',
+          WALLET_FEDERATION_ENABLED: 'false',
+        },
         async ({ app, ids }) => {
-          expect((await app.inject({ method: 'GET', url: '/ui/wallet-login' })).statusCode).toBe(
-            404
-          );
+          for (const url of [WALLET_LINK_START_PATH, `${WALLET_RETURN_PATH}?response_code=x`]) {
+            expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404);
+          }
           expect(
             (
               await app.inject({
@@ -1288,11 +1387,19 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
 
       await withDeployment(
-        { ...baseEnvironment(infra, jwt), WALLET_FEDERATION_ENABLED: 'false' },
+        {
+          ...baseEnvironment(infra, jwt),
+          INTERACTION_UI_ENABLED: 'true',
+          WALLET_FEDERATION_ENABLED: 'false',
+        },
         async ({ app }) => {
-          for (const url of ['/ui/wallet-login', '/ui/wallet-link']) {
+          for (const url of [WALLET_LINK_START_PATH, WALLET_RETURN_PATH]) {
             expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404);
           }
+          // And no sign-in offers a wallet: the step is not there to answer.
+          await expect(
+            startWalletLogin(app, 'nobody@example.com', { client: CLIENT })
+          ).rejects.toThrow(/"Sign in with your wallet" answered 400/);
           const posted = await app.inject({
             method: 'POST',
             url: '/oid4vp/response',
@@ -1319,7 +1426,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           // The account the DCQL-keyed presentation signs in to at the end.
           await linkedAccount(app, wallet, 'dcql@example.com');
 
-          const flow = await startWalletLogin(app, 'dcql@example.com');
+          const flow = await startWalletLogin(app, 'dcql@example.com', { client: CLIENT });
           const request = parseOid4vpRequest(flow.invocationUri);
 
           // OID4VP 1.0 §5: the Response Type is `vp_token`, and the request is
@@ -1347,11 +1454,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
           // The `state` is single-use, so the legacy attempt consumed it. Start a
           // fresh flow to prove the DCQL-keyed shape IS accepted.
-          const second = await startWalletLogin(app, 'dcql@example.com');
+          const second = await startWalletLogin(app, 'dcql@example.com', { client: CLIENT });
           const response = await wallet.buildResponse(second.invocationUri);
           expect(Object.keys(response.vpToken)).toEqual(queryIds);
           expect((await postWalletResponse(app, response.formBody)).statusCode).toBe(200);
-          expect((await pollStatus(app, second)).status).toBe('complete');
+          expect((await advanceWallet(app, second)).status).toBe('complete');
         }
       );
     }, 120_000);
@@ -1360,8 +1467,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
   describe('same-device return leg (#405 — OID4VP 1.0 §8.2 / §14.2, HAIP 1.0 §5.1)', () => {
     /**
      * Every scenario here runs the SAME deployment shape as the sign-ins
-     * above, against an account the wallet was linked to first; what varies is only the `device` the user chose at the
-     * sign-in form, and therefore how the flow is allowed to end.
+     * above, against an account the wallet was linked to first; what varies is
+     * only the `device` the user chose at the wallet step, and therefore how the
+     * flow is allowed to end.
      */
     function sameDeviceEnv(issuer: MockCredentialIssuer): Record<string, string> {
       return walletEnabledEnv({
@@ -1377,12 +1485,12 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       await withDeployment(sameDeviceEnv(issuer), async ({ app, ids }) => {
         const asserted = 'same-device@example.com';
         const userId = await linkedAccount(app, wallet, asserted);
-        const flow = await startWalletLogin(app, asserted, { device: 'this' });
+        await app.repositories.oauthConsents.upsertGrant(ids.realmId, userId, ids.clientId, SCOPES);
 
-        // Exactly one affordance: the deep link, and no QR.
-        expect(flow.page).toMatch(/href="openid4vp:/);
-        expect(flow.page).not.toContain('<svg');
-        expect(flow.page).toContain('Opening your wallet on this device');
+        // Exactly one affordance: the deep link, and no QR code (the harness
+        // refuses a step that has both).
+        const flow = await startWalletLogin(app, asserted, { client: CLIENT, device: 'this' });
+        expect(flow.invocationUri).toMatch(/^openid4vp:/);
 
         // The wallet answers, and is told where to bring the user agent
         // (OID4VP 1.0 §8.2). The URI is absolute and under the ISSUER, not
@@ -1396,14 +1504,15 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         expect(target.origin).toBe(
           new URL(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'] as string).origin
         );
-        expect(target.pathname).toBe('/ui/wallet-login/return');
+        expect(target.pathname).toBe('/interaction/v1-rc.0/wallet/return');
         // §8.2 "fresh, cryptographically random"; RECOMMENDED ≥ 128 bits — QAuth
         // mints 32 bytes, base64url: 43 characters.
         expect(ack.responseCode).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
         // §14.2: the Verifier "MUST require the frontend to pass the respective
-        // Response Code" — so the poll, which never sees one, cannot finish it.
-        expect((await pollStatus(app, flow)).status).toBe('pending');
+        // Response Code" — so the waiting tab, which never sees one, cannot
+        // finish it.
+        expect((await advanceWallet(app, flow)).status).toBe('pending');
         expect(await canMintAuthorizationCode(app, flow.jar)).toBe(false);
 
         // The wallet brings the SAME browser back. The landing signs it in.
@@ -1422,10 +1531,13 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         expect(cookiesSet.some((header) => header.startsWith(`${SESSION_COOKIE}=`))).toBe(true);
         expect(flow.jar.get(SESSION_COOKIE)).toBeDefined();
 
-        // The ORIGINAL tab's poll consumes the done-marker: `complete` with the
-        // flow's `redirect_to`, ONCE; then the flow is gone.
-        expect(await pollStatus(app, flow)).toEqual({ status: 'complete', redirect_to: '/' });
-        expect((await pollStatus(app, flow)).status).toBe('expired');
+        // The ORIGINAL tab, which holds the client's request, finds the
+        // interaction signed in and goes on by itself: to the client, with a
+        // code for the linked account. Then the interaction is over.
+        const done = await advanceWallet(app, flow);
+        expect(done.status).toBe('complete');
+        expect((await redeemAtClient(app, flow, done.location))['sub']).toBe(userId);
+        expect(await advanceWallet(app, flow)).toEqual({ status: 'gone' });
 
         // The session is real, in that jar, for the linked account — proven
         // through the real authorize → token path like every login above.
@@ -1466,13 +1578,13 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           `${new URL(redirectUri).origin}${returnPath}?response_code=not-a-code`
         );
         expect(withoutNonces(malformed.body)).toBe(withoutNonces(tampered.body));
-        expect((await pollStatus(app, flow)).status).toBe('pending');
+        expect((await advanceWallet(app, flow)).status).toBe('pending');
         expect(flow.jar.get(SESSION_COOKIE)).toBeUndefined();
 
         // The genuine code, once: signed in.
         const landed = await followRedirect(app, flow.jar, redirectUri);
         expect(decodeHtmlEntities(landed.body)).toContain("You're signed in");
-        expect((await pollStatus(app, flow)).status).toBe('complete');
+        expect((await advanceWallet(app, flow)).status).toBe('complete');
 
         // Replayed — from a browser that never held the flow, and from the
         // one that did — the spent code renders the SAME refusal page, and
@@ -1517,7 +1629,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         expect(elsewhere.get(SESSION_COOKIE)).toBeUndefined();
 
         // The tab that started the flow is told promptly, not at the deadline.
-        expect((await pollStatus(app, flow)).status).toBe('rejected');
+        expect((await advanceWallet(app, flow)).status).toBe('rejected');
 
         // Neither browser can obtain a code: the presentation was DISCARDED,
         // not parked for a later landing.
@@ -1530,7 +1642,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         const late = await followRedirect(app, flow.jar, redirectUri);
         expect(withoutNonces(late.body)).toBe(withoutNonces(landed.body));
         expect(flow.jar.get(SESSION_COOKIE)).toBeUndefined();
-        expect((await pollStatus(app, flow)).status).toBe('expired');
+        // The original tab still says how it ended, and starts again from there.
+        expect((await advanceWallet(app, flow)).status).toBe('rejected');
+        await answerInteractionStep(app, flow, { type: WALLET_RESULT });
+        expect((await readInteractionStep(app, flow.interactionId)).step).toBe(WALLET);
       });
     }, 120_000);
 
@@ -1549,7 +1664,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         // The wallet posted and stopped. However often the original tab asks,
         // the presentation is parked, not accepted: pending, no session.
         for (let attempt = 0; attempt < 3; attempt += 1) {
-          expect((await pollStatus(app, flow)).status).toBe('pending');
+          expect((await advanceWallet(app, flow)).status).toBe('pending');
         }
         expect(await canMintAuthorizationCode(app, flow.jar)).toBe(false);
 
@@ -1558,8 +1673,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         // rejects it ACTIVELY: the user is not left watching a spinner until
         // the flow expires.
         await backdateWalletPresentationSignal(app, flow.handle, WALLET_RETURN_CODE_TTL_MS + 1);
-        expect((await pollStatus(app, flow)).status).toBe('rejected');
-        expect((await pollStatus(app, flow)).status).toBe('expired');
+        expect((await advanceWallet(app, flow)).status).toBe('rejected');
         expect(await canMintAuthorizationCode(app, flow.jar)).toBe(false);
 
         // A late return cannot revive it: the flow is gone, so the landing is
@@ -1572,19 +1686,19 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       });
     }, 120_000);
 
-    it('(OID4VP 1.0 §14.2) a cross-device flow is acknowledged with exactly {} and completes by polling, as before', async () => {
+    it('(OID4VP 1.0 §14.2) a cross-device flow is acknowledged with exactly {} and completes in the tab that shows the code, as before', async () => {
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
       const { wallet } = await walletHolding(issuer);
 
       await withDeployment(sameDeviceEnv(issuer), async ({ app, ids }) => {
         const asserted = 'cross-device@example.com';
         const userId = await linkedAccount(app, wallet, asserted);
+        await app.repositories.oauthConsents.upsertGrant(ids.realmId, userId, ids.clientId, SCOPES);
 
-        // No device field at all — every client built before #405.
-        const flow = await startWalletLogin(app, asserted);
-        expect(flow.page).toContain('<svg');
-        expect(flow.page).not.toMatch(/href="openid4vp:/);
-        expect(flow.page).toContain('Scan this code with the wallet on your other device');
+        // The QR code, and no link (the harness refuses a step that has both).
+        const flow = await startWalletLogin(app, asserted, { client: CLIENT, device: 'other' });
+        expect(flow.sameDevice).toBe(false);
+        expect(await advanceWallet(app, flow)).toEqual({ status: 'pending' });
 
         const response = await wallet.buildResponse(flow.invocationUri);
         const posted = await postWalletResponse(app, response.formBody);
@@ -1592,19 +1706,13 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         expect(posted.body).toEqual({});
         expect(parseOid4vpResponseAck(posted.body)).toEqual({});
 
-        expect(await pollStatus(app, flow)).toEqual({ status: 'complete', redirect_to: '/' });
+        // The page's next answer signs the browser in and leads to the client,
+        // with a code for the linked account.
+        const done = await advanceWallet(app, flow);
+        expect(done.status).toBe('complete');
         expect(flow.jar.get(SESSION_COOKIE)).toBeDefined();
-
-        // The explicit choice lands on the identical path.
-        const explicit = await startWalletLogin(app, asserted, { device: 'other' });
-        expect(explicit.page).toContain('<svg');
-        expect(explicit.page).not.toMatch(/href="openid4vp:/);
-        const again = await postWalletResponse(
-          app,
-          (await wallet.buildResponse(explicit.invocationUri)).formBody
-        );
-        expect(again.body).toEqual({});
-        expect((await pollStatus(app, explicit)).status).toBe('complete');
+        expect((await redeemAtClient(app, flow, done.location))['sub']).toBe(userId);
+        expect(await advanceWallet(app, flow)).toEqual({ status: 'gone' });
 
         expect((await idTokenFor(app, flow.jar, ids, userId))['sub']).toBe(userId);
       });

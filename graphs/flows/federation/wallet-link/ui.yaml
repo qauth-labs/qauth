@@ -1,0 +1,280 @@
+# The wallet link screens (#620; ADR-009 §5, ADR-013 as amended 2026-11-07, ADR-019 Decision 6), as the reference
+# ceremony app draws them (apps/ceremony-app/src/screens/wallet). They are the pages the auth server drew itself, moved
+# to the ceremony app with their words; the federation beta redesigns them.
+#
+# - The pages ask for no account: the account is the browser session's, and nothing on them names it.
+# - A link works only with a wallet on this device, so there is one button, no QR code, and a hint for a person whose
+#   wallet is elsewhere.
+# - The link that opens the wallet is personal data: the page's script reads it with the flow cookie and gives the
+#   button its address. Without JavaScript, or in a browser that did not start the link, the page says it cannot open
+#   the wallet (ADR-020 §5 criterion 5 lets the wallet step need it).
+# - The script asks how the wallet stands and answers the step by itself; "Check whether your wallet has responded" does
+#   the same without it, and the script hides it.
+# - Refusals of an answer (429, 503) keep the page and show the sign-in pages' message on it, as core.sign-in draws it.
+# - Not drawn: the return leg's own pages, which the auth server renders in the tab the wallet opened (flow.yaml says
+#   each one's words); and the language picker (#1365), which answers no step.
+schema: delurio-graph/0
+kind: ui
+id: federation.wallet-link
+flow: federation.wallet-link
+status: proposed
+title: The wallet link screens
+catalog: catalog/en.json
+locales: [en]
+task: { key: WalletLink.task }
+changes: { key: WalletLink.changes }
+
+nodes:
+  linkPage:
+    type: page
+    component: Page
+    in: [confirming]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/wallet/wallet-link-screen.tsx
+  linkHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: WalletLink.heading }
+    in: [confirming]
+    source: apps/ceremony-app/src/screens/wallet/wallet-link-screen.tsx
+  linkLead:
+    type: text
+    component: Text
+    text: { key: WalletLink.lead }
+    in: [confirming]
+    source: apps/ceremony-app/src/screens/wallet/wallet-link-screen.tsx
+  linkSignedIn:
+    type: text
+    component: Text
+    text: { key: WalletLink.signedIn }
+    in: [confirming]
+    source: apps/ceremony-app/src/screens/wallet/wallet-link-screen.tsx
+  openHereButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: WalletLink.device.this }
+    text: { key: WalletLink.device.this }
+    emits: OPEN_HERE
+    in: [confirming]
+    source: apps/ceremony-app/src/screens/wallet/wallet-link-screen.tsx
+  deviceHint:
+    type: text
+    component: Text
+    text: { key: WalletLink.device.hint }
+    in: [confirming]
+    source: apps/ceremony-app/src/screens/wallet/wallet-link-screen.tsx
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: WalletLink.cancel }
+    text: { key: WalletLink.cancel }
+    emits: CANCEL
+    in: [confirming, waitingForReturn, sayingCannotShow]
+    source: apps/ceremony-app/src/screens/wallet/wallet-link-screen.tsx
+
+  # The wait for the wallet.
+  waitPage:
+    type: page
+    component: Page
+    in: [waitingForReturn, sayingCannotShow]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  waitHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: WalletLink.wait.heading }
+    in: [waitingForReturn, sayingCannotShow]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  cannotShowAlert:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: WalletLink.wait.noLink }
+    in: [sayingCannotShow]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  openLine:
+    type: text
+    component: Text
+    text: { key: WalletLink.wait.open }
+    in: [waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  # Shown by the script, once it read the link from the personal read.
+  openLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: confirm
+    name: { key: WalletLink.wait.openLink }
+    text: { key: WalletLink.wait.openLink }
+    in: [waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  # In the link's place until the script has it: JavaScript is off, or the browser did not start the link.
+  noLinkAlert:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: WalletLink.wait.needsScript }
+    in: [waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  waitStatus:
+    type: text
+    component: Text
+    role: status
+    text: { key: WalletLink.wait.waitingHere }
+    in: [waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  # Hidden by the script, which does the same by itself.
+  checkHint:
+    type: text
+    component: Text
+    text: { key: WalletLink.wait.checkHint }
+    in: [waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  checkButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: WalletLink.wait.check }
+    text: { key: WalletLink.wait.check }
+    emits: CHECK
+    in: [waitingForReturn]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  startAgainButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: WalletLink.wait.startAgain }
+    text: { key: WalletLink.wait.startAgain }
+    emits: START_AGAIN
+    in: [waitingForReturn, sayingCannotShow]
+    source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+
+  # How it ended, in the tab that started it.
+  resultPage:
+    type: page
+    component: Page
+    in: [sayingLinked, sayingConflict, sayingRejected, sayingExpired, sayingUnavailable]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  linkedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: WalletLink.linked.heading }
+    in: [sayingLinked]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  linkedMessage:
+    type: alert
+    component: Alert
+    role: status
+    text: { oneOf: [WalletLink.linked.message, WalletLink.rebound.message] }
+    in: [sayingLinked]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  conflictHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: WalletLink.conflict.heading }
+    in: [sayingConflict]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  conflictMessage:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: WalletLink.conflict.message }
+    in: [sayingConflict]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  rejectedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: WalletLink.rejected.heading }
+    in: [sayingRejected]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  rejectedMessage:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: WalletLink.rejected.message }
+    in: [sayingRejected]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  expiredHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: WalletLink.expired.heading }
+    in: [sayingExpired]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  expiredMessage:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: WalletLink.expired.message }
+    in: [sayingExpired]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  unavailableHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: WalletLink.unavailable.heading }
+    in: [sayingUnavailable]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  unavailableMessage:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: WalletLink.unavailable.message }
+    in: [sayingUnavailable]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: WalletLink.continue }
+    text: { key: WalletLink.continue }
+    emits: CONTINUE
+    in: [sayingLinked, sayingConflict, sayingUnavailable]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  tryAgainButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: WalletLink.tryAgain }
+    text: { key: WalletLink.tryAgain }
+    emits: TRY_AGAIN
+    in: [sayingRejected, sayingExpired]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+
+edges:
+  - { triggers: [openHereButton, checkingPerson] }
+
+rules:
+  - id: no-account-named
+    rule: >-
+      No page names the account or asks for one, and a credential another account holds is said to be linked elsewhere
+      without saying where: the person who presented it holds it (ADR-009 §5).
+  - id: this-device-alone
+    rule: >-
+      No page shows a QR code or offers another device: a link relayed to another person's wallet would put that
+      person's credential on this account (ADR-013, amended 2026-11-07).
+  - id: status-through-the-interaction-api
+    rule: >-
+      The pages learn how the wallet stands from GET /interaction/v1-rc.0/<id>/wallet-status alone, and the ceremony
+      app's server reads neither it nor the link (ADR-019 Decision 6).
+  - id: no-return-address
+    rule: >-
+      No page carries a return URL: a link always goes back to the account page, which the auth server says (ADR-019
+      Decision 5).

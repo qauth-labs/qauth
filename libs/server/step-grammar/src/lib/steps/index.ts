@@ -27,6 +27,7 @@ import {
   upstreamLink,
   webauthnGet,
 } from './sign-in';
+import { wallet, walletLink, walletPresentation, walletResult } from './wallet';
 
 export {
   EMAIL_CODE_PURPOSES,
@@ -65,6 +66,10 @@ export const STEP_LIST = Object.freeze([
   adminEnrolment,
   accountSetup,
   approval,
+  wallet,
+  walletLink,
+  walletPresentation,
+  walletResult,
 ] as const);
 
 /** The union of every step. A new step joins it here, and then needs a mapper on each transport. */

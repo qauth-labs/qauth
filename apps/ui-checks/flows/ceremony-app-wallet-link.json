@@ -1,0 +1,45 @@
+{
+  "page": "ceremony-app/wallet-link",
+  "description": "Link a wallet to the signed-in account, with JavaScript off (#620): the page asks for no account and offers a wallet on this device alone; \"Start again\" leads back to it, and once the wallet brought the browser back, the check shows the credential is linked.",
+  "steps": [
+    {
+      "goto": "/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0"
+    },
+    {
+      "expect": {
+        "heading": "Link a wallet credential",
+        "text": "Present a credential from your wallet to add it to the account you are signed in to."
+      }
+    },
+    {
+      "submit": "Use a wallet on this device"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0",
+        "heading": "Present a credential"
+      }
+    },
+    {
+      "submit": "Start again"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0"
+      }
+    },
+    {
+      "submit": "Use a wallet on this device"
+    },
+    {
+      "submit": "Check whether your wallet has responded"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/d2FsbGV0LWxpbmtlZC1pbnRlcmFjdGlvbi1vZi0zMi0",
+        "heading": "Wallet credential linked",
+        "text": "Your wallet credential is now linked to this account."
+      }
+    }
+  ]
+}

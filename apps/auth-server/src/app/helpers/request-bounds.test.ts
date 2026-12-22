@@ -102,13 +102,16 @@ describe('answerUnknownRouteBeforeBody', () => {
     app = Fastify({ logger: { level: 'info', stream } });
     app.addHook('onRequest', answerUnknownRouteBeforeBody);
 
-    await app.inject({ method: 'GET', url: '/ui/wallet-login/returns?response_code=s3cr3t&x=1' });
+    await app.inject({
+      method: 'GET',
+      url: '/interaction/v1-rc.0/wallet/returns?response_code=s3cr3t&x=1',
+    });
 
     // Fastify's own request line is censored by the app's `req` serializer,
     // which this bare instance does not install; the not-found line is ours.
     const notFound = lines.find((line) => String(line['msg']).endsWith('not found'));
     expect(notFound?.['msg']).toBe(
-      'Route GET:/ui/wallet-login/returns?response_code=[Redacted]&x=1 not found'
+      'Route GET:/interaction/v1-rc.0/wallet/returns?response_code=[Redacted]&x=1 not found'
     );
   });
 

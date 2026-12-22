@@ -524,9 +524,9 @@ export const register = defineStep({
 export const signIn = defineStep({
   name: 'sign_in',
   transports: ['interaction'],
-  summary: 'Turns a registration back into a sign-in.',
+  summary: 'Goes back to the start of a sign-in, from a registration or a wallet sign-in.',
   description:
-    'A path marker (#1079), the way back from `register`: answering it turns the registration into a sign-in in the same interaction, for the same authorization request, at the sign-in’s first round: the `identifier` step, with a passkey before it while passkey sign-in is on and the realm’s upstream providers beside it. Offered as an alternative of a registration’s address step, before anyone is named and before any mailbox is proved, whether the registration began with `prompt=create` or with `register`. Nothing the registration kept carries over: the sign-in starts empty. After the mailbox is proved, an address an account holds goes on to that account’s sign-in by itself, as before. The page shows it as “I have an account”. Works without JavaScript.',
+    'A path marker (#1079), the way back from `register`: answering it turns the registration into a sign-in in the same interaction, for the same authorization request, at the sign-in’s first round: the `identifier` step, with a passkey before it while passkey sign-in is on and the realm’s upstream providers beside it. Offered as an alternative of a registration’s address step, before anyone is named and before any mailbox is proved, whether the registration began with `prompt=create` or with `register`. Nothing the registration kept carries over: the sign-in starts empty. After the mailbox is proved, an address an account holds goes on to that account’s sign-in by itself, as before. The page shows it as “I have an account”. It is also offered beside the steps of a wallet sign-in (#620: `wallet`, `wallet_presentation`, `wallet_result`), where answering it leaves the wallet and goes back to the sign-in’s first step; the page shows it there as signing in another way. Works without JavaScript.',
   params: EMPTY_OBJECT,
   personal: EMPTY_OBJECT,
   answer: EMPTY_CLOSED_OBJECT,

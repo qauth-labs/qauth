@@ -15,9 +15,9 @@ import {
  * Two server-side records live here, and keeping them SEPARATE is the point:
  *
  * 1. **The flow record** — what the BROWSER is doing. Keyed by an unguessable
- *    handle the browser carries in its URL, bound to that browser by a signed
- *    cookie, and holding the identifier the user asserted (ADR-009 §1), the
- *    opaque wallet invocation URI to render, and where to go afterwards.
+ *    handle, bound to that browser by a signed cookie, and holding the
+ *    identifier the user asserted (ADR-009 §1), the opaque wallet invocation
+ *    URI, and the interaction whose step shows it (#620).
  * 2. **The presentation signal** — what the WALLET did. Keyed by the request
  *    `state` digest, written by the unauthenticated `direct_post` endpoint, and
  *    carrying nothing but "a response arrived, of this shape".
@@ -44,12 +44,14 @@ import {
  * same-device flow the wallet does not merely post its response — it is handed
  * a `redirect_uri` carrying a fresh Response Code (OID4VP 1.0 §8.2, §14.2;
  * HAIP 1.0 §5.1) and brings the user's browser back to
- * `/ui/wallet-login/return`, which is where the flow completes. Wallets open
- * that URL in a NEW tab, and the tab that started the flow is still polling; the
- * marker is how the return leg tells that tab how the flow ended. It is
- * browser-side state like the flow record (keyed by handle, gated by the same
- * binder), never something the wallet can write, and it mints nothing — see
- * {@link writeWalletFlowDoneMarker}.
+ * `/interaction/v1-rc.0/wallet/return`, which is where the flow completes.
+ * Wallets open that URL in a NEW tab, and the tab that started the flow is
+ * still polling. A flow an interaction holds (#620) tells that tab through the
+ * interaction itself, which then stands at its `wallet_result` step; for a
+ * LINK, which `/auth/link/wallet` also starts with no interaction, the marker
+ * says how it ended. It is browser-side state like the flow record (keyed by
+ * handle, gated by the same binder), never something the wallet can write, and
+ * it mints nothing — see {@link writeWalletFlowDoneMarker}.
  *
  * The signal grows a third value for the same leg, `'return_rejected'`, and the
  * flow record grows `sameDevice`; both are documented where they are declared.
@@ -295,8 +297,17 @@ export interface WalletLoginFlow {
    * harness and older clients keep completing by polling exactly as before.
    */
   sameDevice?: boolean;
-  /** Relative path to redirect to after a completed sign-in. */
-  returnTo: string;
+  /**
+   * The interaction this flow is a step of (#620, ADR-019 Decision 5): the
+   * return leg completes the flow in it, and nothing else may. Its id, as the
+   * upstream providers' pending sign-ins keep it; the flow cookie still has to
+   * bind the interaction, so the id alone opens nothing.
+   *
+   * Absent for a link `/auth/link/wallet` started, which has no pages of
+   * QAuth's, and on a record written before #620. A sign-in without one cannot
+   * complete.
+   */
+  interactionId?: string;
   /** Binder mirrored in the signed `__Host-` wallet-flow cookie. */
   binder: string;
   /** Realm the presentation request was created in. */
@@ -831,36 +842,33 @@ export async function deleteWalletRequestObject(
 }
 
 /**
- * What a same-device return leg leaves for the tab that started the flow
- * (#405, ADR-013).
+ * What the return leg of a LINK leaves for the page that started it (#405,
+ * ADR-013).
  *
  * ## Why it exists
  *
  * Wallets open the `redirect_uri` in a NEW tab (`UIApplication.open` on iOS, an
- * `ACTION_VIEW` intent on Android), while the OAuth client's `state` and PKCE
- * verifier live in the ORIGINAL tab's `sessionStorage` — so the tab that
- * completes the sign-in is not the tab that can continue it. The return leg
- * therefore mints the browser session in the shared cookie jar, renders a
- * "you're signed in, go back" page, and leaves THIS record for the original
- * tab's poll to find where the flow record used to be. The poll answers
- * `complete` with `redirectTo` once, the original tab navigates, and the
- * client's callback runs in the tab that holds its verifier.
+ * `ACTION_VIEW` intent on Android), so the tab that completes the link is not
+ * the one that waits for it. The return leg leaves THIS record for that tab's
+ * poll to find where the flow record used to be, and the poll answers its word
+ * once.
+ *
+ * A sign-in leaves none (#620): it always runs in an interaction, whose
+ * `wallet_result` step tells the waiting tab, and which binds the new session
+ * to the browser. A link the interaction holds leaves one too, for the case
+ * that the link committed and the interaction's next state was not written: the
+ * next answer in that interaction reads the word here.
  *
  * ## What it is, in trust terms
  *
  * Nothing that confers anything. It carries a COPY of the flow's binder — the
  * secret the browser proves with its `__Host-` cookie — so only the browser
  * that started the flow can read it (the state machine compares with
- * `csrfTokensEqual` before honouring it), an already-validated relative
- * `redirectTo`, and the WORD the flow ended on. It is written by every
- * terminal outcome of the return leg, completed or refused, so the original
- * tab is told the same thing the return tab was told: a marker for a refusal
- * carries `outcome: 'rejected'` (or `'conflict'`) and consuming it answers
- * exactly that, never a completion. Consuming a completed login's marker
- * mints nothing — the session it names was minted by the return leg — but it
- * does re-issue that session's cookie, see {@link sessionId}. A marker read
- * with the wrong binder, or by a poll that arrives after the TTL, is an
- * `expired`, exactly what a missing flow answered before #405.
+ * `csrfTokensEqual` before honouring it), and the WORD the flow ended on. It
+ * is written by every terminal outcome of the return leg, completed or
+ * refused, so the waiting tab is told the same thing the return tab was told.
+ * A marker read with the wrong binder, or by a poll that arrives after the
+ * TTL, is an `expired`, exactly what a missing flow answered before #405.
  *
  * ## Written before the flow is deleted
  *
@@ -869,11 +877,10 @@ export async function deleteWalletRequestObject(
  * three-second clock, and the state machine answers it from the flow record
  * while there is one and from the marker once there is not; the other order
  * leaves a window, a few store round trips wide, in which that poll finds
- * neither, answers `expired`, and the pending page stops polling for good
- * while the return tab says "You're signed in". With the marker first, a poll
- * that lands mid-completion finds the live flow and answers `pending` (the
- * same-device gate never lets a poll complete it), and the first poll after
- * the deletion finds the marker.
+ * neither and answers `expired`. With the marker first, a poll that lands
+ * mid-completion finds the live flow and answers `pending` (the same-device
+ * gate never lets a poll complete it), and the first poll after the deletion
+ * finds the marker.
  *
  * ## Single read
  *
@@ -883,42 +890,18 @@ export async function deleteWalletRequestObject(
  * not stay addressable. The TTL, `WALLET_LOGIN_DONE_MARKER_TTL_MS`, equals the
  * flow TTL and not less: a backgrounded phone tab polls only when it is
  * brought back, and a marker gone by then would strand the very tab the leg
- * exists to continue.
+ * exists to tell.
  */
 export interface WalletFlowDoneMarker {
   /** The flow's binder, copied so the marker is gated the way the flow was. */
   binder: string;
-  /** Which state machine may consume it; a login poll must not eat a link's. */
-  mode: WalletFlowMode;
-  /** Where the original tab should continue (login mode); already validated. */
-  redirectTo?: string;
+  /** What the flow was for: only the link machine writes and reads one (#620). */
+  mode: 'link';
   /**
-   * How the flow ended, when it did not complete — or, in link mode, the
-   * word the linking page shows for a completion too (`'linked'` /
-   * `'rebound'`). A login marker carries this ONLY for a refusal
-   * (`'rejected'`): its one completed outcome is "continue to `redirectTo`",
-   * and it is recorded by the absence of a word, so nothing that carries one
-   * can be read as a completion.
+   * The word the linking page shows: `'linked'` or `'rebound'` for a
+   * completion, `'conflict'` or `'rejected'` for a refusal.
    */
   outcome?: string;
-  /**
-   * The browser session the return leg minted, for a COMPLETED login (#405).
-   *
-   * Consuming the marker re-issues this session's cookie. The return tab's
-   * response already carried it, but that response and the original tab's
-   * poll are two requests on two connections, and nothing orders them: a
-   * poll that consumes the marker before the return tab's `Set-Cookie` has
-   * landed would navigate to `redirectTo` without a session and bounce the
-   * user back to the login screen. Re-setting the cookie from the marker
-   * removes the dependency, and it confers nothing new: the marker is
-   * readable only with the flow's binder, the binder is proven by an
-   * HMAC-signed `__Host-` cookie that only the browser which started the
-   * flow holds, and the session was minted for exactly that flow — so the
-   * browser the cookie is set on is the browser the session belongs to.
-   * The value is a session id, not a secret in its own right (the cookie is
-   * the signed form), held in a store that already holds the session.
-   */
-  sessionId?: string;
   [key: string]: unknown;
 }
 
@@ -926,15 +909,12 @@ export interface WalletFlowDoneMarker {
  * Leave a done-marker for the tab that started `handle`'s flow (#405).
  *
  * Called by the return leg on every terminal outcome, AFTER the outcome
- * happened — the session minted, the credential linked, the refusal audited
- * — and BEFORE the flow is terminated (see {@link WalletFlowDoneMarker} on
- * why that order). Writing it after the outcome is what makes it safe to
- * write best-effort: by the time this runs the user IS signed in (or IS
- * refused), and the worst a failed write can do is leave the original tab on
- * "expired" while the return tab has already shown the truth and, for a
- * completed sign-in, its "Continue here instead" link still works. Never
- * throws, for that reason; a completed sign-in must not turn into a 500
- * because a courtesy record for another tab could not be stored.
+ * happened — the credential linked, the refusal audited — and BEFORE the flow
+ * is terminated (see {@link WalletFlowDoneMarker} on why that order). Writing
+ * it after the outcome is what makes it safe to write best-effort: by the time
+ * this runs the credential IS linked (or IS refused), and the worst a failed
+ * write can do is leave the original tab on "expired" while the return tab has
+ * already shown the truth. Never throws, for that reason.
  */
 export async function writeWalletFlowDoneMarker(
   fastify: FastifyInstance,
@@ -1000,4 +980,21 @@ export async function deleteWalletFlowDoneMarker(
   } catch (error) {
     fastify.log.warn({ err: error }, 'failed to delete a wallet-login done-marker');
   }
+}
+
+/**
+ * Drop every trace of a finished flow, so nothing can be polled or replayed:
+ * the flow record with its parked request object, the signal, and the
+ * presented bytes. The bytes are single-use by construction — the `state`
+ * behind them is already redeemed — but leaving them addressable would keep
+ * attacker-supplied text alive for the rest of the TTL for no purpose.
+ */
+export async function terminateWalletFlow(
+  fastify: FastifyInstance,
+  handle: string,
+  flow: Pick<WalletLoginFlow, 'stateHash'>
+): Promise<void> {
+  await deleteWalletLoginFlow(fastify, handle);
+  await deleteWalletPresentationSignal(fastify, flow.stateHash);
+  await deleteWalletPresentationStash(fastify, flow.stateHash);
 }

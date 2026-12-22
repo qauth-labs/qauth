@@ -827,7 +827,7 @@ export const federationEnvSchema = z.object({
    * this layer cannot answer.
    *
    * ...with ONE semantic exception: the scheme must not be script-capable. This
-   * value is rendered into an `href` on the wallet-login screen, so
+   * value is rendered into an `href` on the wallet page of the ceremony app, so
    * `javascript:alert(1)` here is a stored XSS payload served to every user who
    * reaches that page — and it satisfies the shape regex above perfectly, being a
    * well-formed absolute URI. "Operator-supplied" is not "trusted": a leaked CI

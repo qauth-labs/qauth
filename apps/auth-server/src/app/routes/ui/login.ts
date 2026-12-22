@@ -46,7 +46,6 @@ import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { uiStylesheetLink } from '../../helpers/ui-assets';
 import { upstreamProviderCatalog } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
-import { walletLoginOfferedIn } from '../../helpers/wallet-login-request';
 import { type LoginForm, loginFormSchema } from '../../schemas/auth';
 
 /**
@@ -65,7 +64,7 @@ import { type LoginForm, loginFormSchema } from '../../schemas/auth';
 /** The `Retry-After` of a sign-in refused because the failure ladder's store failed (#615). */
 const LADDER_UNAVAILABLE_RETRY_SECONDS = 5;
 
-/** The sign-in page's HTML: the form, an optional refusal and the wallet link. */
+/** The sign-in page's HTML: the form and an optional refusal. */
 function loginPage(opts: {
   returnTo: string;
   /** Per-request CSP nonce (issue #113) stamped onto the page's own inline <style>. */
@@ -80,31 +79,13 @@ function loginPage(opts: {
   error?: string;
   email?: string;
   /**
-   * Whether to offer the wallet-login entry point (#239). FAIL-CLOSED: the link
-   * is rendered only when the deployment can actually serve the flow — wallet
-   * federation on, a `VerifierProfile` selected and operable, a credential type
-   * configured. With none of that, the page presents no wallet flow at all
-   * rather than a link that refuses (#296, LOCKED).
-   */
-  walletLoginOffered: boolean;
-  /**
    * The realm's upstream providers the page offers (#639): a link each, to
    * the request the page was opened for, routed to the provider. Empty when
    * the page is for no authorization request, or the realm lists none.
    */
   upstreamProviders: readonly UpstreamProviderEntry[];
 }): string {
-  const {
-    returnTo,
-    cspNonce,
-    csrfToken,
-    realmHost,
-    error,
-    email,
-    walletLoginOffered,
-    upstreamProviders,
-  } = opts;
-  const walletLoginHref = `/ui/wallet-login?return_to=${encodeURIComponent(returnTo)}`;
+  const { returnTo, cspNonce, csrfToken, realmHost, error, email, upstreamProviders } = opts;
   return render(
     html`<!doctype html>
       <html lang="en">
@@ -174,11 +155,7 @@ function loginPage(opts: {
               <input type="password" name="password" autocomplete="current-password" required />
             </label>
             <button type="submit">Sign in</button>
-            ${
-              walletLoginOffered || upstreamProviders.length > 0
-                ? html`<div class="divider"><span>or</span></div>`
-                : ''
-            }
+            ${upstreamProviders.length > 0 ? html`<div class="divider"><span>or</span></div>` : ''}
             ${
               upstreamProviders.length > 0
                 ? html`<ul class="providers" aria-label="Sign in with another provider">
@@ -195,11 +172,6 @@ function loginPage(opts: {
                         </li>`
                     )}
                   </ul>`
-                : ''
-            }
-            ${
-              walletLoginOffered
-                ? html`<a class="alt-action" href="${walletLoginHref}">Sign in with your wallet</a>`
                 : ''
             }
           </form>
@@ -313,7 +285,6 @@ export default async function (fastify: FastifyInstance) {
           cspNonce: reply.cspNonce.style,
           realmHost: realmIssuerHost(requestRealm(request)),
           csrfToken,
-          walletLoginOffered: await walletLoginOfferedIn(fastify, requestRealm(request)),
           upstreamProviders: await upstreamProvidersFor(requestRealm(request).id, returnTo),
         })
       );
@@ -377,7 +348,6 @@ export default async function (fastify: FastifyInstance) {
             csrfToken: freshCsrf,
             error: 'Your session expired. Please try again.',
             email: body.email,
-            walletLoginOffered: await walletLoginOfferedIn(fastify, requestRealm(request)),
             upstreamProviders: await upstreamProvidersFor(requestRealm(request).id, returnTo),
           })
         );
@@ -410,7 +380,6 @@ export default async function (fastify: FastifyInstance) {
             csrfToken: cookieCsrf,
             error,
             email: body.email,
-            walletLoginOffered: await walletLoginOfferedIn(fastify, requestRealm(request)),
             upstreamProviders: await upstreamProvidersFor(requestRealm(request).id, returnTo),
           })
         );

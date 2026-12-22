@@ -15,7 +15,7 @@ import { env } from '../../config/env';
  *
  * #300 and #238 each shipped without this gate, both recording the same reason:
  * *"Nothing consumes the strategy today … it belongs with the first consumer."*
- * The consumer now exists — `routes/ui/wallet-login.ts` calls
+ * The consumer now exists — `helpers/wallet-sign-in-flow.ts` calls
  * `resolveWalletPresentation`, which builds the strategy for real — so the
  * premise is gone.
  *

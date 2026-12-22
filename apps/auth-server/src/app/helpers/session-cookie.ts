@@ -757,7 +757,7 @@ export async function setDeviceCookie(
  *
  * The binder is per FLOW, not per browser: the cookie carries a bounded set of
  * `handle → binder` bindings rather than one value. A single value would be
- * overwritten by the next `POST /ui/wallet-login` from the same browser — a
+ * overwritten by the next flow started from the same browser — a
  * second tab, or a re-submit while the first QR was still on screen — and
  * because a MISSING binder and a WRONG one are deliberately indistinguishable
  * from an expiry, the first flow would then report "expired" while its

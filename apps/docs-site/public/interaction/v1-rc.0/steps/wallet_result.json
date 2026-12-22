@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.qauth.dev/interaction/v1-rc.0/steps/wallet_result.json",
+  "title": "urn:qauth:ia:wallet_result:v1-rc.0",
+  "description": "Shows the end of a wallet’s presentation (#620), as a closed `outcome` the page words. After `signed_in` the person is signed in already, in the tab the wallet opened: the answer completes the request in the tab that started it, so a page answers it at once and needs no click. It does so once: when that session has ended since, the answer is refused as an expired interaction’s is and the step stays, and a cancel ends the interaction. After `linked` or `rebound` the credential is on the account, and the answer goes back to the account page. After any other outcome nothing changed, and the answer starts again, at `wallet` or `wallet_link`; after `conflict` and `unavailable`, which a new try cannot change, it goes back to the sign-in’s first step or to the account page. A refused sign-in is `rejected` whatever the reason: a declined or invalid credential, an issuer the realm does not trust, an account that does not exist or is disabled. The reason is in the server’s log and never on the wire. Beside a sign-in that did not complete it offers `sign_in`, the way back to the sign-in’s first step. Works without JavaScript.",
+  "x-qauth-transports": [
+    "interaction"
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "urn:qauth:ia:wallet_result:v1-rc.0",
+      "description": "The step name."
+    },
+    "params": {
+      "$ref": "#/$defs/params"
+    },
+    "answer": {
+      "$ref": "#/$defs/answer"
+    },
+    "personal": {
+      "$ref": "#/$defs/personal"
+    },
+    "amr": {
+      "$ref": "#/$defs/amr"
+    }
+  },
+  "required": [
+    "type",
+    "params",
+    "answer",
+    "personal",
+    "amr"
+  ],
+  "examples": [
+    {
+      "type": "urn:qauth:ia:wallet_result:v1-rc.0",
+      "params": {
+        "purpose": "sign_in",
+        "outcome": "rejected"
+      },
+      "answer": {},
+      "personal": {},
+      "amr": []
+    }
+  ],
+  "$defs": {
+    "params": {
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "sign_in",
+            "link"
+          ],
+          "description": "What the credential is for: to sign in (`sign_in`), or to be added to the account of the signed-in person (`link`)."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "signed_in",
+            "linked",
+            "rebound",
+            "conflict",
+            "rejected",
+            "expired",
+            "unavailable"
+          ],
+          "description": "How it ended: `signed_in`; `linked`, a credential added; `rebound`, the account’s own credential replaced; `conflict`, the credential is linked to another account; `rejected`; `expired`, the request ended first; `unavailable`, the realm takes no wallet credentials now."
+        }
+      },
+      "required": [
+        "purpose",
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "purpose": "sign_in",
+          "outcome": "rejected"
+        }
+      ]
+    },
+    "answer": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "personal": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "amr": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [],
+      "description": "The RFC 8176 `amr` values a successful answer adds to the transaction: none, because the step proves no authenticator."
+    }
+  }
+}

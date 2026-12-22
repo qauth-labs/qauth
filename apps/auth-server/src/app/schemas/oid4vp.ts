@@ -169,7 +169,7 @@ export function isEncryptedDirectPostRequest(
  * Error Responses".
  *
  * QAuth emits the member for a SAME-DEVICE request only: an absolute URI under
- * the issuer, `/ui/wallet-login/return?response_code=<43 base64url chars>`,
+ * the issuer, `/interaction/v1-rc.0/wallet/return?response_code=<43 base64url chars>`,
  * on both the accepted path and the wallet-reported-error path, because HAIP
  * 1.0 §5.1 makes it a MUST there and its MUST has no success qualifier. A
  * CROSS-DEVICE request gets the empty object — §14.2: the technique "is not

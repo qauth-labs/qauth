@@ -3,7 +3,7 @@ title: Wallet sign-in (OID4VP)
 description: The browser wallet-login flow — the asserted-identifier step, the same-device / cross-device choice and the Response Code return leg, fail-closed gating, account linking, and how to turn the flow on.
 sidebar:
   order: 7
-lastVerified: '2026-09-11'
+lastVerified: '2026-12-22'
 experimental: true
 ---
 
@@ -55,7 +55,7 @@ step, and what is deliberately not built yet. Implements
 > Response Endpoint hands the wallet a `redirect_uri` carrying a single-use
 > Response Code (OID4VP 1.0 §8.2 / §14.2, HAIP 1.0 §5.1) and only the browser
 > that started the flow can spend it; a sign-in started with **Scan with a
-> wallet on another device** completes by polling exactly as before. See
+> wallet on another device** completes in the tab that shows the code. See
 > [The flow](#the-flow) and [ADR-013](/reference/records/adr/013-same-device-return-leg/).
 >
 > **Behaviour change (2026-11-07): linking is same-device only.** A wallet is
@@ -67,27 +67,42 @@ step, and what is deliberately not built yet. Implements
 
 ## Where it lives
 
-The browser-facing screens are server-rendered by `apps/auth-server`, next to the
-password login they extend:
+The pages are the [ceremony app](/integrate/hosted-ui/)'s, and the flow behind
+them is the [Interaction API](/reference/interaction-api/)'s, like every other
+sign-in page (#620). A page's URL holds the interaction's id and nothing else:
+no return URL, no handle and nothing of the wallet's request.
 
-| Path                                  | What it does                                                                                                                       |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /ui/login`                       | Password form; offers a **Sign in with your wallet** link when the flow is usable                                                  |
-| `GET /ui/wallet-login`                | Collects the account identifier the user asserts                                                                                   |
-| `POST /ui/wallet-login`               | Issues an OID4VP request; `device=this` renders the deep link, `device=other` (or absent) the QR code                              |
-| `GET /ui/wallet-login/:handle`        | Re-renders a flow in progress; the no-JavaScript refresh path                                                                      |
-| `GET /ui/wallet-login/:handle/status` | Polled by the page; completes a cross-device sign-in when the wallet has responded, and a same-device one once its return leg has  |
-| `GET /ui/wallet-login/return`         | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)       |
-| `GET /ui/wallet-link`                 | **Signed-in only.** Confirmation screen for linking a wallet credential (#238)                                                     |
-| `POST /ui/wallet-link`                | Starts a linking flow for a wallet on this device; renders the deep link, never a QR code; refuses `device=other`                  |
-| `GET /ui/wallet-link/:handle`         | Re-renders a linking flow; the no-JavaScript refresh path                                                                          |
-| `POST /auth/link/wallet`              | JSON API: starts a linking flow (session cookie + `X-CSRF-Token`; optional `{ "device": "this" }`, `other` refused)                |
-| `GET /auth/link/wallet/:handle`       | JSON API: polls; reports the outcome once the return leg has completed the link                                                    |
-| `POST /oid4vp/response`               | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow |
-| `GET /oid4vp/request/:handle`         | The `request_uri` a **wallet** fetches a signed request object from (#377)                                                         |
+> **Behaviour change (#620).** The auth server no longer serves
+> `/ui/wallet-login` and `/ui/wallet-link`, and `/ui/login` has no wallet link.
+> Wallet sign-in and the hosted link page need the ceremony app
+> (`INTERACTION_UI_ENABLED` and `CEREMONY_APP_DEPLOYED`). The JSON API below
+> works without it. A link to `/ui/wallet-link` in your own account page becomes
+> `/interaction/v1-rc.0/wallet/link`.
 
-`libs/ui` is the React primitive set used by the developer portal; it is not
-involved here.
+The steps, all under `urn:qauth:ia:<name>:v1-rc.0`:
+
+| Step                  | What the page shows                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `wallet`              | The account identifier and where the wallet is. The sign-in's first step offers it when the flow can be served |
+| `wallet_link`         | **Signed-in only.** The confirmation of a link (#238), for a wallet on this device alone                       |
+| `wallet_presentation` | The wait: "Open my wallet" for `device=this`, a QR code for `device=other`                                     |
+| `wallet_result`       | How it ended, as a closed `outcome`                                                                            |
+
+And the routes, all on the auth server:
+
+| Path                                          | What it does                                                                                                                       |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /interaction/v1-rc.0/wallet/link`        | Starts a link for the browser's session and shows its page; a signed-out browser signs in first and comes back                     |
+| `GET /interaction/v1-rc.0/wallet/return`      | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)       |
+| `GET /interaction/v1-rc.0/<id>/wallet-status` | The one place a page asks how the wallet stands: `pending`, `ready` or `moved`. It completes nothing                               |
+| `GET /interaction/v1-rc.0/<id>/qr-code`       | The QR code of the request, for a wallet on another device; none for a request longer than 1,059 bytes                             |
+| `POST /auth/link/wallet`                      | JSON API: starts a linking flow (session cookie + `X-CSRF-Token`; optional `{ "device": "this" }`, `other` refused)                |
+| `GET /auth/link/wallet/:handle`               | JSON API: polls; reports the outcome once the return leg has completed the link                                                    |
+| `POST /oid4vp/response`                       | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow |
+| `GET /oid4vp/request/:handle`                 | The `request_uri` a **wallet** fetches a signed request object from (#377)                                                         |
+
+The return leg and the link's start stand outside `/ui/` because the reverse
+proxy strips QAuth's cookies from every `/ui/` request, and both need them.
 
 ## The flow
 
@@ -99,9 +114,9 @@ involved here.
    the password provider normalizes an email, because it lands in the same
    `user_credentials.external_sub` column.
 
-   It is never looked up at this step. Every submission renders the pending page
-   — a QR code or a deep link — whether or not the account exists, so the screen
-   is not an account oracle.
+   It is never looked up at this step. Every submission leads to the page that
+   waits — a QR code or a deep link — whether or not the account exists, so the
+   screen is not an account oracle.
 
    The identifier must belong to an account the wallet was linked to. A
    presentation on an identifier with no account is refused exactly like one on
@@ -110,59 +125,69 @@ involved here.
 
 2. **The user says where the wallet is.** The identifier form has two submit
    buttons on the one form — **Use a wallet on this device** (`device=this`) and
-   **Scan with a wallet on another device** (`device=other`). An absent field is
-   cross-device, so anything built before #405 keeps the path it had. The
+   **Scan with a wallet on another device** (`device=other`). An answer with an
+   identifier and no device is refused (`invalid_answer`). The
    choice is written atomically with the request: `same_device` on the
    request-state row and `sameDevice` on the flow record. A boolean names no
    browser, so the wallet-side row still cannot.
 
 3. **The server issues a presentation request.** An OID4VP 1.0 Authorization
    Request (`response_type=vp_token`, `response_mode=direct_post`) is built under
-   the active `VerifierProfile`, its `state` digest is persisted, and the pending
-   page renders **exactly one** affordance for the wallet invocation URI: the
-   **Open my wallet** deep link — a plain user-gesture `href` — for a
-   same-device flow ("Opening your wallet on this device… When you're done,
-   your wallet will bring you back here."), the QR code for a cross-device one
-   ("Waiting for your wallet…"). Both carry a **Start again** link to a fresh
-   flow with the other choice available. The URI itself is **opaque to the
-   UI**: under `oid4vp-1.0-base` it carries the request inline; under a profile
-   that mandates signed requests it is a `request_uri` reference to a signed JAR
-   the wallet fetches from `GET /oid4vp/request/:handle` (#377). The page
-   renders what the backend produced, and which form it is follows from the
-   Client Identifier Prefix rather than from a setting.
+   the active `VerifierProfile`, its `state` digest is persisted, and the
+   `wallet_presentation` step offers **exactly one** affordance for the wallet
+   invocation URI: the **Open my wallet** deep link — a plain user-gesture
+   `href` — for a same-device flow, the QR code for a cross-device one. Both
+   carry **Start again**, which ends this request and asks again, and **Cancel
+   and sign in with a password**. The URI is **opaque to the UI**: under
+   `oid4vp-1.0-base` it carries the request inline; under a profile that
+   mandates signed requests it is a `request_uri` reference to a signed JAR the
+   wallet fetches from `GET /oid4vp/request/:handle` (#377). Which form it is
+   follows from the Client Identifier Prefix rather than from a setting.
+
+   The deep link is personal data of the step: only the browser that holds the
+   interaction's cookie reads it, so the ceremony app's server never sees it and
+   the page's script puts it on the button. Without JavaScript the QR code still
+   shows and "Check whether your wallet has responded" still works; the
+   same-device button does not.
 
 4. **The wallet responds.** It posts the Authorization Response to
    `POST /oid4vp/response`, which redeems the single-use `state` and publishes a
    transport signal. That signal says a structurally valid `vp_token` came back —
    nothing about who presented it. The endpoint answers `200` with a JSON object
    (OID4VP 1.0 §8.2): `{}` for a cross-device flow, and for a same-device flow
-   `{ "redirect_uri": "<issuer>/ui/wallet-login/return?response_code=…" }` — a
+   `{ "redirect_uri": "<issuer>/interaction/v1-rc.0/wallet/return?response_code=…" }` — a
    fresh, single-use Response Code minted in the same statement that redeemed
    the row, on the accepted path **and** on a wallet-reported error (§8.2
    permits the member "for Error Responses"; HAIP 1.0 §5.1's MUST has no
    success qualifier).
 
-5. **The browser is told — two ways.**
-   - **Cross-device:** the page polls the status endpoint every three seconds.
-     On completion it navigates to the original `return_to`; on any failure it
-     shows one fixed sentence. Byte-for-byte the pre-#405 behaviour.
+5. **The browser is told — two ways.** While it waits, the page's script asks
+   `GET /interaction/v1-rc.0/<id>/wallet-status` at the interval the step names
+   (three seconds). The status completes nothing; once it is `ready` the page
+   answers the step, and that answer, with its CSRF value, does the work.
+   - **Cross-device:** the answer validates the presentation, mints the session
+     and finishes the interaction, so the browser goes on to the client. A
+     failure leads to `wallet_result`, which shows one fixed sentence.
    - **Same-device:** the wallet follows the `redirect_uri`, in a **new** tab,
-     to `GET /ui/wallet-login/return`. The route spends the code first (one
-     guarded `UPDATE` — unknown, expired, replayed and cross-device codes all
-     fail it identically), then matches the row against the flows this browser's
-     signed binder cookie names, and only then runs the one state machine: the
-     session is minted exactly as by polling and a "You're signed in" page tells
-     the user to go back to the tab where they started — that tab's next poll
-     consumes a done-marker and navigates to `return_to` on its own, so the
-     OAuth client's `state` and PKCE verifier are still in the tab that
-     continues. The poll **never** completes a same-device flow: it answers
-     `pending` after the presentation arrives, and if the redirect has not
-     landed within 180 s (the code's own lifetime) it rejects the presentation
-     outright, with a reason in the log. A landing in a browser that does not
-     hold the flow's binder — a different browser, an in-app browser with its
-     own cookie jar, a replayed code — spends the code, discards the parked
-     presentation, and the initiating tab is told `rejected`; the page it
-     renders is one refusal page for every such case, with no "Try again".
+     to `GET /interaction/v1-rc.0/wallet/return`. The route spends the code
+     first (one guarded `UPDATE` — unknown, expired, replayed and cross-device
+     codes all fail it identically), then matches the row against the flows this
+     browser's signed binder cookie names and against the interaction its flow
+     cookie holds, and only then runs the one state machine. The session is
+     minted and a "You're signed in" page tells the user to go back to the tab
+     where they started. That tab finds the interaction at `wallet_result` with
+     `signed_in` (the status says `moved`) and goes on by itself, so the OAuth
+     client's `state` and PKCE verifier are still in the tab that continues. A
+     wallet that declined, or a credential that is refused, sends the browser to
+     the interaction's page, which says so. An answer from the waiting page
+     **never** completes a same-device flow: the step stays as it is after the
+     presentation arrives, and if the redirect has not landed within 180 s (the
+     code's own lifetime) the presentation is rejected outright, with a reason in
+     the log. A landing in a browser that does not hold the flow's binder and its
+     interaction — a different browser, an in-app browser with its own cookie
+     jar, a replayed code — spends the code, discards the parked presentation,
+     and the tab that started is told `rejected`; the page it renders is one
+     refusal page for every such case, with no "Try again".
 
 ## Scope decision — QR / deep link only
 
@@ -407,12 +432,13 @@ never registered and no wallet login exists to produce a level.
 
 ## Security properties
 
-- **Login CSRF.** The identifier form carries the same signed double-submit
-  `__Host-` CSRF cookie the password form uses, checked before any presentation
-  request is minted.
+- **Login CSRF.** Every step's answer carries the CSRF value of that step of the
+  interaction and comes from the realm's own origin, both checked before any
+  presentation request is minted.
 - **Browser binding.** A flow handle is unguessable, but unguessable is not bound:
   a handle can be mailed. A separate signed `__Host-qauth_wallet_flow` cookie is
-  minted on the POST that creates the flow and required on every read, so an
+  minted on the answer that creates the flow and required, beside the
+  interaction's own `__Host-qauth_flow` cookie, wherever the flow moves on, so an
   attacker cannot start a flow, present their own credential and hand the victim a
   URL that signs the victim in as the attacker.
 - **Single use, and short.** The presentation request expires in five minutes and
@@ -428,13 +454,13 @@ never registered and no wallet login exists to produce a level.
   in one guarded `UPDATE` **before** looking at the browser, then requires the
   flow's binder cookie as well — two cryptographically random values, one
   managing state with the wallet and one proving the browser, which is OID4VP
-  1.0 §14.3.3's second option. The poll never completes such a flow (§14.2:
-  the frontend MUST pass the Response Code), so the poll and the return leg
-  cannot race. A code that lands anywhere is dead everywhere: a return in a
+  1.0 §14.3.3's second option. The waiting page never completes such a flow
+  (§14.2: the frontend MUST pass the Response Code), so the page and the return
+  leg cannot race. A code that lands anywhere is dead everywhere: a return in a
   different browser or user session spends it and discards the presentation
   (HAIP 1.0 §5.1), and a redirect never followed rejects it at the 180 s
-  deadline. The code rides a query parameter so the `<noscript>` twin keeps
-  working; in return every response of the route is `Cache-Control: no-store`
+  deadline. The code rides a query parameter so the return works without
+  JavaScript; in return every response of the route is `Cache-Control: no-store`
   and `Referrer-Policy: no-referrer`, both terminal pages scrub it from the
   address bar with a nonced `history.replaceState`, and the request log
   redacts `response_code`. The cross-device sign-in flow has no equivalent —
@@ -448,19 +474,17 @@ never registered and no wallet login exists to produce a level.
   from a malformed presentation; on a login screen, distinguishing "no such
   account" from "credential rejected" would hand any anonymous visitor an account
   oracle. The specific reason is logged server-side only.
-- **CSP.** The polling script is the only inline script the server emits and it
-  carries the per-request nonce; `script-src` stays `'self'` with no
-  `'unsafe-inline'`. The QR code is inline SVG with presentation attributes, so no
-  style relaxation is needed either.
+- **CSP.** The pages run under the ceremony app's strict policy: their script is
+  a file of the realm origin, with no inline script and no style relaxation. The
+  QR code is an SVG image the auth server draws.
 
 ## Accessibility and language
 
-The screens follow the existing login/consent pattern: `lang="en"`, labels
-wrapping their controls, `aria-describedby` on the identifier hint, `role="alert"`
-on errors, an `aria-live="polite"` status region for the wait, an `aria-label` on
-the QR image, and a `<noscript>` path that refreshes the same flow server-side.
-QAuth has no i18n framework today; when one lands, these strings localize with the
-rest of the sign-in copy.
+The pages follow the ceremony app's other pages: labelled fields, refusals in
+`role="alert"`, a polite status region for the wait, a text alternative on the QR
+code, and every sentence from the message catalog, so they are translated with
+the rest of the sign-in. They are checked for WCAG 2.2 AA in light and dark mode
+with every change (`apps/ui-checks`).
 
 ## The authentication seam
 
@@ -501,7 +525,7 @@ The wallet posts to an endpoint nobody authenticated (`POST /oid4vp/response`,
 OID4VP 1.0 §8.2 — a wallet has no client credentials). That endpoint decides
 nothing: it redeems the single-use `state`, structurally parses the `vp_token`,
 and **parks** the presented bytes under the `state` digest. Validation then runs
-on the cookie-bound browser poll — or, for a same-device flow, on the
+on the cookie-bound answer of the waiting page — or, for a same-device flow, on the
 cookie-bound return leg that also carries the Response Code — where the session
 and the asserted identifier exist, and where the expensive signature work is not
 on an anonymous surface.
@@ -533,12 +557,12 @@ never creates one (ADR-009 §1, amended 2026-10-19), so a person who has only a
 wallet first creates an account, signs in, and links the wallet here. Wallet-first
 sign-up arrives with the hosted sign-up pages (ADR-017).
 
-Two entry points, both requiring a session: the server-rendered screens at
-`/ui/wallet-link` (confirmation → open the wallet → outcome, the same chrome as
-the sign-in screens) and the JSON API at `POST /auth/link/wallet` for a
-first-party settings UI. QAuth ships no account-management page today, so
-`/ui/wallet-link` is the affordance a deployment links to from its own account
-screen.
+Two entry points, both requiring a session: the hosted pages, started at
+`/interaction/v1-rc.0/wallet/link` (confirmation → open the wallet → outcome,
+then back to the account page), and the JSON API at `POST /auth/link/wallet` for
+a first-party settings UI. The hosted account page does not link to the first
+one yet, so a deployment links to `/interaction/v1-rc.0/wallet/link` from its own
+account screen.
 
 ### Same device only
 
@@ -546,18 +570,19 @@ A wallet is linked only from a browser on the **same device** as the wallet
 ([ADR-013](/reference/records/adr/013-same-device-return-leg/), amended
 2026-11-07). Wallet sign-in still offers both devices; linking does not.
 
-- The confirmation form has one button, **Use a wallet on this device**
-  (`device=this`). The pending page renders the **Open my wallet** deep link
+- The confirmation page has one button, **Use a wallet on this device**
+  (`device=this`). The page that waits shows the **Open my wallet** deep link
   and no QR code.
 - The wallet answers `POST /oid4vp/response` and is handed a `redirect_uri`
   carrying a single-use Response Code. The link completes when the wallet
   brings the **same browser**, signed in as the same account, back to
-  `GET /ui/wallet-login/return`. The poll never completes a link: it answers
-  `pending`, then the outcome once.
+  `GET /interaction/v1-rc.0/wallet/return`. A page or an application that waits
+  never completes a link: the JSON API's poll answers `pending`, then the
+  outcome once.
 - A request for the cross-device mode is refused. `POST /auth/link/wallet`
-  with `{ "device": "other" }`, or the form posting `device=other`, answers
-  `400` `validation_error` with `errors` naming `/device`. An absent `device`
-  means same-device.
+  with `{ "device": "other" }` answers `400` `validation_error` with `errors`
+  naming `/device`, and an answer to the `wallet_link` step with it `400`
+  `invalid_answer`. An absent `device` means same-device for the JSON API.
 - A link flow started cross-device before the upgrade is answered `rejected`
   when it is polled, and nothing is linked.
 
@@ -819,14 +844,16 @@ Both suites also drive the same-device return leg (#405) on their profile: a
 sign-in started with `device=this` whose mock wallet parses the `redirect_uri`
 out of the acknowledgement and follows it with the initiating browser's cookie
 jar, landing on the signed-in page and proving the session through the original
-jar once its poll has consumed the done-marker; a wrong or replayed code
-refused; a landing from a fresh cookie jar refused, with the initiating poll
-answering `rejected` and no session minted; a redirect never followed, with the
-poll pending until the deadline and rejected after it; a cross-device sign-in
-(`device` omitted) acknowledged with `{}` and completed by polling exactly as
-before; and the link flow, which is same-device only: the base suite also
+jar once its interaction has gone on; a wrong or replayed code
+refused; a landing from a fresh cookie jar refused, with the interaction that
+started it at `rejected` and no session minted; a redirect never followed, with
+the interaction waiting until the deadline and rejected after it; a cross-device
+sign-in (`device=other`) acknowledged with `{}` and completed by the answer of
+the waiting page; and the link flow, which is same-device only: the base suite also
 pins that a cross-device link is refused at both starts, and that a
 cross-device link flow left from before the upgrade is refused on its poll. The
+suites drive the Interaction API in the ceremony app's place; `apps/ui-checks`
+drives the ceremony app's pages in a browser. The
 mock wallet's acknowledgement parser is I/O-free and imports nothing from the
 verifier.
 

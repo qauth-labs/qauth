@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
  * for #405 (ADR-013).
  *
  * Driven directly — no route module in between — so each property is pinned
- * where it lives. The route suites (`routes/ui/wallet-link.test.ts`,
+ * where it lives. The route suites (`routes/interaction-wallet.test.ts`,
  * `routes/auth/link-wallet.test.ts`) prove the surfaces call this with the
  * right `via`; this suite proves what each `via` does. The presentation seam
  * is mocked for the reason `helpers/wallet-presentation.test.ts` gives: the

@@ -1397,7 +1397,7 @@
         "tags": [
           "Interaction"
         ],
-        "description": "Draw the QR code of the current step as an SVG image (#654): the `totp_setup` step's `otpauth://` URI, for a page without JavaScript. Another step gets 410 `already_shown`. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
+        "description": "Draw the QR code of the current step as an SVG image: the `totp_setup` step's `otpauth://` URI (#654), or the presentation request of a `wallet_presentation` step whose wallet is on another device (#620). For a page without JavaScript. Another step gets 410 `already_shown`. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
         "x-qauth-stability": "stable",
         "parameters": [
           {
@@ -1472,6 +1472,80 @@
           "Interaction"
         ],
         "description": "Read the key of the current `totp_setup` step as plain text (#654), for manual entry on a page without JavaScript. Another step gets 410 `already_shown`. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
+        "x-qauth-stability": "stable",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "interactionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/{interactionId}/wallet-status": {
+      "get": {
+        "tags": [
+          "Interaction"
+        ],
+        "description": "Ask how the wallet's presentation of the current `wallet_presentation` step stands (#620): `pending`, `ready` once the page should answer the step, or `moved` once the interaction stands at another one. It completes nothing. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
         "x-qauth-stability": "stable",
         "parameters": [
           {
@@ -1869,6 +1943,104 @@
         ],
         "description": "The OpenAPI 3.1 document of the Interaction API v1-rc.0, with one JSON Schema per step (ADR-019 Decision 6). The same document the docs site publishes. Unauthenticated, cacheable.",
         "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/wallet/return": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "Same-device return leg of a wallet presentation (OID4VP 1.0 §8.2 / §14.2, HAIP 1.0 §5.1). The wallet redirects the browser here with the single-use Response Code (43 base64url characters) it received from the direct_post Response Endpoint; the code is spent first, then matched against the flows this browser holds, and the sign-in or the link completes only in the browser and the interaction that started it. Every refusal renders one identical page. Issues #405, #620.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "response_code",
+            "required": false
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/wallet/link": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "Start adding a wallet credential to the signed-in account (#238, #620). A signed-in browser gets 303 to the ceremony page of a new interaction, which asks the person to confirm; a signed-out browser gets 303 to a sign-in that comes back here. The redirect carries the interaction id alone and sets the flow cookie.",
+        "x-qauth-stability": "experimental",
         "responses": {
           "200": {
             "description": "Default Response"
@@ -6308,7 +6480,7 @@
         "tags": [
           "Auth"
         ],
-        "description": "Start linking a wallet credential to the signed-in account. Requires a valid session cookie and an `X-CSRF-Token` header matching the per-session token returned by `GET /consents`. Issues an OID4VP 1.0 presentation request in LINKING mode: the validated response is bound to the caller's authenticated users.id and is never used to resolve or create an account (ADR-009 §5). Linking is same-device only (ADR-013, amended 2026-11-07): the wallet must be on the device the browser runs on, the link completes on the browser's return leg at `GET /ui/wallet-login/return`, and the poll answers `pending` until then (OID4VP 1.0 §14.2, HAIP 1.0 §5.1). The optional `device` field accepts only `this`, which is also what an absent field or body means; `other` (cross-device) is refused with `400` `validation_error`. Issues #238, #405.",
+        "description": "Start linking a wallet credential to the signed-in account. Requires a valid session cookie and an `X-CSRF-Token` header matching the per-session token returned by `GET /consents`. Issues an OID4VP 1.0 presentation request in LINKING mode: the validated response is bound to the caller's authenticated users.id and is never used to resolve or create an account (ADR-009 §5). Linking is same-device only (ADR-013, amended 2026-11-07): the wallet must be on the device the browser runs on, the link completes on the browser's return leg at `GET /interaction/v1-rc.0/wallet/return`, and the poll answers `pending` until then (OID4VP 1.0 §14.2, HAIP 1.0 §5.1). The optional `device` field accepts only `this`, which is also what an absent field or body means; `other` (cross-device) is refused with `400` `validation_error`. Issues #238, #405.",
         "requestBody": {
           "required": false,
           "content": {
@@ -25270,503 +25442,6 @@
                 }
               }
             }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/wallet-link": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Renders the wallet-linking confirmation screen for the signed-in user. Issue #238.",
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Starts a wallet-linking flow for the signed-in user and issues an OID4VP presentation request for a wallet on this device. Linking is same-device only (ADR-013, amended 2026-11-07): the form field `device` accepts only `this`, which is also what an absent field means, and `other` (cross-device) is refused with `400` `validation_error`. Issues #238, #405.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "csrf_token": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "device": {
-                    "type": "string",
-                    "enum": [
-                      "this"
-                    ]
-                  }
-                },
-                "required": [
-                  "csrf_token"
-                ]
-              }
-            }
-          }
-        },
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/wallet-link/{handle}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Re-renders a wallet-linking flow in progress, completing it if the wallet has responded. Also the no-JavaScript refresh path. Issue #238.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "handle",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/wallet-login": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Renders the wallet sign-in screen, which collects the account identifier the user asserts (ADR-009). Issue #239.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "query",
-            "name": "return_to",
-            "required": false
-          }
-        ],
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Starts a wallet sign-in: records the asserted account identifier and issues an OID4VP presentation request. Issue #239.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "identifier": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 320
-                  },
-                  "return_to": {
-                    "type": "string"
-                  },
-                  "csrf_token": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "device": {
-                    "default": "other",
-                    "type": "string",
-                    "enum": [
-                      "this",
-                      "other"
-                    ]
-                  }
-                },
-                "required": [
-                  "identifier",
-                  "csrf_token"
-                ]
-              }
-            }
-          }
-        },
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/wallet-login/{handle}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Re-renders a wallet sign-in in progress, advancing it if the wallet has responded. Also the no-JavaScript refresh path. Issue #239.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "handle",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/wallet-login/{handle}/status": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Polled by the wallet sign-in screen. Reports whether the direct_post presentation response has arrived, and completes the sign-in when it has. Issue #239.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "handle",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "pending",
-                        "complete",
-                        "expired",
-                        "rejected"
-                      ]
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "redirect_to": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/wallet-login/return": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Same-device return leg of a wallet sign-in (OID4VP 1.0 §8.2 / §14.2, HAIP 1.0 §5.1). The wallet redirects the browser here with the single-use Response Code (43 base64url characters) it received from the direct_post Response Endpoint; the code is spent first, then matched against the flows this browser holds, and the sign-in completes only in the browser that started it. Every refusal renders one identical page. Issue #405.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "query",
-            "name": "response_code",
-            "required": false
-          }
-        ],
-        "x-qauth-stability": "experimental",
-        "responses": {
-          "200": {
-            "description": "Default Response"
           },
           "421": {
             "description": "Misdirected Request",

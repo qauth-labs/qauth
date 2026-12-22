@@ -282,7 +282,7 @@ describe('federationEnvSchema (OID4VP_WALLET_INVOCATION_ENDPOINT — #239)', () 
   });
 
   /**
-   * The value is rendered into an `href` (`routes/ui/wallet-login.ts`), so a
+   * The value is rendered into an `href` (the ceremony app's wallet page), so a
    * script-capable scheme here is an XSS primitive handed to whoever writes the
    * deployment's environment. Operator-supplied is not the same as trusted: a
    * leaked CI variable, a copy-pasted Helm value or a compromised secrets store

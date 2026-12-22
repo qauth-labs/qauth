@@ -1,8 +1,10 @@
+import { stepUrn, walletStatusPath } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  answerInteractionStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -42,9 +44,9 @@ import {
  * nothing, and a revoked verifiable credential authenticated a user exactly like
  * a live one.
  *
- * Every assertion below therefore runs through the REAL flow — the rendered
- * login form, the wallet invocation URI, an OID4VP `direct_post`, the flow
- * poll, and the account store behind it — against a real Postgres and a real
+ * Every assertion below therefore runs through the REAL flow — the interaction's
+ * wallet steps (#620), the wallet invocation URI, an OID4VP `direct_post`, the
+ * page's answer, and the account store behind it — against a real Postgres and a real
  * Redis. A unit test cannot distinguish "the gate is wired" from "the gate
  * exists"; that is the whole lesson of #378.
  *
@@ -156,6 +158,7 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
     if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
+      INTERACTION_UI_ENABLED: 'true',
       WALLET_FEDERATION_ENABLED: 'true',
       OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
       OID4VP_REQUESTED_VCT: DEFAULT_VCT,
@@ -196,25 +199,31 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
   interface SignInObservation {
     /** HTTP status of the `direct_post` response endpoint. */
     readonly directPostStatus: number;
-    /** HTTP status of the flow poll. */
-    readonly pollStatus: number;
-    /** The poll body, verbatim — this is the whole client-visible outcome. */
-    readonly pollBody: string;
+    /** What the page read while it waited: the body of the wallet status. */
+    readonly waited: string;
+    /** HTTP status of the page's answer, once the wallet had responded. */
+    readonly answerStatus: number;
+    /**
+     * The answer's body — this is the whole client-visible outcome — but for
+     * the two values that name this one interaction's state.
+     */
+    readonly answerBody: string;
     readonly jar: CookieJar;
   }
 
   /**
    * Run a complete wallet sign-in and record everything a caller sees.
    *
-   * Cross-device throughout — no `device` choice is posted (#405), so the
-   * flow is the QR-and-poll one every scenario here was written against.
+   * Cross-device throughout: the QR code, and the page that waits beside it.
    */
   async function signInWithWallet(
     app: FastifyInstance,
     wallet: MockWallet,
     identifier: string
   ): Promise<SignInObservation> {
-    const flow = await startWalletLogin(app, identifier);
+    const flow = await startWalletLogin(app, identifier, {
+      client: { clientId: CLIENT_ID, redirectUri: REDIRECT_URI, scopes: SCOPES },
+    });
     const response = await wallet.buildResponse(flow.invocationUri);
 
     const posted = await app.inject({
@@ -224,26 +233,31 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       payload: new URLSearchParams(response.formBody).toString(),
     });
 
-    const polled = await app.inject({
+    const waited = await app.inject({
       method: 'GET',
-      url: `/ui/wallet-login/${flow.handle}/status`,
-      headers: {
-        ...(flow.jar.header() === undefined ? {} : { cookie: flow.jar.header() as string }),
-      },
+      url: walletStatusPath(flow.interactionId),
+      headers: { cookie: flow.jar.header() as string },
     });
-    flow.jar.absorb(polled.headers['set-cookie']);
+    const answered = await answerInteractionStep(app, flow, {
+      type: stepUrn('wallet_presentation'),
+    });
 
     return {
       directPostStatus: posted.statusCode,
-      pollStatus: polled.statusCode,
-      pollBody: polled.body,
+      waited: waited.body,
+      answerStatus: answered.statusCode,
+      answerBody: answered.body.replace(/"(csrf|expiresAt)":"[^"]*"/g, '"$1":""'),
       jar: flow.jar,
     };
   }
 
-  /** The terminal status word the poll reported. */
+  /** How the sign-in ended: `complete` once it went on, or the result step's own word. */
   function statusOf(observation: SignInObservation): string {
-    return (JSON.parse(observation.pollBody) as { status: string }).status;
+    const answer = JSON.parse(observation.answerBody) as
+      | { result: 'redirect' }
+      | { result: 'step'; interaction: { params: Record<string, { outcome?: string }> } };
+    if (answer.result === 'redirect') return 'complete';
+    return String(answer.interaction.params[stepUrn('wallet_result')]?.outcome);
   }
 
   /**
@@ -375,8 +389,9 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
         // BYTE-IDENTICAL, not merely "both rejected". "Is my credential revoked
         // yet?" must be unanswerable from the outside, and a difference in
         // status code, body or shape would answer it.
-        expect(refusedForStatus.pollBody).toBe(refusedForTrust.pollBody);
-        expect(refusedForStatus.pollStatus).toBe(refusedForTrust.pollStatus);
+        expect(refusedForStatus.answerBody).toBe(refusedForTrust.answerBody);
+        expect(refusedForStatus.answerStatus).toBe(refusedForTrust.answerStatus);
+        expect(refusedForStatus.waited).toBe(refusedForTrust.waited);
         expect(refusedForStatus.directPostStatus).toBe(refusedForTrust.directPostStatus);
 
         // Neither refusal wrote a credential row.

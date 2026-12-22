@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Wallet sign-in and wallet link on the ceremony app** ([#620],
+  ADR-019 Decisions 5 and 6, ADR-013). The wallet pages are steps of the
+  Interaction API (`wallet`, `wallet_link`, `wallet_presentation` and
+  `wallet_result`, all `v1-rc.0`), which the ceremony app draws with the
+  words they had. The sign-in's first page offers "Sign in with your
+  wallet" while wallet federation is on, a verifier profile is selected
+  and a credential type is set. A page asks how the wallet stands at
+  `GET /interaction/v1-rc.0/{interactionId}/wallet-status`, and
+  `GET /interaction/v1-rc.0/{interactionId}/qr-code` also draws the
+  request's QR code, for a request of up to 1,059 bytes (2,331 before; one
+  sent by value takes about 700). The wallet brings the browser back to
+  `GET /interaction/v1-rc.0/wallet/return`, with the Response Code and the
+  `__Host-qauth_wallet_flow` cookie as before, and
+  `GET /interaction/v1-rc.0/wallet/link` starts a link for a signed-in
+  person. No wallet page has a return address in its URL.
 - **Deleting one's own account** ([#692], ADR-018 §3, ADR-020 §3,
   ADR-019 Decision 7). The account console's sign-in and security
   section links to a page that says what goes with the account (its
@@ -718,6 +733,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **The auth server's own wallet pages** ([#620], ADR-019 Decision 5).
+  `/ui/wallet-login`, `/ui/wallet-link` and every path under them are gone,
+  and `/ui/login` has no wallet link: the ceremony app draws these pages
+  now. **Upgrading:** a deployment with `WALLET_FEDERATION_ENABLED` on needs
+  the ceremony app (`INTERACTION_UI_ENABLED` and `CEREMONY_APP_DEPLOYED`)
+  for wallet sign-in and for the hosted link page; without it only
+  `POST /auth/link/wallet` still works. A link to `/ui/wallet-link` becomes
+  `/interaction/v1-rc.0/wallet/link`. A wallet sign-in or link in progress
+  during the upgrade, six minutes at most, starts again. Opening a wallet on
+  the same device, which every link does, now needs JavaScript; the QR code
+  does not.
 - **The old consent routes** ([#691], ADR-020 §3). The account console
   lists and disconnects a person's connected apps through the account
   API, so three routes deprecated since v0.2 are gone and answer `404`:
@@ -9117,6 +9143,7 @@ It adds migrations 0068 and 0069.
 [#617]: https://github.com/qauth-labs/qauth/issues/617
 [#618]: https://github.com/qauth-labs/qauth/issues/618
 [#619]: https://github.com/qauth-labs/qauth/issues/619
+[#620]: https://github.com/qauth-labs/qauth/issues/620
 [#621]: https://github.com/qauth-labs/qauth/issues/621
 [#622]: https://github.com/qauth-labs/qauth/issues/622
 [#623]: https://github.com/qauth-labs/qauth/issues/623

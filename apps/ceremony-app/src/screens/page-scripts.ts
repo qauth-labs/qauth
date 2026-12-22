@@ -7,6 +7,7 @@ import {
   RESEND_SCRIPT_URL,
   SIGN_IN_SCRIPT_URL,
   SIGN_OUT_SCRIPT_URL,
+  WALLET_SCRIPT_URL,
 } from '../enhance/scripts';
 import { ADMIN_ENROLMENT_STEP } from './admin-enrolment/steps';
 import { APPROVAL_STEP } from './approval/steps';
@@ -23,6 +24,7 @@ import {
   WEBAUTHN_CREATE_STEP,
 } from './sign-up/steps';
 import { TOTP_SETUP_STEP } from './totp/steps';
+import { WALLET_PRESENTATION_STEP, WALLET_RESULT_STEP } from './wallet/steps';
 
 /**
  * The steps whose pages load the sign-in script (`enhance/sign-in.js`): the
@@ -92,8 +94,9 @@ const PASSKEY_STEPS: ReadonlySet<string> = new Set([
  * script (`enhance/sign-out.js`) for the `logout_confirm` step; the recovery
  * codes script (`enhance/recovery-codes.js`) alone for the `recovery_codes`
  * step (#650); the approval script (`enhance/approval.js`, #622) after the
- * sign-in and passkey scripts on the `approval` step's page; and none for
- * any other. The start page's route asks for them only when the app shows a
+ * sign-in and passkey scripts on the `approval` step's page; the wallet script
+ * (`enhance/wallet.js`, #620) after the sign-in script on the pages that wait
+ * for a wallet and say how it ended; and none for any other. The start page's route asks for them only when the app shows a
  * screen for the step; its error page loads the copy script alone.
  */
 export function pageScripts(
@@ -112,6 +115,12 @@ export function pageScripts(
     return [
       { src: SIGN_IN_SCRIPT_URL, defer: true },
       { src: RESEND_SCRIPT_URL, defer: true },
+    ];
+  }
+  if (step === WALLET_PRESENTATION_STEP || step === WALLET_RESULT_STEP) {
+    return [
+      { src: SIGN_IN_SCRIPT_URL, defer: true },
+      { src: WALLET_SCRIPT_URL, defer: true },
     ];
   }
   if (SIGN_IN_SCRIPT_STEPS.has(step)) {

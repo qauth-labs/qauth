@@ -16,7 +16,7 @@
       "section": "8.2",
       "level": "MUST",
       "quote": "The value of the redirect URI is an absolute URI as defined by [RFC3986] Section 4.3 and is chosen by the Verifier. The Verifier MUST include a fresh, cryptographically random value in the URL. This value is used to ensure only the receiver of the redirect can fetch and process the Authorization Response.",
-      "applies": "Conditional — triggers only when a redirect_uri is returned, which in QAuth means the flow was started with device=this; `redirect_uri` is `<JWT_ISSUER>/ui/wallet-login/return?response_code=<code>` — absolute, on the issuer origin (never the request's Host), carrying nothing but the code — and the code is 32 CSPRNG bytes minted per response by `generateOid4vpResponseCode` in libs/server/federation.",
+      "applies": "Conditional — triggers only when a redirect_uri is returned, which in QAuth means the flow was started with device=this; `redirect_uri` is `<JWT_ISSUER>/interaction/v1-rc.0/wallet/return?response_code=<code>` — absolute, on the issuer origin (never the request's Host), carrying nothing but the code — and the code is 32 CSPRNG bytes minted per response by `generateOid4vpResponseCode` in libs/server/federation.",
       "status": "covered",
       "evidenceMatch": "fresh, cryptographically random|is an absolute URI (under|on) the issuer"
     },
@@ -43,7 +43,7 @@
       "section": "14.2",
       "level": "MUST",
       "quote": "the Verifier's Response URI MUST require the frontend to pass the respective Response Code when fetching the Authorization Response. That stops session fixation attacks as long as the attacker is unable to get access to the Response Code.",
-      "applies": "Conditional — triggers only when a redirect_uri is returned, which in QAuth means the flow was started with device=this; the browser-side state machine (login and link alike) never completes a same-device flow by polling — the poll answers `pending` after the presentation arrives — and only GET /ui/wallet-login/return, carrying the code AND the flow's `__Host-qauth_wallet_flow` binder, resolves the parked presentation; the code is spent in one guarded UPDATE before the browser is asked anything, so it is single-use everywhere.",
+      "applies": "Conditional — triggers only when a redirect_uri is returned, which in QAuth means the flow was started with device=this; the browser-side state machine (login and link alike) never completes a same-device flow from the waiting page — the interaction stays at `wallet_presentation` after the presentation arrives — and only GET /interaction/v1-rc.0/wallet/return, carrying the code AND the flow's `__Host-qauth_wallet_flow` binder, resolves the parked presentation; the code is spent in one guarded UPDATE before the browser is asked anything, so it is single-use everywhere.",
       "status": "covered",
       "evidenceMatch": "the poll never completes a same-device|only with the browser binder"
     },
@@ -52,7 +52,7 @@
       "section": "14.2",
       "level": "RECOMMENDED",
       "quote": "When using the Response Mode direct_post without the further protection provided by the redirect URI, there is no session context for the Verifier to detect session fixation attempts. It is RECOMMENDED for the Verifiers to implement mechanisms to strengthen the security of the flow.",
-      "applies": "The cross-device (QR) sign-in flow on both profiles, which returns no `redirect_uri`; account linking is same-device only (ADR-013 as amended 2026-11-07). The mechanisms: the signed `__Host-qauth_wallet_flow` browser binder required on every poll (only the browser that started the flow can fetch its outcome), the asserted identifier under both strategies (the presentation must be entitled to the account the browser named: ADR-009 §1 for `asserted-lookup`, §2 as amended 2026-11-07 for `issuer-scoped-claim`; a presentation for another account is refused like one for an identifier with no account), the six-minute flow lifetime, and one uniform refusal. See docs/adr/013-same-device-return-leg.md#residual-cross-device-risk.",
+      "applies": "The cross-device (QR) sign-in flow on both profiles, which returns no `redirect_uri`; account linking is same-device only (ADR-013 as amended 2026-11-07). The mechanisms: the interaction's flow cookie and the signed `__Host-qauth_wallet_flow` browser binder required on every answer that asks for the outcome (only the browser that started the flow can fetch it), the asserted identifier under both strategies (the presentation must be entitled to the account the browser named: ADR-009 §1 for `asserted-lookup`, §2 as amended 2026-11-07 for `issuer-scoped-claim`; a presentation for another account is refused like one for an identifier with no account), the six-minute flow lifetime, and one uniform refusal. See docs/adr/013-same-device-return-leg.md#residual-cross-device-risk.",
       "status": "covered",
       "evidenceMatch": "wrong binder as expired"
     },
@@ -79,7 +79,7 @@
       "section": "14.3.3",
       "level": "MUST",
       "quote": "Implementations of this specification MUST have security mechanisms in place to prevent inadvertent requests against this internal interface.",
-      "applies": "The parked presentation (`wallet-presentation:<stateHash>` in Redis) is reachable only through the browser-side state machine, which the second of §14.3.3's listed options guards: the poll requires the flow's `__Host-qauth_wallet_flow` binder, and the same-device return leg requires that binder AND the single-use Response Code — two cryptographically random values, one managing state with the wallet, the other ensuring only the initiating browser can obtain the Authorization Response data.",
+      "applies": "The parked presentation (`wallet-presentation:<stateHash>` in Redis) is reachable only through the browser-side state machine, which the second of §14.3.3's listed options guards: the waiting page's answer requires the flow's `__Host-qauth_wallet_flow` binder, and the same-device return leg requires that binder AND the single-use Response Code — two cryptographically random values, one managing state with the wallet, the other ensuring only the initiating browser can obtain the Authorization Response data.",
       "status": "covered",
       "evidenceMatch": "only with the browser binder"
     }

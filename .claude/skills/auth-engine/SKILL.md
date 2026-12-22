@@ -46,8 +46,9 @@ belongs only in the provider registry, not in service routes.
     "finish" it, and never wire it into a login path. See `AGENTS.md`.
   - Wallet login itself **is merged**, flag-gated behind `WALLET_FEDERATION_ENABLED`
     (default off). It does **not** go through this provider: it runs on the dedicated
-    `/ui/wallet-login` + `/oid4vp/response` seam
-    (`apps/auth-server/src/app/routes/ui/wallet-login.ts`,
+    seam of the Interaction API's wallet steps + `/oid4vp/response`
+    (`apps/auth-server/src/app/helpers/wallet-interaction.ts`,
+    `apps/auth-server/src/app/routes/interaction-wallet.ts`,
     `apps/auth-server/src/app/routes/oid4vp/response.ts`), validated end-to-end against a
     mock wallet on the `oid4vp-1.0-base` profile.
   - `extractAttributes()` is implemented (#235) and is the half of this provider that does

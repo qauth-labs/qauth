@@ -1,0 +1,41 @@
+{
+  "page": "ceremony-app/start",
+  "description": "Sign in with a wallet on another device, with JavaScript off (#620): the first page leads to the wallet page, which asks for the account; scanning shows a QR code, and \"Check whether your wallet has responded\", which the page’s script presses by itself, signs in once the wallet answered.",
+  "steps": [
+    {
+      "goto": "/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24"
+    },
+    {
+      "submit": "Sign in with your wallet"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/d2FsbGV0LXN0ZXAtc2lnbi1pbi1pbnRlcmFjdGlvbi0",
+        "heading": "Sign in with your wallet"
+      }
+    },
+    {
+      "fill": {
+        "label": "Email or username",
+        "value": "alice@example.com"
+      }
+    },
+    {
+      "submit": "Scan with a wallet on another device"
+    },
+    {
+      "expect": {
+        "heading": "Present a credential",
+        "text": "Scan this code with the wallet on your other device."
+      }
+    },
+    {
+      "submit": "Check whether your wallet has responded"
+    },
+    {
+      "expect": {
+        "heading": "Signed in to the example client"
+      }
+    }
+  ]
+}

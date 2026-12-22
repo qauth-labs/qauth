@@ -304,7 +304,7 @@ function problemDetail(error: FastifyError | Error, status: number): string | un
  * The request path without its query, as the document's `instance`.
  *
  * The query is left out because it can carry a secret: on
- * `/ui/wallet-login/return?response_code=…` it holds the same-device Response
+ * `/interaction/v1-rc.0/wallet/return?response_code=…` it holds the same-device Response
  * Code (OID4VP 1.0 §14.2), which the request logger censors too.
  */
 function instanceOf(request: FastifyRequest): string {
@@ -549,7 +549,7 @@ export default fp(async function (fastify: FastifyInstance, options: ErrorHandle
       // path-based `redact` (which cannot reach inside a string) nor the `req`
       // serializer (which only Fastify's own request/response lines go through)
       // touches it. It is passed through the same censor the serializer uses,
-      // because on `/ui/wallet-login/return?response_code=…` the request-target
+      // because on `/interaction/v1-rc.0/wallet/return?response_code=…` the request-target
       // carries the same-device Response Code (OID4VP 1.0 §14.2, #405, ADR-013)
       // and the errors that reach this handler are exactly the ones that arrive
       // with the code still redeemable: a 429 from `@fastify/rate-limit` is

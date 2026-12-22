@@ -17,6 +17,7 @@ import {
   REGISTER_STEP,
   UPSTREAM_STEP,
 } from '../sign-in/steps';
+import { WALLET_STEP } from '../wallet/steps';
 import { OrDivider, PasskeyGetControl } from './passkey-control';
 import { isPasskeyFirst } from './steps';
 
@@ -57,7 +58,9 @@ function PasskeyFirstScreen({ interactionId, interaction }: ScreenProps) {
         heading={t('ceremony.sign-in.identifier.heading')}
       />
       <SignInNotice notice={interaction.notice} held />
-      <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />
+      {offers(alternatives, WALLET_STEP) ? (
+        <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />
+      ) : null}
       <StepError
         id="passkey-error"
         interaction={interaction}

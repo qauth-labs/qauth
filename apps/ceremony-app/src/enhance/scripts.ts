@@ -10,6 +10,7 @@ import resendScript from './resend.js?url';
 import signInScript from './sign-in.js?url';
 import signOutScript from './sign-out.js?url';
 import themeScript from './theme.js?url';
+import walletScript from './wallet.js?url';
 
 /**
  * The URL of the dark mode switch's script (`theme.js`), under `/ui/assets/`
@@ -300,3 +301,30 @@ export const APPROVAL_SCRIPT_URL: string = approvalScript;
  * auth server's start, on the realm origin.
  */
 export const ADMIN_ENROLMENT_SCRIPT_URL: string = adminEnrolmentScript;
+
+/**
+ * The URL of the wallet pages' script (`wallet.js`), named in the head of the
+ * `wallet_presentation` and `wallet_result` steps' pages, after the sign-in
+ * script (#620; ADR-013, ADR-019). What it does:
+ *
+ * - It acts only once the sign-in script has read the step's personal data
+ *   (`window.qauthPersonal`), which needs the flow cookie. In a browser that
+ *   did not start the interaction, or without an answer, the page keeps its
+ *   buttons and answers nothing by itself.
+ * - On the page that waits (a form marked `data-wallet="waiting"`), it hides
+ *   the button that checks by hand (`data-wallet-check`). For a wallet on this
+ *   device it gives the link marked `data-wallet-link` its address, the
+ *   personal data's `invocation_uri`, shows it, and hides the note that says
+ *   it needs the script (`data-wallet-no-link`).
+ * - It then asks the Interaction API how the presentation stands
+ *   (`GET /interaction/v1-rc.0/{id}/wallet-status`), every `data-poll`
+ *   seconds, and nothing else: the status completes nothing. `ready` submits
+ *   the form, which the sign-in script sends as JSON; `moved`, as once the
+ *   wallet brought the browser back in another tab, reloads the page, which
+ *   shows the step the interaction stands at now; so does an interaction that
+ *   ended (two `410` answers in a row: an answer in progress may cause one).
+ * - On the page after a sign-in the wallet completed in a tab of its own
+ *   (`data-wallet="done"`), it submits the form at once, so the tab that
+ *   started the sign-in goes on by itself.
+ */
+export const WALLET_SCRIPT_URL: string = walletScript;

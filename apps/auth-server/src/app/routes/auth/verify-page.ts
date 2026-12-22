@@ -37,7 +37,7 @@ import { verificationTokenSchema } from '../../schemas/auth';
  *
  * A `browser` route: it sets the login-CSRF cookie the form's double-submit
  * check needs, the same signed cookie the pre-authentication forms
- * (`/ui/login`, `/ui/wallet-login`) use, so it answers on the realm's primary
+ * (`/ui/login`, `/ui/recover`) use, so it answers on the realm's primary
  * host only.
  *
  * The link verifies only at a host of its account's realm, whose issuer the

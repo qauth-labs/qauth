@@ -383,7 +383,7 @@ matching the per-session token returned by
 **same-device only** ([ADR-013](/reference/records/adr/013-same-device-return-leg/),
 amended 2026-11-07): the wallet must be on the device the browser runs on.
 Render `invocation_uri` as a deep link; the link completes on the browser's
-return leg at `GET /ui/wallet-login/return`, never by polling. `this`, an empty
+return leg at `GET /interaction/v1-rc.0/wallet/return`, never by polling. `this`, an empty
 body, or no body at all are the same request. `"device": "other"`, the
 cross-device mode this endpoint accepted before, is refused with `400`
 `validation_error`, whose `errors` entry points at the `device` member, as is
@@ -935,16 +935,17 @@ the API sign-in pages use to reach the engine, with `Cache-Control: public, max-
 the same document the docs site publishes; the [Interaction API](/reference/interaction-api/) page
 describes its operations, steps and versioning rules.
 
-| Endpoint                                              | Method | Purpose                                                                                                                             |
-| ----------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `/interaction/v1-rc.0/{interactionId}`                | GET    | Read the current step and its CSRF value. The interaction id alone is enough; no personal data.                                     |
-| `/interaction/v1-rc.0/{interactionId}/personal`       | GET    | Read the current step's personal data. Needs the flow cookie; refused from another origin.                                          |
-| `/interaction/v1-rc.0/{interactionId}/answer`         | POST   | Answer the current step, as JSON or as a plain HTML form post. A form post gets `303 See Other`.                                    |
-| `/interaction/v1-rc.0/{interactionId}/cancel`         | POST   | Cancel the interaction: the client gets `access_denied`.                                                                            |
-| `/interaction/v1-rc.0/{interactionId}/locale`         | POST   | Choose the language of the interaction's pages: the step read returns it as `chosenLocale`. Answers no step.                        |
-| `/interaction/v1-rc.0/{interactionId}/recovery-codes` | GET    | Download a new recovery-code set as a text file, for a page without JavaScript. Needs the flow cookie; refused from another origin. |
-| `/interaction/v1-rc.0/{interactionId}/qr-code`        | GET    | The TOTP set-up's QR code as an SVG image, for a page without JavaScript. Needs the flow cookie; refused from another origin.       |
-| `/interaction/v1-rc.0/{interactionId}/totp-key`       | GET    | The TOTP set-up's key as plain text, for manual entry without JavaScript. Needs the flow cookie; refused from another origin.       |
+| Endpoint                                              | Method | Purpose                                                                                                                                                                        |
+| ----------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/interaction/v1-rc.0/{interactionId}`                | GET    | Read the current step and its CSRF value. The interaction id alone is enough; no personal data.                                                                                |
+| `/interaction/v1-rc.0/{interactionId}/personal`       | GET    | Read the current step's personal data. Needs the flow cookie; refused from another origin.                                                                                     |
+| `/interaction/v1-rc.0/{interactionId}/answer`         | POST   | Answer the current step, as JSON or as a plain HTML form post. A form post gets `303 See Other`.                                                                               |
+| `/interaction/v1-rc.0/{interactionId}/cancel`         | POST   | Cancel the interaction: the client gets `access_denied`.                                                                                                                       |
+| `/interaction/v1-rc.0/{interactionId}/locale`         | POST   | Choose the language of the interaction's pages: the step read returns it as `chosenLocale`. Answers no step.                                                                   |
+| `/interaction/v1-rc.0/{interactionId}/recovery-codes` | GET    | Download a new recovery-code set as a text file, for a page without JavaScript. Needs the flow cookie; refused from another origin.                                            |
+| `/interaction/v1-rc.0/{interactionId}/qr-code`        | GET    | The QR code of the TOTP set-up, or of a wallet's presentation request, as an SVG image, for a page without JavaScript. Needs the flow cookie; refused from another origin.     |
+| `/interaction/v1-rc.0/{interactionId}/totp-key`       | GET    | The TOTP set-up's key as plain text, for manual entry without JavaScript. Needs the flow cookie; refused from another origin.                                                  |
+| `/interaction/v1-rc.0/{interactionId}/wallet-status`  | GET    | How a wallet's presentation stands: `pending`, `ready` to answer the step, or `moved` on to another. It completes nothing. Needs the flow cookie; refused from another origin. |
 
 A new recovery-code set's codes are shown once (#650): the first personal read or download with
 the flow cookie takes them, and a later one gets `410` `already_shown`. A `HEAD` takes nothing.
@@ -1032,18 +1033,16 @@ the checks every form post meets (#844).
 | `/ui/account/linked-accounts/link`                     | POST      | Link an upstream account by signing in to it                                            |
 | `/ui/account/linked-accounts/{linkedAccountId}/unlink` | POST      | Unlink an upstream account                                                              |
 
-The wallet-login screens below are registered **only** when
-`WALLET_FEDERATION_ENABLED` is on; with the flag off (the default) every path
-404s. See [Wallet sign-in](/integrate/wallet-login/) for the flow they implement.
+The wallet routes below are registered **only** when
+`WALLET_FEDERATION_ENABLED` is on; with the flag off (the default) both paths 404. The link's start also needs the hosted pages (`INTERACTION_UI_ENABLED`).
+The pages themselves are steps of the
+[Interaction API](/reference/interaction-api/#wallet), drawn by the ceremony app
+(#620); see [Wallet sign-in](/integrate/wallet-login/) for the flow.
 
-| Endpoint                           | Method    | Purpose                                                                                                                                                                                                                                             |
-| ---------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/ui/wallet-login`                 | GET, POST | GET renders the ADR-009 identifier form; POST starts the sign-in. The form field `device` (`this` \| `other`, absent ⇒ `other`) says where the wallet is: `this` renders the deep link, `other` the QR code (#405).                                 |
-| `/ui/wallet-login/{handle}`        | GET       | The waiting screen for a pending presentation.                                                                                                                                                                                                      |
-| `/ui/wallet-login/{handle}/status` | GET       | Poll the presentation's outcome. Completes a cross-device sign-in once the presentation lands; a same-device one only once its return leg has, and rejects it if the redirect never arrives.                                                        |
-| `/ui/wallet-login/return`          | GET       | The same-device return leg: `?response_code=` carries the single-use Response Code the wallet received from `POST /oid4vp/response`. Spent first, then bound to the browser that started the flow; every refusal renders one identical page (#405). |
-| `/ui/wallet-link`                  | GET, POST | GET renders the confirmation screen; POST starts the link (issue #238) for a wallet on this device. Linking is same-device only: the form field `device` accepts only `this` (absent means the same), `other` answers `400` `validation_error`.     |
-| `/ui/wallet-link/{handle}`         | GET       | The waiting/outcome screen for a pending link.                                                                                                                                                                                                      |
+| Endpoint                             | Method | Purpose                                                                                                                                                                                                                                                                 |
+| ------------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/interaction/v1-rc.0/wallet/return` | GET    | The same-device return leg: `?response_code=` carries the single-use Response Code the wallet received from `POST /oid4vp/response`. Spent first, then bound to the browser and the interaction that started the flow; every refusal renders one identical page (#405). |
+| `/interaction/v1-rc.0/wallet/link`   | GET    | Starts linking a wallet credential to the signed-in account (issue #238) and sends the browser to its page (`303`). A signed-out browser signs in first and comes back. Linking is same-device only.                                                                    |
 
 ---
 
@@ -2141,7 +2140,7 @@ credential, or issuer validation, and authenticates no user.**
 the object is empty, `{}`, and the wallet is not required to do anything
 further. For a request the user started as **same-device**, and for every account-link
 request (linking is same-device only), it is
-`{ "redirect_uri": "https://<issuer>/ui/wallet-login/return?response_code=<43 base64url chars>" }`
+`{ "redirect_uri": "https://<issuer>/interaction/v1-rc.0/wallet/return?response_code=<43 base64url chars>" }`
 — an absolute URI under the issuer carrying a fresh, single-use Response Code,
 which the wallet MUST redirect the user agent to (HAIP 1.0 §5.1); it is returned
 on the accepted path and on a wallet-reported error alike. Either way the

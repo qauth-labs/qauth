@@ -2563,6 +2563,210 @@
     "message": "Cancel sign-in",
     "description": "A button shown only once the codes were shown: it ends the sign-in, so the next sign-in shows a new set."
   },
+  "ceremony.wallet.start": {
+    "message": "Sign in with your wallet",
+    "description": "A button on the first sign-in page, above the email address: it leads to a sign-in with a credential from a digital wallet. Shown only on a server that accepts wallets."
+  },
+  "ceremony.wallet.heading": {
+    "message": "Sign in with your wallet",
+    "description": "The heading of the page that starts a sign-in with a credential from a digital wallet."
+  },
+  "ceremony.wallet.lead": {
+    "message": "Tell us which account you are signing in to, then present a credential from your wallet to prove it is yours.",
+    "description": "Under that heading: what the page asks for and what happens next."
+  },
+  "ceremony.wallet.account.label": {
+    "message": "Email or username",
+    "description": "The label of the field that says which account the person signs in to."
+  },
+  "ceremony.wallet.account.hint": {
+    "message": "Your wallet does not tell us who you are, so we need you to say which account you mean.",
+    "description": "Under that field: why the page asks for the account."
+  },
+  "ceremony.wallet.device.other": {
+    "message": "Scan with a wallet on another device",
+    "description": "A button that starts the request: the next page shows a QR code that a wallet on another device, such as a phone, scans."
+  },
+  "ceremony.wallet.device.this": {
+    "message": "Use a wallet on this device",
+    "description": "A button that starts the request: the next page holds a link that opens a wallet installed on this device."
+  },
+  "ceremony.wallet.device.hint": {
+    "message": "Choose where your wallet is: scanning shows a code for a wallet on your phone; using this device opens a wallet installed here and brings you back when you’re done.",
+    "description": "Under the two buttons: what each of them does."
+  },
+  "ceremony.wallet.password-instead": {
+    "message": "Sign in with a password instead",
+    "description": "A button under the form: it goes back to the first sign-in page."
+  },
+  "ceremony.wallet.link.title": {
+    "message": "Link a wallet credential",
+    "description": "The title of the browser tab while a person adds a wallet credential to their account."
+  },
+  "ceremony.wallet.link.heading": {
+    "message": "Link a wallet credential",
+    "description": "The heading of the page where a signed-in person adds a credential from their digital wallet to their account."
+  },
+  "ceremony.wallet.link.lead": {
+    "message": "Present a credential from your wallet to add it to the account you are signed in to. You will be able to sign in with either afterwards.",
+    "description": "Under that heading: what adding the credential does. “Either” is the wallet or the way they sign in now."
+  },
+  "ceremony.wallet.link.signed-in": {
+    "message": "Your wallet does not tell us who you are, so this only works while you are signed in.",
+    "description": "Under that: why the person must stay signed in while they do it."
+  },
+  "ceremony.wallet.link.device-hint": {
+    "message": "This opens a wallet installed on this device and brings you back when you’re done. If your wallet is on another device, such as your phone, sign in there and link it from that device.",
+    "description": "Under the button that opens the wallet: what it does, and what to do with a wallet on another device."
+  },
+  "ceremony.wallet.link.cancel": {
+    "message": "Cancel",
+    "description": "A button that ends adding the credential and goes back to the account page. Nothing is added."
+  },
+  "ceremony.wallet.presentation.heading": {
+    "message": "Present a credential",
+    "description": "The heading of the page that waits for the person's digital wallet to share a credential."
+  },
+  "ceremony.wallet.presentation.open": {
+    "message": "Open your wallet on this device to present a credential.",
+    "description": "Shown above the link that opens a wallet on this device."
+  },
+  "ceremony.wallet.presentation.open-link": {
+    "message": "Open my wallet",
+    "description": "A link that opens the wallet app installed on this device."
+  },
+  "ceremony.wallet.presentation.needs-script": {
+    "message": "This page cannot open your wallet: JavaScript is off, or you did not start in this browser. Turn JavaScript on, or start again.",
+    "description": "Shown in place of that link when the page's script did not run, or when the page is open in another browser than the one that started."
+  },
+  "ceremony.wallet.presentation.no-link": {
+    "message": "This deployment cannot offer an open-my-wallet link. Contact your administrator.",
+    "description": "Shown in place of that link when the server is set up with a link a page must not open."
+  },
+  "ceremony.wallet.presentation.scan": {
+    "message": "Scan this code with the wallet on your other device.",
+    "description": "Shown above the QR code that a wallet on another device scans."
+  },
+  "ceremony.wallet.presentation.qr": {
+    "message": "QR code of a wallet request",
+    "description": "The text alternative of the QR code image, which a screen reader reads out."
+  },
+  "ceremony.wallet.presentation.no-code": {
+    "message": "This request is too large to show as a code, so it cannot be scanned. Contact your administrator, or start again and use a wallet on this device instead.",
+    "description": "Shown in place of the QR code when the request does not fit in one."
+  },
+  "ceremony.wallet.presentation.waiting": {
+    "message": "Waiting for your wallet…",
+    "description": "Shown under the QR code while the page waits for the other device's wallet to answer."
+  },
+  "ceremony.wallet.presentation.waiting-here": {
+    "message": "When you’re done, your wallet will bring you back here.",
+    "description": "Shown under the link that opens the wallet on this device, while the page waits for it."
+  },
+  "ceremony.wallet.presentation.check-hint": {
+    "message": "This page updates itself when JavaScript is enabled.",
+    "description": "Shown above the next button when the browser runs no JavaScript."
+  },
+  "ceremony.wallet.presentation.check": {
+    "message": "Check whether your wallet has responded",
+    "description": "A button for a browser that runs no JavaScript: it asks whether the wallet has answered, and shows the page again when it has not."
+  },
+  "ceremony.wallet.presentation.start-again": {
+    "message": "Start again",
+    "description": "A button that drops this request and goes back to the page that starts one."
+  },
+  "ceremony.wallet.presentation.password": {
+    "message": "Cancel and sign in with a password",
+    "description": "A button that drops this request and goes back to the first sign-in page."
+  },
+  "ceremony.wallet.result.continue": {
+    "message": "Continue",
+    "description": "The button on the page that says how presenting a credential ended, when there is nothing to try again."
+  },
+  "ceremony.wallet.result.try-again": {
+    "message": "Try again",
+    "description": "The button on that page after a try that did not work: it goes back to the page that starts one."
+  },
+  "ceremony.wallet.result.password": {
+    "message": "Sign in with a password",
+    "description": "A button on that page after a sign-in that did not work: it goes back to the first sign-in page."
+  },
+  "ceremony.wallet.result.cancel": {
+    "message": "Cancel sign-in",
+    "description": "A button on that page after a sign-in that worked, below \"Continue\": it goes back to the app without signing in to it."
+  },
+  "ceremony.wallet.result.signed-in.heading": {
+    "message": "You’re signed in",
+    "description": "The heading after the wallet proved the account. The page goes on by itself."
+  },
+  "ceremony.wallet.result.signed-in.message": {
+    "message": "Your wallet proved it’s you. Continue to finish signing in.",
+    "description": "Under that heading. Read only when the page does not go on by itself, as without JavaScript."
+  },
+  "ceremony.wallet.result.linked.heading": {
+    "message": "Wallet credential linked",
+    "description": "The heading after a wallet credential was added to the person's account."
+  },
+  "ceremony.wallet.result.linked.message": {
+    "message": "Your wallet credential is now linked to this account. You can sign in with either.",
+    "description": "Under that heading, for a credential the account did not have. “Either” is the wallet or the way they sign in now."
+  },
+  "ceremony.wallet.result.rebound.message": {
+    "message": "Your wallet credential was updated. You can sign in with it or with your password.",
+    "description": "Under the same heading, for a credential the account had already, which its wallet had renewed."
+  },
+  "ceremony.wallet.result.conflict.heading": {
+    "message": "Already linked elsewhere",
+    "description": "The heading when the wallet credential belongs to another account."
+  },
+  "ceremony.wallet.result.conflict.message": {
+    "message": "That credential is already linked to a different account. Sign in to that account to manage it.",
+    "description": "Under that heading."
+  },
+  "ceremony.wallet.result.rejected.heading": {
+    "message": "Sign-in was not completed",
+    "description": "The heading when a sign-in with a wallet did not work, for whatever reason."
+  },
+  "ceremony.wallet.result.rejected.message": {
+    "message": "We could not complete that sign-in. Please try again.",
+    "description": "Under that heading. It never says why: the account may not exist, or the credential may not be accepted."
+  },
+  "ceremony.wallet.result.rejected.link-heading": {
+    "message": "Linking was not completed",
+    "description": "The heading when a wallet credential could not be added to the account, for whatever reason."
+  },
+  "ceremony.wallet.result.rejected.link-message": {
+    "message": "We could not link that credential. Please try again.",
+    "description": "Under that heading."
+  },
+  "ceremony.wallet.result.expired.heading": {
+    "message": "Sign-in request expired",
+    "description": "The heading when the wallet did not answer a sign-in in time."
+  },
+  "ceremony.wallet.result.expired.message": {
+    "message": "This sign-in request has expired. Please start again.",
+    "description": "Under that heading."
+  },
+  "ceremony.wallet.result.expired.link-heading": {
+    "message": "Linking request expired",
+    "description": "The heading when the wallet did not answer in time while the person was adding a credential."
+  },
+  "ceremony.wallet.result.expired.link-message": {
+    "message": "This linking request has expired. Please start again.",
+    "description": "Under that heading."
+  },
+  "ceremony.wallet.result.unavailable.heading": {
+    "message": "Wallet sign-in is not available",
+    "description": "The heading when the server stopped accepting wallets while the person was signing in with one."
+  },
+  "ceremony.wallet.result.unavailable.link-heading": {
+    "message": "Wallet linking is not available",
+    "description": "The heading when the server stopped accepting wallets while the person was adding a credential."
+  },
+  "ceremony.wallet.result.unavailable.message": {
+    "message": "This server is not currently accepting wallet credentials.",
+    "description": "Under both of those headings."
+  },
   "account.name": {
     "message": "Account",
     "description": "The account console's name: the place where a person manages their own account. In the header of every page and after each page's title in the browser tab."

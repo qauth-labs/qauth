@@ -85,6 +85,10 @@ export type StepName =
   | 'urn:qauth:ia:admin_enrolment:v1-rc.0'
   | 'urn:qauth:ia:account_setup:v1-rc.0'
   | 'urn:qauth:ia:approval:v1-rc.0'
+  | 'urn:qauth:ia:wallet:v1-rc.0'
+  | 'urn:qauth:ia:wallet_link:v1-rc.0'
+  | 'urn:qauth:ia:wallet_presentation:v1-rc.0'
+  | 'urn:qauth:ia:wallet_result:v1-rc.0'
   | (string & {});
 
 /** Why an answer was refused. Each step names its own closed set (`x-qauth-step` beside its params, and its schema file). */
@@ -132,6 +136,10 @@ export interface StepParams {
   'urn:qauth:ia:admin_enrolment:v1-rc.0'?: AdminEnrolmentParams;
   'urn:qauth:ia:account_setup:v1-rc.0'?: AccountSetupParams;
   'urn:qauth:ia:approval:v1-rc.0'?: ApprovalParams;
+  'urn:qauth:ia:wallet:v1-rc.0'?: WalletParams;
+  'urn:qauth:ia:wallet_link:v1-rc.0'?: WalletLinkParams;
+  'urn:qauth:ia:wallet_presentation:v1-rc.0'?: WalletPresentationParams;
+  'urn:qauth:ia:wallet_result:v1-rc.0'?: WalletResultParams;
 }
 
 /** An answer to one step, by its name: the envelope’s `type` and `csrf`, and the step’s answer fields. A new step adds a variant, which widens what the server accepts. */
@@ -160,7 +168,11 @@ export type AnswerRequest =
   | LogoutConfirmAnswer
   | AdminEnrolmentAnswer
   | AccountSetupAnswer
-  | ApprovalAnswer;
+  | ApprovalAnswer
+  | WalletAnswer
+  | WalletLinkAnswer
+  | WalletPresentationAnswer
+  | WalletResultAnswer;
 
 /** What a JSON answer leads to. A form post gets the same as a `303 See Other` instead (#616), or, for a final redirect that leaves the realm origin, a page of the realm origin that leads on to it (#619). */
 export type AnswerResult = NextStepResult | RedirectResult;
@@ -226,6 +238,15 @@ export interface StepPersonalData {
   'urn:qauth:ia:admin_enrolment:v1-rc.0'?: AdminEnrolmentPersonalData;
   'urn:qauth:ia:account_setup:v1-rc.0'?: AccountSetupPersonalData;
   'urn:qauth:ia:approval:v1-rc.0'?: ApprovalPersonalData;
+  'urn:qauth:ia:wallet:v1-rc.0'?: WalletPersonalData;
+  'urn:qauth:ia:wallet_link:v1-rc.0'?: WalletLinkPersonalData;
+  'urn:qauth:ia:wallet_presentation:v1-rc.0'?: WalletPresentationPersonalData;
+  'urn:qauth:ia:wallet_result:v1-rc.0'?: WalletResultPersonalData;
+}
+
+export interface WalletStatus {
+  /** `pending`: nothing to do yet. `ready`: answer the step. `moved`: the interaction stands at another step; read it again. */
+  status: 'pending' | 'ready' | 'moved';
 }
 
 /** Who the client is, as the auth server’s own records say (#593). Client-supplied text is untrusted: no logo comes from a client-supplied URL, and an unverified client shows none. */
@@ -1066,6 +1087,75 @@ export interface ApprovalPersonalData {
   approvalsGiven: number;
 }
 
+export type WalletParams = Record<string, never>;
+
+/** An answer to `urn:qauth:ia:wallet:v1-rc.0`. */
+export interface WalletAnswer {
+  /** The step this request answers. */
+  type: 'urn:qauth:ia:wallet:v1-rc.0';
+  csrf: Csrf;
+  /** The email address or username of the account the person means (ADR-009 §1). It is never looked up before the wallet has answered, so the answer is the same whether or not an account holds it. */
+  login_hint?: string;
+  /** Where the wallet is: on this device (`this`), which a link opens and which brings the browser back when it is done, or on another one (`other`), which scans a QR code. */
+  device?: 'this' | 'other';
+}
+
+export type WalletPersonalData = Record<string, never>;
+
+export type WalletLinkParams = Record<string, never>;
+
+/** An answer to `urn:qauth:ia:wallet_link:v1-rc.0`. */
+export interface WalletLinkAnswer {
+  /** The step this request answers. */
+  type: 'urn:qauth:ia:wallet_link:v1-rc.0';
+  csrf: Csrf;
+  /** The wallet is on this device: the only value. */
+  device?: 'this';
+}
+
+export type WalletLinkPersonalData = Record<string, never>;
+
+export interface WalletPresentationParams {
+  /** What the credential is for: to sign in (`sign_in`), or to be added to the account of the signed-in person (`link`). */
+  purpose: 'sign_in' | 'link';
+  /** Where the wallet is: `this` for a link that opens it, `other` for a QR code it scans. */
+  device: 'this' | 'other';
+  /** Whether the page can show the request: `false` for a request too long for a QR code, or a link a page must not open. The page then says so and offers to start again. */
+  presentable: boolean;
+  /** How many seconds to wait between two reads of the status. */
+  poll_interval: number;
+  /** When the presentation request ends. An answer after it is too late. */
+  expires_at: string;
+}
+
+/** An answer to `urn:qauth:ia:wallet_presentation:v1-rc.0`. */
+export interface WalletPresentationAnswer {
+  /** The step this request answers. */
+  type: 'urn:qauth:ia:wallet_presentation:v1-rc.0';
+  csrf: Csrf;
+}
+
+export interface WalletPresentationPersonalData {
+  /** For `device` `this`, the link that opens the wallet with the request. The request can be answered once, so only the browser that started it reads the link, and a page needs JavaScript to show it. Absent for `other`, for a request that cannot be shown, and once the request has ended. */
+  invocation_uri?: string;
+}
+
+export interface WalletResultParams {
+  /** What the credential is for: to sign in (`sign_in`), or to be added to the account of the signed-in person (`link`). */
+  purpose: 'sign_in' | 'link';
+  /** How it ended: `signed_in`; `linked`, a credential added; `rebound`, the account’s own credential replaced; `conflict`, the credential is linked to another account; `rejected`; `expired`, the request ended first; `unavailable`, the realm takes no wallet credentials now. */
+  outcome: 'signed_in' | 'linked' | 'rebound' | 'conflict' | 'rejected' | 'expired' | 'unavailable';
+}
+
+/** An answer to `urn:qauth:ia:wallet_result:v1-rc.0`. */
+export interface WalletResultAnswer {
+  /** The step this request answers. */
+  type: 'urn:qauth:ia:wallet_result:v1-rc.0';
+  csrf: Csrf;
+}
+
+export type WalletResultPersonalData = Record<string, never>;
+
 /** Every operation: its method, path, path parameters, JSON request body and response bodies by status. */
 export interface Operations {
   'interactions.get': {
@@ -1134,6 +1224,21 @@ export interface Operations {
     requestBody: never;
     responses: {
       200: string;
+      403: Problem;
+      410: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'interactions.walletStatus.get': {
+    method: 'GET';
+    path: '/interaction/v1-rc.0/{interactionId}/wallet-status';
+    pathParams: { interactionId: InteractionId };
+    requestBody: never;
+    responses: {
+      200: WalletStatus;
       403: Problem;
       410: Problem;
       421: Problem;
@@ -1243,6 +1348,14 @@ export const OPERATIONS = {
     csrf: false,
     statuses: [200, 403, 410, 421, 429, 500, 503],
   },
+  'interactions.walletStatus.get': {
+    method: 'GET',
+    path: '/interaction/v1-rc.0/{interactionId}/wallet-status',
+    pathPatterns: { interactionId: '^[A-Za-z0-9_-]{43}$' },
+    flowCookie: true,
+    csrf: false,
+    statuses: [200, 403, 410, 421, 429, 500, 503],
+  },
   'interactions.answer': {
     method: 'POST',
     path: '/interaction/v1-rc.0/{interactionId}/answer',
@@ -1330,6 +1443,18 @@ export function createInteractionClient(options: InteractionClientOptions = {}) 
       callOperation<Operations['interactions.totpKey.get']>(
         options,
         OPERATIONS['interactions.totpKey.get'],
+        pathParams,
+        undefined,
+        init
+      ),
+    /** Read how a wallet’s presentation stands: `interactions.walletStatus.get`. */
+    interactionsWalletStatusGet: (
+      pathParams: Operations['interactions.walletStatus.get']['pathParams'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['interactions.walletStatus.get']>(
+        options,
+        OPERATIONS['interactions.walletStatus.get'],
         pathParams,
         undefined,
         init

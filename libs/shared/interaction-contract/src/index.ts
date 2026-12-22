@@ -34,11 +34,13 @@ export {
   QR_CODE_IMAGE_MAX_LENGTH,
   QR_CODE_IMAGE_PATTERN,
   QR_CODE_LABEL,
+  QR_CODE_LARGEST_SIDE,
   qrCodePath,
   TOTP_KEY_FILE_LENGTH,
   TOTP_KEY_FILE_PATTERN,
   totpKeyFile,
   totpKeyPath,
+  WALLET_QR_CODE_LABEL,
 } from './lib/qr-code-image';
 export {
   RECOVERY_CODES_CONTENT_DISPOSITION,
@@ -70,3 +72,4 @@ export {
   PROOF_OF_WORK_DIFFICULTY_DESCRIPTION,
   PROOF_OF_WORK_RULE,
 } from './lib/steps/sign-in';
+export { WALLET_STATUSES, type WalletStatus, walletStatusPath } from './lib/wallet-status';

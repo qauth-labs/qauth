@@ -25,6 +25,7 @@ import {
   upstreamLink,
   webauthnGet,
 } from './sign-in';
+import { wallet, walletLink, walletPresentation, walletResult } from './wallet';
 
 /**
  * Every step of the Interaction API v1: first the steps ADR-017 Decision 3
@@ -58,6 +59,10 @@ export const STEPS: readonly StepDefinition[] = [
   adminEnrolment,
   accountSetup,
   approval,
+  wallet,
+  walletLink,
+  walletPresentation,
+  walletResult,
 ];
 
 /** The step with this short name. Throws for a name no step has. */

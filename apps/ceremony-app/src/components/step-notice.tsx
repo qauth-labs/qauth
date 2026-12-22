@@ -7,6 +7,7 @@ import { SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
 import { pageScripts } from '../screens/page-scripts';
 import { RECOVERY_CODE_STEP } from '../screens/recovery/steps';
 import { IDENTIFIER_STEP, PASSWORD_STEP } from '../screens/sign-in/steps';
+import { WALLET_PRESENTATION_STEP, WALLET_RESULT_STEP } from '../screens/wallet/steps';
 
 /** The notice of a step after an answer that took a recovery code (#650). */
 const RECOVERY_CODE_USED = 'recovery_code_used';
@@ -70,6 +71,8 @@ const BEFORE_A_CODE: ReadonlySet<string> = new Set([
   IDENTIFIER_STEP,
   PASSWORD_STEP,
   RECOVERY_CODE_STEP,
+  WALLET_PRESENTATION_STEP,
+  WALLET_RESULT_STEP,
 ]);
 
 /**

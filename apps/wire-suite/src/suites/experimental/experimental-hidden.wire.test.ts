@@ -61,15 +61,16 @@ describe('experimental items on a default deployment', () => {
   });
 
   // A registered route may answer 404 too, for an unknown handle, so the
-  // answer must be the one a path that does not exist gets.
+  // answer must be the one a path that does not exist gets. That path lies
+  // below the operation's own: a 404 on the Interaction API's paths names no
+  // path, because they hold the interaction id, so only two answers there
+  // compare.
   it.each(EXPERIMENTAL_OPERATIONS.map((operation) => operation.split(' ')))(
     'answers %s %s with 404, as a route that does not exist',
     async (method, template) => {
-      const answer = await notFoundAnswer(method, concretePath(template));
-      const unknownRoute = await notFoundAnswer(
-        method,
-        `/wire-suite/no-such-route/${randomUUID()}`
-      );
+      const path = concretePath(template);
+      const answer = await notFoundAnswer(method, path);
+      const unknownRoute = await notFoundAnswer(method, `${path}/no-such-route/${randomUUID()}`);
 
       expect(answer).toEqual(unknownRoute);
     }
