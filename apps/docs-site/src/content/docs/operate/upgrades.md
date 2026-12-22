@@ -3334,8 +3334,10 @@ time:
 
 - a client whose operator-set `hosted_flows` name `register` offers "Create account" where the realm
   allows sign-up, and every password sign-in offers a password reset;
-- an unverified account that gives its right password is verified in the browser with a mailed code,
-  instead of being refused, whatever `accounts.requireVerifiedAccount` says;
+- where the realm requires verified accounts (`accounts.requireVerifiedAccount`, on by default), an
+  unverified account that gives its right password is verified in the browser with a mailed code,
+  instead of being refused. It is still refused where no mail can reach it. With the policy off it
+  signs in unverified, as before;
 - an AI agent's consent always shows "Remember this decision", ticked. An approval with it unticked
   gives the agent no refresh token, even when a stored consent covers the request; until now the page
   hid the box then and counted the approval as remembered
