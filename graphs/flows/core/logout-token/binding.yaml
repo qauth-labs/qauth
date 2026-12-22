@@ -281,7 +281,7 @@ scenarios:
       ownSession: true
     as: developer
     setup:
-      - signIn: browser # the shared binding's sign-in through /ui/login
+      - signIn: browser # the shared binding's sign-in through the Interaction API
         save: { sessionCookie: 'cookie.__Host-qauth_session' }
       - request:
           method: POST

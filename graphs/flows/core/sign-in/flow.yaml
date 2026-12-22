@@ -1,7 +1,6 @@
 # The sign-in engine (PRO-09, #614; ADR-017 Decisions 4 and 7, ADR-019 Decision 6): the one engine that decides every
 # step of a sign-in, whatever the transport. Written before the code (status: proposed), as ADR-021 Decision 4 asks of
-# a new core flow. It replaces the baseline that #613 captured here: that graph, of the server-rendered /ui/login page,
-# is now graphs/flows/core/sign-in-page, and keeps its own rules until the ceremony app serves the sign-in (#709).
+# a new core flow. Every browser sign-in runs on it, its steps drawn by the ceremony app (#709).
 #
 # - This flow has no screen and no HTTP route. A transport calls the engine once per round with the transaction it
 #   holds, the round's answer and the round's context: the Interaction API for browser ceremonies (#616) and the FiPA
@@ -85,9 +84,8 @@ scope:
     - "the registration a register answer switches to, drawn by flows/core/sign-up from its gate: the bot challenge
       first where the realm or the client requires one, and the sign_in marker beside its address step, which leads
       back here; the Interaction API's start, which offers the marker beside the identifier step under the same gate"
-    - "the forced update's screens, which the CER issue adds as this flow's ui.yaml; and the legacy /auth/login and
-      /ui/login, which keep their own rules (flows/core/sign-in-token, flows/core/sign-in-page) and check no breach
-      list until the browser sign-in runs on this engine (#709)"
+    - 'the legacy /auth/login, which keeps its own rules (flows/core/sign-in-token) and checks no breach list, until
+      it is removed (#711)'
     - 'the second factor an account has, which it answers before the forced update (TOTP, #653): until its step exists
       the engine answers a redirect; an account with a passkey proves it by the downgrade rule before the update (#651)'
     - "how the breach list is checked: the operator's local list (BREACHED_PASSWORD_LIST_PATH), loaded at boot and
@@ -301,7 +299,16 @@ context:
   # the forced update wrote the new password and cleared the update_password required action
   passwordUpdated: { values: [false, true], initial: false }
 
+  # The realm's upstream identity providers, listed beside the first step: the same for every account (#639).
+  providers:
+    values: [none, listed]
+    initial: any
+    say:
+      none: 'the realm shows no upstream identity provider'
+      listed: 'the realm shows one or more, at most 16, and the transport can start one'
+
 guards:
+  providersListed: "providers == 'listed'"
   limited: "gate == 'limited'"
   requestRefused: "gate == 'requestRefused'"
   botChallengeDue: "gate == 'botChallengeDue'"
@@ -413,6 +420,7 @@ main:
     differentIdentifier: false
     breachList: 'off'
     updateRequested: false
+    providers: none
   events: [ROUND, DONE, IDENTIFIER, DONE, PASSWORD, DONE, DONE, DONE]
 
 initial: idle
@@ -893,13 +901,15 @@ states:
     title: Ask for the identifier
     description: >-
       The same for everyone: no account was read. Try another way offers nothing before a factor succeeds but what
-      this first step offers every account: here, the register marker while the switch's gate holds (#1079), and
-      nothing otherwise.
+      this first step offers every account: here, the realm's upstream identity providers (#639), the register marker
+      while the switch's gate holds (#1079), and nothing otherwise.
     response:
       kind: step
       body:
         current: { step: identifier, params: {} }
-        alternatives: "register, last, while the switch's gate holds (#1079); none otherwise"
+        alternatives: >-
+          upstream, with the realm's providers, while it shows any (#639); register, last, while the switch's gate
+          holds (#1079); none otherwise
         personal: {}
     on:
       ROUND:
@@ -926,6 +936,11 @@ states:
         target: readingPolicy
         effect: [newRound, answerRegister]
         say: 'the person picks "Create an account": the register marker (#1079)'
+      UPSTREAM:
+        guard: providersListed
+        target: providerPicked
+        say: "the person picks one of the realm's upstream identity providers (#639)"
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1736
 
   offeringPassword:
     title: Ask for the password
@@ -1068,6 +1083,16 @@ states:
         identifier: "the transaction's identifier, normalised"
         amr: '["pwd"], from the step grammar''s transactionAmr over the verified steps'
         authTime: 'when the password was verified, in epoch milliseconds'
+
+  providerPicked:
+    type: final
+    title: Send the browser to an upstream identity provider
+    description: >-
+      The pick is a round of its own, past the policy and the limiters as any other; the provider's start, its callback
+      and how the sign-in goes on from there are drawn by federation.upstream-sign-in.
+    response:
+      kind: upstream
+      body: { next: 'federation.upstream-sign-in, from resolvingProvider' }
 
   passkeyOwed:
     type: final

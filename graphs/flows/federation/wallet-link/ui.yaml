@@ -276,5 +276,5 @@ rules:
       app's server reads neither it nor the link (ADR-019 Decision 6).
   - id: no-return-address
     rule: >-
-      No page carries a return URL: a link always goes back to the account page, which the auth server says (ADR-019
-      Decision 5).
+      No page carries a return URL: a link always ends on the page the auth server names (core.account-end;
+      ADR-019 Decision 5).

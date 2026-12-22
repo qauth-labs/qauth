@@ -12,8 +12,8 @@
 # - The four 401 exits answer the same, by design (ANT-2026-SPEMY9GU), each document's own trace_id aside: only the
 #   event, the log line and the metric they record tell them apart, and the metric not even then. They are four states because they are four
 #   causes, and a replay that sees one of them answer differently names the state that changed.
-# - The checks run in the same order as on POST /ui/login (graphs/flows/core/sign-in-page): the lockout, the password, the
-#   verified-account gate, then the enabled flag, and the two routes share one failed-login counter.
+# - The checks run in a fixed order: the lockout, the password, the verified-account gate, then the enabled flag. The
+#   failed-login counter is shared with the emailed verification link, whose form asks for the password too.
 # - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
 #   `source:` of the transition it decides: the line of the check.
 # - `invoke: { external }` names a store or a service the domain graph holds no entity for: the token signer, which
@@ -229,12 +229,12 @@ states:
         source: apps/auth-server/src/app/plugins/error-handler.ts:264
       - target: checkingLockout
         say: 'the body matches the schema'
-        source: apps/auth-server/src/app/schemas/auth.ts:108
+        source: apps/auth-server/src/app/schemas/auth.ts:107
 
   checkingLockout:
     title: Refuse a locked-out address, else count the attempt
     description: >-
-      Two identifiers, both kept per realm and shared with POST /ui/login: the hash of the normalized address, and the
+      Two identifiers, both kept per realm and shared with the emailed verification link: the hash of the normalized address, and the
       client address (an IPv6 one by its /64). A locked-out identifier refuses the attempt before anything is counted.
       Otherwise the attempt is counted on both before the password is looked at, and the attempt that reaches
       the realm's bruteForce.maxAttempts arms the lockout on its way in.
@@ -253,8 +253,8 @@ states:
   reservingAttempt:
     title: Reserve the attempt on the account's failure ladder
     description: >-
-      The per-account failure ladder (#615, ADR-017 Decision 7), beside the lock and shared with POST /ui/login and
-      the sign-in engine. One Redis script, keyed on the keyed HMAC of the realm and the normalized address whether or
+      The per-account failure ladder (#615, ADR-017 Decision 7), beside the lock and shared with
+      the sign-in engine and the emailed verification link. One Redis script, keyed on the keyed HMAC of the realm and the normalized address whether or
       not an account holds it, reads the account's wait, refuses an attempt inside it, and otherwise counts the
       attempt as a failure and sets the next wait, so guesses sent at once meet the ladder as guesses sent one at a
       time. An address that signed in to the account in the last 30 days skips the wait while fewer than 20 of the
@@ -293,20 +293,20 @@ states:
           target: invalid_credentials.unknown_identifier
           effect: [verifyDecoy, waitFloor]
           say: 'no credential has this address; the decoy hash is verified, and the floor waited out'
-          source: apps/auth-server/src/app/helpers/credential-auth.ts:92
+          source: apps/auth-server/src/app/helpers/credential-auth.ts:91
         - guard: wrongPassword
           target: invalid_credentials.wrong_password
           effect: [waitFloor]
           say: 'the password does not verify against the hash; the floor is waited out'
-          source: apps/auth-server/src/app/helpers/credential-auth.ts:122
+          source: apps/auth-server/src/app/helpers/credential-auth.ts:121
         - target: checkingVerified
           say: 'the password is right'
-          source: apps/auth-server/src/app/helpers/credential-auth.ts:143
+          source: apps/auth-server/src/app/helpers/credential-auth.ts:142
       FAIL.server:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:341
+        source: apps/auth-server/src/app/routes/auth/login.ts:340
 
   checkingVerified:
     title: Apply the verified-account gate
@@ -339,12 +339,12 @@ states:
           source: apps/auth-server/src/app/routes/auth/login.ts:189
         - target: issuingAccessToken
           say: 'the user is enabled'
-          source: apps/auth-server/src/app/routes/auth/login.ts:240
+          source: apps/auth-server/src/app/routes/auth/login.ts:239
       FAIL.server:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:341
+        source: apps/auth-server/src/app/routes/auth/login.ts:340
 
   issuingAccessToken:
     title: Sign an access token for the system client
@@ -355,18 +355,18 @@ states:
       JWT_ISSUER, in every realm, until #491 moves tokens onto the realm's keys. It lives the realm's access token
       lifetime (tokens.accessTokenLifespanSeconds, read off the realm row, #527), whatever the client's environment,
       and expires_in names it.
-    source: apps/auth-server/src/app/routes/auth/login.ts:253
+    source: apps/auth-server/src/app/routes/auth/login.ts:252
     invoke: { external: tokenSigner }
     on:
       DONE:
         target: storingRefreshToken
         say: 'the access token is signed, and a refresh token of 32 random bytes generated'
-        source: apps/auth-server/src/app/routes/auth/login.ts:260
+        source: apps/auth-server/src/app/routes/auth/login.ts:259
       FAIL.server:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails, or the hybrid signature cannot be stored'
-        source: apps/auth-server/src/app/routes/auth/login.ts:341
+        source: apps/auth-server/src/app/routes/auth/login.ts:340
 
   storingRefreshToken:
     title: Store the refresh token, hashed, as a new family
@@ -374,7 +374,7 @@ states:
       A new family with a random id, started now. Its expiry is the realm's refresh token lifetime
       (tokens.refreshTokenLifespanSeconds, #527) from now, capped at the end of the family when the realm sets
       sso_max_lifespan; no browser session caps it.
-    source: apps/auth-server/src/app/routes/auth/login.ts:280
+    source: apps/auth-server/src/app/routes/auth/login.ts:279
     invoke: { action: RefreshToken.create }
     on:
       DONE:
@@ -386,27 +386,27 @@ states:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:341
+        source: apps/auth-server/src/app/routes/auth/login.ts:340
 
   recordingSignIn:
     title: Record the sign-in
     description: The event urn:qauth:event:user.signed_in:v1-rc.0, with the method password and the system client.
-    source: apps/auth-server/src/app/routes/auth/login.ts:292
+    source: apps/auth-server/src/app/routes/auth/login.ts:291
     invoke: { external: eventStore }
     on:
       DONE:
         target: updatingLastLogin
         say: 'the event is recorded'
-        source: apps/auth-server/src/app/routes/auth/login.ts:305
+        source: apps/auth-server/src/app/routes/auth/login.ts:304
       FAIL.server:
         target: server_error.store
         effect: [waitFloor]
         say: 'the event store fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:341
+        source: apps/auth-server/src/app/routes/auth/login.ts:340
 
   updatingLastLogin:
     title: Record the time of the sign-in on the user
-    source: apps/auth-server/src/app/routes/auth/login.ts:336
+    source: apps/auth-server/src/app/routes/auth/login.ts:335
     invoke: { action: User.updateLastLogin }
     on:
       DONE:
@@ -417,12 +417,12 @@ states:
         target: not_found.account_gone
         effect: [waitFloor]
         say: 'the user was deleted after its row was read; the floor is waited out'
-        source: apps/auth-server/src/app/routes/auth/login.ts:395
+        source: apps/auth-server/src/app/routes/auth/login.ts:394
       FAIL.server:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:395
+        source: apps/auth-server/src/app/routes/auth/login.ts:394
 
   clearingFailures:
     title: Settle the counted attempt
@@ -432,7 +432,7 @@ states:
       does not wipe a password spray from the same address. On the failure ladder the password's counter is cleared,
       the client address becomes known to the account for 30 days, and a disabled mark the unarmed hard action
       ignored is cleared. Best effort: a cache failure here is logged and ignored.
-    source: apps/auth-server/src/app/routes/auth/login.ts:315
+    source: apps/auth-server/src/app/routes/auth/login.ts:314
     always:
       - target: tokens_issued
         say: 'the attempt is settled'
@@ -443,7 +443,7 @@ states:
   tokens_issued:
     type: final
     title: Answer with the tokens
-    source: apps/auth-server/src/app/routes/auth/login.ts:335
+    source: apps/auth-server/src/app/routes/auth/login.ts:334
     response:
       status: 200
       headers:
@@ -459,7 +459,7 @@ states:
     type: final
     title: Refuse a locked-out address
     description: >-
-      Not counted, and no password is checked, even the right one. No event is recorded, unlike on POST /ui/login: only
+      Not counted, and no password is checked, even the right one. No event is recorded: only
       the metric login_attempts (result failure, reason locked_out) and the log line user.login.failure. The answer
       waits out the 500 ms floor that every refused credential waits. Distinct from the login limit, which the rate
       limiter answers.
@@ -526,7 +526,7 @@ states:
     description: >-
       user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The attempt stays counted,
       and the answer waits out the 500 ms floor.
-    source: apps/auth-server/src/app/routes/auth/login.ts:236
+    source: apps/auth-server/src/app/routes/auth/login.ts:235
     response:
       status: 401
       body:
@@ -544,7 +544,7 @@ states:
     description: >-
       user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The attempt stays counted,
       and the answer waits out the 500 ms floor.
-    source: apps/auth-server/src/app/routes/auth/login.ts:236
+    source: apps/auth-server/src/app/routes/auth/login.ts:235
     response:
       status: 401
       body:
@@ -563,7 +563,7 @@ states:
       user.sign_in_failed is recorded with the reason account_not_verified and the user as its subject, and the log line
       says account_not_verified; the metric's label stays invalid_credentials, since /metrics is not authenticated. The
       attempt stays counted, and the answer waits out the 500 ms floor.
-    source: apps/auth-server/src/app/routes/auth/login.ts:236
+    source: apps/auth-server/src/app/routes/auth/login.ts:235
     response:
       status: 401
       body:
@@ -581,7 +581,7 @@ states:
     description: >-
       The password was right. user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The
       attempt stays counted, and the answer waits out the 500 ms floor.
-    source: apps/auth-server/src/app/routes/auth/login.ts:236
+    source: apps/auth-server/src/app/routes/auth/login.ts:235
     response:
       status: 401
       body:
@@ -726,12 +726,12 @@ assertions:
     say: >-
       Every refused credential, the lockout, the ladder's refusals and a failure inside the handler answer only once
       500 ms have passed since the request arrived, so the time of the answer does not tell the causes apart
-    source: apps/auth-server/src/app/routes/auth/login.ts:218
+    source: apps/auth-server/src/app/routes/auth/login.ts:217
   - id: unknown-address-verifies-the-decoy
     never: "state == 'invalid_credentials.unknown_identifier' and not decoyVerified"
     say: 'An address with no account still costs one Argon2id verification, against the decoy hash'
-    source: apps/auth-server/src/app/helpers/credential-auth.ts:93
+    source: apps/auth-server/src/app/helpers/credential-auth.ts:92
   - id: tokens-issued-means-stored
     never: "state == 'tokens_issued' and not refreshTokenStored"
     say: 'A refresh token reaches the caller only once its hash is stored'
-    source: apps/auth-server/src/app/routes/auth/login.ts:280
+    source: apps/auth-server/src/app/routes/auth/login.ts:279

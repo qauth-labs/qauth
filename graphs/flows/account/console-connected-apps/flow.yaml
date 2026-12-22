@@ -40,7 +40,7 @@ scope:
     - "the account API's own checks and what a removal does: the consent ends with every refresh token and unredeemed
       code the app holds for the account, the event is recorded, and an access token the app holds works until it runs
       out"
-    - 'how a consent is given (flows/core/consent-page), and the client display rules that say who an app is'
+    - 'how a consent is given (flows/core/consent), and the client display rules that say who an app is'
     - 'the upstream accounts and the wallets linked to the account, which are no apps and have lists of their own'
     - "the checks' build's previews of each state (?state=), which no production build has"
 

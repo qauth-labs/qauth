@@ -6,7 +6,7 @@
 #   Removing an app's access runs in its script (script: actions), which posts JSON to the console's action route.
 # - Each app is an item of the list, named by its first line as a heading, what the server verified about it or
 #   "Unverified app", and by the name it gave itself. The rest follows in the order of the consent screen
-#   (flows/core/consent-page): how it was verified, a warning on a shared hosting address, the name it gave itself,
+#   (flows/core/consent): how it was verified, a warning on a shared hosting address, the name it gave itself,
 #   marked as such, and a notice on a newly registered app; then what it may do and when the person last allowed it.
 #   An unverified app and one on a shared hosting address also show their App ID, which tells two that look the same
 #   apart. Remove access is described by the lines that name the app. One item stands here for them all, with every

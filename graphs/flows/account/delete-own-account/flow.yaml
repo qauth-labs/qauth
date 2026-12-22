@@ -133,12 +133,12 @@ initial: idle
 states:
   idle:
     title: Wait for a deletion request with a valid account API token
-    source: apps/auth-server/src/app/routes/account/deletion.ts:126
+    source: apps/auth-server/src/app/routes/account/deletion.ts:122
     on:
       DELETE:
         target: checkingToken
         say: 'POST /account/v1-rc.1/deletion, past the token guard'
-        source: apps/auth-server/src/app/routes/account/deletion.ts:127
+        source: apps/auth-server/src/app/routes/account/deletion.ts:123
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
@@ -180,7 +180,7 @@ states:
       - guard: notConfirmed
         target: validation_error.confirmation
         say: 'the body is not the confirmation alone'
-        source: apps/auth-server/src/app/routes/account/deletion.ts:59
+        source: apps/auth-server/src/app/routes/account/deletion.ts:58
       - target: readingPolicy
         say: 'the guard lets the request through, and it carries the confirmation'
 
@@ -191,7 +191,7 @@ states:
       - guard: keptForAnAdmin
         target: disabled_by_realm.self_deletion
         say: 'the realm keeps deletions for an admin: nothing is read or changed'
-        source: apps/auth-server/src/app/routes/account/deletion.ts:147
+        source: apps/auth-server/src/app/routes/account/deletion.ts:143
       - target: deleting
         say: 'the realm lets a person delete their account'
 
@@ -219,7 +219,7 @@ states:
 
   decidingDeletion:
     title: Answer as the transaction did
-    source: apps/auth-server/src/app/routes/account/deletion.ts:142
+    source: apps/auth-server/src/app/routes/account/deletion.ts:138
     always:
       - guard: accountGone
         target: unauthorized.account_gone
@@ -251,7 +251,7 @@ states:
     description: >-
       The token names no account from here on: each later call answers 401, its refresh tokens fail, and an access token
       an app holds works, where it is checked offline, until it runs out.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:144
+    source: apps/auth-server/src/app/routes/account/deletion.ts:140
     response:
       status: 204
 
@@ -306,7 +306,7 @@ states:
     description: >-
       A person who signed out everywhere, or changed the password, ended the session: an access token of it, which other
       operations accept until it runs out, deletes nothing.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:152
+    source: apps/auth-server/src/app/routes/account/deletion.ts:148
     response:
       status: 401
       headers:
@@ -321,7 +321,7 @@ states:
   validation_error.confirmation:
     type: final
     title: Refuse a call without the confirmation
-    source: apps/auth-server/src/app/routes/account/deletion.ts:136
+    source: apps/auth-server/src/app/routes/account/deletion.ts:132
     response:
       status: 400
       body:
@@ -333,7 +333,7 @@ states:
   disabled_by_realm.self_deletion:
     type: final
     title: Refuse a deletion the realm keeps for an admin
-    source: apps/auth-server/src/app/routes/account/deletion.ts:147
+    source: apps/auth-server/src/app/routes/account/deletion.ts:143
     response:
       status: 403
       body:
@@ -348,7 +348,7 @@ states:
     description: >-
       Whatever the realm's policy says: removing an admin is the administration's own operation, under the two-admin
       rule (ADR-019 Decision 7), and a service account's client would go with the account that owns it.
-    source: apps/auth-server/src/app/routes/account/deletion.ts:149
+    source: apps/auth-server/src/app/routes/account/deletion.ts:145
     response:
       status: 409
       body:
@@ -360,7 +360,7 @@ states:
   unauthorized.account_gone:
     type: final
     title: Answer a token whose account another deletion removed
-    source: apps/auth-server/src/app/routes/account/deletion.ts:156
+    source: apps/auth-server/src/app/routes/account/deletion.ts:152
     response:
       status: 401
       headers:
@@ -412,7 +412,7 @@ assertions:
   - id: no-deletion-unconfirmed
     never: 'deleted and notConfirmed'
     say: 'A call without the confirmation never deletes the account'
-    source: apps/auth-server/src/app/routes/account/deletion.ts:59
+    source: apps/auth-server/src/app/routes/account/deletion.ts:58
   - id: the-realm-may-keep-deletions-for-an-admin
     never: 'deleted and keptForAnAdmin'
     say: 'While accounts.allowSelfDeletion is off, no person deletes their own account'

@@ -176,7 +176,7 @@ initial: idle
 states:
   idle:
     title: Wait for a person who picks the wallet on the first page of a sign-in
-    source: apps/auth-server/src/app/helpers/wallet-steps.ts:139
+    source: apps/auth-server/src/app/helpers/wallet-steps.ts:137
     on:
       PICK:
         target: checkingOffer
@@ -334,7 +334,7 @@ states:
       The link is personal data, read by the page's script with the flow cookie; the ceremony app's server never holds
       it. A page that waits here never completes the sign-in (OID4VP 1.0 §14.2).
     by: human
-    source: apps/auth-server/src/app/helpers/wallet-steps.ts:192
+    source: apps/auth-server/src/app/helpers/wallet-steps.ts:190
     on:
       WALLET_RETURNS:
         target: checkingCode
@@ -362,7 +362,7 @@ states:
 
   decidingReturn:
     title: Say how it stands without completing anything
-    source: apps/auth-server/src/app/helpers/wallet-login-flow.ts:562
+    source: apps/auth-server/src/app/helpers/wallet-login-flow.ts:560
     always:
       - guard: walletFailed or notBroughtBack
         target: sayingRejected
@@ -587,23 +587,23 @@ states:
       CANCEL:
         target: access_denied.cancelled
         say: '"Cancel sign-in": the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1619
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1605
       ABANDON:
         target: abandoned
         say: 'the person leaves the page, signed in'
 
   goingOn:
     title: Finish the interaction under the session the return leg started
-    source: apps/auth-server/src/app/helpers/interaction.ts:2055
+    source: apps/auth-server/src/app/helpers/interaction.ts:2054
     always:
       - guard: newSessionEnded
         target: sayingSignedIn
         say: >-
           the answer is refused (410, interaction_expired) and the step stays; the page, drawn again, waits for a press
-        source: apps/auth-server/src/app/helpers/interaction.ts:2055
+        source: apps/auth-server/src/app/helpers/interaction.ts:2054
       - target: signed_in.after_return
         say: 'the interaction finishes; the return leg recorded the sign-in already'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2056
+        source: apps/auth-server/src/app/helpers/interaction.ts:2055
 
   sayingRejected:
     title: Say that the sign-in was not completed
@@ -703,7 +703,9 @@ states:
   access_denied.cancelled:
     type: final
     title: Tell the client the person cancelled
-    description: On the way to the account page, the browser goes back there instead.
+    description: >-
+      A sign-in with no app behind it, on the way to a wallet link, goes instead to the page that says nothing was
+      changed (core.account-end).
     redirect: error
     code: access_denied
     source: apps/auth-server/src/app/helpers/interaction-redirect.ts:24
@@ -882,7 +884,7 @@ assertions:
   - id: a-waiting-page-never-completes-a-wallet-on-this-device
     never: "signedIn and device == 'this' and not onReturnLeg"
     say: 'A wallet on this device signs in through the return leg alone (OID4VP 1.0 §14.2)'
-    source: apps/auth-server/src/app/helpers/wallet-login-flow.ts:562
+    source: apps/auth-server/src/app/helpers/wallet-login-flow.ts:560
   - id: only-a-linked-active-account-signs-in
     never: 'signedIn and noUsableAccount'
     say: 'A credential signs in the active account it is linked to; it never creates one (ADR-009 §1)'

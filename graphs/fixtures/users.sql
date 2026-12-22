@@ -1,5 +1,5 @@
--- The accounts the replays of the two password sign-in graphs start from (graphs/flows/core/sign-in-page and
--- graphs/flows/core/sign-in-token; their binding.yaml names each account). Replay fixture: never load it into a
+-- The accounts the replay of the password sign-in for tokens starts from (graphs/flows/core/sign-in-token; its
+-- binding.yaml names each account). Replay fixture: never load it into a
 -- database that serves real users.
 --
 -- Written as SQL on the host because the server has no API that makes a verified account without reading a mailbox

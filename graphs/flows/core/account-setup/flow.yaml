@@ -24,8 +24,9 @@
 #   start's log says why a link opened nothing (accountSetupRefused), never which, the request log censors the `pass`
 #   query value, and every answer of the start carries Referrer-Policy: no-referrer and Cache-Control: no-store.
 # - Nobody signs in. A stored credential ends the interaction in a redirect to the ceremony page of a new account
-#   sign-in interaction (returnTo /ui/account), where the person signs in with what they set up; a refused or cancelled
-#   set-up goes to the realm's /ui/account, which asks the browser to sign in.
+#   sign-in interaction with no app behind it, where the person signs in with what they set up, and which ends on the
+#   page that says the browser is signed in; a refused or cancelled set-up goes to the page that says so
+#   (flows/core/account-end).
 # - Exits are HTTP answers, named `<error>.<cause>` (graphs/README.md, "Protocol exits"). Every refused start answers
 #   alike, the auth server's 400 page, whatever the cause. A JSON answer of the Interaction API gets { result:
 #   redirect, location } where a form post gets the 303 drawn here.
@@ -41,7 +42,7 @@ summary: >-
   other account signs in with, and a passkey while passkey sign-in is on. Any other pass gets one refusal page, and no
   interaction. A password goes through the realm's policy and breach list, a passkey through the WebAuthn provider; once
   one passes, one transaction stores the credential, spends the link, records the address and the event, and the
-  browser goes to a sign-in to the account page. A link of an account that holds a password resets it instead: a
+  browser goes to a sign-in. A link of an account that holds a password resets it instead: a
   copied one always, a mailed one only while the account holds no passkey or authenticator app that is not new; the
   new password goes through the same check and the sign-in engine's reset write, which spends the link in its
   transaction. No step signs anybody in.
@@ -604,7 +605,7 @@ states:
       Without personal data. `password` is present when a password is offered, `options` when a passkey is, and at
       least one is. A reset's step is new_password instead, with { purpose: reset, min_length, max_length, reasons? }.
       The step has no alternative: it can be cancelled, and nothing else follows it.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1075
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1066
     response:
       status: 200
       headers:
@@ -638,7 +639,7 @@ states:
       Only to the browser whose flow cookie binds the interaction, and never from another origin. With a password: the
       address it signs in with, as `identifier`. With a passkey: the user entity (the user handle, and the address, or
       an account name made from the handle, as name and displayName).
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1097
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1088
     response:
       status: 200
       headers:
@@ -662,7 +663,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB, as webauthn_create's.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1653
+    source: apps/auth-server/src/app/helpers/interaction.ts:1652
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1021,7 +1022,7 @@ states:
       The record is deleted and its secret leaves the flow cookie; interaction.answered is recorded. The interaction
       signs nobody in: its transaction is empty, no session is opened and no code is minted. A stored credential or a
       reset password goes on to a sign-in; a set-up or reset whose link could no longer be used ends as refused.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1932
+    source: apps/auth-server/src/app/helpers/interaction.ts:1931
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1029,29 +1030,29 @@ states:
           target: startingSignIn
           effect: [closeInteraction]
           say: 'the credential is stored, or the password reset'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1370
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1465
         - target: refused.link_unusable
           effect: [closeInteraction]
           say: 'the link could no longer be used'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1364
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1460
       FAIL.expired:
         target: interaction_expired.finished_late
         say: >-
           the interaction's deadline passed while the answer was decided, or the expiry sweep took the record first:
           what the transaction committed stands, the credential included
-        source: apps/auth-server/src/app/helpers/interaction.ts:1935
+        source: apps/auth-server/src/app/helpers/interaction.ts:1934
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
 
   startingSignIn:
-    title: Start a sign-in to the account page, in this browser
+    title: Start a sign-in in this browser
     description: >-
-      A new account interaction of intent sign_in and returnTo /ui/account, which takes over the finished one's flow
-      secrets. After a password, its first step is the identifier, prefilled with the address (loginHint); after a
+      A new account interaction of intent sign_in, which takes over the finished one's flow secrets and names no
+      path to go to: it ends on the page that says the browser is signed in (flows/core/account-end). After a password, its first step is the identifier, prefilled with the address (loginHint); after a
       passkey, it is the passkey-first round while passkey sign-in is on. Nobody is signed in: the person proves
       themselves with what they set up, and any sign-in rule applies as for any account.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1370
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1466
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1064,7 +1065,7 @@ states:
         target: server_error.sign_in_start
         say: >-
           the store fails after the credential was committed: the credential and the spent link stand, and the person
-          signs in from the account page
+          signs in at the app they want to use
     # The interaction the sign-in opens is flows/core/sign-in's.
 
   takingCancel:
@@ -1072,7 +1073,7 @@ states:
     description: >-
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted, its secret leaves the flow cookie, and
       interaction.cancelled is recorded. Nothing is stored and the link stays unspent: it works until it expires.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2299
+    source: apps/auth-server/src/app/helpers/interaction.ts:2298
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1243,7 +1244,7 @@ states:
   set_up.password:
     type: final
     title: Send the browser to a sign-in with the address, after a password was set or reset
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1370
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1466
     response:
       status: 303
       headers:
@@ -1256,7 +1257,7 @@ states:
   set_up.passkey:
     type: final
     title: Send the browser to a sign-in at its passkey round, after a passkey was set up
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1370
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1466
     response:
       status: 303
       headers:
@@ -1268,27 +1269,32 @@ states:
 
   refused.link_unusable:
     type: final
-    title: Send the browser to the account page, with nothing set up
+    title: Send the browser to the page that says the link can no longer be used
     description: >-
       The link could no longer be used when the credential or the new password was to be written, another account
-      took its address meanwhile, or a mailed reset's account bound a factor beyond its password since. The account
-      page asks the browser to sign in.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1366
+      took its address meanwhile, or a mailed reset's account bound a factor beyond its password since. The page
+      is flows/core/account-end's, with the result refused.
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1462
     response:
       status: 303
       headers:
-        Location: '<issuer>/ui/account'
+        Location: >-
+          <issuer>/interaction/v1-rc.0/account/status?result=refused, or, in a realm that names its ceremony app's error
+          page, <issuer><that page>?code=account_finished&trace_id=<the request id>&result=refused
         Set-Cookie: "__Host-qauth_flow=<the browser's interaction secrets, this one's removed>; Path=/; HttpOnly; SameSite=Lax"
         Cache-Control: no-store
 
   cancelled:
     type: final
-    title: Send the browser to the account page, after a cancel
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1521
+    title: Send the browser to the page that says nothing was changed, after a cancel
+    description: "The page is flows/core/account-end's, with the result cancelled. The link works until it expires."
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1654
     response:
       status: 303
       headers:
-        Location: '<issuer>/ui/account'
+        Location: >-
+          <issuer>/interaction/v1-rc.0/account/status?result=cancelled, or, in a realm that names its ceremony app's error
+          page, <issuer><that page>?code=account_finished&trace_id=<the request id>&result=cancelled
         Set-Cookie: "__Host-qauth_flow=<the browser's interaction secrets, this one's removed>; Path=/; HttpOnly; SameSite=Lax"
         Cache-Control: no-store
 
@@ -1344,7 +1350,7 @@ states:
     description: >-
       The browser is told the interaction expired, though the credential's transaction may have committed: the account
       then holds the credential and the link is spent, and the link is refused from then on.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1885
+    source: apps/auth-server/src/app/helpers/interaction.ts:1884
     response:
       status: 410
       headers:
@@ -1574,10 +1580,10 @@ states:
 
   server_error.sign_in_start:
     type: final
-    title: Fail on a store error while the sign-in to the account page starts
+    title: Fail on a store error while the sign-in starts
     description: >-
-      The credential is stored and the link spent already: the account is set up, and the person signs in from the
-      account page.
+      The credential is stored and the link spent already: the account is set up, and the person signs in at the app
+      they want to use.
     response:
       status: 500
       headers:

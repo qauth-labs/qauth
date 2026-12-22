@@ -5,7 +5,7 @@
     {
       "clientId": "consent-web",
       "name": "Consent replay web app",
-      "description": "The consent graph's ordinary client (graphs/flows/core/consent-page). Replay fixture: never seed it into a deployment that serves real users.",
+      "description": "The consent graph's ordinary client (graphs/flows/core/consent). Replay fixture: never seed it into a deployment that serves real users.",
       "redirectUris": ["https://consent-web.example/callback"],
       "postLogoutRedirectUris": [],
       "backchannelLogoutUri": null,

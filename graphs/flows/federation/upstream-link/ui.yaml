@@ -1,0 +1,213 @@
+# The upstream link screens (#670, #1081; ADR-020 §3 and §5), as the reference ceremony app draws them
+# (apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx): the `upstream_link` step, where the person says
+# whether they have an account, and the same step refused, which says why a link was not made.
+#
+# - The pages name the provider alone, as text: never the identity, an address or an account, so nobody learns here
+#   which account the identity could belong to.
+# - "I already have an account" and "Create a new account" are the two submit buttons of one plain form; the second is
+#   drawn only while the read offers a new account. "Cancel" ends the sign-in.
+# - A refused link's page offers one button, "Go back", which cancels the interaction: the step takes no answer then.
+#   Its message carries the trace id when the read has one.
+# - signingIn is core.sign-in's pages; above each of them the ceremony app says which provider the sign-in links
+#   (apps/ceremony-app/src/components/step-notice.tsx), as the read says (upstreamLink). That line is the one node drawn
+#   here for it. The pages a provider sends the person back to (step_continues.<code>) are federation.upstream-sign-in's.
+# - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
+#   one locale installed, so no state or variable of this flow says when it shows. It answers no step: its form posts
+#   the chosen language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on
+#   the interaction, and the same step is shown again in that language. It moves this flow to no other state.
+schema: delurio-graph/0
+kind: ui
+id: federation.upstream-link
+flow: federation.upstream-link
+status: proposed
+title: The upstream link screens
+catalog: catalog/en.json
+locales: [en]
+samples:
+  provider: Example Workforce
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+task: { key: UpstreamLink.task }
+changes: { key: UpstreamLink.changes }
+
+nodes:
+  choicePage:
+    type: page
+    component: Page
+    in: [choosing]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UpstreamLink.heading }
+    in: [choosing]
+    when: not newAccountNotOffered
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  headingExisting:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UpstreamLink.headingExisting, params: { provider: provider } }
+    in: [choosing]
+    when: newAccountNotOffered
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  leadLine:
+    type: text
+    component: Text
+    text: { key: UpstreamLink.lead, params: { provider: provider } }
+    in: [choosing]
+    when: not newAccountNotOffered
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  leadExisting:
+    type: text
+    component: Text
+    text: { key: UpstreamLink.leadExisting, params: { provider: provider } }
+    in: [choosing]
+    when: newAccountNotOffered
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  existingButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UpstreamLink.existing }
+    text: { key: UpstreamLink.existing }
+    emits: LINK
+    in: [choosing]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  existingHint:
+    type: text
+    component: Text
+    text: { key: UpstreamLink.existingHint, params: { provider: provider } }
+    in: [choosing]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  createButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: UpstreamLink.create }
+    text: { key: UpstreamLink.create }
+    emits: CREATE
+    in: [choosing]
+    when: not newAccountNotOffered
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UpstreamLink.cancel }
+    text: { key: UpstreamLink.cancel }
+    emits: CANCEL
+    in: [choosing]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+
+  signInPage:
+    type: page
+    component: Page
+    in: [signingIn]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/components/start-page.tsx
+  linkingLine:
+    type: text
+    component: Alert
+    text: { key: UpstreamLink.linking, params: { provider: provider } }
+    in: [signingIn]
+    source: apps/ceremony-app/src/components/step-notice.tsx
+
+  refusedPage:
+    type: page
+    component: Page
+    in:
+      [
+        link_refused.held_at_callback,
+        link_refused.already_linked,
+        link_refused.provider_linked,
+        link_refused.account_unavailable,
+      ]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  refusedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UpstreamLink.refused.heading }
+    in:
+      [
+        link_refused.held_at_callback,
+        link_refused.already_linked,
+        link_refused.provider_linked,
+        link_refused.account_unavailable,
+      ]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  alreadyLinkedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: UpstreamLink.error.alreadyLinked, params: { provider: provider } }
+    text: { key: UpstreamLink.error.alreadyLinked, params: { provider: provider } }
+    in: [link_refused.held_at_callback, link_refused.already_linked]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  providerLinkedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: UpstreamLink.error.providerLinked, params: { provider: provider } }
+    text: { key: UpstreamLink.error.providerLinked, params: { provider: provider } }
+    in: [link_refused.provider_linked]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  accountUnavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: UpstreamLink.error.accountUnavailable }
+    text: { key: UpstreamLink.error.accountUnavailable }
+    in: [link_refused.account_unavailable]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  unchangedLine:
+    type: text
+    component: Text
+    text: { key: UpstreamLink.refused.unchanged }
+    in:
+      [
+        link_refused.held_at_callback,
+        link_refused.already_linked,
+        link_refused.provider_linked,
+        link_refused.account_unavailable,
+      ]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+  # Cancels the interaction: the app gets access_denied, or the page that says nothing was changed shows.
+  leaveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UpstreamLink.refused.leave }
+    text: { key: UpstreamLink.refused.leave }
+    in:
+      [
+        link_refused.held_at_callback,
+        link_refused.already_linked,
+        link_refused.provider_linked,
+        link_refused.account_unavailable,
+      ]
+    source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
+
+edges:
+  - { triggers: [existingButton, checkingAnswer] }
+  - { triggers: [createButton, checkingCreate] }
+  - { triggers: [cancelButton, cancelled] }
+
+rules:
+  - id: no-account-is-hinted
+    rule: >-
+      The pages show no email address and no other claim of the provider, and never say that an account with the same
+      address exists: nothing is matched (ADR-020 §3).
+  - id: works-without-javascript
+    rule: >-
+      Every action posts a plain HTML form with the step's CSRF value (ADR-020 §5 criterion 5).

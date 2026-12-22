@@ -1,0 +1,16 @@
+{
+  "AccountEnd.task": "See how it ended",
+  "AccountEnd.signedIn.title": "You are signed in",
+  "AccountEnd.signedIn.description": "This browser is signed in.",
+  "AccountEnd.signedIn.action": "Go back to the app you want to use, or close this page.",
+  "AccountEnd.closed.title": "You are done here",
+  "AccountEnd.closed.description": "There is nothing left to do on this page.",
+  "AccountEnd.closed.action": "You can close this page and go back to the app you came from.",
+  "AccountEnd.cancelled.title": "Nothing was changed",
+  "AccountEnd.cancelled.description": "You stopped before the end.",
+  "AccountEnd.cancelled.action": "You can close this page, or open the link again to start over.",
+  "AccountEnd.refused.title": "This link can no longer be used",
+  "AccountEnd.refused.description": "It expired, or it was used already. Nothing was changed.",
+  "AccountEnd.refused.action": "Ask for a new link if you still need one.",
+  "AccountEnd.traceId": "Trace ID: {traceId}"
+}

@@ -1,0 +1,120 @@
+# The pages an account ceremony no app started ends on (#709; ADR-020 §3), as the reference ceremony app draws them on
+# its error page (apps/ceremony-app/src/routes/error.tsx) in a realm that names it.
+#
+# - Each is the one page of ADR-020 §3: a heading, one sentence, one next action and the trace id the auth server logged
+#   the request under. The page reads its words from the query's code and result alone, and builds no link, form or
+#   redirect from them. A code=account_finished with no result, or one the app does not know, shows its general page.
+# - Not drawn: the button that copies the trace id, which needs JavaScript and is not on the page until the script shows
+#   it, and QAuth's own pages, which a realm with no error page gets (errorPage: none) and which are the auth server's
+#   (answerAccountStatus in apps/auth-server/src/app/helpers/account-interaction.ts). They say the same.
+schema: delurio-graph/0
+kind: ui
+id: core.account-end
+flow: core.account-end
+status: proposed
+title: The pages an account ceremony ends on
+catalog: catalog/en.json
+locales: [en]
+samples:
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+task: { key: AccountEnd.task }
+
+nodes:
+  endPage:
+    type: page
+    component: Page
+    in: [error_page.signed_in, error_page.closed, error_page.cancelled, error_page.refused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/routes/error.tsx
+  signedInHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountEnd.signedIn.title }
+    in: [error_page.signed_in]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedInDescription:
+    type: text
+    component: Text
+    text: { key: AccountEnd.signedIn.description }
+    in: [error_page.signed_in]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedInAction:
+    type: text
+    component: Text
+    text: { key: AccountEnd.signedIn.action }
+    in: [error_page.signed_in]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  closedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountEnd.closed.title }
+    in: [error_page.closed]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  closedDescription:
+    type: text
+    component: Text
+    text: { key: AccountEnd.closed.description }
+    in: [error_page.closed]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  closedAction:
+    type: text
+    component: Text
+    text: { key: AccountEnd.closed.action }
+    in: [error_page.closed]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountEnd.cancelled.title }
+    in: [error_page.cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledDescription:
+    type: text
+    component: Text
+    text: { key: AccountEnd.cancelled.description }
+    in: [error_page.cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledAction:
+    type: text
+    component: Text
+    text: { key: AccountEnd.cancelled.action }
+    in: [error_page.cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountEnd.refused.title }
+    in: [error_page.refused]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedDescription:
+    type: text
+    component: Text
+    text: { key: AccountEnd.refused.description }
+    in: [error_page.refused]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedAction:
+    type: text
+    component: Text
+    text: { key: AccountEnd.refused.action }
+    in: [error_page.refused]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  traceLine:
+    type: text
+    component: Text
+    text: { key: AccountEnd.traceId, params: { traceId: traceId } }
+    in: [error_page.signed_in, error_page.closed, error_page.cancelled, error_page.refused]
+    source: libs/ui/src/primitives/error-page.tsx
+
+rules:
+  - id: nothing-navigational-from-the-query
+    rule: >-
+      The page builds no link, form or redirect from its query, and shows nothing of it but the trace id, as text
+      (ADR-019 Decision 5).
+  - id: works-without-javascript
+    rule: >-
+      The page is plain HTML; its one script copies the trace id (ADR-020 §5 criterion 5).

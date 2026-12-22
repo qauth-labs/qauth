@@ -24,7 +24,7 @@
 #   slot: it needs JavaScript, so a passkey's page is `script: actions`, and its recovery code is a plain form that
 #   works without it. A passkey with no recovery code beside it (factorDrawn false) gets the passkey's own page, with
 #   "Cancel sign-in" as its way out, so a passkey that does not work never leaves the person stuck. The read does not
-#   say the step is a reset's, and the account page's sign-in shows the same page, so it keeps the sign-in's title.
+#   say the step is a reset's, and a sign-in no app started shows the same page, so it keeps the sign-in's title.
 # - The new-password page says, before the password is saved, what saving it ends: the account's other sessions and
 #   the apps it signed in to. A completed reset (recovered) shows no page of its own: the sign-in goes on to the app,
 #   through the consent when the request needs one, with no session, no amr and no auth_time (ADR-017 Decision 10), and

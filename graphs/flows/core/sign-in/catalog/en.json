@@ -6,6 +6,8 @@
   "SignIn.register.heading": "Create your account",
   "SignIn.identifier.label": "Email address",
   "SignIn.identifier.submit": "Continue",
+  "SignIn.or": "or",
+  "SignIn.upstream": "Sign in with {provider}",
   "SignIn.register": "Create account",
   "SignIn.password.heading": "Enter your password",
   "SignIn.password.account": "Signing in as {identifier}",

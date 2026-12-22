@@ -1,0 +1,246 @@
+# The upstream sign-in screens (#639, #1081, #1106; ADR-020 §3 and §5, ADR-017 Decision 4), as the reference ceremony
+# app draws them (apps/ceremony-app/src/screens/upstream): the providers' buttons, and the page a sign-in a provider did
+# not complete comes back to, where the `upstream` step is the current one.
+#
+# - The buttons stand under the address form of the sign-in's first page (core.sign-in draws that page) and on the
+#   refused step's own page: one plain form, one button per provider, in the read's order. The list is the same for
+#   every account. A provider's name is the operator's, shown as text.
+# - The refused step's page says what happened, naming the provider while the read does (error_provider, which may be one
+#   the list does not show), with the trace id the callback was logged under, and offers what the first page does. A pick
+#   that could not start comes back the same way, with no trace id.
+# - No message says anything of an account here: each is the same for every account.
+# - The page works without JavaScript (script: optional). The page's script only fills in the request's login_hint and
+#   sends the address form as JSON once.
+# - Not drawn: the auth server's own pages, the waiting page of a routed start and its error page
+#   (apps/auth-server/src/app/helpers/upstream-pages.ts); the first page a sign-in that started again shows, with its
+#   notice (step_continues.transaction_ended, core.sign-in); and, because this flow has no state or variable that says
+#   when the read offers them, "Try another way", the wallet's button, "Forgot password?", "Create account", "I have an
+#   account" and "Use another account", which stand here as on the first page.
+# - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
+#   one locale installed, so no state or variable of this flow says when it shows. It answers no step: its form posts
+#   the chosen language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on
+#   the interaction, and the same step is shown again in that language. It moves this flow to no other state.
+schema: delurio-graph/0
+kind: ui
+id: federation.upstream-sign-in
+flow: federation.upstream-sign-in
+status: proposed
+title: The upstream sign-in screens
+catalog: catalog/en.json
+locales: [en]
+samples:
+  provider: Example Workforce
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  providers:
+    - { name: Example Workforce }
+    - { name: Example University }
+task: { key: UpstreamSignIn.task }
+changes: { key: UpstreamSignIn.changes }
+
+nodes:
+  firstPage:
+    type: page
+    component: Page
+    in: [idle]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  refusedPage:
+    type: page
+    component: Page
+    in:
+      [
+        step_continues.provider_declined,
+        step_continues.provider_error,
+        step_continues.provider_unavailable,
+        step_continues.unknown_identity,
+        step_continues.too_many_requests,
+        step_continues.service_unavailable,
+      ]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [UpstreamSignIn.heading, UpstreamSignIn.again.heading, UpstreamSignIn.register.heading],
+      }
+    in:
+      [
+        idle,
+        step_continues.provider_declined,
+        step_continues.provider_error,
+        step_continues.provider_unavailable,
+        step_continues.unknown_identity,
+        step_continues.too_many_requests,
+        step_continues.service_unavailable,
+      ]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  declinedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: UpstreamSignIn.error.title }
+    text:
+      {
+        oneOf: [UpstreamSignIn.error.declined.named, UpstreamSignIn.error.declined],
+        params: { provider: provider },
+      }
+    in: [step_continues.provider_declined]
+    source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: UpstreamSignIn.error.title }
+    text:
+      {
+        oneOf: [UpstreamSignIn.error.failed.named, UpstreamSignIn.error.failed],
+        params: { provider: provider },
+      }
+    in: [step_continues.provider_error]
+    source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
+  unavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: UpstreamSignIn.error.title }
+    text:
+      {
+        oneOf: [UpstreamSignIn.error.unavailable.named, UpstreamSignIn.error.unavailable],
+        params: { provider: provider },
+      }
+    in: [step_continues.provider_unavailable]
+    source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
+  unknownAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: UpstreamSignIn.error.title }
+    text:
+      {
+        oneOf: [UpstreamSignIn.error.unknown.named, UpstreamSignIn.error.unknown],
+        params: { provider: provider },
+      }
+    in: [step_continues.unknown_identity]
+    source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
+  throttledAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: UpstreamSignIn.throttled.title }
+    text: { key: UpstreamSignIn.error.throttled }
+    in: [step_continues.too_many_requests]
+    source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
+  serviceAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: UpstreamSignIn.service.title }
+    text: { key: UpstreamSignIn.service.description }
+    in: [step_continues.service_unavailable]
+    source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
+  # Inside the alert, for a refusal of the callback.
+  traceLine:
+    type: text
+    component: Text
+    text: { key: UpstreamSignIn.traceId, params: { traceId: traceId } }
+    in:
+      [
+        step_continues.provider_declined,
+        step_continues.provider_error,
+        step_continues.provider_unavailable,
+        step_continues.unknown_identity,
+        step_continues.too_many_requests,
+        step_continues.service_unavailable,
+      ]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  identifierField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: UpstreamSignIn.identifier.label }
+    text: { key: UpstreamSignIn.identifier.label }
+    in:
+      [
+        idle,
+        step_continues.provider_declined,
+        step_continues.provider_error,
+        step_continues.provider_unavailable,
+        step_continues.unknown_identity,
+        step_continues.too_many_requests,
+        step_continues.service_unavailable,
+      ]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UpstreamSignIn.identifier.submit }
+    text: { key: UpstreamSignIn.identifier.submit }
+    in:
+      [
+        idle,
+        step_continues.provider_declined,
+        step_continues.provider_error,
+        step_continues.provider_unavailable,
+        step_continues.unknown_identity,
+        step_continues.too_many_requests,
+        step_continues.service_unavailable,
+      ]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  orLine:
+    type: text
+    component: Text
+    text: { key: UpstreamSignIn.or }
+    in:
+      [
+        idle,
+        step_continues.provider_declined,
+        step_continues.provider_error,
+        step_continues.provider_unavailable,
+        step_continues.unknown_identity,
+        step_continues.too_many_requests,
+        step_continues.service_unavailable,
+      ]
+    source: apps/ceremony-app/src/screens/upstream/upstream-control.tsx
+  providerButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: UpstreamSignIn.provider, params: { provider: row.name } }
+    text: { key: UpstreamSignIn.provider, params: { provider: row.name } }
+    repeat: providers
+    emits: PICK
+    in:
+      [
+        idle,
+        step_continues.provider_declined,
+        step_continues.provider_error,
+        step_continues.provider_unavailable,
+        step_continues.unknown_identity,
+        step_continues.too_many_requests,
+        step_continues.service_unavailable,
+      ]
+    source: apps/ceremony-app/src/screens/upstream/upstream-control.tsx
+
+edges:
+  - { triggers: [providerButton, resolvingProvider] }
+
+rules:
+  - id: same-for-every-account
+    rule: >-
+      The providers listed and every message are the same whether or not an account exists: an identity whose account may
+      not sign in through the provider reads as one no account here is signed in to (ADR-017 Decision 4).
+  - id: nothing-goes-to-the-app
+    rule: >-
+      A sign-in the provider did not complete sends nothing to the app: the person picks another way on the same page.
+  - id: works-without-javascript
+    rule: >-
+      The address and the providers are plain HTML forms with the step's CSRF value (ADR-020 §5 criterion 5).

@@ -18,7 +18,7 @@
 #   passkey) or took a recovery code in its place on the hosted pages. The amr is ["pwd","otp","mfa"].
 # - A TOTP bound after a sign-in that proved only the password is new for the realm's window (#1064; ADR-017
 #   Decision 8, amended 2026-11-12): it proves the account as any TOTP does, but it is owed only where the MFA policy
-#   requires a second factor, and the password alone removes it from the account page while it is new.
+#   requires a second factor, and the password alone removes it from the account console while it is new.
 # - Across transactions, clients, transports and IPs, one counter per (realm, user) counts wrong codes: the ladder of
 #   PRO-12 (#615) from 5 failures, with no known-IP exemption, never cleared by a correct first factor. At 100 in a row
 #   the TOTP is disabled, only while the hosted pages are on and the account keeps an unused recovery code or another
@@ -58,8 +58,8 @@ scope:
       pages, and alone when the TOTP is disabled; and the set shown once after the first enrolment'
     - 'the rounds of an emailed code, drawn by flows/core/account-verification: the inline verification of an address
       not proved yet, before any second factor'
-    - 'removing or replacing a TOTP from the account page, and an admin deleting it (#687, ADR-020): the same fresh
-      authentication of at most 5 minutes, drawn with those pages'
+    - 'removing or replacing a TOTP from the account console, and an admin deleting it (#687, ADR-020): the same fresh
+      authentication of at most 5 minutes, drawn by flows/account/console-authenticator-app and the admin flows'
     - "the limiters' credential round (#636): reserved before the ladder, it refuses a round inside a delay or past a
       hard limit exactly as the ladder's wait does here"
     - 'a failure to settle a reservation, to clear a counter, to disable a TOTP or to send a notice: reported, and it
@@ -140,8 +140,8 @@ context:
   ceiling:
     values: [below, reached]
     initial: any
-  # Whether the hard action is armed: the hosted pages are on (INTERACTION_UI_ENABLED) and the account keeps an
-  # unused recovery code or another usable factor beyond the password.
+  # Whether the hard action is armed: the account keeps an unused recovery code or another usable factor beyond the
+  # password.
   armed:
     values: [false, true]
     initial: any
