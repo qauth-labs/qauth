@@ -728,8 +728,43 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       // No location database is configured: the location is unknown, and the
       // user agent the device sent is shown.
       expect(await personalOf(jar, confirmId)).toEqual({ user_agent: USER_AGENT });
+      // The same as text, for a page without JavaScript (#661): the same rules.
+      const detailsUrl = `${INTERACTION_API_PREFIX}/${confirmId}/device-details`;
+      const details = await server().inject({
+        method: 'GET',
+        url: detailsUrl,
+        headers: cookieOf(jar),
+      });
+      expect(details.statusCode, details.body).toBe(200);
+      expect(details.headers['content-type']).toBe('text/plain; charset=utf-8');
+      expect(details.headers['cache-control']).toBe('no-store');
+      expect(details.body).toBe(
+        `Location (approximate): unknown\nNetwork (name given by its owner): unknown\nUser agent (sent by the device, not checked): ${USER_AGENT}\n`
+      );
+      const stranger = await server().inject({
+        method: 'GET',
+        url: detailsUrl,
+        headers: { 'sec-fetch-site': 'same-origin' },
+      });
+      expect(stranger.statusCode).toBe(410);
+      expect(stranger.body).not.toContain(USER_AGENT);
+      const elsewhere = await server().inject({
+        method: 'GET',
+        url: detailsUrl,
+        headers: { ...cookieOf(jar), 'sec-fetch-site': 'cross-site' },
+      });
+      expect(elsewhere.statusCode).toBe(403);
+      expect(elsewhere.body).not.toContain(USER_AGENT);
 
       const consentId = ceremonyIdOf(await answer(jar, confirmId, { decision: 'confirm' }));
+      // Another step holds no device: the read says so, and changes nothing.
+      const past = await server().inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${consentId}/device-details`,
+        headers: cookieOf(jar),
+      });
+      expect(past.statusCode, past.body).toBe(410);
+      expect(past.json()).toMatchObject({ code: 'already_shown' });
       const consent = await read(consentId);
       expect(consent.step).toBe(CONSENT);
       expect(consent.params?.[CONSENT]).toMatchObject({

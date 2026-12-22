@@ -55,13 +55,14 @@ const variantsOf = (schema: JsonSchema): JsonSchema[] => {
 };
 
 describe('the Interaction API operations', () => {
-  it('are the four of #590, read, read personal data, answer, cancel, the download of #650, the QR code and key of #654, the wallet status of #620 and the language choice of #1365', () => {
+  it('are the four of #590, read, read personal data, answer, cancel, the download of #650, the QR code and key of #654, the device details of #661, the wallet status of #620 and the language choice of #1365', () => {
     expect(operations.map(({ operation }) => operation['operationId'])).toEqual([
       'interactions.get',
       'interactions.personal.get',
       'interactions.recoveryCodes.get',
       'interactions.qrCode.get',
       'interactions.totpKey.get',
+      'interactions.deviceDetails.get',
       'interactions.walletStatus.get',
       'interactions.answer',
       'interactions.cancel',
@@ -123,6 +124,7 @@ describe('the Interaction API operations', () => {
       'interactions.recoveryCodes.get': ['required', 'none'],
       'interactions.qrCode.get': ['required', 'none'],
       'interactions.totpKey.get': ['required', 'none'],
+      'interactions.deviceDetails.get': ['required', 'none'],
       'interactions.walletStatus.get': ['required', 'none'],
       'interactions.answer': ['required', 'required'],
       'interactions.cancel': ['required', 'required'],
@@ -165,7 +167,7 @@ describe('the Interaction API operations', () => {
     }
   });
 
-  it('list already_shown only on the reads of what a step shows for a while: a new recovery-code set (#650) and a QR code (#654)', () => {
+  it('list already_shown only on the reads of what a step shows for a while: a new recovery-code set (#650), a QR code (#654) and a device’s details (#661)', () => {
     const listing = operations
       .filter(({ operation }) =>
         Object.values(operation.responses).some((response) =>
@@ -176,6 +178,7 @@ describe('the Interaction API operations', () => {
       )
       .map(({ operation }) => operation['operationId']);
     expect(listing.sort()).toEqual([
+      'interactions.deviceDetails.get',
       'interactions.personal.get',
       'interactions.qrCode.get',
       'interactions.recoveryCodes.get',

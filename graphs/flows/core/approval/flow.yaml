@@ -545,7 +545,7 @@ states:
     description: >-
       The answer is a decision, approve or deny, and with approve the assertion. A refusal gives the turn back; the step
       and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:735
+    source: apps/auth-server/src/app/routes/interaction-api.ts:748
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
@@ -769,7 +769,7 @@ states:
       The record is deleted and its secret leaves the flow cookie; interaction.answered is recorded. The interaction
       signs nobody in: its transaction is empty, no session is opened and no token is issued. The browser goes to the
       page that says how the answer ended.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1115
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1128
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -818,7 +818,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted, its secret leaves the flow cookie, and
       interaction.cancelled is recorded. Nothing is decided: the approval stays pending until it expires, and its link
       works until then.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1453
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1494
     invoke: { external: interactionStore }
     on:
       DONE:

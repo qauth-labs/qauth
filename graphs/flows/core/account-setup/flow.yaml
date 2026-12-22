@@ -604,7 +604,7 @@ states:
       Without personal data. `password` is present when a password is offered, `options` when a passkey is, and at
       least one is. A reset's step is new_password instead, with { purpose: reset, min_length, max_length, reasons? }.
       The step has no alternative: it can be cancelled, and nothing else follows it.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1062
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1075
     response:
       status: 200
       headers:
@@ -638,7 +638,7 @@ states:
       Only to the browser whose flow cookie binds the interaction, and never from another origin. With a password: the
       address it signs in with, as `identifier`. With a passkey: the user entity (the user handle, and the address, or
       an account name made from the handle, as name and displayName).
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1084
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1097
     response:
       status: 200
       headers:
@@ -681,12 +681,12 @@ states:
       The grammar allows a password or a registration response, each alone. An answer that sets neither, sets both,
       or sets what this step did not offer (a password with no address held, a passkey with no ceremony) is refused.
       Either refusal gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:806
+    source: apps/auth-server/src/app/routes/interaction-api.ts:819
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:650
+        source: apps/auth-server/src/app/routes/interaction-api.ts:663
       - guard: resetAnswerUnoffered
         target: invalid_answer.not_offered
         say: 'a reset takes a new password alone'
@@ -1029,11 +1029,11 @@ states:
           target: startingSignIn
           effect: [closeInteraction]
           say: 'the credential is stored, or the password reset'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1329
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1370
         - target: refused.link_unusable
           effect: [closeInteraction]
           say: 'the link could no longer be used'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1323
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1364
       FAIL.expired:
         target: interaction_expired.finished_late
         say: >-
@@ -1051,7 +1051,7 @@ states:
       secrets. After a password, its first step is the identifier, prefilled with the address (loginHint); after a
       passkey, it is the passkey-first round while passkey sign-in is on. Nobody is signed in: the person proves
       themselves with what they set up, and any sign-in rule applies as for any account.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1329
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1370
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1243,7 +1243,7 @@ states:
   set_up.password:
     type: final
     title: Send the browser to a sign-in with the address, after a password was set or reset
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1329
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1370
     response:
       status: 303
       headers:
@@ -1256,7 +1256,7 @@ states:
   set_up.passkey:
     type: final
     title: Send the browser to a sign-in at its passkey round, after a passkey was set up
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1329
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1370
     response:
       status: 303
       headers:
@@ -1273,7 +1273,7 @@ states:
       The link could no longer be used when the credential or the new password was to be written, another account
       took its address meanwhile, or a mailed reset's account bound a factor beyond its password since. The account
       page asks the browser to sign in.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1325
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1366
     response:
       status: 303
       headers:
@@ -1284,7 +1284,7 @@ states:
   cancelled:
     type: final
     title: Send the browser to the account page, after a cancel
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1480
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1521
     response:
       status: 303
       headers:
@@ -1296,7 +1296,7 @@ states:
     type: final
     title: Refuse an answer the step grammar does not accept
     description: The turn is given back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:650
+    source: apps/auth-server/src/app/routes/interaction-api.ts:663
     response:
       status: 400
       headers:

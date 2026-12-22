@@ -900,7 +900,7 @@ states:
         target: takingTurn
         effect: [moveOn, answerCode, fromAnswer]
         say: 'the person types the code the device shows: { user_code }, with the CSRF value of this view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:839
+        source: apps/auth-server/src/app/routes/interaction-api.ts:852
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of this view'
@@ -1042,16 +1042,16 @@ states:
     title: Return where the request came from, as plain text
     description: >-
       GET /interaction/v1-rc.0/<id>/device-details, for a page without JavaScript: the same data as the personal read's,
-      with when the request started, one labelled line each, what is unknown said to be unknown, and the network's name
-      and the user agent marked as declared. Only to the browser whose flow cookie binds the interaction. It changes
-      nothing: the browser's Back leads to the step's page again.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:226
+      a labelled line each, what is unknown said to be unknown, and the network's name and the user agent marked as
+      declared. When the request started is on the page itself. Only to the browser whose flow cookie binds the
+      interaction. It changes nothing: the browser's Back leads to the step's page again.
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1271
     response:
       status: 200
       headers:
         Content-Type: text/plain; charset=utf-8
         Cache-Control: no-store
-      body: 'Started, Location, Network and User agent, a line each'
+      body: 'Location, Network and User agent, a line each'
     on:
       READ:
         target: showingConfirmStep
@@ -1063,7 +1063,7 @@ states:
       As every answer (#616), once the origin, the flow cookie, the CSRF value and the step grammar pass: one answer of
       the step is decided, and any other waits or is refused. A failure before the interaction finishes gives the turn
       back.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1284
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1325
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1097,7 +1097,7 @@ states:
           source: apps/auth-server/src/app/helpers/device-entry.ts:624
         - target: rereadingAuthorization
           say: 'a device_confirm or consent interaction finished'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1393
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1434
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the interaction expired, the expiry sweep took it first, or its session ended: nothing is decided'
@@ -1316,7 +1316,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel, at any step of the entry or at its sign-in: the record is deleted, its
       secret leaves the flow cookie, and interaction.cancelled is recorded. Nothing is decided: the device
       authorization stays pending until it expires, and its user code may be entered again until then.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1578
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1619
     invoke: { external: interactionStore }
     on:
       DONE:
