@@ -31,7 +31,8 @@ const NOTE = 'note';
  *   validated. No client is of this class yet (#593).
  * - Any other client: "Unverified app", and that nothing about it is known.
  *   The host that receives the code is then the only thing the person can
- *   check.
+ *   check; a device's request (#661) has none, and the notices then ask
+ *   whether the person started it.
  *
  * A loopback redirect is "this device", with a warning. A recently
  * registered client gets the "Newly registered app" notice. No logo is
@@ -93,7 +94,11 @@ export function ClientBlock({ client = UNKNOWN_CLIENT }: { readonly client?: Cli
           title={t('ceremony.consent.new-client')}
           data-new-client=""
         >
-          <span>{t('ceremony.consent.new-client.description')}</span>
+          <span>
+            {redirect === undefined
+              ? t('ceremony.consent.new-client.no-redirect')
+              : t('ceremony.consent.new-client.description')}
+          </span>
         </Alert>
       ) : null}
     </div>
@@ -169,7 +174,11 @@ function ClientIdentity({ client }: { readonly client: ClientDisplay }) {
         {t('ceremony.consent.unverified.title')}
       </p>
       <Alert variant="warning" role={NOTE}>
-        <span>{t('ceremony.consent.unverified.description')}</span>
+        <span>
+          {client.redirect === undefined
+            ? t('ceremony.consent.unverified.no-redirect')
+            : t('ceremony.consent.unverified.description')}
+        </span>
       </Alert>
     </>
   );

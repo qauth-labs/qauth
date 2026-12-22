@@ -11,6 +11,7 @@ import {
   answerPath,
   cancelPath,
   CSRF_MEMBER,
+  deviceDetailsPath,
   ERROR_PAGE_CODE,
   ERROR_PAGE_PARAMETER,
   FORM_ENCODING,
@@ -128,6 +129,11 @@ describe('the ceremony app names the contract as it is', () => {
     expect(OPERATIONS['interactions.totpKey.get'].method).toBe('GET');
     expect(totpKeyPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.totpKey.get'].path));
     expect(totpKeyPath(INTERACTION_ID)).toBe(contract.totpKeyPath(INTERACTION_ID));
+    expect(OPERATIONS['interactions.deviceDetails.get'].method).toBe('GET');
+    expect(deviceDetailsPath(INTERACTION_ID)).toBe(
+      fill(OPERATIONS['interactions.deviceDetails.get'].path)
+    );
+    expect(deviceDetailsPath(INTERACTION_ID)).toBe(contract.deviceDetailsPath(INTERACTION_ID));
 
     const document = contract.INTERACTION_OPENAPI as unknown as {
       paths: Record<string, { post?: { requestBody?: { content?: Record<string, unknown> } } }>;

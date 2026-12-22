@@ -87,6 +87,17 @@ export function totpKeyPath(interactionId: string): string {
   return `${INTERACTION_API_PREFIX}/${interactionId}/totp-key`;
 }
 
+/**
+ * Where the request of the `device_confirm` step of `interactionId` came from,
+ * as plain text (`interactions.deviceDetails.get`, #661), which the
+ * confirmation links to for a page without JavaScript: a read of the realm
+ * origin with the flow cookie, as the TOTP key's is. The path holds the
+ * interaction id alone.
+ */
+export function deviceDetailsPath(interactionId: string): string {
+  return `${INTERACTION_API_PREFIX}/${interactionId}/device-details`;
+}
+
 /** `RECOVERY_CODES_FILE_NAME`: the name the download is saved under. */
 export const RECOVERY_CODES_FILE_NAME = 'recovery-codes.txt';
 
@@ -111,8 +122,8 @@ export function isTraceId(value: unknown): value is string {
 
 /**
  * The error page's codes (`ERROR_PAGE_CODES`) that `/ui/error` has a page of
- * its own for (#708, #1374), and the endings of an admin enrolment and of an
- * approval (#622). Any other code shows the general page, as the contract
+ * its own for (#708, #1374), and the endings of an admin enrolment, of an
+ * approval (#622) and of a device's code entry (#661). Any other code shows the general page, as the contract
  * allows.
  */
 export const ERROR_PAGE_CODE = {
@@ -125,6 +136,7 @@ export const ERROR_PAGE_CODE = {
   adminEnrolmentFinished: 'admin_enrolment_finished',
   approvalRefused: 'approval_refused',
   approvalFinished: 'approval_finished',
+  deviceFinished: 'device_finished',
 } as const;
 
 /** The members of the error page's query (`ERROR_PAGE_PARAMETERS`) that `/ui/error` reads. */

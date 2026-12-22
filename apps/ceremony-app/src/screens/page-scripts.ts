@@ -1,6 +1,8 @@
 import {
   APPROVAL_SCRIPT_URL,
   CHALLENGE_SCRIPT_URL,
+  DEVICE_CODE_SCRIPT_URL,
+  DEVICE_CONFIRM_SCRIPT_URL,
   HOSTED_CHALLENGE_SCRIPT_URL,
   PASSKEY_SCRIPT_URL,
   RECOVERY_CODES_SCRIPT_URL,
@@ -13,6 +15,7 @@ import {
 import { ADMIN_ENROLMENT_STEP } from './admin-enrolment/steps';
 import { APPROVAL_STEP } from './approval/steps';
 import { CONSENT_STEP } from './consent/steps';
+import { DEVICE_CODE_STEP, DEVICE_CONFIRM_STEP } from './device/steps';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
@@ -100,7 +103,10 @@ const PASSKEY_STEPS: ReadonlySet<string> = new Set([
  * step (#650); the approval script (`enhance/approval.js`, #622) after the
  * sign-in and passkey scripts on the `approval` step's page; the wallet script
  * (`enhance/wallet.js`, #620) after the sign-in script on the pages that wait
- * for a wallet and say how it ended; and none for any other. The start page's route asks for them only when the app shows a
+ * for a wallet and say how it ended; the device code's
+ * (`enhance/device-code.js`) and the device confirmation's
+ * (`enhance/device-confirm.js`, #661), each after the sign-in script on its
+ * step's page; and none for any other. The start page's route asks for them only when the app shows a
  * screen for the step; its error page loads the copy script alone.
  */
 export function pageScripts(
@@ -125,6 +131,18 @@ export function pageScripts(
     return [
       { src: SIGN_IN_SCRIPT_URL, defer: true },
       { src: WALLET_SCRIPT_URL, defer: true },
+    ];
+  }
+  if (step === DEVICE_CODE_STEP) {
+    return [
+      { src: SIGN_IN_SCRIPT_URL, defer: true },
+      { src: DEVICE_CODE_SCRIPT_URL, defer: true },
+    ];
+  }
+  if (step === DEVICE_CONFIRM_STEP) {
+    return [
+      { src: SIGN_IN_SCRIPT_URL, defer: true },
+      { src: DEVICE_CONFIRM_SCRIPT_URL, defer: true },
     ];
   }
   if (SIGN_IN_SCRIPT_STEPS.has(step)) {

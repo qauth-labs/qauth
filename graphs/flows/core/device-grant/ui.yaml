@@ -1,7 +1,7 @@
 # The device code screens (#661; ADR-020 §3 and §5, ADR-018 §3, ADR-019 Decision 6): the device_code and device_confirm
 # steps of this flow and the pages its code entry ends on, as the reference ceremony app draws them
 # (apps/ceremony-app/src/screens/device and the error page, apps/ceremony-app/src/routes/error.tsx). Written before the
-# screens and their visual baselines, as ADR-021 Decision 4 asks of a new screen.
+# screens and their visual baselines, as ADR-021 Decision 4 asks of a new screen, and anchored to them since.
 #
 # - Every page works without JavaScript (script: optional): each form is a plain HTML form that posts straight to the
 #   Interaction API with the step's CSRF value, and nothing is ever sent by itself.
@@ -47,7 +47,7 @@ samples:
   name: Example TV
   started: 2 minutes ago
   location: 'Bavaria, Germany'
-  network: Example Broadband (AS64500)
+  network: 'Example Broadband, AS64500'
   userAgent: ExampleTV/4.2 (Linux; Android 14)
   traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
 task: { key: Device.task }
@@ -61,17 +61,20 @@ nodes:
     in: [showingCodeStep, too_many_requests.code_entry]
     script: optional
     frame: never
+    source: apps/ceremony-app/src/screens/device/code-screen.tsx
   codeHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Device.code.heading }
     in: [showingCodeStep, too_many_requests.code_entry]
+    source: apps/ceremony-app/src/screens/device/code-screen.tsx
   codeLead:
     type: text
     component: Text
     text: { key: Device.code.lead }
     in: [showingCodeStep, too_many_requests.code_entry]
+    source: apps/ceremony-app/src/screens/device/code-screen.tsx
   # The one message of a wrong, an expired and a used code.
   codeError:
     type: alert
@@ -80,6 +83,7 @@ nodes:
     text: { key: Device.code.error }
     in: [showingCodeStep]
     when: "codeNamesNothing and (via == 'answer' or brought == 'userCode')"
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
   # One field for the whole code: autocapitalize, autocomplete off, any case, with or without the dash.
   codeField:
     type: field
@@ -89,11 +93,13 @@ nodes:
     text: { key: Device.code.label }
     value: { literal: '' }
     in: [showingCodeStep, too_many_requests.code_entry]
+    source: apps/ceremony-app/src/screens/device/code-screen.tsx
   codeHint:
     type: text
     component: Text
     text: { key: Device.code.hint, params: { length: length, example: example } }
     in: [showingCodeStep, too_many_requests.code_entry]
+    source: apps/ceremony-app/src/screens/device/code-screen.tsx
   throttledAlert:
     type: alert
     component: Alert
@@ -101,6 +107,7 @@ nodes:
     name: { key: Device.code.throttled.title }
     text: { key: Device.code.throttled.wait, params: { wait: wait } }
     in: [too_many_requests.code_entry]
+    source: apps/ceremony-app/src/components/step-notice.tsx
   codeButton:
     type: action
     component: Button
@@ -110,6 +117,7 @@ nodes:
     text: { key: Device.code.submit }
     emits: ANSWER
     in: [showingCodeStep]
+    source: apps/ceremony-app/src/screens/device/code-screen.tsx
 
   # The confirmation.
   confirmPage:
@@ -118,12 +126,14 @@ nodes:
     in: [showingConfirmStep, showingConfirmPersonal]
     script: optional
     frame: never
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   confirmHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Device.confirm.heading }
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   # Part of the page, not news: a note.
   warning:
     type: alert
@@ -131,60 +141,71 @@ nodes:
     role: note
     text: { key: Device.confirm.warning }
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   confirmCodeLabel:
     type: text
     component: Text
     text: { key: Device.confirm.code }
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   confirmCode:
     type: text
     component: Text
     text: { key: Device.confirm.codeValue, params: { code: code } }
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   appHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Device.confirm.app }
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   # The first line of the client block: the verified domain in ASCII form, or that the app is unverified.
   appIdentity:
     type: text
     component: Text
     text: { oneOf: [Device.client.domain, Device.client.unverified] }
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
   # Only when the client declared one, never first.
   appDeclaredName:
     type: text
     component: Text
     text: { key: Device.client.declaredName, params: { name: name } }
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
   requestHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Device.request.heading }
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   startedLine:
     type: text
     component: Text
     text: { key: Device.request.started, params: { started: started } }
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   locationLine:
     type: text
     component: Text
     text: { oneOf: [Device.request.location, Device.request.location.unknown] }
     in: [showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   networkLine:
     type: text
     component: Text
     text: { oneOf: [Device.request.network, Device.request.network.unknown] }
     in: [showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   userAgentLine:
     type: text
     component: Text
     text: { oneOf: [Device.request.userAgent, Device.request.userAgent.unknown] }
     in: [showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   # Only while the script reads the data; Continue is disabled for as long.
   loadingLine:
     type: text
@@ -192,6 +213,7 @@ nodes:
     role: status
     text: { key: Device.request.loading }
     in: [showingConfirmStep]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   # Only when the script's read failed: the link below it is the way to the data.
   failedAlert:
     type: alert
@@ -199,6 +221,7 @@ nodes:
     role: alert
     text: { key: Device.request.failed }
     in: [showingConfirmStep]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   # In a browser with no JavaScript, and after a read that failed.
   detailsLink:
     type: action
@@ -209,6 +232,7 @@ nodes:
     text: { key: Device.request.link }
     emits: OPEN_DETAILS
     in: [showingConfirmStep]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   denyButton:
     type: action
     component: Button
@@ -218,6 +242,7 @@ nodes:
     text: { key: Device.confirm.deny }
     emits: ANSWER
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   continueButton:
     type: action
     component: Button
@@ -227,6 +252,7 @@ nodes:
     text: { key: Device.confirm.continue }
     emits: ANSWER
     in: [showingConfirmStep, showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
 
   # The end pages: the realm's error page, one page for every ending below.
   endPage:
@@ -245,6 +271,7 @@ nodes:
     when: errorPageNamed
     script: optional
     frame: never
+    source: apps/ceremony-app/src/routes/error.tsx
   approvedHeading:
     type: text
     component: Heading
@@ -252,18 +279,21 @@ nodes:
     text: { key: Device.approved.title }
     in: [approved]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   approvedDescription:
     type: text
     component: Text
     text: { key: Device.approved.description }
     in: [approved]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   approvedAction:
     type: text
     component: Text
     text: { key: Device.approved.action }
     in: [approved]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   deniedHeading:
     type: text
     component: Heading
@@ -271,18 +301,21 @@ nodes:
     text: { key: Device.denied.title }
     in: [denied]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   deniedDescription:
     type: text
     component: Text
     text: { key: Device.denied.description }
     in: [denied]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   deniedAction:
     type: text
     component: Text
     text: { key: Device.denied.action }
     in: [denied]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   cancelledHeading:
     type: text
     component: Heading
@@ -290,18 +323,21 @@ nodes:
     text: { key: Device.cancelled.title }
     in: [cancelled]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   cancelledDescription:
     type: text
     component: Text
     text: { key: Device.cancelled.description }
     in: [cancelled]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   cancelledAction:
     type: text
     component: Text
     text: { key: Device.cancelled.action }
     in: [cancelled]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   expiredHeading:
     type: text
     component: Heading
@@ -309,18 +345,21 @@ nodes:
     text: { key: Device.expired.title }
     in: [expired.ended, expired.decided_first]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   expiredDescription:
     type: text
     component: Text
     text: { key: Device.expired.description }
     in: [expired.ended, expired.decided_first]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   expiredAction:
     type: text
     component: Text
     text: { key: Device.expired.action }
     in: [expired.ended, expired.decided_first]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   refusedHeading:
     type: text
     component: Heading
@@ -334,6 +373,7 @@ nodes:
         refused.session_gone,
       ]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   refusedDescription:
     type: text
     component: Text
@@ -346,6 +386,7 @@ nodes:
         refused.session_gone,
       ]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   refusedAction:
     type: text
     component: Text
@@ -358,6 +399,7 @@ nodes:
         refused.session_gone,
       ]
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
   traceLine:
     type: text
     component: Text
@@ -373,6 +415,7 @@ nodes:
       - refused.consent_guards
       - refused.session_gone
     when: errorPageNamed
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
 
 edges:
   - { triggers: [codeButton, takingTurn] }

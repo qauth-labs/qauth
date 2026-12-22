@@ -11,7 +11,8 @@ import { CeremonyShell } from './ceremony-shell';
  * #1374, #622): a refused authorization request (`invalid-request`,
  * `client`), one over the rate limit (`too-many-requests`), a refused
  * sign-out, how a sign-out ended, how an approval ended or why its link was
- * refused, and how an admin enrolment ended or that its link was refused.
+ * refused, how an admin enrolment ended or that its link was refused, and how
+ * a device's code entry ended (#661).
  */
 export type CeremonyErrorKind =
   | 'qauth-cookie'
@@ -36,7 +37,12 @@ export type CeremonyErrorKind =
   | 'approval-sign-in'
   | 'admin-enrolled'
   | 'admin-enrolment-cancelled'
-  | 'admin-enrolment-refused';
+  | 'admin-enrolment-refused'
+  | 'device-approved'
+  | 'device-denied'
+  | 'device-cancelled'
+  | 'device-expired'
+  | 'device-refused';
 
 export interface ErrorText {
   readonly title: string;
@@ -220,6 +226,38 @@ export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: st
         title: t('ceremony.error.admin-enrolment-refused.title'),
         description: t('ceremony.error.admin-enrolment-refused.description'),
         action: t('ceremony.error.admin-enrolment-refused.action'),
+      };
+    // How a device's code entry ended (#661). The query is display data anyone can write, so
+    // the pages name no app and no code. `cancelled` is a sign-in given up before the code.
+    case 'device-approved':
+      return {
+        title: t('ceremony.error.device-approved.title'),
+        description: t('ceremony.error.device-approved.description'),
+        action: t('ceremony.error.device-approved.action'),
+      };
+    case 'device-denied':
+      return {
+        title: t('ceremony.error.device-denied.title'),
+        description: t('ceremony.error.device-denied.description'),
+        action: t('ceremony.error.device-denied.action'),
+      };
+    case 'device-cancelled':
+      return {
+        title: t('ceremony.error.device-cancelled.title'),
+        description: t('ceremony.error.device-cancelled.description'),
+        action: t('ceremony.error.device-cancelled.action'),
+      };
+    case 'device-expired':
+      return {
+        title: t('ceremony.error.device-expired.title'),
+        description: t('ceremony.error.device-expired.description'),
+        action: t('ceremony.error.device-expired.action'),
+      };
+    case 'device-refused':
+      return {
+        title: t('ceremony.error.device-refused.title'),
+        description: t('ceremony.error.device-refused.description'),
+        action: t('ceremony.error.device-refused.action'),
       };
   }
 }

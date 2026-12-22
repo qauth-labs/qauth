@@ -3,6 +3,8 @@ import approvalScript from './approval.js?url';
 import challengeScript from './challenge.js?url';
 import challengeFrameScript from './challenge-frame.js?url';
 import copyScript from './copy.js?url';
+import deviceCodeScript from './device-code.js?url';
+import deviceConfirmScript from './device-confirm.js?url';
 import hostedChallengeScript from './hosted-challenge.js?url';
 import passkeyScript from './passkey.js?url';
 import recoveryCodesScript from './recovery-codes.js?url';
@@ -357,3 +359,37 @@ export const ADMIN_ENROLMENT_SCRIPT_URL: string = adminEnrolmentScript;
  *   started the sign-in goes on by itself.
  */
 export const WALLET_SCRIPT_URL: string = walletScript;
+
+/**
+ * The URL of the device code page's script (`device-code.js`), named in the
+ * head of the `device_code` step's page, after the sign-in script (#661). It
+ * writes the code in capitals and in its two groups as it is typed
+ * (`WDJB-MJHT`), keeping the caret where the person is typing. Anything that
+ * is no code, such as a digit, stays as it was typed, and the field's own
+ * rules say what is wrong. The sign-in script sends the answer as JSON, with
+ * its throttled and unavailable messages. Without JavaScript the field holds
+ * what was typed, which the server reads the same.
+ */
+export const DEVICE_CODE_SCRIPT_URL: string = deviceCodeScript;
+
+/**
+ * The URL of the device confirmation page's script (`device-confirm.js`),
+ * named in the head of the `device_confirm` step's page, after the sign-in
+ * script (#661). What it does:
+ *
+ * - It draws where the request came from out of the step's personal data,
+ *   which the sign-in script read with the flow cookie and keeps as
+ *   `window.qauthPersonal`: the region and the country, by its name in the
+ *   page's language (`Intl.DisplayNames`), the network's name and number, and
+ *   the user agent. Every value is set as text (`textContent`), never as
+ *   markup, and shows the row's line on who declared it. What the server does
+ *   not know stays as the page drew it: unknown.
+ * - It holds "Continue" back (`disabled`) until the rows are on the page, so
+ *   nobody goes on without having had them to read. "Deny" always works.
+ * - A read that failed, or took more than ten seconds, shows the page's
+ *   message (`data-device-failed`) beside the link to the same data as text,
+ *   and lets "Continue" go: the page is then what it is without JavaScript.
+ *
+ * It never submits the form: the person presses one of its two buttons.
+ */
+export const DEVICE_CONFIRM_SCRIPT_URL: string = deviceConfirmScript;

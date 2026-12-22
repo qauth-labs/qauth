@@ -234,7 +234,7 @@ function shownHost(value: string | null): string | undefined {
  * and for a finished sign-out whether the browser is signed out and of how
  * many accounts; for a finished approval how it ended, and for a refused one
  * whether the browser was signed in; for a finished admin enrolment whether
- * the passkey was stored. Every other code, and a code whose facts are
+ * the passkey was stored; for a device's code entry how it ended. Every other code, and a code whose facts are
  * missing or not ones the contract gives, shows the general page.
  */
 function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
@@ -262,6 +262,21 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
           return 'approval-denied';
         case 'cancelled':
           return 'approval-cancelled';
+        default:
+          return 'nothing-to-continue';
+      }
+    case ERROR_PAGE_CODE.deviceFinished:
+      switch (query.get(ERROR_PAGE_PARAMETER.result)) {
+        case 'approved':
+          return 'device-approved';
+        case 'denied':
+          return 'device-denied';
+        case 'cancelled':
+          return 'device-cancelled';
+        case 'expired':
+          return 'device-expired';
+        case 'refused':
+          return 'device-refused';
         default:
           return 'nothing-to-continue';
       }
