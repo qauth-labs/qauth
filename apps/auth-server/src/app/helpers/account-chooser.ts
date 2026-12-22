@@ -33,6 +33,9 @@ import { readSessionSideRecord } from './session-side-record';
  *   the list it showed: a session that ended since, or a reference the list
  *   never held, names no account (`account_unavailable`). So a choice can
  *   only ever pick one of the browser's own live accounts.
+ * - "Sign out of this account" (#658) is the same answer with the decision
+ *   `sign_out`: the session it names ends in this browser alone, and the
+ *   step is shown again with the accounts left.
  */
 
 /** The HMAC input's label: a reference is never a CSRF value of the same key. */

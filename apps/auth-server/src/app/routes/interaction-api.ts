@@ -702,12 +702,13 @@ function decideLogout(
 
 /**
  * Decide an answer to the account chooser (#657): read it by the step
- * grammar, whose answer holds the reference of the account chosen and
- * nothing else. No engine round runs, and nobody signs in: the interaction
- * resolves the reference against the browser's session cookie once the turn
- * is taken (`answerInteraction`), and finishes for that account's session,
- * or shows the chooser again. When the browser holds no account any more,
- * the next step is the request's sign-in, as `/oauth/authorize` starts it.
+ * grammar, whose answer holds the reference of one account, what to do with
+ * it (go on with it, or sign the browser out of it, #658) and nothing else.
+ * No engine round runs, and nobody signs in: the interaction resolves the
+ * reference against the browser's session cookie once the turn is taken
+ * (`answerInteraction`), and finishes for that account's session, or shows
+ * the chooser again. When the browser holds no account any more, the next
+ * step is the request's sign-in, as `/oauth/authorize` starts it.
  */
 function decideAccountChoice(
   request: FastifyRequest,
@@ -718,11 +719,15 @@ function decideAccountChoice(
   // Only an authorization request's interaction shows the chooser: anything
   // else is a record no server writes.
   if (state.purpose !== 'authorization') throw new InteractionExpiredError();
-  const read = readAnswer(state.step, answer);
+  const { account, decision } = readAnswer(state.step, answer).answer as {
+    account: string;
+    decision: 'select' | 'sign_out';
+  };
   chose();
   return {
     kind: 'choose_account',
-    account: (read.answer as { account: string }).account,
+    account,
+    signOut: decision === 'sign_out',
     signInStep: () => switchedSignInStep(request.server, request, state.request),
   };
 }

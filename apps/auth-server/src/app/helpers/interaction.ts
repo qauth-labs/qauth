@@ -33,6 +33,7 @@ import {
   listBrowserAccounts,
   readBrowserAccounts,
   selectBrowserAccount,
+  signOutBrowserAccount,
 } from './browser-session';
 import {
   flowBindingOf,
@@ -419,17 +420,20 @@ export type InteractionDecision =
    */
   | { readonly kind: 'registered'; readonly userId: string; readonly sessionEpoch: number }
   /**
-   * The person chose an account at the account chooser (#657): `account` is
-   * the reference the answer named. The interaction resolves it against the
+   * The person answered the account chooser (#657): `account` is the
+   * reference the answer named. The interaction resolves it against the
    * sessions the browser's session cookie lists now, and finishes for the
-   * one it names, as `finished` does, its transaction that session's. A
-   * reference that names no live session of the browser shows the chooser
-   * again with `account_unavailable`, or, when the browser holds no account
-   * any more, `signInStep`: the request's sign-in, in this interaction.
+   * one it names, as `finished` does, its transaction that session's. With
+   * `signOut` (#658), that session ends instead, and the chooser is shown
+   * again with the accounts left. A reference that names no live session of
+   * the browser shows the chooser again with `account_unavailable`; and when
+   * the browser holds no account any more, either way, `signInStep` is next:
+   * the request's sign-in, in this interaction.
    */
   | {
       readonly kind: 'choose_account';
       readonly account: string;
+      readonly signOut: boolean;
       readonly signInStep: () => Promise<InteractionStep>;
     };
 
@@ -1720,8 +1724,10 @@ export type InteractionAnswerTarget =
  * - `choose_account`: an answer to the account chooser (#657). The reference
  *   it names is resolved against the browser's session cookie as it is now
  *   ({@link settleAccountChoice}): a live session of the browser finishes the
- *   interaction for that session, which the browser then acts as; anything
- *   else writes the chooser again with `account_unavailable`.
+ *   interaction for that session, which the browser then acts as, or, for a
+ *   sign-out of that account (#658), ends, and the chooser is written again
+ *   with the accounts left; anything else writes the chooser again with
+ *   `account_unavailable`.
  *
  * Each processed answer is audited (`interaction.answered`).
  *
@@ -2011,7 +2017,7 @@ async function settleAnswer(
 
   if (decision.kind === 'choose_account') {
     // The account chooser's answer (#657): the account chosen, or the
-    // chooser again when it cannot be used.
+    // chooser again, when it cannot be used or was signed out of (#658).
     const settledChoice = await settleAccountChoice(request, reply, taken, decision);
     if (settledChoice.kind === 'step') {
       decision = settledChoice;
@@ -2254,11 +2260,19 @@ async function settleAnswer(
  * between is no choice.
  *
  * - The account: the session, with the accounts it was found among.
+ * - The account, to sign out of (`signOut`, #658): its session ends as a
+ *   sign-out by the account, in this browser alone, and leaves the cookie,
+ *   which keeps the others ({@link signOutListedAccount}); then the chooser
+ *   again, with no error and the accounts left. A failure after the session
+ *   ended gives the turn back as any other: the answer sent again finds the
+ *   account gone.
  * - Anything else (a reference of no listed session, a session that ended):
- *   the chooser again, with `account_unavailable` and the accounts left; or,
- *   when the browser holds none any more, the request's sign-in at its first
- *   step, in this interaction, as `prompt=select_account` starts it for a
- *   browser with no account. The same answer whatever the reference was.
+ *   the chooser again, with `account_unavailable` and the accounts left. The
+ *   same answer whatever the reference was.
+ *
+ * When the browser holds no account any more, the last two go on to the
+ * request's sign-in at its first step instead, in this interaction, as
+ * `prompt=select_account` starts it for a browser with no account.
  *
  * Only an authorization interaction at the chooser, in which nobody has
  * signed in, takes a choice: an engine bug otherwise, thrown before anything
@@ -2289,7 +2303,10 @@ async function settleAccountChoice(
   const listed = accounts.sessions.find((session) =>
     namesSession(taken.csrfKey, session.sid, decision.account)
   );
-  if (listed !== undefined) {
+  let signedOut = false;
+  if (listed !== undefined && decision.signOut) {
+    signedOut = await signOutListedAccount(request, reply, taken, listed);
+  } else if (listed !== undefined) {
     // Read again as a use: the listing read it without one.
     const used = await server.sessionService.get({ realmId: taken.realmId, sid: listed.sid });
     if (used !== null && used.userId === listed.userId) {
@@ -2305,9 +2322,42 @@ async function settleAccountChoice(
   }
   return {
     kind: 'step',
-    step: accountChooserStep(ACCOUNT_UNAVAILABLE),
+    step: accountChooserStep(signedOut ? undefined : ACCOUNT_UNAVAILABLE),
     personal: accountChooserPersonal(taken.csrfKey, choices),
   };
+}
+
+/**
+ * Sign the browser out of one account the chooser lists (#658): its session
+ * ends as a sign-out by the account, which queues the back-channel logout of
+ * the clients it served, and leaves the cookie (`signOutBrowserAccount`,
+ * #548). Recorded as `user.signed_out` with its `sid`, when this answer ended
+ * it: a sign-out that won in another tab recorded its own.
+ *
+ * @returns whether the account is signed out of the browser: `false` for a
+ *   session the service no longer holds
+ */
+async function signOutListedAccount(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  taken: InteractionRecord,
+  session: BrowserSession
+): Promise<boolean> {
+  const outcome = await signOutBrowserAccount(request.server, request, reply, session);
+  if (outcome === 'ended') {
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:user.signed_out:v1-rc.0',
+      { sid: session.sid },
+      {
+        realmId: taken.realmId,
+        clientId: eventClientIdOf(taken),
+        userId: session.userId,
+        actor: 'user',
+      }
+    );
+  }
+  return outcome !== 'not_found';
 }
 
 /**
