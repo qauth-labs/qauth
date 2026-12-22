@@ -1,6 +1,7 @@
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   getTableColumns,
@@ -648,10 +649,6 @@ export function createSessionsRepository(
 
     async listLiveForUser(realmId, userId, page, tx) {
       const invoker = tx ?? defaultDb;
-      // Live at `page.now` by the rules `revokeLapsedBatch` ends sessions by:
-      // not revoked, before its absolute end and, in a realm with an idle
-      // limit, before its idle end.
-      const { absoluteEnd, idleEnd } = sessionEndsOf(page.defaultMaxLifespanMs);
       const after =
         page.after === undefined
           ? undefined
@@ -663,20 +660,19 @@ export function createSessionsRepository(
         .select(getTableColumns(sessions))
         .from(sessions)
         .innerJoin(realms, eq(realms.id, sessions.realmId))
-        .where(
-          and(
-            eq(sessions.realmId, realmId),
-            eq(sessions.userId, userId),
-            isNull(sessions.revokedAt),
-            sql`${absoluteEnd} > ${page.now}::bigint`,
-            // NULL without an idle limit, and for a logout-only session (#1144).
-            sql`(${idleEnd} IS NULL OR ${idleEnd} > ${page.now}::bigint)`,
-            after
-          )
-        )
+        .where(and(liveSessionsOf(realmId, userId, page), after))
         .orderBy(desc(sessions.lastSeenAt), desc(sessions.id))
         .limit(page.limit);
       return withRegistry(invoker, rows);
+    },
+
+    async countLiveForUser(realmId, userId, at, tx) {
+      const [row] = await (tx ?? defaultDb)
+        .select({ value: count() })
+        .from(sessions)
+        .innerJoin(realms, eq(realms.id, sessions.realmId))
+        .where(liveSessionsOf(realmId, userId, at));
+      return row?.value ?? 0;
     },
 
     listForClient(realmId, oauthClientId, page, tx) {
@@ -865,6 +861,28 @@ function sessionEndsOf(defaultMaxLifespanMs: number): { absoluteEnd: SQL; idleEn
     absoluteEnd: sql`least(${sessions.expiresAt}, ${sessions.createdAt} + coalesce(${realms.ssoMaxLifespan} * 1000, ${defaultMaxLifespanMs}::bigint))`,
     idleEnd: sql`(case when ${sessions.kind} = 'browser' then ${sessions.lastSeenAt} + ${realms.ssoIdleTimeout} * 1000 end)`,
   };
+}
+
+/**
+ * A user's live sessions in the realm at `at.now`, over `sessions` joined to
+ * its realm, by the rules `revokeLapsedBatch` ends sessions by: not revoked,
+ * before its absolute end and, in a realm with an idle limit, before its idle
+ * end.
+ */
+function liveSessionsOf(
+  realmId: string,
+  userId: string,
+  at: { readonly now: number; readonly defaultMaxLifespanMs: number }
+): SQL | undefined {
+  const { absoluteEnd, idleEnd } = sessionEndsOf(at.defaultMaxLifespanMs);
+  return and(
+    eq(sessions.realmId, realmId),
+    eq(sessions.userId, userId),
+    isNull(sessions.revokedAt),
+    sql`${absoluteEnd} > ${at.now}::bigint`,
+    // NULL without an idle limit, and for a logout-only session (#1144).
+    sql`(${idleEnd} IS NULL OR ${idleEnd} > ${at.now}::bigint)`
+  );
 }
 
 /** How many times a transaction of its own is run when Postgres aborts it as a deadlock. */

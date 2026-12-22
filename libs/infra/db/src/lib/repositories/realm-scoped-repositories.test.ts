@@ -187,6 +187,8 @@ export function requiredRealmArgument(db: DbClient): void {
   void consents.listActiveForUserWithClient(ID);
   // @ts-expect-error a user's consents are those of a realm (#524)
   void consents.pageActiveForUserWithClient(ID, { limit: 1 });
+  // @ts-expect-error a user's consents are those of a realm (#692)
+  void consents.countActiveForUser(ID);
   // @ts-expect-error a consent id is looked up in a realm (#489)
   void consents.revoke(ID);
 
@@ -198,6 +200,8 @@ export function requiredRealmArgument(db: DbClient): void {
   void apiKeys.listByClient(ID);
   // @ts-expect-error a client's API keys are those of a realm (#524)
   void apiKeys.pageByClient(ID, { limit: 1 });
+  // @ts-expect-error a developer's API keys are those of a realm (#692)
+  void apiKeys.countActiveByDeveloper(ID);
   // @ts-expect-error an API key is looked up in a realm (#489)
   void apiKeys.revoke(ID);
 
@@ -414,6 +418,10 @@ const CALLS: readonly RealmScopedCall[] = [
     (db) => createOAuthConsentsRepository(db).listActiveForUserWithClient(REALM_ID, ID),
   ],
   [
+    'oauthConsents.countActiveForUser',
+    (db) => createOAuthConsentsRepository(db).countActiveForUser(REALM_ID, ID),
+  ],
+  [
     'oauthConsents.pageActiveForUserWithClient',
     (db) =>
       createOAuthConsentsRepository(db).pageActiveForUserWithClient(REALM_ID, ID, {
@@ -432,6 +440,10 @@ const CALLS: readonly RealmScopedCall[] = [
   ],
   ['apiKeys.findById', (db) => createApiKeysRepository(db).findById(REALM_ID, ID)],
   ['apiKeys.listByClient', (db) => createApiKeysRepository(db).listByClient(REALM_ID, ID)],
+  [
+    'apiKeys.countActiveByDeveloper',
+    (db) => createApiKeysRepository(db).countActiveByDeveloper(REALM_ID, ID),
+  ],
   [
     'apiKeys.pageByClient',
     (db) =>

@@ -131,6 +131,8 @@ const CALLS: Record<keyof SessionsRepository, (repo: SessionsRepository) => Prom
       now: NOW,
       defaultMaxLifespanMs: 86_400_000,
     }),
+  countLiveForUser: (repo) =>
+    repo.countLiveForUser(REALM_ID, USER_ID, { now: NOW, defaultMaxLifespanMs: 86_400_000 }),
   listForClient: (repo) => repo.listForClient(REALM_ID, CLIENT_ID, { limit: 10 }),
   endClientSession: (repo) => repo.endClientSession(REALM_ID, SESSION_ID, CLIENT_ID, 'admin'),
   endClientSessions: (repo) =>
@@ -184,6 +186,8 @@ export function bareIdsDoNotCompile(repo: SessionsRepository): void {
   void repo.listForClient(CLIENT_ID, { limit: 10 });
   // @ts-expect-error a user id alone does not list the user's live sessions
   void repo.listLiveForUser(USER_ID, { limit: 10, now: NOW, defaultMaxLifespanMs: 1 });
+  // @ts-expect-error a user id alone does not count the user's live sessions
+  void repo.countLiveForUser(USER_ID, { now: NOW, defaultMaxLifespanMs: 1 });
   // @ts-expect-error a user id alone does not end the user's sessions
   void repo.revokeForUser(USER_ID, 'sign_out_everywhere');
   // @ts-expect-error a batch of a realm's sessions names the realm
@@ -891,6 +895,20 @@ describe('session lists and bulk revocations (#550)', () => {
       SESSION_ID,
       10,
     ]);
+  });
+
+  it('countLiveForUser counts the sessions listLiveForUser lists, by the same rule (#692)', async () => {
+    const { db, queries } = createRecordingDb();
+    const repo = createSessionsRepository(db);
+    const at = { now: NOW, defaultMaxLifespanMs: 86_400_000 };
+
+    expect(await repo.countLiveForUser(REALM_ID, USER_ID, at)).toBe(0);
+    await repo.listLiveForUser(REALM_ID, USER_ID, { ...at, limit: 10 });
+
+    const where = (text: string) => /where (.*?)(?: order by .*)?$/s.exec(text)?.[1];
+    expect(queries[0].text).toMatch(/^select count\(\*\) from "sessions" inner join "realms"/);
+    expect(where(queries[0].text)).toBe(where(queries[1].text));
+    expect(queries[0].values).toEqual([REALM_ID, USER_ID, 86_400_000, NOW, NOW]);
   });
 
   it('listForClient reads the sessions whose registry names the client, in the realm', async () => {

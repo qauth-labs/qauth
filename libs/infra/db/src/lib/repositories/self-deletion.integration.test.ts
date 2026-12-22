@@ -17,7 +17,9 @@ import type { DbClient } from '../db';
 import { realms } from '../schema/core';
 import { createAdminGrantsRepository } from './admin-grants.repository';
 import type { AdminRoleCatalog } from './admin-roles.repository';
+import { createApiKeysRepository } from './api-keys.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
+import { createOAuthConsentsRepository } from './oauth-consents.repository';
 import { createUsersRepository } from './users.repository';
 
 const BUILT_IN = ['viewer'];
@@ -207,6 +209,35 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
     // Once more: there is nothing left to delete.
     expect(await users.selfDeletionAllowed(realmId, person)).toBe(false);
     expect(await remove(realmId, person)).toBe(false);
+  });
+
+  it('counts what a deletion takes: the consents and the keys that still work', async () => {
+    const realmId = await realm('self-deletion-counts');
+    const other = await realm('self-deletion-counts-other');
+    const person = await account(realmId);
+    const consents = createOAuthConsentsRepository(db());
+    const apiKeys = createApiKeysRepository(db());
+    expect(await consents.countActiveForUser(realmId, person)).toBe(0);
+    expect(await apiKeys.countActiveByDeveloper(realmId, person)).toBe(0);
+
+    await holdings(realmId, person);
+    await holdings(realmId, person);
+    expect(await consents.countActiveForUser(realmId, person)).toBe(2);
+    expect(await apiKeys.countActiveByDeveloper(realmId, person)).toBe(2);
+    expect(await consents.countActiveForUser(other, person)).toBe(0);
+    expect(await apiKeys.countActiveByDeveloper(other, person)).toBe(0);
+
+    // One of each revoked: the count leaves it out.
+    for (const table of ['oauth_consents', 'api_keys']) {
+      const column = table === 'api_keys' ? 'developer_id' : 'user_id';
+      await pool().query(
+        `UPDATE ${table} SET revoked_at = $2
+          WHERE id = (SELECT id FROM ${table} WHERE ${column} = $1 ORDER BY id LIMIT 1)`,
+        [person, Date.now()]
+      );
+    }
+    expect(await consents.countActiveForUser(realmId, person)).toBe(1);
+    expect(await apiKeys.countActiveByDeveloper(realmId, person)).toBe(1);
   });
 
   it('deletes nothing for an unknown id, or another realm’s account', async () => {

@@ -1492,6 +1492,12 @@ export interface OAuthConsentsRepository {
     tx?: DbClient
   ): Promise<Array<OAuthConsent & ConsentClientColumns>>;
   /**
+   * Count the active consents of a user of the realm: the rows
+   * {@link listActiveForUserWithClient} would return, without loading them
+   * (#692).
+   */
+  countActiveForUser(realmId: string, userId: string, tx?: DbClient): Promise<number>;
+  /**
    * One page of {@link listActiveForUserWithClient}'s rows, by `id` alone,
    * descending: by when each consent was first given, since a re-grant
    * rewrites `granted_at` and keeps the row (#524). `page.after.at` is not read.
@@ -1623,6 +1629,11 @@ export interface ApiKeysRepository {
    * (callers mask them); the route projects to non-secret fields only.
    */
   listByClient(realmId: string, clientId: string, tx?: DbClient): Promise<ApiKey[]>;
+  /**
+   * Count the keys of the realm a developer owns that still work: not
+   * revoked (#692).
+   */
+  countActiveByDeveloper(realmId: string, developerId: string, tx?: DbClient): Promise<number>;
   /**
    * One page of {@link listByClient}'s rows, by `created_at` and then `id`,
    * both descending (#524).
@@ -2573,6 +2584,16 @@ export interface SessionsRepository {
     page: LiveSessionListPage,
     tx?: DbClient
   ): Promise<ListedSession[]>;
+  /**
+   * Count a user's live sessions in the realm at `at.now`: every row
+   * {@link listLiveForUser} would page through, without loading them (#692).
+   */
+  countLiveForUser(
+    realmId: string,
+    userId: string,
+    at: Pick<LiveSessionListPage, 'now' | 'defaultMaxLifespanMs'>,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * One page of the realm's sessions that served a client (its
    * `oauth_clients.id`), newest first, each with all the clients its

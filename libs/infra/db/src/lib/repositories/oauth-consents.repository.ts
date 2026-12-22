@@ -1,5 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 
 import type {
   KeysetPage,
@@ -144,6 +144,14 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
         .orderBy(desc(oauthConsents.grantedAt));
 
       return rows.map(({ consent, ...client }) => ({ ...consent, ...client }));
+    },
+
+    async countActiveForUser(realmId: string, userId: string, tx?: DbClient): Promise<number> {
+      const [row] = await (tx ?? defaultDb)
+        .select({ value: count() })
+        .from(oauthConsents)
+        .where(activeConsentsOf(realmId, userId));
+      return row?.value ?? 0;
     },
 
     /**
