@@ -732,15 +732,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- **The old consent routes** ([#691], ADR-020 §3). The account console
-  lists and disconnects a person's connected apps through the account
-  API, so three routes deprecated since v0.2 are gone and answer `404`:
-  `DELETE /consents/{id}`, `GET /api/consents` and
-  `DELETE /api/consents/{id}`. A script sends the same token to
-  `/developer/v1-rc.0/consents`, whose representation differs (the
-  upgrade guide has the names). `GET /consents` stays, deprecated, for
-  the CSRF token `POST /auth/link/wallet` takes from it, until wallet
-  linking has another source.
 - **The auth server's own wallet pages** ([#620], ADR-019 Decision 5).
   `/ui/wallet-login`, `/ui/wallet-link` and every path under them are gone,
   and `/ui/login` has no wallet link: the ceremony app draws these pages
@@ -750,6 +741,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `POST /auth/link/wallet` still works. A link to `/ui/wallet-link` becomes
   `/interaction/v1-rc.0/wallet/link`. A wallet sign-in or link in progress
   during the upgrade, six minutes at most, starts again.
+- **The old consent routes** ([#691], ADR-020 §3). The account console
+  lists and disconnects a person's connected apps through the account
+  API, so three routes deprecated since v0.2 are gone and answer `404`:
+  `DELETE /consents/{id}`, `GET /api/consents` and
+  `DELETE /api/consents/{id}`. A script sends the same token to
+  `/developer/v1-rc.0/consents`, whose representation differs (the
+  upgrade guide has the names). `GET /consents` stays, deprecated, for
+  the CSRF token `POST /auth/link/wallet` takes from it, until wallet
+  linking has another source.
 
 ### Security
 
