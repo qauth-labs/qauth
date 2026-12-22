@@ -749,9 +749,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   serves the account chooser whenever `INTERACTION_UI_ENABLED` is on, and
   discovery lists `select_account` then. **Upgrading:** take the key out of
   the environment, whatever its value; the server does not start while it is
-  set. Deploy the ceremony app of this release with the server: an older one,
-  or one of your own without the `select_account` step, has no screen for
-  `prompt=select_account`.
+  set. Deploy the ceremony app of this release once every auth server node
+  runs it: a v0.3.1 node would take the chooser's sign-out for a choice of
+  that account. An older ceremony app, or one of your own without the
+  `select_account` step, has no screen for `prompt=select_account`.
 - **The auth server's own wallet pages** ([#620], ADR-019 Decision 5).
   `/ui/wallet-login`, `/ui/wallet-link` and every path under them are gone,
   and `/ui/login` has no wallet link: the ceremony app draws these pages

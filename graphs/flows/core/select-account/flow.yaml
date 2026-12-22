@@ -247,9 +247,9 @@ states:
         Cache-Control: no-store
         Retry-After: the seconds to wait
       body:
-        type: https://docs.qauth.dev/reference/problem-types/#rate-limit-exceeded
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
         status: 429
-        code: rate_limit_exceeded
+        code: too_many_requests
         trace_id: the request id
     on:
       READ:

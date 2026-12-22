@@ -3279,8 +3279,10 @@ discovery's `prompt_values_supported` lists `select_account`.
 
 - **Remove `ACCOUNT_CHOOSER_ENABLED`** from the environment, whatever its value. The server does not
   start while it is set, and names it.
-- **Deploy the ceremony app of this release with the server.** An older one has no screen for the
-  `select_account` step and shows its "cannot be shown" page for it.
+- **Deploy the ceremony app of this release once every auth server node runs it.** A v0.3.1 node
+  does not know the sign-out the new chooser sends, and would take it for a choice of that account.
+  Until the new ceremony app runs, the older one has no screen for the `select_account` step and
+  shows its "cannot be shown" page for it.
 - **A ceremony app of your own** must show the
   [`select_account` step](/reference/interaction-api/#select_account). Its answer also takes
   `decision`: `sign_out` ends the session of the account it names in this browser and brings the
