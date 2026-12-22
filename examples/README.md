@@ -22,13 +22,15 @@ repository's root.
 
 1. Start QAuth with the examples' overlay (`compose.examples.yml`: the admin
    API, sign-up without a verified address, one-minute tokens, raised rate
-   limits). A production boot needs a key-encryption key:
+   limits). `realm-origin` is `http://localhost:3000`: it brings up the auth
+   server and the ceremony app, whose pages people sign in on. A production
+   boot needs a key-encryption key:
 
    ```sh
    pnpm install
    export KEK="$(openssl rand -base64 32)" SESSION_COOKIE_SECRET="$(openssl rand -base64 48)"
    export COMPOSE_FILE=docker-compose.yml:examples/compose.examples.yml
-   docker compose up -d --build auth-server admin-relay
+   docker compose up -d --build realm-origin admin-relay
    ```
 
 2. Seed the examples' clients (`stack/clients.json`). The command prints each
@@ -53,12 +55,20 @@ repository's root.
    curl -s http://localhost:4000/notes -H "Authorization: Bearer $TOKEN"
    ```
 
-4. The BFF, on `http://localhost:4001`. Open it in a browser, sign up at
-   QAuth's page, and use the links:
+4. The BFF, on `http://localhost:4001`. Make an account first: QAuth's
+   sign-in page offers no "Create account" here, because the seeded client may
+   not start one (its `hosted_flows` name no `register`), and the page would
+   mail a code, which this stack does not deliver.
 
    ```sh
+   curl -s http://localhost:3000/auth/register -H 'Content-Type: application/json' \
+     -d '{"email":"you@example.com","password":"<a long password of your own>"}'
    QAUTH_CLIENT_SECRET=<the secret of examples-bff> pnpm --dir examples bff
    ```
+
+   Then open the BFF in Chrome or Firefox, which keep a `Secure` cookie over
+   plain http on `localhost`, sign in as that account, allow the access, and use
+   the links.
 
 5. The admin CI job. Make its key pair, give QAuth the public half as a
    service account with the `viewer` role, and find the realm's id:
@@ -95,8 +105,8 @@ image's commands, runs each example and drives it, and removes the stack.
 - `e2e/guarded-api.e2e.ts`: the metadata, the challenge without a token, a
   read with `notes:read`, a write refused without `notes:write` and accepted
   with it.
-- `e2e/bff.e2e.ts`: a browser signs up and signs in at QAuth's hosted pages
-  through the BFF, holds one cookie, uses the API through the BFF (DPoP-bound
+- `e2e/bff.e2e.ts`: a browser without JavaScript signs in and consents on the
+  ceremony app's pages, through the BFF and the realm origin, holds one cookie, uses the API through the BFF (DPoP-bound
   token, refresh, token exchange with the BFF named as actor), never sees a
   token, and signs out.
 - `e2e/admin-ci.e2e.ts`: export, a check that matches, a check that finds the

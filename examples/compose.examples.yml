@@ -2,8 +2,11 @@
 # directory need from the stack, and nothing a deployment should copy.
 #
 #   docker compose -f docker-compose.yml -f examples/compose.examples.yml \
-#     up -d --build auth-server admin-relay
+#     up -d --build realm-origin admin-relay
 #
+# - The realm origin, the `realm-origin` service with the ceremony app behind
+#   it: the BFF example's user signs in on its pages, and every client calls
+#   QAuth there. The auth server and the ceremony app publish no port for it.
 # - The admin API (ADMIN_API_ENABLED, with DPoP, which it requires), for the
 #   admin CI example. A production server serves it over plain http only on
 #   loopback, so it listens on 127.0.0.1 inside the container and the
@@ -13,7 +16,9 @@
 #   which is why a deployment keeps REQUIRE_VERIFIED_ACCOUNT on.
 # - Access tokens that live a minute, so the BFF's session refreshes its token
 #   on each use (the SDK refreshes one within 60 s of its expiry).
-# - Session cookies without Secure: the examples run over plain http.
+# - The addresses the services trust each other by, set here rather than taken
+#   from .env: one written for another stack would name addresses this one,
+#   under its own QAUTH_NETWORK_PREFIX, does not have.
 # - Raised rate limits: every request comes from one address.
 # - Ports on 127.0.0.1 only; the end-to-end test picks free ones
 #   (QAUTH_EXAMPLES_ISSUER_PORT, QAUTH_EXAMPLES_ADMIN_PORT) and runs the stack
@@ -41,7 +46,9 @@ services:
       JWT_ISSUER: http://localhost:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}
       EMAIL_BASE_URL: http://localhost:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}
       ACCESS_TOKEN_LIFESPAN: '60'
-      SESSION_COOKIE_SECURE: 'false'
+      # A browser keeps a `__Host-` cookie only with Secure, which Chrome and
+      # Firefox take over plain http on localhost.
+      SESSION_COOKIE_SECURE: 'true'
       ALLOW_SIGN_UP: 'true'
       REQUIRE_VERIFIED_ACCOUNT: 'false'
       DPOP_ENABLED: 'true'
@@ -51,6 +58,8 @@ services:
       # What a client calls: the relay's published port. Each admin call's DPoP
       # proof names this URL.
       ADMIN_API_BASE_URL: http://127.0.0.1:${QAUTH_EXAMPLES_ADMIN_PORT:-3003}
+      TRUST_PROXY: ${QAUTH_NETWORK_PREFIX:-172.30.80}.30
+      CEREMONY_APP_PEERS: ${QAUTH_NETWORK_PREFIX:-172.30.80}.40
       RATE_LIMIT_MAX: '10000'
       REGISTRATION_RATE_LIMIT: '100'
       LOGIN_RATE_LIMIT: '100'
@@ -62,15 +71,28 @@ services:
       USERINFO_RATE_LIMIT: '1000'
       VERIFICATION_RATE_LIMIT: '100'
       REGISTER_CLIENT_RATE_LIMIT: '100'
-    ports: !override
-      - 127.0.0.1:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}:3000
-      # The admin relay's port: it shares this container's network.
+    ports: !override # The admin relay's port: it shares this container's network.
       - 127.0.0.1:${QAUTH_EXAMPLES_ADMIN_PORT:-3003}:3003
     healthcheck:
       interval: 2s
       timeout: 5s
       start_period: 120s
       retries: 30
+
+  ceremony-app:
+    container_name: !reset null
+    environment:
+      # The realm-origin service's listener for the step reads. It names the
+      # host `localhost`, the realm's primary host whatever the issuer's port:
+      # a realm host is matched without its port.
+      INTERACTION_API_URL: http://realm-origin:3001
+      CEREMONY_TRUST_PROXY: ${QAUTH_NETWORK_PREFIX:-172.30.80}.30
+    ports: !reset []
+
+  realm-origin:
+    container_name: !reset null
+    ports: !override
+      - 127.0.0.1:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}:3000
 
   admin-relay:
     image: node:26-alpine

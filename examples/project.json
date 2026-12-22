@@ -4,7 +4,7 @@
   "sourceRoot": "examples",
   "projectType": "application",
   "tags": ["scope:examples", "type:examples"],
-  "implicitDependencies": ["auth-server", "migration-runner"],
+  "implicitDependencies": ["auth-server", "ceremony-app", "migration-runner"],
   "targets": {
     "typecheck": {
       "options": {
@@ -19,15 +19,22 @@
         "{projectRoot}/**/*",
         "^default",
         "{workspaceRoot}/docker-compose.yml",
+        "{workspaceRoot}/deploy/local/**/*",
+        "{workspaceRoot}/deploy/reference/proxy/nginx.conf",
+        "{workspaceRoot}/deploy/reference/proxy/qauth/**/*",
+        "{workspaceRoot}/deploy/reference/proxy/site/**/*",
         "{workspaceRoot}/apps/auth-server/Dockerfile",
         "{workspaceRoot}/apps/auth-server/docker-entrypoint.sh",
         "{workspaceRoot}/apps/auth-server/src/seed-oauth-clients.ts",
         "{workspaceRoot}/apps/auth-server/src/service-accounts.ts",
         "{workspaceRoot}/apps/auth-server/src/app/helpers/seed-oauth-clients-command.ts",
         "{workspaceRoot}/apps/auth-server/src/app/helpers/service-accounts-command.ts",
+        "{workspaceRoot}/apps/ceremony-app/**/*",
         "{workspaceRoot}/apps/migration-runner/**/*",
         "{workspaceRoot}/libs/infra/db/src/scripts/seed-manifest.ts",
         "{workspaceRoot}/libs/infra/db/drizzle/**/*",
+        "!{workspaceRoot}/apps/ceremony-app/**/*.test.ts",
+        "!{workspaceRoot}/apps/ceremony-app/**/*.test.tsx",
         "!{workspaceRoot}/apps/migration-runner/**/*.test.ts",
         "!{projectRoot}/**/*.test.ts"
       ],
@@ -37,7 +44,7 @@
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "Run each example against the Docker Compose stack (#712): docker-compose.yml with examples/compose.examples.yml on top, built from this checkout and started once, the examples' clients seeded and their service account created with the auth-server image's own commands. The guarded API answers by its tokens' scopes, the BFF signs a browser in, calls the API with a DPoP-bound and an exchanged token and signs it out, and the admin CI job exports the realm and finds drift. Needs Docker with Compose 2.24.4 or later. CI's integration job runs it on its last leg whenever a change reaches the examples, the SDKs, the auth server or the migration runner (its implicit dependencies, with everything they build from), or the Compose file."
+        "description": "Run each example against the Docker Compose stack (#712): docker-compose.yml with examples/compose.examples.yml on top, built from this checkout and started once, the examples' clients seeded and their service account created with the auth-server image's own commands. The guarded API answers by its tokens' scopes, the BFF signs a browser in on the ceremony app's pages through the realm origin, calls the API with a DPoP-bound and an exchanged token and signs it out, and the admin CI job exports the realm and finds drift. Needs Docker with Compose 2.24.4 or later. CI's integration job runs it on its last leg whenever a change reaches the examples, the SDKs, the auth server, the ceremony app or the migration runner (its implicit dependencies, with everything they build from), the Compose file or the proxy files it mounts."
       }
     }
   }
