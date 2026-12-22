@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -24,10 +26,11 @@ import {
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
+import { REDIS_KEYS } from './constants/redis-keys';
 
 /**
  * `/oauth/authorize` STARTS AN INTERACTION (#628, ADR-019 Decision 6), end to
- * end against real Postgres and Redis, with INTERACTION_UI_ENABLED on.
+ * end against real Postgres and Redis.
  *
  * - The sign-in and the consent are interactions: the endpoint redirects to
  *   the ceremony path with the interaction id and nothing else, even for a
@@ -45,6 +48,8 @@ import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-va
  * - An interaction started for a browser that is already signed in, a consent
  *   or a sign-in `max_age` asks for again, carries its session in: "Not you?"
  *   ends it, so the browser is signed out (#964).
+ * - It is the one sign-in path (#709): the auth server answers no page of its
+ *   own under `/ui/`, and parks no authorization request in Redis.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -114,7 +119,6 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
-        INTERACTION_UI_ENABLED: 'true',
       },
       { routes: switchRoute }
     );
@@ -261,6 +265,23 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     return count('SELECT count(*) AS count FROM events WHERE type = $1', [type]);
   }
 
+  /** Every key in Redis, by a scan of the whole keyspace. */
+  async function redisKeys(): Promise<string[]> {
+    const keys = new Set<string>();
+    let cursor = '0';
+    do {
+      const [next, page] = await server().redis.scan(cursor, 'MATCH', '*', 'COUNT', 1000);
+      for (const key of page) keys.add(key);
+      cursor = next;
+    } while (cursor !== '0');
+    return [...keys];
+  }
+
+  /** Where Redis holds the live interaction `id`. */
+  function interactionKey(id: string): string {
+    return REDIS_KEYS.INTERACTION(realmId, createHash('sha256').update(id).digest('hex'));
+  }
+
   /** "Not you?" at the interaction `id`, from the browser holding `jar`. */
   async function switchUser(jar: CookieJar, id: string): Promise<LightMyRequestResponse> {
     const response = await server().inject({
@@ -354,6 +375,49 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     expect(token.json()).toMatchObject({ token_type: expect.any(String) });
   });
 
+  it('answers 404 for a sign-in, consent or resume page of its own, which it does not have (#709)', async () => {
+    for (const [method, url] of [
+      ['GET', '/ui/login'],
+      ['GET', '/ui/consent'],
+      ['GET', '/ui/resume/x'],
+      ['POST', '/ui/login'],
+      ['POST', '/ui/consent'],
+    ] as const) {
+      const response = await server().inject({
+        method,
+        url,
+        ...(method === 'POST' ? { headers: { ...FORM, ...SAME_ORIGIN }, payload: 'x=1' } : {}),
+      });
+      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(404);
+    }
+  });
+
+  it('keeps no authorization request parked in Redis through a sign-in and a consent (#709)', async () => {
+    const jar = new CookieJar();
+    const signInId = interactionIdOf(await authorize(jar));
+    const atSignIn = await redisKeys();
+    const consentId = interactionIdOf(await signIn(jar, signInId));
+    const consent = await read(consentId);
+    expect(consent.step).toBe(CONSENT);
+    const atConsent = await redisKeys();
+    const done = await post(jar, consentId, {
+      type: CONSENT,
+      csrf: consent.csrf,
+      decision: 'allow',
+    });
+    expect(new URL(leavePageTarget(done)).searchParams.get('code')).toMatch(/.+/);
+    const atEnd = await redisKeys();
+
+    // The scan sees what the flow does keep: its interactions, then the session.
+    expect(atSignIn).toContain(interactionKey(signInId));
+    expect(atConsent).toContain(interactionKey(consentId));
+    const { sid } = sessionCookieParts(jar.get(SESSION_COOKIE) ?? '');
+    expect(atEnd.filter((key) => key.includes(sid))).not.toEqual([]);
+    for (const keys of [atSignIn, atConsent, atEnd]) {
+      expect(keys.filter((key) => key.includes('session:pending-authz:'))).toEqual([]);
+    }
+  });
+
   it('issues no second code from a finished interaction: a replayed answer is refused', async () => {
     await consentTo(['openid', 'email']);
     const jar = new CookieJar();
@@ -433,7 +497,7 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
   });
 
   it('answers prompt=none as before, and starts no interaction', async () => {
-    const createdBefore = await events(CREATED);
+    let createdBefore = await events(CREATED);
     const expectCallback = (response: LightMyRequestResponse) => {
       expect(response.statusCode).toBe(302);
       const callback = new URL(String(response.headers['location']));
@@ -449,9 +513,11 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
       'login_required'
     );
     expect(anonymous.get('__Host-qauth_flow')).toBeUndefined();
+    expect(await events(CREATED)).toBe(createdBefore);
 
-    // A session, no consent.
+    // A session, whose own sign-in was an interaction; no consent.
     const jar = await signInWithPassword(server(), EMAIL);
+    createdBefore = await events(CREATED);
     expect(expectCallback(await authorize(jar, { prompt: 'none' })).get('error')).toBe(
       'consent_required'
     );

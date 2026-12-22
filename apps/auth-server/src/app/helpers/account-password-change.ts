@@ -62,21 +62,13 @@ export interface PasswordChanger {
   /** The account whose password changes. */
   readonly userId: string;
   /**
-   * The browser session the change was made in: the hosted page's own, or
-   * the one an account API token names in `sid`. It stays signed in, and
-   * every other session of the account ends. Without one, every one ends.
+   * The browser session the change was made in, which the account API token
+   * names in `sid`. It stays signed in, and every other session of the
+   * account ends. Without one, every one ends.
    */
   readonly sid?: string;
   /** The OAuth client the change came through: the account API's caller. */
   readonly clientId?: string | null;
-  /**
-   * The person's own address, as the failure ladder keys it
-   * (`ladderEndUserIp`): the hosted page's request comes from their
-   * browser. An account API request comes from its caller's backend, whose
-   * address is no person's: without one the attempt still counts, but is
-   * neither exempted nor recorded as a known address of the account.
-   */
-  readonly endUserIp?: string;
 }
 
 /**
@@ -115,12 +107,14 @@ export async function changePassword(
   // Never the data itself: it holds the hash.
   if (!stored.success) throw new Error('malformed credential_data on a password credential');
 
+  // The attempt counts with no end-user address: the request comes from the
+  // caller's backend, whose address the ladder must neither exempt nor record
+  // as a known one of the account.
   let attempt: PasswordAttempt;
   try {
     attempt = await fastify.passwordAttempts.reserve({
       realmId: realm.id,
       identifier: credential.externalSub,
-      ...(changer.endUserIp === undefined ? {} : { endUserIp: changer.endUserIp }),
     });
   } catch (error) {
     if (!(error instanceof SignInStoreUnavailableError)) throw error;

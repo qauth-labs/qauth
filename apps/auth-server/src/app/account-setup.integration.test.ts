@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import {
+  ACCOUNT_STATUS_PATH,
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
   stepUrn,
@@ -397,8 +398,8 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
   }
 
   /**
-   * Sign in to the account page from the interaction a finished set-up
-   * started, as the account page's sign-in asks: the address, then the
+   * Sign in to the account at the interaction a finished set-up started,
+   * which no app asked for: the address, then the
    * password; an offered passkey is declined. Returns where it ends.
    */
   async function signInAfterSetUp(
@@ -464,11 +465,11 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     expect(flow.jar.header() ?? '').not.toContain('__Host-qauth_session=');
     expect(await eventsOf(app, 'user.signed_in', userId)).toEqual([]);
 
-    // The next page is the account page's sign-in, the address its prefill.
+    // The next page is a sign-in, the address its prefill.
     expect((await read(app, next.id)).step).toBe(IDENTIFIER);
     expect(await personalOf(app, next, IDENTIFIER)).toMatchObject({ login_hint: address });
     const ended = await signInAfterSetUp(app, next, address, E2E_PASSWORD);
-    expect(ended.startsWith('/ui/account'), ended).toBe(true);
+    expect(ended).toBe(`${ACCOUNT_STATUS_PATH}?result=signed_in`);
     expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
     expect(await eventsOf(app, 'user.signed_in', userId)).toHaveLength(1);
   }, 180_000);
@@ -524,9 +525,9 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     flowOf(await answer(app, first, SETUP, { new_password: E2E_PASSWORD }), first.jar);
 
     // The second browser's answer finds the link spent: it stores nothing
-    // and goes to the account page.
+    // and goes to the page that says the link can no longer be used.
     const late = await answer(app, second, SETUP, { new_password: `${E2E_PASSWORD}-2` });
-    expect(locationOf(late)).toBe('/ui/account');
+    expect(locationOf(late)).toBe(`${ACCOUNT_STATUS_PATH}?result=refused`);
     expect(await credentialsOf(app, userId)).toHaveLength(1);
     expect(await eventsOf(app, 'user.account_set_up', userId)).toHaveLength(1);
 
@@ -635,7 +636,12 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       headers: { ...FORM, ...SAME_ORIGIN, cookie: flow.jar.header() ?? '' },
       payload: new URLSearchParams({ csrf }).toString(),
     });
-    expect(locationOf(cancelled)).toBe('/ui/account');
+    expect(locationOf(cancelled)).toBe(`${ACCOUNT_STATUS_PATH}?result=cancelled`);
+    // No app waits for the person: the page says that nothing was changed.
+    const ended = await app.inject({ method: 'GET', url: locationOf(cancelled) });
+    expect(ended.statusCode, ended.body).toBe(200);
+    expect(ended.headers['cache-control']).toBe('no-store');
+    expect(ended.body).toContain('Nothing was changed');
     expect(await credentialsOf(app, userId)).toEqual([]);
     expect(await usedAtOf(app, userId)).toBeNull();
     expect((await open(app, token)).statusCode).toBe(303);
@@ -748,13 +754,13 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       // again starts nothing.
       const changed = await passwordHashOf(app, userId);
       const second = await answer(app, late, NEW_PASSWORD, { new_password: `${NEW}-2` });
-      expect(locationOf(second)).toBe('/ui/account');
+      expect(locationOf(second)).toBe(`${ACCOUNT_STATUS_PATH}?result=refused`);
       expect(await passwordHashOf(app, userId)).toBe(changed);
       expect(await eventsOf(app, 'user.password_reset', userId)).toHaveLength(1);
       expect((await open(app, token)).body).toContain(INVALID_PAGE);
 
-      // The reset signed nobody in: the browser goes on to the account page's
-      // sign-in, the address its prefill. (This account holds a passkey,
+      // The reset signed nobody in: the browser goes on to a sign-in, the
+      // address its prefill. (This account holds a passkey,
       // which the sign-in asks for after the password; the mailed reset
       // below signs in with the new password alone.)
       expect(flow.jar.header() ?? '').not.toContain('__Host-qauth_session=');
@@ -806,7 +812,7 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       // The person signs in with the new password, and only then is signed in.
       expect(mailed.jar.header() ?? '').not.toContain('__Host-qauth_session=');
       const ended = await signInAfterSetUp(app, next, 'mailed@example.com', NEW);
-      expect(ended.startsWith('/ui/account'), ended).toBe(true);
+      expect(ended).toBe(`${ACCOUNT_STATUS_PATH}?result=signed_in`);
       expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
     }, 180_000);
 
@@ -835,7 +841,7 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       await addFactor(app, userId, 'totp');
 
       const response = await answer(app, flow, NEW_PASSWORD, { new_password: NEW });
-      expect(locationOf(response)).toBe('/ui/account');
+      expect(locationOf(response)).toBe(`${ACCOUNT_STATUS_PATH}?result=refused`);
       expect(await passwordHashOf(app, userId)).toBe(before);
       expect(await usedAtOf(app, userId)).toBeNull();
       expect(await eventsOf(app, 'user.password_reset', userId)).toEqual([]);
@@ -852,7 +858,7 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       );
 
       const response = await answer(app, flow, NEW_PASSWORD, { new_password: NEW });
-      expect(locationOf(response)).toBe('/ui/account');
+      expect(locationOf(response)).toBe(`${ACCOUNT_STATUS_PATH}?result=refused`);
       expect(await passwordHashOf(app, userId)).toBe(before);
       expect(await usedAtOf(app, userId)).toBeNull();
     }, 180_000);

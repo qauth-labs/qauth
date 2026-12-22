@@ -133,7 +133,6 @@ const HOME_STRANGER: FakeSignIn = {
 /** The page titles and texts of `helpers/upstream-pages.ts`, written out: app modules read the environment at import. */
 const WAITING_TITLE = 'Continuing to your sign-in provider';
 const ERROR_TITLE = 'We could not sign you in';
-const LINK_REFUSED_TITLE = 'The account was not linked';
 
 const IDENTIFIER = stepUrn('identifier');
 const PASSWORD = stepUrn('password');
@@ -297,7 +296,6 @@ describe('linking an upstream account to an existing one (#670, real containers)
     const server = await bootAuthServer(
       {
         ...baseEnvironment(infra, jwt),
-        INTERACTION_UI_ENABLED: 'true',
         ALLOW_SIGN_UP: 'true',
         // Each test registers its accounts and runs several authorization
         // requests from one address.
@@ -501,7 +499,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
     const routed = await get(jar, authorizeUrl(extra));
     expect(routed.statusCode, withServerLog(routed.body)).toBe(302);
     const start = new URL(String(routed.headers['location']), ORIGIN);
-    expect(start.pathname).toBe(`/ui/upstream/${type}/start`);
+    expect(start.pathname).toBe(`/interaction/v1-rc.0/upstream/${type}/start`);
     const interactionId = start.searchParams.get('interaction') ?? '';
     expect(interactionId).toMatch(INTERACTION_ID);
     const page = await get(jar, `${start.pathname}${start.search}`);
@@ -738,14 +736,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
         provider: { provider: TYPE, name: PROVIDER_NAME },
         create: true,
       });
-      const page = await get(jar, `/ui/upstream-link/${id}`);
-      expect(page.statusCode, withServerLog(page.body)).toBe(200);
-      expect(page.headers['cache-control']).toBe('no-store');
-      expect(page.body).toContain('I already have an account');
-      expect(page.body).toContain('Create a new account');
-      expect(page.body).toContain(PROVIDER_NAME);
       // The address the provider gave, which an account holds, is shown nowhere.
-      expect(page.body).not.toContain(EMAIL);
       expect(JSON.stringify(choice)).not.toContain(EMAIL);
       expect(await upstreamCredentials()).toBe(0);
 
@@ -897,35 +888,22 @@ describe('linking an upstream account to an existing one (#670, real containers)
     });
   });
 
-  describe('from the account page (#844)', () => {
-    it('offers the existing account only: a sign-in of the account page never creates one', async () => {
-      await registerPasswordAccount(app(), EMAIL);
-      const jar = new CookieJar();
-      await signIn(jar);
-      const usersBefore = await users();
+  describe('from a sign-in no app asked for (#844)', () => {
+    /** The sign-in the device code-entry page sends a signed-out browser through (#660): its interaction. */
+    async function deviceSignIn(jar: CookieJar): Promise<string> {
+      const opened = await get(jar, '/device');
+      expect([302, 303], withServerLog(opened.body)).toContain(opened.statusCode);
+      return ceremonyIdOf(opened.headers['location']);
+    }
 
-      // "Confirm it's you" on the account page: an account interaction.
-      const overview = await get(jar, '/ui/account');
-      expect(overview.statusCode, withServerLog(overview.body)).toBe(200);
-      const csrf = /name="csrf" value="([^"]+)"/.exec(overview.body)?.[1] ?? '';
-      const confirm = await app().inject({
-        method: 'POST',
-        url: '/ui/account/reauthenticate',
-        headers: { ...FORM, ...SAME_ORIGIN, cookie: jar.header() ?? '' },
-        payload: new URLSearchParams({ csrf }).toString(),
-      });
-      jar.absorb(confirm.headers['set-cookie']);
-      expect(confirm.statusCode, withServerLog(confirm.body)).toBe(303);
-      const id = ceremonyIdOf(confirm.headers['location']);
+    it('offers the existing account only: such a sign-in never creates one', async () => {
+      await registerPasswordAccount(app(), EMAIL);
+      const usersBefore = await users();
+      const jar = new CookieJar();
+      const id = await deviceSignIn(jar);
 
       // The provider beside the first step proves an identity no account holds.
-      const waiting = await get(jar, `/ui/upstream/${TYPE}/start?interaction=${id}`);
-      expect(waiting.statusCode, withServerLog(waiting.body)).toBe(200);
-      const link = /<a class="alt-action" href="([^"]+)"/.exec(waiting.body)?.[1];
-      if (link === undefined) throw new Error('no provider link on the waiting page');
-      const answered = provider.authorize(new URL(decodeHtmlEntities(link)), PERSON);
-      expect(answered['error']).toBeUndefined();
-      const callback = await callbackAt(jar, answered);
+      const callback = await throughPickedProvider(jar, id, PERSON, TYPE);
       expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
       expect(ceremonyIdOf(callback.headers['location'])).toBe(id);
 
@@ -943,28 +921,11 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect((await read(id)).step).toBe(UPSTREAM_LINK);
     });
 
-    it('brings a link refused at the finish to the ceremony page, whose cancel goes back to the account page (#1081)', async () => {
+    it('brings a link refused at the finish to the ceremony page, whose cancel ends the sign-in (#1081)', async () => {
       const ownerId = await registerPasswordAccount(app(), EMAIL);
       const jar = new CookieJar();
-      await signIn(jar);
-      const overview = await get(jar, '/ui/account');
-      expect(overview.statusCode, withServerLog(overview.body)).toBe(200);
-      const csrf = /name="csrf" value="([^"]+)"/.exec(overview.body)?.[1] ?? '';
-      const confirm = await app().inject({
-        method: 'POST',
-        url: '/ui/account/reauthenticate',
-        headers: { ...FORM, ...SAME_ORIGIN, cookie: jar.header() ?? '' },
-        payload: new URLSearchParams({ csrf }).toString(),
-      });
-      jar.absorb(confirm.headers['set-cookie']);
-      expect(confirm.statusCode, withServerLog(confirm.body)).toBe(303);
-      const id = ceremonyIdOf(confirm.headers['location']);
-      const waiting = await get(jar, `/ui/upstream/${TYPE}/start?interaction=${id}`);
-      expect(waiting.statusCode, withServerLog(waiting.body)).toBe(200);
-      const link = /<a class="alt-action" href="([^"]+)"/.exec(waiting.body)?.[1];
-      if (link === undefined) throw new Error('no provider link on the waiting page');
-      const answered = provider.authorize(new URL(decodeHtmlEntities(link)), PERSON);
-      const callback = await callbackAt(jar, answered);
+      const id = await deviceSignIn(jar);
+      const callback = await throughPickedProvider(jar, id, PERSON, TYPE);
       expect(ceremonyIdOf(callback.headers['location'])).toBe(id);
       await chooseLink(jar, id);
       // Meanwhile another account takes the identity.
@@ -975,7 +936,6 @@ describe('linking an upstream account to an existing one (#670, real containers)
       // The sign-in finished the account interaction: the refusal is the
       // first step of a next one, on the ceremony page.
       expect(done.statusCode, withServerLog(done.body)).toBe(303);
-      expect(pathOf(done.headers['location'])).not.toContain('/ui/upstream-link-refused');
       const next = ceremonyIdOf(done.headers['location']);
       expect(next).not.toBe(id);
       const step = await read(next);
@@ -996,38 +956,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
         payload: new URLSearchParams({ csrf: step.csrf }).toString(),
       });
       expect(cancelled.statusCode, withServerLog(cancelled.body)).toBe(303);
-      expect(pathOf(cancelled.headers['location']).startsWith('/ui/account')).toBe(true);
-    });
-
-    it('starts none of its sign-ins on a node with the interaction UI off, which would register', async () => {
-      await registerPasswordAccount(app(), EMAIL);
-      const jar = new CookieJar();
-      await signIn(jar);
-      const overview = await get(jar, '/ui/account');
-      expect(overview.statusCode, withServerLog(overview.body)).toBe(200);
-      const csrf = /name="csrf" value="([^"]+)"/.exec(overview.body)?.[1] ?? '';
-      const confirm = await app().inject({
-        method: 'POST',
-        url: '/ui/account/reauthenticate',
-        headers: { ...FORM, ...SAME_ORIGIN, cookie: jar.header() ?? '' },
-        payload: new URLSearchParams({ csrf }).toString(),
-      });
-      jar.absorb(confirm.headers['set-cookie']);
-      expect(confirm.statusCode, withServerLog(confirm.body)).toBe(303);
-      const id = ceremonyIdOf(confirm.headers['location']);
-
-      // A node a rolling restart that turns the interaction UI on has not
-      // reached yet: imported after the boot, it is the app's own setting.
-      const { env } = await import('../config/env');
-      env.INTERACTION_UI_ENABLED = false;
-      let refused: LightMyRequestResponse;
-      try {
-        refused = await get(jar, `/ui/upstream/${TYPE}/start?interaction=${id}`);
-      } finally {
-        env.INTERACTION_UI_ENABLED = true;
-      }
-      expect(refused.statusCode, withServerLog(refused.body)).toBe(400);
-      expect(refused.body).not.toContain('class="alt-action"');
+      expect(pathOf(cancelled.headers['location'])).toBe('/device/status?result=cancelled');
     });
   });
 
@@ -1134,8 +1063,6 @@ describe('linking an upstream account to an existing one (#670, real containers)
       // Back to the ceremony page of the same interaction (#1081), never to
       // a page of the auth server's own.
       expect(refused.statusCode, withServerLog(refused.body)).toBe(303);
-      expect(pathOf(refused.headers['location'])).not.toContain('/ui/upstream-link-refused');
-      expect(refused.body).not.toContain(LINK_REFUSED_TITLE);
       const id = ceremonyIdOf(refused.headers['location']);
       expect((await upstreamCredentialOf())?.userId).toBe(holder.id);
       expect(await codes()).toBe(codesBefore);
@@ -1166,7 +1093,6 @@ describe('linking an upstream account to an existing one (#670, real containers)
       // The sign-in finished the interaction: the refusal is the first step
       // of the request's next one (#1081), on the ceremony page.
       expect(done.statusCode, withServerLog(done.body)).toBe(303);
-      expect(pathOf(done.headers['location'])).not.toContain('/ui/upstream-link-refused');
       const next = ceremonyIdOf(done.headers['location']);
       expect(next).not.toBe(id);
       expect(await codes()).toBe(0);
@@ -1189,7 +1115,6 @@ describe('linking an upstream account to an existing one (#670, real containers)
       const done = await signInWithPassword(jar, id);
 
       expect(done.statusCode, withServerLog(done.body)).toBe(303);
-      expect(pathOf(done.headers['location'])).not.toContain('/ui/upstream-link-refused');
       expect(await upstreamCredentialOf()).toBeUndefined();
       expect(await upstreamCredentials()).toBe(1);
       expect((await events(LINK_FAILED)).map((event) => event.data['reason'])).toEqual([
@@ -1297,51 +1222,6 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       expect(done.statusCode, withServerLog(done.body)).toBe(303);
       codeAt(done.headers['location']);
-      expect((await upstreamCredentialOf())?.userId).toBe(owner.id);
-      expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([owner.id]);
-    });
-
-    it("offers it on the account page's link, and goes back to the page once linked", async () => {
-      await addHomeProvider();
-      const owner = await accountHolding(HOME_PERSON.sub, HOME_TYPE);
-      const jar = new CookieJar();
-      const session = await throughProvider(
-        jar,
-        { qauth_upstream: HOME_TYPE },
-        HOME_PERSON,
-        HOME_TYPE
-      );
-      codeAt(session.headers['location']);
-
-      // "Link" on the hosted account page: the provider first.
-      const overview = await get(jar, '/ui/account');
-      expect(overview.statusCode, withServerLog(overview.body)).toBe(200);
-      const csrf = /name="csrf" value="([^"]+)"/.exec(overview.body)?.[1] ?? '';
-      const linking = await app().inject({
-        method: 'POST',
-        url: '/ui/account/linked-accounts/link',
-        headers: { ...FORM, ...SAME_ORIGIN, cookie: jar.header() ?? '' },
-        payload: new URLSearchParams({ csrf, provider: TYPE }).toString(),
-      });
-      jar.absorb(linking.headers['set-cookie']);
-      expect(linking.statusCode, withServerLog(linking.body)).toBe(303);
-      const start = new URL(String(linking.headers['location']), ORIGIN);
-      expect(start.pathname).toBe(`/ui/upstream/${TYPE}/start`);
-      const waiting = await get(jar, `${start.pathname}${start.search}`);
-      expect(waiting.statusCode, withServerLog(waiting.body)).toBe(200);
-      const link = /<a class="alt-action" href="([^"]+)"/.exec(waiting.body)?.[1];
-      if (link === undefined) throw new Error('no provider link on the waiting page');
-      const answered = provider.authorize(new URL(decodeHtmlEntities(link)), PERSON);
-      expect(answered['error']).toBeUndefined();
-      const callback = await callbackAt(jar, answered);
-      expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
-      const id = ceremonyIdOf(callback.headers['location']);
-      expectHomeOffered(await read(id));
-
-      const done = await throughPickedProvider(jar, id, HOME_PERSON);
-
-      expect(done.statusCode, withServerLog(done.body)).toBe(303);
-      expect(pathOf(done.headers['location'])).toBe('/ui/account?notice=linked');
       expect((await upstreamCredentialOf())?.userId).toBe(owner.id);
       expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([owner.id]);
     });

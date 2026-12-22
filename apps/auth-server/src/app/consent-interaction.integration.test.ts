@@ -28,7 +28,7 @@ import { REDIS_KEYS, STEP_UP_FRESH_AUTH_WINDOW_MS } from './constants';
 
 /**
  * THE CONSENT STEP OF THE INTERACTION API (#629, ADR-019 Decision 6), end to
- * end against real Postgres and Redis, with INTERACTION_UI_ENABLED on.
+ * end against real Postgres and Redis.
  *
  * The step shows the scopes the request asked for that the client may have,
  * the resources or the client's audience, the client's display data and, for
@@ -38,28 +38,14 @@ import { REDIS_KEYS, STEP_UP_FRESH_AUTH_WINDOW_MS } from './constants';
  * `allow` checks the agent scope cap and the step-up gate again, and mints the
  * code, the remembered grant and the events in one transaction.
  *
- * The scenarios of `routes/ui/consent.test.ts` (the server-rendered page) are
- * ported here where they apply to the step. Left out, as page mechanics the
- * step has no counterpart for:
+ * Not covered here:
  *
- * - the HTML itself, its hidden form fields and the page's form schema
- *   ("renders consent HTML with CSRF token hidden input", the long
- *   state/nonce form-schema bounds, "redirect_uri reaches the handler as
- *   sent", "max_age is never converted from a non-scalar"): the step reads no
- *   request parameter from its answer, only `decision` and `remember`;
- * - the session side record's CSRF value and its scope/resource/agent
- *   bindings ("keeps the consent CSRF values out of the session service",
- *   "rendering does not extend the session", "binds whether the page was the
- *   agent’s", "reads a binding without the flag"): the interaction record
- *   holds the step, and the Interaction API's own CSRF value is per step;
- * - the bidirectional-control sentence of the agent line: the step carries no
- *   sentence, only the typed `agent` member and the sanitised declared name;
- * - "redirects to /ui/login when no session cookie present": a consent step
- *   is only ever started for a session; without one `/oauth/authorize` starts
- *   the identifier step (authorize-interaction.integration.test.ts);
- * - the page's REJECTED loopback variants and the self-registered client's
+ * - a request without a session: a consent step is only ever started for one;
+ *   without it `/oauth/authorize` starts the identifier step
+ *   (authorize-interaction.integration.test.ts);
+ * - a refused loopback variant and the self-registered client's
  *   `invalid_scope` shown on the issuer: both are decided by
- *   `/oauth/authorize` before any step, unchanged by #629;
+ *   `/oauth/authorize` before any step;
  * - REDIRECT_URI_CUSTOM_SCHEMES, a malformed `dpop_jkt` with DPoP on, a CIMD
  *   client and a wallet session's assurance level: each needs a deployment
  *   setting or a fixture (an egress server, a wallet) this suite does not
@@ -161,7 +147,6 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
       // Some tests run several authorization requests and steps from one address.
       AUTHORIZE_RATE_LIMIT: '10000',
     });
@@ -742,7 +727,7 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   });
 
   // ---------------------------------------------------------------------
-  // The scenarios of routes/ui/consent.test.ts, against the step
+  // What the step shows, and what an answer to it grants
   // ---------------------------------------------------------------------
 
   it('shows the scopes with QAuth’s texts, the client, "remember" on by default, and the identifier only in the personal-data read (#230)', async () => {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { CEREMONY_PAGE_PREFIX, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { decodeJwt, exportJWK, generateKeyPair, type JWK } from 'jose';
@@ -18,6 +19,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  readInteractionStep,
   registerPasswordAccount,
   signInWithPassword,
   startE2eInfrastructure,
@@ -453,10 +455,12 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     expect(ended.statusCode, ended.body).toBe(303);
     expect(String(ended.headers['location']).startsWith(PORTAL_SIGNED_OUT)).toBe(true);
 
-    // Signing in again, in the same browser, goes through the password page.
+    // Signing in again, in the same browser, goes through the sign-in.
     const started = await p.auth.login(new Request(`${PORTAL}/auth/login`));
     const next = await authorize(started.headers.get('location') as string, jar);
     expect(next.startsWith(PORTAL_CALLBACK), next).toBe(false);
-    expect(next).toContain('/ui/login?return_to=');
+    expect(next.startsWith(CEREMONY_PAGE_PREFIX), next).toBe(true);
+    const { step } = await readInteractionStep(app(), next.slice(CEREMONY_PAGE_PREFIX.length));
+    expect(step).toBe(stepUrn('identifier'));
   }, 60_000);
 });

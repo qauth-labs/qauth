@@ -7,15 +7,14 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signInInBrowser } from '../testing/browser-sign-in';
 import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
   pkcePair,
   registerPasswordAccount,
@@ -27,7 +26,7 @@ import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-va
 
 /**
  * THE ACCOUNT CHOOSER (#657, ADR-019 Decision 3, ADR-020 §3), end to end
- * against real Postgres and Redis, with INTERACTION_UI_ENABLED on.
+ * against real Postgres and Redis.
  *
  * - `prompt=select_account` shows the chooser, the `select_account` step, for
  *   a browser signed in to one account and to several, and issues no code
@@ -80,10 +79,7 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer({
-      ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
-    });
+    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
   }, 240_000);
 
   afterAll(async () => {
@@ -135,26 +131,9 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     return { email, userId };
   }
 
-  /** Sign `email` in through the `/ui/login` form, in the browser holding `jar`. */
-  async function signIn(jar: CookieJar, email: string): Promise<void> {
-    const page = await server().inject({
-      method: 'GET',
-      url: '/ui/login',
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
-    });
-    jar.absorb(page.headers['set-cookie']);
-    const login = await server().inject({
-      method: 'POST',
-      url: '/ui/login',
-      headers: { ...FORM, cookie: jar.header() ?? '' },
-      payload: new URLSearchParams({
-        email,
-        password: E2E_PASSWORD,
-        csrf_token: extractCsrfToken(page.body),
-      }).toString(),
-    });
-    expect(login.statusCode, login.body).toBe(302);
-    jar.absorb(login.headers['set-cookie']);
+  /** Sign `email` in, in the browser holding `jar`, beside the accounts it holds. */
+  function signIn(jar: CookieJar, email: string): Promise<void> {
+    return signInInBrowser(server(), jar, email);
   }
 
   /** What the browser's session cookie lists: its sessions and the active one. */

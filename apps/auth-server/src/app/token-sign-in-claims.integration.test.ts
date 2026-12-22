@@ -30,14 +30,14 @@ import { SESSION_COOKIE, sessionIdOfCookie } from '../testing/session-cookie-val
 /**
  * HOW AND WHEN THE USER SIGNED IN, ON THE TOKENS OF A BROWSER SIGN-IN (#662;
  * ADR-017 Decision 10, ADR-020 §3; RFC 9068 §2.2.1, RFC 8176), end to end
- * against real Postgres and Redis, with INTERACTION_UI_ENABLED on.
+ * against real Postgres and Redis.
  *
  * It proves the issue's integration criteria:
  *
- * - A password sign-in, on the hosted pages (the sign-in engine) and on the
- *   server-rendered `/ui/login`, gives an ID token and an access token with
- *   `amr: ["pwd"]` and the session's `auth_time`; the browser session, the
- *   code and the refresh family hold both.
+ * - A password sign-in on the hosted pages (the sign-in engine), one the
+ *   request started and one the browser already had, gives an ID token and an
+ *   access token with `amr: ["pwd"]` and the session's `auth_time`; the
+ *   browser session, the code and the refresh family hold both.
  * - After a refresh, both claims are unchanged.
  * - A session created before the change, which stored no `amr`, gives tokens
  *   without `amr` (and its `auth_time`, as before).
@@ -84,10 +84,7 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer({
-      ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
-    });
+    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
   }, 240_000);
 
   afterAll(async () => {
@@ -356,7 +353,7 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
     expect(second.id).toBeUndefined();
   });
 
-  it('puts amr ["pwd"] and the auth_time of a password sign-in on /ui/login on both tokens', async () => {
+  it('puts amr ["pwd"] and the auth_time of a password sign-in the browser already had on both tokens', async () => {
     const jar = await signInWithPassword(server(), EMAIL);
     const session = await sessionRow(sidOf(jar));
     expect(session.amr).toEqual(['pwd']);

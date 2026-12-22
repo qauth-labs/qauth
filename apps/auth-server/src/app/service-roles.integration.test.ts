@@ -144,27 +144,15 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   // The device code-entry page (#660) and the page it ends on.
   'GET /device',
   'GET /device/status',
-  // The upstream sign-in flow (#639): a provider button of the sign-in page,
-  // the start of a routed provider, and the callbacks of the realm's OpenID
-  // Connect providers.
-  'GET /ui/upstream/:type',
-  'GET /ui/upstream/:type/start',
-  // The upstream account link (#670): the choice page and the refusal page.
-  'GET /ui/upstream-link-refused',
-  'GET /ui/upstream-link/:interactionId',
+  // The page an account ceremony that no app started ends on (#709).
+  'GET /interaction/v1-rc.0/account/status',
+  // The form of the emailed verification link's page (#709).
+  'POST /auth/verify/form',
+  // The upstream sign-in flow (#639): the start of a routed provider, and the
+  // callbacks of the realm's OpenID Connect providers.
+  'GET /interaction/v1-rc.0/upstream/:type/start',
   'GET /upstream/:type/callback',
   'POST /upstream/:type/callback',
-  // The recovery-code pages (#649): "use a recovery code" and "save your
-  // recovery codes".
-  'GET /ui/recovery-code/:interactionId',
-  'GET /ui/recovery-codes/:interactionId',
-  // The passkey pages (#651): "sign in with a passkey" and "add a passkey".
-  'GET /ui/passkey/:interactionId',
-  'GET /ui/passkey-enrolment/:interactionId',
-  // The authenticator app's pages (#653): "enter the code" and "set up an
-  // authenticator app".
-  'GET /ui/totp/:interactionId',
-  'GET /ui/totp-setup/:interactionId',
   // The account API's sign-in methods and password change (#1107).
   'GET /account/v1-rc.1/sign-in-methods',
   'POST /account/v1-rc.1/password/change',
@@ -216,13 +204,20 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
 
 /**
  * The routes removed since: the metrics moved to the internal listener
- * (#500), and the account API replaced the old consent routes (#691).
+ * (#500), the account API replaced the old consent routes (#691), and the
+ * ceremony app serves every page under `/ui/` (#709).
  */
 const DEFAULT_ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'GET /metrics',
   'DELETE /api/consents/:id',
   'DELETE /consents/:id',
   'GET /api/consents',
+  'GET /ui/consent',
+  'GET /ui/login',
+  'GET /ui/resume/:handle',
+  'POST /ui/consent',
+  'POST /ui/login',
+  'POST /ui/verify',
 ]);
 
 /**
@@ -323,7 +318,7 @@ describe('service roles (#495)', () => {
     const { app } = await boot('api');
     expect(app.hasRoute({ method: 'POST', url: '/oauth/token' })).toBe(true);
     expect(app.hasRoute({ method: 'GET', url: '/oauth/authorize' })).toBe(false);
-    expect(app.hasRoute({ method: 'GET', url: '/ui/login' })).toBe(false);
+    expect(app.hasRoute({ method: 'GET', url: '/interaction/v1-rc.0/:interactionId' })).toBe(false);
 
     // The browser endpoint answers as a path no route serves.
     const authorize = await app.inject({ method: 'GET', url: '/oauth/authorize' });
@@ -352,9 +347,9 @@ describe('service roles (#495)', () => {
     // which a process without the signer gets from the signer service, not
     // built yet (#497): it fails closed, and sets no cookie signed with
     // anything else.
-    const login = await app.inject({ method: 'GET', url: '/ui/login' });
-    expect(login.statusCode).toBe(503);
-    expect(login.headers['set-cookie']).toBeUndefined();
+    const page = await app.inject({ method: 'GET', url: `/auth/verify?token=${'a'.repeat(64)}` });
+    expect(page.statusCode).toBe(503);
+    expect(page.headers['set-cookie']).toBeUndefined();
   });
 
   it.each(['all', ...SERVICE_ROLE_NAMES])(

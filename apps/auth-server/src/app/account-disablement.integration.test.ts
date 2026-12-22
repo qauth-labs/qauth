@@ -1,3 +1,4 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +11,9 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -283,7 +286,9 @@ describe('an account enabled again does not bring back what it held before (#748
 
     const { response } = await authorize(app, held.cookie);
     expect(response.statusCode).toBe(302);
-    expect(response.headers['location']).toMatch(/^\/ui\/login\?/);
+    expect(
+      (await readInteractionStep(app, interactionIdOf(response, 'the authorize request'))).step
+    ).toBe(stepUrn('identifier'));
     expect(String(response.headers['set-cookie'])).toContain(`${SESSION_COOKIE_NAME}=;`);
     const { rows: sessions } = await app.dbPool.query<{
       revoked_at: string | null;
@@ -380,7 +385,9 @@ describe('an account enabled again does not bring back what it held before (#748
 
     const { response } = await authorize(app, jar.header() as string);
     expect(response.statusCode).toBe(302);
-    expect(response.headers['location']).toMatch(/^\/ui\/login\?/);
+    expect(
+      (await readInteractionStep(app, interactionIdOf(response, 'the authorize request'))).step
+    ).toBe(stepUrn('identifier'));
   }, 60_000);
 
   it('leaves an account that was never disabled as it was', async () => {

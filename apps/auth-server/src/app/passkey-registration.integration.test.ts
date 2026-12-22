@@ -21,13 +21,13 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
-import { type SoftPasskey, softPasskey, type SoftPasskeyCreation } from '../testing/soft-passkey';
+import { passkeyCreationOptions } from '../testing/passkey-creation';
+import { type SoftPasskey, softPasskey } from '../testing/soft-passkey';
 
 /**
  * PASSKEY-ONLY ACCOUNTS ON THE HOSTED PAGES (#655; ADR-017 Decision 8 and
  * phase F2b, `graphs/flows/core/passkey-sign-up`), end to end against real
- * Postgres and Redis, booted with `WEBAUTHN_ENABLED=true` and
- * INTERACTION_UI_ENABLED on.
+ * Postgres and Redis, booted with `WEBAUTHN_ENABLED=true`.
  *
  * The passkey is a software authenticator (`testing/soft-passkey.ts`) whose
  * registrations and assertions the server's own WebAuthn verifier checks. It
@@ -112,7 +112,6 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     // passkey steps on.
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
       WEBAUTHN_ENABLED: 'true',
       // Each test starts a few registrations from one IP.
       REGISTRATION_RATE_LIMIT: '10000',
@@ -285,32 +284,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     return response;
   }
 
-  /** A hosted `/ui` page of the interaction, opened by its browser. */
-  async function page(flow: Flow, path: string): Promise<LightMyRequestResponse> {
-    const response = await server().inject({
-      method: 'GET',
-      url: `/ui/${path}/${flow.id}`,
-      headers: { cookie: flow.jar.header() ?? '', 'sec-fetch-site': 'same-origin' },
-    });
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.headers['cache-control']).toBe('no-store');
-    return response;
-  }
-
-  /** The creation options the "add a passkey" page hands the browser's ceremony. */
-  function creationOptionsOf(body: string): SoftPasskeyCreation & {
-    readonly user: { readonly id: string; readonly name: string };
-  } {
-    const match = /data-options="([^"]*)"/.exec(body);
-    if (match === null) throw new Error('no options on the page');
-    return JSON.parse(
-      (match[1] as string)
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'")
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&amp;/g, '&')
-    );
+  /** The creation options the ceremony page hands the browser at the interaction's step. */
+  function creationOptions(flow: Flow) {
+    return passkeyCreationOptions(server(), { jar: flow.jar, interactionId: flow.id });
   }
 
   /** The code a finished interaction's redirect carries, through its consent. */
@@ -381,18 +357,15 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
   /**
    * A registration by passkey up to the account and its recovery set, on the
-   * hosted pages: the "create your account with a passkey" page's options,
-   * the software authenticator's answer, then the set shown, by the personal
-   * read or the download (#650), which takes it. Returns the flow at its
-   * `recovery_codes` step.
+   * hosted pages: the step's creation options, the software authenticator's
+   * answer, then the set shown, by the personal read or the download (#650),
+   * which takes it. Returns the flow at its `recovery_codes` step.
    */
   async function registerUpToCodes(
     via: 'personal' | 'download' = 'personal'
   ): Promise<Registered & { readonly flow: Flow }> {
     const flow = await start(true);
-    const created = await page(flow, 'passkey-enrolment');
-    expect(created.body).toContain('Create your account with a passkey');
-    const options = creationOptionsOf(created.body);
+    const options = await creationOptions(flow);
     const passkey = softPasskey(RP_ID, options.user.id);
     const usersBefore = await userCount();
 
@@ -451,9 +424,6 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
         authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
       },
     });
-    // The page links the address step beside the passkey.
-    const shown = await page(flow, 'passkey-enrolment');
-    expect(shown.body).toContain('Use an email address instead');
     // Nobody exists before the ceremony.
     expect(await userCount()).toBe(usersBefore);
 
@@ -496,11 +466,7 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     const rows = JSON.stringify(stored);
     for (const code of codes) expect(rows).not.toContain(code.replaceAll('-', ''));
 
-    // The read above took the set (#650): the hosted page says it was shown,
-    // with no code. No authorization code exists while it is unconfirmed.
-    const hosted = await page(flow, 'recovery-codes');
-    expect(hosted.body).toContain('already shown once');
-    for (const code of codes) expect(hosted.body).not.toContain(code);
+    // No authorization code exists while the set is unconfirmed.
     expect(await query('SELECT 1 FROM authorization_codes WHERE user_id = $1', [userId])).toEqual(
       []
     );
@@ -566,7 +532,7 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
   it('refuses a passkey the user did not verify, and creates nobody', async () => {
     const flow = await start(true);
-    const options = creationOptionsOf((await page(flow, 'passkey-enrolment')).body);
+    const options = await creationOptions(flow);
     const usersBefore = await userCount();
 
     const refused = await answer(flow, WEBAUTHN_CREATE, {
@@ -614,9 +580,8 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     const boundBefore = await passkeysBound();
     const flow = await start(false);
 
-    // The hosted page asks for the code offered beside the first steps.
-    const asked = await page(flow, 'recovery-code');
-    expect(asked.body).toContain('name="recovery_code"');
+    // The code is offered beside the first steps.
+    expect((await read(flow.id)).alternatives).toContain(RECOVERY_CODE);
     const redeemed = await answer(flow, RECOVERY_CODE, { recovery_code: codes[0] as string });
     expect(redeemed.statusCode, redeemed.body).toBe(303);
     // A code alone never signs in: a new passkey is owed, and no session exists.
@@ -627,10 +592,7 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     expect(owed.alternatives ?? []).toEqual([]);
     expect(owed.params?.[WEBAUTHN_CREATE]).toMatchObject({ optional: false });
 
-    const rebind = await page(flow, 'passkey-enrolment');
-    expect(rebind.body).toContain('Add a new passkey');
-    expect(rebind.body).not.toContain('Not now');
-    const options = creationOptionsOf(rebind.body);
+    const options = await creationOptions(flow);
     const replacement = softPasskey(RP_ID, options.user.id);
     const bound = await answer(flow, WEBAUTHN_CREATE, {
       webauthn_response: replacement.create(options),
@@ -720,7 +682,7 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
     it('refuses the passkey of a registration the realm stopped allowing after it started', async () => {
       const flow = await start(true);
-      const options = creationOptionsOf((await page(flow, 'passkey-enrolment')).body);
+      const options = await creationOptions(flow);
       const passkey = softPasskey(RP_ID, options.user.id);
       const usersBefore = await userCount();
       await realmAccounts({ allowSignUp: false });

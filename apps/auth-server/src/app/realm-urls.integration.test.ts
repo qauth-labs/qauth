@@ -1,25 +1,26 @@
 import { randomUUID } from 'node:crypto';
 
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type JWK } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  answerInteractionStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  CookieJar,
-  decodeHtmlEntities,
   decodeJwtClaims,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   pkcePair,
   provisionRealmKeys,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -52,6 +53,7 @@ const PROXY = '10.0.4.12';
 const UNTRUSTED_PEER = '192.0.2.7';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const REDIRECT_URI = 'https://client.example.com/callback';
+const CONSENT = stepUrn('consent');
 const APP_CLIENT_ID = 'urls-app';
 /** A client the user is asked to consent to: not operator-provisioned. */
 const CONSENT_CLIENT_ID = 'urls-consent';
@@ -598,20 +600,22 @@ describe('every absolute URL comes from the realm row (#490)', () => {
     const jar = await signInWithPassword(app, email);
 
     for (const [index, spoofed] of SPOOFED_HEADER_SETS.entries()) {
-      const headers = { host: HOST_A, ...spoofed };
-      const send = (options: {
-        method: 'GET' | 'POST';
-        url: string;
-        headers?: Record<string, string>;
-        payload?: string;
-      }) =>
-        app.inject({
+      const seen: LightMyRequestResponse[] = [];
+      const send: NonNullable<Parameters<typeof answerInteractionStep>[3]> = async (
+        from,
+        options
+      ) => {
+        const response = await app.inject({
           ...options,
-          headers: { ...headers, ...options.headers, cookie: jar.header() as string },
+          headers: { host: HOST_A, ...spoofed, ...options.headers },
           remoteAddress: UNTRUSTED_PEER,
         });
+        from.absorb(response.headers['set-cookie']);
+        seen.push(response);
+        return response;
+      };
 
-      const authorize = await send({
+      const authorize = await send(jar, {
         method: 'GET',
         url: `/oauth/authorize?${new URLSearchParams({
           response_type: 'code',
@@ -622,33 +626,23 @@ describe('every absolute URL comes from the realm row (#490)', () => {
           code_challenge: pkcePair().challenge,
           code_challenge_method: 'S256',
         }).toString()}`,
+        headers: { cookie: jar.header() as string },
       });
       expect(authorize.statusCode).toBe(302);
-      const consentUrl = authorize.headers['location'] as string;
-      expect(consentUrl.startsWith('/ui/consent?')).toBe(true);
+      const interactionId = interactionIdOf(authorize, 'the authorization request');
+      expect((await readInteractionStep(app, interactionId, send)).step).toBe(CONSENT);
 
-      const screen = await send({ method: 'GET', url: consentUrl });
-      expect(screen.statusCode).toBe(200);
-      jar.absorb(screen.headers['set-cookie']);
-      const hidden = Object.fromEntries(
-        [...screen.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-          ([, name, value]) => [name, decodeHtmlEntities(value)]
-        )
-      );
-      // Both answers of the consent screen are authorization responses.
+      // Both answers of the consent step are authorization responses.
       const decision = index % 2 === 0 ? 'deny' : 'allow';
-      const decided = await send({
-        method: 'POST',
-        url: '/ui/consent',
-        headers: FORM,
-        payload: new URLSearchParams({
-          ...hidden,
-          csrf_token: extractCsrfToken(screen.body),
-          decision,
-        }).toString(),
-      });
-      expect(decided.statusCode).toBe(302);
-      const location = new URL(decided.headers['location'] as string);
+      const decided = await answerInteractionStep(
+        app,
+        { jar, interactionId },
+        { type: CONSENT, decision },
+        send
+      );
+      expect(decided.statusCode, decided.body).toBe(200);
+      expect(decided.json()).toMatchObject({ result: 'redirect' });
+      const location = new URL(decided.json<{ location: string }>().location);
       expect(`${location.origin}${location.pathname}`).toBe(REDIRECT_URI);
       expect(location.searchParams.get('iss')).toBe(ISSUER_A);
       if (decision === 'deny') {
@@ -657,7 +651,7 @@ describe('every absolute URL comes from the realm row (#490)', () => {
         expect(location.searchParams.get('code')).not.toBeNull();
       }
 
-      for (const response of [authorize, screen, decided]) {
+      for (const response of seen) {
         expect(JSON.stringify(response.headers)).not.toContain('evil.example.net');
         expect(response.body).not.toContain('evil.example.net');
       }

@@ -1,3 +1,4 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import { SYSTEM_SCOPES } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -10,15 +11,18 @@ import {
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
 import {
+  answerInteractionStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  decodeHtmlEntities,
+  CookieJar,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
+  type InteractionStepView,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -40,10 +44,10 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  *   (`client_credentials`, `refresh_token`) is refused.
  * - `qauth:admin:write` changes neither the catalog nor whom a scope is open
  *   to: every write needs `qauth:admin:security` and an approval.
- * - The consent screen shows a scope's text in the user's locale, and the
+ * - The consent step shows a scope's text in the user's locale, and the
  *   English one when the catalog holds none for it.
  * - An admin adds a scope, opens it to one client, and that client's consent
- *   screen shows it.
+ *   step shows it.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -58,6 +62,7 @@ const SUITE_KEYS = ['AUTHORIZE_RATE_LIMIT', 'AUTHORIZE_RATE_LIMIT_LENIENT'] as c
 
 const EMAIL = 'scope-catalog@example.test';
 const REDIRECT_URI = 'https://app.example.com/callback';
+const CONSENT = stepUrn('consent');
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 
 const NOTES_TEXT = { en: 'Read your notes', tr: 'Notlarınızı okusun' };
@@ -289,20 +294,16 @@ describe("a realm's scope catalog (#702, real containers)", () => {
     });
   }
 
-  /** The scope rows of a consent page: each scope with the words it is shown with. */
-  function shownScopes(body: string): Record<string, string> {
-    return Object.fromEntries(
-      [...body.matchAll(/<li><code>([^<]+)<\/code> — ([^<]*)<\/li>/g)].map(([, scope, text]) => [
-        decodeHtmlEntities(scope),
-        decodeHtmlEntities(text),
-      ])
-    );
+  /** The scopes of a consent step: each scope with the words it is shown with. */
+  function shownScopes(view: InteractionStepView): Record<string, string> {
+    const { scopes } = view.params[CONSENT] as { scopes: { scope: string; text?: string }[] };
+    return Object.fromEntries(scopes.map(({ scope, text }) => [scope, text ?? scope]));
   }
 
   /**
    * Run an authorization request of `clientId` from the signed-in browser:
-   * the consent page is shown, read and allowed. Returns its scope rows and
-   * the code. `prompt=consent` shows the page even where an earlier consent
+   * the consent step is shown, read and allowed. Returns its scopes and the
+   * code. `prompt=consent` shows the step even where an earlier consent
    * covers the request. `remember` ticks "Remember this decision", which a
    * refresh token needs.
    */
@@ -329,31 +330,27 @@ describe("a realm's scope catalog (#702, real containers)", () => {
       headers: { cookie },
     });
     expect(response.statusCode, response.body).toBe(302);
-    const location = String(response.headers['location']);
-    expect(location.startsWith('/ui/consent?'), location).toBe(true);
+    const jar = new CookieJar();
+    jar.absorb(cookie.split('; '));
+    jar.absorb(response.headers['set-cookie']);
+    const interactionId = interactionIdOf(response, 'the authorization request');
+    const view = await readInteractionStep(app(), interactionId);
+    expect(view.step).toBe(CONSENT);
 
-    const screen = await app().inject({ method: 'GET', url: location, headers: { cookie } });
-    expect(screen.statusCode, screen.body).toBe(200);
-    const form = new URLSearchParams();
-    for (const [, name, value] of screen.body.matchAll(
-      /<input type="hidden" name="([^"]+)" value="([^"]*)"/g
-    )) {
-      form.append(name, decodeHtmlEntities(value));
-    }
-    form.set('csrf_token', extractCsrfToken(screen.body));
-    form.set('decision', 'allow');
-    if (params.remember === true) form.set('allow_forever', '1');
-    const decision = await app().inject({
-      method: 'POST',
-      url: '/ui/consent',
-      headers: { ...FORM, cookie },
-      payload: form.toString(),
-    });
-    expect(decision.statusCode, decision.body).toBe(302);
-    const callback = new URL(String(decision.headers['location']));
+    const decision = await answerInteractionStep(
+      app(),
+      { jar, interactionId },
+      {
+        type: CONSENT,
+        decision: 'allow',
+        ...(params.remember === true ? { remember: true } : {}),
+      }
+    );
+    expect(decision.statusCode, decision.body).toBe(200);
+    const callback = new URL(decision.json<{ location: string }>().location);
     const code = callback.searchParams.get('code');
     if (code === null) throw new Error(`no code in ${callback.toString()}`);
-    return { shown: shownScopes(screen.body), code, verifier: pkce.verifier };
+    return { shown: shownScopes(view), code, verifier: pkce.verifier };
   }
 
   /** `POST /oauth/token` with a form. */
@@ -632,7 +629,7 @@ describe("a realm's scope catalog (#702, real containers)", () => {
     expect(none.shown['notes:read']).toBe(NOTES_TEXT.en);
   });
 
-  it("adds a scope through the admin API, opens it to one client, and that client's consent screen shows it", async () => {
+  it("adds a scope through the admin API, opens it to one client, and that client's consent step shows it", async () => {
     await createClient('notes-app', ['openid', 'notes:read']);
     await createClient('other-app', ['openid', 'notes:read']);
     const securityAdmin = await adminWith('security-admin');

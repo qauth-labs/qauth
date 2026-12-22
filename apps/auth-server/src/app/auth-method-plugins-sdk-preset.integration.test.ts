@@ -398,7 +398,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       const routed = await get(jar, authorizeUrl());
       expect(routed.statusCode, withServerLog(routed.body)).toBe(302);
       const start = new URL(String(routed.headers['location']), ORIGIN);
-      expect(start.pathname).toBe(`/ui/upstream/${SDK_PRESET_TYPE}/start`);
+      expect(start.pathname).toBe(`/interaction/v1-rc.0/upstream/${SDK_PRESET_TYPE}/start`);
       const page = await get(jar, `${start.pathname}${start.search}`);
       expect(page.statusCode, withServerLog(page.body)).toBe(200);
       expect(page.body).toContain(WAITING_TITLE);

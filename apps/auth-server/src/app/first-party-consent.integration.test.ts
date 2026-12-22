@@ -1,18 +1,23 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  answerInteractionStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  decodeHtmlEntities,
+  CookieJar,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  type InteractionAnswerResult,
+  interactionIdOf,
+  leadsToCeremonyPage,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -29,7 +34,7 @@ import {
  *   row, and one `consent.administrative` event.
  * - A dangerous scope and `prompt=consent` still show the consent screen.
  * - A `native_backend` client's request is `prompt=login` whatever it says:
- *   with a live session and no `prompt` it meets the login page, and with
+ *   with a live session and no `prompt` it meets the sign-in, and with
  *   `prompt=none` it gets `login_required`.
  * - The same request from a client without a profile still shows the screen.
  * - A code the waiver let through starts a refresh family while the profile
@@ -215,17 +220,13 @@ describe('administrative consent and the native fresh login (#633, real containe
     );
   }
 
-  /** Follow a redirect to the consent screen and check that it renders. */
+  /** Follow a redirect to the interaction it started, which is at the consent step. */
   async function expectConsentScreen(
     app: FastifyInstance,
-    cookie: string,
     response: LightMyRequestResponse
   ): Promise<void> {
-    const target = location(response);
-    expect(target.startsWith('/ui/consent?')).toBe(true);
-    const screen = await app.inject({ method: 'GET', url: target, headers: { cookie } });
-    expect(screen.statusCode).toBe(200);
-    expect(screen.body).toContain('name="decision"');
+    const { step } = await readInteractionStep(app, interactionIdOf(response, '/oauth/authorize'));
+    expect(step).toBe(stepUrn('consent'));
   }
 
   it('gives a web_redirect client a code with no consent screen, no consent row and one administrative event', async () => {
@@ -274,7 +275,6 @@ describe('administrative consent and the native fresh login (#633, real containe
     // and the request goes on to the screen.
     await expectConsentScreen(
       app,
-      cookie,
       await authorize(app, cookie, PORTAL_ID, { scope: 'openid write:notes' })
     );
     expect(await codesOf(app, PORTAL_ID)).toBe(0);
@@ -285,16 +285,12 @@ describe('administrative consent and the native fresh login (#633, real containe
     const app = server();
     const { cookie } = await signedInUser(app);
 
-    await expectConsentScreen(
-      app,
-      cookie,
-      await authorize(app, cookie, PORTAL_ID, { prompt: 'consent' })
-    );
+    await expectConsentScreen(app, await authorize(app, cookie, PORTAL_ID, { prompt: 'consent' }));
     expect(await codesOf(app, PORTAL_ID)).toBe(0);
     expect(await administrativeEvents(app)).toEqual([]);
   });
 
-  it('sends a native_backend client with a live session and no prompt to the login page', async () => {
+  it('sends a native_backend client with a live session and no prompt to a sign-in', async () => {
     const app = server();
     const { cookie } = await signedInUser(app);
     // The session stays live, but its sign-in is older than the fresh-login
@@ -302,11 +298,9 @@ describe('administrative consent and the native fresh login (#633, real containe
     // holds a QAuth session.
     vi.setSystemTime(Date.now() + 3 * MINUTE);
 
-    const toLogin = location(await authorize(app, cookie, NATIVE_ID));
-    expect(toLogin.startsWith('/ui/login?return_to=')).toBe(true);
-    const page = await app.inject({ method: 'GET', url: toLogin, headers: { cookie } });
-    expect(page.statusCode).toBe(200);
-    expect(page.body).toContain('name="password"');
+    const toSignIn = await authorize(app, cookie, NATIVE_ID);
+    const { step } = await readInteractionStep(app, interactionIdOf(toSignIn, '/oauth/authorize'));
+    expect(step).toBe(stepUrn('identifier'));
     expect(await codesOf(app, NATIVE_ID)).toBe(0);
 
     // The same request from the portal is served from the same session: the
@@ -333,11 +327,7 @@ describe('administrative consent and the native fresh login (#633, real containe
 
     // The sign-in is seconds old, so the forced login is met; prompt=consent
     // is the request's own and still asks for the screen.
-    await expectConsentScreen(
-      app,
-      cookie,
-      await authorize(app, cookie, NATIVE_ID, { prompt: 'consent' })
-    );
+    await expectConsentScreen(app, await authorize(app, cookie, NATIVE_ID, { prompt: 'consent' }));
     expect(await codesOf(app, NATIVE_ID)).toBe(0);
     expect(await administrativeEvents(app)).toEqual([]);
   });
@@ -362,7 +352,7 @@ describe('administrative consent and the native fresh login (#633, real containe
     const app = server();
     const { userId, cookie } = await signedInUser(app);
 
-    await expectConsentScreen(app, cookie, await authorize(app, cookie, PLAIN_ID));
+    await expectConsentScreen(app, await authorize(app, cookie, PLAIN_ID));
     expect(await codesOf(app, PLAIN_ID)).toBe(0);
 
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
@@ -423,6 +413,26 @@ describe('administrative consent and the native fresh login (#633, real containe
       });
     }
 
+    /** Allow the consent step `asked` leads to, once: where the browser goes with the code. */
+    async function approveOnce(
+      app: FastifyInstance,
+      cookie: string,
+      asked: LightMyRequestResponse
+    ): Promise<string> {
+      const jar = new CookieJar();
+      jar.absorb(cookie.split('; '));
+      jar.absorb(asked.headers['set-cookie']);
+      const allowed = await answerInteractionStep(
+        app,
+        { jar, interactionId: interactionIdOf(asked, '/oauth/authorize') },
+        { type: stepUrn('consent'), decision: 'allow' }
+      );
+      expect(allowed.statusCode, allowed.body).toBe(200);
+      const answer = allowed.json<InteractionAnswerResult>();
+      if (answer.result !== 'redirect') throw new Error(`no code: ${allowed.body}`);
+      return answer.location;
+    }
+
     /**
      * A code for the portal from the browser session, and its PKCE verifier.
      * A request the waiver does not cover meets the consent screen, which the
@@ -434,42 +444,22 @@ describe('administrative consent and the native fresh login (#633, real containe
       scope = 'openid email'
     ): Promise<{ code: string; verifier: string }> {
       const pkce = pkcePair();
-      let target = location(
-        await app.inject({
-          method: 'GET',
-          url: `/oauth/authorize?${new URLSearchParams({
-            response_type: 'code',
-            client_id: PORTAL_ID,
-            redirect_uri: PORTAL_CALLBACK,
-            scope,
-            code_challenge: pkce.challenge,
-            code_challenge_method: 'S256',
-            state: 'fp-state',
-          }).toString()}`,
-          headers: { cookie },
-        })
-      );
-      if (target.startsWith('/ui/consent?')) {
-        const screen = await app.inject({ method: 'GET', url: target, headers: { cookie } });
-        expect(screen.statusCode).toBe(200);
-        const hidden = Object.fromEntries(
-          [...screen.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-            ([, name, value]) => [name, decodeHtmlEntities(value)]
-          )
-        );
-        target = location(
-          await app.inject({
-            method: 'POST',
-            url: '/ui/consent',
-            headers: { ...FORM, cookie },
-            payload: new URLSearchParams({
-              ...hidden,
-              csrf_token: extractCsrfToken(screen.body),
-              decision: 'allow',
-            }).toString(),
-          })
-        );
-      }
+      const asked = await app.inject({
+        method: 'GET',
+        url: `/oauth/authorize?${new URLSearchParams({
+          response_type: 'code',
+          client_id: PORTAL_ID,
+          redirect_uri: PORTAL_CALLBACK,
+          scope,
+          code_challenge: pkce.challenge,
+          code_challenge_method: 'S256',
+          state: 'fp-state',
+        }).toString()}`,
+        headers: { cookie },
+      });
+      const target = leadsToCeremonyPage(asked)
+        ? await approveOnce(app, cookie, asked)
+        : location(asked);
       const code = new URL(target).searchParams.get('code');
       if (code === null) throw new Error(`no code in ${target}`);
       return { code, verifier: pkce.verifier };

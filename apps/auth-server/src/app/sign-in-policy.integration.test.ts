@@ -107,7 +107,6 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
       {
         ...baseEnvironment(infra, jwt),
         ...ADMIN_LISTENER_ENVIRONMENT,
-        INTERACTION_UI_ENABLED: 'true',
         REGISTRATION_RATE_LIMIT: '10000',
         REGISTER_CLIENT_RATE_LIMIT: '1000',
       },

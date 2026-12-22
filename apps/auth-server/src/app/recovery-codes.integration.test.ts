@@ -30,9 +30,9 @@ import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
 
 /**
- * THE RECOVERY CODES ON THE HOSTED PAGES (#649; ADR-017 Decisions 7 and 8,
+ * THE RECOVERY CODES AT A SIGN-IN (#649; ADR-017 Decisions 7 and 8,
  * ADR-018 §3; `graphs/flows/core/recovery-code`), end to end against real
- * Postgres and Redis, with INTERACTION_UI_ENABLED on.
+ * Postgres and Redis.
  *
  * The account is a password account with a passkey bound: no step of the
  * passkey is served yet, so after the password the downgrade rule offers the
@@ -131,7 +131,7 @@ interface SignIn {
   readonly verifier: string;
 }
 
-describe('the recovery codes on the hosted pages (#649, real containers)', () => {
+describe('the recovery codes at a sign-in (#649, real containers)', () => {
   let infra: E2eInfrastructure | undefined;
   let booted: BootedAuthServer | undefined;
   let dockerUp = false;
@@ -147,7 +147,6 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
       // Each test registers its account through POST /auth/register.
       REGISTRATION_RATE_LIMIT: '10000',
     });
@@ -436,11 +435,6 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
     for (const code of codes) expect(rows).not.toContain(code.replaceAll('-', ''));
 
     const signIn = await atRecoveryCodeStep(IP_A);
-    // The hosted page asks for it.
-    const page = await server().inject({ method: 'GET', url: `/ui/recovery-code/${signIn.id}` });
-    expect(page.statusCode, page.body).toBe(200);
-    expect(page.headers['cache-control']).toBe('no-store');
-    expect(page.body).toContain('name="recovery_code"');
 
     // The decision the answer route makes of the engine's result: the
     // sign-in it finishes with, and the `amr` the interaction carries on.
@@ -488,11 +482,6 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
       step: RECOVERY_CODE,
       error: 'invalid_credentials',
     });
-    const refusedPage = await server().inject({
-      method: 'GET',
-      url: `/ui/recovery-code/${again.id}`,
-    });
-    expect(refusedPage.body).toContain('That code did not work');
     expect(await eventsOf(USED_EVENT, userId)).toHaveLength(1);
     expect(await failures(userId)).toBe('1');
   });

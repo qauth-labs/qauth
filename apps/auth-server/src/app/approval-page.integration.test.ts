@@ -44,7 +44,7 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * fixture security operation behind the real pipeline, as
  * `admin-approvals.integration.test.ts` does. An admin files an approval
  * through the admin API; the approvers open its `approvalUrl` in a browser
- * signed in through `/ui/login`, and answer the `approval` step through the
+ * signed in with their password, and answer the `approval` step through the
  * Interaction API with the test factor's WebAuthn-shaped assertion, as the
  * ceremony page posts a passkey's. The page is proved here with the test
  * factor, and with the passkey factor (#623) in
@@ -236,7 +236,7 @@ describe('the approval page (#617, real containers)', () => {
 
   /**
    * A password account of the operator realm with `security-admin` on
-   * `realmId`, signed in through `/ui/login`: its admin token, and its
+   * `realmId`, signed in with its password: its admin token, and its
    * browser. `aged` puts it past the two-admin rule's 7 days.
    */
   async function adminOf(realmId: string, name: string, aged = false): Promise<Admin> {

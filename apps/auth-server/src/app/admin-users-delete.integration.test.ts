@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -17,8 +18,10 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -305,7 +308,7 @@ describe('users.delete (#681, real containers)', () => {
   }
 
   /** Where an authorization request from the browser that holds `cookie` goes. */
-  async function authorize(clientId: string, cookie: string): Promise<string> {
+  async function authorize(clientId: string, cookie: string): Promise<LightMyRequestResponse> {
     const pkce = pkcePair();
     const response = await app().inject({
       method: 'GET',
@@ -321,7 +324,7 @@ describe('users.delete (#681, real containers)', () => {
       headers: { cookie },
     });
     expect(response.statusCode, response.body).toBe(302);
-    return String(response.headers['location']);
+    return response;
   }
 
   it('deletes an approved account at once: its credentials, sessions and consents go, each client with a logout URI gets a notice per ended session, and the admin events name the admin', async () => {
@@ -335,7 +338,9 @@ describe('users.delete (#681, real containers)', () => {
     const jar = await signInWithPassword(app(), email);
     const cookie = jar.header() as string;
     const notes = await notesApp(realm.id);
-    expect(await authorize(notes, cookie)).not.toContain('/ui/login');
+    const signedIn = String((await authorize(notes, cookie)).headers['location']);
+    expect(signedIn.startsWith(`${REDIRECT_URI}?`), signedIn).toBe(true);
+    expect(new URL(signedIn).searchParams.get('code')).toEqual(expect.any(String));
     const {
       rows: [browser],
     } = await app().dbPool.query<{ id: string }>(
@@ -468,7 +473,10 @@ describe('users.delete (#681, real containers)', () => {
     expect(JSON.stringify(audited[0].masked_diff)).not.toContain(email);
 
     // The browser that held the session signs in again at the next request.
-    expect(await authorize(notes, cookie)).toContain('/ui/login?return_to=');
+    const signedOut = await authorize(notes, cookie);
+    expect(
+      (await readInteractionStep(app(), interactionIdOf(signedOut, 'the authorize request'))).step
+    ).toBe(stepUrn('identifier'));
   });
 
   it("answers a second deletion of the same id, and one of another realm's account, as a deletion, and changes nothing", async () => {

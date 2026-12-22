@@ -6,6 +6,7 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
@@ -34,8 +35,10 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   signInWithPassword,
   startE2eInfrastructure,
@@ -362,7 +365,7 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
   }
 
   /** Where an authorization request from the browser that holds `cookie` goes. */
-  async function authorize(clientId: string, cookie: string): Promise<string> {
+  async function authorize(clientId: string, cookie: string): Promise<LightMyRequestResponse> {
     const pkce = pkcePair();
     const response = await app().inject({
       method: 'GET',
@@ -378,7 +381,7 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
       headers: { cookie },
     });
     expect(response.statusCode, response.body).toBe(302);
-    return String(response.headers['location']);
+    return response;
   }
 
   /**
@@ -460,7 +463,9 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     const jar = await signInWithPassword(app(), email);
     const cookie = jar.header() as string;
     const notes = await notesApp(realm.id);
-    expect(await authorize(notes, cookie)).not.toContain('/ui/login');
+    const signedIn = String((await authorize(notes, cookie)).headers['location']);
+    expect(signedIn.startsWith(`${REDIRECT_URI}?`), signedIn).toBe(true);
+    expect(new URL(signedIn).searchParams.get('code')).toEqual(expect.any(String));
     const { sid: otherDevice } = await app().sessionService.create({
       realmId: realm.id,
       userId,
@@ -544,7 +549,10 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     });
 
     // The browser that held the session meets the sign-in step.
-    expect(await authorize(notes, cookie)).toContain('/ui/login?return_to=');
+    const signedOut = await authorize(notes, cookie);
+    expect(
+      (await readInteractionStep(app(), interactionIdOf(signedOut, 'the authorize request'))).step
+    ).toBe(stepUrn('identifier'));
   });
 
   // Acceptance criterion 4: a retry answers as the first call.

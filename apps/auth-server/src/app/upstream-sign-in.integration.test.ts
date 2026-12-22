@@ -37,7 +37,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { formAnswerTarget } from '../testing/leave-page';
+import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
 
 /**
@@ -63,7 +63,7 @@ import { SESSION_COOKIE } from '../testing/session-cookie-value';
  *   alone, whatever the MFA policy; one without signs in through it alone;
  * - an account holding the same email gets no match: a new account is
  *   created, the other is untouched;
- * - with the Interaction API, an unknown identity first asks, at the
+ * - an unknown identity first asks, at the
  *   `upstream_link` step, whether it starts a new account (#670): these
  *   tests answer "create"; `upstream-link.integration.test.ts` covers the
  *   link to an existing account;
@@ -73,12 +73,12 @@ import { SESSION_COOKIE } from '../testing/session-cookie-value';
  * - a hidden provider is listed nowhere and reachable by `qauth_upstream`;
  * - a callback replayed in another browser is refused before any code is
  *   redeemed, and the original browser still completes;
- * - a cancel at the provider shows the provider-error page and sends
+ * - a cancel at the provider goes back to the ceremony page and sends
  *   nothing to the client;
- * - the whole flow works without JavaScript on the server-rendered pages.
+ * - the whole flow works without JavaScript, on form posts and links.
  *
- * Each deployment the criteria differ in (the pages or the Interaction API's
- * ceremony page, sign-up on or off) is booted once, in a block of its own.
+ * Each deployment the criteria differ in (sign-up on or off, a seeded error
+ * page) is booted once, in a block of its own.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -110,7 +110,6 @@ const PERSON: FakeSignIn = {
 
 /** The page titles of `helpers/upstream-pages.ts`, written out: app modules read the environment at import. */
 const WAITING_TITLE = 'Continuing to your sign-in provider';
-const PROVIDER_ERROR_TITLE = 'Sign-in was not completed';
 const ERROR_TITLE = 'We could not sign you in';
 
 const IDENTIFIER = stepUrn('identifier');
@@ -125,7 +124,6 @@ const INTERACTION_ID = /^[A-Za-z0-9_-]{43}$/;
 
 /** The environment variables a block sets beyond the base environment, cleared after it. */
 const BLOCK_VARIABLES = [
-  'INTERACTION_UI_ENABLED',
   'ALLOW_SIGN_UP',
   'AUTHORIZE_RATE_LIMIT',
   'AUTHORIZE_RATE_LIMIT_LENIENT',
@@ -170,13 +168,6 @@ function expectErrorPage(response: LightMyRequestResponse): void {
   expect(response.body).toContain(ERROR_TITLE);
   expect(response.body).toMatch(/<code>[^<]+<\/code>/);
   expect(response.headers['location']).toBeUndefined();
-}
-
-/** The provider links of a sign-in page, entity-decoded. */
-function providerLinksOf(html: string): string[] {
-  return [...html.matchAll(/href="(\/ui\/upstream\/[^"]+)"/g)].map(([, href]) =>
-    decodeHtmlEntities(href)
-  );
 }
 
 describe('the upstream sign-in flow and new accounts (#639, real containers)', () => {
@@ -420,10 +411,9 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     }).toString()}`;
   }
 
-  /** A provider started for a request: its interaction, the waiting page and the provider's URL on it. */
+  /** A provider started for a request: its interaction and the provider's URL on the waiting page. */
   interface Started {
     readonly interactionId: string;
-    readonly page: string;
     readonly providerRequest: URL;
   }
 
@@ -439,12 +429,14 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
   ): Promise<Started> {
     expect(routed.statusCode, withServerLog(routed.body)).toBe(302);
     const start = new URL(String(routed.headers['location']), ORIGIN);
-    expect(start.pathname).toBe(`/ui/upstream/${type}/start`);
+    expect(start.pathname).toBe(`/interaction/v1-rc.0/upstream/${type}/start`);
     const interactionId = start.searchParams.get('interaction') ?? '';
     expect(interactionId).toMatch(INTERACTION_ID);
     const page = await get(app, jar, `${start.pathname}${start.search}`);
     expect(page.statusCode, withServerLog(page.body)).toBe(200);
     expect(page.body).toContain(WAITING_TITLE);
+    // It needs no JavaScript: a refresh, and a link beside it.
+    expect(page.body).toContain('http-equiv="refresh"');
     const link = /<a class="alt-action" href="([^"]+)"/.exec(page.body)?.[1];
     if (link === undefined) throw new Error('no provider link on the waiting page');
     const providerRequest = new URL(decodeHtmlEntities(link));
@@ -452,7 +444,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
       provider.authorizationEndpoint
     );
     expect(providerRequest.searchParams.get('redirect_uri')).toBe(callbackUrlOf(type));
-    return { interactionId, page: page.body, providerRequest };
+    return { interactionId, providerRequest };
   }
 
   /** Route the client's request to `type` with `qauth_upstream`, up to the waiting page. */
@@ -508,23 +500,109 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     return callbackAt(app, jar, TYPE, answer);
   }
 
-  /**
-   * The pages' end of a sign-in: the callback sends the browser back to the
-   * authorization request, which issues the code under the new session.
-   */
-  async function codeAfterPages(
+  /** The step read of the interaction `id`, as the ceremony app's server makes it. */
+  async function stepOf(app: FastifyInstance, id: string) {
+    const response = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json() as {
+      step: string;
+      csrf: string;
+      alternatives: string[];
+      params: Record<string, unknown>;
+      error?: string;
+      trace_id?: string;
+      notice?: string;
+    };
+  }
+
+  /** Answer a step of `id` with a form post from the ceremony page in the browser holding `jar`. */
+  async function answerStep(
     app: FastifyInstance,
     jar: CookieJar,
-    callback: LightMyRequestResponse
+    id: string,
+    fields: Record<string, string>
+  ): Promise<LightMyRequestResponse> {
+    const { csrf } = await stepOf(app, id);
+    const response = await app.inject({
+      method: 'POST',
+      url: `${INTERACTION_API_PREFIX}/${id}/answer`,
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: ORIGIN,
+        'sec-fetch-site': 'same-origin',
+        cookie: jar.header() ?? '',
+      },
+      payload: new URLSearchParams({ csrf, ...fields }).toString(),
+    });
+    jar.absorb(response.headers['set-cookie']);
+    return response;
+  }
+
+  /**
+   * An unknown identity's callback (#670): the ceremony page asks whether it
+   * starts a new account; the browser holding `jar` answers "create" as a
+   * plain form post. Returns where the answer leads: a `303` to the next
+   * step's ceremony page, or the page that leaves the realm origin for the
+   * client with the code (#619).
+   */
+  async function createAtChoice(
+    app: FastifyInstance,
+    jar: CookieJar,
+    callback: LightMyRequestResponse,
+    name = 'Corp',
+    type = TYPE
   ): Promise<string> {
     expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
+    const id = ceremonyIdOf(callback.headers['location']);
+    const step = await stepOf(app, id);
+    expect(step.step).toBe(UPSTREAM_LINK);
+    expect(step.params[UPSTREAM_LINK]).toEqual({
+      provider: { provider: type, name },
+      create: true,
+    });
+    const response = await answerStep(app, jar, id, {
+      type: UPSTREAM_LINK,
+      decision: 'create',
+    });
+    if (response.statusCode !== 303) {
+      expect(response.statusCode, withServerLog(response.body)).toBe(200);
+    }
+    return formAnswerTarget(response);
+  }
+
+  /**
+   * `person`, whom no account knows, comes back from the provider: the choice
+   * offers the existing account only, and an answer that asks for a new one is
+   * refused. Nothing is created, and nobody is signed in.
+   */
+  async function expectNoNewAccount(app: FastifyInstance, person: FakeSignIn): Promise<void> {
+    const usersBefore = await users(app);
+    const jar = new CookieJar();
+
+    const callback = await signInAtProvider(app, jar, person);
+
+    expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
+    const id = ceremonyIdOf(callback.headers['location']);
+    const step = await stepOf(app, id);
+    expect(step.step).toBe(UPSTREAM_LINK);
+    expect(step.params[UPSTREAM_LINK]).toEqual({
+      provider: { provider: TYPE, name: 'Corp' },
+      create: false,
+    });
+    const created = await answerStep(app, jar, id, { type: UPSTREAM_LINK, decision: 'create' });
+    expect(created.statusCode, withServerLog(created.body)).toBe(400);
+    expect(jar.get(SESSION_COOKIE)).toBeUndefined();
+    expect(await users(app)).toBe(usersBefore);
+    expect(await credentialsOf(app, TYPE)).toBe(0);
+    expect(await events(app, REGISTERED)).toEqual([]);
+    expect(await codes(app)).toBe(0);
+  }
+
+  /** The callback of an account that needs nothing more: the browser is signed in, and gets the code. */
+  function codeAtCallback(jar: CookieJar, callback: LightMyRequestResponse): string {
+    expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
     expect(jar.get(SESSION_COOKIE)).toBeDefined();
-    const back = pathOf(callback.headers['location']);
-    expect(back.startsWith('/oauth/authorize?'), back).toBe(true);
-    expect(back).not.toContain('qauth_upstream');
-    const again = await get(app, jar, back);
-    expect(again.statusCode, again.body).toBe(302);
-    return codeAt(again.headers['location']);
+    return codeAt(callback.headers['location']);
   }
 
   async function count(app: FastifyInstance, sql: string, params: unknown[] = []) {
@@ -631,8 +709,22 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     });
   }
 
-  describe('with the server-rendered pages (INTERACTION_UI_ENABLED off), sign-up on', () => {
-    const server = bootForBlock({ ALLOW_SIGN_UP: 'true' });
+  describe('with sign-up on', () => {
+    // From `info` up: a refusal's log line names the request a refused step's trace id is (#1106).
+    const server = bootForBlock({ ALLOW_SIGN_UP: 'true' }, 'info');
+
+    /** Set the realm's policies `update`, as an admin does (#516). */
+    async function realmPolicies(
+      app: FastifyInstance,
+      update: Record<string, Record<string, unknown>>
+    ): Promise<void> {
+      const current = await app.policyStore.get(server.realmId());
+      if (current === undefined) throw new Error('no policies for the realm');
+      await app.policyStore.update(server.realmId(), update, {
+        expectedVersion: current.version,
+      });
+      app.realmHostCache.clear();
+    }
 
     describe('a first sign-in through the provider', () => {
       it('creates one user, one credential and the provider attributes of its source, and issues the code', async () => {
@@ -640,8 +732,10 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         const usersBefore = await users(app);
         const jar = new CookieJar();
 
-        await codeAfterPages(app, jar, await signInAtProvider(app, jar));
+        codeAt(await createAtChoice(app, jar, await signInAtProvider(app, jar)));
 
+        expect(jar.get(SESSION_COOKIE)).toBeDefined();
+        expect(await codes(app)).toBe(1);
         expect(await users(app)).toBe(usersBefore + 1);
         expect(await credentialsOf(app, TYPE)).toBe(1);
         const credential = await credentialOf(app, server.realmId());
@@ -669,18 +763,33 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         expect(await subjectsOf(app, REGISTERED)).toEqual([credential.userId]);
         expect(await subjectsOf(app, SIGNED_IN)).toEqual([credential.userId]);
       });
+
+      it("goes from the first step's provider button to the code on form posts and links alone", async () => {
+        const app = server.app();
+        const jar = new CookieJar();
+        const ceremony = await get(app, jar, authorizeUrl());
+        expect(ceremony.statusCode, ceremony.body).toBe(302);
+        const id = ceremonyIdOf(ceremony.headers['location']);
+
+        const picked = await answerStep(app, jar, id, { type: UPSTREAM, provider: TYPE });
+        const answer = provider.authorize(new URL(leavePageTarget(picked)), PERSON);
+        expect(answer['error']).toBeUndefined();
+
+        codeAt(await createAtChoice(app, jar, await callbackAt(app, jar, TYPE, answer)));
+        expect(await credentialsOf(app, TYPE)).toBe(1);
+      });
     });
 
     describe('a returning sign-in', () => {
       it('signs the same user in again for the same subject, creating nothing', async () => {
         const app = server.app();
         const first = new CookieJar();
-        await codeAfterPages(app, first, await signInAtProvider(app, first));
+        codeAt(await createAtChoice(app, first, await signInAtProvider(app, first)));
         const { userId } = await credentialOf(app, server.realmId());
         const usersAfterFirst = await users(app);
 
         const second = new CookieJar();
-        await codeAfterPages(app, second, await signInAtProvider(app, second));
+        codeAtCallback(second, await signInAtProvider(app, second));
 
         expect(await users(app)).toBe(usersAfterFirst);
         expect(await credentialsOf(app, TYPE)).toBe(1);
@@ -690,10 +799,10 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     });
 
     describe('the issuer tie', () => {
-      it('refuses a credential stored under another issuer with the error page, and signs nobody in', async () => {
+      it('refuses a credential stored under another issuer as an unknown identity, and signs nobody in', async () => {
         const app = server.app();
         const first = new CookieJar();
-        await codeAfterPages(app, first, await signInAtProvider(app, first));
+        codeAt(await createAtChoice(app, first, await signInAtProvider(app, first)));
         const { userId } = await credentialOf(app, server.realmId());
         // The credential was created under another issuer that used the same `sub`.
         await app.dbPool.query(
@@ -708,35 +817,15 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         const jar = new CookieJar();
         const refused = await signInAtProvider(app, jar);
 
-        expectErrorPage(refused);
+        expect(refused.statusCode, withServerLog(refused.body)).toBe(303);
+        const step = await stepOf(app, ceremonyIdOf(refused.headers['location']));
+        expect(step).toMatchObject({ step: UPSTREAM, error: 'unknown_identity' });
         expect(jar.get(SESSION_COOKIE)).toBeUndefined();
         expect(await sessions(app)).toBe(sessionsBefore);
         expect(await codes(app)).toBe(codesBefore);
         expect(await refusals(app)).toEqual(['issuer_mismatch']);
         expect(await subjectsOf(app, SIGN_IN_FAILED)).toEqual([userId]);
         expect(await credentialsOf(app, TYPE)).toBe(1);
-      });
-    });
-
-    describe('an account that holds a passkey', () => {
-      it('fails closed with the error page: the pages cannot ask for the passkey, MFA off', async () => {
-        const app = server.app();
-        const first = new CookieJar();
-        await codeAfterPages(app, first, await signInAtProvider(app, first));
-        const { userId } = await credentialOf(app, server.realmId());
-        await addPasskey(app, server.realmId(), userId);
-        const sessionsBefore = await sessions(app);
-        const codesBefore = await codes(app);
-
-        const jar = new CookieJar();
-        const refused = await signInAtProvider(app, jar);
-
-        expectErrorPage(refused);
-        expect(jar.get(SESSION_COOKIE)).toBeUndefined();
-        expect(await sessions(app)).toBe(sessionsBefore);
-        expect(await codes(app)).toBe(codesBefore);
-        expect(await refusals(app)).toContain('step_not_available');
-        expect(await subjectsOf(app, SIGNED_IN)).toEqual([userId]);
       });
     });
 
@@ -748,7 +837,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         const usersBefore = await users(app);
 
         const jar = new CookieJar();
-        await codeAfterPages(app, jar, await signInAtProvider(app, jar));
+        codeAt(await createAtChoice(app, jar, await signInAtProvider(app, jar)));
 
         expect(await users(app)).toBe(usersBefore + 1);
         const upstream = await credentialOf(app, server.realmId());
@@ -762,28 +851,6 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         );
         expect(await attributesOf(app, passwordUserId)).toEqual([]);
         expect(await subjectsOf(app, SIGNED_IN)).toEqual([upstream.userId]);
-      });
-    });
-
-    describe('a hidden provider', () => {
-      it('is absent from the sign-in page and still reachable through qauth_upstream', async () => {
-        const app = server.app();
-        const jar = new CookieJar();
-        const toLogin = await get(app, jar, authorizeUrl());
-        expect(toLogin.statusCode, toLogin.body).toBe(302);
-        const login = await get(app, jar, pathOf(toLogin.headers['location']));
-        expect(login.statusCode).toBe(200);
-
-        const links = providerLinksOf(login.body);
-        expect(links).toHaveLength(1);
-        expect(links[0]?.startsWith(`/ui/upstream/${TYPE}?return_to=`)).toBe(true);
-        expect(login.body).not.toContain(HIDDEN_TYPE);
-        expect(login.body).not.toContain('Partner');
-
-        const routed = new CookieJar();
-        await codeAfterPages(app, routed, await signInAtProvider(app, routed, PERSON, HIDDEN_TYPE));
-        expect(await credentialsOf(app, HIDDEN_TYPE)).toBe(1);
-        expect(await credentialsOf(app, TYPE)).toBe(0);
       });
     });
 
@@ -808,185 +875,9 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         expect(await refusals(app)).toEqual(['transaction_mismatch']);
 
         // The pending sign-in is still the original browser's.
-        await codeAfterPages(app, jar, await callbackAt(app, jar, TYPE, answer));
+        codeAt(await createAtChoice(app, jar, await callbackAt(app, jar, TYPE, answer)));
         expect(provider.tokenRequests).toHaveLength(redeemedBefore + 1);
         expect(await users(app)).toBe(usersBefore + 1);
-      });
-    });
-
-    describe('a cancel at the provider', () => {
-      it('shows the provider-error page and sends nothing to the client', async () => {
-        const app = server.app();
-        const usersBefore = await users(app);
-        const jar = new CookieJar();
-        const started = await startProvider(app, jar);
-        const redeemedBefore = provider.tokenRequests.length;
-
-        const cancelled = await callbackAt(app, jar, TYPE, {
-          error: 'access_denied',
-          state: started.providerRequest.searchParams.get('state') ?? '',
-          iss: provider.issuer,
-        });
-
-        expect(cancelled.statusCode, cancelled.body).toBe(200);
-        expect(cancelled.body).toContain(PROVIDER_ERROR_TITLE);
-        expect(cancelled.body).toContain('Corp');
-        // Nothing for the client: no redirect, no code, no error at its redirect URI.
-        expect(cancelled.headers['location']).toBeUndefined();
-        expect(await codes(app)).toBe(0);
-        expect(provider.tokenRequests).toHaveLength(redeemedBefore);
-        expect(jar.get(SESSION_COOKIE)).toBeUndefined();
-        expect(await users(app)).toBe(usersBefore);
-        expect(await refusals(app)).toEqual(['declined']);
-      });
-    });
-
-    describe("the provider's verified switch off", () => {
-      it('creates no account the pages could never sign in, and shows the error page', async () => {
-        const app = server.app();
-        await app.repositories.realmUpstreamProviders.update(server.realmId(), TYPE, {
-          marksVerified: false,
-        });
-        const usersBefore = await users(app);
-        const jar = new CookieJar();
-
-        // The pages show no code step, so the address QAuth would verify could never be.
-        const refused = await signInAtProvider(app, jar);
-
-        expectErrorPage(refused);
-        expect(jar.get(SESSION_COOKIE)).toBeUndefined();
-        expect(await users(app)).toBe(usersBefore);
-        expect(await credentialsOf(app, TYPE)).toBe(0);
-        expect(await events(app, REGISTERED)).toEqual([]);
-        expect(await codes(app)).toBe(0);
-        expect(await refusals(app)).toEqual(['verification_unavailable']);
-      });
-    });
-
-    describe('without JavaScript', () => {
-      it('goes from the sign-in page through the provider link and the waiting page to the code', async () => {
-        const app = server.app();
-        const jar = new CookieJar();
-
-        // No session: the sign-in page, for the parked request.
-        const toLogin = await get(app, jar, authorizeUrl());
-        expect(toLogin.statusCode, toLogin.body).toBe(302);
-        const loginPath = pathOf(toLogin.headers['location']);
-        expect(loginPath.startsWith('/ui/login?return_to='), loginPath).toBe(true);
-        const login = await get(app, jar, loginPath);
-        expect(login.statusCode).toBe(200);
-        expect(login.body).toContain('Sign in with Corp');
-
-        // The provider's button: a plain link, back to the request with qauth_upstream.
-        const [button] = providerLinksOf(login.body);
-        if (button === undefined) throw new Error('no provider link on the sign-in page');
-        const routedBack = await get(app, jar, button);
-        expect(routedBack.statusCode, routedBack.body).toBe(302);
-        const routed = pathOf(routedBack.headers['location']);
-        expect(routed.startsWith('/oauth/authorize?'), routed).toBe(true);
-        expect(new URL(routed, ORIGIN).searchParams.get('qauth_upstream')).toBe(TYPE);
-
-        // The waiting page: a meta refresh and a link to the provider.
-        const started = await waitingPage(app, jar, await get(app, jar, routed), TYPE);
-        expect(started.page).toContain('http-equiv="refresh"');
-
-        const answer = provider.authorize(started.providerRequest, PERSON);
-        const callback = await callbackAt(app, jar, TYPE, answer);
-
-        await codeAfterPages(app, jar, callback);
-        expect(await credentialsOf(app, TYPE)).toBe(1);
-      });
-    });
-  });
-
-  describe('with the Interaction API ceremony page (INTERACTION_UI_ENABLED on), sign-up on', () => {
-    // From `info` up: a refusal's log line names the request a refused step's trace id is (#1106).
-    const server = bootForBlock({ INTERACTION_UI_ENABLED: 'true', ALLOW_SIGN_UP: 'true' }, 'info');
-
-    /** The step read of the interaction `id`, as the ceremony app's server makes it. */
-    async function stepOf(app: FastifyInstance, id: string) {
-      const response = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
-      expect(response.statusCode, response.body).toBe(200);
-      return response.json() as {
-        step: string;
-        csrf: string;
-        alternatives: string[];
-        params: Record<string, unknown>;
-        error?: string;
-        trace_id?: string;
-        notice?: string;
-      };
-    }
-
-    /** Set the realm's policies `update`, as an admin does (#516). */
-    async function realmPolicies(
-      app: FastifyInstance,
-      update: Record<string, Record<string, unknown>>
-    ): Promise<void> {
-      const current = await app.policyStore.get(server.realmId());
-      if (current === undefined) throw new Error('no policies for the realm');
-      await app.policyStore.update(server.realmId(), update, {
-        expectedVersion: current.version,
-      });
-      app.realmHostCache.clear();
-    }
-
-    /**
-     * An unknown identity's callback (#670): the ceremony page asks whether it
-     * starts a new account; the browser holding `jar` answers "create" as a
-     * plain form post. Returns where the answer leads: a `303` to the next
-     * step's ceremony page, or the page that leaves the realm origin for the
-     * client with the code (#619).
-     */
-    async function createAtChoice(
-      app: FastifyInstance,
-      jar: CookieJar,
-      callback: LightMyRequestResponse,
-      name = 'Corp',
-      type = TYPE
-    ): Promise<string> {
-      expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
-      const id = ceremonyIdOf(callback.headers['location']);
-      const step = await stepOf(app, id);
-      expect(step.step).toBe(UPSTREAM_LINK);
-      expect(step.params[UPSTREAM_LINK]).toEqual({
-        provider: { provider: type, name },
-        create: true,
-      });
-      const response = await app.inject({
-        method: 'POST',
-        url: `${INTERACTION_API_PREFIX}/${id}/answer`,
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded',
-          origin: ORIGIN,
-          'sec-fetch-site': 'same-origin',
-          cookie: jar.header() ?? '',
-        },
-        payload: new URLSearchParams({
-          type: UPSTREAM_LINK,
-          csrf: step.csrf,
-          decision: 'create',
-        }).toString(),
-      });
-      jar.absorb(response.headers['set-cookie']);
-      if (response.statusCode !== 303) {
-        expect(response.statusCode, withServerLog(response.body)).toBe(200);
-      }
-      return formAnswerTarget(response);
-    }
-
-    describe('an account with no passkey', () => {
-      it('signs in through the provider alone: the new account gets the code', async () => {
-        const app = server.app();
-        const jar = new CookieJar();
-
-        const created = await createAtChoice(app, jar, await signInAtProvider(app, jar));
-
-        codeAt(created);
-        expect(jar.get(SESSION_COOKIE)).toBeDefined();
-        const { userId } = await credentialOf(app, server.realmId());
-        expect(await subjectsOf(app, SIGNED_IN)).toEqual([userId]);
-        expect(await codes(app)).toBe(1);
       });
     });
 
@@ -1052,6 +943,15 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         expect((await stepOf(app, id)).step).toBe(EMAIL_CODE);
         expect(await codes(app)).toBe(0);
       });
+
+      it('offers no new account to a person whose provider gives no address, which could never be verified', async () => {
+        const app = server.app();
+        await app.repositories.realmUpstreamProviders.update(server.realmId(), TYPE, {
+          marksVerified: false,
+        });
+
+        await expectNoNewAccount(app, { sub: PERSON.sub, claims: { name: 'Ada Lovelace' } });
+      });
     });
 
     describe('a hidden provider', () => {
@@ -1103,7 +1003,6 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         expect(back.statusCode, withServerLog(back.body)).toBe(303);
         expect(ceremonyIdOf(back.headers['location'])).toBe(started.interactionId);
         expect(back.headers['cache-control']).toBe('no-store');
-        expect(back.body).not.toContain(PROVIDER_ERROR_TITLE);
         // Nothing for the client: no code, no error at its redirect URI.
         expect(await codes(app)).toBe(0);
         expect(provider.tokenRequests).toHaveLength(redeemedBefore);
@@ -1298,7 +1197,6 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
    */
   describe('with the error page seeded by CEREMONY_APP_ERROR_PAGE=/ui/error (#1118)', () => {
     const ENVIRONMENT = {
-      INTERACTION_UI_ENABLED: 'true',
       ALLOW_SIGN_UP: 'true',
       CEREMONY_APP_ERROR_PAGE: '/ui/error',
     };
@@ -1480,20 +1378,8 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     const server = bootForBlock({ ALLOW_SIGN_UP: 'false' });
 
     describe('an unknown subject', () => {
-      it('gets the error page and creates no account', async () => {
-        const app = server.app();
-        const usersBefore = await users(app);
-        const jar = new CookieJar();
-
-        const refused = await signInAtProvider(app, jar);
-
-        expectErrorPage(refused);
-        expect(jar.get(SESSION_COOKIE)).toBeUndefined();
-        expect(await users(app)).toBe(usersBefore);
-        expect(await credentialsOf(app, TYPE)).toBe(0);
-        expect(await events(app, REGISTERED)).toEqual([]);
-        expect(await codes(app)).toBe(0);
-        expect(await refusals(app)).toEqual(['sign_up_disabled']);
+      it('is offered no new account, and creates none', async () => {
+        await expectNoNewAccount(server.app(), PERSON);
       });
     });
 
@@ -1511,7 +1397,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         );
         const jar = new CookieJar();
 
-        await codeAfterPages(app, jar, await signInAtProvider(app, jar));
+        codeAtCallback(jar, await signInAtProvider(app, jar));
 
         expect(await subjectsOf(app, SIGNED_IN)).toEqual([user.id]);
       });

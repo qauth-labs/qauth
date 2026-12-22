@@ -1,8 +1,10 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -10,23 +12,24 @@ import {
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   provisionRealmKeys,
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { SESSION_COOKIE } from '../testing/session-cookie-value';
 
 /**
  * THE VERIFIED-ACCOUNT, PASSWORD AND BRUTE-FORCE POLICY COME FROM THE REALM
  * ROW (ADR-019 Decision 10, issue #528), end to end against real Postgres and
  * Redis.
  *
- * Two realms of one deployment differ: one refuses an unverified account's
- * password sign-in and the other lets it in, on `/auth/login` and on
- * `/ui/login`; one accepts a weak new password and the other refuses it; the
+ * Two realms of one deployment differ: one keeps an unverified account's
+ * password sign-in back and the other lets it in, on `/auth/login` and on the
+ * hosted sign-in; one accepts a weak new password and the other refuses it; the
  * failed sign-ins of one never lock the same address in the other; and a
  * realm whose brute-force policy is off never locks. `REQUIRE_VERIFIED_ACCOUNT`,
  * `PASSWORD_MIN_SCORE` and the `FAILED_LOGIN_*` keys only seed a new realm: a
@@ -53,7 +56,6 @@ const SUITE_KEYS = [
 
 const HOST_A = 'auth.example.com';
 const HOST_B = 'beta.example.com';
-const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const WRONG_PASSWORD = 'Wrong-Password-For-This-Account-7!';
 /**
  * zxcvbn scores it 1: weak, below the seeded lowest score of 2. Sixteen
@@ -219,27 +221,28 @@ describe('account policies read from the realm row (#528, real containers)', () 
     return rest;
   }
 
-  /** The `/ui/login` form at `host`, CSRF included, as a browser fills it in. */
-  async function formLogin(
+  /** Sign in on the hosted pages of the realm at `host`: the answer to the password step. */
+  async function hostedSignIn(
     app: FastifyInstance,
     host: string,
     email: string,
     password = E2E_PASSWORD
   ): Promise<LightMyRequestResponse> {
     const jar = new CookieJar();
-    const page = await app.inject({ method: 'GET', url: '/ui/login', headers: { host } });
-    expect(page.statusCode).toBe(200);
-    jar.absorb(page.headers['set-cookie']);
-    return app.inject({
-      method: 'POST',
-      url: '/ui/login',
-      headers: { ...FORM, host, cookie: jar.header() as string },
-      payload: new URLSearchParams({
-        email,
-        password,
-        csrf_token: extractCsrfToken(page.body),
-      }).toString(),
-    });
+    const send: NonNullable<Parameters<typeof answerPasswordSignIn>[4]> = async (from, options) => {
+      const response = await app.inject({ ...options, headers: { ...options.headers, host } });
+      from.absorb(response.headers['set-cookie']);
+      return response;
+    };
+    const opened = await send(jar, { method: 'GET', url: '/device' });
+    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+    const response = await answerPasswordSignIn(app, browser, email, password, send);
+    expect(response.statusCode, response.body).toBe(200);
+    // Only a finished sign-in leaves a session in the browser.
+    expect(jar.get(SESSION_COOKIE) !== undefined).toBe(
+      response.json<{ result: string }>().result === 'redirect'
+    );
+    return response;
   }
 
   /** The failed-login counters and lockouts Redis holds for a realm. */
@@ -293,27 +296,32 @@ describe('account policies read from the realm row (#528, real containers)', () 
     await registerUnverified(app, HOST_B, 'unverified@example.com');
 
     // Realm A (the default, `requireVerifiedAccount: true`): the right
-    // password of an unverified account is answered as a wrong one, on both
-    // front doors.
+    // password of an unverified account is answered as a wrong one.
     const refused = await apiLogin(app, HOST_A, 'unverified@example.com');
     const wrong = await apiLogin(app, HOST_A, 'unverified@example.com', WRONG_PASSWORD);
     expect(refused.statusCode).toBe(401);
     expect(stableProblem(refused)).toEqual(stableProblem(wrong));
-    const refusedForm = await formLogin(app, HOST_A, 'unverified@example.com');
-    expect(refusedForm.statusCode).toBe(401);
-    expect(refusedForm.body).toContain('confirm your email address first');
+    // The hosted sign-in, whose person can read the mailbox, asks for an
+    // emailed code after the right password, and signs nobody in before it.
+    expect((await hostedSignIn(app, HOST_A, 'unverified@example.com')).json()).toMatchObject({
+      result: 'step',
+      interaction: { step: stepUrn('email_code') },
+    });
 
     // Realm B (`requireVerifiedAccount: false`): the same account signs in.
     const accepted = await apiLogin(app, HOST_B, 'unverified@example.com');
     expect(accepted.statusCode, accepted.body).toBe(200);
     expect(accepted.json<{ access_token: string }>().access_token).toEqual(expect.any(String));
-    const acceptedForm = await formLogin(app, HOST_B, 'unverified@example.com');
-    expect(acceptedForm.statusCode, acceptedForm.body).toBe(302);
-    // Its refusal of a wrong password does not name verification.
-    const wrongForm = await formLogin(app, HOST_B, 'unverified@example.com', WRONG_PASSWORD);
-    expect(wrongForm.statusCode).toBe(401);
-    expect(wrongForm.body).toContain('Invalid email or password.');
-    expect(wrongForm.body).not.toContain('confirm your email address');
+    expect((await hostedSignIn(app, HOST_B, 'unverified@example.com')).json()).toMatchObject({
+      result: 'redirect',
+    });
+    // A wrong password is refused there as anywhere, and asks for no code.
+    expect(
+      (await hostedSignIn(app, HOST_B, 'unverified@example.com', WRONG_PASSWORD)).json()
+    ).toMatchObject({
+      result: 'step',
+      interaction: { step: stepUrn('password'), error: 'invalid_credentials' },
+    });
   });
 
   it('applies a change of the verified-account gate to the next sign-in, without a restart', async () => {
@@ -381,7 +389,9 @@ describe('account policies read from the realm row (#528, real containers)', () 
     // front doors.
     const atB = await apiLogin(app, HOST_B, 'shared@example.com');
     expect(atB.statusCode, atB.body).toBe(200);
-    expect((await formLogin(app, HOST_B, 'shared@example.com')).statusCode).toBe(302);
+    expect((await hostedSignIn(app, HOST_B, 'shared@example.com')).json()).toMatchObject({
+      result: 'redirect',
+    });
 
     expect(await failedLoginKeys(app, defaultId)).toEqual(
       expect.arrayContaining([expect.stringMatching(/^failed-login:lockout:/)])
@@ -406,9 +416,6 @@ describe('account policies read from the realm row (#528, real containers)', () 
         401
       );
     }
-    expect((await formLogin(app, HOST_B, 'guessed@example.com', WRONG_PASSWORD)).statusCode).toBe(
-      401
-    );
     const accepted = await apiLogin(app, HOST_B, 'guessed@example.com');
     expect(accepted.statusCode, accepted.body).toBe(200);
     expect(await failedLoginKeys(app, betaId)).toEqual([]);

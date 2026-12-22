@@ -171,9 +171,6 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
           // The session the token names stays signed in; every other ends.
           ...(typeof claims?.sid === 'string' && claims.sid.length > 0 ? { sid: claims.sid } : {}),
           clientId: claims?.clientId ?? null,
-          // No end-user address: the request comes from the caller's
-          // backend, whose address the failure ladder must not record as
-          // the person's known one.
         },
         { current: request.body.currentPassword, next: request.body.newPassword, mailer }
       );

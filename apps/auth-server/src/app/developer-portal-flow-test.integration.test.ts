@@ -12,7 +12,6 @@ import {
   CookieJar,
   E2E_PASSWORD,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
   provisionRealmKeys,
   realmKeyProvisioner,
@@ -275,25 +274,20 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     });
     expect(login.statusCode, login.body).toBe(200);
 
-    const jar = new CookieJar();
-    const page = await app().inject({ method: 'GET', url: '/ui/login', headers: { host } });
-    jar.absorb(page.headers['set-cookie']);
-    const signedIn = await app().inject({
-      method: 'POST',
-      url: '/ui/login',
-      headers: {
-        host,
-        'content-type': 'application/x-www-form-urlencoded',
-        cookie: jar.header() ?? '',
-      },
-      payload: new URLSearchParams({
-        email,
-        password: E2E_PASSWORD,
-        csrf_token: extractCsrfToken(page.body),
-      }).toString(),
+    // The browser's session, as a password sign-in of the realm starts it.
+    const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
+    const realmId = (await app().repositories.realms.findByHost(host))?.realm.id;
+    if (realmId === undefined) throw new Error(`no realm answers at ${host}`);
+    const { sid } = await app().sessionService.create({
+      realmId,
+      userId,
+      authTime: Date.now(),
+      amr: ['pwd'],
+      ipAddress: '192.0.2.10',
+      userAgent: 'Browser/1',
     });
-    expect(signedIn.statusCode, signedIn.body).toBe(302);
-    jar.absorb(signedIn.headers['set-cookie']);
+    const jar = new CookieJar();
+    jar.absorb(`${SESSION_COOKIE_NAME}=${await signSessionCookie(app(), { sid, realmId })}`);
     return { userId, token: login.json<{ access_token: string }>().access_token, jar };
   }
 

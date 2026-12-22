@@ -28,8 +28,7 @@ import { leavePageTarget } from '../testing/leave-page';
 /**
  * THE SWITCH BETWEEN A SIGN-IN AND A REGISTRATION (#1079; ADR-017 Decision 8,
  * ADR-019 Decision 6, ADR-020 §3; `graphs/flows/core/sign-in` and
- * `sign-up`), end to end against real Postgres and Redis, with
- * INTERACTION_UI_ENABLED on.
+ * `sign-up`), end to end against real Postgres and Redis.
  *
  * It proves the issue's integration criteria:
  *
@@ -102,7 +101,6 @@ describe('the switch between a sign-in and a registration (#1079, real container
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
       // Each test registers its accounts through POST /auth/register, and
       // starts registrations from one IP; the caps are sized for people.
       REGISTRATION_RATE_LIMIT: '10000',

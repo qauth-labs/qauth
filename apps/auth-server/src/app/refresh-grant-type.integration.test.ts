@@ -3,14 +3,14 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  decodeHtmlEntities,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  leadsToCeremonyPage,
   pkcePair,
   registerPasswordAccount,
   resetE2eState,
@@ -28,7 +28,7 @@ import {
  * cannot use, and a family that waits in the database until it expires or the
  * consent is withdrawn. A covering stored consent alone is therefore not
  * enough: the client must also be registered for the grant. Both places that
- * mint codes are covered, the consent screen's POST with "Remember this
+ * mint codes are covered, the consent step answered with "Remember this
  * decision" ticked and the consent skip of `/oauth/authorize` that the stored
  * consent then allows.
  *
@@ -150,15 +150,15 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
 
   /**
    * Run the authorization request of `clientId` for a fresh PKCE pair and
-   * return the code. When the consent screen is shown, the user allows the
+   * return the code. When the consent step is shown, the user allows the
    * request with "Remember this decision" ticked, which stores the consent;
-   * `expectScreen` says whether the screen is expected.
+   * `expectStep` says whether the step is expected.
    */
   async function authorize(
     app: FastifyInstance,
     cookie: string,
     clientId: string,
-    expectScreen: boolean
+    expectStep: boolean
   ): Promise<{ code: string; verifier: string }> {
     const pkce = pkcePair();
     const authorizeResponse = await app.inject({
@@ -175,31 +175,10 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
       headers: { cookie },
     });
     expect(authorizeResponse.statusCode).toBe(302);
-    let location = authorizeResponse.headers['location'] as string;
-
-    expect(location.startsWith('/ui/consent?')).toBe(expectScreen);
-    if (expectScreen) {
-      const screen = await app.inject({ method: 'GET', url: location, headers: { cookie } });
-      expect(screen.statusCode).toBe(200);
-      const hidden = Object.fromEntries(
-        [...screen.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-          ([, name, value]) => [name, decodeHtmlEntities(value)]
-        )
-      );
-      const decision = await app.inject({
-        method: 'POST',
-        url: '/ui/consent',
-        headers: { ...FORM, cookie },
-        payload: new URLSearchParams({
-          ...hidden,
-          csrf_token: extractCsrfToken(screen.body),
-          decision: 'allow',
-          allow_forever: '1',
-        }).toString(),
-      });
-      expect(decision.statusCode).toBe(302);
-      location = decision.headers['location'] as string;
-    }
+    expect(leadsToCeremonyPage(authorizeResponse)).toBe(expectStep);
+    const location = expectStep
+      ? await allowConsentStep(app, cookie, authorizeResponse)
+      : String(authorizeResponse.headers['location']);
 
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`no code in ${location}`);
@@ -252,7 +231,7 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
     const { cookie, userId, rowIds } = await setup(app);
     const rowId = rowIds[CODE_ONLY_ID];
 
-    // The consent screen, answered with "Remember this decision".
+    // The consent step, answered with "Remember this decision".
     const first = await authorize(app, cookie, CODE_ONLY_ID, true);
     expect(await activeConsentsOf(app, userId, rowId)).toBe(1);
     const firstTokens = await exchange(app, CODE_ONLY_ID, first.code, first.verifier);
@@ -260,7 +239,7 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
     expect(firstTokens.id_token).toEqual(expect.any(String));
     expect(firstTokens).not.toHaveProperty('refresh_token');
 
-    // The remembered consent skips the screen on the next request; the
+    // The remembered consent skips the step on the next request; the
     // exchange still mints no refresh token.
     const second = await authorize(app, cookie, CODE_ONLY_ID, false);
     const secondTokens = await exchange(app, CODE_ONLY_ID, second.code, second.verifier);

@@ -4,20 +4,23 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  decodeHtmlEntities,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
+  type InteractionStepView,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -35,8 +38,8 @@ import {
  * dynamically registered client included, whatever the client's own `scopes`
  * hold; the user's consent is still required. Asked for without its resource,
  * or with another, it is dropped, so a token's `aud` and its resource scopes
- * agree. The consent page shows the resource's text in the request's
- * `ui_locales`, English otherwise. The Interaction API's consent step is
+ * agree. The consent step shows the resource's text in the request's
+ * `ui_locales`, English otherwise. The consent step itself is
  * covered in `consent-interaction.integration.test.ts`, the step-up loop of
  * an MCP client in `mcp-quickstart.integration.test.ts`.
  *
@@ -78,6 +81,7 @@ const SUITE_KEYS = [
 
 const EMAIL = 'protected-resource-scopes@example.test';
 const REDIRECT_URI = 'https://app.example.com/callback';
+const CONSENT = stepUrn('consent');
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 
 /** The registered resource, and its scopes' texts. */
@@ -217,21 +221,17 @@ describe('the scopes of a registered protected resource (#1087, real containers)
     });
   }
 
-  /** The scope rows of a consent page: each scope with the words it is shown with. */
-  function shownScopes(body: string): Record<string, string> {
-    return Object.fromEntries(
-      [...body.matchAll(/<li><code>([^<]+)<\/code> — ([^<]*)<\/li>/g)].map(([, scope, text]) => [
-        decodeHtmlEntities(scope),
-        decodeHtmlEntities(text),
-      ])
-    );
+  /** The scopes of a consent step: each scope with the words it is shown with. */
+  function shownScopes(view: InteractionStepView): Record<string, string> {
+    const { scopes } = view.params[CONSENT] as { scopes: { scope: string; text?: string }[] };
+    return Object.fromEntries(scopes.map(({ scope, text }) => [scope, text ?? scope]));
   }
 
   /**
    * Run an authorization request of `clientId` from the signed-in browser:
-   * the consent page is shown, read, and allowed with "Remember this
-   * decision" ticked. Returns the page's scope rows and the code. The request
-   * sends `prompt=consent`, so the page is shown even where a consent an
+   * the consent step is shown, read, and allowed with "Remember this
+   * decision" ticked. Returns the step's scopes and the code. The request
+   * sends `prompt=consent`, so the step is shown even where a consent an
    * earlier request of the test stored already covers this one.
    */
   async function authorize(
@@ -258,31 +258,16 @@ describe('the scopes of a registered protected resource (#1087, real containers)
       headers: { cookie },
     });
     expect(response.statusCode, response.body).toBe(302);
-    const location = String(response.headers['location']);
-    expect(location.startsWith('/ui/consent?'), location).toBe(true);
+    const view = await readInteractionStep(
+      app,
+      interactionIdOf(response, 'the authorization request')
+    );
+    expect(view.step).toBe(CONSENT);
 
-    const screen = await app.inject({ method: 'GET', url: location, headers: { cookie } });
-    expect(screen.statusCode, screen.body).toBe(200);
-    const form = new URLSearchParams();
-    for (const [, name, value] of screen.body.matchAll(
-      /<input type="hidden" name="([^"]+)" value="([^"]*)"/g
-    )) {
-      form.append(name, decodeHtmlEntities(value));
-    }
-    form.set('csrf_token', extractCsrfToken(screen.body));
-    form.set('decision', 'allow');
-    form.set('allow_forever', '1');
-    const decision = await app.inject({
-      method: 'POST',
-      url: '/ui/consent',
-      headers: { ...FORM, cookie },
-      payload: form.toString(),
-    });
-    expect(decision.statusCode, decision.body).toBe(302);
-    const callback = new URL(String(decision.headers['location']));
+    const callback = new URL(await allowConsentStep(app, cookie, response));
     const code = callback.searchParams.get('code');
     if (code === null) throw new Error(`no code in ${callback.toString()}`);
-    return { shown: shownScopes(screen.body), code, verifier: pkce.verifier };
+    return { shown: shownScopes(view), code, verifier: pkce.verifier };
   }
 
   /** `POST /oauth/token` with a form. */

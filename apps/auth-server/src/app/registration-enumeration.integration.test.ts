@@ -1,16 +1,19 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
+  readInteractionStep,
   REQUIRED_TEST_ENVIRONMENT,
   resetE2eState,
   startE2eInfrastructure,
@@ -43,6 +46,8 @@ const VICTIM = 'victim@example.test';
 const VICTIM_PASSWORD = 'Victims-Own-Long-Passphrase-77!';
 const FREE = 'nobody-here@example.test';
 const ATTACKER_PASSWORD = 'Purple-Otter-Ladder-42!';
+/** The password of no account here. */
+const NOBODYS_PASSWORD = 'Walnut-Harbor-Signal-63!';
 
 /**
  * Response headers that differ between ANY two requests: the request id, the
@@ -131,24 +136,22 @@ describe('registration does not reveal whether an address is registered (real co
     return app.inject({ method: 'POST', url: '/auth/login', payload: { email, password } });
   }
 
-  /** Sign in through the hosted login form; returns the response. */
-  async function uiLogin(app: FastifyInstance, email: string, password: string) {
+  /** What a browser is shown after a password at a sign-in of its own; the CSRF value is masked. */
+  async function browserSignIn(app: FastifyInstance, email: string, password: string) {
     const jar = new CookieJar();
-    const page = await app.inject({ method: 'GET', url: '/ui/login' });
-    jar.absorb(page.headers['set-cookie']);
-    return app.inject({
-      method: 'POST',
-      url: '/ui/login',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        cookie: jar.header() as string,
-      },
-      payload: new URLSearchParams({
-        email,
-        password,
-        csrf_token: extractCsrfToken(page.body),
-      }).toString(),
-    });
+    const opened = await app.inject({ method: 'GET', url: '/device' });
+    jar.absorb(opened.headers['set-cookie']);
+    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+    const answered = await answerPasswordSignIn(app, browser, email, password);
+    const { step, params, alternatives, error } = await readInteractionStep(
+      app,
+      browser.interactionId
+    );
+    return {
+      status: answered.statusCode,
+      headers: stableHeaders(answered),
+      shown: { step, params, alternatives, error },
+    };
   }
 
   /** The victim signs up and verifies from the mailed link, as a person would. */
@@ -202,19 +205,17 @@ describe('registration does not reveal whether an address is registered (real co
       expect(stableProblem(loginFree)).toEqual(stableProblem(loginTaken));
       expect(stableHeaders(loginFree)).toEqual(stableHeaders(loginTaken));
 
-      // The same through the hosted login page. The page echoes the typed
-      // address back into the form, and carries this request's CSRF token.
-      const masked = (response: LightMyRequestResponse, email: string) =>
-        response.body
-          .replaceAll(email, 'ADDRESS')
-          .replace(/name="csrf_token" value="[^"]*"/, 'CSRF')
-          .replace(/ nonce="[^"]*"/g, ' nonce="*"');
-      const uiTaken = await uiLogin(app, VICTIM, ATTACKER_PASSWORD);
-      const uiFree = await uiLogin(app, FREE, ATTACKER_PASSWORD);
+      // In a browser a password that is neither account's is refused alike.
+      // The chosen one is not compared: it proves the free address's own
+      // account, which goes on to a mailed code (ADR-017 Decision 8).
+      const browserTaken = await browserSignIn(app, VICTIM, NOBODYS_PASSWORD);
+      const browserFree = await browserSignIn(app, FREE, NOBODYS_PASSWORD);
 
-      expect(uiTaken.statusCode).toBe(401);
-      expect(uiFree.statusCode).toBe(uiTaken.statusCode);
-      expect(masked(uiFree, FREE)).toBe(masked(uiTaken, VICTIM));
+      expect(browserTaken.shown).toMatchObject({
+        step: stepUrn('password'),
+        error: 'invalid_credentials',
+      });
+      expect(browserFree).toEqual(browserTaken);
 
       // A scraper reads the metrics: no label of its own for the refusal.
       const metrics = await app.metrics.registry.metrics();

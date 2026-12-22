@@ -4,21 +4,23 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { createLocalJWKSet, type JSONWebKeySet, type JWTPayload, jwtVerify } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  decodeHtmlEntities,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -89,6 +91,7 @@ const SUITE_KEYS = [
 ] as const;
 
 const EMAIL = 'mcp-quickstart@example.test';
+const CONSENT = stepUrn('consent');
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 
 /** The quickstart's MCP server: its canonical URL is its resource indicator (RFC 8707). */
@@ -307,8 +310,8 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
 
   /**
    * The MCP client's authorization request for `scope` at the MCP server, as
-   * the user's browser runs it: the consent page, allowed, and the code
-   * redeemed. Returns the scopes the page showed and the access token.
+   * the user's browser runs it: the consent step, allowed, and the code
+   * redeemed. Returns the scopes the step showed and the access token.
    */
   async function authorize(scope: string): Promise<{ shown: string[]; accessToken: string }> {
     const app = server();
@@ -328,31 +331,15 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
       headers: { cookie },
     });
     expect(response.statusCode, response.body).toBe(302);
-    const location = String(response.headers['location']);
-    expect(location.startsWith('/ui/consent?'), location).toBe(true);
-
-    const screen = await app.inject({ method: 'GET', url: location, headers: { cookie } });
-    expect(screen.statusCode, screen.body).toBe(200);
-    const shown = [...screen.body.matchAll(/<li><code>([^<]+)<\/code>/g)].map(([, value]) =>
-      decodeHtmlEntities(value)
+    const view = await readInteractionStep(
+      app,
+      interactionIdOf(response, 'the authorization request')
     );
-    const form = new URLSearchParams();
-    for (const [, name, value] of screen.body.matchAll(
-      /<input type="hidden" name="([^"]+)" value="([^"]*)"/g
-    )) {
-      form.append(name, decodeHtmlEntities(value));
-    }
-    form.set('csrf_token', extractCsrfToken(screen.body));
-    form.set('decision', 'allow');
-    form.set('allow_forever', '1');
-    const decision = await app.inject({
-      method: 'POST',
-      url: '/ui/consent',
-      headers: { ...FORM, cookie },
-      payload: form.toString(),
-    });
-    expect(decision.statusCode, decision.body).toBe(302);
-    const code = new URL(String(decision.headers['location'])).searchParams.get('code');
+    expect(view.step).toBe(CONSENT);
+    const { scopes } = view.params[CONSENT] as { scopes: { scope: string }[] };
+    const shown = scopes.map((entry) => entry.scope);
+    const location = await allowConsentStep(app, cookie, response);
+    const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error('no code');
 
     const token = await app.inject({

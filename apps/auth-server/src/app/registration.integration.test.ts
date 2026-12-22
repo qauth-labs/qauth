@@ -30,8 +30,7 @@ import { leavePageTarget } from '../testing/leave-page';
 /**
  * REGISTRATION INSIDE THE ENGINE, STARTED BY `prompt=create` (#640; ADR-017
  * Decisions 3, 8 and 10; OpenID Connect Prompt Create 1.0;
- * `graphs/flows/core/sign-up`), end to end against real Postgres and Redis,
- * with INTERACTION_UI_ENABLED on.
+ * `graphs/flows/core/sign-up`), end to end against real Postgres and Redis.
  *
  * It proves the issue's integration criteria:
  *
@@ -92,7 +91,6 @@ describe('registration through prompt=create (#640, real containers)', () => {
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
       // Each test starts a few registrations from one IP; the start cap is
       // sized for people.
       REGISTRATION_RATE_LIMIT: '10000',

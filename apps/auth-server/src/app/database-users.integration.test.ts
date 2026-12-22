@@ -854,7 +854,9 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(login.statusCode, login.body).toBe(503);
 
     const web = role('web');
-    expect((await web.inject({ method: 'GET', url: '/ui/login' })).statusCode).toBe(503);
+    // The emailed verification link's page signs a CSRF cookie with that key too.
+    const page = await web.inject({ method: 'GET', url: `/auth/verify?token=${'a'.repeat(64)}` });
+    expect(page.statusCode, page.body).toBe(503);
     expect((await web.inject({ method: 'GET', url: '/consents' })).statusCode).toBe(401);
     expectNoPermissionError();
   });

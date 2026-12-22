@@ -8,12 +8,14 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
-  decodeHtmlEntities,
   decodeJwtClaims,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
+  type InteractionInBrowser,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -27,9 +29,9 @@ import { sessionIdOfCookie } from '../testing/session-cookie-value';
  * end against real Postgres and Redis. The flow graph is
  * `graphs/flows/core/logout`.
  *
- * A browser signs in at `/ui/login`, runs `/oauth/authorize` with its session
- * cookie, and the client redeems the code at `/oauth/token` for an ID token.
- * The app then sends the browser to `/oauth/end-session`:
+ * A browser signs in, runs `/oauth/authorize` with its session cookie, and the
+ * client redeems the code at `/oauth/token` for an ID token. The app then sends
+ * the browser to `/oauth/end-session`:
  *
  * - with the ID token as `id_token_hint` and a registered
  *   `post_logout_redirect_uri`, the session ends at once: 303 to the URI with
@@ -38,9 +40,9 @@ import { sessionIdOfCookie } from '../testing/session-cookie-value';
  *   authorization request goes to the sign-in page instead of the client;
  * - with an unregistered URI, a 400 page answers, nothing ends and the
  *   browser is never redirected;
- * - without a hint, the signed-in browser gets the `logout_confirm` step as a
- *   plain form (INTERACTION_UI_ENABLED is off), and nothing ends until it is
- *   answered: `logout` ends the session, `stay` ends nothing;
+ * - without a hint, the signed-in browser gets an interaction at the
+ *   `logout_confirm` step, and nothing ends until it is answered: `logout`
+ *   ends the session, `stay` ends nothing;
  * - a POST without the session cookie (a cross-site form post leaves the
  *   SameSite=Lax cookie out) is sent again as a GET with the same parameters,
  *   and nothing is checked or ended on that leg; a POST with the cookie is
@@ -63,7 +65,7 @@ const SCOPES = ['openid', 'email'];
 const EMAIL = 'end-session@example.test';
 const LOGOUT_CONFIRM = stepUrn('logout_confirm');
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
-/** A post from a page of the realm origin, as the confirm page's form sends it. */
+/** A post from a page of the realm origin, as the ceremony page's form sends it. */
 const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const SIGN_OUT_FAILED = 'urn:qauth:event:user.sign_out_failed:v1-rc.0';
@@ -72,12 +74,6 @@ interface TokenResponse {
   access_token: string;
   id_token?: string;
   refresh_token?: string;
-}
-
-/** The confirm step as the plain form draws it. */
-interface ConfirmForm {
-  readonly action: string;
-  readonly fields: Record<string, string>;
 }
 
 describe('RP-initiated logout at /oauth/end-session (#675, real containers)', () => {
@@ -340,32 +336,38 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
     expect(await registryOf(sid)).toEqual([]);
   }
 
-  /** The confirm step of a page the route drew: its form's action and fields. */
-  function confirmFormOf(response: LightMyRequestResponse): ConfirmForm {
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.headers['content-type']).toMatch(/^text\/html/);
-    expect(response.body).toContain('Sign out?');
-    const action = /<form method="post" action="([^"]+)"/.exec(response.body)?.[1];
-    if (action === undefined) throw new Error('the confirm page has no form');
-    const fields = Object.fromEntries(
-      [...response.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-        ([, name, value]) => [name, decodeHtmlEntities(value)]
-      )
-    );
-    return { action: decodeHtmlEntities(action), fields };
+  /** The authorization request started a sign-in, which asks who the person is. */
+  async function expectSignInAsked(response: LightMyRequestResponse): Promise<void> {
+    const id = interactionIdOf(response, 'the authorization request');
+    expect((await readInteractionStep(server(), id)).step).toBe(stepUrn('identifier'));
   }
 
-  /** Press a button of the confirm form, from the browser holding `jar`. */
-  async function answerConfirm(
+  /** The interaction a logout started, at the confirm step, in the browser holding `jar`. */
+  async function confirmOf(
     jar: CookieJar,
-    form: ConfirmForm,
-    decision: 'logout' | 'logout_all' | 'stay'
+    response: LightMyRequestResponse
+  ): Promise<InteractionInBrowser> {
+    expect(response.statusCode, response.body).toBe(303);
+    expect(response.headers['cache-control']).toBe('no-store');
+    const interactionId = interactionIdOf(response, 'the logout');
+    expect((await readInteractionStep(server(), interactionId)).step).toBe(LOGOUT_CONFIRM);
+    return { jar, interactionId };
+  }
+
+  /** Post the confirm step's form, or its cancel, as the ceremony page does. */
+  async function answerConfirm(
+    { jar, interactionId }: InteractionInBrowser,
+    decision: 'logout' | 'logout_all' | 'stay' | 'cancel'
   ): Promise<LightMyRequestResponse> {
+    const { csrf } = await readInteractionStep(server(), interactionId);
+    const cancel = decision === 'cancel';
     const response = await server().inject({
       method: 'POST',
-      url: form.action,
+      url: `${INTERACTION_API_PREFIX}/${interactionId}/${cancel ? 'cancel' : 'answer'}`,
       headers: { ...FORM, ...SAME_ORIGIN, ...cookieOf(jar) },
-      payload: new URLSearchParams({ ...form.fields, decision }).toString(),
+      payload: new URLSearchParams(
+        cancel ? { csrf } : { type: LOGOUT_CONFIRM, csrf, decision }
+      ).toString(),
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -512,9 +514,8 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
 
       // The same browser, which dropped the cleared cookie, goes to sign-in.
       const after = await authorize(jar);
-      expect(after.response.statusCode).toBe(302);
       expect(codeOf(after.response)).toBeNull();
-      expect(after.response.headers['location']).toMatch(/^\/ui\/login\?return_to=/);
+      await expectSignInAsked(after.response);
       // So does a browser that kept sending the old cookie: the session behind
       // it has ended, not only its cookie.
       const replay = await server().inject({
@@ -530,8 +531,7 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
         }).toString()}`,
         headers: { cookie: oldCookie },
       });
-      expect(replay.statusCode).toBe(302);
-      expect(replay.headers['location']).toMatch(/^\/ui\/login\?return_to=/);
+      await expectSignInAsked(replay);
     });
   });
 
@@ -589,15 +589,17 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
         state: 'confirm-state',
       });
 
-      const form = confirmFormOf(response);
-      expect(response.headers['location']).toBeUndefined();
-      expect(response.headers['cache-control']).toBe('no-store');
-      expect(form.action).toMatch(
-        new RegExp(`^${INTERACTION_API_PREFIX}/[A-Za-z0-9_-]{43}/answer$`)
-      );
-      expect(form.fields).toMatchObject({ type: LOGOUT_CONFIRM });
-      expect(form.fields['csrf']).toMatch(/.+/);
-      expect(response.body).toContain(EMAIL);
+      const { interactionId } = await confirmOf(jar, response);
+      // The accounts it would end are for the browser that asked alone.
+      const personal = await server().inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${interactionId}/personal`,
+        headers: { ...cookieOf(jar), 'sec-fetch-site': 'same-origin' },
+      });
+      expect(personal.statusCode, personal.body).toBe(200);
+      expect(personal.json()).toMatchObject({
+        data: { [LOGOUT_CONFIRM]: { accounts: [{ identifier: EMAIL, current: true }] } },
+      });
       expectSessionCookieUntouched(response);
       await expectSessionLive(jar, sid);
       expect(await eventsOf(SIGNED_OUT)).toEqual([]);
@@ -609,7 +611,7 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
 
       const response = await endSession(jar, { id_token_hint: 'not.a.token' });
 
-      confirmFormOf(response);
+      await confirmOf(jar, response);
       expectSessionCookieUntouched(response);
       await expectSessionLive(jar, sid);
     });
@@ -617,7 +619,8 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
     it('ends the session when the person answers logout, and goes back with state', async () => {
       const { jar, sid, tokens } = await signedInWithIdToken();
       const oldCookie = jar.header() as string;
-      const form = confirmFormOf(
+      const confirm = await confirmOf(
+        jar,
         await endSession(jar, {
           client_id: CLIENT_ID,
           post_logout_redirect_uri: RETURN_URI,
@@ -625,7 +628,7 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
         })
       );
 
-      const answered = await answerConfirm(jar, form, 'logout');
+      const answered = await answerConfirm(confirm, 'logout');
 
       expect(leavePageTarget(answered)).toBe(`${RETURN_URI}?state=confirm-state`);
       expectSessionCookieCleared(answered);
@@ -636,18 +639,16 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
       expect(tokens.refresh_token).toBeDefined();
       expect(await revokedRefreshTokens()).toBe(0);
       // The browser signs in again for its next authorization.
-      expect((await authorize(jar)).response.headers['location']).toMatch(
-        /^\/ui\/login\?return_to=/
-      );
+      await expectSignInAsked((await authorize(jar)).response);
     });
 
     it('ends the session on logout_all too, and goes to the status page with no return URI', async () => {
       const jar = await signInWithPassword(server(), EMAIL);
       const sid = cookieSessionId(jar);
       const oldCookie = jar.header() as string;
-      const form = confirmFormOf(await endSession(jar, {}));
+      const confirm = await confirmOf(jar, await endSession(jar, {}));
 
-      const answered = await answerConfirm(jar, form, 'logout_all');
+      const answered = await answerConfirm(confirm, 'logout_all');
 
       expect(answered.statusCode, answered.body).toBe(303);
       expect(answered.headers['location']).toBe(`${ORIGIN}/oauth/end-session/status`);
@@ -657,7 +658,8 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
 
     it('ends nothing when the person stays signed in, and still goes back with state', async () => {
       const { jar, sid } = await signedInWithIdToken();
-      const form = confirmFormOf(
+      const confirm = await confirmOf(
+        jar,
         await endSession(jar, {
           client_id: CLIENT_ID,
           post_logout_redirect_uri: RETURN_URI,
@@ -665,7 +667,7 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
         })
       );
 
-      const answered = await answerConfirm(jar, form, 'stay');
+      const answered = await answerConfirm(confirm, 'stay');
 
       expect(leavePageTarget(answered)).toBe(`${RETURN_URI}?state=stay-state`);
       expectSessionCookieUntouched(answered);
@@ -682,7 +684,8 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
     it('ends nothing when the person cancels the step', async () => {
       const jar = await signInWithPassword(server(), EMAIL);
       const sid = cookieSessionId(jar);
-      const form = confirmFormOf(
+      const confirm = await confirmOf(
+        jar,
         await endSession(jar, {
           client_id: CLIENT_ID,
           post_logout_redirect_uri: RETURN_URI,
@@ -690,13 +693,7 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
         })
       );
 
-      const cancelled = await server().inject({
-        method: 'POST',
-        url: form.action.replace(/\/answer$/, '/cancel'),
-        headers: { ...FORM, ...SAME_ORIGIN, ...cookieOf(jar) },
-        payload: new URLSearchParams({ csrf: form.fields['csrf'] }).toString(),
-      });
-      jar.absorb(cancelled.headers['set-cookie']);
+      const cancelled = await answerConfirm(confirm, 'cancel');
 
       expect(leavePageTarget(cancelled)).toBe(`${RETURN_URI}?state=cancel-state`);
       expectSessionCookieUntouched(cancelled);

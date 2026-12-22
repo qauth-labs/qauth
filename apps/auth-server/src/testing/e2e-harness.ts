@@ -15,6 +15,7 @@ import type {
 import { ServiceRoleBootError } from '@qauth-labs/server-config';
 import {
   CEREMONY_PAGE_PREFIX,
+  FLOW_COOKIE_NAME,
   INTERACTION_API_PREFIX,
   stepUrn,
   WALLET_LINK_START_PATH,
@@ -988,6 +989,8 @@ export interface InteractionStepView {
   readonly alternatives: readonly string[];
   readonly params: Record<string, Record<string, unknown>>;
   readonly csrf: string;
+  /** Why the last answer was refused, on the read after it. */
+  readonly error?: string;
 }
 
 /** An interaction in a browser: its cookies and the id in the page's address. */
@@ -1415,7 +1418,7 @@ export async function registerPasswordAccount(
 
 /** What a step answer leads to: the interaction's next step, or where the browser goes. */
 export type InteractionAnswerResult =
-  | { readonly result: 'step'; readonly step: string }
+  | { readonly result: 'step'; readonly interaction: { readonly step: string } }
   | { readonly result: 'redirect'; readonly location: string };
 
 /**
@@ -1460,8 +1463,11 @@ export async function signInWithPassword(
   assertStatus(signedIn, 200, 'the password step');
   const answer = signedIn.json<InteractionAnswerResult>();
   if (answer.result !== 'redirect') {
-    throw new Error(`the sign-in of ${email} goes on at ${answer.step}`);
+    throw new Error(`the sign-in of ${email} goes on at ${answer.interaction.step}`);
   }
+  // The sign-in went on to a device code entry, which nobody answers: the
+  // browser forgets it, so a suite finds only the flows it starts itself.
+  jar.drop(FLOW_COOKIE_NAME);
   return jar;
 }
 
@@ -1761,7 +1767,7 @@ export async function allowConsentStep(
   assertStatus(allowed, 200, 'the consent step');
   const answer = allowed.json<InteractionAnswerResult>();
   if (answer.result !== 'redirect') {
-    throw new Error(`the consent decision goes on at ${answer.step}`);
+    throw new Error(`the consent decision goes on at ${answer.interaction.step}`);
   }
   return answer.location;
 }

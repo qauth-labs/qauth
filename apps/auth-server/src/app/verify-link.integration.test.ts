@@ -23,8 +23,10 @@ import {
   generateJwtPem,
   type PemKeyPair,
   resetE2eState,
+  signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { SESSION_COOKIE } from '../testing/session-cookie-value';
 
 /**
  * THE VERIFICATION MAIL'S LINK VERIFIES THE ACCOUNT, IN A BROWSER, ON THE
@@ -158,7 +160,7 @@ describe('the verification link of the mail (real containers)', () => {
     if (token === undefined) throw new Error('no token field in the page');
     return app.inject({
       method: 'POST',
-      url: '/ui/verify',
+      url: '/auth/verify/form',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
         ...(jar.header() === undefined ? {} : { cookie: jar.header() }),
@@ -215,7 +217,7 @@ describe('the verification link of the mail (real containers)', () => {
       expect(page.headers['content-type']).toBe('text/html; charset=utf-8');
       expect(page.headers['cache-control']).toBe('no-store');
       expect(page.headers['referrer-policy']).toBe('no-referrer');
-      expect(page.body).toContain('<form method="post" action="/ui/verify">');
+      expect(page.body).toContain('<form method="post" action="/auth/verify/form">');
 
       // A wrong password keeps the form and consumes nothing.
       const wrong = await submitForm(app, page, jar, 'Not-The-Password-12!');
@@ -228,28 +230,13 @@ describe('the verification link of the mail (real containers)', () => {
       expect(done.body).toContain('Email address verified');
       expect(done.body).toContain(EMAIL);
 
-      // And the account signs in, through the API and the hosted login page.
+      // And the account signs in, through the API and in a browser.
       const signedIn = await login(app);
       expect(signedIn.statusCode).toBe(200);
       expect(signedIn.json()).toMatchObject({ access_token: expect.any(String) });
 
-      const loginJar = new CookieJar();
-      const loginPage = await app.inject({ method: 'GET', url: '/ui/login' });
-      loginJar.absorb(loginPage.headers['set-cookie']);
-      const uiLogin = await app.inject({
-        method: 'POST',
-        url: '/ui/login',
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded',
-          cookie: loginJar.header() as string,
-        },
-        payload: new URLSearchParams({
-          email: EMAIL,
-          password: PASSWORD,
-          csrf_token: extractCsrfToken(loginPage.body),
-        }).toString(),
-      });
-      expect(uiLogin.statusCode).toBe(302);
+      const browser = await signInWithPassword(app, EMAIL, PASSWORD);
+      expect(browser.get(SESSION_COOKIE)).toMatch(/.+/);
 
       // The token is spent: the form and the JSON API both answer 400.
       const again = await openLink(app, link, jar);

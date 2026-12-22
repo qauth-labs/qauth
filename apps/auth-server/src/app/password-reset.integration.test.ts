@@ -41,7 +41,7 @@ import {
  * THE OWNER'S PASSWORD RESET INSIDE THE ENGINE, AND THE SESSION EPOCH (#642;
  * ADR-017 Decisions 7, 8 and 10, ADR-019 Decision 3;
  * `graphs/flows/core/password-reset`), end to end against real Postgres and
- * Redis, with INTERACTION_UI_ENABLED on.
+ * Redis.
  *
  * It proves the issue's integration criteria:
  *
@@ -129,7 +129,6 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
       // Each test registers its accounts through POST /auth/register.
       REGISTRATION_RATE_LIMIT: '10000',
     });
@@ -816,7 +815,7 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     });
     expect(done.statusCode, done.body).toBe(303);
     expect(await eventsOf('user.password_reset', userId)).toBe(1);
-    // The passkey stays: the owner removes it from the account page.
+    // The passkey stays: the owner removes it through the account API.
     expect(
       await query(
         "SELECT 1 FROM user_credentials WHERE user_id = $1 AND provider_type = 'webauthn'",

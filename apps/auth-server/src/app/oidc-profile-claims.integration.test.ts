@@ -28,7 +28,7 @@ import {
  * (`helpers/profile-claims.ts`).
  *
  * Driven against a real Postgres and Redis through the real routes: a password
- * account is registered, verified and signed in at `/ui/login`, then the same
+ * account is registered, verified and signed in on the hosted pages, then the same
  * browser runs `/oauth/authorize` → `/oauth/token`, and the access token from
  * that exchange is presented to `/oauth/userinfo`. The second test holds the
  * two release points together, so neither can drift from the other.

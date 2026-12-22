@@ -46,10 +46,9 @@ export type AuthorizationAccount =
       /**
        * Make `session` the account the browser acts as; present when it is
        * not that already. The endpoint calls it only once the request is
-       * issued a code for it, or shown a page that reads the browser's active
-       * account (the legacy consent page): a request answered with an error,
-       * or one whose interaction carries its session, leaves the browser
-       * acting as it did, so no other site's request can switch it (#548).
+       * issued a code for it: a request answered with an error, or one whose
+       * interaction carries its session, leaves the browser acting as it did,
+       * so no other site's request can switch it (#548).
        */
       readonly select?: () => Promise<void>;
       /**
@@ -255,7 +254,7 @@ export async function authorizationAccount(
       // ended in between is no session.
       const used = await fastify.sessionService.get({ realmId: chosen.realmId, sid: chosen.sid });
       // The browser acts as the account it goes on with once the request
-      // does: the consent page and the next request read the active one.
+      // does: the next request reads the active one.
       const select =
         used === null || chosen.sid === accounts.active?.sid
           ? undefined

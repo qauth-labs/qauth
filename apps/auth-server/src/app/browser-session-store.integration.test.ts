@@ -1,22 +1,25 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  allowConsentStep,
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
-  decodeHtmlEntities,
   decodeJwtClaims,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   pkcePair,
   provisionRealmKeys,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
@@ -29,10 +32,11 @@ import type { RealmRow } from './helpers/request-realm';
  * REAL POSTGRES AND REDIS (ADR-019 Decision 3, issue #488).
  *
  * Each test boots the real auth-server, empties its state, and drives the real
- * routes: `/ui/login` creates a `sessions` row, `/oauth/authorize` and the
- * consent screen find it through `fastify.sessionService`, the consent screen's
- * CSRF values live in a Redis side record and never in Postgres, `/oauth/token`
- * and `/auth/login` create no row, and a cookie of one realm names no session
+ * routes: the password step of the Interaction API creates a `sessions` row,
+ * `/oauth/authorize` and the consent step find it through
+ * `fastify.sessionService`, the identifier the consent step shows lives in a
+ * Redis side record and never in Postgres, `/oauth/token` and `/auth/login`
+ * create no row, and a cookie of one realm names no session
  * at another realm's host. "Sign out everywhere" (`/auth/logout`) ends every
  * session of the user in Postgres, with no per-user index of the user's
  * sessions in Redis to lose (#912).
@@ -124,24 +128,23 @@ describe('browser sessions on the session service (#488, real containers)', () =
     return { app, realm, userId };
   }
 
-  /** Sign in through the real `/ui/login` form, from a known address and user agent. */
+  /** Sign in at the Interaction API, from a known address and user agent. */
   async function signIn(app: FastifyInstance, email = EMAIL): Promise<CookieJar> {
     const jar = new CookieJar();
-    const page = await app.inject({ method: 'GET', url: '/ui/login' });
-    jar.absorb(page.headers['set-cookie']);
-    const login = await app.inject({
-      method: 'POST',
-      url: '/ui/login',
-      remoteAddress: CLIENT_ADDRESS,
-      headers: { ...FORM, 'user-agent': USER_AGENT, cookie: jar.header() as string },
-      payload: new URLSearchParams({
-        email,
-        password: E2E_PASSWORD,
-        csrf_token: extractCsrfToken(page.body),
-      }).toString(),
-    });
-    expect(login.statusCode).toBe(302);
-    jar.absorb(login.headers['set-cookie']);
+    const send: NonNullable<Parameters<typeof answerPasswordSignIn>[4]> = async (from, options) => {
+      const response = await app.inject({
+        ...options,
+        remoteAddress: CLIENT_ADDRESS,
+        headers: { ...options.headers, 'user-agent': USER_AGENT },
+      });
+      from.absorb(response.headers['set-cookie']);
+      return response;
+    };
+    const opened = await send(jar, { method: 'GET', url: '/device' });
+    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+    const signedIn = await answerPasswordSignIn(app, browser, email, E2E_PASSWORD, send);
+    expect(signedIn.statusCode, signedIn.body).toBe(200);
+    expect(signedIn.json()).toMatchObject({ result: 'redirect' });
     return jar;
   }
 
@@ -257,39 +260,28 @@ describe('browser sessions on the session service (#488, real containers)', () =
     expect(await sessionRows(app)).toEqual([]);
   }, 60_000);
 
-  it('the consent screen works, with its CSRF values in the Redis side record and not in Postgres', async () => {
+  it('the consent step works, with the identifier it shows in the Redis side record and not in Postgres', async () => {
     const { app, realm } = await boot();
     const jar = await signIn(app);
     const sid = sidOf(jar);
-    const pkce = pkcePair();
 
+    const cookie = jar.header() as string;
     const authorize = await app.inject({
       method: 'GET',
-      url: authorizeUrl(pkce.challenge),
-      headers: { cookie: jar.header() as string },
+      url: authorizeUrl(pkcePair().challenge),
+      headers: { cookie },
     });
     expect(authorize.statusCode).toBe(302);
-    const consentUrl = authorize.headers['location'] as string;
-    expect(consentUrl.startsWith('/ui/consent?')).toBe(true);
+    const { step } = await readInteractionStep(
+      app,
+      interactionIdOf(authorize, 'the authorization request')
+    );
+    expect(step).toBe(stepUrn('consent'));
 
-    const screen = await app.inject({
-      method: 'GET',
-      url: consentUrl,
-      headers: { cookie: jar.header() as string },
-    });
-    expect(screen.statusCode).toBe(200);
-    // The identifier the user signed in with, from the side record.
-    expect(decodeHtmlEntities(screen.body)).toContain(`Signed in as ${EMAIL}`);
-    const csrfToken = extractCsrfToken(screen.body);
-
+    // The identifier the user signed in with, and nothing of the consent: the
+    // interaction holds what its step shows and its CSRF value.
     const sideKey = `browser-session-side:${realm.id}:${sid}`;
-    const side = await app.redis.hgetall(sideKey);
-    expect(side).toMatchObject({
-      identifier: EMAIL,
-      csrfToken,
-      [`consentScopes:${CLIENT_ID}`]: JSON.stringify(SCOPES),
-      [`consentResources:${CLIENT_ID}`]: '[]',
-    });
+    expect(await app.redis.hgetall(sideKey)).toEqual({ identifier: EMAIL });
     // It expires with the session's absolute end, never later.
     const [session] = await sessionRows(app);
     const expiresAt = await app.redis.pexpiretime(sideKey);
@@ -299,28 +291,14 @@ describe('browser sessions on the session service (#488, real containers)', () =
       'SELECT to_jsonb(s)::text AS row FROM sessions s'
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0].row).not.toContain(csrfToken);
-    expect(rows[0].row).not.toContain('consentScopes');
+    expect(rows[0].row).not.toContain(EMAIL);
 
-    const hidden = Object.fromEntries(
-      [...screen.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-        ([, name, value]) => [name, decodeHtmlEntities(value)]
-      )
-    );
-    const decision = await app.inject({
-      method: 'POST',
-      url: '/ui/consent',
-      headers: { ...FORM, cookie: jar.header() as string },
-      payload: new URLSearchParams({ ...hidden, decision: 'allow' }).toString(),
-    });
-
-    expect(decision.statusCode).toBe(302);
-    const callback = new URL(decision.headers['location'] as string);
+    const callback = new URL(await allowConsentStep(app, cookie, authorize));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     expect(callback.searchParams.get('code')).not.toBeNull();
-    // The token is burned; the bindings stay.
-    expect(await app.redis.hget(sideKey, 'csrfToken')).toBeNull();
-    expect(await app.redis.hget(sideKey, `consentScopes:${CLIENT_ID}`)).not.toBeNull();
+    // The decision left the side record as it was, and made no other session.
+    expect(await app.redis.hgetall(sideKey)).toEqual({ identifier: EMAIL });
+    expect(await app.redis.pexpiretime(sideKey)).toBe(expiresAt);
     expect(await sessionRows(app)).toHaveLength(1);
   }, 60_000);
 
@@ -415,7 +393,7 @@ describe('browser sessions on the session service (#488, real containers)', () =
 
     // And refused at the next request of each browser, though each session
     // was in the cache: the page answers 401 and clears the cookie, and
-    // /oauth/authorize shows the login page again.
+    // /oauth/authorize starts at the sign-in again.
     for (const jar of [first, second]) {
       const page = await consents(jar);
       expect(page.statusCode).toBe(401);
@@ -426,7 +404,11 @@ describe('browser sessions on the session service (#488, real containers)', () =
         headers: { cookie: jar.header() as string },
       });
       expect(authorize.statusCode).toBe(302);
-      expect(authorize.headers['location']).toMatch(/^\/ui\/login\?/);
+      const { step } = await readInteractionStep(
+        app,
+        interactionIdOf(authorize, 'the authorization request')
+      );
+      expect(step).toBe(stepUrn('identifier'));
     }
     expect((await consents(bystander)).statusCode).toBe(200);
   }, 60_000);

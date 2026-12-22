@@ -25,8 +25,8 @@ import type { InteractionEngines } from './helpers/interaction-engines';
 /**
  * THE ACCOUNT API'S AUTHENTICATOR APP AND RECOVERY CODES (#1109; ADR-017
  * Decision 8, ADR-020 §3, ADR-019 Decision 7), against a real Postgres and
- * Redis, with INTERACTION_UI_ENABLED on and an MFA policy each case sets (the
- * boot's test option). One case per acceptance criterion:
+ * Redis, with an MFA policy each case sets (the boot's test option). One case
+ * per acceptance criterion:
  *
  * - an enrolment binds only after a valid first code, and a wrong code
  *   answers `invalid_code`;
@@ -143,7 +143,6 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
-        INTERACTION_UI_ENABLED: 'true',
         // Each case registers its own account from one address.
         REGISTRATION_RATE_LIMIT: '10000',
       },

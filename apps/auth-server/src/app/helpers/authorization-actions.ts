@@ -61,7 +61,7 @@ export interface ActionRefusal {
  *    (`listsAccountAudience`): `unauthorized_client`. Only a client an
  *    operator set up to manage accounts, as the account console is, sends a
  *    person to change their sign-in methods.
- * 4. The interaction UI or passkey sign-in off (`offered`): `invalid_request`,
+ * 4. Passkey sign-in off (`offered`): `invalid_request`,
  *    the answer to a set-up the server does not support. Nothing would bind
  *    a passkey, and a code without one would read as a set-up done.
  *

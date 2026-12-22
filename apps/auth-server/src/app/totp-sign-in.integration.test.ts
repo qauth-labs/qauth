@@ -36,11 +36,11 @@ import type { InteractionEngines } from './helpers/interaction-engines';
 import { encodeQrCode, renderQrCodeSvg } from './helpers/qr-code';
 
 /**
- * TOTP AS A SECOND FACTOR ON THE HOSTED PAGES (#653; ADR-017 Decisions 7
- * and 8, ADR-020 §3; `graphs/flows/core/totp`), end to end against real
- * Postgres and Redis, with INTERACTION_UI_ENABLED on and an MFA policy each
- * test sets (the boot's test option, in place of the realm's stored
- * `signIn.mfa`, #696, which `sign-in-policy.integration.test.ts` covers).
+ * TOTP AS A SECOND FACTOR (#653; ADR-017 Decisions 7 and 8, ADR-020 §3;
+ * `graphs/flows/core/totp`), end to end against real Postgres and Redis, with
+ * an MFA policy each test sets (the boot's test option, in place of the
+ * realm's stored `signIn.mfa`, #696, which `sign-in-policy.integration.test.ts`
+ * covers).
  *
  * The authenticator app is this file's own RFC 6238 code generator (SHA-1,
  * six digits, 30 seconds) over a secret sealed by the server's signer, as a
@@ -58,10 +58,8 @@ import { encodeQrCode, renderQrCodeSvg } from './helpers/qr-code';
  *   refused, neither checked nor counted: a form post goes back to the step,
  *   whose read names the wait once, #1369), and a right password never clears
  *   the count; the "wrong second factor" notice goes once a day.
- * - At 100 wrong codes in a row the TOTP is disabled only while the hosted
- *   pages are on and the account keeps an unused recovery code; the
- *   pages-off case runs on the server's own TOTP port, since no transport
- *   reaches a TOTP step with them off.
+ * - At 100 wrong codes in a row the TOTP is disabled only while the account
+ *   keeps an unused recovery code.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -130,7 +128,7 @@ interface SignIn {
   readonly id: string;
 }
 
-/** RFC 4648 §6 base32, unpadded, as the set-up page shows the secret. */
+/** RFC 4648 §6 base32, unpadded, as the key read gives the secret. */
 function base32Decode(text: string): Buffer {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let bits = 0;
@@ -167,7 +165,7 @@ function wrongCodeAt(secret: Buffer, at: number): string {
   throw new Error('no wrong code');
 }
 
-describe('TOTP as a second factor on the hosted pages (#653, real containers)', () => {
+describe('TOTP as a second factor (#653, real containers)', () => {
   let infra: E2eInfrastructure | undefined;
   let booted: BootedAuthServer | undefined;
   let dockerUp = false;
@@ -186,7 +184,6 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
-        INTERACTION_UI_ENABLED: 'true',
         // Each test registers its account through POST /auth/register.
         REGISTRATION_RATE_LIMIT: '10000',
       },
@@ -325,8 +322,8 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     return secret;
   }
 
-  /** The server's own TOTP port, as the engines build it, with the hosted pages as given. */
-  async function totpPort(hostedPages: boolean): Promise<TotpCredentials> {
+  /** The server's own TOTP port, as the engines build it. */
+  async function totpPort(): Promise<TotpCredentials> {
     const { createEngineMailer } = await import('./helpers/engine-mail');
     const { createServerLadderParts } = await import('./helpers/password-attempts');
     const { createServerTotp } = await import('./helpers/totp-sign-in');
@@ -341,9 +338,7 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
       recoveryCodes: recoveryCodes(),
       ladder: createServerLadderParts(server(), {
         notices: mailer.passwordDisabledNotices,
-        hostedPages,
       }).ladder,
-      hostedPages,
       passkeys: false,
       // No round runs here: nothing it does binds a TOTP.
       requestOf: () => undefined,
@@ -473,7 +468,6 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     return sent();
   }
 
-  /** The secret the set-up page shows, as text: the browser holding the flow cookie reads it. */
   /** The keys of every string value in Redis that holds `text`. */
   async function redisHolds(text: string): Promise<string[]> {
     const redis = server().redis;
@@ -485,18 +479,15 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     return holding;
   }
 
+  /** The key of the set-up, as text: the browser holding the flow cookie reads it. */
   async function shownSecret(signIn: SignIn): Promise<Buffer> {
-    const page = await server().inject({
+    const key = await server().inject({
       method: 'GET',
-      url: `/ui/totp-setup/${signIn.id}`,
+      url: `${INTERACTION_API_PREFIX}/${signIn.id}/totp-key`,
       headers: { 'sec-fetch-site': 'same-origin', cookie: signIn.jar.header() ?? '' },
     });
-    expect(page.statusCode, page.body).toBe(200);
-    expect(page.headers['cache-control']).toBe('no-store');
-    expect(page.body).toContain('<svg');
-    const shown = /<code class="secret">([A-Z2-7 ]+)<\/code>/.exec(page.body)?.[1];
-    if (shown === undefined) throw new Error('the set-up page shows no secret');
-    return base32Decode(shown.replaceAll(' ', ''));
+    expect(key.statusCode, key.body).toBe(200);
+    return base32Decode(key.body.trim());
   }
 
   it('signs in with a password then a code, amr pwd/otp/mfa, and a code works once', async () => {
@@ -508,12 +499,6 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     const secret = await bindTotp(userId);
 
     const signIn = await atTotpStep(IP_A);
-    // The hosted page asks for it.
-    const page = await server().inject({ method: 'GET', url: `/ui/totp/${signIn.id}` });
-    expect(page.statusCode, page.body).toBe(200);
-    expect(page.headers['cache-control']).toBe('no-store');
-    expect(page.body).toContain('name="otp"');
-
     // A code of the previous step: inside the tolerance.
     const code = codeAt(secret, now, -1);
     const decided = vi.spyOn(await import('./helpers/interaction-engines'), 'decisionOf');
@@ -536,8 +521,6 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     const refused = await answer(again, TOTP, { otp: code });
     expect(refused.statusCode, refused.body).toBe(303);
     expect(await read(again.id)).toMatchObject({ step: TOTP, error: 'invalid_credentials' });
-    const refusedPage = await server().inject({ method: 'GET', url: `/ui/totp/${again.id}` });
-    expect(refusedPage.body).toContain('That code did not work');
     expect(await failures(userId)).toBe('1');
   });
 
@@ -650,19 +633,6 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     expect((await read(next.id)).alternatives ?? []).toEqual([IDENTIFIER]);
   });
 
-  it('never disables the TOTP at the ceiling with the hosted pages off', async () => {
-    const userId = await passwordAccount();
-    await bindTotp(userId);
-
-    await (await totpPort(false)).ceilingReached({ realmId, userId });
-    expect((await totpRow(userId))?.disabled_at).toBeNull();
-
-    // The same port with the pages on: the account keeps unused codes.
-    await (await totpPort(true)).ceilingReached({ realmId, userId });
-    expect((await totpRow(userId))?.disabled_at).not.toBeNull();
-    await mailedWith(EMAIL, 'second_factor_disabled', 1);
-  });
-
   it('asks an account with no second factor to set one up under an MFA policy, mails no code for it, and binds only after a first valid code', async () => {
     const now = Date.now();
     vi.spyOn(Date, 'now').mockImplementation(() => now);
@@ -680,7 +650,7 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     const secret = await shownSecret(signIn);
     expect(secret).toHaveLength(20);
     expect(await totpRow(userId)).toBeUndefined();
-    // The page opened the held ciphertext for its read: Redis keeps the
+    // The read opened the held ciphertext: Redis keeps the
     // secret nowhere, neither in the interaction record nor beside it.
     await expect(redisHolds(base32Encode(secret))).resolves.toEqual([]);
 
@@ -836,7 +806,7 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     expect(await totpRow(userId)).toBeUndefined();
 
     // A binding that finds the account unclaimed is refused, and stores nothing.
-    const port = await totpPort(true);
+    const port = await totpPort();
     const started = await port.start({ realmId, userId, identifier: email });
     const binding = await port.bind({
       realmId,
