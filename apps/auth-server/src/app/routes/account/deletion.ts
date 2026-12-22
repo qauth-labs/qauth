@@ -12,6 +12,7 @@ import {
 } from '../../helpers/account-deletion';
 import {
   DisabledByRealmError,
+  InsufficientUserAuthenticationError,
   SelfDeletionConflictError,
 } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
@@ -29,8 +30,9 @@ import { tokenUserIdOf } from './token-subject';
  *   POST /deletion   — delete the account
  *
  * The deletion needs a fresh sign-in with the account's strongest factor,
- * refuses an act-chain token (`accountOperation`), and takes the confirmation
- * a console sends once the person typed it. A realm whose
+ * refuses an act-chain token (`accountOperation`), needs the browser session
+ * behind the token to be live still, and takes the confirmation a console
+ * sends once the person typed it. A realm whose
  * `accounts.allowSelfDeletion` is off keeps deletions for an admin.
  */
 
@@ -41,7 +43,7 @@ const goes = (member: keyof typeof DELETION_PREVIEW_MAXIMA, description: string)
 const deletionPreviewSchema = z.strictObject({
   allowed: z.boolean().meta({
     description:
-      'Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, or owns the client of a service account.',
+      'Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor.',
   }),
   sessions: goes('sessions', 'Sessions that end.'),
   consents: goes('consents', 'Consents that go, with their refresh tokens.'),
@@ -69,6 +71,7 @@ function ownerOf(request: FastifyRequest): AccountDeletionOwner {
     realm: requestRealm(request),
     userId: tokenUserIdOf(request),
     clientId: request.jwtPayload?.clientId ?? null,
+    sessionId: request.jwtPayload?.sid ?? null,
   };
 }
 
@@ -124,7 +127,7 @@ export function registerAccountDeletionRoutes(
     preValidation: deletion.guard,
     schema: {
       description:
-        "Delete the token's account at once, at its person's own request, confirmed with `confirmation: delete-account`: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records and events stay, detached from the account. The mail that says the account was deleted goes to its contact address, if it has one. A realm that keeps deletions for an admin answers 403 disabled_by_realm; an account that holds an admin role, or owns the client of a service account, is 409 conflict, and only an admin deletes it. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
+        "Delete the token's account at once, at its person's own request, confirmed with `confirmation: delete-account`: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records and events stay, detached from the account. The mail that says the account was deleted goes to its contact address, if it has one. A realm that keeps deletions for an admin answers 403 disabled_by_realm; an account that holds an admin role, or owns the client of a service account, is 409 conflict, and only an admin deletes it. Needs a fresh sign-in with the account's strongest factor, whose browser session (the token's `sid`) is still live, and refuses an act-chain token.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -144,6 +147,9 @@ export function registerAccountDeletionRoutes(
           throw new DisabledByRealmError('the deletion of their account');
         case 'conflict':
           throw new SelfDeletionConflictError();
+        case 'signed_out':
+          // The challenge of a sign-in that does not count, however recent.
+          throw new InsufficientUserAuthenticationError(0);
         case 'absent':
           // Another deletion of the account committed first: the token names
           // no account, as the family guard answers from here on.

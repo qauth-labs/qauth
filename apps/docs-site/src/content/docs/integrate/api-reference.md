@@ -1792,7 +1792,8 @@ sign-in methods (`credentials`: the password, each passkey, the authenticator ap
 codes as one, each linked account or wallet), and the developer `clients` and working `apiKeys`
 the account owns. `allowed` says whether the person can delete it: `false` when the realm keeps
 deletions for an admin (`accounts.allowSelfDeletion` off), and for an account only an admin
-deletes. The counts are a preview: the deletion removes what the account holds when it runs.
+deletes: one that holds an admin role, owns the client of a service account, or signs in only
+through a linked account or wallet, which proves no factor. The counts are a preview: the deletion removes what the account holds when it runs.
 Takes an act-chain token. Errors: `401`, `403`.
 
 ### `POST /account/v1-rc.1/deletion`
@@ -1806,7 +1807,9 @@ as a developer. Audit records and events keep its id. The mail that says the acc
 goes to its contact address, if it has one. A realm that keeps deletions for an admin answers
 `403` `disabled_by_realm`; an account that holds an admin role, or owns the client of a service
 account, is `409` `conflict`. The token names no account afterwards, so its next use is `401`.
-Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.
+Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The
+browser session the token names in `sid` must still be live: a token whose session has ended, or a
+refreshed one, which names none, gets the step-up challenge with `max_age="0"`.
 **`204 No Content`**. Errors: `400`, `401`, `403`, `409`, `503`.
 
 ---

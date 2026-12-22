@@ -61,8 +61,8 @@ Content-Type: application/problem+json
 
 - `max_age="300"`: the sign-in is too old, or the token says nothing of when it happened, or it
   dates the sign-in more than a minute ahead of the server's clock.
-- `max_age="0"`: the sign-in is recent but lacks the strongest factor. The person signs in again
-  now.
+- `max_age="0"`: the sign-in is recent but lacks the strongest factor or, where the account is
+  deleted, the browser session behind the token has ended. The person signs in again now.
 - A DPoP-bound token gets the same challenge under the `DPoP` scheme, with the proof algorithms in
   `algs`.
 
@@ -206,7 +206,9 @@ operations needs a fresh sign-in, and each takes an act-chain token.
   refresh-token family names no session: get a new token with an authorization request in the
   browser whose session you kept.
 
-Access tokens already issued stay valid until they expire, on every path above.
+Access tokens already issued stay valid until they expire, on every path above. One operation
+reads more than the token: deleting the account (`account.deletion.create`) needs the session in
+the token's `sid` to be live still, and answers the step-up challenge when it has ended.
 
 ## Security log
 

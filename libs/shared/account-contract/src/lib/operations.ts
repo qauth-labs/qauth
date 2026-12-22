@@ -817,7 +817,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Account',
     summary: 'Delete the account',
     description:
-      'Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The "account deleted" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it.',
+      'Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The "account deleted" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it. The browser session the token names in `sid` must still be live: a token whose session has ended, or a refreshed one, which names none, gets the step-up challenge.',
     class: 'write',
     permission: 'account.delete',
     freshAuthentication: 'strongest-factor',

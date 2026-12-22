@@ -810,7 +810,10 @@ account API's
 [`POST /account/v1-rc.1/deletion`](/integrate/api-reference/#post-accountv1-rc1deletion)
 ([#692](https://github.com/qauth-labs/qauth/issues/692)). They sign in afresh
 with their strongest factor and type a confirmation; an app or an agent that
-acts for them cannot do it. No admin approves it, and it cannot be undone.
+acts for them cannot do it. No admin approves it, and it cannot be undone. So
+the browser session of that sign-in must still be live: after the person signs
+out everywhere, or changes their password, an access token of an ended session
+deletes nothing, though it works elsewhere until it expires.
 
 It does what an admin's deletion does, at once and in one transaction, with
 these differences:
@@ -833,3 +836,7 @@ Some accounts only an admin deletes, whatever the policy says: one that holds
 an admin grant that is not revoked, and one that owns the client of a service
 account. The account API answers `409` `conflict` for them. Revoke the grant,
 or remove the service account, first.
+
+An account whose only ways in are linked accounts and wallets has no factor of
+its own that a fresh sign-in could prove, so its person cannot delete it either:
+the console tells them to ask an admin. Once they add a passkey, they can.

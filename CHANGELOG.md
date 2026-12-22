@@ -24,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resource server it registered stays, with no owner. Audit records and
   events keep the account's id, `user.deleted` names the person as its
   actor, and a last "your account was deleted" mail goes to the
-  account's address, if it has one. An act-chain token is refused. A new
+  account's address, if it has one. An act-chain token is refused, and so
+  is one whose browser session has ended since the sign-in. A new
   realm policy, `accounts.allowSelfDeletion` (**on by default**, for
   existing realms too), keeps deletions for an admin when off: the
   operation answers `403 disabled_by_realm` and the page says to ask the

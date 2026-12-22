@@ -458,7 +458,7 @@ export interface ConsentPage {
 
 /** What deleting the account removes. Audit and event records stay, apart from the account (ADR-018 §3). */
 export interface DeletionPreview {
-  /** Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, or owns the client of a service account. */
+  /** Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. */
   allowed: boolean;
   /** Sessions that end. */
   sessions: number;

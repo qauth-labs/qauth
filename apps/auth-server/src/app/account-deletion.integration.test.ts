@@ -23,15 +23,16 @@ import {
  * §3, ADR-018 §3, ADR-019 Decision 7), against a real Postgres and Redis, one
  * case per acceptance criterion:
  *
- * - the deletion needs a fresh sign-in and the typed confirmation, and refuses
- *   an act-chain token;
+ * - the deletion needs a fresh sign-in, whose session has not ended since, and
+ *   the typed confirmation, and refuses an act-chain token;
  * - after it, no row names the account but the audit rows and the events;
  * - its refresh tokens fail, and one back-channel logout per session and app
  *   is queued;
  * - with the realm's `accounts.allowSelfDeletion` off, it is refused;
  * - the last mail goes to the account's address, when it has one;
  *
- * and an admin's account, and two deletions at once.
+ * and an admin's account, one that signs in only through a provider, and two
+ * deletions at once.
  *
  * Tokens are minted as the code exchange mints the account API's (`auth_time`,
  * `amr`, `sid`), for the account console's backend. The engine's mails are
@@ -227,12 +228,17 @@ describe('the account API’s deletion of the account (#692, real containers)', 
 
   // ── Tokens and calls ───────────────────────────────────────────────────
 
-  /** An account API token of a sign-in `secondsAgo` old, as the code exchange mints it. */
-  function token(
+  /**
+   * An account API token of a sign-in `secondsAgo` old, as the code exchange
+   * mints it: it names a live session of its own in `sid`, unless `sid` names
+   * another, or is `null` for one a refresh minted.
+   */
+  async function token(
     userId: string,
     secondsAgo = 5,
-    claims: { amr?: readonly string[]; act?: { sub: string } } = {}
+    claims: { amr?: readonly string[]; act?: { sub: string }; sid?: string | null } = {}
   ): Promise<string> {
+    const { sid = await session(userId, []), ...rest } = claims;
     return app().jwtUtils.signAccessToken(
       { id: realmId },
       {
@@ -242,7 +248,8 @@ describe('the account API’s deletion of the account (#692, real containers)', 
         scope: 'qauth:account:read qauth:account:write',
         authTime: (Math.floor(Date.now() / 1000) - secondsAgo) * 1000,
         amr: ['pwd'],
-        ...claims,
+        ...(sid === null ? {} : { sid }),
+        ...rest,
       }
     );
   }
@@ -369,6 +376,40 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       { operation: 'account.deletion.create', reason: 'delegated_token' },
     ]);
     expect(await eventsOf([EVENT('user.deleted')])).toEqual([]);
+  });
+
+  it('needs the session behind the token to be live: one the person ended deletes nothing', async () => {
+    const { userId, email } = await passwordAccount();
+    const neighbour = await passwordAccount();
+    // Someone else's sign-in, seconds old, and the person's own answer to it.
+    const theirs = await token(userId);
+    const ended = await app().inject({
+      method: 'POST',
+      url: `${contract.ACCOUNT_API_PREFIX}/sessions/end-all`,
+      headers: { authorization: `Bearer ${await token(userId)}` },
+    });
+    expect(ended.statusCode, ended.body).toBeLessThan(300);
+    mails.clear();
+
+    for (const bearer of [
+      theirs,
+      // A refresh minted it: it names no session.
+      await token(userId, 5, { sid: null }),
+      await token(userId, 5, { sid: await session(neighbour.userId, []) }),
+    ]) {
+      const refused = await remove(bearer);
+      expect(refused.statusCode, refused.body).toBe(401);
+      expect(refused.headers['www-authenticate']).toBe(
+        'Bearer error="insufficient_user_authentication", max_age="0"'
+      );
+    }
+    expect(await exists(userId)).toBe(true);
+    expect(await eventsOf([EVENT('user.deleted')])).toEqual([]);
+    expect(templatesTo(email)).toEqual([]);
+
+    // The person signs in again, and deletes it.
+    expect((await remove(await token(userId))).statusCode).toBe(204);
+    expect(await exists(userId)).toBe(false);
   });
 
   // ── The deletion ───────────────────────────────────────────────────────
@@ -515,6 +556,23 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     // On again, the same person deletes it.
     await updatePolicies({ accounts: { allowSelfDeletion: true } });
     expect((await remove(await token(userId))).statusCode).toBe(204);
+  });
+
+  it('says before anyone tries that an account with only a provider’s sign-in is an admin’s to delete', async () => {
+    const { id: userId } = await app().repositories.users.create(
+      { realmId },
+      {
+        providerType: 'oidc_acme',
+        externalSub: `upstream-${randomUUID()}`,
+        credentialData: { kind: 'upstream', iss: 'https://idp.acme.example', verified: true },
+      }
+    );
+
+    // Its sign-in adds no `amr` value, so none proves a factor.
+    const signedIn = await token(userId, 5, { amr: [] });
+    expect((await preview(signedIn)).json()).toMatchObject({ allowed: false, credentials: 1 });
+    expect((await remove(signedIn)).statusCode).toBe(401);
+    expect(await exists(userId)).toBe(true);
   });
 
   it('refuses an admin’s account: only an admin deletes it, whatever the realm’s policy says', async () => {

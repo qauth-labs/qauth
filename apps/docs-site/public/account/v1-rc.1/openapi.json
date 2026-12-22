@@ -7623,7 +7623,7 @@
       "post": {
         "operationId": "account.deletion.create",
         "summary": "Delete the account",
-        "description": "Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The \"account deleted\" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The \"account deleted\" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it. The browser session the token names in `sid` must still be live: a token whose session has ended, or a refreshed one, which names none, gets the step-up challenge.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Account"
         ],
@@ -9841,7 +9841,7 @@
         "properties": {
           "allowed": {
             "type": "boolean",
-            "description": "Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, or owns the client of a service account."
+            "description": "Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor."
           },
           "sessions": {
             "type": "integer",

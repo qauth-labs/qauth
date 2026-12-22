@@ -594,7 +594,26 @@ describe('each service role on a database user of its own (#498)', () => {
       allowed: true,
       clients: 1,
     });
-    const deleted = await call('POST', `${ACCOUNT}/deletion`, freshlySignedIn, {
+    // The deletion reads the live session its token names.
+    const authTime = (Math.floor(Date.now() / 1000) - 5) * 1000;
+    const signedIn = await fixture.app.repositories.sessions.create({
+      realmId: realm.id,
+      userId,
+      authTime,
+      amr: ['pwd'],
+      expiresAt: Date.now() + 3_600_000,
+    });
+    const claims = {
+      sub: userId,
+      clientId: 'account-console',
+      aud: API_FAMILY_AUDIENCES.account,
+      scope: API_FAMILY_SCOPES.account.write,
+      authTime,
+      amr: ['pwd'],
+      sid: signedIn.id,
+    };
+    const deleting = await fixture.app.jwtUtils.signAccessToken({ id: realm.id }, claims);
+    const deleted = await call('POST', `${ACCOUNT}/deletion`, deleting, {
       confirmation: 'delete-account',
     });
     expect(deleted.statusCode, deleted.body).toBe(204);

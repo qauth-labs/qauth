@@ -26,13 +26,20 @@ import { emitUserEvent } from './user-events';
  * client a service account is bound to, which would go with it. The rule is
  * the database's (`users_self_deletion_allowed`, migration 0120).
  *
+ * **From a session that is still live.** An access token outlives the browser
+ * session it came through, so a person who signs out everywhere, or changes
+ * their password, does not stop the tokens already issued. Other operations
+ * accept that; one that cannot be undone does not. The session the token
+ * names (`sid`) must be live when the account goes, and a token that names
+ * none, as a refreshed one, asks for a fresh sign-in too.
+ *
  * **What it does**, in one transaction (`account-removal.ts` holds the steps
  * it shares with the end of an unclaimed account):
  *
  * 1. The account is locked `FOR UPDATE`, as an admin's deletion locks it: from
  *    here to the commit nothing adds a session, a token, a credential or an
- *    admin grant of it. Then the rule is read, and the address its last mail
- *    goes to.
+ *    admin grant of it. Then the session behind the token and the rule are
+ *    read, and the address its last mail goes to.
  * 2. Every session ends, each queuing its back-channel logouts.
  * 3. The account is deleted (`users_delete_own_account`), with the clients and
  *    API keys it owns as a developer and everything keyed to it: credentials,
@@ -70,6 +77,11 @@ export interface AccountDeletionPreview extends AccountDeletionCounts {
  * passkey, the authenticator app, the recovery codes as one, each linked
  * account or wallet), and the clients and working API keys it owns as a
  * developer.
+ *
+ * An account that signs in only through an upstream provider or a wallet has
+ * no factor a fresh sign-in can prove: such a sign-in adds no `amr` value
+ * (ADR-017 Decision 3), so the operation's guard refuses every one of them.
+ * The answer says so before anyone tries, and an admin deletes the account.
  */
 export async function previewAccountDeletion(
   fastify: FastifyInstance,
@@ -89,6 +101,8 @@ export async function previewAccountDeletion(
     repositories.oauthClients.countByDeveloper(realm.id, userId),
     repositories.apiKeys.countActiveByDeveloper(realm.id, userId),
   ]);
+  // `pwd` is also what the guard asks of an account that holds no factor.
+  const canProveFactor = methods.requiredFactor !== 'pwd' || methods.password.set;
   const credentials =
     Number(methods.password.set) +
     methods.passkeys.length +
@@ -98,7 +112,7 @@ export async function previewAccountDeletion(
   const upTo = (member: keyof typeof DELETION_PREVIEW_MAXIMA, value: number) =>
     Math.min(value, DELETION_PREVIEW_MAXIMA[member]);
   return {
-    allowed: mayBeDeleted && accountPoliciesOf(fastify, realm).allowSelfDeletion,
+    allowed: mayBeDeleted && canProveFactor && accountPoliciesOf(fastify, realm).allowSelfDeletion,
     sessions: upTo('sessions', sessions),
     consents: upTo('consents', consents),
     credentials: upTo('credentials', credentials),
@@ -113,6 +127,8 @@ export interface AccountDeletionOwner {
   readonly userId: string;
   /** The OAuth client of the token: the account API's caller. */
   readonly clientId: string | null;
+  /** The browser session the token came through (`sid`); `null` for a token that names none. */
+  readonly sessionId: string | null;
 }
 
 /** What the deletion uses beside the process's repositories. */
@@ -129,6 +145,8 @@ export type AccountDeletionResult =
   | { readonly kind: 'blocked' }
   /** An admin's account, or one a service account rests on: only an admin deletes it. */
   | { readonly kind: 'conflict' }
+  /** The session behind the token has ended, or the token names none: a fresh sign-in is needed. */
+  | { readonly kind: 'signed_out' }
   /** Another call deleted the account first: the token names none any more. */
   | { readonly kind: 'absent' };
 
@@ -138,6 +156,23 @@ interface Deleted extends AccountRemovalRead {
   readonly contactAddress: string | null;
   /** The address its password signed in with, which its failures were counted under. */
   readonly passwordAddress: string | undefined;
+}
+
+/** Whether `sessionId` is a live session of the account, as the transaction sees it. */
+async function sessionIsLive(
+  fastify: FastifyInstance,
+  account: { readonly realmId: string; readonly userId: string },
+  sessionId: string | null,
+  tx: Parameters<FastifyInstance['repositories']['sessions']['findById']>[2]
+): Promise<boolean> {
+  if (sessionId === null) return false;
+  const session = await fastify.repositories.sessions.findById(account.realmId, sessionId, tx);
+  return (
+    session !== undefined &&
+    session.userId === account.userId &&
+    session.revokedAt === null &&
+    session.expiresAt > Date.now()
+  );
 }
 
 /**
@@ -151,16 +186,17 @@ export async function deleteOwnAccount(
   deps: AccountDeletionDependencies,
   owner: AccountDeletionOwner
 ): Promise<AccountDeletionResult> {
-  const { realm, userId, clientId } = owner;
+  const { realm, userId, clientId, sessionId } = owner;
   if (!accountPoliciesOf(fastify, realm).allowSelfDeletion) return { kind: 'blocked' };
   const { repositories } = fastify;
   const account = { realmId: realm.id, userId };
 
   const outcome = await fastify.db.transaction(
-    async (tx): Promise<Deleted | { readonly kind: 'conflict' | 'absent' }> => {
+    async (tx): Promise<Deleted | { readonly kind: 'absent' | 'signed_out' | 'conflict' }> => {
       if (!(await repositories.users.lockForDeletion(realm.id, userId, tx))) {
         return { kind: 'absent' };
       }
+      if (!(await sessionIsLive(fastify, account, sessionId, tx))) return { kind: 'signed_out' };
       if (!(await repositories.users.selfDeletionAllowed(realm.id, userId, tx))) {
         return { kind: 'conflict' };
       }
