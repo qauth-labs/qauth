@@ -7,10 +7,16 @@ import { FactorScreen } from '../reset/factor-screen';
 import { isFactorWithoutSwitch } from '../reset/steps';
 import { drawnMethods, TryAnotherWay } from '../sign-in/another-way';
 import { AddressForm } from '../sign-in/identifier-screen';
-import { PathForm, SignInHeading, SignInNotice, signInVariant, StepError } from '../sign-in/parts';
+import {
+  AddAccountForm,
+  PathForm,
+  SignInHeading,
+  SignInNotice,
+  signInVariant,
+  StepError,
+} from '../sign-in/parts';
 import { SignInSlot } from '../sign-in/slots';
 import {
-  ADD_ACCOUNT_STEP,
   IDENTIFIER_STEP,
   offers,
   PASSWORD_RESET_STEP,
@@ -98,11 +104,7 @@ function PasskeyFirstScreen({ interactionId, interaction }: ScreenProps) {
             {t('ceremony.sign-in.register')}
           </PathForm>
         ) : null}
-        {offers(alternatives, ADD_ACCOUNT_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={ADD_ACCOUNT_STEP}>
-            {t('ceremony.sign-in.add-account')}
-          </PathForm>
-        ) : null}
+        <AddAccountForm interactionId={interactionId} interaction={interaction} />
       </div>
     </div>
   );
@@ -116,7 +118,8 @@ function PasskeyFirstScreen({ interactionId, interaction }: ScreenProps) {
  *
  * Who is signing in is personal data, so the line that names the account is
  * drawn hidden and the sign-in script fills it in. "Not you? Sign out" is the
- * identifier step offered beside this one, the account switch (#964). "Try
+ * identifier step offered beside this one, the account switch (#964); a
+ * sign-in the app asked for again offers "Use another account" beside it. "Try
  * another way" lists what the read offers: a recovery code, the account's
  * authenticator app. Where the read offers no other way, "Cancel sign-in"
  * ends the interaction, so a passkey that does not work never leaves the
@@ -150,6 +153,7 @@ function PasskeyScreen({ interactionId, interaction }: ScreenProps) {
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
+        <AddAccountForm interactionId={interactionId} interaction={interaction} />
       </div>
       <StepError
         id="passkey-error"

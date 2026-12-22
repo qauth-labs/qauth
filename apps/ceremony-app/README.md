@@ -207,7 +207,8 @@ The identifier and password steps (`src/screens/sign-in/`), whose UI graph is
   the browser out of the account the page shows. A wrong password shows `invalid_credentials`,
   the same message for any account, with the trace id.
 - **Re-authentication**: a read that offers `add_account` is a sign-in the app asked for again, and
-  the screens show their own heading and lead.
+  the screens show their own heading and lead. Every screen that shows "Not you? Sign out" then shows
+  "Use another account" too (`AddAccountForm`), which ends no session.
 - **Try another way**: each sign-in method the read offers beside the step, in its order (the
   strongest first), as a disclosure that holds the method's own form. A method is listed only once
   this app has its form (`METHOD_FORMS` in `another-way.tsx`): a passkey ([#652]), the password, a

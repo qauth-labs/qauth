@@ -6,7 +6,13 @@ import { FactorScreen } from '../reset/factor-screen';
 import { isFactorWithoutSwitch } from '../reset/steps';
 import { TotpForm } from '../reset/totp-form';
 import { TryAnotherWay } from '../sign-in/another-way';
-import { PathForm, SignInHeading, signInVariant, StepError } from '../sign-in/parts';
+import {
+  AddAccountForm,
+  PathForm,
+  SignInHeading,
+  signInVariant,
+  StepError,
+} from '../sign-in/parts';
 import { IDENTIFIER_STEP } from '../sign-in/steps';
 
 /**
@@ -30,7 +36,8 @@ export function TotpScreen(props: ScreenProps) {
  *
  * - Who is signing in is personal data: the line that names the account is
  *   drawn hidden, and the sign-in script fills it in. "Not you? Sign out" is
- *   the `identifier` step offered beside this one, the account switch.
+ *   the `identifier` step offered beside this one, the account switch; a
+ *   sign-in the app asked for again offers "Use another account" beside it.
  * - The code is six digits, `inputmode="numeric"`, `autocomplete=
  *   "one-time-code"` (`TotpForm`), in a plain form that works without
  *   JavaScript. "Try another way" lists what the read offers beside it: a
@@ -60,6 +67,7 @@ function TotpSignInScreen({ interactionId, interaction }: ScreenProps) {
         <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
           {t('ceremony.sign-in.not-you')}
         </PathForm>
+        <AddAccountForm interactionId={interactionId} interaction={interaction} />
       </div>
       <StepError
         id="totp-error"

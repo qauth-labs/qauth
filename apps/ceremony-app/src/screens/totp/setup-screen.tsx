@@ -5,7 +5,7 @@ import { CancelForm, StepForm } from '../../components/step-form';
 import { qrCodePath, totpKeyPath } from '../../contract';
 import type { ScreenProps } from '../registry';
 import { TOTP_DIGITS } from '../reset/steps';
-import { AnswerAlerts, PathForm, StepError } from '../sign-in/parts';
+import { AddAccountForm, AnswerAlerts, PathForm, StepError } from '../sign-in/parts';
 import { IDENTIFIER_STEP, offers } from '../sign-in/steps';
 import { TotpSetupPanel } from './setup-panel';
 import { TOTP_SETUP_STEP } from './steps';
@@ -54,6 +54,7 @@ export function TotpSetupScreen({ interactionId, interaction }: ScreenProps) {
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
+        <AddAccountForm interactionId={interactionId} interaction={interaction} />
       </div>
       <StepError
         id="totp-setup-error"

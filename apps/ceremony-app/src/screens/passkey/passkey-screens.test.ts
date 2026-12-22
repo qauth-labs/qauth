@@ -226,6 +226,18 @@ describe("the account's passkey page", () => {
     expect(html).not.toContain(CANCEL);
   });
 
+  it('offers "Use another account" beside "Not you?" on a sign-in asked for again (#658)', async () => {
+    const html = await page(getRead(['identifier', 'recovery_code', 'add_account']));
+    expect(html).toContain('>Confirm it’s you</h1>');
+    expect(answeredSteps(html)).toEqual([
+      'identifier',
+      'add_account',
+      'webauthn_get',
+      'recovery_code',
+    ]);
+    expect(formsAnswering(html, 'add_account')[0]).toContain('>Use another account</button>');
+  });
+
   it('offers "Cancel sign-in" where the read offers no other way', async () => {
     // After a recovery code bound a new passkey (#655): the assertion alone completes the sign-in.
     const html = await page(getRead([]));

@@ -77,6 +77,23 @@ export function PathForm({
 }
 
 /**
+ * "Use another account", beside "Not you? Sign out" (#658, #964): the
+ * `add_account` marker, which the read offers beside every step of a sign-in
+ * the app asked for again over a browser that is signed in, and beside the
+ * consent. It ends no session and starts the sign-in at the identifier step.
+ * Nothing where the read does not offer it.
+ */
+export function AddAccountForm({ interactionId, interaction }: ScreenProps) {
+  const { t } = useTranslator();
+  if (!offers(interaction.alternatives, ADD_ACCOUNT_STEP)) return null;
+  return (
+    <PathForm interactionId={interactionId} interaction={interaction} step={ADD_ACCOUNT_STEP}>
+      {t('ceremony.sign-in.add-account')}
+    </PathForm>
+  );
+}
+
+/**
  * The messages a step's answer may come back with when the page's script
  * sends it (`enhance/sign-in.js`): a throttled answer (`429`), with the wait
  * its `Retry-After` names, and a service that cannot answer (`503`). Hidden

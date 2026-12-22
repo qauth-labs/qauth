@@ -3,7 +3,7 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 
 import type { ScreenProps } from '../registry';
 import { TryAnotherWay } from '../sign-in/another-way';
-import { PathForm, StepError } from '../sign-in/parts';
+import { AddAccountForm, PathForm, StepError } from '../sign-in/parts';
 import { IDENTIFIER_STEP, offers } from '../sign-in/steps';
 import { RecoveryCodeForm } from './recovery-code-form';
 
@@ -18,7 +18,8 @@ import { RecoveryCodeForm } from './recovery-code-form';
  * - Who is signing in is personal data: the line that names the account is
  *   rendered hidden, and the page's script (`enhance/sign-in.js`) fills it in
  *   from the personal read. "Not you? Sign out" is the `identifier` step
- *   offered beside it, as on the password screen.
+ *   offered beside it, as on the password screen, with "Use another account"
+ *   on a sign-in the app asked for again.
  * - Before the code is sent, the screen says what using it does: the code
  *   stops working, and an account with an email address is emailed that it
  *   was used. The engine then shows the set-up step under a policy that needs
@@ -53,6 +54,7 @@ export function RecoveryCodeScreen({ interactionId, interaction }: ScreenProps) 
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
+        <AddAccountForm interactionId={interactionId} interaction={interaction} />
       </div>
       <StepError
         id="recovery-code-error"

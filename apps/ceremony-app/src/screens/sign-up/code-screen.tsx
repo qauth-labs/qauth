@@ -4,7 +4,7 @@ import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
-import { AnswerAlerts, PathForm, StepError } from '../sign-in/parts';
+import { AddAccountForm, AnswerAlerts, PathForm, StepError } from '../sign-in/parts';
 import { IDENTIFIER_STEP, offers } from '../sign-in/steps';
 import { EMAIL_CODE_STEP } from './steps';
 
@@ -63,6 +63,7 @@ export function CodeScreen({ interactionId, interaction }: ScreenProps) {
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
+        <AddAccountForm interactionId={interactionId} interaction={interaction} />
       </div>
       <StepError
         id="code-error"

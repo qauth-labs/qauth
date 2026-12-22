@@ -3,9 +3,9 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 
 import type { ScreenProps } from '../registry';
 import { TryAnotherWay } from './another-way';
-import { PathForm, SignInHeading, signInVariant, StepError } from './parts';
+import { AddAccountForm, PathForm, SignInHeading, signInVariant, StepError } from './parts';
 import { PasswordForm } from './password-form';
-import { ADD_ACCOUNT_STEP, IDENTIFIER_STEP, offers, PASSWORD_RESET_STEP } from './steps';
+import { IDENTIFIER_STEP, offers, PASSWORD_RESET_STEP } from './steps';
 
 /**
  * The password step (ADR-020 §3): who is signing in, the password field, and
@@ -62,11 +62,7 @@ export function PasswordScreen({ interactionId, interaction }: ScreenProps) {
             {t('ceremony.sign-in.password-reset')}
           </PathForm>
         ) : null}
-        {offers(alternatives, ADD_ACCOUNT_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={ADD_ACCOUNT_STEP}>
-            {t('ceremony.sign-in.add-account')}
-          </PathForm>
-        ) : null}
+        <AddAccountForm interactionId={interactionId} interaction={interaction} />
       </div>
     </div>
   );
