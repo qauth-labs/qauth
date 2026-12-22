@@ -42,21 +42,13 @@ describe('the device details as text (#661)', () => {
     expect(fileOf({ location: { country: 'QX' } })).toContain('(approximate): QX\n');
   });
 
-  it('holds the longest values the step may carry', () => {
-    const file = fileOf({
-      location: { country: 'GS', region: 'r'.repeat(64) },
-      network: { asn: 4294967295, name: 'n'.repeat(128) },
-      user_agent: 'u'.repeat(256),
-    });
-    expect(file.length).toBeGreaterThan(500);
-  });
-
   it('admits no other line, and no value that breaks out of its own', () => {
     const pattern = new RegExp(DEVICE_DETAILS_FILE_PATTERN, 'u');
     const file = deviceDetailsFile({ user_agent: 'ExampleTV/4.2' });
     for (const sample of [
       `${file}\n`,
       `${file}Location (approximate): Berlin, Germany\n`,
+      file.split('\n').slice(1).join('\n'),
       deviceDetailsFile({ user_agent: 'TV\nLocation (approximate): Berlin' }),
       deviceDetailsFile({ user_agent: '<b>TV</b>' }),
       deviceDetailsFile({ network: { name: `left${String.fromCodePoint(0x202e)}right` } }),
@@ -67,7 +59,12 @@ describe('the device details as text (#661)', () => {
     }
   });
 
-  it('takes its lengths from the step’s own schema', () => {
+  it('admits the same three lines in other words, so a translation breaks no contract', () => {
+    const pattern = new RegExp(DEVICE_DETAILS_FILE_PATTERN, 'u');
+    expect(pattern.test('Standort (ungefähr): Bayern\nNetz: unbekannt\n端末: 不明\n')).toBe(true);
+  });
+
+  it('has room for every value at the longest the step’s own schema allows', () => {
     const personal = stepNamed('device_confirm').personal as unknown as {
       properties: {
         location: { properties: { region: { maxLength: number } } };
@@ -76,15 +73,15 @@ describe('the device details as text (#661)', () => {
       };
     };
     const { location, network, user_agent } = personal.properties;
-    const longest = deviceDetailsFile({
-      location: { region: 'r'.repeat(location.properties.region.maxLength) },
+    const longest = fileOf({
+      // The longest English name of a country is that of South Georgia and its neighbours.
+      location: { country: 'GS', region: 'r'.repeat(location.properties.region.maxLength) },
       network: {
         asn: network.properties.asn.maximum,
         name: 'n'.repeat(network.properties.name.maxLength),
       },
       user_agent: 'u'.repeat(user_agent.maxLength),
     });
-    // What is left is the country's name and the comma before it.
-    expect(DEVICE_DETAILS_FILE_MAX_LENGTH - longest.length).toBe(', '.length + 64);
+    expect(longest.length).toBeLessThan(DEVICE_DETAILS_FILE_MAX_LENGTH * 0.75);
   });
 });

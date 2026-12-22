@@ -594,16 +594,16 @@ states:
 
   goingOn:
     title: Finish the interaction under the session the return leg started
-    source: apps/auth-server/src/app/helpers/interaction.ts:2054
+    source: apps/auth-server/src/app/helpers/interaction.ts:2055
     always:
       - guard: newSessionEnded
         target: sayingSignedIn
         say: >-
           the answer is refused (410, interaction_expired) and the step stays; the page, drawn again, waits for a press
-        source: apps/auth-server/src/app/helpers/interaction.ts:2054
+        source: apps/auth-server/src/app/helpers/interaction.ts:2055
       - target: signed_in.after_return
         say: 'the interaction finishes; the return leg recorded the sign-in already'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2055
+        source: apps/auth-server/src/app/helpers/interaction.ts:2056
 
   sayingRejected:
     title: Say that the sign-in was not completed

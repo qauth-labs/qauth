@@ -199,6 +199,18 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     return response.json() as DeviceAuthorizationResponse;
   }
 
+  /** Move the expiry of `deviceCode`'s record into the past, keeping its Redis lifetime. */
+  async function expireCodes(app: FastifyInstance, deviceCode: string): Promise<void> {
+    const key = REDIS_KEYS.DEVICE_AUTHORIZATION(await realmId(app), sha256(deviceCode));
+    const stored = await app.redis.get(key);
+    if (stored === null) throw new Error('no record');
+    await app.redis.set(
+      key,
+      JSON.stringify({ ...JSON.parse(stored), expiresAt: Date.now() - 1_000 }),
+      'KEEPTTL'
+    );
+  }
+
   /** One poll of the token endpoint with `deviceCode`, as the device client. */
   function poll(app: FastifyInstance, deviceCode: string): Promise<LightMyRequestResponse> {
     return app.inject({
@@ -406,15 +418,7 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     const started = await start(app);
     await decide(app, started.device_code, { kind: 'approved', approval: approvalOf(userId) });
 
-    // Move the record's expiry into the past, keeping its Redis lifetime.
-    const key = REDIS_KEYS.DEVICE_AUTHORIZATION(await realmId(app), sha256(started.device_code));
-    const stored = await app.redis.get(key);
-    if (stored === null) throw new Error('no record');
-    await app.redis.set(
-      key,
-      JSON.stringify({ ...JSON.parse(stored), expiresAt: Date.now() - 1_000 }),
-      'KEEPTTL'
-    );
+    await expireCodes(app, started.device_code);
 
     expectError(await poll(app, started.device_code), 'expired_token');
     expect(await refreshTokensOf(app, userId)).toEqual([]);
@@ -568,6 +572,7 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       readonly params?: Record<string, Record<string, unknown>>;
       readonly error?: string;
       readonly client?: Record<string, unknown>;
+      readonly expiresAt: string;
     }
 
     /** The `i`-th of many well-formed user codes no device authorization holds. */
@@ -854,6 +859,39 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       );
       expect(await read(codeId)).toMatchObject({ step: DEVICE_CODE, error: 'invalid_user_code' });
     }, 60_000);
+
+    it.each([
+      ['confirmation', { decision: 'confirm' }],
+      ['confirmation', { decision: 'deny' }],
+      ['consent', { decision: 'allow' }],
+      ['consent', { decision: 'deny' }],
+    ])(
+      'says that the codes expired while the %s was open: %j',
+      async (screen, given) => {
+        const app = server();
+        await world(app);
+        const jar = await signInWithPassword(app, EMAIL);
+        const started = await start(app);
+        const id =
+          screen === 'consent'
+            ? await consentFor(jar, started)
+            : ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+        // The step outlives the codes, so a late answer gets the page that says why.
+        expect(Date.parse((await read(id)).expiresAt)).toBeGreaterThan(
+          Date.now() + started.expires_in * 1000
+        );
+        await expireCodes(app, started.device_code);
+
+        expect(endOf(await answer(jar, id, given))).toBe('expired');
+        expect(await eventsOf(app, 'authorization.failed')).toContainEqual(
+          expect.objectContaining({ error: 'expired_token', reason: 'device_authorization_ended' })
+        );
+        expect(await eventsOf(app, 'consent.granted')).toEqual([]);
+        expect(await eventsOf(app, 'consent.denied')).toEqual([]);
+        expectError(await poll(app, started.device_code), 'expired_token');
+      },
+      60_000
+    );
 
     it('sends a signed-out browser through the sign-in first, carrying the code, which no URL shows', async () => {
       const app = server();

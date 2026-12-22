@@ -551,7 +551,7 @@ function paths() {
                   maxLength: DEVICE_DETAILS_FILE_MAX_LENGTH,
                   pattern: DEVICE_DETAILS_FILE_PATTERN,
                   description:
-                    'Three lines: the location, the network and the user agent, each after its label. The network’s name and the user agent are declared, by the network’s registrant and by the device, and their labels say so.',
+                    'Three lines: the location, the network and the user agent, each after its label. The network’s name and the user agent are declared, by the network’s registrant and by the device, and their labels say so. The words are for a person to read, English today, and may be translated without a new version: a program reads the step’s personal data instead.',
                 },
                 example: deviceDetailsFile(
                   stepNamed('device_confirm').example.personal as DeviceDetails

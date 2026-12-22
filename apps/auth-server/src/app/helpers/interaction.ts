@@ -1331,9 +1331,10 @@ export interface StartDeviceInteractionInput {
    */
   readonly secrets?: readonly string[];
   /**
-   * The absolute expiry, when it comes before `INTERACTION_TTL` from now:
-   * the device authorization's, so the interaction never outlives its user
-   * code, or the finished interaction's this one follows.
+   * The absolute expiry of the finished interaction this one follows, when
+   * there is one: continuing never extends it. The device authorization's own
+   * expiry is not it: an answer after the codes expired must still be able to
+   * say so (helpers/device-entry.ts).
    */
   readonly expiresAt?: number;
   /** The language the person chose in the interaction this one follows (#1365). */

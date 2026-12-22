@@ -3323,9 +3323,9 @@
               "text/plain": {
                 "schema": {
                   "type": "string",
-                  "maxLength": 636,
-                  "pattern": "^Location \\(approximate\\): [^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?\\nNetwork \\(name given by its owner\\): [^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?\\nUser agent \\(sent by the device, not checked\\): [^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?\\n$",
-                  "description": "Three lines: the location, the network and the user agent, each after its label. The network’s name and the user agent are declared, by the network’s registrant and by the device, and their labels say so."
+                  "maxLength": 1024,
+                  "pattern": "^(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?\\n){3}$",
+                  "description": "Three lines: the location, the network and the user agent, each after its label. The network’s name and the user agent are declared, by the network’s registrant and by the device, and their labels say so. The words are for a person to read, English today, and may be translated without a new version: a program reads the step’s personal data instead."
                 },
                 "example": "Location (approximate): Bavaria, Germany\nNetwork (name given by its owner): Example Broadband, AS64500\nUser agent (sent by the device, not checked): ExampleTV/4.2 (Linux; Android 14)\n"
               }

@@ -28,8 +28,9 @@ import {
   deviceConfirmPersonal,
   deviceConfirmStep,
   type DeviceOutcome,
+  finishDeviceInteraction,
 } from './device-entry';
-import type { InteractionState } from './interaction';
+import type { InteractionFinished, InteractionState } from './interaction';
 
 /**
  * The rules of the device code entry (#660; ADR-020 §3, RFC 8628 §5.4) that
@@ -514,5 +515,55 @@ describe('an answer the interaction does not hold', () => {
         vi.fn()
       )
     ).rejects.toMatchObject({ name: 'InteractionExpiredError' });
+  });
+});
+
+describe('an answer given after the codes expired', () => {
+  /** Finish the interaction that found `started`'s code with `outcome`, five minutes and a second later. */
+  async function finishLate(outcome: DeviceOutcome): Promise<string> {
+    const { deviceCode, userCode, record } = await start();
+    vi.setSystemTime(T0 + 301_000);
+    const fastify = {
+      redis,
+      policyStore: { ofRealm: () => ({ policies: { ceremonyApp: { errorPage: null } } }) },
+    } as unknown as FastifyInstance;
+    const realm = { id: REALM, issuer: 'https://auth.example.com' };
+    const finished = {
+      kind: 'finished',
+      purpose: 'device',
+      request: {
+        phase: 'found',
+        client_id: 'device-tv-app',
+        userCode,
+        codeHash: deviceCodeHash(deviceCode),
+        authorizationId: record.id,
+      },
+      transaction: { userId: USER, sid: 'session-a', authTime: T0 - 60_000, amr: [] },
+      continuation: { secrets: [], expiresAt: T0 + 1_800_000 },
+    } as unknown as Extract<InteractionFinished, { readonly purpose: 'device' }>;
+    return finishDeviceInteraction(
+      fastify,
+      { ...request(), realm } as unknown as FastifyRequest,
+      reply(),
+      finished,
+      outcome,
+      vi.fn()
+    );
+  }
+
+  const step = deviceCodeStep();
+  it.each<[string, DeviceOutcome]>([
+    ['confirmation', { kind: 'confirmed' }],
+    ['denial', { kind: 'denied' }],
+    ['consent', { kind: 'consent', step, decision: 'allow', remember: true }],
+    ['refused consent', { kind: 'consent', step, decision: 'deny', remember: false }],
+  ])('decides nothing and ends as expired: a %s', async (_, outcome) => {
+    expect(await finishLate(outcome)).toBe('https://auth.example.com/device/status?result=expired');
+    expect(emitUserEvent).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error: 'expired_token', reason: 'device_authorization_ended' },
+      expect.objectContaining({ actor: 'user' })
+    );
   });
 });
