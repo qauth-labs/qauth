@@ -935,16 +935,17 @@ the API sign-in pages use to reach the engine, with `Cache-Control: public, max-
 the same document the docs site publishes; the [Interaction API](/reference/interaction-api/) page
 describes its operations, steps and versioning rules.
 
-| Endpoint                                              | Method | Purpose                                                                                                                             |
-| ----------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `/interaction/v1-rc.0/{interactionId}`                | GET    | Read the current step and its CSRF value. The interaction id alone is enough; no personal data.                                     |
-| `/interaction/v1-rc.0/{interactionId}/personal`       | GET    | Read the current step's personal data. Needs the flow cookie; refused from another origin.                                          |
-| `/interaction/v1-rc.0/{interactionId}/answer`         | POST   | Answer the current step, as JSON or as a plain HTML form post. A form post gets `303 See Other`.                                    |
-| `/interaction/v1-rc.0/{interactionId}/cancel`         | POST   | Cancel the interaction: the client gets `access_denied`.                                                                            |
-| `/interaction/v1-rc.0/{interactionId}/locale`         | POST   | Choose the language of the interaction's pages: the step read returns it as `chosenLocale`. Answers no step.                        |
-| `/interaction/v1-rc.0/{interactionId}/recovery-codes` | GET    | Download a new recovery-code set as a text file, for a page without JavaScript. Needs the flow cookie; refused from another origin. |
-| `/interaction/v1-rc.0/{interactionId}/qr-code`        | GET    | The TOTP set-up's QR code as an SVG image, for a page without JavaScript. Needs the flow cookie; refused from another origin.       |
-| `/interaction/v1-rc.0/{interactionId}/totp-key`       | GET    | The TOTP set-up's key as plain text, for manual entry without JavaScript. Needs the flow cookie; refused from another origin.       |
+| Endpoint                                              | Method | Purpose                                                                                                                                                                        |
+| ----------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/interaction/v1-rc.0/{interactionId}`                | GET    | Read the current step and its CSRF value. The interaction id alone is enough; no personal data.                                                                                |
+| `/interaction/v1-rc.0/{interactionId}/personal`       | GET    | Read the current step's personal data. Needs the flow cookie; refused from another origin.                                                                                     |
+| `/interaction/v1-rc.0/{interactionId}/answer`         | POST   | Answer the current step, as JSON or as a plain HTML form post. A form post gets `303 See Other`.                                                                               |
+| `/interaction/v1-rc.0/{interactionId}/cancel`         | POST   | Cancel the interaction: the client gets `access_denied`.                                                                                                                       |
+| `/interaction/v1-rc.0/{interactionId}/locale`         | POST   | Choose the language of the interaction's pages: the step read returns it as `chosenLocale`. Answers no step.                                                                   |
+| `/interaction/v1-rc.0/{interactionId}/recovery-codes` | GET    | Download a new recovery-code set as a text file, for a page without JavaScript. Needs the flow cookie; refused from another origin.                                            |
+| `/interaction/v1-rc.0/{interactionId}/qr-code`        | GET    | The QR code of the TOTP set-up, or of a wallet's presentation request, as an SVG image, for a page without JavaScript. Needs the flow cookie; refused from another origin.     |
+| `/interaction/v1-rc.0/{interactionId}/totp-key`       | GET    | The TOTP set-up's key as plain text, for manual entry without JavaScript. Needs the flow cookie; refused from another origin.                                                  |
+| `/interaction/v1-rc.0/{interactionId}/wallet-status`  | GET    | How a wallet's presentation stands: `pending`, `ready` to answer the step, or `moved` on to another. It completes nothing. Needs the flow cookie; refused from another origin. |
 
 A new recovery-code set's codes are shown once (#650): the first personal read or download with
 the flow cookie takes them, and a later one gets `410` `already_shown`. A `HEAD` takes nothing.
