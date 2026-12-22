@@ -46,6 +46,7 @@ nodes:
       ]
     script: optional
     frame: never
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   heading:
     type: text
     component: Heading
@@ -59,17 +60,20 @@ nodes:
         noAccountLeft,
         interaction_expired.no_flow_cookie,
       ]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   leadLine:
     type: text
     component: Text
     text: { key: Chooser.lead }
     in: [showingStep, showingPersonal, listUnavailable, noAccountLeft]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   # Only in a browser with no JavaScript.
   needsScriptLine:
     type: text
     component: Text
     text: { key: Chooser.needsScript }
     in: [showingStep]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   # Only while the script reads the list.
   loadingLine:
     type: text
@@ -77,6 +81,7 @@ nodes:
     role: status
     text: { key: Chooser.loading }
     in: [showingStep]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   # The step's error, when the account an answer named could not be used.
   unavailableAlert:
     type: text
@@ -85,6 +90,7 @@ nodes:
     text: { key: Chooser.unavailable }
     in: [showingStep, showingPersonal]
     when: "answer == 'endedSince' or answer == 'neverListed'"
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   accountButton:
     type: action
     component: Button
@@ -95,6 +101,7 @@ nodes:
     repeat: accounts
     emits: ANSWER
     in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   signOutButton:
     type: action
     component: Button
@@ -105,17 +112,20 @@ nodes:
     repeat: accounts
     emits: ANSWER
     in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   failedAlert:
     type: text
     component: Alert
     role: alert
     text: { key: Chooser.failed.title }
     in: [listUnavailable]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   failedDescription:
     type: text
     component: Text
     text: { key: Chooser.failed.description }
     in: [listUnavailable]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   retryLink:
     type: action
     component: LinkButton
@@ -125,22 +135,26 @@ nodes:
     text: { key: Chooser.failed.retry }
     emits: READ
     in: [listUnavailable]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   endedAlert:
     type: text
     component: Alert
     role: alert
     text: { key: Chooser.ended.title }
     in: [interaction_expired.no_flow_cookie]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   endedDescription:
     type: text
     component: Text
     text: { key: Chooser.ended.description }
     in: [interaction_expired.no_flow_cookie]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   endedAction:
     type: text
     component: Text
     text: { key: Chooser.ended.action }
     in: [interaction_expired.no_flow_cookie]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
   anotherButton:
     type: action
     component: Button
@@ -150,6 +164,7 @@ nodes:
     text: { key: Chooser.another }
     emits: SWITCH
     in: [showingStep, showingPersonal, listUnavailable, noAccountLeft]
+    source: apps/ceremony-app/src/screens/select-account/select-account-screen.tsx
 
 edges:
   - { triggers: [accountButton, checkingAnswer] }

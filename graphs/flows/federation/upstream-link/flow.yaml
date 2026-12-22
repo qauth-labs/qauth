@@ -315,7 +315,7 @@ states:
     description: >-
       The Interaction API checks the origin, the flow cookie and the step's CSRF value on every answer; another
       browser holds no flow cookie of the interaction.
-    source: apps/auth-server/src/app/helpers/interaction.ts:636
+    source: apps/auth-server/src/app/helpers/interaction.ts:640
     always:
       - guard: answeredElsewhere
         target: interaction_expired.other_browser
@@ -428,7 +428,7 @@ states:
 
   checkingSignIn:
     title: Link only after a sign-in that succeeded in the interaction's own browser
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1104
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1109
     always:
       - guard: answeredElsewhere
         target: interaction_expired.other_browser
@@ -439,7 +439,7 @@ states:
       - target: linking
         effect: [signIn]
         say: 'the sign-in finished: the account it proved is the one the identity joins'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1132
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1137
 
   linking:
     title: Link the identity under the account's row lock
@@ -461,7 +461,7 @@ states:
 
   decidingLink:
     title: Go on as the link's transaction answered
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1139
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1144
     always:
       - guard: "linkCheck == 'takenMeanwhile'"
         target: link_refused.already_linked
@@ -560,7 +560,7 @@ states:
       for an account page's link. The same at the Interaction API's last answer, at the provider's callback whose
       proof finished the sign-in (#1080), and at the account page's finish.
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1144
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1149
     response:
       status: 303
       headers:

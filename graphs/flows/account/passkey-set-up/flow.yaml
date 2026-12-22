@@ -167,13 +167,13 @@ states:
       The request is decided as one with no browser session, so it signs in. The interaction holds the request with its
       qauth_action, which every round of its sign-in reads: a fresh sign-in, the passkey enrolment asked for, and no
       switch to a registration. The browser is sent to the ceremony page with the interaction id.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:364
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:358
     invoke: { external: interactionStore }
     on:
       DONE:
         target: signingIn
         say: 'the interaction starts: 302 to the ceremony page'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:401
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:395
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
