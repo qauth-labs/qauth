@@ -78,7 +78,7 @@
     // snapshots (#472, `pnpm nx test ui -u`); the test compares them byte for byte.
     "libs/ui/src/styles/theme.css",
     "libs/ui/src/styles/tailwind-theme.css",
-    // The 412 schema findings of #565's draft bindings, taken from the SARIF
+    // The 223 schema findings of #565's draft bindings, taken from the SARIF
     // `delurio check graphs --format sarif` writes and kept one finding to a
     // line, so a change to the list reads line by line; graphs:check reads it
     // as its baseline, and #565 deletes it.
