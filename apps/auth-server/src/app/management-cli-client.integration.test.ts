@@ -45,10 +45,9 @@ import {
  *   on first use, as for any third-party client, and at every sign-in after
  *   it: a remembered decision never gives a public loopback client a
  *   management token unasked (draft-ietf-oauth-v2-1@17 §7.3.1). It yields a
- *   token the management API takes: `/api/clients`, `/api/consents`, the
- *   developer API and a dynamic registration's attribution. Not
- *   `/auth/logout`, which signs the user out everywhere and stays the
- *   portal's.
+ *   token the management API takes: `/api/clients`, the developer API and a
+ *   dynamic registration's attribution. Not `/auth/logout`, which signs the
+ *   user out everywhere and stays the portal's.
  * - The same client without the flag gets a token `assertManagementToken`
  *   refuses, and so does the listed one once the operator takes it off. The
  *   developer API's own guard reads the audience, which only an operator
@@ -379,7 +378,7 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     expect(listed.statusCode, listed.body).toBe(200);
     const consents = await app().inject({
       method: 'GET',
-      url: '/api/consents',
+      url: '/developer/v1-rc.0/consents',
       headers: bearer(first.accessToken),
     });
     expect(consents.statusCode, consents.body).toBe(200);

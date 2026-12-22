@@ -1,13 +1,11 @@
-import { useSearch } from '@tanstack/react-router';
-
 import { useTraceId } from '../routes/__root';
 import { headTranslator, pageTitle, sectionName } from './console-shell';
 import { type SectionId, SectionPage } from './section';
 
 /**
- * WHAT EVERY SECTION'S ROUTE SHARES (#684): its page title, its page in the
- * section's state, and the loading and error states it renders inside the
- * shell (`pendingComponent`, `errorComponent`).
+ * WHAT EVERY SECTION'S ROUTE SHARES (#684): its page title, and the loading
+ * and error states it renders inside the shell (`pendingComponent`,
+ * `errorComponent`).
  *
  * The browser checks of apps/ui-checks open each state by its address. A
  * section shows its loading and error states only while it loads or after a
@@ -18,30 +16,12 @@ import { type SectionId, SectionPage } from './section';
  */
 export const STATE_PREVIEW: boolean = import.meta.env.MODE === 'checks';
 
-/** A state the checks' build shows by `?state=`. */
-type PreviewState = 'loading' | 'error';
-
-/** A section route's search: `state` in the checks' build alone, nothing in any other. */
-export function previewSearch(search: Record<string, unknown>): { state?: PreviewState } {
-  if (!STATE_PREVIEW) return {};
-  const state = search['state'];
-  return state === 'loading' || state === 'error' ? { state } : {};
-}
-
 /** A section route's `head`: the section's name, then the console's. */
 export function sectionHead(section: SectionId) {
   return ({ matches }: { matches: readonly { routeId: string; loaderData?: unknown }[] }) => {
     const translator = headTranslator(matches);
     return { meta: [{ title: pageTitle(translator, sectionName(translator.t, section)) }] };
   };
-}
-
-/** A section's page as its route shows it: empty, until the section is built. */
-export function SectionRoutePage({ section }: { readonly section: SectionId }) {
-  const traceId = useTraceId();
-  const search = useSearch({ strict: false }) as { readonly state?: PreviewState };
-  const state = STATE_PREVIEW && search.state !== undefined ? search.state : 'empty';
-  return <SectionPage section={section} state={state} traceId={traceId} />;
 }
 
 /** A section's loading state, while its route loads. */

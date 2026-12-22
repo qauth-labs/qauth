@@ -14,16 +14,17 @@ vi.mock('../../config/env', () => ({
   },
 }));
 
-import { developerConsentSchema } from '../schemas/family-consents';
+import { familyConsentSchema } from '../schemas/family-consents';
 import type { ConsentWithClient } from './consent-management';
-import { toDeveloperConsent } from './family-consents';
+import { toFamilyConsent } from './family-consents';
 
 /**
- * The developer API's representation of a consent names its client by the
- * client display rules (#915), the rules the consent screen uses (#593,
- * ADR-019 Decision 6). The developer portal's `/consents` page renders that
- * member, so a name the client declared about itself is only ever its
- * labelled declared name, never the app's identity.
+ * The account and developer APIs' representation of a consent names its
+ * client by the client display rules (#915, #691), the rules the consent
+ * screen uses (#593, ADR-019 Decision 6). The account console's connected
+ * apps and the developer portal's `/consents` page render that member, so a
+ * name the client declared about itself is only ever its labelled declared
+ * name, never the app's identity.
  */
 
 const GRANTED_AT = Date.parse('2026-11-02T10:00:00.000Z');
@@ -49,15 +50,15 @@ function row(client: Partial<ConsentWithClient> = {}): ConsentWithClient {
   };
 }
 
-/** `toDeveloperConsent`, checked against the route's response schema on every call. */
+/** `toFamilyConsent`, checked against the route's response schema on every call. */
 function represent(consent: ConsentWithClient) {
-  const result = toDeveloperConsent(consent);
-  expect(developerConsentSchema.safeParse(result).success).toBe(true);
+  const result = toFamilyConsent(consent);
+  expect(familyConsentSchema.safeParse(result).success).toBe(true);
   return result;
 }
 
-describe('toDeveloperConsent (#915)', () => {
-  it("keeps the family's members and adds the client's display data", () => {
+describe('toFamilyConsent (#915, #691)', () => {
+  it("names the grant's client by its display data", () => {
     expect(represent(row())).toEqual({
       id: '0199fa10-5c6d-7e8f-9a0b-1c2d3e4f5a6b',
       client_id: 'https://notes.example.com/client.json',

@@ -207,8 +207,16 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /developer/v1-rc.0/realm',
 ];
 
-/** The routes removed since: the metrics moved to the internal listener (#500). */
-const DEFAULT_ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set(['GET /metrics']);
+/**
+ * The routes removed since: the metrics moved to the internal listener
+ * (#500), and the account API replaced the old consent routes (#691).
+ */
+const DEFAULT_ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
+  'GET /metrics',
+  'DELETE /api/consents/:id',
+  'DELETE /consents/:id',
+  'GET /api/consents',
+]);
 
 /**
  * The `GET` routes with no `HEAD` beside them: an AuthMethod's routes, which

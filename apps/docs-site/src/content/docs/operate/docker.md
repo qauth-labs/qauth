@@ -1074,8 +1074,8 @@ Its entry in the `db:seed-oauth-clients` manifest:
   (`/developer/v1-rc.0`) reads that audience alone: it takes the token of
   any client an operator lists it on, with or without the flag.
 - `management_api_access: true` lets the routes `assertManagementToken`
-  guards take the client's tokens as well: the deprecated `/api/clients` and
-  `/api/consents`, and the developer a dynamic registration is attributed
+  guards take the client's tokens as well: the deprecated `/api/clients`, and
+  the developer a dynamic registration is attributed
   to. Left out or `false`, they refuse its tokens. `POST /auth/logout` takes
   only the system client's tokens either way.
 - Every other check stays: the token's only audience is the developer API's

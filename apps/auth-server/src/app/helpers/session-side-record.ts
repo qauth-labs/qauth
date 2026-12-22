@@ -26,10 +26,10 @@ export interface SessionSideRecord {
   /** Consent screen CSRF token (double-submit), burned on the consent POST. */
   csrfToken?: string;
   /**
-   * CSRF token for the cookie-authed JSON API (e.g. `DELETE /consents/:id`).
+   * CSRF token for the cookie-authed JSON API (`POST /auth/link/wallet`).
    * Distinct from {@link csrfToken} (which the consent screen burns after use)
    * so the two flows don't invalidate each other. Long-lived per session —
-   * minted lazily by the GET that lists consents, validated via the
+   * minted lazily by the deprecated `GET /consents`, validated via the
    * `X-CSRF-Token` header on state-changing JSON requests. The custom header
    * forces a CORS preflight, so naive cross-site CSRF is blocked even before
    * the token comparison runs.

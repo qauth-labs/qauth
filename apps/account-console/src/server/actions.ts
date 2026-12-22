@@ -13,6 +13,7 @@ import {
   TOTP_REMOVE,
   TOTP_REMOVE_ACTION,
 } from './authenticator-app';
+import { CONNECTED_APP_REMOVE, CONNECTED_APP_REMOVE_ACTION } from './connected-apps';
 import {
   PASSKEY_ADD,
   PASSKEY_ADD_ACTION,
@@ -59,6 +60,8 @@ import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
  * - `addressChange.start` and `addressChange.confirm` (#690): the address
  *   page's start of a change, which mails a code to the new address, and its
  *   completion with that code (`addresses.ts`).
+ * - `connectedApps.remove` (#691): the connected apps section's removal of an
+ *   app's access (`connected-apps.ts`).
  */
 export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [PASSWORD_CHANGE_ACTION]: PASSWORD_CHANGE,
@@ -75,4 +78,5 @@ export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [SECURITY_LOG_REPORT_ACTION]: SECURITY_LOG_REPORT,
   [ADDRESS_CHANGE_START_ACTION]: ADDRESS_CHANGE_START,
   [ADDRESS_CHANGE_CONFIRM_ACTION]: ADDRESS_CHANGE_CONFIRM,
+  [CONNECTED_APP_REMOVE_ACTION]: CONNECTED_APP_REMOVE,
 });

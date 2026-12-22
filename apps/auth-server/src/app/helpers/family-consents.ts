@@ -13,8 +13,6 @@ import { type PageQuery, pageQuerySchema, pageSchema } from '../api-conventions/
 import { rfc3339 } from '../api-conventions/time';
 import {
   consentParamsSchema,
-  type DeveloperConsent,
-  developerConsentSchema,
   type FamilyConsent,
   familyConsentSchema,
 } from '../schemas/family-consents';
@@ -34,12 +32,13 @@ import { requestRealm } from './request-realm';
  * a token for one family never reaches the other's.
  *
  * - The account API, `/account/v1-rc.1/consents`, is the account console's
- *   (v0.4), which calls it from its backend with a Bearer or DPoP token for
- *   the account audience.
+ *   connected apps (#691), which calls it from its backend with a Bearer or
+ *   DPoP token for the account audience.
  * - The developer API, `/developer/v1-rc.0/consents`, is the developer
- *   portal's until the consents page moves to the account console. Its
- *   representation adds `client`, who the client is by the client display
- *   rules (#915), which the portal's page names each client by.
+ *   portal's, until the portal's own consents page is removed.
+ *
+ * Both name each client by `client`, who it is by the client display rules
+ * (#915), which the two pages show.
  *
  * Each family's route module registers the two routes with its own path
  * literals (`routes/account/consents.ts`, `routes/developer/consents.ts`), so
@@ -47,8 +46,8 @@ import { requestRealm } from './request-realm';
  * options and handlers.
  *
  * Ownership and the revocation's event are `helpers/consent-management.ts`',
- * shared with the deprecated `/api/consents` and `/consents`: a consent of
- * another user, or of another realm, is 404, as one that does not exist.
+ * shared with the admin API's: a consent of another user, or of another
+ * realm, is 404, as one that does not exist.
  *
  * The guard (`requireFamilyToken`) resolves the token's subject in the
  * request's realm (#869), and the routes look the consents up in
@@ -90,27 +89,16 @@ function requireTokenUserId(request: FastifyRequest): string {
   return sub;
 }
 
-/** The representation of one consent. */
-function toFamilyConsent(row: ConsentWithClient): FamilyConsent {
-  return {
-    id: row.id,
-    client_id: row.clientClientId,
-    client_name: row.clientName,
-    scopes: row.scopes,
-    grantedAt: rfc3339(row.grantedAt),
-  };
-}
-
 /**
- * The developer API's representation of one consent (#915): the family's,
- * and its client as the client display rules say who it is, from the auth
- * server's own records (`clientDisplay`, ADR-019 Decision 6). The same rules
- * describe the client on the consent screen, so the developer portal's
- * consents page names a client the way the screen did when the grant was
- * given: what the server verified first, the declared name only as declared.
- * No code goes anywhere from a list, so no redirect URI is passed.
+ * The representation of one consent: the grant, and its client as the client
+ * display rules say who it is, from the auth server's own records
+ * (`clientDisplay`, ADR-019 Decision 6, #915). The same rules describe the
+ * client on the consent screen, so a list of apps names a client the way the
+ * screen did when the grant was given: what the server verified first, the
+ * declared name only as declared. No code goes anywhere from a list, so no
+ * redirect URI is passed.
  */
-export function toDeveloperConsent(row: ConsentWithClient): DeveloperConsent {
+export function toFamilyConsent(row: ConsentWithClient): FamilyConsent {
   const { kind, verifiedDomain, declaredName, newClient } = clientDisplay({
     clientId: row.clientClientId,
     name: row.clientName,
@@ -120,7 +108,11 @@ export function toDeveloperConsent(row: ConsentWithClient): DeveloperConsent {
     verifiedDomain: row.clientVerifiedDomain,
   });
   return {
-    ...toFamilyConsent(row),
+    id: row.id,
+    client_id: row.clientClientId,
+    client_name: row.clientName,
+    scopes: row.scopes,
+    grantedAt: rfc3339(row.grantedAt),
     client: {
       kind,
       ...(verifiedDomain === undefined ? {} : { verifiedDomain }),
@@ -152,12 +144,6 @@ export function familyConsentRoutes(family: ConsentFamily): {
     { subjects: ['user'] }
   );
   const tags = [family === 'account' ? 'Account API' : 'Developer API'];
-  // The developer API names each client by the display rules (#915). The
-  // account API keeps the representation its contract states; the contract
-  // leaves the display data to a later version.
-  const item: (row: ConsentWithClient) => FamilyConsent | DeveloperConsent =
-    family === 'developer' ? toDeveloperConsent : toFamilyConsent;
-  const itemSchema = family === 'developer' ? developerConsentSchema : familyConsentSchema;
 
   return {
     list: {
@@ -174,7 +160,7 @@ export function familyConsentRoutes(family: ConsentFamily): {
         ...read.schema,
         'x-qauth-errors': [400, 401, 403],
         querystring: pageQuerySchema,
-        response: { 200: pageSchema(itemSchema) },
+        response: { 200: pageSchema(familyConsentSchema) },
       },
       config: { surface: 'api' },
       handler: async (request, reply) => {
@@ -183,7 +169,7 @@ export function familyConsentRoutes(family: ConsentFamily): {
           list: `${family}.consents`,
           limit: request.query.limit,
           cursor: request.query.cursor,
-          item,
+          item: toFamilyConsent,
         });
         // Per-user data: keep it out of any shared or proxy cache.
         reply.header('Cache-Control', 'no-store');

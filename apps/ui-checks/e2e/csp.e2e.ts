@@ -3950,3 +3950,121 @@ test.describe('the account console’s security log', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #691: the account console's connected apps, with JavaScript on, under the console's own policy.
+// The person the checks server signed in to the fake realm let four apps use their account
+// (apps/account-console/src/testing/fake-account-realm.ts): an unverified one, one verified at its
+// own host, one an admin registered and one on a shared hosting address. "Remove access" asks
+// first, in a modal dialog that keeps the focus inside while it is open and gives it back to the
+// button that opened it when it closes, by Escape or by Cancel; that check removes nothing, as
+// every check of the console shares the person's apps. The one that removes an app signs in a
+// person of its own, a new one each run (as #687's).
+test.describe('the account console’s connected apps', () => {
+  const appsTarget = TARGETS.find((target) => target.id === 'account-console/connected-apps');
+  test.skip(appsTarget === undefined, 'the account console is not among the apps checked');
+
+  test('asks first in a dialog that keeps the focus, and gives it back when it closes', async ({
+    page,
+  }) => {
+    const apps = appsTarget as NonNullable<typeof appsTarget>;
+    const policy = await watchPolicy(page);
+    await page.goto(apps.url, { waitUntil: 'networkidle' });
+    const list = page.getByRole('region', { name: 'Apps with access to your account' });
+    const entries = list.locator('[data-connected-app]');
+    await expect(entries).toHaveCount(4);
+    // Each app leads with what the server verified, or that it verified nothing.
+    await expect(list.getByRole('heading', { level: 3 })).toHaveText([
+      'Unverified app',
+      'notes.example.com',
+      'dashboard.example.org',
+      'quick-tasks.pages.example',
+    ]);
+    const notes = entries.filter({ has: page.getByRole('heading', { name: 'notes.example.com' }) });
+    const opener = notes.getByRole('button', { name: 'Remove access' });
+    await expect(opener).toHaveAccessibleDescription(
+      'notes.example.com Name given by the app: Example Notes'
+    );
+    const dialog = page.getByRole('alertdialog', { name: "Remove this app's access?" });
+    const focusInDialog = () =>
+      page.evaluate(
+        () =>
+          document.querySelector('[role="alertdialog"]')?.contains(document.activeElement) ?? false
+      );
+
+    // By keyboard: the opener, then Enter. The dialog moves the focus in a frame after it
+    // shows, so the check waits for it rather than reading it once.
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('notes.example.com');
+    await expect.poll(focusInDialog, { message: 'when it opens' }).toBe(true);
+    // Tab and Shift+Tab go round inside it, past every control and back, never out.
+    for (let step = 0; step < 4; step += 1) {
+      await page.keyboard.press('Tab');
+      await expect.poll(focusInDialog, { message: `after Tab ${step + 1}` }).toBe(true);
+    }
+    for (let step = 0; step < 4; step += 1) {
+      await page.keyboard.press('Shift+Tab');
+      await expect.poll(focusInDialog, { message: `after Shift+Tab ${step + 1}` }).toBe(true);
+    }
+    // Escape closes it, removing nothing, and the focus is back on the opener.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    // Cancel does the same.
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expect(entries).toHaveCount(4);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('removes an app’s access by keyboard, and moves the focus to what it says', async ({
+    browser,
+  }) => {
+    const front = new URL((appsTarget as NonNullable<typeof appsTarget>).url).origin;
+    const context = await browser.newContext();
+    try {
+      await context.addCookies([
+        { name: 'qauth-checks-own-browser', value: '1', url: front },
+        { name: 'fake-realm-person', value: randomUUID(), url: front },
+      ]);
+      const page = await context.newPage();
+      const policy = await watchPolicy(page);
+      await page.goto(`${front}/auth/login?returnTo=${encodeURIComponent('/connected-apps')}`, {
+        waitUntil: 'networkidle',
+      });
+      const entries = page.locator('[data-connected-app]');
+      await expect(entries).toHaveCount(4);
+      const notes = entries.filter({
+        has: page.getByRole('heading', { name: 'notes.example.com' }),
+      });
+      await notes.getByRole('button', { name: 'Remove access' }).focus();
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('alertdialog', { name: "Remove this app's access?" });
+      await dialog.getByRole('button', { name: 'Remove access' }).focus();
+      await page.keyboard.press('Enter');
+
+      await expect(dialog).toHaveCount(0);
+      await expect(notes).toHaveCount(0);
+      const outcome = page.locator('[data-removal-outcome]');
+      await expect(outcome).toContainText('Access removed: notes.example.com.');
+      await expect(outcome).toBeFocused();
+      await expect(entries).toHaveCount(3);
+      // The account holds it so: the page loaded again does not list it.
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(entries).toHaveCount(3);
+      await expect(notes).toHaveCount(0);
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+});

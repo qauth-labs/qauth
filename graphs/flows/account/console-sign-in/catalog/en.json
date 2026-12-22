@@ -25,8 +25,6 @@
   "AccountSignIn.section.sessions.intro": "The browsers and devices where you are signed in.",
   "AccountSignIn.section.securityLog.intro": "Recent sign-ins and changes to your account.",
   "AccountSignIn.section.connectedApps.intro": "The apps you let use your account, and what each of them may do.",
-  "AccountSignIn.section.empty.heading": "Nothing to show yet",
-  "AccountSignIn.section.empty.body": "When there is something here, you will see it on this page.",
   "AccountSignIn.section.loading": "Loading…",
   "AccountSignIn.section.error.title": "This section could not be loaded",
   "AccountSignIn.section.error.description": "Your account is unchanged. The account console could not read this section's details.",

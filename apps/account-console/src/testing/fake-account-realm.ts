@@ -61,6 +61,10 @@
  *   a new sign-in address ends the person's other sessions and every
  *   refresh token of theirs. What it mails is kept in its mailbox
  *   ({@link FakeAccountRealm.mailbox}).
+ *   It lists each person's consents and removes one as QAuth does (#691),
+ *   with no fresh sign-in asked: a page at a time, each app named by the
+ *   client display rules, and a consent that is another person's, or was
+ *   removed before, is `not_found`.
  * - For a browser (`browser`, the browser checks' server alone): the person a
  *   {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, so a check can
  *   sign in a person of its own, and the passkey set-up is a page on
@@ -570,6 +574,111 @@ export const DEFAULT_SIGN_IN_METHODS: FakeSignInMethods = Object.freeze({
   freshAuthenticationFactor: 'pwd',
 });
 
+/** A consent of a person at the fake realm, as `GET /consents` answers it. */
+export interface FakeConsent {
+  readonly id: string;
+  readonly client_id: string;
+  readonly client_name: string;
+  readonly client: {
+    readonly kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+    readonly verifiedDomain?: {
+      readonly host: string;
+      readonly registrableDomain: string;
+      readonly sharedHosting: boolean;
+    };
+    readonly declaredName?: string;
+    readonly newClient: boolean;
+  };
+  readonly scopes: readonly string[];
+  readonly grantedAt: string;
+}
+
+/** The consent of an app that registered itself: nothing about it is verified, and it is new. */
+export const PRINTER_CONSENT_ID = 'c0000001-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+/** The consent of an app whose details are published at its own host. */
+export const NOTES_CONSENT_ID = 'c0000002-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+/** The consent of an app an admin of the realm registered. */
+export const DASHBOARD_CONSENT_ID = 'c0000003-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+/** The consent of an app whose host is on a shared hosting service. */
+export const SHARED_CONSENT_ID = 'c0000004-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+/** Another person's consent, which the person may not remove. */
+export const OTHER_PERSON_CONSENT_ID = 'd0000001-1a2b-4c3d-8e4f-5a6b7c8d9e0f';
+
+/** The consents every person but {@link OTHER_SUBJECT} starts with, the newest first. */
+const SEEDED_CONSENTS: readonly FakeConsent[] = [
+  {
+    id: PRINTER_CONSENT_ID,
+    client_id: 'dcr-1a2b3c4d5e6f',
+    client_name: 'Photo Printer',
+    client: { kind: 'unverified', declaredName: 'Photo Printer', newClient: true },
+    scopes: ['openid', 'photos:read'],
+    grantedAt: '2026-12-19T19:41:10Z',
+  },
+  {
+    id: NOTES_CONSENT_ID,
+    client_id: 'https://notes.example.com/oauth/client.json',
+    client_name: 'Example Notes',
+    client: {
+      kind: 'cimd',
+      verifiedDomain: {
+        host: 'notes.example.com',
+        registrableDomain: 'example.com',
+        sharedHosting: false,
+      },
+      declaredName: 'Example Notes',
+      newClient: false,
+    },
+    scopes: ['openid', 'profile', 'email', 'offline_access'],
+    grantedAt: '2026-12-12T15:03:27Z',
+  },
+  {
+    id: DASHBOARD_CONSENT_ID,
+    client_id: 'team-dashboard',
+    client_name: 'Team Dashboard',
+    client: {
+      kind: 'admin_registered',
+      verifiedDomain: {
+        host: 'dashboard.example.org',
+        registrableDomain: 'example.org',
+        sharedHosting: false,
+      },
+      declaredName: 'Team Dashboard',
+      newClient: false,
+    },
+    scopes: ['openid', 'agent:readonly', 'reports:read'],
+    grantedAt: '2026-11-04T09:30:00Z',
+  },
+  {
+    id: SHARED_CONSENT_ID,
+    client_id: 'https://quick-tasks.pages.example/client.json',
+    client_name: 'Quick Tasks',
+    client: {
+      kind: 'cimd',
+      verifiedDomain: {
+        host: 'quick-tasks.pages.example',
+        registrableDomain: 'quick-tasks.pages.example',
+        sharedHosting: true,
+      },
+      declaredName: 'Quick Tasks',
+      newClient: false,
+    },
+    scopes: ['openid', 'email'],
+    grantedAt: '2026-10-02T06:20:00Z',
+  },
+];
+
+/** The other person's one consent. */
+const OTHER_CONSENTS: readonly FakeConsent[] = [
+  {
+    id: OTHER_PERSON_CONSENT_ID,
+    client_id: 'dcr-9f8e7d6c5b4a',
+    client_name: 'Private Journal',
+    client: { kind: 'unverified', declaredName: 'Private Journal', newClient: false },
+    scopes: ['openid'],
+    grantedAt: '2026-12-01T10:05:00Z',
+  },
+];
+
 /** One request the console sent. */
 export interface RecordedRequest {
   readonly method: string;
@@ -712,6 +821,10 @@ export interface FakeAccountRealm {
   addressCodeOf(subject: string): string | undefined;
   /** Every mail the realm sent, in order. */
   mailbox(): readonly FakeMail[];
+  /** `subject`'s consents now, the newest first. */
+  consentsOf(subject: string): readonly FakeConsent[];
+  /** Give `subject` these consents, from now on. */
+  setConsents(subject: string, consents: readonly FakeConsent[]): void;
 }
 
 /** A private JWK and its public half, for the console's client. */
@@ -851,6 +964,9 @@ export async function createFakeAccountRealm(
     return app === undefined ? signInMethods(subject).totp.enabled : app !== null;
   };
   /** `subject`'s passkeys, the newest first. */
+  const consents = new Map<string, readonly FakeConsent[]>();
+  const consentsHeld = (subject: string): readonly FakeConsent[] =>
+    consents.get(subject) ?? (subject === OTHER_SUBJECT ? OTHER_CONSENTS : SEEDED_CONSENTS);
   const passkeysHeld = (subject: string): readonly FakePasskey[] =>
     [...(passkeys.get(subject) ?? [])].sort(
       (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
@@ -1452,6 +1568,53 @@ document.getElementById('create').addEventListener('click', async () => {
     return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   }
 
+  /**
+   * `GET /consents`, as QAuth answers it: the person's, the newest first, a
+   * page at a time; the cursor names where the next page starts (base64url,
+   * opaque to the console).
+   */
+  function listConsents(held: IssuedToken, query: URLSearchParams): Response {
+    const limitText = query.get('limit') ?? '50';
+    const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
+    if (limit < 1 || limit > 200) return problem(400, 'validation_error', 'Bad Request');
+    const cursor = query.get('cursor');
+    const offset =
+      cursor === null ? 0 : Number(Buffer.from(cursor, 'base64url').toString('utf8') || 'none');
+    if (!Number.isInteger(offset) || offset < 0) {
+      return problem(400, 'invalid_cursor', 'Bad Request');
+    }
+    const theirs = consentsHeld(held.subject);
+    return json(
+      200,
+      {
+        items: theirs.slice(offset, offset + limit),
+        nextCursor:
+          offset + limit < theirs.length
+            ? Buffer.from(String(offset + limit), 'utf8').toString('base64url')
+            : null,
+      },
+      { 'cache-control': 'no-store' }
+    );
+  }
+
+  /**
+   * `DELETE /consents/{consentId}`, as QAuth answers it. Another person's
+   * consent, or one removed before, is not found, as one that never was.
+   */
+  function removeConsent(held: IssuedToken, path: string): Response {
+    const id = path.slice('/consents/'.length);
+    const theirs = consentsHeld(held.subject);
+    if (!theirs.some((consent) => consent.id === id)) {
+      return problem(404, 'not_found', 'Not Found');
+    }
+    consents.set(
+      held.subject,
+      theirs.filter((consent) => consent.id !== id)
+    );
+    changes.push({ subject: held.subject, method: 'DELETE', path, body: undefined });
+    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+  }
+
   /** The account API: a live Bearer token, then a read at once or a change with a recent sign-in. */
   function account(request: Request, text: string): Response {
     if (failure !== undefined) {
@@ -1482,6 +1645,13 @@ document.getElementById('create').addEventListener('click', async () => {
     // A report asks for no recent sign-in: it only takes access away.
     if (request.method === 'POST' && path.startsWith('/security-log/')) {
       return reportEntry(held, path);
+    }
+    if (request.method === 'GET' && path === '/consents') {
+      return listConsents(held, url.searchParams);
+    }
+    // Removing an app's access asks for no recent sign-in either.
+    if (request.method === 'DELETE' && path.startsWith('/consents/')) {
+      return removeConsent(held, path);
     }
     // Ending a session asks for no recent sign-in: it only takes access away.
     if (
@@ -1895,5 +2065,9 @@ document.getElementById('create').addEventListener('click', async () => {
       return change === undefined || change.code === null ? undefined : change.code;
     },
     mailbox: () => [...mail],
+    consentsOf: consentsHeld,
+    setConsents(subject, list) {
+      consents.set(subject, [...list]);
+    },
   };
 }

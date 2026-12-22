@@ -227,6 +227,7 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       [
         'ClientReference.client_id',
         'ClientReference.client_name',
+        'ConnectedApp.declaredName',
         'Consent.client_id',
         'Consent.client_name',
         'Device.label',

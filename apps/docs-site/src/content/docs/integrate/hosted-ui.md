@@ -56,7 +56,7 @@ not a raw inline redirect). `POST /ui/consent` submits the decision
 code and redirects to the client's `redirect_uri` exactly as a first visit
 would. The **Remember this decision** checkbox (ticked by default) stores the
 consent, which lets later requests for the same scopes skip the screen and lists
-the client under `/consents`. Unticked, the approval is one-time: nothing is
+the client among the person's connected apps in the account console. Unticked, the approval is one-time: nothing is
 stored, and `/oauth/token` returns no `refresh_token` for that code.
 
 The screen names the client by what the server verified about it, never by the
@@ -107,7 +107,7 @@ text, never anything the client declared:
 
 The second line is the end of the agent's refresh-token family. Without a
 limit each refresh moves the family's end forward, until the user revokes the
-consent under `/consents`, except for a browser-based agent (a public client
+consent in the account console, except for a browser-based agent (a public client
 with an `https` redirect URI), whose family ends when its first refresh token
 expires. With one, the family ends no later than its start
 plus the limit and the end of the browser session behind the code, and that
@@ -121,7 +121,7 @@ the line leaves to this page:
   approval with **Remember this decision** unticked yields no refresh token,
   even under a consent the user remembered on an earlier visit or in another
   tab since: the agent stops when its access token expires. Unticking the box
-  does not remove that earlier consent (revoke it under `/consents`). A
+  does not remove that earlier consent (revoke it in the account console). A
   client whose metadata stops naming it an agent before it redeems the code
   is held to the same rule: the code records that it was approved for an
   agent.
@@ -152,11 +152,8 @@ as that consent is still stored. The page's form says it is that page
 (`stored_consent=1`), and the POST reads it only beside what the session
 bound when the page was shown, so a page with the box, opened before the
 consent was stored and submitted after another tab showed the page without
-it, is still read as the box. The line links to no page yet: the hosted
-pages have none that lists consents, and it will link to the account
-console's applications page once that exists
-([#691](https://github.com/qauth-labs/qauth/issues/691)). Until then the user
-revokes the consent under `/consents`. A client that is not an agent always
+it, is still read as the box. The line links to no page yet: the user
+revokes the consent on the account console's connected apps page. A client that is not an agent always
 sees the box, as a stored consent that covers its request skips the page.
 
 The decision is taken for the page the user saw. A client whose `is_agent`
@@ -186,8 +183,8 @@ consent, an administrative consent:
   security operation only on a token whose sign-in is at most 300 seconds old
   ([Security operations](/reference/security-operations/#fresh-sign-in)).
 - The waiver stores nothing for the user: unless the user once remembered a
-  consent for the client on this screen, the client is not listed under
-  `/consents`. The code records that the waiver let it through, and
+  consent for the client on this screen, the client is not listed among their
+  connected apps. The code records that the waiver let it through, and
   `/oauth/token` holds it to the waiver's rule, never to a stored consent
   (#958). It returns a `refresh_token` for such a code, to a client whose
   `grant_types` list `refresh_token`, only when three things hold at the
@@ -198,7 +195,7 @@ consent, an administrative consent:
   user once remembered a consent that covers the request: for a waived code
   that consent decides nothing. A code the user approved on this screen is
   left to the stored consent, as for any client.
-- A refresh-token family the waiver started has no row under `/consents`, so
+- A refresh-token family the waiver started has no consent to revoke, so
   the user ends it through the browser session it came from, and the
   operator through the client's profile:
   - **The browser session ends.** Signing out of QAuth
@@ -648,7 +645,7 @@ sessions and revokes every refresh token; this browser stays signed in. Ending a
 session, one or all, tells every relying party it signed in to with a
 back-channel logout URI, and revokes the refresh tokens of the sign-ins it
 ends. Among them are the ones a first-party client got from that session
-without a consent screen, which are not listed under `/consents`: ending the
+without a consent screen, which are not among the connected apps: ending the
 session is how the person ends them
 ([A first-party client](#a-first-party-client)). Each change is recorded as a user event:
 `user.password_changed`, `user.credential_added`, `user.credential_removed`,

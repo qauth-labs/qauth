@@ -54,20 +54,19 @@ nothing: it signs no one in and is no proof of a factor.
 
 ## CSRF protection
 
-Four cookie-authenticated, state-changing browser endpoints ship today, and
+These cookie-authenticated, state-changing browser endpoints ship today, and
 **every one of them is CSRF-protected**. They do not all use the same mechanism,
 so check the column before integrating:
 
-| Endpoint                | Token travels as                  | Mechanism                                                                   |
-| ----------------------- | --------------------------------- | --------------------------------------------------------------------------- |
-| `POST /ui/consent`      | `csrf_token` form field           | Session-bound double-submit; token stored in the server-side session.       |
-| `POST /ui/login`        | `csrf_token` form field           | Signed `__Host-qauth_login_csrf` double-submit cookie (pre-authentication). |
-| `POST /ui/wallet-link`  | `csrf_token` form field           | Session cookie + the same signed login-CSRF cookie.                         |
-| `DELETE /consents/{id}` | `X-CSRF-Token` **request header** | Per-session `apiCsrfToken`, echoed from `GET /consents/`.                   |
+| Endpoint                 | Token travels as                  | Mechanism                                                                   |
+| ------------------------ | --------------------------------- | --------------------------------------------------------------------------- |
+| `POST /ui/consent`       | `csrf_token` form field           | Session-bound double-submit; token stored in the server-side session.       |
+| `POST /ui/login`         | `csrf_token` form field           | Signed `__Host-qauth_login_csrf` double-submit cookie (pre-authentication). |
+| `POST /ui/wallet-link`   | `csrf_token` form field           | Session cookie + the same signed login-CSRF cookie.                         |
+| `POST /auth/link/wallet` | `X-CSRF-Token` **request header** | Per-session `apiCsrfToken`, echoed from `GET /consents/`.                   |
 
-`POST /auth/link/wallet` is a JSON API on the same session cookie and also
-requires the `X-CSRF-Token` header; it is registered only when
-`WALLET_FEDERATION_ENABLED` is on.
+`POST /auth/link/wallet` is a JSON API on the same session cookie; it is
+registered only when `WALLET_FEDERATION_ENABLED` is on.
 
 ### `POST /ui/consent` — session-bound double-submit
 

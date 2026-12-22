@@ -237,21 +237,6 @@ describe('the signed-in shell', () => {
     }
   });
 
-  it('shows each section empty until it is built, inside the shell', async () => {
-    const { browser } = await signedIn();
-    // The sign-in and security section is built (#685): `security.test.ts`;
-    // the sessions section (#688): `sessions.test.ts`; the security log
-    // (#689): `security-log.test.ts`; and the profile's email address
-    // (#690): `addresses.test.ts`.
-    const built: readonly string[] = ['/profile', '/security', '/sessions', '/security-log'];
-    for (const path of SECTION_PATHS.filter((section) => !built.includes(section))) {
-      const html = await (await browser.fetch(path)).text();
-      expect(html, path).toContain('data-section-state="empty"');
-      expect(html, path).toContain(en.t('account.section.empty.heading'));
-      expect(html, path).toContain('<nav');
-    }
-  });
-
   it('shows no state preview outside the checks’ build', async () => {
     const { browser } = await signedIn();
     const html = await (await browser.fetch('/profile?state=error')).text();
@@ -270,6 +255,9 @@ describe('the signed-in shell', () => {
     const log = await (await browser.fetch('/security-log?state=empty')).text();
     expect(log).toContain('data-security-log-entry=');
     expect(log).not.toContain(en.t('account.security-log.none'));
+    const apps = await (await browser.fetch('/connected-apps?state=empty')).text();
+    expect(apps).toContain('data-connected-app=');
+    expect(apps).not.toContain(en.t('account.connected-apps.none'));
   });
 
   it('lets its forms lead on to the realm, whose answers they are redirected to', async () => {

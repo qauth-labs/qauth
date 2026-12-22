@@ -11,7 +11,7 @@
 #   have their flows (flows/core/authorize, flows/core/logout). Here the realm is the place the browser is sent to and
 #   comes back from, and the endpoints the console calls are `external` effects: the domain graph holds no entity for
 #   them. Unlike the admin console (flows/admin/console-sign-in) the account console asks for no DPoP-bound token and
-#   serves one realm, its own: the tokens are bearer tokens, and no page of it calls an API while it loads.
+#   serves one realm, its own: the tokens are bearer tokens. What a section reads of the account API is its own flow's.
 # - The sign-in that answers the account API's fresh-authentication challenge is this flow with ?maxAge=<seconds>: the
 #   console keeps the action and the challenge's own flow is flows/account/console-fresh-authentication. The sign-in
 #   that comes back while the browser is signed in replaces its session, and revokes the old one's refresh token; what
@@ -58,8 +58,8 @@ scope:
       store cannot answer'
     - "the pending sign-in the node SDK keeps under the login cookie (in this process's memory), which a callback takes
       once, before any check of the answer"
-    - "the sections' own contents: every section is an empty state today, and each fills its body with its own flow as
-      it is built (ACC-04 to ACC-12)"
+    - "the sections' own contents and what they read of the account API, which each section's own flow draws
+      (flows/account/console-address, -security, -sessions, -security-log and -connected-apps)"
     - 'the action route (flows/account/console-fresh-authentication), whose sign-in again link starts a sign-in here
       with ?maxAge'
 
@@ -126,10 +126,10 @@ context:
       'false': 'the signed-out page is asked for as /signed-out'
       'true': 'it is asked for with ?failed, where a sign-in that did not finish sends the browser'
   section:
-    values: [empty, loading, failed]
+    values: [shown, loading, failed]
     initial: any
     say:
-      empty: "the section has nothing to show: every section's state today"
+      shown: "the section's details are loaded, and it shows its own contents"
       loading: 'the section is still loading its details, which its route shows in place of its body'
       failed: "the section's details could not be loaded, which its route shows as the section's error state"
   freshRequested: { values: [false, true], initial: false }
@@ -447,14 +447,14 @@ states:
       - guard: sectionLoading
         target: page_shown.loading
         say: "the section's route is still loading its details"
-        source: apps/account-console/src/components/section.tsx:108
+        source: apps/account-console/src/components/section.tsx:86
       - guard: sectionFailed
         target: page_shown.error
         say: "the section's details could not be loaded"
-        source: apps/account-console/src/components/section.tsx:103
+        source: apps/account-console/src/components/section.tsx:81
       - target: page_shown
-        say: 'a live session, and a section with nothing to show yet'
-        source: apps/account-console/src/components/section.tsx:108
+        say: 'a live session, and a section with its own contents'
+        source: apps/account-console/src/routes/_signed-in.tsx:45
 
   # The sign-out.
 
@@ -570,25 +570,25 @@ states:
 
   page_shown:
     type: final
-    title: Show the signed-in page, its section empty
+    title: Show the signed-in page, its section's contents in the shell
     description: >-
       The page asked for, in the console's shell: the navigation by section, who is signed in, the sign-out form and
-      the dark mode switch. Every section has nothing to show today.
+      the dark mode switch. What the section shows is its own flow's.
     source: apps/account-console/src/server/handler.ts:324
     response:
       status: 200
       headers:
         Content-Type: text/html
         Cache-Control: no-store
-      body: "the page, in the console's shell, with the empty state of its section"
+      body: "the page, in the console's shell, with its section's own contents"
 
   page_shown.loading:
     type: final
     title: Show the signed-in page, its section loading
     description: >-
-      The section's loading state, in the shell so the navigation stays: no address gives it today, as no section
-      loads anything yet, and the browser checks open it by ?state=loading in their own build.
-    source: apps/account-console/src/components/section.tsx:108
+      The section's loading state, in the shell so the navigation stays, while the section's route loads. No address
+      gives it; the browser checks open it by ?state=loading in their own build.
+    source: apps/account-console/src/components/section.tsx:86
     response:
       status: 200
       headers:
@@ -601,9 +601,8 @@ states:
     title: Show the signed-in page, its section failed
     description: >-
       The section's error state, in the shell so the navigation stays: what happened, what to do, and the request's
-      trace id, with no word of the cause, which goes to the log. No address gives it today, as no section loads
-      anything yet.
-    source: apps/account-console/src/components/section.tsx:103
+      trace id, with no word of the cause, which goes to the log.
+    source: apps/account-console/src/components/section.tsx:81
     response:
       status: 500
       headers:

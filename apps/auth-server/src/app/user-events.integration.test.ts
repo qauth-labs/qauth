@@ -21,6 +21,7 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
 
 /**
  * USER EVENTS THROUGH THE EVENT STORE (#458, ADR-019 Decision 8).
@@ -413,21 +414,23 @@ describe('user events go to the event store (real containers)', () => {
       });
       await codeFlowTokens(app, jar, appClient, secrets);
 
-      const list = await app.inject({
-        method: 'GET',
-        url: '/consents',
-        headers: { cookie: jar.header() as string },
-      });
-      expect(list.statusCode).toBe(200);
-      const { csrfToken } = list.json() as { csrfToken: string };
-      secrets.add(csrfToken);
-
+      // As the account console's backend revokes it (#691).
+      const accountToken = await app.jwtUtils.signAccessToken(
+        { id: realmId },
+        {
+          sub: userId,
+          clientId: 'account-console',
+          aud: API_FAMILY_AUDIENCES.account,
+          scope: API_FAMILY_SCOPES.account.write,
+        }
+      );
+      secrets.add(accountToken);
       const revoke = await app.inject({
         method: 'DELETE',
-        url: `/consents/${consent.id}`,
-        headers: { cookie: jar.header() as string, 'x-csrf-token': csrfToken },
+        url: `/account/v1-rc.1/consents/${consent.id}`,
+        headers: { authorization: `Bearer ${accountToken}` },
       });
-      expect(revoke.statusCode).toBe(204);
+      expect(revoke.statusCode, revoke.body).toBe(204);
 
       const revoked = await eventsOfType(app, 'urn:qauth:event:consent.revoked:v1-rc.0');
       expect(revoked).toHaveLength(1);
@@ -456,16 +459,6 @@ describe('user events go to the event store (real containers)', () => {
       expect(rows[0].revoked).toBeGreaterThan(0);
       expect(rows[0].same).toBe(rows[0].revoked);
       expect(revoked[0].data['revokedRefreshCount']).toBe(rows[0].revoked);
-
-      // A forged revocation (no CSRF token) is refused and recorded.
-      const forged = await app.inject({
-        method: 'DELETE',
-        url: `/consents/${consent.id}`,
-        headers: { cookie: jar.header() as string },
-      });
-      expect(forged.statusCode).toBe(400);
-      const csrf = await eventsOfType(app, 'urn:qauth:event:request.csrf_rejected:v1-rc.0');
-      expect(csrf.map((event) => event.data)).toEqual([{ form: 'consent_revocation' }]);
     });
   }, 120_000);
 

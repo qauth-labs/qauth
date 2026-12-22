@@ -115,7 +115,7 @@ pages:
     title: Nav.connectedApps
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/connected-apps.tsx:16
+    source: apps/account-console/src/routes/_signed-in/connected-apps.tsx:77
   signedOut:
     route: /signed-out
     title: Nav.signedOut
@@ -311,6 +311,11 @@ goals:
   - id: person-reaches-the-sessions
     say: 'A signed-in person reaches their sessions in one click'
     page: sessions
+    for: [signedInPerson]
+    within: 1
+  - id: person-reaches-the-connected-apps
+    say: 'A signed-in person reaches the apps connected to their account in one click'
+    page: connectedApps
     for: [signedInPerson]
     within: 1
 

@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The account console's connected apps** ([#691], ADR-020 §1 and §3,
+  ADR-019 Decision 6). The page lists the apps the person let use their
+  account, the newest first, 50 a page. Each leads with what the server
+  verified, as the consent screen does: the app's host, its registrable
+  domain in bold, or "Unverified app"; the name the app gave itself
+  comes after and is marked as such, with a warning on a shared hosting
+  address and a notice on an app that registered itself recently. It
+  says what the app may do and when it was last allowed. "Remove
+  access", behind a confirmation dialog, ends the consent with the
+  refresh tokens the app holds for the account; an access token it
+  already holds works until it runs out. No recent sign-in is asked, as
+  the change only takes access away. `GET /account/v1-rc.1/consents`
+  now carries the app's display data as `client`, by the client display
+  rules: how it was registered (`kind`), its verified domain, the name
+  it declared and whether it is new.
 - **Changing the sign-in address and the contact address** ([#690],
   ADR-020 §3, ADR-017 Decision 5, ADR-002). The account console's
   profile shows the address the person signs in with and their contact
@@ -676,6 +691,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `?form=advanced` keeps the full form. The wizard is
   `@qauth-labs/ui/client-wizard`, and the admin console's client screens
   show the same one ([#701]).
+
+### Removed
+
+- **The old consent routes** ([#691], ADR-020 §3). The account console
+  lists and disconnects a person's connected apps through the account
+  API, so three routes deprecated since v0.2 are gone and answer `404`:
+  `DELETE /consents/{id}`, `GET /api/consents` and
+  `DELETE /api/consents/{id}`. A script sends the same token to
+  `/developer/v1-rc.0/consents`, whose representation differs (the
+  upgrade guide has the names). `GET /consents` stays, deprecated, for
+  the CSRF token `POST /auth/link/wallet` takes from it, until wallet
+  linking has another source.
 
 ### Security
 
@@ -9951,6 +9978,7 @@ token carries; see Changed.
 [#679]: https://github.com/qauth-labs/qauth/issues/679
 [#680]: https://github.com/qauth-labs/qauth/issues/680
 [#690]: https://github.com/qauth-labs/qauth/issues/690
+[#691]: https://github.com/qauth-labs/qauth/issues/691
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 
 - **Schema**: migration 0012 drops the vestigial

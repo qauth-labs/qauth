@@ -38,8 +38,7 @@ import { isWalletLoginHandle } from '../../helpers/wallet-login-flow';
  * ## CSRF
  *
  * `POST` is state-changing (it writes an `oid4vp_request_states` row) and
- * cookie-authed, so it takes the same defence `DELETE /consents/:id` takes: the
- * caller echoes the per-session `apiCsrfToken` in an `X-CSRF-Token` header. The
+ * cookie-authed, so it carries a CSRF defence: the caller echoes the per-session `apiCsrfToken` in an `X-CSRF-Token` header. The
  * custom header forces a CORS preflight for cross-origin attempts, and the
  * timing-safe comparison closes the same-origin gap `SameSite=Lax` does not.
  * `GET /auth/link/wallet/:handle` is deliberately exempt: it is the polling
@@ -48,9 +47,9 @@ import { isWalletLoginHandle } from '../../helpers/wallet-login-flow';
  * obtain and could not name a handle without.
  *
  * The token is not MINTED here. `GET /consents` is the one place a session's
- * `apiCsrfToken` is created, deliberately: one per-session token rather than one
- * per feature, so a first-party UI does not have to learn which endpoint mints
- * which. A session that has never obtained one therefore cannot start a link
+ * `apiCsrfToken` is created. That route is deprecated, and its list moved to the
+ * account console (#691); it is kept only because this route takes its token from
+ * it, so it can go once this route has another source. A session that has never obtained one therefore cannot start a link
  * through the JSON API — fail-closed, and the browser form at `/ui/wallet-link`
  * (which uses the signed double-submit login-CSRF cookie instead) is unaffected.
  *

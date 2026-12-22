@@ -518,8 +518,7 @@ describe('assembled app — global error handler reachability (#365)', () => {
         { method: 'POST', url: '/auth/resend-verification', payload: { bad: true } },
       ],
       ['GET /api/clients', 'problem', { method: 'GET', url: '/api/clients' }],
-      ['GET /api/consents', 'problem', { method: 'GET', url: '/api/consents' }],
-      ['DELETE /consents/:id', 'problem', { method: 'DELETE', url: '/consents/not-a-uuid' }],
+      ['GET /consents', 'problem', { method: 'GET', url: '/consents' }],
       ['GET /no-such-route', 'problem', { method: 'GET', url: '/no-such-route' }],
     ];
 

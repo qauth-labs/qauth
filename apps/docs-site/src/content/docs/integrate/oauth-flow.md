@@ -485,7 +485,7 @@ Notes:
 - **`refresh_token` is present only when your client's `grant_types` list
   `refresh_token` and the user has a stored consent** for your client that
   covers the granted scopes at every `resource` the token is bound to — the
-  row they can review and revoke under `/consents`. A client registered for
+  row they can review and revoke in the account console. A client registered for
   `authorization_code` alone gets no refresh token, however its consent was
   given: the `refresh_token` grant would refuse it with `unauthorized_client`.
   A consent remembered for one resource server does not cover another. If they
@@ -1510,14 +1510,14 @@ descendant cannot be replayed.
 
 Every way of ending a grant stops new tokens being minted from it:
 
-| Revocation                                                         | Ends                                                                                                                                  |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `/oauth/revoke` with a refresh token                               | That token's whole rotation family                                                                                                    |
-| A replayed refresh token, or a replayed authorization code         | The whole rotation family, and every access token issued in it or from the code (denylisted by `jti` until it would have expired)     |
-| `/oauth/revoke` with an access token                               | That access token (denylisted by `jti` until it would have expired)                                                                   |
-| Consent revocation (`DELETE /consents/{id}`, `/api/consents`)      | The user's refresh tokens and unredeemed authorization codes for that client                                                          |
-| `POST /auth/logout`                                                | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client, and the access token presented |
-| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout)) | One browser session and its unredeemed authorization codes; no refresh token                                                          |
+| Revocation                                                          | Ends                                                                                                                                  |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                    |
+| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code (denylisted by `jti` until it would have expired)     |
+| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                                   |
+| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                          |
+| `POST /auth/logout`                                                 | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client, and the access token presented |
+| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                          |
 
 **Otherwise, access tokens already issued under the grant are not reached.**
 They are stateless JWTs and stay valid until `exp` wherever they are accepted: at resource servers that verify

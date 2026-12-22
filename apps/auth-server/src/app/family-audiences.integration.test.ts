@@ -575,7 +575,7 @@ describe('one audience per API family and a guard for each (#509, real container
       const clients = await call('/api/clients', token);
       expect(clients.statusCode).toBe(200);
       expect(clients.json()).toMatchObject({ clients: [] });
-      expect((await call('/api/consents', token)).statusCode).toBe(200);
+      expect((await call('/developer/v1-rc.0/consents', token)).statusCode).toBe(200);
       expect((await call('/oauth/userinfo', token)).json()).toEqual({ sub: userId });
       expect((await call(probePath('developer'), token)).statusCode).toBe(200);
       expect((await call(probePath('account'), token)).statusCode).toBe(401);
@@ -597,7 +597,7 @@ describe('one audience per API family and a guard for each (#509, real container
         { sub: userId, clientId: 'system', aud: 'system' }
       );
 
-      for (const path of ['/api/clients', '/api/consents', probePath('developer')]) {
+      for (const path of ['/api/clients', probePath('developer')]) {
         expect((await call(path, before)).statusCode, path).toBe(401);
       }
       // For this release a live one still signs out, so a developer whose

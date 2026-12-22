@@ -181,7 +181,7 @@ async function buildApp(): Promise<FastifyInstance> {
     throw Object.assign(new Error('Unauthorized'), { statusCode: 401 });
   });
   app.get('/consents/cookie-only', async () => {
-    throw new SignInRequiredError('Sign in to manage your consents.');
+    throw new SignInRequiredError('Sign in to see your consents.');
   });
 
   // OAuth protocol endpoints.
@@ -684,7 +684,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
           status: 401,
           code: 'unauthorized',
           type: `${PROBLEM_TYPE_BASE}unauthorized`,
-          detail: 'Sign in to manage your consents.',
+          detail: 'Sign in to see your consents.',
           instance: '/consents/cookie-only',
         });
 

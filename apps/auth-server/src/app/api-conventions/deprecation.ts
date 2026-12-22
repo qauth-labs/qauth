@@ -11,8 +11,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 /**
  * When the account and developer routes outside the API families were
- * deprecated (#524): `/api/clients`, `/api/consents` and the cookie
- * `/consents`. The conventions page's Deprecations table lists them.
+ * deprecated (#524): `/api/clients` and the cookie-authenticated `/consents`.
+ * The conventions page's Deprecations table lists them.
  */
 export const LEGACY_ACCOUNT_DEVELOPER_PATHS_DEPRECATED_AT = '2026-10-31T00:00:00Z';
 

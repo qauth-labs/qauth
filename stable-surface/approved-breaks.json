@@ -43,6 +43,39 @@
       },
       "ref": "#689",
       "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-with-deprecation",
+        "operation": "GET /api/consents/",
+        "fingerprint": "def94189997c",
+        "text": "api path removed with deprecation"
+      },
+      "ref": "#691",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-with-deprecation",
+        "operation": "DELETE /api/consents/{id}",
+        "fingerprint": "aab859af8398",
+        "text": "api path removed with deprecation"
+      },
+      "ref": "#691",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-with-deprecation",
+        "operation": "DELETE /consents/{id}",
+        "fingerprint": "386b7cad61f8",
+        "text": "api path removed with deprecation"
+      },
+      "ref": "#691",
+      "release": "v0.4.0"
     }
   ]
 }

@@ -753,7 +753,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
 
       const withdrawn = await app.inject({
         method: 'DELETE',
-        url: `/api/consents/${user.consent?.id}`,
+        url: `/developer/v1-rc.0/consents/${user.consent?.id}`,
         headers: { authorization: `Bearer ${user.token}` },
       });
       expect(withdrawn.statusCode, withdrawn.body).toBeLessThan(300);
@@ -913,7 +913,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
       flakyStatus = 503;
       const withdrawn = await app.inject({
         method: 'DELETE',
-        url: `/api/consents/${user.consent?.id}`,
+        url: `/developer/v1-rc.0/consents/${user.consent?.id}`,
         headers: { authorization: `Bearer ${user.token}` },
       });
       expect(withdrawn.statusCode, withdrawn.body).toBeLessThan(300);

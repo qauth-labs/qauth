@@ -55,8 +55,8 @@ scope:
       prompt=consent sends such a client here, where the screen runs as for any client. A native_backend client's
       request asks for a fresh sign-in there as prompt=login does, whatever it says (its own prompt=consent still sends
       it here), and prompt=none from one answers login_required there"
-    - 'revoking a consent (/consents, /api/consents), which is its own flow: ACC-11 moves it to the account console
-      and writes its graph'
+    - "revoking a consent, which the person does on the account console's connected apps page (its own flow,
+      flows/account/console-connected-apps)"
     - 'a store failure before anything is written (the lookup of the host, the rate-limit counter, the session, the
       side record, the client) answers 500, and so does a failure to end the session of a disabled user; a failure to
       record the event of a refusal (request.csrf_rejected, consent.denied, step_up.required) turns that refusal into
@@ -663,10 +663,11 @@ states:
       #916. The page of renderedForAgent, for an agent whose request an active stored consent of the user's already
       covers. /oauth/authorize sends an agent here all the same (ADR-015 Decision 11). Unticking "Remember this
       decision" could not stop that consent, so the page shows no box: in its place it says that the earlier consent
-      keeps working until revoked. The line links to no page yet; the account console's applications page (#691) will
-      be linked once it exists. Its form posts stored_consent=1, which the POST requires beside the session's binding:
-      every GET for the same client rewrites the binding, and a page with the box submitted after a second tab's GET
-      must not read as this one. The POST records the code as remembered and saves no consent of its own.
+      keeps working until revoked. The line links to no page: the person revokes it on the account console's connected
+      apps page (flows/account/console-connected-apps). Its form posts stored_consent=1, which the POST requires beside
+      the session's binding: every GET for the same client rewrites the binding, and a page with the box submitted after
+      a second tab's GET must not read as this one. The POST records the code as remembered and saves no consent of its
+      own.
     source: apps/auth-server/src/app/routes/ui/consent.ts:295
     response:
       status: 200

@@ -384,17 +384,33 @@ export async function userinfo(
   return readJson(`GET ${new URL(endpoint).pathname}`, response, [200]);
 }
 
-/** The signed-in user's consents, as `GET /api/consents` lists them. */
+/**
+ * The signed-in user's consents, as the developer API lists them. A release
+ * before v0.2 has no developer API and answers its path with 404: there,
+ * `GET /api/consents`, which v0.4 removed (#691), lists the same consents.
+ */
 export async function listConsents(
   baseUrl: string,
   managementToken: string
 ): Promise<ReadonlyArray<{ readonly clientId: string; readonly scopes: readonly string[] }>> {
-  const response = await fetch(serverPath(baseUrl, '/api/consents'), {
-    headers: { authorization: `Bearer ${managementToken}` },
-  });
-  const body = await readJson('GET /api/consents', response, [200]);
-  expect(Array.isArray(body['consents']), `GET /api/consents: ${JSON.stringify(body)}`).toBe(true);
-  return body['consents'] as { clientId: string; scopes: string[] }[];
+  const headers = { authorization: `Bearer ${managementToken}` };
+  const path = '/developer/v1-rc.0/consents';
+  const response = await fetch(serverPath(baseUrl, path), { headers });
+  if (response.status === 404) {
+    await response.body?.cancel();
+    const old = await fetch(serverPath(baseUrl, '/api/consents'), { headers });
+    const body = await readJson('GET /api/consents', old, [200]);
+    expect(Array.isArray(body['consents']), `GET /api/consents: ${JSON.stringify(body)}`).toBe(
+      true
+    );
+    return body['consents'] as { clientId: string; scopes: string[] }[];
+  }
+  const body = await readJson(`GET ${path}`, response, [200]);
+  expect(Array.isArray(body['items']), `GET ${path}: ${JSON.stringify(body)}`).toBe(true);
+  return (body['items'] as { client_id: string; scopes: string[] }[]).map((item) => ({
+    clientId: item.client_id,
+    scopes: item.scopes,
+  }));
 }
 
 /** `POST /api/clients/:id/api-keys`: a static API key for a development client. */

@@ -722,7 +722,7 @@ export async function decideAuthorization(
   // as this request read it: a profile an operator removes while the
   // request runs is not locked against. The row read is only a snapshot: a
   // revocation can commit between it and the insert, and the code would be
-  // issued on a consent that no longer exists (DELETE /api/consents/:id
+  // issued on a consent that no longer exists (the account API's revocation
   // already answered 204). So the decision is taken again on the row,
   // locked `FOR SHARE` in the transaction that inserts the code: a
   // revocation either waits for this transaction to commit, or committed

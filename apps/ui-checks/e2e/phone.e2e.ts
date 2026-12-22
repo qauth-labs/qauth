@@ -60,6 +60,27 @@ for (const width of PHONE_WIDTHS) {
   });
 }
 
+// #691: the account console's "Remove access" confirmation, which a press opens, at 360 and 320 px.
+// Nothing is removed: every check of the console shares the one person's apps.
+const ACCOUNT_APPS = TARGETS.find((target) => target.id === 'account-console/connected-apps');
+for (const width of PHONE_WIDTHS) {
+  test(`account-console/connected-apps, the remove access dialog at ${width} px`, async ({
+    page,
+  }) => {
+    test.skip(ACCOUNT_APPS === undefined, 'the account console is not among the apps checked');
+    const apps = ACCOUNT_APPS as NonNullable<typeof ACCOUNT_APPS>;
+    await checkPhone(page, apps.url, width, {
+      id: apps.id,
+      prepare: async (loaded) => {
+        await loaded.getByRole('button', { name: 'Remove access' }).first().click();
+        await expect(
+          loaded.getByRole('alertdialog', { name: "Remove this app's access?" })
+        ).toBeVisible();
+      },
+    });
+  });
+}
+
 // #686: the account console's passkey dialogs, which a press opens, at 360 and 320 px: the rename
 // and the removal's confirmation. Nothing is sent: the passkeys are the checks' preview.
 const ACCOUNT_PASSKEYS = TARGETS.find(

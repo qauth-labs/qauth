@@ -65,7 +65,6 @@ const BROWSER_ROUTES: readonly InjectOptions[] = [
   { method: 'GET', url: '/ui/consent' },
   { method: 'GET', url: '/ui/resume/abc' },
   { method: 'GET', url: '/consents' },
-  { method: 'DELETE', url: '/consents/0190e3c4-0000-7000-8000-000000000001' },
 ];
 
 interface ProbeAnswer {

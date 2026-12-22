@@ -487,6 +487,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/clients'),
   },
   {
+    // The deprecated list, kept for the CSRF token wallet linking takes from
+    // it (#691). It revokes nothing; the helper file it reads the list with
+    // also holds the revocation, whose repositories are named with it.
     module: 'consents',
     prefix: '/consents',
     roles: ['web'],
@@ -500,22 +503,6 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'users',
     ],
     load: () => import('./routes/consents'),
-  },
-  {
-    module: 'consents-api',
-    prefix: '/api/consents',
-    roles: ['api'],
-    plugins: ['jwt'],
-    repositories: [
-      'adminGrants',
-      'authorizationCodes',
-      'events',
-      'oauthClients',
-      'oauthConsents',
-      'refreshTokens',
-      'users',
-    ],
-    load: () => import('./routes/consents-api'),
   },
   {
     module: 'developer',

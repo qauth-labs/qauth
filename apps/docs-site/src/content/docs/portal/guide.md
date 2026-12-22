@@ -392,23 +392,17 @@ than shown a network `401`.
 The auth-server endpoints behind it are the developer API's consents, `GET` and `DELETE` on
 `/developer/v1-rc.0/consents` (#524; `apps/auth-server/src/app/helpers/family-consents.ts`),
 behind the developer family's token guard and scoped to the token's `sub`, the same auth model as
-the developer API's clients. The deprecated `/api/consents` serves the same data in its old shape. A consent belonging to another user
+the developer API's clients. A consent belonging to another user
 is reported as `404`, never `403`, so the API cannot be used to discover that someone else's
 consent id exists.
 
-#### Why there are two consent surfaces
+#### The account console has the same list
 
-The auth-server also serves a cookie-authenticated `/consents`
-(`apps/auth-server/src/app/routes/consents/index.ts`) for its own hosted UI. The two differ only in
-how the caller authenticates; ownership and auditing are shared through
-`apps/auth-server/src/app/helpers/consent-management.ts` so they cannot drift apart on the part
-that matters.
-
-The cookie surface requires a per-session CSRF token echoed back as `X-CSRF-Token`, because a
-cookie is ambient authority a cross-site page can make the browser attach. The developer API
-requires none: a Bearer token has to be put on the request by code that already holds it. The
-cookie surface is deprecated too: the account API's `/account/v1-rc.1/consents` replaces it once
-the account console ships (v0.4).
+The account console's connected apps page lists and revokes the same consents through the account
+API's `/account/v1-rc.1/consents` (#691), for every user and not only for developers. Ownership and
+auditing are shared through `apps/auth-server/src/app/helpers/consent-management.ts`, so the two
+cannot drift apart on the part that matters. The portal's page is to be removed
+([Known gaps](/portal/known-gaps/#the-consents-page-is-to-be-removed)).
 
 > **Historical note (fixed in #366).** This page used to be the portal's one exception to the
 > "server functions are the only callers of auth-server endpoints" rule — it called `fetch()`
@@ -431,6 +425,6 @@ the account console ships (v0.4).
 - [Environment-Aware Authorization](/operate/environment-authorization/) — the ADR-008 policy
   that gates static API keys.
 - [Hosted UI](/integrate/hosted-ui/) — `/ui/login`, `/ui/consent`, and the `__Host-qauth_session`
-  cookie the auth-server's own cookie-authenticated `/consents` surface uses.
+  cookie they use.
 - [Docker](/operate/docker/#developer-portal) — how the portal is deployed and where
   `AUTH_SERVER_URL` / `VITE_AUTH_SERVER_URL` point in that setup.

@@ -53,8 +53,8 @@ Every HTTP route takes untrusted input. The routes live in
 | Hosted pages         | `GET`/`POST /ui/login`, `GET`/`POST /ui/consent`, `GET /ui/resume/:handle`, `/ui/wallet-login` and its `/:handle`, `/:handle/status` and `/return` routes, `/ui/wallet-link` and `/:handle` |
 | Wallet response leg  | `GET /oid4vp/request/:handle`, `POST /oid4vp/response`                                                                                                                                      |
 | JSON account API     | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/verify`, `/auth/resend-verification`, `/auth/link/wallet` and `/auth/link/wallet/:handle`                                      |
-| Management API       | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`, `/api/consents`                                                                  |
-| Browser consent list | `GET /consents`, `DELETE /consents/:id`                                                                                                                                                     |
+| Management API       | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`                                                                                   |
+| Browser consent list | `GET /consents`                                                                                                                                                                             |
 | Operations           | `GET /health`, `GET /metrics`, `GET /`                                                                                                                                                      |
 
 `POST /oauth/token` carries the most logic. It serves `authorization_code`,

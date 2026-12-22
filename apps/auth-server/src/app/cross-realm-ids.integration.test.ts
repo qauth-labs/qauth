@@ -513,7 +513,7 @@ describe('an id from another realm is an unknown id (#489)', () => {
           w.app.inject({
             remoteAddress: nextAddress(),
             method: 'DELETE',
-            url: `/api/consents/${value}`,
+            url: `/developer/v1-rc.0/consents/${value}`,
             headers: { host: HOST_B, authorization: `Bearer ${w.bobTokenB}` },
           }),
         consentId,
