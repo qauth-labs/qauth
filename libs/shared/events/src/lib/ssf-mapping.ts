@@ -537,14 +537,20 @@ export function validateSsfMapping(definition: EventTypeDefinition): string[] {
 
 /** How {@link initiatingEntityOf} reads the actor, for the docs page. */
 export const INITIATING_ENTITIES_DOC =
-  '`user` for a person acting on their own account, `admin` for an administrator (a person acting on an admin event, or an operator on the server host), and `system` for QAuth itself. A client acting for itself names none.';
+  '`user` for a person acting on their own account, `admin` for an administrator (a person acting on another account in an admin event, or an operator on the server host), and `system` for QAuth itself. A client acting for itself names none.';
 
-/** The `initiating_entity` an event's actor stands for, when it names one (CAEP 1.0 §2). */
+/**
+ * The `initiating_entity` an event's actor stands for, when it names one
+ * (CAEP 1.0 §2). A person who acts on their own account is its user, in an
+ * admin event as well: the deletion of one's own account is recorded as an
+ * admin event (`user.deleted`, #692), and no administrator made it.
+ */
 export function initiatingEntityOf(
-  event: Pick<EventEnvelope, 'actor' | 'category'>
+  event: Pick<EventEnvelope, 'actor' | 'category' | 'subject'>
 ): InitiatingEntity | undefined {
   switch (event.actor?.type) {
     case 'user':
+      if (event.subject?.type === 'user' && event.subject.id === event.actor.id) return 'user';
       return event.category === 'admin' ? 'admin' : 'user';
     case 'operator_cli':
       return 'admin';
@@ -564,7 +570,7 @@ export function initiatingEntityOf(
  */
 export function ssfEventMembers(
   mapping: SsfEventMapping,
-  event: Pick<EventEnvelope, 'time' | 'actor' | 'category' | 'data'>
+  event: Pick<EventEnvelope, 'time' | 'actor' | 'category' | 'subject' | 'data'>
 ): Record<string, SsfJsonValue> | undefined {
   const time = Date.parse(event.time);
   if (!Number.isFinite(time)) return undefined;

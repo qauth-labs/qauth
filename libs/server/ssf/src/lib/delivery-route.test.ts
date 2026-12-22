@@ -537,6 +537,20 @@ describe('the SETs of mapped event types (#540)', () => {
     });
   });
 
+  it("sends a person's deletion of their own account as RISC account-purged about the user, by the user (#692)", async () => {
+    const { outcome, claims } = await signed({
+      ...SAMPLES[userDeleted.type],
+      actor: { type: 'user', id: USER },
+    });
+    expect(outcome).toEqual({ ok: true, statusCode: 202 });
+    expect(claims).toMatchObject({
+      sub_id: { format: 'iss_sub', iss: ISSUER, sub: USER },
+      events: {
+        [RISC_ACCOUNT_PURGED]: { event_timestamp: SECONDS, initiating_entity: 'user' },
+      },
+    });
+  });
+
   it('sends the end of an unclaimed account as RISC account-purged about the ended account, never its successor (#641)', async () => {
     const { outcome, claims, hasSubject } = await signed(SAMPLES[userUnclaimedEnded.type]);
     expect(outcome).toEqual({ ok: true, statusCode: 202 });
