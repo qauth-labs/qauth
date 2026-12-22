@@ -303,7 +303,7 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
       // The grant's foreign key holds the account's key-share lock until it commits.
       await granter.query('BEGIN');
       await granter.query(
-        `INSERT INTO admin_grants (user_id, role, target_realm_id) VALUES ($1, 'viewer', $2)`,
+        `INSERT INTO admin_grants (user_id, built_in_role, target_realm_id) VALUES ($1, 'viewer', $2)`,
         [person, realmId]
       );
       let settled = false;
