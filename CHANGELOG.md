@@ -740,7 +740,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for wallet sign-in and for the hosted link page; without it only
   `POST /auth/link/wallet` still works. A link to `/ui/wallet-link` becomes
   `/interaction/v1-rc.0/wallet/link`. A wallet sign-in or link in progress
-  during the upgrade, six minutes at most, starts again.
+  during the upgrade, six minutes at most, starts again. Opening a wallet on
+  the same device, which every link does, now needs JavaScript; the QR code
+  does not.
 - **The old consent routes** ([#691], ADR-020 §3). The account console
   lists and disconnects a person's connected apps through the account
   API, so three routes deprecated since v0.2 are gone and answer `404`:

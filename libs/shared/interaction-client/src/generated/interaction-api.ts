@@ -1136,7 +1136,7 @@ export interface WalletPresentationAnswer {
 }
 
 export interface WalletPresentationPersonalData {
-  /** For `device` `this`, the link that opens the wallet with the request. The request can be answered once, so only the browser that started it reads the link. Absent for `other`, for a request that cannot be shown, and once the request has ended. */
+  /** For `device` `this`, the link that opens the wallet with the request. The request can be answered once, so only the browser that started it reads the link, and a page needs JavaScript to show it. Absent for `other`, for a request that cannot be shown, and once the request has ended. */
   invocation_uri?: string;
 }
 

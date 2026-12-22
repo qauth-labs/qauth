@@ -41,7 +41,7 @@ export const wallet = defineStep({
   transports: ['interaction'],
   summary: 'Starts a sign-in with a credential from a digital wallet.',
   description:
-    'Asks which account the person means and where their wallet is (#620). A credential names no account of its own, so the person does (ADR-009 §1): `login_hint` says which account, and the credential then proves it is theirs. It is offered as an alternative of a sign-in’s first step, alike for every account, and only while the realm can take a wallet’s credential: wallet federation is on, a verifier profile is selected and a credential type is set. As an alternative it is also a path marker: an answer with neither `login_hint` nor `device` shows this step itself, so a plain button leads to it. With both, the server builds a presentation request and the next step is `wallet_presentation`; an answer with only one of the two is refused with `invalid_answer`. `sign_in` beside it goes back to the sign-in’s first step. No account is ever created here. Works without JavaScript.',
+    'Asks which account the person means and where their wallet is (#620). A credential names no account of its own, so the person does (ADR-009 §1): `login_hint` says which account, and the credential then proves it is theirs. It is offered as an alternative of a sign-in’s first step, alike for every account, and only while the realm can take a wallet’s credential: wallet federation is on, a verifier profile is selected and a credential type is set. As an alternative it is also a path marker: an answer with neither `login_hint` nor `device` shows this step itself, so a plain button leads to it. With both, the server builds a presentation request and the next step is `wallet_presentation`; an answer with only one of the two is refused with `invalid_answer`. `sign_in` beside it goes back to the sign-in’s first step. No account is ever created here. The step works without JavaScript, and so does the whole sign-in with `device` `other`; with `this` the next step needs it, to open the wallet.',
   params: EMPTY_OBJECT,
   personal: EMPTY_OBJECT,
   answer: closedObject(
@@ -69,7 +69,7 @@ export const walletLink = defineStep({
   transports: ['interaction'],
   summary: 'Asks a signed-in person to add a wallet credential to their account.',
   description:
-    'Confirms the link of a wallet credential to the account the browser is signed in to (#620; ADR-009 §5). The auth server starts it for the browser’s session, and a browser that is signed out signs in first. The account is the session’s, so the step asks for no identifier. A link works only with a wallet on this device (ADR-013, amended 2026-11-07): `device` is `this`, and there is no other value. The answer with `device` builds a presentation request, and the next step is `wallet_presentation`; without it the answer shows this step, which is how “Start again” beside `wallet_presentation` leads back here. The link is made only in the browser that started it, for the same signed-in person. A cancel goes back to the account page. Works without JavaScript.',
+    'Confirms the link of a wallet credential to the account the browser is signed in to (#620; ADR-009 §5). The auth server starts it for the browser’s session, and a browser that is signed out signs in first. The account is the session’s, so the step asks for no identifier. A link works only with a wallet on this device (ADR-013, amended 2026-11-07): `device` is `this`, and there is no other value. The answer with `device` builds a presentation request, and the next step is `wallet_presentation`; without it the answer shows this step, which is how “Start again” beside `wallet_presentation` leads back here. The link is made only in the browser that started it, for the same signed-in person. A cancel goes back to the account page. The step works without JavaScript; the next one needs it, to open the wallet.',
   params: EMPTY_OBJECT,
   personal: EMPTY_OBJECT,
   answer: closedObject(
@@ -117,7 +117,7 @@ export const walletPresentation = defineStep({
     {
       invocation_uri: absoluteUriWithoutFragment(
         8192,
-        'For `device` `this`, the link that opens the wallet with the request. The request can be answered once, so only the browser that started it reads the link. Absent for `other`, for a request that cannot be shown, and once the request has ended.'
+        'For `device` `this`, the link that opens the wallet with the request. The request can be answered once, so only the browser that started it reads the link, and a page needs JavaScript to show it. Absent for `other`, for a request that cannot be shown, and once the request has ended.'
       ),
     },
     []
@@ -148,7 +148,7 @@ export const walletResult = defineStep({
   transports: ['interaction'],
   summary: 'Says how a wallet’s presentation ended.',
   description:
-    'Shows the end of a wallet’s presentation (#620), as a closed `outcome` the page words. After `signed_in` the person is signed in already, in the tab the wallet opened: the answer completes the request in the tab that started it, so a page answers it at once and needs no click. After `linked` or `rebound` the credential is on the account, and the answer goes back to the account page. After any other outcome nothing changed, and the answer starts again, at `wallet` or `wallet_link`; after `conflict` and `unavailable`, which a new try cannot change, it goes back to the sign-in’s first step or to the account page. A refused sign-in is `rejected` whatever the reason: a declined or invalid credential, an issuer the realm does not trust, an account that does not exist or is disabled. The reason is in the server’s log and never on the wire. Beside a sign-in that did not complete it offers `sign_in`, the way back to the sign-in’s first step. Works without JavaScript.',
+    'Shows the end of a wallet’s presentation (#620), as a closed `outcome` the page words. After `signed_in` the person is signed in already, in the tab the wallet opened: the answer completes the request in the tab that started it, so a page answers it at once and needs no click. It does so once: when that session has ended since, the answer is refused as an expired interaction’s is and the step stays, and a cancel ends the interaction. After `linked` or `rebound` the credential is on the account, and the answer goes back to the account page. After any other outcome nothing changed, and the answer starts again, at `wallet` or `wallet_link`; after `conflict` and `unavailable`, which a new try cannot change, it goes back to the sign-in’s first step or to the account page. A refused sign-in is `rejected` whatever the reason: a declined or invalid credential, an issuer the realm does not trust, an account that does not exist or is disabled. The reason is in the server’s log and never on the wire. Beside a sign-in that did not complete it offers `sign_in`, the way back to the sign-in’s first step. Works without JavaScript.',
   params: object(
     {
       purpose: walletPurpose,
