@@ -218,7 +218,7 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     ]) {
       expect(pattern.test(sample), sample).toBe(false);
     }
-    expect(QR_CODE_IMAGE_MAX_LENGTH).toBeLessThan(512 * 1024);
+    expect(QR_CODE_IMAGE_MAX_LENGTH).toBeLessThan(256 * 1024);
   });
 
   it('marks every display value with its source and the one display pattern', () => {

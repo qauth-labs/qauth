@@ -22,7 +22,7 @@ export const QR_CODE_LABEL = 'QR code of an authenticator app key';
 /** The image's own accessible name for the `wallet_presentation` step (#620). */
 export const WALLET_QR_CODE_LABEL = 'QR code of a wallet request';
 
-/** A coordinate or a side: the largest symbol is 177 modules and a quiet zone of 4 on each side. */
+/** A coordinate or a side: the largest symbol is 121 modules and a quiet zone of 4 on each side. */
 const NUMBER = '[0-9]{1,3}';
 
 const HEAD = (side: string, label: string) =>
@@ -39,16 +39,18 @@ export const QR_CODE_IMAGE_PATTERN = `^${HEAD(
 ).replaceAll('.', '\\.')}(?:${MODULE})*${TAIL}$`;
 
 /**
- * The largest symbol there is, version 40 (177 modules a side): a wallet
- * request can be as long as a code holds, and one that is longer is not shown.
+ * The largest symbol the image draws, in modules a side: version 26, which
+ * holds 1059 bytes in byte mode at error-correction level M. An `otpauth_uri`
+ * has at most 1024 characters, so it always fits. A wallet request that needs
+ * a larger symbol has no QR code: its step says `presentable: false` (#620).
  */
-const LARGEST_SIDE = 177;
+export const QR_CODE_LARGEST_SIDE = 121;
 
 /** The longest image: the largest symbol with every module dark, each written with three-digit coordinates. */
 export const QR_CODE_IMAGE_MAX_LENGTH =
   HEAD('999', QR_CODE_LABEL).length +
   TAIL.length +
-  LARGEST_SIDE * LARGEST_SIDE * 'M999,999h1v1h-1z'.length;
+  QR_CODE_LARGEST_SIDE * QR_CODE_LARGEST_SIDE * 'M999,999h1v1h-1z'.length;
 
 /** The QR read of the interaction `interactionId`, on the realm origin. */
 export function qrCodePath(interactionId: string): string {

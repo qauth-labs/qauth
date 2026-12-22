@@ -18,7 +18,7 @@ import {
   type InteractionStep,
   type InteractionTransaction,
 } from './interaction-record';
-import { encodeQrCode, type QrCode } from './qr-code';
+import type { QrCode } from './qr-code';
 import { requestRealm } from './request-realm';
 import { csrfTokensEqual } from './session-cookie';
 import type { SignInMethod } from './sign-in-record';
@@ -46,6 +46,7 @@ import {
   walletLinkStep,
   walletPresentationStep,
   type WalletPurpose,
+  walletQrCode,
   type WalletResult,
   walletResultStep,
   walletStep,
@@ -381,7 +382,7 @@ export async function readWalletQrCode(
   if (held.step.name !== WALLET_PRESENTATION_STEP) return undefined;
   const flow =
     held.step.params['device'] === 'other' ? await shownWalletFlow(request.server, held) : null;
-  const code = flow === null ? undefined : encodeQrCode(flow.invocationUri);
+  const code = flow === null ? undefined : walletQrCode(flow.invocationUri);
   if (code === undefined) {
     throw new AlreadyShownError('The current step shows no QR code.');
   }

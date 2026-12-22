@@ -1,4 +1,4 @@
-import { stepUrn } from '@qauth-labs/shared-interaction-contract';
+import { QR_CODE_LARGEST_SIDE, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
 
 import { WALLET_LOGIN_POLL_INTERVAL_MS } from '../constants';
@@ -10,7 +10,7 @@ import {
   type InteractionRecord,
   type InteractionStep,
 } from './interaction-record';
-import { encodeQrCode } from './qr-code';
+import { encodeQrCode, type QrCode } from './qr-code';
 import type { StartedWalletFlow } from './wallet-flow-start';
 import { readWalletLoginFlow, type WalletLoginFlow } from './wallet-login-flow';
 
@@ -80,7 +80,18 @@ function presentable(started: Pick<StartedWalletFlow, 'invocationUri' | 'sameDev
   return started.sameDevice
     ? started.invocationUri.length <= INVOCATION_URI_MAX_LENGTH &&
         safeCustomSchemeUrl(started.invocationUri) !== undefined
-    : encodeQrCode(started.invocationUri) !== undefined;
+    : walletQrCode(started.invocationUri) !== undefined;
+}
+
+/**
+ * The QR code of a wallet request, or `undefined` for one that needs a symbol
+ * larger than the Interaction API's image may hold (`QR_CODE_LARGEST_SIDE`):
+ * more than 1059 bytes, where a request sent by value takes about 700 and one
+ * sent by reference fewer.
+ */
+export function walletQrCode(invocationUri: string): QrCode | undefined {
+  const code = encodeQrCode(invocationUri);
+  return code === undefined || code.size > QR_CODE_LARGEST_SIDE ? undefined : code;
 }
 
 /** The `wallet_presentation` step of a presentation that just started. */

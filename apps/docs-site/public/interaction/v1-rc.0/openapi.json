@@ -2916,7 +2916,7 @@
               "image/svg+xml": {
                 "schema": {
                   "type": "string",
-                  "maxLength": 501522,
+                  "maxLength": 234514,
                   "pattern": "^<svg xmlns=\"http://www\\.w3\\.org/2000/svg\" viewBox=\"0 0 [0-9]{1,3} [0-9]{1,3}\" width=\"100%\" height=\"100%\" shape-rendering=\"crispEdges\" role=\"img\" aria-label=\"(?:QR code of an authenticator app key|QR code of a wallet request)\"><rect width=\"[0-9]{1,3}\" height=\"[0-9]{1,3}\" fill=\"#ffffff\"/><path d=\"(?:M[0-9]{1,3},[0-9]{1,3}h1v1h-1z)*\" fill=\"#111111\"/></svg>$",
                   "description": "The SVG document of the code: a light square and the dark modules as one path of unit squares, with the server’s accessible name. Nothing else: no text, no script, no style, no link."
                 }
