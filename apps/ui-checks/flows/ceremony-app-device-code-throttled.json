@@ -1,0 +1,16 @@
+{
+  "page": "ceremony-app/device-code",
+  "description": "A throttled code entry with JavaScript off (#661, #1369): the form post comes back to the code entry with a 303, and the page shows the wait the step read names above the step.",
+  "steps": [
+    { "goto": "/ui/interaction/ZGV2aWNlLWNvZGUtZW50cnktaW50ZXJhY3Rpb24tMzI" },
+    { "fill": { "label": "Code", "value": "zzzz-zzzz" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/ZGV2aWNlLWNvZGUtdGhyb3R0bGVkLWludGVyYWN0aW8",
+        "heading": "Enter the code from your device",
+        "text": "You can try again in 15 minutes."
+      }
+    }
+  ]
+}

@@ -24,7 +24,8 @@
  *   front sends `/interaction/` to it, as the reference proxy sends it to the
  *   auth server, so a form's post and the sign-in script's reads reach it
  *   from the page's origin; and `/auth/admin-enrolment`, the admin
- *   enrolment's start, which the enrolment page posts its token to (#622).
+ *   enrolment's start, which the enrolment page posts its token to (#622),
+ *   and `/device`, the verification URI a device shows (#661).
  * - `127.0.0.1:4433`, the client a finished sign-in or consent sends the
  *   browser to, on an origin of its own: one page that says so, or that the
  *   consent was denied.
@@ -60,6 +61,7 @@ import {
   ADMIN_ENROLMENT_START,
   createInteractionStub,
   DARK_LOGO_PATH,
+  DEVICE_START,
   LOGO_PATH,
 } from './interaction-stub.mts';
 
@@ -246,9 +248,9 @@ const front = createServer((request, response) => {
     response.end(brandImage);
     return;
   }
-  if (path.startsWith('/interaction/') || path === ADMIN_ENROLMENT_START) {
-    // The Interaction API and the admin enrolment's start (#622), as the reference proxy routes
-    // them to the auth server.
+  if (path.startsWith('/interaction/') || path === ADMIN_ENROLMENT_START || path === DEVICE_START) {
+    // The Interaction API, the admin enrolment's start (#622) and the device code entry's (#661),
+    // as the reference proxy routes them to the auth server.
     const toApi = httpRequest(
       {
         host: HOST,

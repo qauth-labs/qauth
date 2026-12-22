@@ -148,6 +148,16 @@
  *   and `WALLET_RESULTS`, how a sign-in ended: signed in, refused, too late,
  *   and wallets no longer accepted. A link: `WALLET_LINK_ID`, its page,
  *   `WALLET_LINK_HERE_ID`, the wait, and `WALLET_LINK_RESULTS`, how it ended.
+ * - The device authorization grant (#661): `DEVICE_CODE_ID`, the code entry,
+ *   `DEVICE_CODE_REFUSED_ID`, the same step after a code that named nothing,
+ *   and `DEVICE_CODE_THROTTLED_ID`, after a form post that was throttled;
+ *   `DEVICE_CONFIRM_ID`, the confirmation of a verified app's request whose
+ *   location, network and user agent are known, `DEVICE_CONFIRM_UNKNOWN_ID`,
+ *   an unverified app's of which nothing is, and `DEVICE_CONFIRM_FAILED_ID`,
+ *   whose personal data the service cannot answer (`503`); and
+ *   `DEVICE_CONSENT_ID`, the consent that follows, which names no redirect
+ *   and offers no switch of account. Each confirmation was asked for two
+ *   minutes before it is read.
  *
  * Any other id has ended (`410`), as the API answers it, among them
  * `REGISTRATION_CLOSED_ID`: a registration that started while sign-up was
@@ -255,6 +265,19 @@
  *   of a new try after a refusal or a late answer, and else to the sign-in's
  *   first step, or to the account page (`ACCOUNT_PAGE`) for a link. A link's
  *   cancel goes there too.
+ * - The device's code (#661), read as the auth server reads it (capitals,
+ *   spaces and dashes aside): `USER_CODE` leads to the confirmation;
+ *   `WRONG_USER_CODE`, `EXPIRED_USER_CODE`, `USED_USER_CODE` and any other
+ *   code to `DEVICE_CODE_REFUSED_ID`, alike; `THROTTLED_USER_CODE` is
+ *   throttled (`429`, `Retry-After: 900`), and a form post of it gets `303`
+ *   to `DEVICE_CODE_THROTTLED_ID`. The confirmation: `confirm` leads to the
+ *   consent (`DEVICE_CONSENT_ID`), `deny` to the error page's
+ *   `device_finished`, as the consent's `allow` and `deny` do; any other
+ *   decision is refused (`400`). `GET /device` (the auth server's start,
+ *   which the front sends here) leads to the code entry, and with a
+ *   `user_code`, as a `verification_uri_complete` has one, to the
+ *   confirmation, or for a code that names nothing to the code entry with
+ *   its error.
  * - The language picker (`/locale`, #1365): with the CSRF value, a language
  *   tag in the contract's form is kept for the interaction, and a form post
  *   gets `303` back to its page (JSON, the read as it now is); the step
@@ -323,7 +346,10 @@
  * wallet on another device draws its QR code (`wallet-qr-code.svg`). The
  * result `signed_in` refuses its personal read (`403`), as in a browser that
  * did not start the sign-in, so its page stays to be looked at: with the
- * read, its script answers it at once. Every personal read, download, QR
+ * read, its script answers it at once. A device confirmation's personal read
+ * names the location, the network and the user agent of the request, or none
+ * of them, and its text read (`/device-details`) the same as plain text; any
+ * other step's answers `410 already_shown`. Every personal read, download, QR
  * read, key read and status read answers `Cache-Control: no-store`.
  *
  * Node built-ins only, run with Node's type stripping. Run as a program, it
@@ -600,6 +626,19 @@ export const WALLET_NO_LINK_ID = 'd2FsbGV0LXJlcXVlc3Qtbm8tbGluay1pbnRlcmFjdGk';
 export const WALLET_LINK_ID = 'd2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0';
 export const WALLET_LINK_HERE_ID = 'd2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0';
 
+/** The code entry of the device authorization grant (#661), after a refused code, and once throttled. */
+export const DEVICE_CODE_ID = 'ZGV2aWNlLWNvZGUtZW50cnktaW50ZXJhY3Rpb24tMzI';
+export const DEVICE_CODE_REFUSED_ID = 'ZGV2aWNlLWNvZGUtcmVmdXNlZC1pbnRlcmFjdGlvbi0';
+export const DEVICE_CODE_THROTTLED_ID = 'ZGV2aWNlLWNvZGUtdGhyb3R0bGVkLWludGVyYWN0aW8';
+
+/** A device's confirmation: all of its request known, nothing known, and a read that fails. */
+export const DEVICE_CONFIRM_ID = 'ZGV2aWNlLWNvbmZpcm0tdmVyaWZpZWQtaW50ZXJhY3Q';
+export const DEVICE_CONFIRM_UNKNOWN_ID = 'ZGV2aWNlLWNvbmZpcm0tdW5rbm93bi1pbnRlcmFjdGk';
+export const DEVICE_CONFIRM_FAILED_ID = 'ZGV2aWNlLWNvbmZpcm0tZmFpbGVkLWludGVyYWN0aW8';
+
+/** The consent that follows a confirmed device. */
+export const DEVICE_CONSENT_ID = 'ZGV2aWNlLWNvbnNlbnQtaW50ZXJhY3Rpb24tb2YtMzI';
+
 /** How a wallet sign-in ended, by its outcome. */
 export const WALLET_RESULTS = {
   signed_in: 'd2FsbGV0LXNpZ25lZC1pbi1pbnRlcmFjdGlvbi1vZi0',
@@ -708,6 +747,20 @@ export const RECOVERY_CODES: readonly string[] = [
 /** A recovery code the stub answers as throttled. */
 export const THROTTLED_RECOVERY_CODE = 'tttt-tttt-tttt-tttt';
 
+/** The code a device shows (#661), as it shows it. */
+export const USER_CODE = 'WDJB-MJHT';
+
+/** Codes that name nothing: one no device was given, one that ran out and one used already. */
+export const WRONG_USER_CODE = 'BCDF-GHJK';
+export const EXPIRED_USER_CODE = 'KLMN-PQRS';
+export const USED_USER_CODE = 'TVWX-ZBCD';
+
+/** A code whose entry is throttled. */
+export const THROTTLED_USER_CODE = 'ZZZZ-ZZZZ';
+
+/** The auth server's start of a code entry, which a device shows as its verification URI (#660). */
+export const DEVICE_START = '/device';
+
 /** The new-password policy's lengths, as the step's params say them. */
 const MIN_LENGTH = 15;
 const MAX_LENGTH = 64;
@@ -727,6 +780,8 @@ const LOGOUT_CONFIRM = step('logout_confirm');
 const SELECT_ACCOUNT = step('select_account');
 const RECOVERY_CODE = step('recovery_code');
 const RECOVERY_CODES_STEP = step('recovery_codes');
+const DEVICE_CODE = step('device_code');
+const DEVICE_CONFIRM = step('device_confirm');
 const PASSWORD_RESET = step('password_reset');
 const WEBAUTHN_GET = step('webauthn_get');
 const WEBAUTHN_CREATE = step('webauthn_create');
@@ -1138,7 +1193,62 @@ function setupRead(
   });
 }
 
+/** The device's code entry (#661), with `extra` members. */
+function deviceCodeRead(extra: Record<string, unknown> = {}): StepRead {
+  return stepRead('device_code', 'enabled', [], {
+    params: { [DEVICE_CODE]: { length: 8 } },
+    ...extra,
+  });
+}
+
+/** The app on the device, by a domain the server verified: a device's request names no redirect. */
+const TV_CLIENT = {
+  kind: 'admin_registered',
+  verifiedDomain: {
+    host: 'tv.example.com',
+    registrableDomain: 'example.com',
+    sharedHosting: false,
+  },
+  declaredName: 'Example TV',
+  newClient: false,
+};
+
+/** A device's confirmation, for the app `client`; `readOf` says when the device asked. */
+function deviceConfirmRead(client: Record<string, unknown>): StepRead {
+  return stepRead('device_confirm', 'enabled', [], {
+    params: { [DEVICE_CONFIRM]: { user_code: USER_CODE } },
+    client,
+  });
+}
 const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
+  [DEVICE_CODE_ID, deviceCodeRead()],
+  [
+    DEVICE_CODE_REFUSED_ID,
+    deviceCodeRead({ error: 'invalid_user_code', trace_id: 'stub-api-trace' }),
+  ],
+  [DEVICE_CODE_THROTTLED_ID, deviceCodeRead({ notice: 'throttled', retryAfter: 900 })],
+  [DEVICE_CONFIRM_ID, deviceConfirmRead(TV_CLIENT)],
+  [
+    DEVICE_CONFIRM_UNKNOWN_ID,
+    deviceConfirmRead({ kind: 'unverified', declaredName: 'Example CLI', newClient: true }),
+  ],
+  [DEVICE_CONFIRM_FAILED_ID, deviceConfirmRead(TV_CLIENT)],
+  [
+    DEVICE_CONSENT_ID,
+    stepRead('consent', 'enabled', [], {
+      params: {
+        [CONSENT]: {
+          scopes: [
+            { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
+            { scope: 'offline_access', sensitive: false, dangerous: false },
+          ],
+          resources: [],
+          remember_default: true,
+        },
+      },
+      client: TV_CLIENT,
+    }),
+  ],
   [INTERACTION_ID, stepRead('identifier', 'enabled')],
   [THROTTLED_ID, stepRead('identifier', 'enabled', [], { notice: 'throttled', retryAfter: 30 })],
   [UNAVAILABLE_ID, stepRead('identifier', 'enabled', [], { notice: 'unavailable' })],
@@ -1390,9 +1500,17 @@ const APPROVAL_TIME_LEFT: ReadonlyMap<string, number> = new Map([
   [APPROVAL_EXPIRED_ID, -1_000],
 ]);
 
+/** `read`, a device's confirmation, as if the device had asked a little over two minutes ago. */
+function askedForAgo(read: StepRead): StepRead {
+  const params = (read['params'] as Record<string, object>)[DEVICE_CONFIRM];
+  const requestedAt = new Date(Date.now() - 125_000).toISOString();
+  return { ...read, params: { [DEVICE_CONFIRM]: { ...params, requested_at: requestedAt } } };
+}
+
 /**
  * The read of `id` as it stands: a set shown once says `shown` once a read took it, an approval's
- * expires five minutes from now (`APPROVAL_TIME_LEFT`), and a read
+ * expires five minutes from now (`APPROVAL_TIME_LEFT`), a device asked two minutes ago
+ * (`askedForAgo`), and a read
  * names the language chosen for its interaction (`chosenLocale`, #1365).
  */
 function readOf(id: string, state: StubState): StepRead | undefined {
@@ -1403,7 +1521,9 @@ function readOf(id: string, state: StubState): StepRead | undefined {
       ? codesRead(true)
       : known !== undefined && left !== undefined
         ? { ...known, expiresAt: new Date(Date.now() + left).toISOString() }
-        : known;
+        : known?.step === DEVICE_CONFIRM
+          ? askedForAgo(known)
+          : known;
   const chosen = state.chosen.get(interactionOf(id));
   return read === undefined || chosen === undefined ? read : { ...read, chosenLocale: chosen };
 }
@@ -1454,12 +1574,30 @@ const CHOOSER_LISTS: ReadonlyMap<string, readonly (typeof ALICE_LISTED)[]> = new
   [SELECT_ACCOUNT_GONE_ID, [ALICE_LISTED]],
 ]);
 
-/** The choosers whose personal read is refused, by status. */
+/** The choosers and the device confirmation whose personal read is refused, by status. */
 const NO_LIST: ReadonlyMap<string, readonly [status: number, code: string]> = new Map([
   [SELECT_ACCOUNT_FAILED_ID, [503, 'temporarily_unavailable']],
   [SELECT_ACCOUNT_ENDED_ID, [410, 'interaction_expired']],
   [SELECT_ACCOUNT_EMPTY_ID, [410, 'interaction_expired']],
+  [DEVICE_CONFIRM_FAILED_ID, [503, 'temporarily_unavailable']],
 ]);
+
+/** Where a device's request came from (#661), as the contract's example has it. */
+const DEVICE_DETAILS = {
+  location: { country: 'DE', region: 'Bavaria' },
+  network: { asn: 64500, name: 'Example Broadband' },
+  user_agent: 'ExampleTV/4.2 (Linux; Android 14)',
+};
+
+/** The same as the auth server serves it as text, and of a request it knows nothing about. */
+const DEVICE_DETAILS_TEXT =
+  'Location (approximate): Bavaria, Germany\n' +
+  'Network (name given by its owner): Example Broadband, AS64500\n' +
+  'User agent (sent by the device, not checked): ExampleTV/4.2 (Linux; Android 14)\n';
+const NO_DEVICE_DETAILS_TEXT =
+  'Location (approximate): unknown\n' +
+  'Network (name given by its owner): unknown\n' +
+  'User agent (sent by the device, not checked): unknown\n';
 
 /** The personal data of each interaction's step, by id; an empty object for the rest. */
 const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
@@ -1497,6 +1635,7 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
     },
   ],
   [LOGOUT_ONE_ID, { accounts: [{ identifier: ACCOUNT, current: true }] }],
+  [DEVICE_CONFIRM_ID, DEVICE_DETAILS],
   ...[...CHOOSER_LISTS].map(([id, accounts]) => [id, { accounts }] as const),
   [RECOVERY_CODE_ID, { identifier: ACCOUNT }],
   [RECOVERY_CODE_REFUSED_ID, { identifier: ACCOUNT }],
@@ -1914,6 +2053,45 @@ function chooserOutcome(id: string, answer: Record<string, unknown>): Outcome {
   };
 }
 
+/** Where a device's code entry that ended sends the browser: the realm's error page. */
+function deviceEnd(result: 'approved' | 'denied'): Outcome {
+  return {
+    kind: 'go',
+    location: `/ui/error?code=device_finished&trace_id=stub-api-trace&result=${result}`,
+  };
+}
+
+/** The page a device's code leads to (#661): the confirmation, or the code entry with its error. */
+function deviceCodePage(typed: unknown): string {
+  const letters = (code: unknown) => String(code).replace(/[ -]/g, '').toUpperCase();
+  return page(letters(typed) === letters(USER_CODE) ? DEVICE_CONFIRM_ID : DEVICE_CODE_REFUSED_ID);
+}
+
+/** What the stub does with an answer of the device grant's steps, or its consent; else `undefined`. */
+function deviceOutcome(
+  id: string,
+  read: StepRead,
+  answer: Record<string, unknown>
+): Outcome | undefined {
+  const { decision } = answer;
+  if (read.step === DEVICE_CODE) {
+    const code = answer['user_code'];
+    if (typeof code !== 'string' || code.length > 32 || !/^[A-Za-z -]+$/.test(code)) {
+      return { kind: 'problem', status: 400 };
+    }
+    return code.toUpperCase().replace(/ /g, '-') === THROTTLED_USER_CODE
+      ? { kind: 'problem', status: 429, retryAfter: 900 }
+      : { kind: 'go', location: deviceCodePage(code) };
+  }
+  if (read.step === DEVICE_CONFIRM) {
+    if (decision === 'confirm') return { kind: 'go', location: page(DEVICE_CONSENT_ID) };
+    return decision === 'deny' ? deviceEnd('denied') : { kind: 'problem', status: 400 };
+  }
+  if (id !== DEVICE_CONSENT_ID) return undefined;
+  if (decision === 'allow') return deviceEnd('approved');
+  return decision === 'deny' ? deviceEnd('denied') : { kind: 'problem', status: 400 };
+}
+
 /** What the stub does with `answer` to the interaction `id`, at `read`. */
 function outcomeOf(
   id: string,
@@ -1928,6 +2106,8 @@ function outcomeOf(
   }
   const wallet = walletOutcome(id, read, answer);
   if (wallet !== undefined) return wallet;
+  const device = deviceOutcome(id, read, answer);
+  if (device !== undefined) return device;
   const registration = read.alternatives.includes(step('sign_in'));
   if (type === PASSWORD_RESET) {
     // Beside the password the sign-in holds the address: the code goes to it.
@@ -2180,13 +2360,15 @@ async function answer(
 /**
  * Where a form post that the stub refused with `429` or `503` goes back to
  * (#1369), at an identifier step that offers no alternatives, as the example
- * interaction's: that step, whose read carries the refusal as its notice.
- * `undefined` for any other step or refusal.
+ * interaction's, or a throttled one at the device's code entry (#661): that
+ * step, whose read carries the refusal as its notice. `undefined` for any
+ * other step or refusal.
  */
 function refusedFormPage(
   read: StepRead,
   outcome: Extract<Outcome, { kind: 'problem' }>
 ): string | undefined {
+  if (read.step === DEVICE_CODE && outcome.status === 429) return DEVICE_CODE_THROTTLED_ID;
   if (read.step !== IDENTIFIER || read.alternatives.length > 0) return undefined;
   if (outcome.status === 429) return THROTTLED_ID;
   if (outcome.status === 503) return UNAVAILABLE_ID;
@@ -2300,6 +2482,21 @@ async function startEnrolment(request: IncomingMessage, response: ServerResponse
   response.end();
 }
 
+/**
+ * The start of a code entry (#660, #661), as the auth server answers `GET /device` for a browser
+ * that is signed in: `303` to the code entry, or, with the `user_code` of a
+ * `verification_uri_complete`, to what that code leads to. Neither page has the code in its URL.
+ */
+function startDevice(response: ServerResponse, query: URLSearchParams): void {
+  const code = query.get('user_code');
+  response.writeHead(303, {
+    location: code === null ? page(DEVICE_CODE_ID) : deviceCodePage(code),
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+  });
+  response.end();
+}
+
 /** The page that leads on to `href`, another origin's: a refresh and a link, no script. */
 function leavePage(href: string): string {
   const url = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -2319,6 +2516,11 @@ export function createInteractionStub(): Server {
       startEnrolment(request, response).catch(() => {
         response.destroy();
       });
+      return;
+    }
+    const [path, query] = url.split('?');
+    if (request.method === 'GET' && path === DEVICE_START) {
+      startDevice(response, new URLSearchParams(query));
       return;
     }
     const [id = '', operation] = url.startsWith(PREFIX) ? url.slice(PREFIX.length).split('/') : [];
@@ -2369,6 +2571,18 @@ export function createInteractionStub(): Server {
           'cache-control': 'no-store',
         });
         response.end(`${TOTP_SECRET}\n`);
+        return;
+      }
+      if (request.method === 'GET' && operation === 'device-details') {
+        // Where a device's request came from as plain text (#661); any other step shows none.
+        if (interaction.step !== DEVICE_CONFIRM) return problem(response, 410, 'already_shown');
+        response.writeHead(200, {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store',
+        });
+        response.end(
+          id === DEVICE_CONFIRM_UNKNOWN_ID ? NO_DEVICE_DETAILS_TEXT : DEVICE_DETAILS_TEXT
+        );
         return;
       }
       if (request.method === 'GET' && operation === 'wallet-status') {
