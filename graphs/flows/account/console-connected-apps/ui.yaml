@@ -429,7 +429,7 @@ nodes:
     tone: warning
     text: { key: ConnectedApps.signedOut }
     in: [removalSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:215
+    source: apps/account-console/src/components/account-action.tsx:231
   dialogRefusedAlert:
     type: alert
     component: Alert
@@ -437,7 +437,7 @@ nodes:
     tone: danger
     text: { key: ConnectedApps.refused, params: { errorCode: errorCode } }
     in: [removalRefused]
-    source: apps/account-console/src/components/account-action.tsx:220
+    source: apps/account-console/src/components/account-action.tsx:236
   dialogUndecidedAlert:
     type: alert
     component: Alert
@@ -445,7 +445,7 @@ nodes:
     tone: warning
     text: { key: ConnectedApps.undecided, params: { errorCode: errorCode } }
     in: [removalUndecided]
-    source: apps/account-console/src/components/account-action.tsx:218
+    source: apps/account-console/src/components/account-action.tsx:234
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }

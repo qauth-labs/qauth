@@ -103,7 +103,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/sign-in-methods.tsx:465
+    source: apps/account-console/src/components/sign-in-methods.tsx:486
   intro:
     type: text
     component: Text
@@ -134,7 +134,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/sign-in-methods.tsx:466
+    source: apps/account-console/src/components/sign-in-methods.tsx:487
   addedStatus:
     type: status
     component: Status
@@ -164,7 +164,7 @@ nodes:
     tone: warning
     text: { key: Passkeys.resultGone }
     in: [setUpResultGone]
-    source: apps/account-console/src/components/account-action.tsx:354
+    source: apps/account-console/src/components/account-action.tsx:371
   renamedStatus:
     type: status
     component: Status

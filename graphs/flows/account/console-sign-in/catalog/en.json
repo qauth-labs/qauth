@@ -29,5 +29,8 @@
   "AccountSignIn.section.error.title": "This section could not be loaded",
   "AccountSignIn.section.error.description": "Your account is unchanged. The account console could not read this section's details.",
   "AccountSignIn.section.error.action": "Reload the page in a few minutes. If it keeps happening, give the trace ID below to support.",
-  "AccountSignIn.traceId": "Trace ID: {traceId}"
+  "AccountSignIn.traceId": "Trace ID: {traceId}",
+  "AccountSignIn.deleted.heading": "Your account is deleted",
+  "AccountSignIn.deleted.status": "You are signed out here and on every other browser and device.",
+  "AccountSignIn.deleted.explanation": "If your account had an email address, a last message is on its way there. You can sign in with another account."
 }

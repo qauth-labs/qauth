@@ -109,6 +109,9 @@ operations:
   GET /account/v1-rc.1/addresses: { flow: [console-address] }
   POST /account/v1-rc.1/address-change: { flow: [console-address] }
   POST /account/v1-rc.1/address-change/confirm: { flow: [console-address] }
+  # account.deletion.get, as the account console calls it, and account.deletion.create (#692).
+  GET /account/v1-rc.1/deletion: { flow: [console-account-deletion] }
+  POST /account/v1-rc.1/deletion: { flow: [delete-own-account, console-account-deletion] }
   POST /oauth/register: { flow: [client-registration] }
   GET /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
   POST /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
@@ -261,6 +264,7 @@ routes:
     GET /security/passkeys: { flow: [console-sign-in, console-passkeys] }
     GET /security/authenticator-app: { flow: [console-sign-in, console-authenticator-app] }
     GET /security/recovery-codes: { flow: [console-sign-in, console-recovery-codes] }
+    GET /security/delete-account: { flow: [console-sign-in, console-account-deletion] }
     GET /sessions: { flow: [console-sign-in, console-sessions] }
     GET /security-log: { flow: [console-sign-in, console-security-log] }
     GET /connected-apps: { flow: [console-sign-in, console-connected-apps] }
@@ -276,6 +280,7 @@ routes:
             console-recovery-codes,
             console-address,
             console-connected-apps,
+            console-account-deletion,
           ],
       }
   # The routes of the developer portal (apps/developer-portal, #710), by app, as the consoles' above: its paths are kept

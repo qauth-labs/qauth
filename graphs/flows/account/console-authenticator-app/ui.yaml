@@ -130,7 +130,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/sign-in-methods.tsx:465
+    source: apps/account-console/src/components/sign-in-methods.tsx:486
   intro:
     type: text
     component: Text
@@ -165,7 +165,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/sign-in-methods.tsx:466
+    source: apps/account-console/src/components/sign-in-methods.tsx:487
   addedStatus:
     type: status
     component: Status

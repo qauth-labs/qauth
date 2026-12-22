@@ -344,7 +344,7 @@ nodes:
     tone: warning
     text: { key: Sessions.signedOut }
     in: [endSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:215
+    source: apps/account-console/src/components/account-action.tsx:231
   endRefusedAlert:
     type: alert
     component: Alert
@@ -352,7 +352,7 @@ nodes:
     tone: danger
     text: { key: Sessions.refused, params: { errorCode: errorCode } }
     in: [endRefused]
-    source: apps/account-console/src/components/account-action.tsx:220
+    source: apps/account-console/src/components/account-action.tsx:236
   endUndecidedAlert:
     type: alert
     component: Alert
@@ -360,7 +360,7 @@ nodes:
     tone: warning
     text: { key: Sessions.undecided, params: { errorCode: errorCode } }
     in: [endUndecided]
-    source: apps/account-console/src/components/account-action.tsx:218
+    source: apps/account-console/src/components/account-action.tsx:234
   everywhereHeading:
     type: text
     component: Heading
@@ -436,7 +436,7 @@ nodes:
     tone: success
     text: { key: Sessions.othersDone }
     in: [othersSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:190
+    source: apps/account-console/src/components/account-action.tsx:200
   dialog:
     type: page
     component: Page
@@ -516,7 +516,7 @@ nodes:
     tone: warning
     text: { key: Sessions.signedOut }
     in: [everywhereSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:215
+    source: apps/account-console/src/components/account-action.tsx:231
   dialogRefusedAlert:
     type: alert
     component: Alert
@@ -524,7 +524,7 @@ nodes:
     tone: danger
     text: { key: Sessions.refused, params: { errorCode: errorCode } }
     in: [everywhereRefused]
-    source: apps/account-console/src/components/account-action.tsx:220
+    source: apps/account-console/src/components/account-action.tsx:236
   dialogUndecidedAlert:
     type: alert
     component: Alert
@@ -532,7 +532,7 @@ nodes:
     tone: warning
     text: { key: Sessions.undecided, params: { errorCode: errorCode } }
     in: [everywhereUndecided]
-    source: apps/account-console/src/components/account-action.tsx:218
+    source: apps/account-console/src/components/account-action.tsx:234
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
