@@ -49,6 +49,7 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
   const labels = {
     'accounts.allowSignUp': t('admin.login.allow-sign-up'),
     'accounts.requireVerifiedAccount': t('admin.login.require-verified'),
+    'accounts.allowSelfDeletion': t('admin.login.allow-self-deletion'),
   };
   const editor = usePolicyEditor({
     csrf: view.csrf,
@@ -87,6 +88,24 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
               value={editor.value('accounts.requireVerifiedAccount')}
               onChange={(value) => editor.set('accounts.requireVerifiedAccount', value)}
               text={t('admin.login.require-verified-text')}
+            />
+          )}
+        />
+      </SettingsSection>
+      <SettingsSection
+        heading={t('admin.login.deletion-section')}
+        body={t('admin.login.deletion-section-body')}
+      >
+        <RealmSettingRow
+          path="accounts.allowSelfDeletion"
+          label={labels['accounts.allowSelfDeletion']}
+          value={editor.saved('accounts.allowSelfDeletion')}
+          control={(field) => (
+            <BooleanControl
+              field={field}
+              value={editor.value('accounts.allowSelfDeletion')}
+              onChange={(value) => editor.set('accounts.allowSelfDeletion', value)}
+              text={t('admin.login.allow-self-deletion-text')}
             />
           )}
         />

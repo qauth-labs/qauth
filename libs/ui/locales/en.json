@@ -8220,12 +8220,12 @@
     "description": "The heading of the login settings page."
   },
   "admin.login.body": {
-    "message": "Who may create an account in {realm}, and whether an account must be verified before it signs in with a password.",
+    "message": "Who may create an account in {realm}, whether an account must be verified before it signs in with a password, and who may delete one.",
     "description": "Under the heading of the login settings page. {realm} is the realm's name."
   },
   "admin.login.section": {
     "message": "Sign-up and verification",
-    "description": "The heading of the section of the login settings page that holds its two settings."
+    "description": "The heading of the first section of the login settings page, which holds the sign-up and the verified-account settings."
   },
   "admin.login.section-body": {
     "message": "Opening sign-up or dropping the verification is a security change: after the review, your passkey approves it. Closing them saves at once.",
@@ -8246,6 +8246,22 @@
   "admin.login.require-verified-text": {
     "message": "Refuse the password of an account that is not verified yet",
     "description": "Beside the checkbox of the verified-account setting: what ticking it does."
+  },
+  "admin.login.deletion-section": {
+    "message": "Account deletion",
+    "description": "The heading of the second section of the login settings page, which holds one setting: whether people may delete their own account."
+  },
+  "admin.login.deletion-section-body": {
+    "message": "Either change saves at once. An account that holds an admin role is deleted by an admin alone, whatever you choose here.",
+    "description": "Under the heading of the account deletion section: neither turning the setting on nor off needs a passkey, and what it does not change."
+  },
+  "admin.login.allow-self-deletion": {
+    "message": "Self-service deletion",
+    "description": "The name of the setting accounts.allowSelfDeletion on the login settings page and in its diff."
+  },
+  "admin.login.allow-self-deletion-text": {
+    "message": "People may delete their own account",
+    "description": "Beside the checkbox of the self-service deletion setting: what ticking it does. Without it, only an admin deletes an account."
   },
   "admin.realm-settings.lines": {
     "message": "One entry on each line, each in the form shown, at most {max}.",
