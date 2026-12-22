@@ -396,16 +396,18 @@ No page has the code in its URL, and nothing on them is ever sent by itself.
 
 - **Enter the code from your device**: one field, with capitals asked for and no autocomplete. The
   server reads the letters alone, so case, spaces and the dash do not matter; what is no code at
-  all, such as a digit, the browser refuses before it counts as an attempt. The page's script
-  (`src/enhance/device-code.js`) writes the code in its two groups as it is typed. A wrong, an
-  expired and a used code get one message, and a throttled answer shows its wait.
+  all, such as a digit or too few letters, the browser refuses before it counts as an attempt. The
+  page's script (`src/enhance/device-code.js`) writes the code in its two groups as it is typed. A
+  wrong, an expired and a used code get one message, and a throttled answer shows its wait.
 - **Is this your device?**: the warning first, the code to compare, the app as the consent shows it,
   and where the request came from: when it started, its approximate location, network and user
   agent, each said to be unknown when the server knows nothing. All but the start time is personal
   data, so the app's server never has it: the script (`src/enhance/device-confirm.js`) draws it from
-  the personal read and holds "Continue" back until it is on the page. Without JavaScript, or when
-  that read failed, a link shows the same as plain text (`…/device-details`). "Deny" and "Continue"
-  are two buttons of the same size in one plain form.
+  the personal read and holds "Continue" back until it is on the page. When that read failed,
+  "Continue" stays held back and "Try again" loads the page anew, so nobody is led past the check by
+  a read made to fail. Without JavaScript the page asks the person to look first, and a link shows
+  the same as plain text (`…/device-details`). "Deny" and "Continue" are two buttons of the same
+  size in one plain form.
 - **How it ended** is the error page's `device_finished` (below).
 
 ### Recovery codes ([#650])

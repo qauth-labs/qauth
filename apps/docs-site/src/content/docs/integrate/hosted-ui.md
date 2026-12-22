@@ -612,11 +612,15 @@ and no page has the code in its URL.
   request came from: when it started, the approximate location, the network
   and the user agent, each shown as unknown when QAuth knows nothing of it.
   Nothing goes on until the person presses "Continue" or "Deny", and
-  "Continue" always leads to the consent page.
+  "Continue" always leads to the consent page. It stays off while the page
+  could not load where the request came from, with "Try again" beside it.
 - **The end**: "Return to your device" after an approval, and a page for a
   denial, a code that expired, a request that can no longer be approved and
   one left undecided, on the realm's error page (`code=device_finished`) or,
-  in a realm that names none, on `GET /device/status`.
+  in a realm that names none, on `GET /device/status`. An answer given after
+  the code expired, on the confirmation or on the consent page, ends there
+  too, while the page's interaction lives (`INTERACTION_TTL`, and ten minutes
+  at most before its first answer).
 
 The location, the network and the user agent are personal data, which the
 ceremony app's server never reads (ADR-019 Decision 6). The page's script reads
@@ -624,7 +628,8 @@ them with the flow cookie; without JavaScript, "See the location, network and
 device" links to `GET /interaction/v1-rc.0/{interactionId}/device-details`, the
 same three as plain text, read with the flow cookie, refused from another
 origin (`403`) and sent with `Cache-Control: no-store`. Another step gets `410`
-`already_shown`.
+`already_shown`. Its words are for a person to read and may be translated: a
+program reads the step's personal data.
 
 ## The account pages
 

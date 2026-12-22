@@ -16,9 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a used code one message. "Is this your device?" is always asked, also
   after `verification_uri_complete`: it warns first, then shows the code, the
   app as the consent page does, and when and where the request came from, or
-  that the location is unknown. The consent page follows every time, and the
-  result pages say how it ended. No page has the code in its URL, and all of
-  them work without JavaScript: a new read,
+  that the location is unknown. "Continue" stays off until the page has
+  loaded that, also when the load failed. The consent page follows every
+  time, and the result pages say how it ended. The two steps' interactions
+  no longer expire with the device's codes, so an answer given just after
+  they did ends on the page that says so, not in a `410`. No page has the code
+  in its URL, and all of them work without JavaScript: a new read,
   `GET /interaction/v1-rc.0/{interactionId}/device-details`, serves the
   location, the network and the user agent as plain text to the browser that
   holds the flow cookie.

@@ -364,11 +364,12 @@ export const WALLET_SCRIPT_URL: string = walletScript;
  * The URL of the device code page's script (`device-code.js`), named in the
  * head of the `device_code` step's page, after the sign-in script (#661). It
  * writes the code in capitals and in its two groups as it is typed
- * (`WDJB-MJHT`), keeping the caret where the person is typing. Anything that
- * is no code, such as a digit, stays as it was typed, and the field's own
- * rules say what is wrong. The sign-in script sends the answer as JSON, with
- * its throttled and unavailable messages. Without JavaScript the field holds
- * what was typed, which the server reads the same.
+ * (`WDJB-MJHT`), keeping the caret where the person is typing; text an input
+ * method composes, once it is done. Anything that is no code, such as a
+ * digit, stays as it was typed, and the field's own rules say what is wrong.
+ * The sign-in script sends the answer as JSON, with its throttled and
+ * unavailable messages. Without JavaScript the field holds what was typed,
+ * which the server reads the same.
  */
 export const DEVICE_CODE_SCRIPT_URL: string = deviceCodeScript;
 
@@ -387,8 +388,13 @@ export const DEVICE_CODE_SCRIPT_URL: string = deviceCodeScript;
  * - It holds "Continue" back (`disabled`) until the rows are on the page, so
  *   nobody goes on without having had them to read. "Deny" always works.
  * - A read that failed, or took more than ten seconds, shows the page's
- *   message (`data-device-failed`) beside the link to the same data as text,
- *   and lets "Continue" go: the page is then what it is without JavaScript.
+ *   message (`data-device-failed`) with "Try again", which loads the page
+ *   anew, and "Continue" stays held back: a request someone else started must
+ *   not get past the check because the read was made to fail. An answer that
+ *   comes late after all is shown, and lets "Continue" go.
+ * - It hides the link to the same data as text (`data-device-text`), which is
+ *   there for a page without JavaScript, and tells a screen reader when the
+ *   rows are loading and when they are there (a `status` region).
  *
  * It never submits the form: the person presses one of its two buttons.
  */

@@ -84,7 +84,6 @@ describe('the device code screen (#661)', () => {
     expect(field).toContain('autoComplete="off"');
     expect(field).toContain('spellCheck="false"');
     expect(field).toContain('required=""');
-    expect(field).toContain('minLength="8"');
     expect(field).toContain('maxLength="32"');
     expect(field).not.toContain('aria-invalid=');
     expect(html.match(/<form/g)).toHaveLength(1);
@@ -100,13 +99,23 @@ describe('the device code screen (#661)', () => {
   });
 
   it('takes a code in any case, with or without the dash, and nothing that is no code', async () => {
+    // Counted by the letters: `minlength` would count the dash, and not hold what the script wrote.
     const pattern = /pattern="([^"]+)"/.exec(await page(codeRead()))?.[1] ?? '';
     // As a browser compiles the attribute: anchored, with the `v` flag.
     const accepts = new RegExp(`^(?:${pattern})$`, 'v');
-    for (const code of ['WDJB-MJHT', 'wdjbmjht', 'Wdjb mJht', 'WDJBMJHT']) {
+    for (const code of ['WDJB-MJHT', 'wdjbmjht', 'Wdjb mJht', 'WDJBMJHT', ' w-d j b m j h t ']) {
       expect(accepts.test(code), code).toBe(true);
     }
-    for (const typed of ['WDJ8-MJHT', 'WDJB_MJHT', '<b>', 'WDJB–MJHT']) {
+    for (const typed of [
+      'WDJ8-MJHT',
+      'WDJB_MJHT',
+      '<b>',
+      'WDJB–MJHT',
+      'WDJB',
+      'WDJB-MJH',
+      '--------',
+      'WDJB-MJHTT',
+    ]) {
       expect(accepts.test(typed), typed).toBe(false);
     }
   });
@@ -146,11 +155,13 @@ describe('the device confirmation (#661)', () => {
     const order = [
       'Is this your device?</h1>',
       'Only continue if you started this on a device in front of you. Nobody else should have given you this code.',
+      'Check that your device shows this code',
       'WDJB-MJHT',
       'data-client-lead="verified"',
       'Name given by the app',
       'Where the request came from</h2>',
       'Started <time dateTime="2030-01-01T10:00:00Z">2 minutes ago</time>.',
+      'Check where the request came from before you continue.',
       'See the location, network and device',
       'Deny</button>',
       'Continue</button>',
@@ -187,10 +198,14 @@ describe('the device confirmation (#661)', () => {
   it('holds no personal data, and links to it as text for a page without JavaScript', async () => {
     const html = await page(confirmRead());
     expect(html).toContain(`href="/interaction/v1-rc.0/${INTERACTION_ID}/device-details"`);
-    const link = /<a[^>]*data-device-link=""[^>]*>/.exec(html)?.[0] ?? '';
-    expect(link).not.toContain('hidden');
+    const text = /<div[^>]*data-device-text=""[^>]*>/.exec(html)?.[0] ?? '';
+    expect(text).not.toBe('');
+    expect(text).not.toContain('hidden');
     // The rows are drawn hidden and unknown, for the script to fill in.
     expect(html).toMatch(/<dl[^>]*data-device-details=""[^>]*hidden=""/);
+    for (const name of ['loading', 'loaded', 'failed']) {
+      expect(html).toMatch(new RegExp(`<[a-z]+[^>]*data-device-${name}=""[^>]*hidden=""`));
+    }
     for (const text of ['Location unknown', 'Network unknown', 'Device unknown']) {
       expect(html).toContain(text);
     }

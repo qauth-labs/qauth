@@ -2,7 +2,7 @@
 (() => {
   const field = document.querySelector('[data-device-code]');
   if (!field) return;
-  const half = field.minLength / 2;
+  const half = field.dataset.deviceCode / 2;
   const letters = (text) => text.replace(/[ -]/g, '');
   // In two groups of capitals, as the device shows it. Anything that is no code, such as a digit
   // or a letter too many, stays as it was typed: the field's own rules say what is wrong.
@@ -18,6 +18,8 @@
     const caret = before > half ? before + 1 : before;
     field.setSelectionRange(caret, caret);
   };
+  // An input method's text is left alone until it is done, as many phone keyboards compose all text.
   field.addEventListener('input', (event) => event.isComposing || group());
+  field.addEventListener('compositionend', group);
   group();
 })();

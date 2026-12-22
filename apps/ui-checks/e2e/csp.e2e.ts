@@ -1603,8 +1603,10 @@ test.describe('the device code screens', () => {
   test('refuse what is no code in the field itself, before it is sent', async ({ page }) => {
     const answers = answersOf(page);
     await page.goto(code.url, { waitUntil: 'networkidle' });
-    for (const typed of ['WDJ8-MJHT', 'WDJB']) {
-      await field(page).fill(typed);
+    // Too few letters too, whether or not the script rewrote them: neither counts as an attempt.
+    for (const typed of ['WDJ8-MJHT', 'WDJB', 'wdjb', 'wdjbmjh']) {
+      await field(page).fill('');
+      await field(page).pressSequentially(typed);
       await press(page, 'Continue').click();
       expect(
         await field(page).evaluate((input) => (input as HTMLInputElement).validity.valid),
@@ -1712,16 +1714,47 @@ test.describe('the device code screens', () => {
     await expect(press(page, 'Continue')).toBeEnabled();
   });
 
-  test('link to the data as text when the page could not load it', async ({ page }) => {
+  test('hold Continue back while the page could not load where the request came from', async ({
+    page,
+  }) => {
     await page.goto(failed.url, { waitUntil: 'networkidle' });
-    await expect(
-      page.getByText('The location, network and device could not be loaded here.')
-    ).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText(
+      'The location, network and device could not be loaded'
+    );
     await expect(page.locator('[data-device-details]')).toBeHidden();
     await expect(
       page.getByRole('link', { name: 'See the location, network and device' })
-    ).toBeVisible();
+    ).toBeHidden();
+    await expect(press(page, 'Continue')).toBeDisabled();
+    await expect(press(page, 'Deny')).toBeEnabled();
+
+    // The read works again: "Try again" brings it.
+    await page.route('**/personal', async (route) => {
+      const { pathname } = new URL(confirm.url);
+      const id = pathname.slice(pathname.lastIndexOf('/') + 1);
+      await route.fulfill({
+        response: await route.fetch({
+          url: new URL(`/interaction/v1-rc.0/${id}/personal`, confirm.url).href,
+        }),
+      });
+    });
+    await page.getByRole('link', { name: 'Try again' }).click();
+    await expect(page.locator('[data-device-details]')).toContainText('Bavaria, Germany');
     await expect(press(page, 'Continue')).toBeEnabled();
+  });
+
+  test('group a code an input method wrote, once it is done', async ({ page }) => {
+    await page.goto(code.url, { waitUntil: 'networkidle' });
+    await field(page).focus();
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send('Input.imeSetComposition', {
+      text: 'wdjbmjht',
+      selectionStart: 8,
+      selectionEnd: 8,
+    });
+    await expect(field(page)).toHaveValue('wdjbmjht');
+    await devtools.send('Input.insertText', { text: 'wdjbmjht' });
+    await expect(field(page)).toHaveValue('WDJB-MJHT');
   });
 
   test('show where the request came from without JavaScript, as text', async ({ browser }) => {
@@ -1736,6 +1769,9 @@ test.describe('the device code screens', () => {
       await expect(page).toHaveURL(confirm.url);
       await expect(page.getByText(WARNING)).toBeVisible();
       await expect(page.getByText('Started 2 minutes ago.')).toBeVisible();
+      await expect(
+        page.getByText('Check where the request came from before you continue.')
+      ).toBeVisible();
       const [text] = await Promise.all([
         page.waitForResponse((response) => response.url().endsWith('/device-details')),
         page.getByRole('link', { name: 'See the location, network and device' }).click(),

@@ -111,14 +111,26 @@ describe('the device code script (#661)', () => {
     const long = run();
     type(long, 'wdjbmjhtt');
     expect(long.value).toBe('WDJB-MJHTt');
+    expect(long.checkValidity()).toBe(false);
   });
 
-  it('waits for an input method to finish composing', () => {
+  // A browser holds `minlength` against typing alone, never against a value a script wrote.
+  it.each(['wdjb', 'wdjbmjh', '--------'])('leaves %j refused: too few letters', (typed) => {
     const input = run();
-    input.value = 'wdjbm';
+    type(input, typed);
+    expect(input.checkValidity()).toBe(false);
+    type(input, 'wdjbmjht'.slice(input.value.replaceAll('-', '').length));
+    expect(input.checkValidity()).toBe(true);
+  });
+
+  it('waits for an input method to finish composing, then groups what it wrote', () => {
+    const input = run();
+    input.value = 'wdjbmjht';
     const composing = new Event('input', { bubbles: true });
     Object.defineProperty(composing, 'isComposing', { value: true });
     input.dispatchEvent(composing);
-    expect(input.value).toBe('wdjbm');
+    expect(input.value).toBe('wdjbmjht');
+    input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    expect(input.value).toBe('WDJB-MJHT');
   });
 });

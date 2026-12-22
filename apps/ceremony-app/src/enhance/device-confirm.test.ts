@@ -76,7 +76,9 @@ describe('the device confirmation script (#661)', () => {
     expect(button('confirm').disabled).toBe(true);
     expect(button('deny').disabled).toBe(false);
     expect(one('loading').hidden).toBe(false);
-    expect(one('details').hidden).toBe(true);
+    for (const name of ['loaded', 'details', 'failed', 'text']) {
+      expect(one(name).hidden, name).toBe(true);
+    }
     await settle();
 
     expect(rows()).toEqual([
@@ -86,7 +88,12 @@ describe('the device confirmation script (#661)', () => {
     ]);
     expect(button('confirm').disabled).toBe(false);
     expect(one('details').hidden).toBe(false);
-    for (const name of ['loading', 'failed', 'link']) expect(one(name).hidden, name).toBe(true);
+    for (const name of ['loading', 'failed', 'text']) expect(one(name).hidden, name).toBe(true);
+    // A screen reader hears that they came, in the region that said they were loading.
+    const status = document.querySelector('[role="status"]') as HTMLElement;
+    expect(status.contains(one('loading'))).toBe(true);
+    expect(status.contains(one('loaded'))).toBe(true);
+    expect(one('loaded').hidden).toBe(false);
   });
 
   it('says what is unknown, and shows the part of a row that is known', async () => {
@@ -120,29 +127,42 @@ describe('the device confirmation script (#661)', () => {
   it.each([
     ['brought nothing', Promise.resolve(undefined)],
     ['was never made', undefined],
-  ])('keeps the link and lets Continue go when the read %s', async (_, personal) => {
+  ])('holds Continue back when the read %s, with a way to try again', async (_, personal) => {
     run(personal);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(one('failed').hidden).toBe(false);
+    for (const name of ['loading', 'loaded', 'details', 'text']) {
+      expect(one(name).hidden, name).toBe(true);
+    }
+    expect(button('confirm').disabled).toBe(true);
+    expect(button('deny').disabled).toBe(false);
+    const again = one('failed').querySelector('a');
+    expect(again?.textContent).toBe('Try again');
+    expect(again?.getAttribute('href')).toBe(`/ui/interaction/${ID}`);
+  });
+
+  it('holds Continue back when what the read brought cannot be drawn', async () => {
+    run(Promise.resolve({ location: { country: 'not a country' } }));
     await settle();
     expect(one('failed').hidden).toBe(false);
-    expect(one('link').hidden).toBe(false);
     expect(one('details').hidden).toBe(true);
-    expect(one('loading').hidden).toBe(true);
-    expect(button('confirm').disabled).toBe(false);
+    expect(button('confirm').disabled).toBe(true);
   });
 
   it('gives up on a read that does not end, and takes it when it comes after all', async () => {
     let answer: (own: unknown) => void = () => undefined;
     run(new Promise((resolve) => (answer = resolve)));
     await vi.advanceTimersByTimeAsync(9_999);
-    expect(button('confirm').disabled).toBe(true);
+    expect(one('failed').hidden).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
-    expect(button('confirm').disabled).toBe(false);
     expect(one('failed').hidden).toBe(false);
+    expect(button('confirm').disabled).toBe(true);
 
     answer({ user_agent: 'ExampleTV/4.2' });
     await settle();
     expect(one('failed').hidden).toBe(true);
     expect(one('user-agent').textContent).toBe('ExampleTV/4.2');
+    expect(button('confirm').disabled).toBe(false);
   });
 
   it('never sends the form', async () => {

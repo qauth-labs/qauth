@@ -13,18 +13,18 @@
     value.textContent = new Intl.ListFormat(lang, { type: 'unit' }).format(known);
     value.nextElementSibling.hidden = false;
   };
+  // One of loading, details and failed; only the details let the person go on.
   const show = (name) => {
     clearTimeout(late);
-    one('loading').hidden = true;
-    one('failed').hidden = name != 'failed';
-    one('details').hidden = name != 'details';
-    one('link').hidden = name == 'details';
-    go.disabled = false;
+    for (const part of ['loading', 'details', 'failed']) one(part).hidden = part != name;
+    one('loaded').hidden = name != 'details';
+    go.disabled = name != 'details';
   };
-  // Never held back for good by a read that does not end.
+  // A read that does not end has failed, until it does.
   const late = setTimeout(() => show('failed'), 10000);
-  go.disabled = true;
+  one('text').hidden = true;
   one('loading').hidden = false;
+  go.disabled = true;
   // Where the request came from: the step's personal data, which sign-in.js read with the flow cookie.
   Promise.resolve(window.qauthPersonal)
     .then((own) => {

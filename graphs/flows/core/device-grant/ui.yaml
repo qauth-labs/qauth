@@ -14,8 +14,10 @@
 #   first line and the declared name), and where the request came from.
 # - Where the request came from is personal data but for its start time: the page's server never has it. The page's
 #   script reads it with the flow cookie (showingConfirmPersonal) and holds Continue disabled until it is on the page.
-#   Without JavaScript, or when the read fails, the page links to the same data as plain text (showingConfirmText),
-#   above the buttons.
+#   When the read fails, Continue stays disabled and "Try again" loads the page anew: whoever sent the person the code
+#   must not get them past the check by having the read fail. Without JavaScript nothing can hold Continue back, so
+#   the page asks the person to look first and links to the same data as plain text (showingConfirmText), above the
+#   buttons.
 # - What the engine does not know is said to be unknown. The network's name and the user agent are marked as declared:
 #   nobody checked them.
 # - The consent step that follows (showingConsentStep) is the screen of flows/core/consent, drawn by its ui.yaml: its
@@ -214,15 +216,41 @@ nodes:
     text: { key: Device.request.loading }
     in: [showingConfirmStep]
     source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
-  # Only when the script's read failed: the link below it is the way to the data.
+  # For a screen reader alone, in the region that said the data was loading.
+  loadedLine:
+    type: text
+    component: Text
+    role: status
+    text: { key: Device.request.loaded }
+    in: [showingConfirmPersonal]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
+  # Only when the script's read failed; Continue is disabled for as long.
   failedAlert:
     type: alert
     component: Alert
     role: alert
+    name: { key: Device.request.failed.title }
     text: { key: Device.request.failed }
     in: [showingConfirmStep]
     source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
-  # In a browser with no JavaScript, and after a read that failed.
+  # In that alert: it loads the page again.
+  retryLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: secondary
+    name: { key: Device.request.retry }
+    text: { key: Device.request.retry }
+    emits: READ
+    in: [showingConfirmStep]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
+  # This line and its link only in a browser with no JavaScript: the script hides both.
+  checkLine:
+    type: text
+    component: Text
+    text: { key: Device.request.check }
+    in: [showingConfirmStep]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   detailsLink:
     type: action
     component: LinkButton
@@ -419,6 +447,7 @@ nodes:
 
 edges:
   - { triggers: [codeButton, takingTurn] }
+  - { triggers: [retryLink, showingConfirmStep] }
   - { triggers: [detailsLink, showingConfirmText] }
   - { triggers: [denyButton, takingTurn] }
   - { triggers: [continueButton, takingTurn] }
@@ -445,8 +474,9 @@ rules:
       cookie, which the ceremony app's server never gets (ADR-019 Decision 6).
   - id: details-before-continue
     rule: >-
-      With JavaScript, Continue is disabled until the details are on the page or their read failed. Without it, or after
-      a read that failed, the link to them stands above the buttons.
+      With JavaScript, Continue is disabled until the details are on the page, also when their read failed: the page
+      then offers to try again. Without it, the page asks the person to look at them first, with the link to them,
+      above the buttons.
   - id: deny-is-a-choice
     rule: >-
       Deny is a submit button of the same form and size as Continue, always shown and never disabled.

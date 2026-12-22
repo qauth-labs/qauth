@@ -21,7 +21,9 @@ const ERROR_ID = 'device-code-error';
  *   typed, as the device shows it.
  * - What is no code at all (a digit, too few letters) is caught by the
  *   browser, with or without JavaScript, before it counts as an attempt: the
- *   code's alphabet holds letters only.
+ *   code's alphabet holds letters only. The field's `pattern` counts them;
+ *   `minlength` would count the dash too, and a browser does not hold a value
+ *   a script wrote to it.
  * - A wrong, an expired and a used code get one message, as the server tells
  *   none of them apart (`invalid_user_code`).
  * - A throttled answer shows its wait when the script sent it, and above the
@@ -65,13 +67,12 @@ export function DeviceCodeScreen({ interactionId, interaction }: ScreenProps) {
             autoCorrect="off"
             spellCheck={false}
             required
-            minLength={params.length}
             maxLength={USER_CODE_MAX_LENGTH}
-            pattern="[A-Za-z \-]+"
-            title={t('ceremony.device.code.letters')}
+            pattern={`(?:[ \\-]*[A-Za-z]){${params.length}}[ \\-]*`}
+            title={t('ceremony.device.code.letters', { length: params.length })}
             className="font-mono text-lg tracking-widest uppercase"
             aria-describedby={refused ? `${HINT_ID} ${ERROR_ID}` : HINT_ID}
-            data-device-code=""
+            data-device-code={params.length}
             {...(refused ? { 'aria-invalid': true } : {})}
           />
           <p id={HINT_ID} className="text-muted-foreground text-sm">

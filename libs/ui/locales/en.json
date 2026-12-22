@@ -1948,8 +1948,8 @@
     "description": "The hint under the field. {length} is how many letters a code has, 8, and {example} a code as a device shows it, WDJB-MJHT."
   },
   "ceremony.device.code.letters": {
-    "message": "Only letters, as your device shows them",
-    "description": "What the browser adds to its own message when something other than letters, spaces and dashes was typed in the field."
+    "message": "{length} letters, as your device shows them",
+    "description": "What the browser adds to its own message when what was typed in the field is no code: something other than letters, spaces and dashes, or too few or too many letters. {length} is how many letters a code has, 8."
   },
   "ceremony.device.code.error": {
     "message": "This code does not work. It may be mistyped, expired or used already. Check the code on your device, or get a new one there.",
@@ -1972,8 +1972,8 @@
     "description": "The warning at the top of the same page: someone who sends a person a code is trying to get into their account. Keep it plain and firm."
   },
   "ceremony.device.confirm.code": {
-    "message": "Your device shows this code",
-    "description": "The line above the code, on the same page, so the person can compare it with the one on the device."
+    "message": "Check that your device shows this code",
+    "description": "The line above the code, on the same page: an instruction to compare it with the one on the device, not a statement that they match."
   },
   "ceremony.device.confirm.app": {
     "message": "The app on the device",
@@ -1999,9 +1999,21 @@
     "message": "Loading where the request came from…",
     "description": "Shown while the page's script reads where the request came from."
   },
+  "ceremony.device.request.loaded": {
+    "message": "The location, network and device are shown.",
+    "description": "Said by a screen reader alone, once that read ended and the three rows are on the page."
+  },
+  "ceremony.device.request.failed.title": {
+    "message": "The location, network and device could not be loaded",
+    "description": "The title of the error shown in place of the three rows when that read failed."
+  },
   "ceremony.device.request.failed": {
-    "message": "The location, network and device could not be loaded here. Open them with the link below before you continue.",
-    "description": "Shown when that read failed. The link is \"See the location, network and device\"."
+    "message": "You can continue once they are shown here.",
+    "description": "The text under that title. The button \"Continue\" stays off until they are loaded."
+  },
+  "ceremony.device.request.retry": {
+    "message": "Try again",
+    "description": "The button-styled link in the same error, which loads the page again."
   },
   "ceremony.device.request.location": {
     "message": "Location",
@@ -2038,6 +2050,10 @@
   "ceremony.device.request.user-agent.note": {
     "message": "What the device says it is, not checked",
     "description": "The line under what the device says it is."
+  },
+  "ceremony.device.request.check": {
+    "message": "Check where the request came from before you continue.",
+    "description": "The line above the link to the same three rows as plain text, for a browser without JavaScript, which cannot show them on the page."
   },
   "ceremony.device.request.link": {
     "message": "See the location, network and device",

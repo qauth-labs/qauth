@@ -1,9 +1,9 @@
-import { Alert, Button, buttonVariants, Heading, Text } from '@qauth-labs/ui';
+import { Alert, Button, buttonVariants, Heading, Text, VisuallyHidden } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
 
 import { StepForm } from '../../components/step-form';
-import { deviceDetailsPath } from '../../contract';
+import { deviceDetailsPath, startPagePath } from '../../contract';
 import { ClientBlock } from '../consent/client-block';
 import { plainText } from '../consent/display';
 import type { ScreenProps } from '../registry';
@@ -43,8 +43,12 @@ export function startedAgo(locale: string, requestedAt: string, now = Date.now()
  *   holds "Continue" back until it has. Each row is drawn as unknown, which
  *   is what it stays when the server knows nothing, with a hidden line that
  *   says who declared the value, for the script to show beside one.
- * - Without JavaScript, or when the read failed, a link leads to the same
- *   data as plain text (`interactions.deviceDetails.get`), above the buttons.
+ * - When that read failed, "Continue" stays held back, with a way to try
+ *   again: otherwise whoever sent the code could have the read fail, and the
+ *   person would go on without having seen where the request came from.
+ * - Without JavaScript nothing can hold "Continue" back: the page asks the
+ *   person to look first, and links to the same data as plain text
+ *   (`interactions.deviceDetails.get`), above the buttons.
  * - "Continue" and "Deny" are two submit buttons of one plain form, the same
  *   size, so denying is as plain a choice.
  */
@@ -78,18 +82,43 @@ export function DeviceConfirmScreen({ interactionId, interaction }: ScreenProps)
         />
       </Section>
       <Section id="device-request" heading={t('ceremony.device.request.heading')}>
-        <Text data-device-started="">
-          {rich('ceremony.device.request.started', {
-            when: () => (
-              <time dateTime={params.requested_at}>{startedAgo(locale, params.requested_at)}</time>
-            ),
-          })}
-        </Text>
-        <Text role="status" tone="muted" data-device-loading="" hidden>
-          {t('ceremony.device.request.loading')}
-        </Text>
-        <Alert variant="warning" data-device-failed="" hidden>
+        <div>
+          <Text data-device-started="">
+            {rich('ceremony.device.request.started', {
+              when: () => (
+                <time dateTime={params.requested_at}>
+                  {startedAgo(locale, params.requested_at)}
+                </time>
+              ),
+            })}
+          </Text>
+          {/* On the page from the start, so a screen reader hears what the script shows in it. */}
+          <div role="status">
+            <Text tone="muted" className="mt-2" data-device-loading="" hidden>
+              {t('ceremony.device.request.loading')}
+            </Text>
+            <VisuallyHidden data-device-loaded="" hidden>
+              {t('ceremony.device.request.loaded')}
+            </VisuallyHidden>
+          </div>
+        </div>
+        <Alert
+          variant="error"
+          title={t('ceremony.device.request.failed.title')}
+          data-device-failed=""
+          hidden
+        >
           <span>{t('ceremony.device.request.failed')}</span>
+          <a
+            href={startPagePath(interactionId)}
+            className={buttonVariants({
+              variant: 'outline',
+              size: 'sm',
+              className: 'border-input! mt-1 w-fit',
+            })}
+          >
+            {t('ceremony.device.request.retry')}
+          </a>
         </Alert>
         <dl className="flex flex-col gap-3" data-device-details="" hidden>
           <Detail
@@ -111,14 +140,19 @@ export function DeviceConfirmScreen({ interactionId, interaction }: ScreenProps)
             note={t('ceremony.device.request.user-agent.note')}
           />
         </dl>
-        <a
-          href={deviceDetailsPath(interactionId)}
-          // `!`: the button's base classes hold a transparent border, which wins by its place in the CSS.
-          className={buttonVariants({ variant: 'outline', className: 'border-input! self-start' })}
-          data-device-link=""
-        >
-          {t('ceremony.device.request.link')}
-        </a>
+        <div className="flex flex-col gap-2" data-device-text="">
+          <Text>{t('ceremony.device.request.check')}</Text>
+          <a
+            href={deviceDetailsPath(interactionId)}
+            // `!`: the button's base classes hold a transparent border, which wins by its place in the CSS.
+            className={buttonVariants({
+              variant: 'outline',
+              className: 'border-input! self-start',
+            })}
+          >
+            {t('ceremony.device.request.link')}
+          </a>
+        </div>
       </Section>
       <StepForm interactionId={interactionId} interaction={interaction}>
         <div className="grid grid-cols-2 gap-3">
