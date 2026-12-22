@@ -197,20 +197,21 @@ with becomes the one the browser acts as once a code is issued for it, or the
 consent page shows it: a request answered with an error leaves the browser
 as it was.
 
-With the Interaction API on and `ACCOUNT_CHOOSER_ENABLED` set,
+With the Interaction API on (`INTERACTION_UI_ENABLED`),
 `prompt=select_account` shows the account chooser, even when the browser
 holds a single account. It lists the
 accounts this browser is signed in to, one or several; the person picks one,
 whose session the request goes on with and no password is asked, or chooses
-"Use another account" to sign in to another. A browser with no account goes
-straight to the sign-in. Discovery's `prompt_values_supported` lists
+"Use another account" to sign in to another. "Sign out of this account"
+beside each one ends that account's session in this browser alone, and the
+list comes back with the others. A browser with no account, or with none left,
+goes straight to the sign-in. The list needs JavaScript; without it the page
+offers "Use another account" alone. Discovery's `prompt_values_supported` lists
 `select_account` while the chooser is served. With the server-rendered pages,
 `prompt=select_account` leads to the sign-in page: the account the person
-signs in to there is the one the request goes on with. The bundled ceremony
-app's chooser screen is still to come (#658): until it ships,
-`ACCOUNT_CHOOSER_ENABLED` stays off by default, and `prompt=select_account`
-leads to the sign-in. Turn it on only with a ceremony app of your own, built
-on the Interaction API, that shows the chooser.
+signs in to there is the one the request goes on with. A ceremony app of your
+own must show the
+[`select_account` step](/reference/interaction-api/#select_account).
 
 #### Scopes of a registered resource
 

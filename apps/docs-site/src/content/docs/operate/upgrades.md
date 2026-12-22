@@ -2850,14 +2850,12 @@ sees:
   `prompt=none` with several accounts signed in and no hint is answered
   `account_selection_required`, and a hint that names no signed-in account
   `login_required`. `prompt=select_account` is accepted. With the
-  Interaction API on and the experimental switch `ACCOUNT_CHOOSER_ENABLED`
-  set, it shows the account chooser
+  Interaction API on it shows the account chooser
   ([#657](https://github.com/qauth-labs/qauth/issues/657)) and discovery
   lists it; otherwise it leads to the sign-in and discovery does not list
-  it. The switch is off by default: the bundled ceremony app shows the
-  chooser once its screen ships
-  ([#658](https://github.com/qauth-labs/qauth/issues/658)), and has no
-  screen for that step until then.
+  it. In v0.3.1 the chooser also needed the switch `ACCOUNT_CHOOSER_ENABLED`,
+  which is gone since
+  ([below](#the-account-chooser-needs-no-switch-account_chooser_enabled-is-gone)).
 - **A sign-out ends only the sessions it names.** RP-initiated logout with a
   valid `id_token_hint` ends the one session the hint names by its `sid`; the
   account's sessions in other browsers stay signed in. The hosted account
@@ -3271,6 +3269,24 @@ GRANT EXECUTE ON FUNCTION "users_delete_own_account"(uuid, uuid) TO <api_role>;
 
 Without them the console's deletion page and the two operations answer `500` and log
 `permission denied`, and nothing is deleted.
+
+### The account chooser needs no switch: `ACCOUNT_CHOOSER_ENABLED` is gone
+
+The bundled ceremony app shows the account chooser
+([#658](https://github.com/qauth-labs/qauth/issues/658)), so the experimental switch v0.3.1 had for
+it is gone. While `INTERACTION_UI_ENABLED` is on, `prompt=select_account` shows the chooser and
+discovery's `prompt_values_supported` lists `select_account`.
+
+- **Remove `ACCOUNT_CHOOSER_ENABLED`** from the environment, whatever its value. The server does not
+  start while it is set, and names it.
+- **Deploy the ceremony app of this release with the server.** An older one has no screen for the
+  `select_account` step and shows its "cannot be shown" page for it.
+- **A ceremony app of your own** must show the
+  [`select_account` step](/reference/interaction-api/#select_account). Its answer also takes
+  `decision`: `sign_out` ends the session of the account it names in this browser and brings the
+  chooser back with the others. Without `decision` the answer chooses the account, as before.
+
+With `INTERACTION_UI_ENABLED` off nothing changes. There is no migration.
 
 ## Upgrading within 1.x
 
