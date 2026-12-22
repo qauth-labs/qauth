@@ -3285,6 +3285,9 @@ discovery's `prompt_values_supported` lists `select_account`.
   [`select_account` step](/reference/interaction-api/#select_account). Its answer also takes
   `decision`: `sign_out` ends the session of the account it names in this browser and brings the
   chooser back with the others. Without `decision` the answer chooses the account, as before.
+- **An app that sent `prompt=select_account` to get a fresh sign-in** must send `prompt=login` or
+  `max_age` for that. Without the switch the prompt started a new sign-in; now a person who chooses
+  a listed account goes on with no password.
 
 With `INTERACTION_UI_ENABLED` off nothing changes. There is no migration.
 
