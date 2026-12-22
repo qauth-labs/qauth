@@ -70,7 +70,7 @@
       "section": "3.1.2.1",
       "level": "MUST NOT",
       "quote": "none: The Authorization Server MUST NOT display any authentication or consent user interface pages. An error is returned if an End-User is not already authenticated or the Client does not have pre-configured consent for the requested Claims or does not fulfill other conditions for processing the request. The error code will typically be login_required, interaction_required, or another code defined in Section 3.1.2.6 (Authentication Error Response).",
-      "applies": "apps/auth-server/src/app/routes/oauth/authorize.ts — prompt=none returns the error on the client's redirect_uri instead of bouncing to /ui/login (#318), on both the unauthenticated and the step-up paths.",
+      "applies": "apps/auth-server/src/app/routes/oauth/authorize.ts — prompt=none returns the error on the client's redirect_uri instead of starting an interaction (#318), on both the unauthenticated and the step-up paths.",
       "status": "covered",
       "evidenceMatch": "prompt=none"
     },

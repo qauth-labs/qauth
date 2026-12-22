@@ -98,7 +98,7 @@ the open work.
   realm's upstream OpenID Connect providers: a button per provider on the
   sign-in page, or `qauth_upstream=<type>` on the authorization request. An
   account is found by the provider's subject under its issuer, never matched by
-  email. With the Interaction API's ceremony page, an upstream account links to
+  email. An upstream account links to
   an existing account after a fresh sign-in to it, and the account API lists
   and unlinks linked accounts. Providers are stored in
   `realm_upstream_providers`; the admin API to manage them is still to come.
@@ -153,8 +153,9 @@ curl http://localhost:3000/ready
 ```
 
 Compose builds the images from source and runs the database migrations. It
-then starts the auth server on port 3000 and the developer portal on port
-3001, with PostgreSQL 18 and Redis 7. The interactive API docs at `/docs` are
+then starts the auth server and the ceremony app, which draws the sign-in
+pages, behind one origin on port 3000, and the developer portal on port 3001,
+with PostgreSQL 18 and Redis 7. The interactive API docs at `/docs` are
 off in production; `ENABLE_SWAGGER=true` turns them on.
 The account console and the admin console have no screens yet; they start
 only with `docker compose --profile consoles up -d`, on ports 3003 and 3004,
@@ -195,6 +196,7 @@ In this repository:
 | Path                                   | What it holds                                                     |
 | -------------------------------------- | ----------------------------------------------------------------- |
 | `apps/auth-server`                     | The OAuth 2.1 and OpenID Connect server                           |
+| `apps/ceremony-app`                    | The sign-in, consent and account pages, under `/ui/`              |
 | `apps/developer-portal`                | The developer portal                                              |
 | `apps/migration-runner`                | Applies the database migrations                                   |
 | `apps/docs-site`                       | The documentation site, docs.qauth.dev                            |

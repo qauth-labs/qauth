@@ -20,9 +20,12 @@ By participating in this project, you are expected to uphold our
 pnpm install
 pnpm exec lefthook install     # git hooks: once per clone, from the main checkout
 cp .env.docker.example .env   # fill in the values listed in the README's Quick start
-docker compose up -d          # Postgres + Redis + auth-server
+docker compose up -d          # the whole stack
 curl http://localhost:3000/health
 ```
+
+`http://localhost:3000` is the `realm-origin` service: it sends `/ui/` to the ceremony app, which
+draws every sign-in page, and everything else to the auth server.
 
 Interactive API docs (OpenAPI / Swagger UI) are at `/docs` on the running instance.
 
@@ -37,6 +40,15 @@ pnpm nx test <project>           # test one project
 pnpm nx affected -t lint dependency-checks test typecheck   # validate only what you changed
 pnpm format                      # oxfmt: format the repository in place
 pnpm format:check                # oxfmt --check, as CI's format job runs it
+```
+
+`nx serve auth-server` runs the auth server alone. Its APIs answer, but nobody can sign in with a
+browser: `/oauth/authorize` redirects to `/ui/interaction/<id>`, which the ceremony app serves and
+the auth server answers with `404`. To work on a sign-in, run the stack in development mode, which
+reloads the auth server and the ceremony app on each change:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch
 ```
 
 Before opening a PR, make sure the affected projects pass and the files are formatted:

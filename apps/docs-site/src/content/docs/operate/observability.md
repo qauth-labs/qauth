@@ -107,6 +107,10 @@ These structured logs complement the durable `audit_logs` database trail.
 
 ## Failed-Login Tracking & Lockout
 
+This lock covers the password checks of `POST /auth/login`, `POST /auth/verify`
+and `POST /auth/verify/form`. The browser sign-in is not under it: it counts
+failures on the [per-account failure ladder](#per-account-failure-ladder) only.
+
 Failed logins are tracked per realm and identifier (email **hash** and source IP)
 in Redis (`apps/auth-server/src/app/helpers/failed-login.ts`). Each realm counts
 its own: the same address in two realms is two accounts, and a source address
@@ -132,9 +136,7 @@ is off counts nothing and never locks out.
 - All cache operations are **best-effort / fail-open**: if Redis is unavailable,
   logins are never blocked by the tracker — though an instance-wide Redis outage
   still fails the request earlier, at the app-wide rate-limiter's `onRequest`
-  hook (see
-  [Hosted UI](/integrate/hosted-ui/#what-the-stash-adds-to-the-pre-authentication-path)),
-  so "the tracker never blocks" is not the same as "a Redis outage is invisible
+  hook, so "the tracker never blocks" is not the same as "a Redis outage is invisible
   on `POST /auth/login`".
 
 ### Configuration
@@ -156,10 +158,10 @@ the Compose caveat below.
 
 ### Per-account failure ladder
 
-Beside that lock, every password attempt at `POST /auth/login` and
-`POST /ui/login`, and every password the email verification checks
-(`POST /auth/verify`, `POST /ui/verify`), is reserved on the per-account
-failure ladder (ADR-017 Decision 7), the one the sign-in engine uses too. It is not configurable and
+Beside that lock, every password attempt at `POST /auth/login`
+and every password the email verification checks (`POST /auth/verify`,
+`POST /auth/verify/form`) is reserved on the per-account
+failure ladder (ADR-017 Decision 7), the one the browser sign-in uses too. It is not configurable and
 does not depend on the realm's `bruteForce` policy: a realm whose lock is off
 (`bruteForce.enabled` false) still counts on the ladder.
 
@@ -221,8 +223,7 @@ does not depend on the realm's `bruteForce` policy: a realm whose lock is off
   goes past the per-address send caps, so someone who keeps the address at
   its send ceiling cannot keep the owner out; the reset ends the disable.
   Only the attempt that disabled it alerts and notifies, not the failures
-  after it. It is armed only while the hosted pages are on
-  (`INTERACTION_UI_ENABLED`), where that reset runs, and the deployment can
+  after it. It is armed only while the deployment can
   send the password-disabled notice (a mail transport; the `mock` one only
   outside production). Otherwise every failure from the 100th on only logs
   the warning `password failure ladder reached its hard ceiling; the hard
@@ -470,7 +471,7 @@ each list as **open** — a new call site can add a value without a schema chang
   time was recent, usually because another node wrote it first) or `error`.
   `last_seen_at` is written at most once per `SESSION_LAST_SEEN_INTERVAL`
   (60 seconds by default) per session. The session service that counts these
-  is in place, but the hosted pages do not use it yet, so they stay at zero for
+  is in place, but the browser sign-in does not use it yet, so they stay at zero for
   now.
 - `source` on `qauth_breached_password_checks_total` is the realm's
   `password.breachListSource`, `local` or `k_anonymity` (a realm set to `off`

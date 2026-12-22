@@ -180,6 +180,11 @@ secret is always hashed; audience binding always holds).
 > (`style-src 'self' 'unsafe-inline'`) for a `development` client. Marking a
 > client `production` therefore enables none of the global controls, and marking
 > it `development` disables none of them.
+>
+> **As implemented (#709) — the last row has no knob any more.** The consent
+> screen moved to the ceremony app, whose headers the reverse proxy sets, so
+> `t3SecurityEnforced` lost its one consumer and is gone. The controls are the
+> same for every client.
 
 ### 6. Static developer API keys (#97/#98), reframed
 

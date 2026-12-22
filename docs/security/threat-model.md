@@ -12,13 +12,15 @@ the fact and this document is the bug.
 
 QAuth is an OAuth 2.1 and OpenID Connect authorization server, written in
 TypeScript on Fastify, with PostgreSQL and Redis behind it. It issues access
-tokens, refresh tokens and ID tokens. It renders its own login and consent
-pages. It serves MCP servers and AI agents as clients, and it can delegate
+tokens, refresh tokens and ID tokens. A separate web app, the ceremony app,
+draws the login and consent pages; the server decides every step. It serves MCP servers and AI agents as clients, and it can delegate
 on behalf of a user with RFC 8693 token exchange.
 
 The parts that matter:
 
-- `apps/auth-server` — the server: every route, the hosted pages, all policy.
+- `apps/auth-server` — the server: every route, the Interaction API, all policy.
+- `apps/ceremony-app` — the sign-in pages under `/ui/`. It holds no secret and
+  gets no cookie; its forms post to the auth server.
 - `apps/developer-portal` — a separate web app where developers manage their
   clients. It talks to the auth-server's management API.
 - `libs/sdk/resource-guard` — a library a resource server uses to
@@ -50,7 +52,9 @@ Every HTTP route takes untrusted input. The routes live in
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Discovery            | `GET /.well-known/oauth-authorization-server`, `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`                                     |
 | OAuth / OIDC         | `GET`/`POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/introspect`, `POST /oauth/revoke`, `POST /oauth/register`, `GET`/`POST /oauth/userinfo` |
-| Hosted pages         | `GET`/`POST /ui/login`, `GET`/`POST /ui/consent`, `GET /ui/resume/:handle`                                                                               |
+| Interaction API      | `GET /interaction/v1-rc.0/:id` and its reads, `POST …/answer`, `…/cancel`, `…/locale`, `GET /interaction/v1-rc.0/upstream/:type/start`                   |
+| Browser pages        | `GET /auth/verify`, `POST /auth/verify/form`, `GET /auth/pass`, `GET /device`, `GET /upstream/:type/callback`                                            |
+| Ceremony app         | `GET /ui/interaction/:id`, `GET /ui/error`, `GET /ui/admin-enrolment`                                                                                    |
 | Wallet response leg  | `GET /oid4vp/request/:handle`, `POST /oid4vp/response`, `GET /interaction/v1-rc.0/wallet/return`, `GET /interaction/v1-rc.0/wallet/link`                 |
 | JSON account API     | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/verify`, `/auth/resend-verification`, `/auth/link/wallet` and `/auth/link/wallet/:handle`   |
 | Management API       | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`                                                |
@@ -77,7 +81,8 @@ Other untrusted input:
 - **Tokens and assertions.** Bearer access tokens on every protected route,
   refresh tokens, client assertions, ID-JAG assertions and subject or actor
   tokens in a token exchange.
-- **Cookies and form fields** on the hosted pages, including the CSRF pairs.
+- **Cookies and form fields** a browser posts to the Interaction API and the
+  verification form, including the CSRF values.
 - **Dynamic Client Registration bodies.**
 
 ## Default-off surfaces are in scope when enabled
@@ -155,12 +160,19 @@ A break of any of these is a finding:
 - Login and registration do not reveal whether an account exists.
   `POST /auth/register` answers every address with the same `202`; the owner
   of an address that already has an account hears of the attempt by mail,
-  within the per-address mail caps. The login routes refuse an unverified
-  account exactly as they refuse a wrong password. This holds while the realm requires verified
+  within the per-address mail caps. `POST /auth/login` refuses an unverified
+  account exactly as it refuses a wrong password. This holds while the realm requires verified
   accounts (`accounts.requireVerifiedAccount`, the default, which `REQUIRE_VERIFIED_ACCOUNT` seeds
   in a new realm): an operator who turns it off for a realm lets an unverified account sign in, and then
   registering an address and logging in with the chosen password tells a free
   address from a registered one.
+  **Known gap:** the browser sign-in does not refuse an unverified account. Its
+  right password leads to the emailed code (ADR-017 Decision 8). So on a realm
+  with sign-up on (`accounts.allowSignUp`, off by default; while it is off,
+  `POST /auth/register` registers nobody), someone can register an address with a
+  password of their own and then sign in with both in a browser: the emailed code
+  means the address was free, a wrong password means it already had an account.
+  This stays until `POST /auth/register` is removed (#711).
 - Every cookie-authenticated state change is CSRF-protected.
 - Authorization responses carry `iss` (RFC 9207).
 - A URL a client or credential names never makes QAuth reach a private or
@@ -212,7 +224,11 @@ switch in the report.
   Inside it, `tools/security-review/start-stack.sh` starts the database and
   Redis, runs the migrations and starts the auth-server on
   `http://localhost:3000`. Export a switch from the table above before running
-  the script to turn that surface on.
+  the script to turn that surface on. The image has no reverse proxy, so no
+  sign-in page opens there: the pages are the ceremony app's. Drive a sign-in
+  through the Interaction API with `curl`, as the script's header shows. To test
+  the pages in a browser, use `docker compose up` instead, whose
+  `http://localhost:3000` serves both.
 
 ## How a report and a patch should look
 

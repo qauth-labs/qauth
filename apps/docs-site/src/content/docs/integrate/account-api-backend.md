@@ -118,8 +118,8 @@ GET /oauth/authorize?response_type=code&client_id=account-console
 ```
 
 - Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.1` may ask: any other gets
-  `unauthorized_client` at its redirect URI. The server must run the hosted pages
-  (`INTERACTION_UI_ENABLED`) with passkeys on (`WEBAUTHN_ENABLED`); otherwise the request gets
+  `unauthorized_client` at its redirect URI. Passkeys must be on
+  (`WEBAUTHN_ENABLED`); otherwise the request gets
   `invalid_request`, as it does beside `prompt=create` or `qauth_link`. Under `prompt=none` it gets
   `login_required`.
 - The person signs in again, with the account's strongest factor, whatever session the browser

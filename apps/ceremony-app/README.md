@@ -110,13 +110,13 @@ A request must arrive within 30 s, its headers within 15 s.
 
 ## Settings
 
-| Variable                    | Default          | What it does                                                                                                                                                                                                                                                                                                                                                                            |
-| --------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INTERACTION_API_URL`       | required         | The origin the pages read each step from, such as the realm's public origin. An `http` or `https` origin with no path, credentials, query or fragment.                                                                                                                                                                                                                                  |
-| `CEREMONY_TRUST_PROXY`      | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused. Name the proxy in front of the app: otherwise every browser has the proxy's address, and they share one step-read limit. With none, the server logs a warning when it starts; `docker-compose.yml` names the `proxy` service. |
-| `CEREMONY_PSEUDO_LOCALE`    | `off`            | `on` installs the test locale `en-XA` (English accented and 30% longer) beside English, for the browser checks. Any other value is refused.                                                                                                                                                                                                                                             |
-| `CEREMONY_CHALLENGE_ORIGIN` | none             | The origin of the challenge host a hosted bot challenge runs on ([#1021]), such as `https://challenge.example.com`: never a realm host. Set it only when the auth server runs `BOT_CHALLENGE_PROVIDER=hosted` and the proxy serves that host. An `http` or `https` origin with no path, credentials, query or fragment. Without it, a hosted challenge shows its error state.           |
-| `PORT`, `HOST`              | `3000`, every IP | Where the server listens.                                                                                                                                                                                                                                                                                                                                                               |
+| Variable                    | Default          | What it does                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INTERACTION_API_URL`       | required         | The origin the pages read each step from, such as the realm's public origin. An `http` or `https` origin with no path, credentials, query or fragment.                                                                                                                                                                                                                                                      |
+| `CEREMONY_TRUST_PROXY`      | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused. Name the proxy in front of the app: otherwise every browser has the proxy's address, and they share one step-read limit. With none, the server logs a warning when it starts; `docker-compose.yml` names the `proxy` and `realm-origin` services. |
+| `CEREMONY_PSEUDO_LOCALE`    | `off`            | `on` installs the test locale `en-XA` (English accented and 30% longer) beside English, for the browser checks. Any other value is refused.                                                                                                                                                                                                                                                                 |
+| `CEREMONY_CHALLENGE_ORIGIN` | none             | The origin of the challenge host a hosted bot challenge runs on ([#1021]), such as `https://challenge.example.com`: never a realm host. Set it only when the auth server runs `BOT_CHALLENGE_PROVIDER=hosted` and the proxy serves that host. An `http` or `https` origin with no path, credentials, query or fragment. Without it, a hosted challenge shows its error state.                               |
+| `PORT`, `HOST`              | `3000`, every IP | Where the server listens.                                                                                                                                                                                                                                                                                                                                                                                   |
 
 An invalid setting stops the server before it listens. `src/server/config.ts` is the one place the
 app reads the environment, and its test holds the list above to the auth server's address and how
@@ -124,8 +124,9 @@ the app listens: no name that reads as a secret, a key or a credential.
 
 The auth server answers a step read only on a realm's **primary host**: the Interaction API is on
 its browser surface, and an endpoint host (`DEFAULT_REALM_ENDPOINT_HOSTS`) is refused with `421`.
-So `INTERACTION_API_URL` names one realm. Reading each realm's steps on its own host, and naming
-the app's server in the auth server's `CEREMONY_APP_PEERS` in the Compose file, are not done yet.
+So `INTERACTION_API_URL` names one realm; reading each realm's steps on its own host is not done
+yet. The auth server's `CEREMONY_APP_PEERS` names the app's server, so that its reads count per
+interaction and not against one address; `docker-compose.yml` sets it.
 
 ## Run, build, check
 
@@ -144,9 +145,10 @@ handler, so they meet none of its rules, and `CEREMONY_TRUST_PROXY` is the built
 alone: in dev every browser shares one step-read limit. In Compose,
 `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch` runs it as the
 `ceremony-app` service (`Dockerfile.dev`), synced with the checkout. The pages' forms post to the
-auth server on the page's own origin, so a sign-in runs through the reference proxy
-(`--profile proxy`), whose `location ^~ /ui/` in `deploy/reference/proxy/qauth/realm.conf` is the
-route that sends the pages to this app. The proxy keeps the realm's own `Host`, and Vite's dev
+auth server on the page's own origin, so a sign-in runs on the realm origin,
+`http://localhost:3000` (the `realm-origin` service), or through the reference proxy
+(`--profile proxy`) on a realm host of your own. Both send the pages to this app by the
+`location ^~ /ui/` in `deploy/reference/proxy/qauth/realm.conf`. The proxy keeps the realm's own `Host`, and Vite's dev
 server answers only `localhost` and IP addresses unless told more: name the realm hosts of the
 proxy's `server_name` in `CEREMONY_DEV_ALLOWED_HOSTS` (comma-separated), which the service passes
 to Vite as its additional allowed hosts.
@@ -322,8 +324,8 @@ the sign-up screens' code and new-password pages), whose UI graphs are
   account switch beside the step, which a reset never does; a sign-in's passkey is the passkey
   screens' ([#652]), and a sign-in's TOTP the TOTP screens' ([#654]). The
   read does not say which flow
-  a step is in, and the sign-ins that offer no switch (the account page's sign-in and the fresh
-  sign-in before a sensitive change, a set-up, an upstream link) get this page too, so it says
+  a step is in, and the sign-ins that offer no switch (one no app started, and the fresh sign-in
+  before a set-up or an upstream link) get this page too, so it says
   nothing that is the reset's alone and keeps the sign-in's title. The passkey's own control fills
   the page's `passkey` slot ([#652]), and the recovery code stays a plain form beside it; a passkey
   with no way beside it that this app draws (`METHOD_FORMS`) gets the passkey's own page, with
@@ -484,10 +486,10 @@ ADR-020 §3): no page offers a choice. Both pages load the sign-in script, and w
   another way" while the read offers it. The engine refuses a wrong code and one it accepted
   already alike ([#653]), so the message says what helps in both: enter the code the app shows
   now, and wait for the next after one just used. A throttled answer shows its wait where the
-  script sent it. Where the read offers no account switch (a reset, the account page's sign-in)
+  script sent it. Where the read offers no account switch (a reset, a sign-in no app started)
   the step is the factor page above.
-- **Set-up**: "Set up an authenticator app", which the engine offers when the account needs a
-  second factor it lacks and when the person asked for one on the account page ([#844]); the read
+- **Set-up**: "Set up an authenticator app", which the engine asks for when the account needs a
+  second factor it lacks, or when the person asked for one ([#844]); the read
   does not say which, so the page says what holds for both. No control skips it, only "Cancel",
   which ends the interaction. Its three parts are `TotpSetupPanel` (`setup-panel.tsx`), which the account console
   can draw around its own form: the QR code, the key as text, and the first code's field. This

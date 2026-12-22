@@ -469,6 +469,10 @@ How it is deployed:
 - The reference ceremony app refuses a request that carries a QAuth cookie, so a proxy that does
   not strip them fails at once.
 
+> **As implemented (#709).** The auth server's sign-in, consent, resume and account pages are gone,
+> and it answers `404` for every `/ui/*` path. The emailed verification link's form moved from
+> `POST /ui/verify` to `POST /auth/verify/form`.
+
 The ceremony app is part of the realm's trusted computing base, whether it is the reference app or
 a replacement. It shares the realm origin, so it sees every credential typed into it, and script it
 runs can act as the signed-in user on that origin. Replacing it is a security decision of the

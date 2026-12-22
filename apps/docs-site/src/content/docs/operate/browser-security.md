@@ -1,15 +1,16 @@
 ---
 title: Browser Security Model
-description: The session cookie, CSRF protection, and response security headers behind QAuth's /ui/* login and consent flow.
+description: The cookies, CSRF protection, and response security headers behind QAuth's browser sign-in.
 sidebar:
   order: 4
-lastVerified: '2026-07-27'
+lastVerified: '2026-12-22'
 ---
 
-QAuth's interactive sign-in and consent screens live under `/ui/*` and are
-protected by a session cookie, a CSRF token, and a strict set of response
-headers. This document describes the contract for anyone integrating with or
-operating those endpoints. The machine-to-machine OAuth/OIDC endpoints under
+A person signs in and consents on the ceremony app's pages under `/ui/*`, whose
+forms post to the auth server's
+[Interaction API](/reference/interaction-api/). Cookies, a CSRF value per step
+and a strict set of response headers protect them. The ceremony app never sees a
+cookie: the auth server sets and reads every one. The machine-to-machine OAuth/OIDC endpoints under
 `/oauth/*` and `/auth/*` are JSON/bearer APIs and are **not** affected by the
 cookie/CSRF mechanics below.
 
@@ -37,9 +38,19 @@ cookie/CSRF mechanics below.
 - The `__Host-` prefix is browser-enforced: the cookie is rejected unless it is
   `Secure`, `Path=/`, and has no `Domain`. This isolates it from sibling
   subdomains.
-- `Secure` is **on by default**. Set `SESSION_COOKIE_SECURE=false` **only** for
-  local plain-HTTP development. In production it must stay on (the `__Host-`
-  prefix requires it).
+- `Secure` is **on by default**, and it must stay on wherever a browser signs in:
+  the `__Host-` prefix requires it. Local development needs no exception, as
+  browsers take a `Secure` cookie over plain HTTP on `localhost`.
+  `SESSION_COOKIE_SECURE=false` is for HTTP clients in tests only.
+
+## Flow cookie
+
+`__Host-qauth_flow` binds an interaction to the browser that started it. It has
+the session cookie's attributes and holds one random secret per interaction,
+for up to four at once; the interaction's record keeps only a SHA-256 of it. An
+answer, a cancel and every read of personal data need it. Reading the current
+step does not, as that read returns no personal data: the ceremony app's server
+does it with the interaction's id alone.
 
 ## Device cookie
 
@@ -58,45 +69,37 @@ These cookie-authenticated, state-changing browser endpoints ship today, and
 **every one of them is CSRF-protected**. They do not all use the same mechanism,
 so check the column before integrating:
 
-| Endpoint                 | Token travels as                  | Mechanism                                                                   |
-| ------------------------ | --------------------------------- | --------------------------------------------------------------------------- |
-| `POST /ui/consent`       | `csrf_token` form field           | Session-bound double-submit; token stored in the server-side session.       |
-| `POST /ui/login`         | `csrf_token` form field           | Signed `__Host-qauth_login_csrf` double-submit cookie (pre-authentication). |
-| `POST /auth/link/wallet` | `X-CSRF-Token` **request header** | Per-session `apiCsrfToken`, echoed from `GET /consents/`.                   |
+| Endpoint                                                      | Token travels as                  | Mechanism                                                        |
+| ------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
+| `POST /interaction/v1-rc.0/{id}/answer`, `/cancel`, `/locale` | `csrf` form field or JSON member  | The step's own value, with the origin check and the flow cookie. |
+| `POST /auth/verify/form`                                      | `csrf_token` form field           | Signed `__Host-qauth_login_csrf` double-submit cookie.           |
+| `POST /auth/link/wallet`                                      | `X-CSRF-Token` **request header** | Per-session `apiCsrfToken`, echoed from `GET /consents/`.        |
 
 `POST /auth/link/wallet` is a JSON API on the same session cookie; it is
 registered only when `WALLET_FEDERATION_ENABLED` is on.
 
-### `POST /ui/consent` — session-bound double-submit
+### Interaction API — one value per step
 
-1. `GET /ui/consent` renders a hidden `<input name="csrf_token">`. The same
-   value is stored in the server-side session.
-2. `POST /ui/consent` must submit that `csrf_token`. The server compares the
-   submitted value against the session copy with a timing-safe comparison
-   (`csrfTokensEqual`). A mismatch → `400 invalid_csrf_token` and a
-   `request.csrf_rejected` event with `form: consent`.
-3. The token is **burned** on a successful POST and re-minted on the next
-   `GET /ui/consent`, so a captured form cannot be replayed. The token is **not**
-   rotated on every GET, so opening the consent page in multiple tabs does not
-   invalidate earlier tabs.
+1. The step read returns `csrf`, a value for one answer of the step as it
+   stands. The page puts it in its form.
+2. An answer, a cancel or a language choice must come from the realm's origin
+   (`Sec-Fetch-Site: same-origin`, or the realm's `Origin`), carry the flow
+   cookie, and carry that value. They are checked in this order, before the
+   answer reaches the sign-in engine.
+3. A processed answer gives the step a new value, so a captured form cannot be
+   sent again. An answer refused before it is processed leaves the value.
 
-Clients embedding the consent flow must round-trip the `csrf_token` field
-verbatim from the rendered form; do not generate it client-side.
+A foreign origin and a wrong value get one generic `403`, recorded as a
+`request.csrf_rejected` event with `form: interaction`.
 
-### `POST /ui/login` — pre-authentication double-submit cookie
+### `POST /auth/verify/form` — double-submit cookie
 
-Login runs **before** any authenticated session exists, so it cannot use the
-session-bound token above. It uses a signed double-submit cookie instead:
-
-1. `GET /ui/login` mints a token, sets it as `__Host-qauth_login_csrf`
-   (`HttpOnly`, `SameSite=Lax`, `Path=/`, signed with an HMAC), and renders the
-   same value as a hidden `<input name="csrf_token">`.
-2. `POST /ui/login` **requires** `csrf_token` in the body — it is a required
-   field of the route schema, not an optional hardening extra. A missing or
-   mismatched value is rejected and audited as `ui.login.csrf_failure`.
-
-A client that posts credentials without `csrf_token` will be refused. Round-trip
-the hidden field verbatim from the rendered form.
+This is the one form the auth server draws itself, on the page the emailed
+verification link opens. That browser has no interaction and may have no
+session, so the form uses a signed double-submit cookie: `GET /auth/verify` sets
+`__Host-qauth_login_csrf` and puts the same value in a hidden `csrf_token`
+field. A missing or different value gets `403` and the form again, with a new
+value; no token is spent.
 
 ### Why the remaining endpoints do not carry a CSRF token
 
@@ -117,13 +120,8 @@ cookie, so CSRF does not apply.
   system's, and load its fonts: same-origin files under `/assets/ui/`, which
   `style-src 'self'` and `font-src 'self'` allow without a nonce. A fresh
   per-request nonce authorises the inline `<style>` a page adds for rules of its
-  own, such as the login and consent pages; there is **no** `'unsafe-inline'` for
-  scripts, so an injected `<script>` is refused by the browser. A page whose
-  form's answer redirects the browser to a client adds exactly that client to
-  `form-action`: the origin of its `redirect_uri`, or a native app's scheme.
-  Chromium and WebKit apply `form-action` to the redirects after a form post,
-  so the sign-in, consent, passkey, TOTP and recovery-code pages allow the
-  client the authorization request named, once the request is checked.
+  own, such as the wallet's return page; there is **no** `'unsafe-inline'` for
+  scripts, so an injected `<script>` is refused by the browser.
 - **Strict-Transport-Security**: `max-age=31536000; includeSubDomains; preload`
   (one year, preload-eligible). Gated by `SECURITY_HSTS_ENABLED` /
   `SECURITY_HSTS_MAX_AGE`; keep enabled in production behind TLS.
@@ -131,29 +129,32 @@ cookie, so CSRF does not apply.
 - **X-Content-Type-Options**: `nosniff`.
 - **Referrer-Policy**: `no-referrer`.
 
+The ceremony app's pages under `/ui/` get their headers from the reverse proxy,
+which enforces them over whatever the app sends
+([Reverse proxy](/operate/reverse-proxy/)). They allow a form to lead to the
+realm's own origin only. Chromium and WebKit apply `form-action` to the redirects
+after a form post too, so a form post that ends at a client gets a page of the
+auth server that leads on, not a redirect.
+
 ### Swagger UI exception
 
 The strict CSP would break Swagger UI (it bundles inline scripts/styles), so the
 `/docs` prefix is served a relaxed CSP that permits `'unsafe-inline'` for its
 own scripts and styles.
 
-There is a **second** relaxation, and operators should know about it: the
-consent screen serves a development CSP (`style-src 'self' 'unsafe-inline'`)
-whenever the resolved environment policy has `t3SecurityEnforced` false — i.e.
-for a client on the `development` profile. Scripts stay `'self'` in that policy;
-only inline styles are permitted. Every other route, and every client on
-`staging` or `production`, keeps the strict policy.
+No other page has a relaxed policy, whatever the environment of the client.
 
 ## Related configuration
 
-| Env var                 | Default    | Purpose                                                                                             |
-| ----------------------- | ---------- | --------------------------------------------------------------------------------------------------- |
-| `SESSION_COOKIE_SECURE` | `true`     | `Secure` flag on the session cookie.                                                                |
-| `SESSION_COOKIE_TTL`    | `86400`    | Session lifetime (seconds), absolute from sign-in. Activity on the hosted pages does not extend it. |
-| `SECURITY_HSTS_ENABLED` | `true`     | Emit the HSTS header.                                                                               |
-| `SECURITY_HSTS_MAX_AGE` | `31536000` | HSTS `max-age` (seconds).                                                                           |
+| Env var                 | Default    | Purpose                                                                    |
+| ----------------------- | ---------- | -------------------------------------------------------------------------- |
+| `SESSION_COOKIE_SECURE` | `true`     | `Secure` flag on the session cookie.                                       |
+| `SESSION_COOKIE_TTL`    | `86400`    | Session lifetime (seconds), absolute from sign-in. Use does not extend it. |
+| `SECURITY_HSTS_ENABLED` | `true`     | Emit the HSTS header.                                                      |
+| `SECURITY_HSTS_MAX_AGE` | `31536000` | HSTS `max-age` (seconds).                                                  |
 
 ## See also
 
-- [Environment-Aware Authorization](/operate/environment-authorization/) — the `t3SecurityEnforced` knob. **It does not gate this hardening bundle.** Helmet is registered globally and unconditionally, the CSRF checks are unconditional, and the session cookie's `Secure` flag comes from `SESSION_COOKIE_SECURE` — none of them consult the environment profile. Today `t3SecurityEnforced` relaxes exactly one thing: the consent-screen style CSP described above.
+- [Hosted UI](/integrate/hosted-ui/) — the sign-in these protections sit under, and every cookie.
+- [Environment-Aware Authorization](/operate/environment-authorization/) — the per-client profile. It changes none of the above.
 - [Keys](/operate/keys/) — the signing-key side of QAuth's security posture.

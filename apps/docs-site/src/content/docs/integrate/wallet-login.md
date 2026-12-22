@@ -72,13 +72,6 @@ them is the [Interaction API](/reference/interaction-api/)'s, like every other
 sign-in page (#620). A page's URL holds the interaction's id and nothing else:
 no return URL, no handle and nothing of the wallet's request.
 
-> **Behaviour change (#620).** The auth server no longer serves
-> `/ui/wallet-login` and `/ui/wallet-link`, and `/ui/login` has no wallet link.
-> Wallet sign-in and the hosted link page need the ceremony app
-> (`INTERACTION_UI_ENABLED` and `CEREMONY_APP_DEPLOYED`). The JSON API below
-> works without it. A link to `/ui/wallet-link` in your own account page becomes
-> `/interaction/v1-rc.0/wallet/link`.
-
 The steps, all under `urn:qauth:ia:<name>:v1-rc.0`:
 
 | Step                  | What the page shows                                                                                            |
@@ -559,10 +552,10 @@ sign-up arrives with the hosted sign-up pages (ADR-017).
 
 Two entry points, both requiring a session: the hosted pages, started at
 `/interaction/v1-rc.0/wallet/link` (confirmation → open the wallet → outcome,
-then back to the account page), and the JSON API at `POST /auth/link/wallet` for
-a first-party settings UI. The hosted account page does not link to the first
-one yet, so a deployment links to `/interaction/v1-rc.0/wallet/link` from its own
-account screen.
+then a page that says you are done), and the JSON API at `POST /auth/link/wallet` for
+a first-party settings UI. The account console links to neither, so a
+deployment links to `/interaction/v1-rc.0/wallet/link` from its own account
+screen.
 
 ### Same device only
 

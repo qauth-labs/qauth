@@ -408,8 +408,8 @@ cannot drift apart on the part that matters. The portal's page is to be removed
 > "server functions are the only callers of auth-server endpoints" rule — it called `fetch()`
 > straight from the browser with `credentials: 'include'`, expecting the auth-server's
 > `__Host-qauth_session` cookie. Three independent blockers made that impossible for a
-> portal-authenticated developer: that cookie is set only by the auth-server's own `POST /ui/login`
-> (`apps/auth-server/src/app/routes/ui/login.ts:449`), which the portal's login flow did not visit then;
+> portal-authenticated developer: that cookie was set only by the auth-server's own sign-in form,
+> which the portal's login flow did not visit then;
 > it is `SameSite=Lax` (`apps/auth-server/src/app/helpers/session-cookie.ts:371`), so it is
 > withheld from cross-site `fetch()` subresource requests whatever `credentials: 'include'` says;
 > and CORS `origin` resolves to `false` in production unless an operator sets `CORS_ORIGIN`
@@ -424,7 +424,7 @@ cannot drift apart on the part that matters. The portal's page is to be removed
 - [Known gaps](/portal/known-gaps/) — the dashboard's stale API-keys card.
 - [Environment-Aware Authorization](/operate/environment-authorization/) — the ADR-008 policy
   that gates static API keys.
-- [Hosted UI](/integrate/hosted-ui/) — `/ui/login`, `/ui/consent`, and the `__Host-qauth_session`
-  cookie they use.
+- [Hosted UI](/integrate/hosted-ui/) — the sign-in and consent pages, and the
+  `__Host-qauth_session` cookie.
 - [Docker](/operate/docker/#developer-portal) — how the portal is deployed and where
   `AUTH_SERVER_URL` / `VITE_AUTH_SERVER_URL` point in that setup.

@@ -270,8 +270,8 @@ at `POST /oauth/token` — there is no separate refresh endpoint.
 
 ### `POST /auth/logout`
 
-Sign the user out everywhere. Ends the user's hosted browser sessions (from
-`/ui/login` or wallet login, so `/oauth/authorize` shows the login page again),
+Sign the user out everywhere. Ends the user's hosted browser sessions (so
+`/oauth/authorize` asks for a sign-in again),
 revokes every refresh token the user holds, at every client, invalidates the
 user's unredeemed authorization codes, and denylists the access token the
 request was made with. Access tokens already
@@ -317,28 +317,30 @@ The page the verification email links to: `<issuer>/auth/verify?token=<64-char h
 where `<issuer>` is the issuer of the account's realm. The link verifies only at
 a host of that realm. The GET does not look the token up, so at another realm's
 host it still renders the form (`200`); submitting it there answers `400`, as for
-an unknown token, because `POST /ui/verify` looks the token up in the realm the
+an unknown token, because `POST /auth/verify/form` looks the token up in the realm the
 request's host names.
 A mail client opens the link with GET, so this page is what a person sees. It
 holds the token in a hidden field and asks for the account's password; opening
 it verifies nothing and reads nothing from the database, so a mail gateway's
 link scanner or a browser prefetch cannot verify an address. The form posts to
-`POST /ui/verify` (below), which verifies through the same code as
+[`POST /auth/verify/form`](#post-authverifyform), which verifies through the same code as
 [`POST /auth/verify`](#post-authverify).
 
 **Query**: `token` — the 64-character hex token. A missing or malformed token
 gets a `400` page that says the link is incomplete, with no form.
 
 **`200 OK`**: `text/html` page with the form. It sets the signed
-`__Host-qauth_login_csrf` cookie the form's double-submit CSRF check needs, the
-same cookie as [`/ui/login`](/integrate/hosted-ui/#uilogin).
+`__Host-qauth_login_csrf` cookie the form's double-submit CSRF check needs.
 
 Every answer carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`,
 and the request log censors the `token` value. A `browser` route: it answers on
 the realm's primary host only (`421` on an endpoint host).
 
-**`POST /ui/verify`** (`application/x-www-form-urlencoded`: `token`, `password`,
-`csrf_token`) answers a page with the status `POST /auth/verify` answers for the
+### `POST /auth/verify/form`
+
+The form of [`GET /auth/verify`](#get-authverify)
+(`application/x-www-form-urlencoded`: `token`, `password`, `csrf_token`). It
+answers a page with the status `POST /auth/verify` answers for the
 same outcome:
 
 | Status | Outcome                                                                                        |
@@ -440,10 +442,10 @@ the pass is bound to: any other address is answered alike and mailed nothing.
 Every code of the start, a new code included, goes past the per-address send
 caps while the pass lives; a send never spends it. When the start finishes,
 the password is reset or the account registered, the pass is spent, nobody
-is signed in, and the browser goes on to the account page's sign-in with the
-address filled in. A registration whose address an account holds by then
+is signed in, and the browser goes on to a sign-in with the address filled in,
+which ends on [`/interaction/v1-rc.0/account/status`](#hosted-ui). A registration whose address an account holds by then
 creates nothing: once the code proves the mailbox, it goes on to that
-sign-in too. A cancel goes to the account page and spends nothing.
+sign-in too. A cancel goes to the same page and spends nothing.
 
 The same path opens an account's set-up or reset link: the link an admin mails
 with `users.create` or `users.links.send`, or copies with `users.links.copy`
@@ -731,8 +733,8 @@ browser here. **Parameters** (query, or form-encoded body): `id_token_hint`,
   browser session and, by its `sid`, that session ends it: **`303`** to the
   registered `post_logout_redirect_uri` with `state`, or **`200`** with a
   signed-out page, and the session cookie cleared.
-- Any other signed-in browser gets the `logout_confirm` step: **`200`** with a
-  form, or **`303`** to the ceremony page when `INTERACTION_UI_ENABLED` is on.
+- Any other signed-in browser gets the `logout_confirm` step: **`303`** to the
+  ceremony page.
   Nothing ends until the person answers.
 - A browser with no session: **`303`** to the registered URI, or **`200`**.
 - A client the operator did not set up (open dynamic registration, CIMD, the
@@ -989,53 +991,21 @@ its one address bucket.
 
 ## Hosted UI
 
-Server-rendered, cookie-authenticated pages back the browser leg of
-`authorization_code` — see [Hosted UI](/integrate/hosted-ui/) for the full
-behaviour, including the pending-authorization mechanics behind the login
-bounce.
+The pages a person meets in the browser leg of `authorization_code` are the
+ceremony app's, on the [Interaction API](#interaction-api): see
+[Hosted UI](/integrate/hosted-ui/). These browser routes are the auth server's
+own:
 
-| Endpoint                                | Method    | Purpose                                                                             |
-| --------------------------------------- | --------- | ----------------------------------------------------------------------------------- |
-| `/ui/login`                             | GET, POST | Session-cookie login page and form submission                                       |
-| `/ui/consent`                           | GET, POST | OAuth consent screen and decision submission                                        |
-| `/ui/resume/{handle}`                   | GET       | Resume a pending authorization after login (single-use, 10-minute TTL)              |
-| `/ui/verify`                            | POST      | The form of the emailed verification link ([`GET /auth/verify`](#get-authverify))   |
-| `/ui/upstream/{type}`                   | GET       | A provider button of the login page: back to the request with `qauth_upstream`      |
-| `/ui/upstream/{type}/start`             | GET       | Start the routed upstream provider, then the waiting page that sends the browser on |
-| `/ui/upstream-link/{interactionId}`     | GET       | "I already have an account" or a new one: the `upstream_link` step's form (#670)    |
-| `/ui/upstream-link-refused`             | GET       | The page of a refused upstream link (#670); no flow sends the browser here (#1081)  |
-| `/ui/recovery-code/{interactionId}`     | GET       | "Use a recovery code": the `recovery_code` step's form (#649)                       |
-| `/ui/recovery-codes/{interactionId}`    | GET       | "Save your recovery codes": a new set, shown once, and its confirmation (#649)      |
-| `/ui/passkey/{interactionId}`           | GET       | "Sign in with a passkey": the `webauthn_get` step's ceremony (#651)                 |
-| `/ui/passkey-enrolment/{interactionId}` | GET       | "Add a passkey": the `webauthn_create` step's ceremony, or "Not now" (#651)         |
-| `/ui/totp/{interactionId}`              | GET       | "Enter the code from your authenticator app": the `totp` step's form (#653)         |
-| `/ui/totp-setup/{interactionId}`        | GET       | "Set up an authenticator app": the secret as a QR code and text, and a first code   |
+| Endpoint                                     | Method | Purpose                                                                                                                                                                                                                                                              |
+| -------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/interaction/v1-rc.0/upstream/{type}/start` | GET    | `?interaction=<id>`: start the upstream provider the interaction chose, then the waiting page that sends the browser on                                                                                                                                              |
+| `/interaction/v1-rc.0/account/status`        | GET    | The page a sign-in, or a wallet link, that no app started ends on. `?result=` is `signed_in`, `closed`, `cancelled` or `refused`; any other value reads as `closed`. A realm that names its ceremony app's error page gets `303` to it, with `code=account_finished` |
 
-The account pages below are registered **only** while the hosted pages are on
-(`INTERACTION_UI_ENABLED`); with the switch off every path 404s. They are
-experimental: the design-system account console replaces them. See
-[Hosted UI → The account pages](/integrate/hosted-ui/#the-account-pages) for
-the checks every form post meets (#844).
-
-| Endpoint                                               | Method    | Purpose                                                                                 |
-| ------------------------------------------------------ | --------- | --------------------------------------------------------------------------------------- |
-| `/ui/account`                                          | GET       | The overview of the browser session's account; a browser with no session signs in first |
-| `/ui/account/password`                                 | GET, POST | Change the password, with the current one, under the realm's password policy            |
-| `/ui/account/reauthenticate`                           | POST      | "Confirm it's you": a fresh sign-in, then back to the page                              |
-| `/ui/account/passkeys/add`                             | POST      | Add a passkey: a fresh sign-in, then the `webauthn_create` step                         |
-| `/ui/account/passkeys/{passkeyId}/rename`              | POST      | Rename a passkey                                                                        |
-| `/ui/account/passkeys/{passkeyId}/remove`              | POST      | Remove a passkey                                                                        |
-| `/ui/account/totp/setup`                               | POST      | Set up an authenticator app: a fresh sign-in, then the `totp_setup` step                |
-| `/ui/account/totp/remove`                              | POST      | Turn the authenticator app off                                                          |
-| `/ui/account/recovery-codes/regenerate`                | POST      | A new set of recovery codes, shown once                                                 |
-| `/ui/account/recovery-codes/confirm`                   | POST      | Confirm the new set is saved                                                            |
-| `/ui/account/sessions/{sessionId}/end`                 | POST      | Sign one session out                                                                    |
-| `/ui/account/sessions/end-all`                         | POST      | Sign out everywhere                                                                     |
-| `/ui/account/linked-accounts/link`                     | POST      | Link an upstream account by signing in to it                                            |
-| `/ui/account/linked-accounts/{linkedAccountId}/unlink` | POST      | Unlink an upstream account                                                              |
+A person manages their account in the account console, on the
+[account API](#account-api-account-family-v1-rc1).
 
 The wallet routes below are registered **only** when
-`WALLET_FEDERATION_ENABLED` is on; with the flag off (the default) both paths 404. The link's start also needs the hosted pages (`INTERACTION_UI_ENABLED`).
+`WALLET_FEDERATION_ENABLED` is on; with the flag off (the default) both paths 404.
 The pages themselves are steps of the
 [Interaction API](/reference/interaction-api/#wallet), drawn by the ceremony app
 (#620); see [Wallet sign-in](/integrate/wallet-login/) for the flow.
@@ -1635,7 +1605,7 @@ refuses an act-chain token. Answers the renamed passkey and its new `ETag`. Erro
 
 ### `DELETE /account/v1-rc.1/passkeys/{passkeyId}`
 
-Remove one of the user's passkeys, on the hosted account page's logic. Needs a fresh sign-in with
+Remove one of the user's passkeys. Needs a fresh sign-in with
 the account's strongest factor, or one that used a recovery code in place of a lost passkey, and
 refuses an act-chain token. A passkey still new, bound after a sign-in that proved only the
 password (ADR-017 Decision 8), is removed after a fresh sign-in with the password alone, and its
@@ -1668,7 +1638,7 @@ notice. Same fresh sign-in and act-chain rule as the start. Errors: `400`, `401`
 
 ### `DELETE /account/v1-rc.1/totp`
 
-Remove the user's authenticator app, on the hosted account page's logic. Needs a fresh sign-in with
+Remove the user's authenticator app. Needs a fresh sign-in with
 the account's strongest factor, or one that used a recovery code in place of a lost app, and refuses
 an act-chain token; an app still new is removed after a fresh sign-in with the password alone, which
 also ends what its sign-in opened. The last second factor the realm requires is `409`
@@ -1699,7 +1669,7 @@ not listed. Takes an act-chain token. Errors: `400`, `401`, `403`.
 
 ### `DELETE /account/v1-rc.1/sessions/{sessionId}`
 
-End one of the user's sessions, on the hosted account page's logic: its cookie stops working, its
+End one of the user's sessions: its cookie stops working, its
 unredeemed authorization codes and the refresh-token families its sign-in opened end, every app it
 signed in to with a back-channel logout URI gets a logout token, and `user.signed_out` is recorded
 with its `sid`. Access tokens already issued stay valid until they expire. Ending a session only

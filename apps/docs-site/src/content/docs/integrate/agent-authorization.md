@@ -334,14 +334,14 @@ Consequences (all fail-closed):
 The cap is enforced on **every** path that can grant a reserved-mode scope, so
 the control holds wherever the code is actually issued:
 
-| Grant / surface           | Where                                                                                             |
-| ------------------------- | ------------------------------------------------------------------------------------------------- |
-| `/oauth/authorize`        | `findExceedingAgentScopesForClient` → `invalid_scope` redirect (fast path, prior consent covers). |
-| `/ui/consent`             | The same gate on the POST (code issuance) **and** GET (render) — the common first-time path.      |
-| `authorization_code`      | `enforceAgentScopeCap` on the code's scopes at redemption: a cap lowered after consent applies.   |
-| `refresh_token`           | `validateScopes` on the refreshed scope set (allowlist and cap) before rotation.                  |
-| `client_credentials`      | `validateScopes(scope, client.scopes, toAgentScopeContext(client))` in the token endpoint.        |
-| Token Exchange (RFC 8693) | `enforceAgentScopeCap` against the narrowed scope set before the delegated token is minted.       |
+| Grant / surface           | Where                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| `/oauth/authorize`        | `findExceedingAgentScopesForClient` → `invalid_scope` redirect (fast path, prior consent covers).  |
+| The `consent` step        | The same gate again when the person allows, before the code is issued: the common first-time path. |
+| `authorization_code`      | `enforceAgentScopeCap` on the code's scopes at redemption: a cap lowered after consent applies.    |
+| `refresh_token`           | `validateScopes` on the refreshed scope set (allowlist and cap) before rotation.                   |
+| `client_credentials`      | `validateScopes(scope, client.scopes, toAgentScopeContext(client))` in the token endpoint.         |
+| Token Exchange (RFC 8693) | `enforceAgentScopeCap` against the narrowed scope set before the delegated token is minted.        |
 
 Provision an agent with a cap via the `seed-oauth-clients` manifest:
 
@@ -436,8 +436,8 @@ counts as `prompt=login` whatever it says
    → the agent scope-mode cap is checked first; an over-cap agent:* scope
      yields an invalid_scope redirect.
    → step-up evaluation decides fresh login / re-consent is needed.
-3. User re-authenticates at /ui/login (and/or re-consents), creating a fresh session.
-4. User returns to the original /oauth/authorize URL; the session is now fresh,
+3. User re-authenticates on the ceremony page (and/or re-consents), creating a fresh session.
+4. The request the interaction holds is decided again; the session is now fresh,
    step-up is satisfied, and the authorization code is issued.
 ```
 
