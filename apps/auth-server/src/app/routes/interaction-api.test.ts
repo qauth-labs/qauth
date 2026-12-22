@@ -3231,7 +3231,8 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       const revoke = sessions.service.revoke.getMockImplementation()!;
       sessions.service.revoke.mockImplementation(async (input) => {
         await revoke(input);
-        return 'already_ended';
+        // The other tab's sign-out won: this one finds the session ended.
+        return revoke(input);
       });
 
       const response = await browser.send(id, 'answer', {
@@ -3241,6 +3242,9 @@ describe('the account chooser (prompt=select_account, #657)', () => {
         decision: 'sign_out',
       });
 
+      await expect(sessions.service.revoke.mock.results[0]?.value).resolves.toMatchObject({
+        outcome: 'already_ended',
+      });
       expect(response.json()).toMatchObject({ interaction: { step: SELECT_ACCOUNT } });
       expect(response.json().interaction).not.toHaveProperty('error');
       expect(await listOf(browser, id)).toEqual([{ ...bob, current: true }]);
