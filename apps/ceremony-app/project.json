@@ -8,6 +8,20 @@
     "build": {
       "outputs": ["{workspaceRoot}/dist/apps/ceremony-app"]
     },
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        "{workspaceRoot}/apps/ui-checks/pages.json",
+        { "externalDependencies": ["vitest"] },
+        { "env": "CI" },
+        { "dependentTasksOutputFiles": "**/*.js", "transitive": true }
+      ],
+      "metadata": {
+        "description": "The inferred Vitest run, with the UI checks' registered pages among its inputs: the state gallery's test (src/gallery.test.ts, #709) holds apps/ui-checks/pages.json to every step, error and ending of the Interaction API's contract."
+      }
+    },
     "start": {
       "executor": "nx:run-commands",
       "continuous": true,

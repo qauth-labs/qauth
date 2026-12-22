@@ -1,4 +1,6 @@
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
+
+import { answersAsRegistered, loadPages } from './registry.js';
 
 export const COLOR_SCHEMES = ['light', 'dark'] as const;
 export type ColorScheme = (typeof COLOR_SCHEMES)[number];
@@ -17,11 +19,19 @@ export async function openPage(
   // answer: a page script may have taken the fragment out of the address bar (#622). Leave first.
   if (new URL(url).hash !== '') await page.goto('about:blank');
   const response = await page.goto(url, { waitUntil: 'load' });
-  if (!response?.ok()) {
-    throw new Error(`${url} answered ${response ? response.status() : 'nothing'}`);
-  }
+  requireAnswer(url, response);
   await page.waitForLoadState('networkidle');
   await settle(page);
+}
+
+/** Throws unless `url` answered as its page should: with 2xx, or with the status `pages.json` names. */
+export function requireAnswer(
+  url: string,
+  response: Response | null
+): asserts response is Response {
+  if (response === null || !answersAsRegistered(loadPages(), url, response.status())) {
+    throw new Error(`${url} answered ${response ? response.status() : 'nothing'}`);
+  }
 }
 
 /** Waits for pending fonts and two painted frames. */

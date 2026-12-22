@@ -14,7 +14,9 @@ const translator = createServerOnlyFn(requestTranslator);
  * for an ending that leaves no interaction to show (the contract's
  * `ERROR_PAGE_CODES`). Its `code` and facts choose the page (#708): an
  * expired sign-in, a refused authorization request or sign-out, signed out,
- * signed out of all accounts, still signed in, or the general page for a code
+ * signed out of all accounts, still signed in, how an approval, an admin
+ * enrolment, a device's code entry or an account ceremony no app started
+ * (#709) ended, or the general page for a code
  * it has no page of its own for. It shows the `trace_id` the auth server
  * sent, and a signed-out page the app's `host`, as text; nothing in its query
  * becomes a link, a form or a redirect. Its one script copies the trace id.

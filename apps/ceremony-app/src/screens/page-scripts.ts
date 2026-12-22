@@ -21,7 +21,12 @@ import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
 import { SELECT_ACCOUNT_STEP } from './select-account/steps';
 import { ACCOUNT_SETUP_STEP } from './setup/steps';
-import { IDENTIFIER_STEP, PASSWORD_RESET_STEP, PASSWORD_STEP } from './sign-in/steps';
+import {
+  IDENTIFIER_STEP,
+  PASSWORD_RESET_STEP,
+  PASSWORD_STEP,
+  UPSTREAM_STEP,
+} from './sign-in/steps';
 import {
   CAPTCHA_STEP,
   EMAIL_CODE_STEP,
@@ -44,7 +49,9 @@ import { WALLET_PRESENTATION_STEP, WALLET_RESULT_STEP } from './wallet/steps';
  * the account set-up's (#1388): the address its password is for; and the
  * approval's and the admin enrolment's (#622): the request an approval
  * approves, which the approval script draws, and the user entity of the
- * admin's first passkey; and both send their passkey's answer through it.
+ * admin's first passkey; and both send their passkey's answer through it;
+ * and the page of a refused upstream sign-in, whose address form is the
+ * identifier page's.
  *
  * Never the `recovery_codes` step's: the sign-in script reads the personal
  * data, which there takes the set's codes. Its page loads its own script.
@@ -64,6 +71,7 @@ const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
   ACCOUNT_SETUP_STEP,
   APPROVAL_STEP,
   ADMIN_ENROLMENT_STEP,
+  UPSTREAM_STEP,
 ]);
 
 /** A script the page names in its head: a file of the realm origin, deferred. */

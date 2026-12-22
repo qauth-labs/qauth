@@ -513,6 +513,12 @@ describe('the error page’s codes (#708, #622)', () => {
     ['code=device_finished&result=refused', 'device-refused'],
     ['code=device_finished&result=other', 'nothing-to-continue'],
     ['code=device_finished', 'nothing-to-continue'],
+    ['code=account_finished&result=signed_in', 'account-signed-in'],
+    ['code=account_finished&result=closed', 'account-closed'],
+    ['code=account_finished&result=cancelled', 'account-cancelled'],
+    ['code=account_finished&result=refused', 'account-refused'],
+    ['code=account_finished&result=other', 'nothing-to-continue'],
+    ['code=account_finished', 'nothing-to-continue'],
     ['code=no_such_code', 'nothing-to-continue'],
     ['', 'nothing-to-continue'],
   ];

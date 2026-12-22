@@ -1,0 +1,18 @@
+{
+  "page": "ceremony-app/start",
+  "description": "A provider declines the sign-in, with JavaScript off (#639, #1081): the page says so, names it, and its address form goes on to the password.",
+  "steps": [
+    { "goto": "/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0" },
+    { "submit": "Sign in with Partner ID" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dXBzdHJlYW0tZGVjbGluZWQtLS0tLS0tLS0tLS0tLS0",
+        "heading": "Sign in",
+        "text": "Partner ID did not sign you in"
+      }
+    },
+    { "fill": { "label": "Email address", "value": "alice@example.com" } },
+    { "submit": "Continue" },
+    { "expect": { "url": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI" } }
+  ]
+}

@@ -8,7 +8,7 @@ import {
   overBudget,
   transferBytesOf,
 } from './ceremony.js';
-import { fail } from './page.js';
+import { fail, requireAnswer } from './page.js';
 import { checkForms, factsOf, foreignRequests, readInlineCode } from './page-code.js';
 
 /** One request of a page load, as the size check counts it. */
@@ -86,9 +86,7 @@ export async function checkSize(
   let html: string;
   try {
     const response = await page.goto(url, { waitUntil: 'load' });
-    if (!response?.ok()) {
-      throw new Error(`${url} answered ${response ? response.status() : 'nothing'}`);
-    }
+    requireAnswer(url, response);
     html = await response.text();
     await page.waitForLoadState('networkidle');
   } finally {

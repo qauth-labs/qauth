@@ -51,6 +51,12 @@ const stateSchema = z
      * check is what it is for.
      */
     locale: languageTag.optional(),
+    /**
+     * The status the page answers with, for an error page of the app that is served as one: a path
+     * it does not serve (`404`), a read refused for too many requests (`429`) or one that failed
+     * (`503`). Every other page answers 2xx.
+     */
+    status: z.number().int().min(400).max(599).optional(),
   })
   .strict();
 
@@ -242,6 +248,21 @@ export function parsePages(text: string): PagesFile {
 
 export function loadPages(file = PAGES_FILE): PagesFile {
   return parsePages(readFileSync(file, 'utf8'));
+}
+
+/**
+ * Whether a page at `url` may answer `status`: the `status` its state in `pages.json` names, or
+ * any 2xx for every other page, registered or not.
+ */
+export function answersAsRegistered(file: PagesFile, url: string, status: number): boolean {
+  const named = file.apps
+    .flatMap((app) =>
+      app.pages.flatMap((page) =>
+        page.states.map((state) => ({ ...state, url: new URL(state.path, app.server.url).href }))
+      )
+    )
+    .find((state) => state.url === url && state.status !== undefined)?.status;
+  return named === undefined ? status >= 200 && status <= 299 : status === named;
 }
 
 /** Every page and state of one app, each with its absolute URL. */

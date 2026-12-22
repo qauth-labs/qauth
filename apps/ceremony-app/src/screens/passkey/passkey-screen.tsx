@@ -12,17 +12,12 @@ import {
   PathForm,
   SignInHeading,
   SignInNotice,
+  SignInPaths,
   signInVariant,
   StepError,
 } from '../sign-in/parts';
 import { SignInSlot } from '../sign-in/slots';
-import {
-  IDENTIFIER_STEP,
-  offers,
-  PASSWORD_RESET_STEP,
-  REGISTER_STEP,
-  UPSTREAM_STEP,
-} from '../sign-in/steps';
+import { IDENTIFIER_STEP, offers, UPSTREAM_STEP } from '../sign-in/steps';
 import { WALLET_STEP } from '../wallet/steps';
 import { OrDivider, PasskeyGetControl } from './passkey-control';
 import { isPasskeyFirst } from './steps';
@@ -89,23 +84,7 @@ function PasskeyFirstScreen({ interactionId, interaction }: ScreenProps) {
         <SignInSlot name="upstream" interactionId={interactionId} interaction={interaction} />
       ) : null}
       <TryAnotherWay interactionId={interactionId} interaction={interaction} />
-      <div className="flex flex-col gap-1">
-        {offers(alternatives, PASSWORD_RESET_STEP) ? (
-          <PathForm
-            interactionId={interactionId}
-            interaction={interaction}
-            step={PASSWORD_RESET_STEP}
-          >
-            {t('ceremony.sign-in.password-reset')}
-          </PathForm>
-        ) : null}
-        {offers(alternatives, REGISTER_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={REGISTER_STEP}>
-            {t('ceremony.sign-in.register')}
-          </PathForm>
-        ) : null}
-        <AddAccountForm interactionId={interactionId} interaction={interaction} />
-      </div>
+      <SignInPaths interactionId={interactionId} interaction={interaction} />
     </div>
   );
 }

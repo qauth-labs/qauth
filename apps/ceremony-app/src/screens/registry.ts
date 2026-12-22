@@ -25,7 +25,12 @@ import { AccountSetupScreen } from './setup/account-setup-screen';
 import { ACCOUNT_SETUP_STEP } from './setup/steps';
 import { IdentifierScreen } from './sign-in/identifier-screen';
 import { PasswordScreen } from './sign-in/password-screen';
-import { IDENTIFIER_STEP, PASSWORD_RESET_STEP, PASSWORD_STEP } from './sign-in/steps';
+import {
+  IDENTIFIER_STEP,
+  PASSWORD_RESET_STEP,
+  PASSWORD_STEP,
+  UPSTREAM_STEP,
+} from './sign-in/steps';
 import { ChallengeScreen } from './sign-up/challenge-screen';
 import { CodeScreen } from './sign-up/code-screen';
 import { NewPasswordScreen } from './sign-up/new-password-screen';
@@ -38,6 +43,9 @@ import {
 import { TotpSetupScreen } from './totp/setup-screen';
 import { TOTP_SETUP_STEP } from './totp/steps';
 import { TotpScreen } from './totp/totp-screen';
+import { UPSTREAM_LINK_STEP } from './upstream/steps';
+import { UpstreamLinkScreen } from './upstream/upstream-link-screen';
+import { UpstreamScreen } from './upstream/upstream-screen';
 import { WalletPresentationScreen } from './wallet/presentation-screen';
 import { WalletResultScreen } from './wallet/result-screen';
 import {
@@ -102,7 +110,13 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * wallet, and `wallet_result`, how it ended. The account chooser (#658):
  * `select_account`, for `prompt=select_account`. The device authorization
  * grant's (#661): `device_code`, the code entry, and `device_confirm`, the
- * confirmation, which the consent always follows.
+ * confirmation, which the consent always follows. The upstream identity
+ * providers' (#639, #670): `upstream`, a sign-in a provider did not complete,
+ * and `upstream_link`, whether the identity it proved starts an account or
+ * joins one.
+ *
+ * `registry.test.ts` holds the map to the contract: every step the
+ * Interaction API serves has a screen here, save the path markers.
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -129,6 +143,8 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [SELECT_ACCOUNT_STEP, SelectAccountScreen],
   [DEVICE_CODE_STEP, DeviceCodeScreen],
   [DEVICE_CONFIRM_STEP, DeviceConfirmScreen],
+  [UPSTREAM_STEP, UpstreamScreen],
+  [UPSTREAM_LINK_STEP, UpstreamLinkScreen],
 ]);
 
 /**
@@ -139,7 +155,8 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
  * length rule, the bot challenge its puzzle, and the account set-up what it
  * offers; the approval and the admin enrolment their passkey's options;
  * the wallet's wait and its result what they are about; and the device's
- * code how many letters it has, and its confirmation the code to compare.
+ * code how many letters it has, and its confirmation the code to compare;
+ * and the upstream steps the providers they name.
  */
 const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   CONSENT_STEP,
@@ -153,6 +170,8 @@ const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   WALLET_RESULT_STEP,
   DEVICE_CODE_STEP,
   DEVICE_CONFIRM_STEP,
+  UPSTREAM_STEP,
+  UPSTREAM_LINK_STEP,
 ]);
 
 /**

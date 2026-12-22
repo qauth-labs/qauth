@@ -122,9 +122,10 @@ export function isTraceId(value: unknown): value is string {
 
 /**
  * The error page's codes (`ERROR_PAGE_CODES`) that `/ui/error` has a page of
- * its own for (#708, #1374), and the endings of an admin enrolment, of an
- * approval (#622) and of a device's code entry (#661). Any other code shows the general page, as the contract
- * allows.
+ * its own for: every one the contract has (#708, #1374), the endings of an
+ * admin enrolment, of an approval (#622), of a device's code entry (#661) and
+ * of an account ceremony no app started (#709) among them. Any other code
+ * shows the general page, as the contract allows.
  */
 export const ERROR_PAGE_CODE = {
   interactionExpired: 'interaction_expired',
@@ -137,6 +138,7 @@ export const ERROR_PAGE_CODE = {
   approvalRefused: 'approval_refused',
   approvalFinished: 'approval_finished',
   deviceFinished: 'device_finished',
+  accountFinished: 'account_finished',
 } as const;
 
 /** The members of the error page's query (`ERROR_PAGE_PARAMETERS`) that `/ui/error` reads. */

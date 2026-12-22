@@ -126,7 +126,8 @@
  *   `TOTP_SETUP_REFUSED_ID`, the same step after a refused first code.
  * - The account set-up (#1388): `SETUP_ID`, the page a set-up link opens,
  *   offering a passkey and a password; `SETUP_REFUSED_ID`, the same after a
- *   refused password; `SETUP_PASSKEY_ID`, a set-up that offers a passkey
+ *   refused password, `SETUP_PASSKEY_REFUSED_ID`, after a refused passkey;
+ *   `SETUP_PASSKEY_ID`, a set-up that offers a passkey
  *   only (a link with no address).
  * - The approval (#622): `APPROVAL_ID`, another admin's request with a note,
  *   the second of two approvals; `APPROVAL_OWN_ID`, the reader's own request,
@@ -158,6 +159,16 @@
  *   `DEVICE_CONSENT_ID`, the consent that follows, which names no redirect
  *   and offers no switch of account. Each confirmation was asked for two
  *   minutes before it is read.
+ * - The upstream identity providers (#639, #670), "Example Corp" and
+ *   "Partner ID": `UPSTREAM_OFFERED_ID`, the identifier step with both beside
+ *   it; `UPSTREAM_REFUSED`, the `upstream` step after a sign-in with "Partner
+ *   ID" that was not completed, one id for each of its errors;
+ *   `UPSTREAM_LINK_ID`, whether a new identity starts an account or joins
+ *   one, `UPSTREAM_LINK_EXISTING_ID`, the same with no new account offered,
+ *   and `UPSTREAM_LINK_REFUSED`, one id for each reason the link was refused;
+ *   and `UPSTREAM_LINKING_ID`, the sign-in to the account it joins.
+ * - `READ_LIMITED_ID` and `READ_DOWN_ID`, whose every request is refused,
+ *   with `429` and `503`.
  *
  * Any other id has ended (`410`), as the API answers it, among them
  * `REGISTRATION_CLOSED_ID`: a registration that started while sign-up was
@@ -263,8 +274,15 @@
  *   brought the browser back, and shows the same page anywhere else. A
  *   result's answer goes to the client after `signed_in`, back to the start
  *   of a new try after a refusal or a late answer, and else to the sign-in's
- *   first step, or to the account page (`ACCOUNT_PAGE`) for a link. A link's
- *   cancel goes there too.
+ *   first step, or, for a link, to the error page's `account_finished` with
+ *   `result=closed`. A link's cancel leads there with `result=cancelled`.
+ * - An upstream provider (#639, #670): `example-corp` comes back with an
+ *   identity no account holds, at `UPSTREAM_LINK_ID`; `partner-id` declines,
+ *   at the `upstream` step's page for it (`UPSTREAM_REFUSED`); any other
+ *   provider is refused (`400`). The link: `create` signs the new account
+ *   in, which sends the browser to the client, where the read offers it
+ *   (`400` elsewhere); `link` leads to the sign-in to the person's account
+ *   (`UPSTREAM_LINKING_ID`); a refused link takes no answer (`400`).
  * - The device's code (#661), read as the auth server reads it (capitals,
  *   spaces and dashes aside): `USER_CODE` leads to the confirmation;
  *   `WRONG_USER_CODE`, `EXPIRED_USER_CODE`, `USED_USER_CODE` and any other
@@ -549,6 +567,9 @@ export const SETUP_ID = 'YWNjb3VudC1zZXR1cC1ib3RoLWludGVyYWN0aW9uLTM';
 /** The same step after a refused password. */
 export const SETUP_REFUSED_ID = 'YWNjb3VudC1zZXR1cC1yZWZ1c2VkLWludGVyYWN0LTM';
 
+/** The same step after a refused passkey. */
+export const SETUP_PASSKEY_REFUSED_ID = 'YWNjb3VudC1zZXR1cC1wYXNza2V5LXJlZnVzZWQtLS0';
+
 /** A set-up that offers a passkey only: its link held no address. */
 export const SETUP_PASSKEY_ID = 'YWNjb3VudC1zZXR1cC1wYXNza2V5LWludGVyYWN0LTM';
 
@@ -657,12 +678,47 @@ export const WALLET_LINK_RESULTS = {
   unavailable: 'd2FsbGV0LWxpbmstdW5hdmFpbGFibGUtaW50ZXJhY3Q',
 } as const;
 
+/** The identifier step with two upstream identity providers beside it (#639). */
+export const UPSTREAM_OFFERED_ID = 'c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0';
+
+/** The `upstream` step after a sign-in a provider did not complete (#639, #1081), by its error. */
+export const UPSTREAM_REFUSED = {
+  provider_declined: 'dXBzdHJlYW0tZGVjbGluZWQtLS0tLS0tLS0tLS0tLS0',
+  provider_error: 'dXBzdHJlYW0tZXJyb3ItLS0tLS0tLS0tLS0tLS0tLS0',
+  provider_unavailable: 'dXBzdHJlYW0tdW5hdmFpbGFibGUtLS0tLS0tLS0tLS0',
+  unknown_identity: 'dXBzdHJlYW0tdW5rbm93bi1pZGVudGl0eS0tLS0tLS0',
+  too_many_requests: 'dXBzdHJlYW0tdGhyb3R0bGVkLS0tLS0tLS0tLS0tLS0',
+  service_unavailable: 'dXBzdHJlYW0tc2VydmljZS11bmF2YWlsYWJsZS0tLS0',
+} as const;
+
+/** What a new upstream identity joins (#670): with a new account offered, and without. */
+export const UPSTREAM_LINK_ID = 'dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0';
+export const UPSTREAM_LINK_EXISTING_ID = 'dXBzdHJlYW0tbGluay1leGlzdGluZy1vbmx5LS0tLS0';
+
+/** The same step once the link was refused, which only its cancel ends, by its error. */
+export const UPSTREAM_LINK_REFUSED = {
+  already_linked: 'dXBzdHJlYW0tYWxyZWFkeS1saW5rZWQtLS0tLS0tLS0',
+  provider_linked: 'dXBzdHJlYW0tcHJvdmlkZXItbGlua2VkLS0tLS0tLS0',
+  account_unavailable: 'dXBzdHJlYW0tYWNjb3VudC11bmF2YWlsYWJsZS0tLS0',
+} as const;
+
+/** The sign-in to the account the provider is linked to (`upstreamLink`, #670). */
+export const UPSTREAM_LINKING_ID = 'dXBzdHJlYW0tbGlua2luZy1zaWduLWluLS0tLS0tLS0';
+
+/** An interaction whose step read is refused with `429`, and one with `503`. */
+export const READ_LIMITED_ID = 'c3RlcC1yZWFkLWxpbWl0ZWQtLS0tLS0tLS0tLS0tLS0';
+export const READ_DOWN_ID = 'c3RlcC1yZWFkLWFwaS1kb3duLS0tLS0tLS0tLS0tLS0';
+
 /** The link that opens the wallet on this device, as the personal read gives it (#620). */
 export const WALLET_INVOCATION_URI =
   'openid4vp://?client_id=x509_san_dns%3Aauth.example.com&request_uri=https%3A%2F%2Fauth.example.com%2Foid4vp%2Frequest%2Fc3R1Yi13YWxsZXQtcmVxdWVzdC1zdGF0ZS1vZi0zMi0&request_uri_method=post';
 
-/** The account page, which a wallet link's end and its cancel go back to. */
-const ACCOUNT_PAGE = '/ui/account';
+/**
+ * The realm's error page as the auth server names how an account ceremony no
+ * app started ended (`account_finished`, #709), such as a wallet link.
+ */
+const accountEnd = (result: 'closed' | 'cancelled') =>
+  `/ui/error?code=account_finished&trace_id=stub-api-trace&result=${result}`;
 
 /** Where the realm origin serves the stub's logos (`serve.mts`). */
 export const LOGO_PATH = '/brand/logo.svg';
@@ -794,6 +850,8 @@ const WALLET = step('wallet');
 const WALLET_LINK = step('wallet_link');
 const WALLET_PRESENTATION = step('wallet_presentation');
 const WALLET_RESULT = step('wallet_result');
+const UPSTREAM = step('upstream');
+const UPSTREAM_LINK = step('upstream_link');
 
 /**
  * The RP ID of every passkey the stub asks for: a browser at
@@ -1220,7 +1278,47 @@ function deviceConfirmRead(client: Record<string, unknown>): StepRead {
     client,
   });
 }
+/** The realm's upstream identity providers, and the one the refusals and the links are of (#639). */
+const EXAMPLE_CORP = { provider: 'example-corp', name: 'Example Corp' };
+const PARTNER_ID = { provider: 'partner-id', name: 'Partner ID' };
+const PROVIDERS = [EXAMPLE_CORP, PARTNER_ID];
+
+/** The `upstream` step after `error`, with the first page's other ways beside it (#1081). */
+function upstreamRead(error: string): StepRead {
+  return stepRead(
+    'upstream',
+    'enabled',
+    ['identifier', 'recovery_code', 'password_reset', 'register'],
+    {
+      params: { [UPSTREAM]: { providers: PROVIDERS, error_provider: PARTNER_ID } },
+      error,
+      trace_id: TRACE_ID,
+    }
+  );
+}
+
+/** The `upstream_link` step (#670); with an `error`, the link was refused. */
+function upstreamLinkRead(create: boolean, error?: string): StepRead {
+  return stepRead('upstream_link', 'enabled', [], {
+    params: { [UPSTREAM_LINK]: { provider: EXAMPLE_CORP, create } },
+    ...(error === undefined ? {} : { error, trace_id: TRACE_ID }),
+  });
+}
+
 const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
+  [
+    UPSTREAM_OFFERED_ID,
+    stepRead('identifier', 'enabled', ['upstream', 'password_reset', 'register'], {
+      params: { [UPSTREAM]: { providers: PROVIDERS } },
+    }),
+  ],
+  ...Object.entries(UPSTREAM_REFUSED).map(([error, id]) => [id, upstreamRead(error)] as const),
+  [UPSTREAM_LINK_ID, upstreamLinkRead(true)],
+  [UPSTREAM_LINK_EXISTING_ID, upstreamLinkRead(false)],
+  ...Object.entries(UPSTREAM_LINK_REFUSED).map(
+    ([error, id]) => [id, upstreamLinkRead(false, error)] as const
+  ),
+  [UPSTREAM_LINKING_ID, stepRead('identifier', 'enabled', [], { upstreamLink: EXAMPLE_CORP })],
   [DEVICE_CODE_ID, deviceCodeRead()],
   [
     DEVICE_CODE_REFUSED_ID,
@@ -1398,6 +1496,10 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [TOTP_SETUP_REFUSED_ID, totpSetupRead({ error: 'invalid_credentials', trace_id: TRACE_ID })],
   [SETUP_ID, setupRead(false)],
   [SETUP_REFUSED_ID, setupRead(false, ['too_short'])],
+  [
+    SETUP_PASSKEY_REFUSED_ID,
+    setupRead(false, undefined, { error: 'invalid_credentials', trace_id: TRACE_ID }),
+  ],
   [SETUP_PASSKEY_ID, setupRead(true)],
   ...[APPROVAL_ID, APPROVAL_OWN_ID, APPROVAL_EXPIRED_ID].map(
     (id) =>
@@ -1684,7 +1786,7 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
     (id) => [id, { identifier: TOTP_ACCOUNT, secret: TOTP_SECRET, otpauth_uri: TOTP_URI }] as const
   ),
   // The account set-up (#1388): the address its password signs in with, and the passkey's user.
-  ...[SETUP_ID, SETUP_REFUSED_ID].map(
+  ...[SETUP_ID, SETUP_REFUSED_ID, SETUP_PASSKEY_REFUSED_ID].map(
     (id) =>
       [
         id,
@@ -1934,7 +2036,7 @@ function setupOutcome(id: string, read: StepRead, answer: Record<string, unknown
     return { kind: 'go', location: page(refused ? SETUP_REFUSED_ID : INTERACTION_ID) };
   }
   if (!passkeyRight({ ...read, step: ACCOUNT_SETUP }, answer)) {
-    return { kind: 'go', location: page(id) };
+    return { kind: 'go', location: page(id === SETUP_PASSKEY_ID ? id : SETUP_PASSKEY_REFUSED_ID) };
   }
   return { kind: 'go', location: page(INTERACTION_ID) };
 }
@@ -2029,7 +2131,7 @@ function walletOutcome(
   if (outcome === 'rejected' || outcome === 'expired') {
     return { kind: 'go', location: page(purpose === 'link' ? WALLET_LINK_ID : WALLET_ID) };
   }
-  return { kind: 'go', location: purpose === 'link' ? ACCOUNT_PAGE : page(INTERACTION_ID) };
+  return { kind: 'go', location: purpose === 'link' ? accountEnd('closed') : page(INTERACTION_ID) };
 }
 
 /** What the account chooser's own answer does (#658): the account, or its sign-out. */
@@ -2092,6 +2194,29 @@ function deviceOutcome(
   return decision === 'deny' ? deviceEnd('denied') : { kind: 'problem', status: 400 };
 }
 
+/** What an answer to an upstream step leads to (#639, #670), or `undefined` for any other step's. */
+function upstreamOutcome(read: StepRead, answer: Record<string, unknown>): Outcome | undefined {
+  const refused: Outcome = { kind: 'problem', status: 400 };
+  if (answer['type'] === UPSTREAM) {
+    // The provider's own pages are skipped: the browser is back from them at once.
+    switch (answer['provider']) {
+      case EXAMPLE_CORP.provider:
+        return { kind: 'go', location: page(UPSTREAM_LINK_ID) };
+      case PARTNER_ID.provider:
+        return { kind: 'go', location: page(UPSTREAM_REFUSED.provider_declined) };
+      default:
+        return refused;
+    }
+  }
+  if (answer['type'] !== UPSTREAM_LINK) return undefined;
+  if (read['error'] !== undefined) return refused;
+  if (answer['decision'] === 'link') return { kind: 'go', location: page(UPSTREAM_LINKING_ID) };
+  const { create } = (read['params'] as Record<string, { create: boolean }>)[UPSTREAM_LINK] ?? {};
+  return answer['decision'] === 'create' && create === true
+    ? { kind: 'go', location: CLIENT_CALLBACK }
+    : refused;
+}
+
 /** What the stub does with `answer` to the interaction `id`, at `read`. */
 function outcomeOf(
   id: string,
@@ -2108,6 +2233,8 @@ function outcomeOf(
   if (wallet !== undefined) return wallet;
   const device = deviceOutcome(id, read, answer);
   if (device !== undefined) return device;
+  const upstream = upstreamOutcome(read, answer);
+  if (upstream !== undefined) return upstream;
   const registration = read.alternatives.includes(step('sign_in'));
   if (type === PASSWORD_RESET) {
     // Beside the password the sign-in holds the address: the code goes to it.
@@ -2122,7 +2249,9 @@ function outcomeOf(
   }
   // The address beside a passkey-first sign-in (#652) is the identifier step's.
   const passkeyFirst = read.step === WEBAUTHN_GET && read.alternatives.includes(PASSWORD_STEP);
-  if (type === IDENTIFIER && (read.step === IDENTIFIER || registration || passkeyFirst)) {
+  // And so is the one on the page of a refused upstream sign-in (#1081).
+  const addressForm = read.step === IDENTIFIER || read.step === UPSTREAM;
+  if (type === IDENTIFIER && (addressForm || registration || passkeyFirst)) {
     const hint = answer['login_hint'];
     if (hint === 'throttled@example.com') return { kind: 'problem', status: 429, retryAfter: 30 };
     if (hint === 'unavailable@example.com') return { kind: 'problem', status: 503 };
@@ -2380,14 +2509,14 @@ const CANCELLED_PAGES: ReadonlyMap<string, string> = new Map([
   [APPROVAL, approvalEnd('cancelled')],
   [ADMIN_ENROLMENT, enrolmentEnd(false)],
   // A link's alone: a sign-in's wait offers no cancel, but another way to sign in (#620).
-  [WALLET_LINK, ACCOUNT_PAGE],
-  [WALLET_PRESENTATION, ACCOUNT_PAGE],
+  [WALLET_LINK, accountEnd('cancelled')],
+  [WALLET_PRESENTATION, accountEnd('cancelled')],
 ]);
 
 /**
  * The cancel of an interaction: its CSRF value, then the client with `access_denied`; or, for an
- * approval or an admin enrolment, the error page that says nothing was decided or stored; for a
- * wallet link, the account page.
+ * approval, an admin enrolment or a wallet link, the error page that says nothing was decided,
+ * stored or changed.
  */
 async function cancel(
   request: IncomingMessage,
@@ -2524,6 +2653,8 @@ export function createInteractionStub(): Server {
       return;
     }
     const [id = '', operation] = url.startsWith(PREFIX) ? url.slice(PREFIX.length).split('/') : [];
+    if (id === READ_LIMITED_ID) return problem(response, 429, 'too_many_requests', 30);
+    if (id === READ_DOWN_ID) return problem(response, 503, 'temporarily_unavailable');
     const interaction = readOf(id, state);
     if (interaction !== undefined) {
       if (request.method === 'GET' && operation === undefined) {
