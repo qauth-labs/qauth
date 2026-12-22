@@ -89,7 +89,9 @@ warning and skips the scan, so install it.
 The hooks are installed once per clone with `pnpm exec lefthook install`, from the main
 checkout, and every worktree shares them; a new worktree needs only its own `pnpm install`. In a
 clone from before lefthook, where husky set `core.hooksPath`, run
-`pnpm exec lefthook install --reset-hooks-path` once instead.
+`pnpm exec lefthook install --reset-hooks-path` once instead. A `pnpm install` on a branch from
+before lefthook sets that path again, for every worktree of the clone: bring `main` into the
+branch first, or run the same command afterwards.
 
 ## Pull requests
 
