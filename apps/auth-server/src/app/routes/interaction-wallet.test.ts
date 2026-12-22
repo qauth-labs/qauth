@@ -1356,10 +1356,11 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
     expect(opened.statusCode).toBe(303);
     expect(opened.headers['cache-control']).toBe('no-store');
     expect(opened.headers['referrer-policy']).toBe('no-referrer');
-    const location = String(opened.headers['location']);
-    expect(location.startsWith(ORIGIN)).toBe(true);
-    expect(location.slice(ORIGIN.length)).toMatch(/^\/ui\/interaction\/[A-Za-z0-9_-]{43}$/);
-    const id = location.split('/').at(-1) as string;
+    const location = new URL(String(opened.headers['location']));
+    expect(location.origin).toBe(ORIGIN);
+    expect(location.pathname).toMatch(/^\/ui\/interaction\/[A-Za-z0-9_-]{43}$/);
+    expect(location.search).toBe('');
+    const id = location.pathname.split('/').at(-1) as string;
     expect((await browser.read(id)).step).toBe(IDENTIFIER);
     expect(createRow).not.toHaveBeenCalled();
 
