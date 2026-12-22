@@ -1,25 +1,6 @@
 import { z } from 'zod';
 
 /**
- * One active consent, as the account API (`/account/v1-rc.1/consents`) and
- * the developer API (`/developer/v1-rc.0/consents`) show it (#524): the grant
- * a user gave a client, in the API conventions' representation. The client is
- * named by its OAuth `client_id`, which may be a URL (a Client ID Metadata
- * Document client), and by its `client_name`.
- *
- * The deprecated `/api/consents` and `/consents` keep their own shape.
- */
-export const familyConsentSchema = z.object({
-  id: z.uuid(),
-  client_id: z.string(),
-  client_name: z.string(),
-  scopes: z.array(z.string()),
-  grantedAt: z.iso.datetime(),
-});
-
-export type FamilyConsent = z.infer<typeof familyConsentSchema>;
-
-/**
  * Who a consent's client is, by the auth server's client display rules
  * (`helpers/client-display.ts`, ADR-019 Decision 6, #915): the members of the
  * Interaction API's `ClientDisplay` that a list of grants uses. What the
@@ -44,16 +25,27 @@ export const consentClientSchema = z.object({
 });
 
 /**
- * One active consent as the developer API shows it: {@link familyConsentSchema}
- * and its client by the display rules (#915), which the developer portal's
- * consents page names it by. `client_name` stays for the callers that read it,
- * unstripped: it is the raw declared name, never the client's identity.
+ * One active consent, as the account API (`/account/v1-rc.1/consents`) and
+ * the developer API (`/developer/v1-rc.0/consents`) show it (#524): the grant
+ * a user gave a client, in the API conventions' representation. The client is
+ * named by its OAuth `client_id`, which may be a URL (a Client ID Metadata
+ * Document client), and by `client`, who it is by the display rules (#915,
+ * #691), which the account console and the developer portal name it by.
+ * `client_name` stays for the callers that read it, unstripped: it is the raw
+ * declared name, never the client's identity.
+ *
+ * The deprecated `GET /consents` keeps its own shape.
  */
-export const developerConsentSchema = familyConsentSchema.extend({
+export const familyConsentSchema = z.object({
+  id: z.uuid(),
+  client_id: z.string(),
+  client_name: z.string(),
+  scopes: z.array(z.string()),
+  grantedAt: z.iso.datetime(),
   client: consentClientSchema,
 });
 
-export type DeveloperConsent = z.infer<typeof developerConsentSchema>;
+export type FamilyConsent = z.infer<typeof familyConsentSchema>;
 
 /** The path parameters of one consent. */
 export const consentParamsSchema = z.object({ consentId: z.uuid() });

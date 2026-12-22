@@ -740,7 +740,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Connected apps',
     summary: 'List the connected apps',
     description:
-      'The person’s active consents, one per app, by when each was first given, newest first. A new grant to the same app keeps its place in the list.',
+      'The person’s active consents, one per app, by when each was first given, newest first, each with who the app is by the client display rules. A new grant to the same app keeps its place in the list.',
     class: 'read',
     permission: 'consents.read',
     freshAuthentication: 'none',
@@ -755,6 +755,16 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
             id: CONSENT_ID,
             client_id: 'https://app.example.com/oauth/client.json',
             client_name: 'Example Notes',
+            client: {
+              kind: 'cimd',
+              verifiedDomain: {
+                host: 'app.example.com',
+                registrableDomain: 'example.com',
+                sharedHosting: false,
+              },
+              declaredName: 'Example Notes',
+              newClient: false,
+            },
             scopes: ['openid', 'profile', 'notes:read'],
             grantedAt: '2026-10-12T15:03:27Z',
           },

@@ -9,6 +9,7 @@ import {
   dateTime,
   displayText,
   extensibleEnum,
+  host,
   type JsonSchema,
   NEVER,
   object,
@@ -731,6 +732,46 @@ export const addressChangeConfirmRequestSchema = closedObject(
 // Connected apps
 // ---------------------------------------------------------------------------
 
+/**
+ * Who an app is, by the auth server's client display rules (ADR-019 Decision
+ * 6): the members of the Interaction API's `ClientDisplay` a list of apps
+ * uses. No code goes anywhere from a list, so there is no `redirect`, and no
+ * client is of the `federation` class yet, so there are no federation members.
+ */
+export const connectedAppSchema = object(
+  {
+    kind: closedEnum(
+      ['cimd', 'admin_registered', 'federation', 'unverified'],
+      'How the app is known, which decides what is verified: a Client ID Metadata Document client (the host of its client id URL), a client an admin registered (the domain the admin set), a federation client, or a dynamically registered or developer-portal client (nothing: a console says the app is unverified).'
+    ),
+    verifiedDomain: object(
+      {
+        host: host('The verified host, in ASCII (punycode) form.'),
+        registrableDomain: host('The part of `host` a console highlights: its registrable domain.'),
+        sharedHosting: boolean(
+          'Whether `host` sits under a shared-hosting suffix, from the private section of the Public Suffix List: a console flags it.'
+        ),
+      },
+      ['host', 'registrableDomain', 'sharedHosting'],
+      'For `cimd` and `admin_registered`: the verified domain, which a console shows first. A console shows an app without one as unverified.'
+    ),
+    declaredName: displayText(
+      'declared',
+      64,
+      'The name the app declared about itself: length-capped and stripped. A console marks it as declared and never shows it above or instead of the verified data.'
+    ),
+    newClient: boolean(
+      'Whether the app registered itself recently, within the server’s “newly registered” window.'
+    ),
+  },
+  ['kind', 'newClient'],
+  'Who the app is, by the client display rules of ADR-019 Decision 6, as the auth server’s own records say: what the server verified comes first. A console that is given none shows the app as unverified.',
+  [
+    whenEquals('kind', ['cimd', 'admin_registered'], { required: ['verifiedDomain'] }),
+    whenEquals('kind', ['federation', 'unverified'], { properties: { verifiedDomain: NEVER } }),
+  ]
+);
+
 export const consentSchema = object(
   {
     id: uuid('The consent’s id.'),
@@ -738,11 +779,14 @@ export const consentSchema = object(
       'The app’s OAuth `client_id`, which may be a URL (a Client ID Metadata Document client).'
     ),
     client_name: displayText('declared', 255, 'The name the app declared about itself.'),
+    client: ref('ConnectedApp'),
     scopes: array(scopeToken, 0, 64, 'The scopes the person granted.'),
-    grantedAt: dateTime('When the consent was first given.'),
+    grantedAt: dateTime(
+      'When the consent was last given: a new grant to the same app moves it, and keeps its place in the list.'
+    ),
   },
   ['id', 'client_id', 'client_name', 'scopes', 'grantedAt'],
-  'A connected app: an active consent the person gave. `client_name` is what the app declared about itself, and a console marks it as declared (ADR-019 Decision 6). A later version may add the verified display data the Interaction API shows for a client, as an optional member.'
+  'A connected app: an active consent the person gave. A console names the app by `client`, the verified display data; `client_name` is what the app declared about itself, never its identity (ADR-019 Decision 6).'
 );
 
 // ---------------------------------------------------------------------------

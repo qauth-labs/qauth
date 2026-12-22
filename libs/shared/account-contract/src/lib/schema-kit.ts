@@ -83,6 +83,17 @@ export function dateTime(description: string): JsonSchema {
   };
 }
 
+/** A DNS host name in its ASCII form (IDNs as `xn--` labels), lower case. */
+export function host(description: string): JsonSchema {
+  return {
+    type: 'string',
+    minLength: 1,
+    maxLength: 253,
+    pattern: '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
+    description,
+  };
+}
+
 /** Printable ASCII without space, `"`, `<`, `>` and `\`: the characters a URI may carry unescaped. */
 const URI_CHARACTERS = '[!#-;=?-\\[\\]-~]';
 

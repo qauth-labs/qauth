@@ -414,7 +414,7 @@ export interface AddressChangeConfirmRequest {
   code: string;
 }
 
-/** A connected app: an active consent the person gave. `client_name` is what the app declared about itself, and a console marks it as declared (ADR-019 Decision 6). A later version may add the verified display data the Interaction API shows for a client, as an optional member. */
+/** A connected app: an active consent the person gave. A console names the app by `client`, the verified display data; `client_name` is what the app declared about itself, never its identity (ADR-019 Decision 6). */
 export interface Consent {
   /** The consent’s id. */
   id: string;
@@ -422,10 +422,30 @@ export interface Consent {
   client_id: string;
   /** The name the app declared about itself. */
   client_name: string;
+  client?: ConnectedApp;
   /** The scopes the person granted. */
   scopes: string[];
-  /** When the consent was first given. */
+  /** When the consent was last given: a new grant to the same app moves it, and keeps its place in the list. */
   grantedAt: string;
+}
+
+/** Who the app is, by the client display rules of ADR-019 Decision 6, as the auth server’s own records say: what the server verified comes first. A console that is given none shows the app as unverified. */
+export interface ConnectedApp {
+  /** How the app is known, which decides what is verified: a Client ID Metadata Document client (the host of its client id URL), a client an admin registered (the domain the admin set), a federation client, or a dynamically registered or developer-portal client (nothing: a console says the app is unverified). */
+  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  /** For `cimd` and `admin_registered`: the verified domain, which a console shows first. A console shows an app without one as unverified. */
+  verifiedDomain?: {
+    /** The verified host, in ASCII (punycode) form. */
+    host: string;
+    /** The part of `host` a console highlights: its registrable domain. */
+    registrableDomain: string;
+    /** Whether `host` sits under a shared-hosting suffix, from the private section of the Public Suffix List: a console flags it. */
+    sharedHosting: boolean;
+  };
+  /** The name the app declared about itself: length-capped and stripped. A console marks it as declared and never shows it above or instead of the verified data. */
+  declaredName?: string;
+  /** Whether the app registered itself recently, within the server’s “newly registered” window. */
+  newClient: boolean;
 }
 
 /** A page of connected apps, by when each consent was first given, newest first. */
