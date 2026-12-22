@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  * ADR-019 Decision 5): the interaction holds the request they are for. The
  * pages the auth server drew itself used `return_to` and `/ui/resume`.
  */
-const APP = join(import.meta.dirname, '..');
+const APP = join(__dirname, '..');
 const SOURCES = ['helpers', 'routes', 'routes/auth', 'routes/ui']
   .flatMap((folder) => readdirSync(join(APP, folder)).map((name) => join(folder, name)))
   .filter((path) => /wallet[^/]*\.ts$/.test(path) && !path.endsWith('.test.ts'));
