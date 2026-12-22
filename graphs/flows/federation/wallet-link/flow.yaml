@@ -644,7 +644,7 @@ states:
     type: final
     title: Go on to the page that says nothing was changed when the person cancels
     description: interaction.cancelled is recorded. Nothing on the account changes.
-    source: apps/auth-server/src/app/helpers/account-interaction.ts:388
+    source: apps/auth-server/src/app/helpers/account-interaction.ts:292
     response:
       status: 303
       headers:

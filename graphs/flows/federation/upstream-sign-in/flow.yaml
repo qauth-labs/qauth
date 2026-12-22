@@ -306,20 +306,20 @@ states:
     description: >-
       federation.upstream-step's exits, one by one. A refusal goes back to the interaction as the upstream step's error
       (#1081, #1106).
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:955
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:950
     always:
       - guard: personDeclined
         target: step_continues.provider_declined
         say: 'the person cancelled or declined at the provider: the ceremony page says so (#1081)'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:967
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:962
       - guard: providerErrored
         target: step_continues.provider_error
         say: 'the provider answered another error: the ceremony page says so (#1081)'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:977
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:972
       - guard: providerUnreachable
         target: step_continues.provider_unavailable
         say: 'the provider could not be reached: the ceremony page says so (#1106)'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:979
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:974
       - guard: checkFailed or methodFault or issuerMissing
         target: step_continues.provider_error
         say: >-
@@ -328,7 +328,7 @@ states:
         source: apps/auth-server/src/app/helpers/interaction-outcomes.ts:91
       - target: lookingUpCredential
         say: 'an identity and its attributes'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:984
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:979
 
   lookingUpCredential:
     title: Look the credential up by (realm, provider type, sub) alone
@@ -347,7 +347,7 @@ states:
 
   checkingCredential:
     title: Decide what the credential found allows
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:991
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:986
     always:
       - guard: knownCredential and (issuerDiffers or credentialDisabled)
         target: step_continues.unknown_identity
@@ -355,23 +355,23 @@ states:
           the credential was created under another issuer (a sub is unique only within its issuer, OIDC Core §5.7, so
           the old credential never signs in under the new one), or it is disabled: the same refused step as an identity
           no account can be signed in with, which says nothing of the account (ADR-017 Decision 4)
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:991
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:986
       - guard: knownCredential
         target: completingStep
         say: "the credential's user, and whether the account counts as verified, as its creation recorded"
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:992
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:987
       - target: step_continues.upstream_link
         say: >-
           an unknown identity: nothing is written yet, and the person chooses between a new account and an existing one
           at the upstream_link step (#670)
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1056
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1051
 
   completingStep:
     title: Hand the account to the sign-in engine as proved by the upstream step
     description: >-
       The upstream step ranks with a password, below a passkey, under the realm's MFA policy. The interaction is
       answered at the revision the start recorded, so a callback for an interaction that moved on is refused.
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1091
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1086
     invoke: { external: signInEngine }
     on:
       DONE:
@@ -380,11 +380,11 @@ states:
       FAIL.unavailable:
         target: step_continues.service_unavailable
         say: 'the interaction store or the failure ladder cannot answer: the ceremony page says so (#1106)'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1148
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1143
 
   decidingRound:
     title: Go on as the engine's round says
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1151
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1146
     always:
       - guard: interactionMovedOn and errorPageNamed
         target: error_page.interaction_expired
@@ -399,11 +399,11 @@ states:
       - guard: engineThrottles
         target: step_continues.too_many_requests
         say: "the realm's round limits hold the sign-in back: the ceremony page says so, with no Retry-After (#1106)"
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1143
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1138
       - guard: transactionEnded
         target: step_continues.transaction_ended
         say: 'the engine ended its transaction: the sign-in starts again at its first round, with a new one'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1103
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1098
       - guard: engineRefuses
         target: step_continues.unknown_identity
         say: >-
@@ -413,16 +413,16 @@ states:
       - guard: needsFurtherStep
         target: step_continues.ceremony_page
         say: 'a further step (the passkey, a code): the ceremony page shows it'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1157
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1152
       - guard: accountSignIn
         target: signed_in.account
         effect: [signIn]
         say: 'signed in, with no app behind the sign-in: the account interaction goes on'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1162
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1157
       - target: code_issued
         effect: [signIn]
         say: 'signed in: the interaction finishes the authorization request as the Interaction API does'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1195
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1190
 
   # Exits: success
 
@@ -447,7 +447,7 @@ states:
       sign-in carries (core.device-grant), to the path its interaction names, such as a wallet link, or to the page that
       says it is signed in (core.account-end).
     redirect: never
-    source: apps/auth-server/src/app/helpers/account-interaction.ts:330
+    source: apps/auth-server/src/app/helpers/account-interaction.ts:234
     response:
       status: 303
       headers:
@@ -548,7 +548,7 @@ states:
       user.sign_in_failed is recorded with the reason throttled, and the upstream step's error is too_many_requests.
       The 303 carries no Retry-After: the page says the sign-in was held back.
     redirect: never
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1144
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1139
     response:
       status: 303
       headers:
@@ -578,7 +578,7 @@ states:
       round, with a new transaction for what the request asked for, no error and a restart notice that names no
       account, as an answer's restart does (#1081). Nobody signs in, and nothing goes to the client.
     redirect: never
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1129
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1124
     response:
       status: 303
       headers:
@@ -691,15 +691,15 @@ assertions:
   - id: no-subject-without-its-issuer
     never: "(signedIn or state == 'step_continues.upstream_link') and issuerMissing"
     say: 'An identity that names no issuer neither signs in nor is offered an account'
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:985
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:980
   - id: only-a-known-identity-signs-in
     never: 'signedIn and not knownCredential'
     say: 'An identity no account holds signs nobody in at the callback: the person chooses first'
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1056
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1051
   - id: no-choice-for-a-known-identity
     never: "state == 'step_continues.upstream_link' and knownCredential"
     say: 'A known credential signs its own user in or is refused; it is never offered a second account'
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1056
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1051
   - id: an-issuer-change-never-signs-in
     never: 'signedIn and knownCredential and issuerDiffers'
     say: 'A credential signs in only under the issuer it was created with'
@@ -713,7 +713,7 @@ assertions:
   - id: a-cancel-is-not-a-failure
     never: "state == 'step_continues.provider_declined' and not personDeclined"
     say: 'Only a cancel at the provider shows the ceremony page with provider_declined'
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:967
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:962
   - id: the-ceremony-page-gets-every-live-refusal
     never: >-
       pendingTaken and not interactionMovedOn and state in ['bad_request.upstream_unavailable',
@@ -722,7 +722,7 @@ assertions:
     say: >-
       Every refusal of a callback whose interaction is still live goes back to its ceremony page as the upstream step's
       error, with the callback's trace id; an error page shows only when no interaction is left (#1106)
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:944
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:939
   - id: the-error-page-only-where-the-realm-names-it
     never: >-
       (not errorPageNamed and state in ['error_page.transaction_mismatch', 'error_page.interaction_expired']) or

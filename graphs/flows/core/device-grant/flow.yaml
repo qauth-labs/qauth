@@ -722,7 +722,7 @@ states:
       when one came; the browser goes to its ceremony page with the interaction id alone. The same sign-in starts again
       when the session ended before a decision, or is too old for a dangerous scope the consent grants, with the user
       code the entry found.
-    source: apps/auth-server/src/app/helpers/account-interaction.ts:208
+    source: apps/auth-server/src/app/helpers/account-interaction.ts:206
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -750,11 +750,11 @@ states:
         target: readingSignedInSession
         effect: [fromPage, moveOn]
         say: 'the person signs in, and the sign-in interaction finishes'
-        source: apps/auth-server/src/app/helpers/account-interaction.ts:369
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:273
       CANCEL:
         target: takingCancel
         say: 'the person cancels the sign-in'
-        source: apps/auth-server/src/app/helpers/account-interaction.ts:389
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:293
 
   readingSignedInSession:
     title: Read the session the sign-in opened

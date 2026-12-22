@@ -31,7 +31,6 @@ import { env } from '../../config/env';
 import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
 import {
   accountCeremonies,
-  accountEndUrl,
   accountRoundOf,
   cancelAccountInteraction,
   engineClientIdOf,
@@ -45,6 +44,7 @@ import {
   type AccountSetupResult,
   decideAccountSetup,
 } from '../helpers/account-setup';
+import { accountEndUrl } from '../helpers/account-status';
 import {
   ADMIN_ENROLMENT_STEP,
   adminEnrolmentEndUrl,

@@ -208,6 +208,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/health'),
   },
   {
+    // The page an account ceremony with no app to go back to ends on (#709).
+    module: 'interaction-account',
+    roles: ['web'],
+    plugins: [],
+    repositories: [],
+    load: () => import('./routes/interaction-account'),
+  },
+  {
     module: 'interaction-api',
     roles: ['web'],
     plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'jwt', 'password', 'sessions'],
@@ -247,14 +255,6 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'webhookSubscriptions',
     ],
     load: () => import('./routes/interaction-api'),
-  },
-  {
-    // The page an account ceremony with no app to go back to ends on (#709).
-    module: 'interaction-account',
-    roles: ['web'],
-    plugins: [],
-    repositories: [],
-    load: () => import('./routes/interaction-account'),
   },
   {
     module: 'interaction-document',

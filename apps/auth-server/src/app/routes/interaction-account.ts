@@ -4,14 +4,14 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../config/env';
-import { ACCOUNT_RESULTS, answerAccountStatus } from '../helpers/account-interaction';
+import { ACCOUNT_RESULTS, answerAccountStatus } from '../helpers/account-status';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
 
 /**
  * GET /interaction/v1-rc.0/account/status (#709): the page an account ceremony
  * with no app to go back to ends on, while the realm names no ceremony error
  * page: the sign-in after a set-up or a mailed reset, a wallet link, or either
- * given up. The rules are in `helpers/account-interaction.ts`.
+ * given up. The rules are in `helpers/account-status.ts`.
  *
  * It reads no session and changes nothing, and has the authorization
  * endpoint's budget, per client address and realm, as the other ends do.

@@ -1,15 +1,33 @@
 import { createHash } from 'node:crypto';
 
-import { FLOW_COOKIE_NAME } from '@qauth-labs/shared-interaction-contract';
+import { FLOW_COOKIE_NAME, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fixturePluginMethod } from '../../testing/auth-method-plugins';
 import { testRealm } from '../../testing/request-realm';
 import { flowBindingOf, mintFlowSecret } from './flow-cookie';
+import { InteractionExpiredError } from './interaction-expired';
 import type { UpstreamProviderCatalog } from './upstream-providers';
 import { lookUpAccount, upstreamRouteHost } from './upstream-sign-in';
 import { emitUserEvent } from './user-events';
+
+const { answerInteraction } = vi.hoisted(() => ({
+  answerInteraction:
+    vi.fn<
+      (
+        request: unknown,
+        reply: unknown,
+        answer: unknown,
+        decide: (state: unknown) => Promise<unknown>
+      ) => Promise<unknown>
+    >(),
+}));
+// The interaction store is `interaction.test.ts`'s: here only what a callback decides in it.
+vi.mock('./interaction', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./interaction')>()),
+  answerInteraction,
+}));
 
 vi.mock('../../config/env', () => ({
   env: {
@@ -33,7 +51,20 @@ vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => undefined) })
 describe('upstreamRouteHost (#639)', () => {
   const REALM = testRealm({ id: 'realm-1' });
   const BINDING = 'b'.repeat(43);
-  const WAY_BACK = '/oauth/authorize?client_id=app&response_type=code';
+  const INTERACTION_ID = 'i'.repeat(43);
+  /** The ceremony page of the interaction the sign-in was started in: the way back. */
+  const CEREMONY_PAGE = `${REALM.issuer}/ui/interaction/${INTERACTION_ID}`;
+  /** The step the person picked the provider at. */
+  const PICKED_AT = {
+    name: stepUrn('identifier'),
+    params: {},
+    alternatives: [stepUrn('upstream')],
+    alternativeParams: {
+      [stepUrn('upstream')]: { providers: [{ provider: 'oidc_corp', name: 'Example Corp' }] },
+    },
+  };
+  /** What the live interaction was answered with. */
+  const decided: unknown[] = [];
   const method = fixturePluginMethod({ type: 'oidc_corp' });
   const store = new Map<string, string>();
   const redis = {
@@ -90,11 +121,9 @@ describe('upstreamRouteHost (#639)', () => {
         type,
         binding: BINDING,
         transaction: { state: 'state-1', nonce: 'nonce-1', codeVerifier: 'verifier-1' },
-        interactionId: 'i'.repeat(43),
+        interactionId: INTERACTION_ID,
         revision: 1,
         flowBinding: flowBindingOf(secret),
-        mode: 'pages',
-        wayBack: WAY_BACK,
       })
     );
     return key;
@@ -138,6 +167,14 @@ describe('upstreamRouteHost (#639)', () => {
     policies.errorPage = null;
     redis.getdel.mockClear();
     vi.mocked(emitUserEvent).mockClear();
+    decided.length = 0;
+    // An interaction still live: it is decided at the step the provider was picked at.
+    answerInteraction.mockReset();
+    answerInteraction.mockImplementation(async (_request, _reply, _answer, decide) => {
+      const decision = await decide({ purpose: 'authorization', step: PICKED_AT, personal: {} });
+      decided.push(decision);
+      return decision;
+    });
   });
 
   it('hands the pending sign-in once, to the browser whose flow cookie its start bound', async () => {
@@ -234,32 +271,49 @@ describe('upstreamRouteHost (#639)', () => {
     );
   });
 
-  it("keeps the pages' own error page, with the way back, whatever the realm names (#1106)", async () => {
-    policies.errorPage = '/ui/error';
-    const secret = mintFlowSecret();
-    park(secret);
-    const request = callback(secret);
-    await host.takeTransaction(method, request, BINDING);
-    const { reply: answer, sent, redirect } = reply();
+  it("ends a callback whose interaction is gone at the realm's error page, or else its own, with no link to the interaction that ended (#1106)", async () => {
+    answerInteraction.mockRejectedValue(new InteractionExpiredError());
+    for (const errorPage of ['/ui/error', null]) {
+      policies.errorPage = errorPage;
+      const secret = mintFlowSecret();
+      park(secret);
+      const request = callback(secret);
+      await host.takeTransaction(method, request, BINDING);
+      const { reply: answer, sent, redirect } = reply();
 
-    await host.complete(method, { kind: 'failed', reason: 'invalid_response' }, request, answer);
+      await host.complete(method, { kind: 'failed', reason: 'invalid_response' }, request, answer);
 
-    expect(sent.status).toBe(400);
-    expect(sent.body).toContain('<code>req-639</code>');
-    expect(sent.body).toContain(`href="${WAY_BACK.replace(/&/g, '&amp;')}"`);
-    expect(redirect).not.toHaveBeenCalled();
+      expect(sent.headers['cache-control']).toBe('no-store');
+      if (errorPage === null) {
+        expect(sent.status).toBe(400);
+        expect(sent.body).toContain('<code>req-639</code>');
+        expect(sent.body).not.toContain(CEREMONY_PAGE);
+        expect(redirect).not.toHaveBeenCalled();
+      } else {
+        expect(redirect).toHaveBeenCalledExactlyOnceWith(
+          `${REALM.issuer}/ui/error?code=interaction_expired&trace_id=req-639`,
+          303
+        );
+      }
+    }
   });
 
   it.each([
-    ['a cancel at the provider (access_denied)', { kind: 'declined' }, 'declined'],
+    [
+      'a cancel at the provider (access_denied)',
+      { kind: 'declined' },
+      'declined',
+      'provider_declined',
+    ],
     [
       'an error the provider answered',
       { kind: 'failed', reason: 'provider_error' },
       'provider_error',
+      'provider_error',
     ],
   ])(
-    'shows the provider-error page for %s, with the way back, and sends nothing to the client',
-    async (_label, outcome, reason) => {
+    'goes back to the ceremony page for %s, its upstream step refused, and sends nothing to the client',
+    async (_label, outcome, reason, error) => {
       const secret = mintFlowSecret();
       park(secret);
       const request = callback(secret);
@@ -268,12 +322,26 @@ describe('upstreamRouteHost (#639)', () => {
 
       await host.complete(method, outcome, request, answer);
 
-      expect(sent.status).toBe(200);
-      expect(sent.body).toContain('Sign-in was not completed');
-      expect(sent.body).toContain('Example Corp did not sign you in');
-      expect(sent.body).toContain(`href="${WAY_BACK.replace(/&/g, '&amp;')}"`);
+      expect(answerInteraction).toHaveBeenCalledExactlyOnceWith(
+        request,
+        answer,
+        { id: INTERACTION_ID, revision: 1 },
+        expect.any(Function)
+      );
+      expect(decided).toMatchObject([
+        {
+          kind: 'step',
+          step: {
+            name: stepUrn('upstream'),
+            error,
+            alternatives: [stepUrn('identifier')],
+            params: { error_provider: { provider: 'oidc_corp', name: 'Example Corp' } },
+          },
+        },
+      ]);
+      expect(redirect).toHaveBeenCalledExactlyOnceWith(CEREMONY_PAGE, 303);
+      expect(sent.body).toBeUndefined();
       expect(sent.headers['cache-control']).toBe('no-store');
-      expect(redirect).not.toHaveBeenCalled();
       expect(vi.mocked(emitUserEvent)).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:user.sign_in_failed:v1-rc.0',
@@ -291,12 +359,14 @@ describe('upstreamRouteHost (#639)', () => {
     park(secret);
     const request = callback(secret);
     await host.takeTransaction(snapshot, request, BINDING);
-    const { reply: answer, sent } = reply();
+    const { reply: answer, redirect } = reply();
 
     await host.complete(snapshot, { kind: 'declined' }, request, answer);
 
-    expect(sent.status).toBe(200);
-    expect(sent.body).toContain('Example Corp did not sign you in');
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(CEREMONY_PAGE, 303);
+    expect(decided).toMatchObject([
+      { step: { params: { error_provider: { provider: 'oidc_corp', name: 'Example Corp' } } } },
+    ]);
   });
 });
 

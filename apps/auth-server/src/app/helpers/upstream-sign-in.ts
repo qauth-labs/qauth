@@ -801,7 +801,7 @@ async function backWithRefusal(
     );
   } catch (thrown) {
     if (thrown instanceof InteractionExpiredError) {
-      return endWithoutInteraction(fastify, request, reply, ceremonyPage);
+      return endWithoutInteraction(fastify, request, reply);
     }
     // A store that could not answer the round may not take this write
     // either: the auth server's own error page, with this request's trace id.
@@ -812,7 +812,7 @@ async function backWithRefusal(
     throw thrown;
   }
   if (result.kind !== 'step') {
-    return endWithoutInteraction(fastify, request, reply, ceremonyPage);
+    return endWithoutInteraction(fastify, request, reply);
   }
   reply.header('Cache-Control', 'no-store');
   return reply.redirect(ceremonyPage, 303);
@@ -823,17 +823,17 @@ async function backWithRefusal(
  * expired or ended, it moved on, or this browser is not the one that
  * started it. A realm that names its ceremony app's error page gets `303`
  * to it with `interaction_expired` and this request's trace id; any other
- * shows the auth server's own error page.
+ * shows the auth server's own error page, with no way back: the interaction's
+ * page would only say that it ended.
  */
 function endWithoutInteraction(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  reply: FastifyReply,
-  wayBack?: string
+  reply: FastifyReply
 ): FastifyReply {
   const page = ceremonyErrorPageOf(fastify, requestRealm(request));
   if (page !== null) return sendToCeremonyErrorPage(request, reply, page, 'interaction_expired');
-  return sendUpstreamErrorPage(request, reply, wayBack);
+  return sendUpstreamErrorPage(request, reply);
 }
 
 /** What the callback host needs beyond the server. */
@@ -934,12 +934,7 @@ export function upstreamRouteHost(
       if (options.audited !== true) await auditUpstreamRefusal(request, reason, options.userId);
       const code = options.code ?? upstreamRefusalCodeOf(reason);
       if (pending === undefined || code === null) {
-        return endWithoutInteraction(
-          fastify,
-          request,
-          reply,
-          pending === undefined ? undefined : ceremonyPageUrlOf(realm, pending.interactionId)
-        );
+        return endWithoutInteraction(fastify, request, reply);
       }
       return backWithRefusal(
         fastify,
