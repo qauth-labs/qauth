@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
 import { REDIS_KEYS } from '../constants';
+import { REMOVED_ACCOUNT_SESSION_REASON } from './account-removal';
 import {
   attachAuthSessionUser,
   type AuthSessionState,
@@ -10,7 +11,7 @@ import {
   startAuthSession,
   takeAuthSession,
 } from './auth-session';
-import { createServerUnclaimedAccounts, UNCLAIMED_END_SESSION_REASON } from './unclaimed-accounts';
+import { createServerUnclaimedAccounts } from './unclaimed-accounts';
 
 /**
  * The server's end of an unclaimed account (#641), against repositories that
@@ -111,7 +112,7 @@ describe('createServerUnclaimedAccounts (#641)', () => {
     expect(repositories.sessions.revokeForUser).toHaveBeenCalledWith(
       REALM,
       USER,
-      UNCLAIMED_END_SESSION_REASON,
+      REMOVED_ACCOUNT_SESSION_REASON,
       {},
       TX
     );

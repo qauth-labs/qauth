@@ -43,7 +43,11 @@ import { InvalidAnswerError } from './interaction-errors';
 import { InteractionExpiredError } from './interaction-expired';
 import { eventClientIdOfEngineClient, MAILED_PASS_ENGINE_CLIENT_ID } from './interaction-record';
 import { createServerPasskeyAccounts, createServerPasskeys } from './passkey-sign-in';
-import { createServerEmailCodeDigest, createServerLadderParts } from './password-attempts';
+import {
+  createServerEmailCodeDigest,
+  createServerLadderParts,
+  passwordFailureClearing,
+} from './password-attempts';
 import { mailedPassResetAllowed, resetAllowed, signInNotBefore } from './password-reset';
 import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
@@ -521,12 +525,7 @@ export function createInteractionEngines(
   const unclaimedAccounts = createServerUnclaimedAccounts(fastify, {
     requestOf: () => roundRequests.getStore(),
     roundAuthSession: () => authSessionRoundOf(roundRequests.getStore()),
-    clearPasswordFailures: async (realmId, identifier) =>
-      ladder.ladder.reset({
-        realmId,
-        identifierHmac: await ladder.identifierDigest({ realmId, identifier }),
-        factor: 'password',
-      }),
+    clearPasswordFailures: passwordFailureClearing(ladder),
   });
   // Passkeys (#651): offered only while passkey sign-in is on
   // (`WEBAUTHN_ENABLED`). Off, an account that holds a passkey still owes it
