@@ -83,6 +83,7 @@ export function runCommand(
 /** The images of a deployment. */
 export interface DeploymentImages {
   readonly authServer: string;
+  readonly ceremonyApp: string;
   readonly migrationRunner: string;
 }
 
@@ -163,6 +164,7 @@ export class Deployment {
     const { uid, gid } = userInfo();
     const testEnv: Record<string, string> = {
       QAUTH_AUTH_SERVER_IMAGE: settings.images.authServer,
+      QAUTH_CEREMONY_APP_IMAGE: settings.images.ceremonyApp,
       QAUTH_MIGRATION_RUNNER_IMAGE: settings.images.migrationRunner,
       QAUTH_CERTS_DIR: join(workDir, 'certs'),
       QAUTH_SECRETS_DIR: join(workDir, 'secrets'),

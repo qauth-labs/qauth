@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
-import { CookieJar, formBody, parseForms } from './browser';
+import { type CookieJar, formBody, type HtmlForm, parseForms, refreshTarget } from './browser';
 import { ISSUER } from './compose';
 import { call, type Endpoint, excerpt, header, jsonObject, type Reply } from './http';
 import { waitForVerificationToken } from './mail';
@@ -23,10 +24,11 @@ export interface Account {
   readonly password: string;
 }
 
-/** A client the developer created through `POST /api/clients`. */
+/** A client: one the developer created (`POST /api/clients`), or a registered one. */
 export interface Client {
   readonly clientId: string;
-  readonly clientSecret: string;
+  /** Absent for a public client, which sends its `client_id` alone. */
+  readonly clientSecret?: string;
 }
 
 /** A PKCE pair (RFC 7636), S256. */
@@ -97,7 +99,11 @@ export async function managementToken(api: Endpoint, account: Account): Promise<
 }
 
 /** `POST /api/clients`: a confidential client of the developer. */
-export async function createClient(api: Endpoint, token: string): Promise<Client> {
+export async function createClient(
+  api: Endpoint,
+  token: string,
+  scopes: readonly string[] = SCOPE.split(' ')
+): Promise<Client> {
   const label = `POST /api/clients at ${api.name}`;
   const reply = await postJson(
     api,
@@ -105,7 +111,7 @@ export async function createClient(api: Endpoint, token: string): Promise<Client
     {
       name: 'Distributed deployment test',
       redirectUris: [REDIRECT_URI],
-      scopes: SCOPE.split(' '),
+      scopes,
       grantTypes: ['authorization_code', 'refresh_token'],
       tokenEndpointAuthMethod: 'client_secret_basic',
     },
@@ -119,35 +125,118 @@ export async function createClient(api: Endpoint, token: string): Promise<Client
   };
 }
 
+/**
+ * `POST /oauth/register` (RFC 7591): a public client that registers itself, as
+ * an MCP client does, or with a developer's `token` a client the developer owns.
+ */
+export async function registerClient(
+  api: Endpoint,
+  metadata: Readonly<Record<string, unknown>>,
+  token?: string
+): Promise<Client> {
+  const label = `POST /oauth/register at ${api.name}`;
+  const reply = await postJson(
+    api,
+    '/oauth/register',
+    {
+      redirect_uris: [REDIRECT_URI],
+      grant_types: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_method: 'none',
+      ...metadata,
+    },
+    token
+  );
+  expectStatus(label, reply, 201);
+  return { clientId: stringField(label, jsonObject(label, reply), 'client_id') };
+}
+
+/** A ceremony page the browser was shown, by the step it asks for. */
+export type Page = 'identifier' | 'password' | 'consent';
+
 /** What the authorization endpoint sent the client, and what the browser saw on the way. */
 export interface Authorization {
   readonly code: string;
   readonly pkce: Pkce;
-  /** Whether a sign-in page was shown. */
+  /** The `iss` of the authorization response (RFC 9207). */
+  readonly iss: string | null;
+  /** The pages shown, in order. Empty when the browser went straight back to the client. */
+  readonly pages: readonly Page[];
+  /** The HTML of the last consent page shown. */
+  readonly consentPage?: string;
+  /** Whether a password was asked for. */
   readonly signedIn: boolean;
   /** Whether a consent page was shown and allowed. */
   readonly consented: boolean;
-  /** The paths the browser went through. */
+  /** The requests the browser made. */
   readonly trail: readonly string[];
 }
 
-/**
- * The authorization code flow with PKCE, in the browser `jar`, at one web
- * node: follow each redirect at that node, sign in as `account` on a page
- * with a password field, allow on a page with a `decision=allow` button, and
- * stop at the client's redirect URI.
- *
- * A redirect to the realm's issuer origin is followed at `web`, as the proxy
- * would send it to a web node. Without `account`, a sign-in page fails the
- * flow: the browser's session must carry it.
- */
-export async function authorize(options: {
+export interface AuthorizeOptions {
+  /**
+   * Where the auth server's own paths go: one web node, to say which node
+   * served what, or the proxy, which picks one.
+   */
   readonly web: Endpoint;
+  /** Where the ceremony app's pages (`/ui/`) go: only the proxy routes to them. */
+  readonly proxy: Endpoint;
   readonly jar: CookieJar;
   readonly client: Client;
   readonly account?: Account;
-}): Promise<Authorization> {
-  const { web, jar } = options;
+  /** More parameters of the authorization request, or others in place of the usual ones. */
+  readonly parameters?: Readonly<Record<string, string>>;
+  /** Whether "Remember this decision" stays ticked on the consent page. Default true. */
+  readonly remember?: boolean;
+}
+
+/** The step's URN, as a form of the ceremony page names it in `type`. */
+const stepUrn = (step: Page): string => `urn:qauth:ia:${step}:v1-rc.0`;
+
+/** The form of a page that answers `step`: its hidden `type` names the step. */
+function stepForm(
+  forms: readonly HtmlForm[],
+  step: Page,
+  has: (form: HtmlForm) => boolean
+): HtmlForm | undefined {
+  // A path form ("Not you?", "Forgot password?") names a step too, without its field.
+  return forms.find(
+    (form) =>
+      form.inputs.some((input) => input.name === 'type' && input.value === stepUrn(step)) &&
+      has(form)
+  );
+}
+
+const hasField = (name: string) => (form: HtmlForm) =>
+  form.inputs.some((input) => input.name === name);
+
+/** The page a person sees, and the form that answers it. */
+function pageOf(html: string): { readonly page: Page; readonly form: HtmlForm } | undefined {
+  const forms = parseForms(html).filter((form) => form.method === 'post');
+  const identifier = stepForm(forms, 'identifier', hasField('login_hint'));
+  if (identifier) return { page: 'identifier', form: identifier };
+  const password = stepForm(forms, 'password', hasField('password'));
+  if (password) return { page: 'password', form: password };
+  const consent = stepForm(forms, 'consent', (form) =>
+    form.buttons.some((button) => button.name === 'decision' && button.value === 'allow')
+  );
+  return consent && { page: 'consent', form: consent };
+}
+
+/** The most pages one authorization may show: the identifier, the password, the consent. */
+const MAX_PAGES = 3;
+
+/**
+ * The authorization code flow with PKCE, in the browser `jar`, as a browser
+ * without JavaScript runs it: open the authorization endpoint, follow each
+ * redirect, answer the ceremony app's pages with their own forms (sign in as
+ * `account`, allow the consent), follow the page the last answer leaves the
+ * realm from, and stop at the client's redirect URI.
+ *
+ * The pages come through the proxy. The auth server's paths, which the forms
+ * post to, go to `web`, as the proxy would send them to a web node. Without
+ * `account`, a sign-in page fails the flow: the browser's session must carry it.
+ */
+export async function authorize(options: AuthorizeOptions): Promise<Authorization> {
+  const { web, proxy, jar } = options;
   const pkce = newPkce();
   const state = randomBytes(16).toString('base64url');
   const query = new URLSearchParams({
@@ -159,39 +248,59 @@ export async function authorize(options: {
     nonce: randomBytes(16).toString('base64url'),
     code_challenge: pkce.challenge,
     code_challenge_method: 'S256',
+    ...options.parameters,
   });
   let url = new URL(`/oauth/authorize?${query}`, ISSUER);
-  let method = 'GET';
   let body: URLSearchParams | undefined;
-  let signedIn = false;
-  let consented = false;
+  let consentPage: string | undefined;
+  const pages: Page[] = [];
   const trail: string[] = [];
+  const seen = () => trail.join(' → ');
 
   for (let step = 0; step < 15; step++) {
-    const label = `${method} ${url.pathname} at ${web.name}`;
+    const method = body === undefined ? 'GET' : 'POST';
+    const endpoint = url.pathname.startsWith('/ui/') ? proxy : web;
+    const label = `${method} ${url.pathname} at ${endpoint.name}`;
     trail.push(`${method} ${url.pathname}`);
     const cookie = jar.header();
-    const reply = await call(web, `${url.pathname}${url.search}`, {
+    const reply = await call(endpoint, `${url.pathname}${url.search}`, {
       method,
       headers: {
         accept: 'text/html',
+        // What a browser says of a navigation; a form post names its origin.
+        'sec-fetch-dest': 'document',
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-site': step === 0 ? 'cross-site' : 'same-origin',
         ...(cookie === undefined ? {} : { cookie }),
-        ...(body === undefined ? {} : { 'content-type': 'application/x-www-form-urlencoded' }),
+        ...(body === undefined
+          ? {}
+          : { origin: ISSUER, 'content-type': 'application/x-www-form-urlencoded' }),
       },
       ...(body === undefined ? {} : { body: body.toString() }),
     });
-    const setCookie = reply.headers['set-cookie'];
-    jar.storeAll(setCookie);
+    jar.storeAll(reply.headers['set-cookie']);
 
-    if (reply.status >= 300 && reply.status < 400) {
-      const location = header(reply, 'location');
-      if (location === undefined) throw new Error(`${label} redirected with no Location`);
-      const next = new URL(location, url);
+    // The ceremony app counts each browser's page loads by its address, which
+    // every browser of the suite shares: wait the window out, as it asks.
+    if (reply.status === 429 && endpoint === proxy && method === 'GET') {
+      await delay((Number(header(reply, 'retry-after')) || 60) * 1000);
+      continue;
+    }
+
+    const redirect =
+      reply.status >= 300 && reply.status < 400 ? header(reply, 'location') : undefined;
+    if (reply.status >= 300 && reply.status < 400 && redirect === undefined) {
+      throw new Error(`${label} redirected with no Location`);
+    }
+    const target = redirect ?? (reply.status === 200 ? refreshTarget(reply.text) : undefined);
+    if (target !== undefined) {
+      const next = new URL(target, url);
+      body = undefined;
       if (next.href.startsWith(REDIRECT_URI)) {
         const error = next.searchParams.get('error');
         if (error !== null) {
           throw new Error(
-            `The server sent the client error=${error} (${next.searchParams.get('error_description')}) after ${trail.join(' → ')}`
+            `The server sent the client error=${error} (${next.searchParams.get('error_description')}) after ${seen()}`
           );
         }
         if (next.searchParams.get('state') !== state) {
@@ -199,63 +308,71 @@ export async function authorize(options: {
         }
         const code = next.searchParams.get('code');
         if (code === null) throw new Error(`The redirect carries no code: ${next.href}`);
-        return { code, pkce, signedIn, consented, trail };
+        return {
+          code,
+          pkce,
+          iss: next.searchParams.get('iss'),
+          pages,
+          ...(consentPage === undefined ? {} : { consentPage }),
+          signedIn: pages.includes('password'),
+          consented: pages.includes('consent'),
+          trail,
+        };
       }
       if (next.origin !== ISSUER) {
-        throw new Error(`${label} redirected off the realm's origin, to ${next.href}`);
+        throw new Error(`${label} led off the realm's origin, to ${next.href}`);
       }
       url = next;
-      method = 'GET';
-      body = undefined;
       continue;
     }
 
     if (reply.status !== 200) {
+      throw new Error(`${label} answered ${reply.status} after ${seen()}: ${excerpt(reply.text)}`);
+    }
+    const shown = pageOf(reply.text);
+    if (shown === undefined) {
       throw new Error(
-        `${label} answered ${reply.status} after ${trail.join(' → ')}: ${excerpt(reply.text)}`
+        `${label} showed a page with neither a sign-in nor a consent form after ${seen()}: ${excerpt(reply.text)}`
       );
     }
-    const forms = parseForms(reply.text).filter((form) => form.method === 'post');
-    const login = forms.find((form) => form.inputs.some((input) => input.type === 'password'));
-    const consent = forms.find((form) =>
-      form.buttons.some((button) => button.name === 'decision' && button.value === 'allow')
-    );
-    if (login) {
+    const { page, form } = shown;
+    // A page shown twice means its first answer was refused.
+    if (pages.includes(page) || pages.length >= MAX_PAGES) {
+      throw new Error(`The ${page} page came back after ${seen()}: ${excerpt(reply.text)}`);
+    }
+    pages.push(page);
+    if (page === 'consent') {
+      consentPage = reply.text;
+      const kept =
+        options.remember === false
+          ? { ...form, inputs: form.inputs.filter((input) => input.name !== 'remember') }
+          : form;
+      body = formBody(kept, {}, { name: 'decision', value: 'allow' });
+    } else {
       if (options.account === undefined) {
         throw new Error(
-          `${web.name} asked the browser to sign in, though its session should carry it, after ${trail.join(' → ')}`
+          `The browser was asked to sign in, though its session at ${web.name} should carry it, after ${seen()}`
         );
       }
-      // A second sign-in page means the first password was refused.
-      if (signedIn) {
-        throw new Error(
-          `The sign-in was refused after ${trail.join(' → ')}: ${excerpt(reply.text)}`
-        );
-      }
-      signedIn = true;
-      body = formBody(login, { email: options.account.email, password: options.account.password });
-      url = new URL(login.action || url.href, url);
-    } else if (consent) {
-      body = formBody(consent, {}, { name: 'decision', value: 'allow' });
-      url = new URL(consent.action || url.href, url);
-      consented = true;
-    } else {
-      throw new Error(
-        `${label} showed a page with neither a sign-in nor a consent form after ${trail.join(' → ')}: ${excerpt(reply.text)}`
+      body = formBody(
+        form,
+        page === 'identifier'
+          ? { login_hint: options.account.email }
+          : { password: options.account.password }
       );
     }
+    url = new URL(form.action || url.href, url);
     if (url.origin !== ISSUER) {
-      throw new Error(`A form at ${web.name} posts off the realm's origin, to ${url.href}`);
+      throw new Error(`A form at ${endpoint.name} posts off the realm's origin, to ${url.href}`);
     }
-    method = 'POST';
   }
-  throw new Error(`The authorization flow did not reach the client: ${trail.join(' → ')}`);
+  throw new Error(`The authorization flow did not reach the client: ${seen()}`);
 }
 
-function basicAuthorization(client: Client): string {
+function basicAuthorization(clientId: string, clientSecret: string): string {
   // RFC 6749 §2.3.1: each part is form-urlencoded before it is joined.
   const encode = (value: string) => encodeURIComponent(value).replace(/%20/g, '+');
-  return `Basic ${Buffer.from(`${encode(client.clientId)}:${encode(client.clientSecret)}`).toString('base64')}`;
+  return `Basic ${Buffer.from(`${encode(clientId)}:${encode(clientSecret)}`).toString('base64')}`;
 }
 
 /** A token request as the client, the answer as it came. */
@@ -264,13 +381,19 @@ export function tokenRequest(
   client: Client,
   parameters: Readonly<Record<string, string>>
 ): Promise<Reply> {
+  const { clientId, clientSecret } = client;
   return call(endpoint, '/oauth/token', {
     method: 'POST',
     headers: {
       'content-type': 'application/x-www-form-urlencoded',
-      authorization: basicAuthorization(client),
+      ...(clientSecret === undefined
+        ? {}
+        : { authorization: basicAuthorization(clientId, clientSecret) }),
     },
-    body: new URLSearchParams(parameters).toString(),
+    body: new URLSearchParams({
+      ...parameters,
+      ...(clientSecret === undefined ? { client_id: clientId } : {}),
+    }).toString(),
   });
 }
 
@@ -278,13 +401,15 @@ export function tokenRequest(
 export function exchangeCode(
   endpoint: Endpoint,
   client: Client,
-  authorization: Authorization
+  authorization: Authorization,
+  parameters: Readonly<Record<string, string>> = {}
 ): Promise<Reply> {
   return tokenRequest(endpoint, client, {
     grant_type: 'authorization_code',
     code: authorization.code,
     redirect_uri: REDIRECT_URI,
     code_verifier: authorization.pkce.verifier,
+    ...parameters,
   });
 }
 

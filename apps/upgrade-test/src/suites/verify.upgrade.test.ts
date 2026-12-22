@@ -85,6 +85,21 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
     expect(authorization.consented, 'the stored consent covers the same scopes').toBe(false);
   });
 
+  it('answers the page of a sign-in begun on an old release with 404: it starts again from the app', async () => {
+    // The auth server answers nothing under /ui/ (ADR-019 Decision 5), so a
+    // browser that was on the old sign-in page finds no form to continue with.
+    // The sign-in above, begun at the authorization endpoint, is the way on.
+    for (const method of ['GET', 'POST']) {
+      const response = await fetch(serverPath(baseUrl, '/ui/login'), {
+        method,
+        redirect: 'manual',
+        ...(method === 'POST' ? { body: new URLSearchParams({ return_to: '/' }) } : {}),
+      });
+      await response.body?.cancel();
+      expect(response.status, `${method} /ui/login`).toBe(404);
+    }
+  });
+
   it('lists the API key and verifies it against the stored hash', async () => {
     const developer = await passwordLogin(baseUrl, state.developer.email, state.developer.password);
     const keys = await listApiKeys(baseUrl, developer.accessToken, state.devClient.id);

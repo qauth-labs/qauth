@@ -539,7 +539,7 @@ describe("the start-up check of the system client's row (ADR-017 F0, #710)", () 
         if (url.pathname === '/oauth/authorize') {
           return new Response(null, {
             status: 302,
-            headers: { location: `${ISSUER}/ui/login?return_to=%2Fui%2Fresume%2Fx` },
+            headers: { location: `${ISSUER}/ui/interaction/${'x'.repeat(43)}` },
           });
         }
         return realmFetch(input, init);

@@ -1,7 +1,8 @@
 /**
- * Just enough of a browser to sign in through the hosted pages: a cookie jar
- * for the realm's host, and a reader for the HTML forms the sign-in and
- * consent pages render. The same approach as the upgrade test's
+ * Just enough of a browser without JavaScript to sign in through the ceremony
+ * app's pages: a cookie jar for the realm's host, a reader for the HTML forms
+ * the pages render, and one for the page a form answer leaves the realm from.
+ * The same approach as the upgrade test's
  * (`apps/upgrade-test/src/helpers/browser.ts`): a form is submitted with every
  * input and the chosen button as the page rendered them, as a browser would.
  */
@@ -201,4 +202,20 @@ export function formBody(
     body.append(button.name, button.value);
   }
   return body;
+}
+
+/**
+ * Where a page sends the browser by itself: the URL of its
+ * `<meta http-equiv="refresh">`, or undefined for a page without one. The
+ * auth server answers a form post that leaves the realm origin with such a
+ * page rather than a redirect, which a page's `form-action 'self'` would
+ * block.
+ */
+export function refreshTarget(html: string): string | undefined {
+  for (const tag of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const attributes = attributesOf(tag[0]);
+    if (attributes.get('http-equiv')?.toLowerCase() !== 'refresh') continue;
+    return /^\s*\d+\s*;\s*url=(.+)$/i.exec(attributes.get('content') ?? '')?.[1]?.trim();
+  }
+  return undefined;
 }

@@ -81,14 +81,16 @@ function uriSanCheck(san: string) {
 /**
  * Send one request and read the whole answer.
  *
- * @param path - the path and query, such as `/oauth/authorize?…`
+ * @param path - the path and query, such as `/oauth/authorize?…`, sent as it
+ *   is written: a dot segment, a double slash or a backslash in it reaches the
+ *   server
  */
 export function call(
   endpoint: Endpoint,
   path: string,
   options: RequestOptions = {}
 ): Promise<Reply> {
-  const url = new URL(path, endpoint.origin);
+  const url = new URL(endpoint.origin);
   const method = options.method ?? 'GET';
   const secure = url.protocol === 'https:';
   if (secure && endpoint.tls === undefined) {
@@ -101,7 +103,7 @@ export function call(
   if (options.body !== undefined) {
     headers['content-length'] = String(Buffer.byteLength(options.body));
   }
-  const label = `${method} ${url.pathname} at ${endpoint.name}`;
+  const label = `${method} ${path.split('?')[0]} at ${endpoint.name}`;
   const tls = endpoint.tls;
   const send = secure ? httpsRequest : httpRequest;
 
@@ -110,7 +112,7 @@ export function call(
       {
         hostname: url.hostname,
         port: url.port,
-        path: `${url.pathname}${url.search}`,
+        path,
         method,
         headers,
         agent: false,

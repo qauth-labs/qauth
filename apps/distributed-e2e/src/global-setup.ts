@@ -5,7 +5,7 @@ import { runCommand, WORKSPACE_ROOT } from './helpers/compose';
 
 /**
  * Before any suite: check that Docker and Compose are there, and build the
- * two images from the checkout unless the environment names them. Each suite
+ * three images from the checkout unless the environment names them. Each suite
  * then starts its own deployment from them.
  *
  * Without Docker the suites skip on a developer's machine and fail on CI, as
@@ -13,10 +13,8 @@ import { runCommand, WORKSPACE_ROOT } from './helpers/compose';
  * having run nothing.
  */
 export default async function setup(project: TestProject): Promise<void> {
-  const images = imagesFromEnv(process.env);
-  const context = {
-    images: { authServer: images.authServer, migrationRunner: images.migrationRunner },
-  };
+  const { build: buildImages, ...images } = imagesFromEnv(process.env);
+  const context = { images };
 
   // A shard that takes no suite needs no Docker and no image.
   if (suitesOfShard(process.env['QAUTH_INTEGRATION_SHARD']).length === 0) {
@@ -34,9 +32,10 @@ export default async function setup(project: TestProject): Promise<void> {
     return;
   }
 
-  if (images.build) {
+  if (buildImages) {
     for (const [dockerfile, tag] of [
       ['apps/auth-server/Dockerfile', images.authServer],
+      ['apps/ceremony-app/Dockerfile', images.ceremonyApp],
       ['apps/migration-runner/Dockerfile', images.migrationRunner],
     ] as const) {
       console.info(`distributed-e2e: building ${tag} from ${dockerfile}`);
