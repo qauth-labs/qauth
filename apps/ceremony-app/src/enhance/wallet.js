@@ -6,8 +6,19 @@
   // or no answer. The page then keeps its buttons, and answers nothing by itself.
   const own = await window.qauthPersonal;
   if (!own) return;
-  // Signed in already, in the tab the wallet opened: the request goes on here with no press.
-  if (form.dataset.wallet == 'done') return form.requestSubmit();
+  // Signed in already, in the tab the wallet opened: the request goes on here with no press. Once:
+  // refused, because that session has ended since, the page is drawn again and waits for a press.
+  if (form.dataset.wallet == 'done') {
+    const key = 'qauth-wallet-done';
+    try {
+      if (sessionStorage.getItem(key) == form.action) return;
+      sessionStorage.setItem(key, form.action);
+    } catch {
+      // No storage to count in: the button stays.
+      return;
+    }
+    return form.requestSubmit();
+  }
   document.querySelector('[data-wallet-check]').hidden = true;
   const link = document.querySelector('[data-wallet-link]');
   const uri = own.invocation_uri;

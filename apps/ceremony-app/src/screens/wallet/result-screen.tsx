@@ -2,7 +2,7 @@ import type { WalletResultParams } from '@qauth-labs/shared-interaction-client';
 import { Alert, Button, Heading } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
-import { StepForm } from '../../components/step-form';
+import { CancelForm, StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
 import { AnswerAlerts, PathForm } from '../sign-in/parts';
 import { offers, SIGN_IN_STEP } from '../sign-in/steps';
@@ -91,7 +91,9 @@ const DONE: ReadonlySet<string> = new Set(['signed_in', 'linked', 'rebound']);
  * One button answers the step, and the auth server decides where it leads:
  * on to the app, back to the account page, or to a new try. After a sign-in
  * the wallet completed in a tab of its own, nothing is left to ask, so the
- * page's script presses the button itself (`data-wallet="done"`).
+ * page's script presses the button itself, once (`data-wallet="done"`). It has
+ * no other step beside it, so it can be cancelled: when the new session has
+ * ended since, the answer is refused, and only a cancel leads on.
  */
 export function WalletResultScreen({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
@@ -117,6 +119,13 @@ export function WalletResultScreen({ interactionId, interaction }: ScreenProps) 
         <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>
           {t('ceremony.wallet.result.password')}
         </PathForm>
+      ) : null}
+      {params.outcome === 'signed_in' ? (
+        <CancelForm interactionId={interactionId} interaction={interaction}>
+          <Button type="submit" variant="ghost" className="w-full">
+            {t('ceremony.wallet.result.cancel')}
+          </Button>
+        </CancelForm>
       ) : null}
     </div>
   );

@@ -2691,6 +2691,10 @@
     "message": "Sign in with a password",
     "description": "A button on that page after a sign-in that did not work: it goes back to the first sign-in page."
   },
+  "ceremony.wallet.result.cancel": {
+    "message": "Cancel sign-in",
+    "description": "A button on that page after a sign-in that worked, below \"Continue\": it goes back to the app without signing in to it."
+  },
   "ceremony.wallet.result.signed-in.heading": {
     "message": "You’re signed in",
     "description": "The heading after the wallet proved the account. The page goes on by itself."

@@ -319,6 +319,17 @@ nodes:
     emits: PASSWORD
     in: [sayingRejected, sayingExpired, sayingUnavailable]
     source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
+  # The way out when the new session has ended since, and "Continue" is refused.
+  resultCancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Wallet.cancel }
+    text: { key: Wallet.cancel }
+    emits: CANCEL
+    in: [sayingSignedIn]
+    source: apps/ceremony-app/src/screens/wallet/result-screen.tsx
 
 edges:
   - { labelledBy: [accountField, accountHint] }

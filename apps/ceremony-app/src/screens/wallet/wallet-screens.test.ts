@@ -273,6 +273,8 @@ describe('how a wallet’s presentation ended (#620)', () => {
     expect(form.includes('data-wallet="done"')).toBe(outcome === 'signed_in');
     const another = purpose === 'sign_in' && !done;
     expect(formsAnswering(html, 'sign_in')).toHaveLength(another ? 1 : 0);
+    // It has no other step beside it, so a cancel is the way out of it.
+    expect(html.includes(`action="${CANCEL}"`)).toBe(outcome === 'signed_in');
   });
 
   it('tells a new credential from one the account had', async () => {

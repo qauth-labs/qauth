@@ -78,6 +78,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   reload.mockReset();
   Reflect.deleteProperty(window, 'qauthPersonal');
+  sessionStorage.clear();
   document.body.innerHTML = '';
 });
 
@@ -169,6 +170,25 @@ describe('a sign-in the wallet completed in another tab (#620)', () => {
     expect(submitted).toBe(1);
     await pass(60);
     expect(asked).toEqual([]);
+  });
+
+  it('goes on once: drawn again after a refused answer, the page waits for a press', async () => {
+    await run(DONE_PAGE);
+    await run(DONE_PAGE);
+    expect(submitted).toBe(1);
+    // Another interaction in the same tab goes on by itself again.
+    await run(DONE_PAGE.replace(ID, ID.toUpperCase()));
+    expect(submitted).toBe(2);
+  });
+
+  it('leaves the press to the person where nothing can be stored', async () => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+      },
+    });
+    await run(DONE_PAGE);
+    expect(submitted).toBe(0);
   });
 });
 

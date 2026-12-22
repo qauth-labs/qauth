@@ -34,5 +34,6 @@
   "Wallet.unavailable.message": "This server is not currently accepting wallet credentials.",
   "Wallet.continue": "Continue",
   "Wallet.tryAgain": "Try again",
-  "Wallet.password": "Sign in with a password"
+  "Wallet.password": "Sign in with a password",
+  "Wallet.cancel": "Cancel sign-in"
 }
