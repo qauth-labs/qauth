@@ -3246,6 +3246,32 @@ nothing. A script that still calls `/api/consents` sends the same token to
 `nextCursor`. The cookie-authenticated `GET /consents` stays, deprecated, for
 the CSRF token `POST /auth/link/wallet` takes from it. There is no migration.
 
+### A person can delete their own account: migration 0120
+
+A person can delete their own account, in the account console and through the account API
+([#692](https://github.com/qauth-labs/qauth/issues/692),
+[When a person deletes their own account](/operate/accounts/#when-a-person-deletes-their-own-account)).
+**It is on in every realm after the upgrade.** To keep deletions for an admin, set the realm policy
+`accounts.allowSelfDeletion` to `false`: a realm whose relying party owns account closing needs that
+([Account closing at a relying party](/operate/account-closing/#keep-account-closing-at-the-relying-party)).
+
+Migration 0120 adds two functions that run as their owner, `users_self_deletion_allowed` and
+`users_delete_own_account`, and rewrites no row. The `api` role runs them, and
+`users_lock_for_deletion`, which only the `admin` role ran before; it still deletes no `users` row
+itself. A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "users_lock_for_deletion"(uuid, uuid) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "users_self_deletion_allowed"(uuid, uuid) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "users_delete_own_account"(uuid, uuid) TO <api_role>;
+```
+
+Without them the console's deletion page and the two operations answer `500` and log
+`permission denied`, and nothing is deleted.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

@@ -1,9 +1,9 @@
 ---
 title: Accounts
-description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, what ends an unclaimed account, and how an admin deletes an account.
+description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, what ends an unclaimed account, how an admin deletes an account, and what goes when a person deletes their own.
 sidebar:
   order: 13
-lastVerified: '2026-12-15'
+lastVerified: '2026-12-22'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -14,7 +14,9 @@ admin API is set up. An admin also lists, invites and edits accounts through
 the admin API. An operator also verifies an account that cannot confirm its address
 ([Verify an account](#verify-an-account)): through the admin API, or on the
 server host where no admin API is set up. An admin deletes an account through
-the admin API ([Delete an account](#delete-an-account)).
+the admin API ([Delete an account](#delete-an-account)), and a person deletes
+their own, unless the realm switches that off
+([When a person deletes their own account](#when-a-person-deletes-their-own-account)).
 
 ## What disabling does
 
@@ -800,3 +802,34 @@ RISC `account-purged`
 
 During a rolling upgrade, a node of the previous release has no
 `users.delete`: replace the `admin` nodes before you delete accounts.
+
+### When a person deletes their own account
+
+A person deletes their own account in the account console, or through the
+account API's
+[`POST /account/v1-rc.1/deletion`](/integrate/api-reference/#post-accountv1-rc1deletion)
+([#692](https://github.com/qauth-labs/qauth/issues/692)). They sign in afresh
+with their strongest factor and type a confirmation; an app or an agent that
+acts for them cannot do it. No admin approves it, and it cannot be undone.
+
+It does what an admin's deletion does, at once and in one transaction, with
+these differences:
+
+- the clients the account owns as a developer are deleted with it, and their
+  API keys stop working. An admin's deletion leaves those clients in the
+  realm, without an owner. Resource servers the person registered stay in
+  both cases, without an owner, for an operator to keep or remove;
+- the person is the actor of the events: one `user.signed_out` that covers
+  every session, a `client.deleted` per client, then `user.deleted`;
+- the mail "Your account was deleted" goes to the account's address, if it has
+  one. No realm switches it off.
+
+The realm policy `accounts.allowSelfDeletion` lets a person do this, and it is
+on by default ([Realm policies](/reference/realm-policies/)). Off, the account
+API answers `403` `disabled_by_realm` and the console tells the person to ask
+an admin.
+
+Some accounts only an admin deletes, whatever the policy says: one that holds
+an admin grant that is not revoked, and one that owns the client of a service
+account. The account API answers `409` `conflict` for them. Revoke the grant,
+or remove the service account, first.
