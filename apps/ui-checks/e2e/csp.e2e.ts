@@ -1313,6 +1313,79 @@ test.describe('the passkey screens', () => {
   });
 });
 
+// #620: the wallet screens, with JavaScript on, under the same enforced policy. The stub's wallet
+// never answers on `WALLET_HERE_ID` and has answered on the page the scan leads to, so the first
+// shows what a wait looks like and the second goes on by itself. No page leaves the realm origin
+// but by the wallet's own link and the client's.
+const WITH_WALLET = TARGETS.find((target) => target.id === 'ceremony-app/start/wallet');
+const WALLET_HERE = TARGETS.find((target) => target.id === 'ceremony-app/wallet-wait/this-device');
+const WALLET_SCAN = TARGETS.find((target) => target.id === 'ceremony-app/wallet-wait');
+const WALLET_DONE = TARGETS.find((target) => target.id === 'ceremony-app/wallet-result/signed-in');
+
+test.describe('the wallet screens', () => {
+  test.skip(WITH_WALLET === undefined, 'the ceremony app is not among the apps checked');
+
+  test('sign in with a wallet on another device: the page goes on once it answered', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    const asked: string[] = [];
+    page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+    await page.goto(WITH_WALLET!.url, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Sign in with your wallet' }).click();
+    await page.getByLabel('Email or username').fill('alice@example.com');
+    await page.getByRole('button', { name: 'Scan with a wallet on another device' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Present a credential');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+    // Nothing is pressed: the script asks how it stands, and answers.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Signed in to the example client'
+    );
+    // The status is read through the Interaction API alone.
+    const status = asked.filter((path) => /status/.test(path));
+    expect(status.length).toBeGreaterThan(0);
+    for (const path of status) {
+      expect(path).toMatch(/^\/interaction\/v1-rc\.0\/[\w-]{43}\/wallet-status$/);
+    }
+  });
+
+  test('draw the QR code, and keep waiting while the wallet has not answered', async ({ page }) => {
+    await page.goto(WALLET_SCAN!.url, { waitUntil: 'networkidle' });
+    const code = page.getByRole('img', { name: 'QR code of a wallet request' });
+    await expect(code).toBeVisible();
+    expect(await code.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Waiting for your wallet' })
+    ).toBeVisible();
+    // The script checks by itself, so the button that does it by hand is gone.
+    await expect(
+      page.getByRole('button', { name: 'Check whether your wallet has responded' })
+    ).toBeHidden();
+    await page.waitForResponse((response) => response.url().endsWith('/wallet-status'));
+    await expect(page).toHaveURL(WALLET_SCAN!.url);
+  });
+
+  test('give the link its address from the personal read, and keep it out of the page the server sent', async ({
+    page,
+  }) => {
+    const response = await page.goto(WALLET_HERE!.url, { waitUntil: 'networkidle' });
+    expect(await response?.text()).not.toContain('openid4vp');
+    const link = page.getByRole('link', { name: 'Open my wallet' });
+    await expect(link).toBeVisible();
+    expect(await link.getAttribute('href')).toMatch(/^openid4vp:\/\/\?client_id=/);
+    await expect(page.locator('[data-wallet-no-link]')).toBeHidden();
+  });
+
+  test('press nothing by itself in a browser that did not start the sign-in', async ({ page }) => {
+    // The stub refuses this page's personal read, as the auth server does without the flow cookie.
+    await page.goto(WALLET_DONE!.url, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('You’re signed in');
+    await expect(page).toHaveURL(WALLET_DONE!.url);
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+  });
+});
+
 // The account set-up (#1388): the stub's set-up refuses a password shorter than 15 characters,
 // and a saved password or passkey goes on to the sign-in's address step (`ceremony-app/start`).
 const SETUP = TARGETS.find((target) => target.id === 'ceremony-app/setup');

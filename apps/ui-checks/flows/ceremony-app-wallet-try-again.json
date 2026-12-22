@@ -1,0 +1,65 @@
+{
+  "page": "ceremony-app/wallet-result",
+  "description": "Try a wallet sign-in again, with JavaScript off (#620): the refused page says one sentence for every reason and leads back to the wallet page; a wallet on this device needs JavaScript, which the wait says, and checking a wallet that has not answered shows the same page; \"Start again\" leads back to the choice, and the first sign-in page is one button away.",
+  "steps": [
+    {
+      "goto": "/ui/interaction/d2FsbGV0LXJlamVjdGVkLWludGVyYWN0aW9uLW9mLTM"
+    },
+    {
+      "expect": {
+        "heading": "Sign-in was not completed",
+        "text": "We could not complete that sign-in. Please try again."
+      }
+    },
+    {
+      "submit": "Try again"
+    },
+    {
+      "expect": {
+        "heading": "Sign in with your wallet"
+      }
+    },
+    {
+      "fill": {
+        "label": "Email or username",
+        "value": "alice@example.com"
+      }
+    },
+    {
+      "submit": "Use a wallet on this device"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI",
+        "heading": "Present a credential",
+        "text": "This page cannot open your wallet: JavaScript is off"
+      }
+    },
+    {
+      "submit": "Check whether your wallet has responded"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI",
+        "heading": "Present a credential"
+      }
+    },
+    {
+      "submit": "Start again"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/d2FsbGV0LXN0ZXAtc2lnbi1pbi1pbnRlcmFjdGlvbi0"
+      }
+    },
+    {
+      "submit": "Sign in with a password instead"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
+        "heading": "Sign in"
+      }
+    }
+  ]
+}

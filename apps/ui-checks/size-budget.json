@@ -252,6 +252,30 @@
       "scriptBytes": 2120,
       "requests": 10
     },
-    "ceremony-app/unknown-step": { "transferBytes": 128000, "scriptBytes": 1440, "requests": 7 }
+    "ceremony-app/unknown-step": { "transferBytes": 128000, "scriptBytes": 1440, "requests": 7 },
+    "ceremony-app/wallet": { "transferBytes": 128000, "scriptBytes": 840, "requests": 7 },
+    "ceremony-app/wallet-link": { "transferBytes": 128000, "scriptBytes": 840, "requests": 7 },
+    "ceremony-app/wallet-link/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 840,
+      "requests": 9
+    },
+    "ceremony-app/wallet-result": { "transferBytes": 128000, "scriptBytes": 3700, "requests": 11 },
+    "ceremony-app/wallet-result/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 3700,
+      "requests": 11
+    },
+    "ceremony-app/wallet-wait": { "transferBytes": 147456, "scriptBytes": 3700, "requests": 11 },
+    "ceremony-app/wallet-wait/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 3700,
+      "requests": 11
+    },
+    "ceremony-app/wallet/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 840,
+      "requests": 9
+    }
   }
 }
