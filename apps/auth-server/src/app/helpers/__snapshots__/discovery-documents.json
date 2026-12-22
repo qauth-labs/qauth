@@ -186,7 +186,8 @@
     "prompt_values_supported": [
       "none",
       "login",
-      "consent"
+      "consent",
+      "select_account"
     ],
     "claims_supported": [
       "sub",

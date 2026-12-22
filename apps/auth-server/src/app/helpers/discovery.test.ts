@@ -518,12 +518,13 @@ describe('buildOpenIdConfiguration', () => {
       'none',
       'login',
       'consent',
+      'select_account',
     ]);
     expect(
       buildOpenIdConfiguration({ issuer: ISSUER, registrationOffered: false })[
         'prompt_values_supported'
       ]
-    ).toEqual(['none', 'login', 'consent']);
+    ).toEqual(['none', 'login', 'consent', 'select_account']);
     expect(
       buildOpenIdConfiguration({ issuer: ISSUER, registrationOffered: true })[
         'prompt_values_supported'

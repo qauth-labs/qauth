@@ -220,9 +220,9 @@ export function experimentalDiscoveryMembers(
 
 /**
  * The `prompt` values `/oauth/authorize` accepts whatever the realm allows
- * (OpenID Connect Core 1.0 §3.1.2.1): `create` joins them while the realm
- * offers sign-up (#640), and `select_account` while the account chooser is
- * served (#657; {@link buildOpenIdConfiguration}).
+ * (OpenID Connect Core 1.0 §3.1.2.1). `create` joins them while the realm
+ * offers sign-up (#640), and `select_account` always (#657): the published
+ * list keeps that order ({@link buildOpenIdConfiguration}).
  */
 export const BASE_PROMPT_VALUES_SUPPORTED: readonly string[] = Object.freeze([
   'none',

@@ -1,4 +1,3 @@
-import { UPSTREAM_START_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -25,9 +24,6 @@ import {
   upstreamStarter,
 } from '../helpers/upstream-sign-in';
 
-/** Where the start is served: the prefix of `upstreamStartPath`, with its parameter. */
-const START_ROUTE = `${UPSTREAM_START_PREFIX}:type/start` as const;
-
 /**
  * THE START OF AN UPSTREAM PROVIDER AN AUTHORIZATION REQUEST ROUTES TO (#639):
  * `GET /interaction/v1-rc.0/upstream/<type>/start?interaction=<id>`
@@ -42,6 +38,10 @@ const START_ROUTE = `${UPSTREAM_START_PREFIX}:type/start` as const;
  * cookie this route needs there, as for the wallet routes
  * (`routes/interaction-wallet.ts`). A provider a person picks on the ceremony
  * page is started by the answer to its step, not here.
+ *
+ * The path is written out, not built from `UPSTREAM_START_PREFIX`, so the
+ * docs site's endpoint-coverage guard sees it; `interaction-upstream.test.ts`
+ * asks for it at `upstreamStartPath`.
  *
  * It changes nothing unless the request's realm has the provider on (hidden
  * or not), and is rate-limited as the authorization endpoint is.
@@ -69,7 +69,7 @@ export default async function (fastify: FastifyInstance) {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
 
   app.get(
-    START_ROUTE,
+    '/interaction/v1-rc.0/upstream/:type/start',
     {
       schema: {
         description:

@@ -1,4 +1,3 @@
-import { ACCOUNT_STATUS_PATH } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -15,10 +14,14 @@ import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-ra
  *
  * It reads no session and changes nothing, and has the authorization
  * endpoint's budget, per client address and realm, as the other ends do.
+ *
+ * The path is written out, not taken from `ACCOUNT_STATUS_PATH`, so the docs
+ * site's endpoint-coverage guard sees it; `interaction-account.test.ts` holds
+ * the two equal.
  */
 export default async function (fastify: FastifyInstance) {
   fastify.withTypeProvider<ZodTypeProvider>().get(
-    ACCOUNT_STATUS_PATH,
+    '/interaction/v1-rc.0/account/status',
     {
       schema: {
         description:

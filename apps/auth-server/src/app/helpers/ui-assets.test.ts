@@ -156,12 +156,12 @@ describe('no page draws a colour of its own (#472)', () => {
   });
 
   it('finds the inline styles it checks', () => {
-    // Non-vacuity: the sign-in page and the consent screen keep one each.
+    // Non-vacuity: the sign-out pages keep one.
     const pages = sources(APP_DIR).filter(
       (file) => inlineStyles(readFileSync(file, 'utf8')).length
     );
     expect(pages.map((file) => relative(APP_DIR, file))).toEqual(
-      expect.arrayContaining([join('routes', 'ui', 'login.ts'), join('routes', 'ui', 'consent.ts')])
+      expect.arrayContaining([join('helpers', 'end-session-pages.ts')])
     );
   });
 

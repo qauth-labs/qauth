@@ -68,7 +68,7 @@ states:
         say: >-
           the browser arrives from the ceremony's last answer, its cancel or the refusal of its link, or opens
           /interaction/v1-rc.0/account/status itself
-        source: apps/auth-server/src/app/routes/interaction-account.ts:20
+        source: apps/auth-server/src/app/routes/interaction-account.ts:23
 
   readingResult:
     title: Read how the ceremony ended
