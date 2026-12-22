@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.qauth.dev/interaction/v1-rc.0/steps/wallet_link.json",
+  "title": "urn:qauth:ia:wallet_link:v1-rc.0",
+  "description": "Confirms the link of a wallet credential to the account the browser is signed in to (#620; ADR-009 §5). The auth server starts it for the browser’s session, and a browser that is signed out signs in first. The account is the session’s, so the step asks for no identifier. A link works only with a wallet on this device (ADR-013, amended 2026-11-07): `device` is `this`, and there is no other value. The answer with `device` builds a presentation request, and the next step is `wallet_presentation`; without it the answer shows this step, which is how “Start again” beside `wallet_presentation` leads back here. The link is made only in the browser that started it, for the same signed-in person. A cancel goes back to the account page. Works without JavaScript.",
+  "x-qauth-transports": [
+    "interaction"
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "urn:qauth:ia:wallet_link:v1-rc.0",
+      "description": "The step name."
+    },
+    "params": {
+      "$ref": "#/$defs/params"
+    },
+    "answer": {
+      "$ref": "#/$defs/answer"
+    },
+    "personal": {
+      "$ref": "#/$defs/personal"
+    },
+    "amr": {
+      "$ref": "#/$defs/amr"
+    }
+  },
+  "required": [
+    "type",
+    "params",
+    "answer",
+    "personal",
+    "amr"
+  ],
+  "examples": [
+    {
+      "type": "urn:qauth:ia:wallet_link:v1-rc.0",
+      "params": {},
+      "answer": {
+        "device": "this"
+      },
+      "personal": {},
+      "amr": []
+    }
+  ],
+  "$defs": {
+    "params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "answer": {
+      "type": "object",
+      "properties": {
+        "device": {
+          "const": "this",
+          "description": "The wallet is on this device: the only value."
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "device": "this"
+        }
+      ]
+    },
+    "personal": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "amr": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [],
+      "description": "The RFC 8176 `amr` values a successful answer adds to the transaction: none, because the step proves no authenticator."
+    }
+  }
+}

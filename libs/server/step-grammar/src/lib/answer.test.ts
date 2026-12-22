@@ -294,6 +294,35 @@ describe('an answer and the params it was offered with', () => {
     ).toEqual(exampleAnswer('webauthn_create'));
   });
 
+  it('names a wallet sign-in’s account and device together, or neither (#620)', () => {
+    const offer = exampleOffer('wallet');
+    const read = (form: Record<string, string>) =>
+      interaction.readAnswer(offer, STEP_URNS.wallet, form);
+    // Neither: the path marker, which leads to the step itself.
+    expect(read({}).answer).toEqual({});
+    expect(read({ login_hint: 'alice', device: 'other' }).answer).toEqual({
+      login_hint: 'alice',
+      device: 'other',
+    });
+    expectRefusal(() => read({ login_hint: 'alice' }), 'invalid_answer');
+    expectRefusal(() => read({ device: 'this' }), 'invalid_answer');
+    expectRefusal(() => read({ login_hint: '', device: 'this' }), 'invalid_answer');
+    expectRefusal(() => read({ login_hint: 'alice', device: 'phone' }), 'invalid_answer');
+    // A link works with a wallet on this device only (ADR-013).
+    expect(
+      interaction.readAnswer(exampleOffer('wallet_link'), STEP_URNS.wallet_link, {
+        device: 'this',
+      }).answer
+    ).toEqual({ device: 'this' });
+    expectRefusal(
+      () =>
+        interaction.readAnswer(exampleOffer('wallet_link'), STEP_URNS.wallet_link, {
+          device: 'other',
+        }),
+      'invalid_answer'
+    );
+  });
+
   it('is required: an empty answer to a step that needs one is refused', () => {
     expectRefusal(
       () => interaction.readAnswer(exampleOffer('identifier'), STEP_URNS.identifier, {}),

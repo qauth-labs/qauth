@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.qauth.dev/interaction/v1-rc.0/steps/wallet_presentation.json",
+  "title": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+  "description": "Shows the presentation request and waits for the wallet (#620; ADR-013). It offers exactly one way in, by `device`: for `this`, a link to `invocation_uri` of the personal data; for `other`, the QR code of `interactions.qrCode.get`. While the page is open it asks `interactions.walletStatus.get` every `poll_interval` seconds, and answers the step once the status is `ready`. The status never completes anything: the answer does. An answer before the wallet has responded shows the same step again, so a page without JavaScript offers it as a button that checks the wallet’s response. With `device` `this` the wallet itself brings the browser back to the auth server, with a code of one use, and only that return completes the presentation (OpenID4VP 1.0 §14.2): the interaction then stands at `wallet_result`, and the status answers `moved`. With `device` `other` the answer completes it: a completed sign-in finishes the interaction, and a refused one goes on to `wallet_result`. Beside a sign-in it offers `wallet`, to start again, and `sign_in`, to sign in another way; beside a link it offers `wallet_link`.",
+  "x-qauth-transports": [
+    "interaction"
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+      "description": "The step name."
+    },
+    "params": {
+      "$ref": "#/$defs/params"
+    },
+    "answer": {
+      "$ref": "#/$defs/answer"
+    },
+    "personal": {
+      "$ref": "#/$defs/personal"
+    },
+    "amr": {
+      "$ref": "#/$defs/amr"
+    }
+  },
+  "required": [
+    "type",
+    "params",
+    "answer",
+    "personal",
+    "amr"
+  ],
+  "examples": [
+    {
+      "type": "urn:qauth:ia:wallet_presentation:v1-rc.0",
+      "params": {
+        "purpose": "sign_in",
+        "device": "this",
+        "presentable": true,
+        "poll_interval": 3,
+        "expires_at": "2026-10-26T09:35:00Z"
+      },
+      "answer": {},
+      "personal": {
+        "invocation_uri": "openid4vp://?client_id=x509_san_dns%3Aauth.example.com&request_uri=https%3A%2F%2Fauth.example.com%2Foid4vp%2Frequest%2FQm9vbGVhbi1ub3QtYS1yZWFsLXN0YXRl"
+      },
+      "amr": []
+    }
+  ],
+  "$defs": {
+    "params": {
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "sign_in",
+            "link"
+          ],
+          "description": "What the credential is for: to sign in (`sign_in`), or to be added to the account of the signed-in person (`link`)."
+        },
+        "device": {
+          "type": "string",
+          "enum": [
+            "this",
+            "other"
+          ],
+          "description": "Where the wallet is: `this` for a link that opens it, `other` for a QR code it scans."
+        },
+        "presentable": {
+          "type": "boolean",
+          "description": "Whether the page can show the request: `false` for a request too long for a QR code, or a link a page must not open. The page then says so and offers to start again."
+        },
+        "poll_interval": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "How many seconds to wait between two reads of the status."
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 30,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$",
+          "description": "When the presentation request ends. An answer after it is too late."
+        }
+      },
+      "required": [
+        "purpose",
+        "device",
+        "presentable",
+        "poll_interval",
+        "expires_at"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "purpose": "sign_in",
+          "device": "this",
+          "presentable": true,
+          "poll_interval": 3,
+          "expires_at": "2026-10-26T09:35:00Z"
+        }
+      ]
+    },
+    "answer": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "personal": {
+      "type": "object",
+      "properties": {
+        "invocation_uri": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 8192,
+          "pattern": "^[a-z][a-z0-9+.-]*:[!$-;=?-\\[\\]-~]+$",
+          "not": {
+            "type": "string",
+            "pattern": "^(?:javascript|data|vbscript|file|blob):"
+          },
+          "description": "For `device` `this`, the link that opens the wallet with the request. The request can be answered once, so only the browser that started it reads the link. Absent for `other`, for a request that cannot be shown, and once the request has ended."
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "invocation_uri": "openid4vp://?client_id=x509_san_dns%3Aauth.example.com&request_uri=https%3A%2F%2Fauth.example.com%2Foid4vp%2Frequest%2FQm9vbGVhbi1ub3QtYS1yZWFsLXN0YXRl"
+        }
+      ]
+    },
+    "amr": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [],
+      "description": "The RFC 8176 `amr` values a successful answer adds to the transaction: none, because the step proves no authenticator."
+    }
+  }
+}

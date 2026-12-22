@@ -206,16 +206,18 @@ describe('the Interaction API mapper', () => {
   });
 
   // The contract's `maxItems` for `alternatives`. Today's grammar cannot
-  // exceed it: 25 steps, less the current one and the bot challenge, which is
-  // never an alternative, leave 23, eight more than the cap. No offer names them
+  // exceed it: 29 steps, less the current one and the bot challenge, which is
+  // never an alternative, leave 27, twelve more than the cap. No offer names them
   // all (the engine offers a handful beside a step), so the longest offer
   // leaves out `upstream`, the step that took the grammar past the cap (#639),
   // `upstream_link`, which the host shows alone and never beside another
   // (#670), the path markers `register` and `sign_in` (#1079), offered
   // only beside a flow's first step, the path marker `add_account` (#548),
-  // offered only beside a consent or a sign-in asked for again, and
+  // offered only beside a consent or a sign-in asked for again,
   // `admin_enrolment`, `account_setup` and `approval`, each an interaction's
-  // only step (#621, #1388, #617). The check is there for the steps to come.
+  // only step (#621, #1388, #617), and the wallet steps, which only a sign-in's
+  // first step or one another offers (#620). The check is there for the steps
+  // to come.
   it('carries at most the contract’s maximum of alternatives, and accepts the longest offer the grammar allows', () => {
     const { schemas } = INTERACTION_OPENAPI['components'] as {
       schemas: { Interaction: { properties: { alternatives: { maxItems: number } } } };
@@ -232,6 +234,10 @@ describe('the Interaction API mapper', () => {
       'admin_enrolment',
       'account_setup',
       'approval',
+      'wallet',
+      'wallet_link',
+      'wallet_presentation',
+      'wallet_result',
     ]);
     const all = STEP_NAMES.filter((name) => !left.has(name));
     expect(all).toHaveLength(MAX_INTERACTION_ALTERNATIVES);

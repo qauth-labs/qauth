@@ -51,6 +51,7 @@ import { API_RULES, DOCUMENT_PATH_RULE, RESERVED_PREFIX_RULE, VERSIONING_RULES }
 import { extensibleEnum, type JsonSchema, whenEquals } from './schema-kit';
 import { stepAnswerSchema, type StepDefinition } from './step-definition';
 import { stepErrorCodes, stepNamed, STEPS } from './steps';
+import { walletStatusSchema } from './wallet-status';
 
 /**
  * The Interaction API v1 contract as one OpenAPI 3.1 document (#590). Pure:
@@ -466,7 +467,7 @@ function paths() {
       get: {
         operationId: 'interactions.qrCode.get',
         summary: 'Draw the current step’s QR code',
-        description: `The QR code of the current step as an SVG image, drawn on the server (#654): for \`totp_setup\`, the \`otpauth://\` URI of its personal data, which an authenticator app scans. A page without JavaScript shows it as an image of the realm origin, so the ceremony app’s server never reads the secret. Only the browser that started the interaction can read it: the request needs the flow cookie. ${SAME_ORIGIN_READ_NOTE} The server checks the origin, then the flow cookie. A step with no QR code answers 410 \`already_shown\`.`,
+        description: `The QR code of the current step as an SVG image, drawn on the server (#654): for \`totp_setup\`, the \`otpauth://\` URI of its personal data, which an authenticator app scans; for \`wallet_presentation\` with \`device\` \`other\`, the presentation request, which a wallet on another device scans (#620). A page without JavaScript shows it as an image of the realm origin, so the ceremony app’s server never reads the secret. Only the browser that started the interaction can read it: the request needs the flow cookie. ${SAME_ORIGIN_READ_NOTE} The server checks the origin, then the flow cookie. A step with no QR code answers 410 \`already_shown\`.`,
         tags: ['Interaction'],
         'x-qauth-stability': 'stable',
         ...requirements(true, false),
@@ -520,6 +521,30 @@ function paths() {
             },
           },
           ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
+        },
+      },
+    },
+    [`${base}/wallet-status`]: {
+      get: {
+        operationId: 'interactions.walletStatus.get',
+        summary: 'Read how a wallet’s presentation stands',
+        description: `Whether the wallet of the current \`wallet_presentation\` step has responded (#620; ADR-013), for the page that waits for it. The read changes nothing: a page answers the step to go on, and a wallet on the same device completes it by bringing the browser back to the auth server. At any other step the answer is \`moved\`. Only the browser that started the interaction can read it: the request needs the flow cookie. ${SAME_ORIGIN_READ_NOTE} The server checks the origin, then the flow cookie. A sign-in the wallet completed in another tab gives the browser a new flow cookie, so one read in between may get 410 \`interaction_expired\`: a page asks again until the step’s \`expires_at\`.`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        ...requirements(true, false),
+        parameters: [interactionIdParameter],
+        responses: {
+          '200': {
+            description: 'How the presentation stands.',
+            headers: NO_STORE,
+            content: {
+              'application/json': {
+                schema: ref('WalletStatus'),
+                example: { status: 'pending' },
+              },
+            },
+          },
+          ...problemResponses([403, 410, 421, 429, 500, 503]),
         },
       },
     },
@@ -745,6 +770,7 @@ export function buildInteractionOpenApi(): OpenApiDocument {
             (step) => stepComponentNames(step).personalData
           ),
         ],
+        ['WalletStatus', walletStatusSchema],
         ['ClientDisplay', clientDisplaySchema],
         ['Brand', brandSchema],
         ['BrandStrings', brandStringsSchema],

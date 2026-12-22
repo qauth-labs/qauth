@@ -2,10 +2,12 @@ import { INTERACTION_API_PREFIX } from './identifiers';
 
 /**
  * The QR code of a step (#654; ADR-019 Decision 6, ADR-020 §5 criterion 5):
- * the `totp_setup` step's `otpauth://` URI drawn on the server as an SVG
- * image, for a page that runs no script. `GET …/{interactionId}/qr-code`
- * (`interactions.qrCode.get`) answers it with the flow cookie, as it answers
- * the personal read, so the ceremony app's server never reads the secret.
+ * the `totp_setup` step's `otpauth://` URI, or the presentation request of a
+ * `wallet_presentation` step for a wallet on another device (#620), drawn on
+ * the server as an SVG image, for a page that runs no script. `GET
+ * …/{interactionId}/qr-code` (`interactions.qrCode.get`) answers it with the
+ * flow cookie, as it answers the personal read, so the ceremony app's server
+ * never reads the secret.
  *
  * The image is typed data from the auth server's own record, as every answer
  * of the Interaction API is: a light square, the dark modules as one path of
@@ -14,32 +16,39 @@ import { INTERACTION_API_PREFIX } from './identifiers';
  * it in its own language, with the `<img>` that loads it.
  */
 
-/** The image's own accessible name, inside the SVG. */
+/** The image's own accessible name, inside the SVG, for the `totp_setup` step. */
 export const QR_CODE_LABEL = 'QR code of an authenticator app key';
+
+/** The image's own accessible name for the `wallet_presentation` step (#620). */
+export const WALLET_QR_CODE_LABEL = 'QR code of a wallet request';
 
 /** A coordinate or a side: the largest symbol is 177 modules and a quiet zone of 4 on each side. */
 const NUMBER = '[0-9]{1,3}';
 
-const HEAD = (side: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}" width="100%" height="100%" shape-rendering="crispEdges" role="img" aria-label="${QR_CODE_LABEL}"><rect width="${side}" height="${side}" fill="#ffffff"/><path d="`;
+const HEAD = (side: string, label: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}" width="100%" height="100%" shape-rendering="crispEdges" role="img" aria-label="${label}"><rect width="${side}" height="${side}" fill="#ffffff"/><path d="`;
 const TAIL = '" fill="#111111"/></svg>';
 
 /** One dark module: a unit square at its column and row. */
 const MODULE = `M${NUMBER},${NUMBER}h1v1h-1z`;
 
 /** The whole image, as the auth server draws it, and nothing else. */
-export const QR_CODE_IMAGE_PATTERN = `^${HEAD(NUMBER).replaceAll('.', '\\.')}(?:${MODULE})*${TAIL}$`;
+export const QR_CODE_IMAGE_PATTERN = `^${HEAD(
+  NUMBER,
+  `(?:${QR_CODE_LABEL}|${WALLET_QR_CODE_LABEL})`
+).replaceAll('.', '\\.')}(?:${MODULE})*${TAIL}$`;
 
 /**
- * The largest symbol a URI of the step grammar needs: `otpauth_uri` holds at
- * most 1024 characters, which byte mode at error-correction level M fits in
- * version 26 (121 modules a side; 1059 bytes).
+ * The largest symbol there is, version 40 (177 modules a side): a wallet
+ * request can be as long as a code holds, and one that is longer is not shown.
  */
-const LARGEST_SIDE = 121;
+const LARGEST_SIDE = 177;
 
 /** The longest image: the largest symbol with every module dark, each written with three-digit coordinates. */
 export const QR_CODE_IMAGE_MAX_LENGTH =
-  HEAD('999').length + TAIL.length + LARGEST_SIDE * LARGEST_SIDE * 'M999,999h1v1h-1z'.length;
+  HEAD('999', QR_CODE_LABEL).length +
+  TAIL.length +
+  LARGEST_SIDE * LARGEST_SIDE * 'M999,999h1v1h-1z'.length;
 
 /** The QR read of the interaction `interactionId`, on the realm origin. */
 export function qrCodePath(interactionId: string): string {

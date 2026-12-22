@@ -93,6 +93,10 @@ export const FIPA_STEP_MAPPERS: FipaMapperTable = Object.freeze({
   admin_enrolment: INTERACTION_ONLY,
   account_setup: INTERACTION_ONLY,
   approval: INTERACTION_ONLY,
+  wallet: INTERACTION_ONLY,
+  wallet_link: INTERACTION_ONLY,
+  wallet_presentation: INTERACTION_ONLY,
+  wallet_result: INTERACTION_ONLY,
 });
 
 /**

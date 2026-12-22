@@ -229,8 +229,9 @@ function formValue(member: z.ZodType, value: unknown): unknown {
  * The rules between an answer and the params its step was offered with,
  * which the answer schema alone does not state (ADR-017 Decision 7's input
  * bounds): a code has exactly the offered number of digits, a passkey
- * enrolment the person may not decline carries a response, and an approval
- * carries an assertion when, and only when, it approves.
+ * enrolment the person may not decline carries a response, an approval
+ * carries an assertion when, and only when, it approves, and a wallet
+ * sign-in names the account and the wallet's device together, or neither.
  */
 function checkAnswerRules(name: StepName, params: unknown, answer: unknown): void {
   const digitsOffered = (otp: string | undefined, digits: number) => {
@@ -266,6 +267,14 @@ function checkAnswerRules(name: StepName, params: unknown, answer: unknown): voi
       const { decision, webauthn_response: response } = answer as StepAnswer<'approval'>;
       if ((decision === 'approve') !== (response !== undefined)) {
         throw new StepAnswerError('invalid_answer', 'approval: webauthn_response');
+      }
+      return;
+    }
+    case 'wallet': {
+      // With neither the answer is the path marker to the step itself (#620).
+      const { login_hint: hint, device } = answer as StepAnswer<'wallet'>;
+      if ((hint === undefined) !== (device === undefined)) {
+        throw new StepAnswerError('invalid_answer', 'wallet: login_hint goes with device');
       }
       return;
     }

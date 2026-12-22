@@ -32,7 +32,7 @@ export const VERSIONING_RULES: readonly string[] = [
 ];
 
 /** What the reserved prefix is for. */
-export const RESERVED_PREFIX_RULE = `The prefix \`${WALLET_RETURN_PREFIX}\` is reserved for the wallet return leg (ADR-013). No operation of this document is served under it.`;
+export const RESERVED_PREFIX_RULE = `The prefix \`${WALLET_RETURN_PREFIX}\` is reserved for the auth server’s own wallet routes: the return leg of a wallet on the same device (ADR-013) and the start of a wallet link. A browser is sent there; no operation of this document is served under it.`;
 
 /** Where the auth server serves the document. */
 export const DOCUMENT_PATH_RULE = `The auth server serves this document at \`${INTERACTION_OPENAPI_PATH}\`.`;
