@@ -25,7 +25,6 @@
     "pnpm": ">=12.14.0"
   },
   "scripts": {
-    "prepare": "husky",
     "dev": "nx serve",
     "build": "nx build",
     "lint": "nx lint",
@@ -41,12 +40,6 @@
     "test:coverage": "nx run-many -t test --all --coverage",
     "test:affected": "nx affected -t test",
     "test:integration": "vitest run --config vitest.integration.config.mts"
-  },
-  "lint-staged": {
-    "**/*.{ts,tsx,js,jsx}": [
-      "oxlint --fix --no-error-on-unmatched-pattern"
-    ],
-    "**/*.{js,jsx,json,yml,yaml,css,less,scss,ts,tsx,md,graphql}": "oxfmt --no-error-on-unmatched-pattern"
   },
   "devDependencies": {
     "@commitlint/cli": "catalog:",
@@ -73,11 +66,10 @@
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-simple-import-sort": "catalog:",
-    "husky": "catalog:",
     "jiti": "catalog:",
     "jsdom": "catalog:",
     "jsonc-eslint-parser": "catalog:",
-    "lint-staged": "catalog:",
+    "lefthook": "catalog:",
     "nx": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",

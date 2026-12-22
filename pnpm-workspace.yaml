@@ -4,7 +4,7 @@ packages:
   - 'examples'
 # pnpm 11 defaults `verifyDepsBeforeRun` to "install": before any script/`pnpm exec`
 # it auto-installs when node_modules looks out of sync, and that reconcile can prune
-# devDeps — which needs a modules-dir purge. In non-TTY contexts (the husky pre-commit
+# devDeps — which needs a modules-dir purge. In non-TTY contexts (the pre-commit
 # hook, CI) the purge aborts with ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY. "warn"
 # keeps the "node_modules out of sync — run pnpm install" heads-up without ever
 # auto-installing or failing in non-interactive runs. (This setting is read from
@@ -656,7 +656,6 @@ catalog:
   # The ESLint plugin itself, loaded by Oxlint as a JS plugin (.oxlintrc.json)
   # so import and export order is checked by the same code as before.
   eslint-plugin-simple-import-sort: '^14.0.0'
-  husky: '^9.1.7'
   # JSON parser for ESLint, used by the `@nx/dependency-checks` config block in
   # eslint.config.mjs. It already ships as a transitive dep of
   # @nx/eslint-plugin, but pnpm's isolated layout does not hoist it to the root
@@ -666,7 +665,8 @@ catalog:
   # @nx/eslint-plugin keeps its own 2.x copy; dependency-checks reads only the
   # `isJSON` parser service and the JSON* node types, which both lines emit.
   'jsonc-eslint-parser': '^3.3.2'
-  lint-staged: '^17.6.3'
+  # Runs the git hooks (lefthook.yml), restaging what a fixer rewrote.
+  lefthook: '^2.3.3'
   nx: '24.1.1'
   # Oxfmt formats what Prettier formatted (.oxfmtrc.json): JS and TS itself,
   # JSON, YAML, Markdown and CSS through the Prettier printers it bundles, and
@@ -958,6 +958,8 @@ allowBuilds:
   '@swc/core': true
   cpu-features: false
   esbuild: true
+  # Its script only runs `lefthook install`, done once by hand (CONTRIBUTING.md).
+  lefthook: false
   nx: true
   # Compiled on demand by keys-pkcs11's `binding` target, not at every
   # install: no image or job that does not use an HSM needs a C++ toolchain

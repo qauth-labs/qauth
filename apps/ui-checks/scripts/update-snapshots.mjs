@@ -83,7 +83,7 @@ const script = `
 set -euo pipefail
 mkdir -p /work && cd /work
 tar -x -f -
-export CI=1 HUSKY=0
+export CI=1
 # Node as CI's job has it: the newest 26.x (the workspace's engines field), checked against the
 # release's SHASUMS256.txt, in place of the Node the image carries.
 case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) echo "unknown CPU $(uname -m)" >&2; exit 1 ;; esac
