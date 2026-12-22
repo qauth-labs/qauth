@@ -244,9 +244,15 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
 
 /**
  * The routes removed since: the metrics, which moved to the internal
- * listener as `GET /internal/metrics` (#500).
+ * listener as `GET /internal/metrics` (#500), and the consent routes the
+ * account API replaced (#691).
  */
-const ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set(['GET /metrics']);
+const ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
+  'GET /metrics',
+  'DELETE /api/consents/:id',
+  'DELETE /consents/:id',
+  'GET /api/consents',
+]);
 
 /**
  * The `GET` routes with no `HEAD` beside them: an AuthMethod's routes, which

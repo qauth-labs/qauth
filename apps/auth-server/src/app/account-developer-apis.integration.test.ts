@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -35,6 +35,10 @@ import {
  * - lists as `{ items, nextCursor }` that honour `limit`;
  * - an update without `If-Match` (428) and with a stale one (412);
  * - another developer's client as 404, old paths and new;
+ * - the account's connected apps (#691): only the caller's active consents,
+ *   each with who the app is; a revocation that ends the app's refresh tokens
+ *   and is recorded; another user's consent as one that does not exist; and
+ *   the consent routes it replaced, gone;
  * - the system client of a fresh database, and of an older one at boot,
  *   with the developer audience; the token `/auth/login` mints carrying it
  *   and both developer scopes (#933);
@@ -318,7 +322,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         { sub: dev.userId, clientId: 'system', aud: 'system' }
       );
 
-      for (const url of ['/api/clients', '/api/consents', `${DEVELOPER}/clients`]) {
+      for (const url of ['/api/clients', `${DEVELOPER}/clients`]) {
         expect((await call('GET', url, legacy)).statusCode, url).toBe(401);
       }
       // Sign-out still takes a live one for this release (the rolling-upgrade
@@ -530,48 +534,231 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
     it.each([
       ['developer', DEVELOPER],
       ['account', ACCOUNT],
-    ] as const)(
-      'lists and revokes on the %s API the consents /api/consents lists',
-      async (family, prefix) => {
-        const dev = await developer();
-        const created = await oldClient(dev.token);
-        const consentId = await consentTo(dev.userId, created['id'] as string);
-        const token = family === 'developer' ? dev.token : await accountToken(dev.userId);
-        const old = (await call('GET', '/api/consents', dev.token)).json<{
-          consents: Array<Record<string, unknown>>;
-        }>().consents;
+    ] as const)('lists and revokes consents on the %s API', async (family, prefix) => {
+      const dev = await developer();
+      const created = await oldClient(dev.token);
+      const consentId = await consentTo(dev.userId, created['id'] as string);
+      const token = family === 'developer' ? dev.token : await accountToken(dev.userId);
 
-        const listed = await call('GET', `${prefix}/consents`, token);
+      const listed = await call('GET', `${prefix}/consents`, token);
 
-        expect(listed.statusCode, listed.body).toBe(200);
-        expect(listed.json()).toEqual({
-          items: old.map((consent) => ({
-            id: consent['id'],
-            client_id: consent['clientId'],
-            client_name: consent['clientName'],
-            scopes: consent['scopes'],
-            grantedAt: new Date(consent['grantedAt'] as number).toISOString(),
-            // The developer API names the client by the display rules (#915):
-            // a developer's own client is unverified, its name only declared.
-            ...(family === 'developer'
-              ? {
-                  client: {
-                    kind: 'unverified',
-                    declaredName: consent['clientName'],
-                    newClient: false,
-                  },
-                }
-              : {}),
-          })),
-          nextCursor: null,
-        });
-        expect(listed.json().items[0]).toMatchObject({ id: consentId });
+      expect(listed.statusCode, listed.body).toBe(200);
+      expect(listed.json()).toEqual({
+        items: [
+          {
+            id: consentId,
+            client_id: created['clientId'],
+            client_name: 'Old App',
+            scopes: ['openid'],
+            grantedAt: expect.stringMatching(ISO_TIME),
+            // Both families name the client by the display rules (#915,
+            // #691): a developer's own client is unverified, its name only
+            // declared.
+            client: { kind: 'unverified', declaredName: 'Old App', newClient: false },
+          },
+        ],
+        nextCursor: null,
+      });
 
-        const revoked = await call('DELETE', `${prefix}/consents/${consentId}`, token);
-        expect(revoked.statusCode).toBe(204);
-        expect((await call('GET', '/api/consents', dev.token)).json().consents).toEqual([]);
-      }
-    );
+      const revoked = await call('DELETE', `${prefix}/consents/${consentId}`, token);
+      expect(revoked.statusCode).toBe(204);
+      expect((await call('GET', `${prefix}/consents`, token)).json().items).toEqual([]);
+    });
+  });
+
+  describe("the account's connected apps (#691)", () => {
+    /** A refresh token the client was issued for the user, as the token endpoint stores it. */
+    async function refreshTokenOf(userId: string, clientRowId: string): Promise<string> {
+      const token = await app().repositories.refreshTokens.create({
+        tokenHash: randomBytes(32).toString('hex'),
+        userId,
+        oauthClientId: clientRowId,
+        familyCreatedAt: Date.now(),
+        familySessionExpiresAt: null,
+        consentBasis: 'user' as const,
+        authTime: Date.now() - 1_000,
+        amr: ['pwd'],
+        upstream: null,
+        scopes: ['openid'],
+        expiresAt: Date.now() + 600_000,
+      });
+      return token.id;
+    }
+
+    /** Of these refresh tokens, the ids of those revoked, and why. */
+    async function revocationsOf(ids: readonly string[]) {
+      const { rows } = await app().dbPool.query<{
+        id: string;
+        revoked: boolean;
+        revoked_reason: string | null;
+      }>('SELECT id, revoked, revoked_reason FROM refresh_tokens WHERE id = ANY($1)', [ids]);
+      return new Map(rows.map((row) => [row.id, [row.revoked, row.revoked_reason]]));
+    }
+
+    it("lists only the caller's active consents, each with who the app is", async () => {
+      const alice = await developer();
+      const bob = await developer();
+      const own = String((await oldClient(alice.token, { name: 'Self-named App' }))['id']);
+      const withdrawn = String((await oldClient(alice.token, { name: 'Withdrawn App' }))['id']);
+      const foreign = String((await oldClient(alice.token, { name: 'Bob App' }))['id']);
+      // A client an operator vouches for, with a verified domain.
+      const vouched = await app().repositories.oauthClients.create({
+        realmId: await realmId(),
+        clientId: `notes-${randomUUID()}`,
+        clientSecretHash: 'unused',
+        name: 'Example Notes',
+        redirectUris: ['https://notes.example.com/callback'],
+        provisionedByOperator: true,
+        verifiedDomain: 'notes.example.com',
+      });
+      const ownConsent = await consentTo(alice.userId, own);
+      const withdrawnConsent = await consentTo(alice.userId, withdrawn);
+      const vouchedConsent = await consentTo(alice.userId, vouched.id);
+      const bobConsent = await consentTo(bob.userId, foreign);
+      await app().repositories.oauthConsents.revoke(await realmId(), withdrawnConsent);
+
+      const listed = await call('GET', `${ACCOUNT}/consents`, await accountToken(alice.userId));
+
+      expect(listed.statusCode, listed.body).toBe(200);
+      const items = listed.json<{ items: Array<{ id: string; client: unknown }> }>().items;
+      expect(new Map(items.map((item) => [item.id, item.client]))).toEqual(
+        new Map<string, unknown>([
+          // The server verified nothing about it: it is shown as unverified,
+          // whatever it calls itself.
+          [ownConsent, { kind: 'unverified', declaredName: 'Self-named App', newClient: false }],
+          [
+            vouchedConsent,
+            {
+              kind: 'admin_registered',
+              verifiedDomain: {
+                host: 'notes.example.com',
+                registrableDomain: 'example.com',
+                sharedHosting: false,
+              },
+              declaredName: 'Example Notes',
+              newClient: false,
+            },
+          ],
+        ])
+      );
+      expect(listed.body).not.toContain(bobConsent);
+      expect(listed.body).not.toContain(withdrawnConsent);
+    });
+
+    it("revokes the consent and that app's refresh tokens of the caller alone, and records it", async () => {
+      const alice = await developer();
+      const bob = await developer();
+      const created = await oldClient(alice.token);
+      const clientRowId = String(created['id']);
+      const otherClient = String((await oldClient(alice.token, { name: 'Other App' }))['id']);
+      const consentId = await consentTo(alice.userId, clientRowId);
+      const kept = await consentTo(alice.userId, otherClient);
+      const [first, second, ofOtherApp, ofBob] = [
+        await refreshTokenOf(alice.userId, clientRowId),
+        await refreshTokenOf(alice.userId, clientRowId),
+        await refreshTokenOf(alice.userId, otherClient),
+        await refreshTokenOf(bob.userId, clientRowId),
+      ];
+      const token = await accountToken(alice.userId);
+
+      const revoked = await call('DELETE', `${ACCOUNT}/consents/${consentId}`, token);
+
+      expect(revoked.statusCode, revoked.body).toBe(204);
+      expect(
+        (await call('GET', `${ACCOUNT}/consents`, token))
+          .json<{ items: Array<{ id: string }> }>()
+          .items.map((item) => item.id)
+      ).toEqual([kept]);
+      expect(await revocationsOf([first, second, ofOtherApp, ofBob])).toEqual(
+        new Map([
+          [first, [true, 'consent_revoked']],
+          [second, [true, 'consent_revoked']],
+          [ofOtherApp, [false, null]],
+          [ofBob, [false, null]],
+        ])
+      );
+      const { rows } = await app().dbPool.query(
+        `SELECT actor_type, actor_id, subject_id, client_id, data FROM events
+          WHERE type = 'urn:qauth:event:consent.revoked:v1-rc.0'`
+      );
+      expect(rows).toEqual([
+        {
+          actor_type: 'user',
+          actor_id: alice.userId,
+          subject_id: alice.userId,
+          client_id: created['clientId'],
+          data: { consentId, revokedRefreshCount: 2 },
+        },
+      ]);
+      // Gone for good: the same id is now one that does not exist.
+      expect((await call('DELETE', `${ACCOUNT}/consents/${consentId}`, token)).statusCode).toBe(
+        404
+      );
+    });
+
+    it("answers another user's consent as one that does not exist, and leaves it", async () => {
+      const alice = await developer();
+      const bob = await developer();
+      const clientRowId = String((await oldClient(alice.token))['id']);
+      const consentId = await consentTo(alice.userId, clientRowId);
+      const refreshToken = await refreshTokenOf(alice.userId, clientRowId);
+      const unknown = randomUUID();
+      const token = await accountToken(bob.userId);
+
+      const theirs = await call('DELETE', `${ACCOUNT}/consents/${consentId}`, token);
+      const nobodys = await call('DELETE', `${ACCOUNT}/consents/${unknown}`, token);
+
+      expect(theirs.statusCode, theirs.body).toBe(404);
+      expect(nobodys.statusCode, nobodys.body).toBe(404);
+      /** The answer with the asked id masked, and without the trace of the request. */
+      const seen = (answer: LightMyRequestResponse, id: string) => {
+        const { trace_id: _trace, ...body } = answer.json<Record<string, unknown>>();
+        return JSON.stringify(body).replaceAll(id, '<id>');
+      };
+      expect(seen(theirs, consentId)).toBe(seen(nobodys, unknown));
+      expect(
+        (
+          await app().repositories.oauthConsents.findActive(
+            await realmId(),
+            alice.userId,
+            clientRowId
+          )
+        )?.id
+      ).toBe(consentId);
+      expect(await revocationsOf([refreshToken])).toEqual(new Map([[refreshToken, [false, null]]]));
+      const { rows } = await app().dbPool.query(
+        `SELECT id FROM events WHERE type = 'urn:qauth:event:consent.revoked:v1-rc.0'`
+      );
+      expect(rows).toEqual([]);
+    });
+
+    it('replaced the old consent routes, which are gone', async () => {
+      const dev = await developer();
+      const consentId = await consentTo(dev.userId, (await oldClient(dev.token))['id'] as string);
+      const jar = await signInWithPassword(app(), dev.email);
+      const cookie = { cookie: jar.header() as string };
+      // The one that is left mints the CSRF token `POST /auth/link/wallet`
+      // checks, and goes once wallet linking has another source for it.
+      const list = await app().inject({ method: 'GET', url: '/consents', headers: cookie });
+      expect(list.statusCode, list.body).toBe(200);
+      const { csrfToken } = list.json<{ csrfToken: string }>();
+
+      const answers = [
+        await call('GET', '/api/consents', dev.token),
+        await call('DELETE', `/api/consents/${consentId}`, dev.token),
+        await app().inject({
+          method: 'DELETE',
+          url: `/consents/${consentId}`,
+          headers: { ...cookie, 'x-csrf-token': csrfToken },
+        }),
+      ];
+
+      for (const answer of answers) expect(answer.statusCode, answer.body).toBe(404);
+      const still = await call('GET', `${ACCOUNT}/consents`, await accountToken(dev.userId));
+      expect(still.json<{ items: Array<{ id: string }> }>().items.map((item) => item.id)).toEqual([
+        consentId,
+      ]);
+    });
   });
 
   describe('the deprecated routes', () => {
@@ -606,17 +793,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       ]);
       expect(keys.apiKeys[0].createdAt).toEqual(expect.any(Number));
 
-      const consents = (await call('GET', '/api/consents', dev.token)).json();
-      expect(Object.keys(consents)).toEqual(['consents']);
-      expect(Object.keys(consents.consents[0])).toEqual([
-        'id',
-        'clientId',
-        'clientName',
-        'scopes',
-        'grantedAt',
-      ]);
-      expect(consents.consents[0].grantedAt).toEqual(expect.any(Number));
-
       // The cookie-and-CSRF alias, signed in through the hosted UI.
       const jar = await signInWithPassword(app(), dev.email);
       const cookie = await app().inject({
@@ -626,6 +802,13 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       });
       expect(cookie.statusCode).toBe(200);
       expect(Object.keys(cookie.json()).sort()).toEqual(['consents', 'csrfToken']);
+      expect(Object.keys(cookie.json().consents[0])).toEqual([
+        'id',
+        'clientId',
+        'clientName',
+        'scopes',
+        'grantedAt',
+      ]);
       expect(cookie.json().consents[0].grantedAt).toEqual(expect.any(Number));
     });
 
@@ -636,7 +819,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         await call('GET', '/api/clients', dev.token),
         await call('GET', `/api/clients/${String(created['id'])}`, dev.token),
         await call('GET', `/api/clients/${String(created['id'])}/api-keys`, dev.token),
-        await call('GET', '/api/consents', dev.token),
         await call('GET', '/api/clients', 'not-a-token'),
         await app().inject({ method: 'GET', url: '/consents' }),
       ];
@@ -647,8 +829,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           '<https://docs.qauth.dev/reference/api-conventions/#deprecations>; rel="deprecation"; type="text/html"'
         );
       }
+      expect(answers[3].statusCode).toBe(401);
       expect(answers[4].statusCode).toBe(401);
-      expect(answers[5].statusCode).toBe(401);
       const fresh = await call('GET', `${DEVELOPER}/clients`, dev.token);
       expect(fresh.headers['deprecation']).toBeUndefined();
     });
@@ -660,18 +842,16 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const operations = Object.entries(document.paths).flatMap(([path, item]) =>
         Object.entries(item).map(([method, operation]) => ({ path, method, operation }))
       );
-      const old = operations.filter(({ path }) =>
-        /^\/(api\/clients|api\/consents|consents)(\/|$)/.test(path)
-      );
+      const old = operations.filter(({ path }) => /^\/(api\/clients|consents)(\/|$)/.test(path));
       const replacements = operations.filter(({ path }) =>
         [DEVELOPER, ACCOUNT].some((prefix) => path.startsWith(`${prefix}/`))
       );
 
-      expect(old).toHaveLength(13);
+      expect(old).toHaveLength(10);
       for (const { path, method, operation } of old) {
         expect(operation.deprecated, `${method} ${path}`).toBe(true);
       }
-      // The 13 replacements, and the account API's linked accounts (#670),
+      // The 13 replacements (three outlived what they replaced, #691), and the account API's linked accounts (#670),
       // sign-in methods and password change (#1107), passkeys (#1108),
       // authenticator app and recovery codes (#1109), sessions (#1110),
       // security log and its "this wasn't me" (#689), addresses and their
@@ -858,12 +1038,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
     it('hold a portal token to the scope of the operation each route aliases', async () => {
       const dev = await developer();
       const created = await oldClient(dev.token);
-      const consentId = await consentTo(dev.userId, created['id'] as string);
       const readOnly = await portalToken(dev.userId, DEVELOPER_READ);
 
       expect((await call('GET', '/api/clients', readOnly)).statusCode).toBe(200);
       expect((await call('GET', `/api/clients/${created['id']}`, readOnly)).statusCode).toBe(200);
-      expect((await call('GET', '/api/consents', readOnly)).statusCode).toBe(200);
       const writes = [
         await call('POST', '/api/clients', readOnly, {
           payload: {
@@ -874,7 +1052,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           },
         }),
         await call('POST', `/api/clients/${created['id']}/regenerate-secret`, readOnly),
-        await call('DELETE', `/api/consents/${consentId}`, readOnly),
         await call('DELETE', `/api/clients/${created['id']}`, readOnly),
       ];
       for (const response of writes) {
@@ -883,10 +1060,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           `Bearer realm="OAuth", error="insufficient_scope", scope="${DEVELOPER_WRITE}"`
         );
       }
-      // Nothing changed: the client and the consent are still there.
+      // Nothing changed: the client is still there.
       expect((await call('GET', `/api/clients/${created['id']}`, dev.token)).statusCode).toBe(200);
-      const consents = await call('GET', '/api/consents', dev.token);
-      expect(JSON.stringify(consents.json())).toContain(consentId);
 
       // The write scope alone does not read.
       const writeOnly = await portalToken(dev.userId, DEVELOPER_WRITE);
@@ -1148,7 +1323,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         expect(answer.statusCode, url).toBe(404);
         expect(answer.json()).toMatchObject({ code: 'not_found' });
       }
-      expect((await call('GET', '/api/consents', alice.token)).json().consents).toHaveLength(1);
+      expect((await call('GET', `${DEVELOPER}/consents`, alice.token)).json().items).toHaveLength(
+        1
+      );
       expect((await call('GET', `${DEVELOPER}/clients/${id}`, alice.token)).json()).toMatchObject({
         client_name: 'Old App',
       });

@@ -18,9 +18,8 @@ import { registerAccountTotpRoutes } from './totp';
  * THE ACCOUNT API, `/account/v1-rc.1` (ADR-019 Decision 7, #524).
  *
  * An end user manages their own account. Its first routes are the consents:
- * the active grants the user gave, and their revocation, which replace the
- * cookie-authenticated `/consents` (a deprecated alias until the account
- * console, v0.4, moves); then the linked upstream accounts and their
+ * the active grants the user gave, and their revocation, which the account
+ * console's connected apps show (#691); then the linked upstream accounts and their
  * removal (#670); then the sign-in methods' read and the password change
  * (#1107); then the passkeys, their rename and their removal (#1108); then
  * the authenticator app's enrolment and removal, and the recovery codes'

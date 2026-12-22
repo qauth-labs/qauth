@@ -392,7 +392,9 @@ describe('each service role on a database user of its own (#498)', () => {
     });
     expect(afterRevocation.json()).toMatchObject({ active: false });
 
-    // web lists the person's consents and withdraws the app's.
+    // web lists the person's consents, for the CSRF token the list carries.
+    // The withdrawal is the account API's (#691), which api serves alone
+    // below.
     const listed = await web.inject({
       method: 'GET',
       url: '/consents',
@@ -401,12 +403,7 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(listed.statusCode, listed.body).toBe(200);
     const { consents, csrfToken } = json<{ consents: { id: string }[]; csrfToken: string }>(listed);
     expect(consents).toHaveLength(1);
-    const withdrawn = await web.inject({
-      method: 'DELETE',
-      url: `/consents/${consents[0].id}`,
-      headers: { cookie: jar.header() as string, 'x-csrf-token': csrfToken },
-    });
-    expect(withdrawn.statusCode, withdrawn.body).toBe(204);
+    expect(csrfToken).not.toBe('');
 
     expectNoPermissionError();
   });

@@ -247,8 +247,8 @@ export const clientSpecSchema = z
     // policy decides; removed on `--rotate` ⇒ cleared.
     registration_challenge: z.boolean().optional(),
     // ADR-017 Decision 12 and question 8 (#656): the management API's
-    // allowlist. `true` lets the management API (`/api/clients`,
-    // `/api/consents`, a dynamic registration's attribution) take this
+    // allowlist. `true` lets the management API (`/api/clients` and a
+    // dynamic registration's attribution) take this
     // client's access tokens beside the system client's: an operator-listed
     // public CLI client that signs a developer in with the code flow, PKCE
     // and a loopback redirect, so scripts get management tokens. Its tokens

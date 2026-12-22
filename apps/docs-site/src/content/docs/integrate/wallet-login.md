@@ -625,7 +625,7 @@ collision, not wallet duplicate detection.
   not recorded as same-device is refused by the state machine and again by the
   writer, before the presentation is read (see [Same device only](#same-device-only)).
 - **CSRF.** The JSON `POST` takes the per-session `X-CSRF-Token` header (the same
-  token `GET /consents` returns); the UI form takes the signed double-submit
+  token the deprecated `GET /consents` returns, kept for this); the UI form takes the signed double-submit
   login-CSRF cookie.
 - **One exception to the uniform refusal.** `conflict` is reported distinctly,
   because the caller is authenticated and acting on their own account, so it

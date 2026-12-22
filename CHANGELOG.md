@@ -677,6 +677,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@qauth-labs/ui/client-wizard`, and the admin console's client screens
   show the same one ([#701]).
 
+### Removed
+
+- **The old consent routes** ([#691], ADR-020 §3). The account console
+  lists and disconnects a person's connected apps through the account
+  API, so three routes deprecated since v0.2 are gone and answer `404`:
+  `DELETE /consents/{id}`, `GET /api/consents` and
+  `DELETE /api/consents/{id}`. A script sends the same token to
+  `/developer/v1-rc.0/consents`, whose representation differs (the
+  upgrade guide has the names). `GET /consents` stays, deprecated, for
+  the CSRF token `POST /auth/link/wallet` takes from it, until wallet
+  linking has another source.
+
 ### Security
 
 - **A mailed pass now takes its owner past the send ceiling**
@@ -9951,6 +9963,7 @@ token carries; see Changed.
 [#679]: https://github.com/qauth-labs/qauth/issues/679
 [#680]: https://github.com/qauth-labs/qauth/issues/680
 [#690]: https://github.com/qauth-labs/qauth/issues/690
+[#691]: https://github.com/qauth-labs/qauth/issues/691
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 
 - **Schema**: migration 0012 drops the vestigial

@@ -8,7 +8,7 @@
  * authentication scheme names, so the answer carries no `WWW-Authenticate`
  * challenge: the route is not bearer-protected, and the error handler adds
  * none. Before #513, `GET /consents` answered this case with `{ "consents":
- * [] }` and `DELETE /consents/{id}` with an empty body.
+ * [] }`.
  *
  * Kept free of imports so the registry, and with it the error handler, can
  * load it without loading the session helpers and their configuration.

@@ -45,6 +45,16 @@ it did not when this gap was written. See the
 Both halves of this gap had the same root cause: no link and no test meant nothing exercised the
 page, so its `401` for every portal-authenticated developer went unnoticed.
 
+## The consents page is to be removed
+
+A person's consents belong to their own account, so the account console's connected apps page lists
+and revokes them for every user since #691
+([ADR-020 §3](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/)). The portal's
+`/consents` (`apps/developer-portal/src/routes/_authed/consents.tsx`) is the same list for
+developers alone, and still works. What is left for the portal is to remove the page, its server
+functions and its nav link. Retiring the developer API's `/developer/v1-rc.0/consents` afterwards is
+a change of that API's own contract.
+
 ## Two smaller, verified leftovers
 
 Neither of these is load-bearing, but both are easy to check and both are still scaffold from the

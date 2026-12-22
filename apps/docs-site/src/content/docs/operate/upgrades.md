@@ -3098,7 +3098,7 @@ the CHECK reads `oauth_clients` once, and queries of the table wait until the
 runner commits.
 
 During a rolling upgrade, a node of the old version refuses the CLI client's
-tokens at `/api/clients` and `/api/consents`, and a dynamic registration
+tokens at `/api/clients`, and a dynamic registration
 that carries one (`401`). List the client and move scripts to it once the
 last old node is gone.
 
@@ -3224,6 +3224,27 @@ days by default). Every browser is a new device at its first sign-in after the u
 browser holds a device cookie yet. A rolling upgrade is safe: a node of the previous release signs
 in without recognising the browser, and its sign-ins carry no session id, so the log lists them
 and does not offer "This wasn't me" on them.
+
+### The old consent routes are gone
+
+The account console lists a person's connected apps and disconnects one
+through the account API's `/account/v1-rc.1/consents`
+([#691](https://github.com/qauth-labs/qauth/issues/691)). Three routes that
+v0.2 deprecated answer `404` from this release:
+
+| Gone                        | Use instead                                                                                         |
+| --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET /api/consents`         | `GET /developer/v1-rc.0/consents`, or `GET /account/v1-rc.1/consents` with an account token         |
+| `DELETE /api/consents/{id}` | `DELETE /developer/v1-rc.0/consents/{consentId}`, or `DELETE /account/v1-rc.1/consents/{consentId}` |
+| `DELETE /consents/{id}`     | `DELETE /account/v1-rc.1/consents/{consentId}`                                                      |
+
+The developer portal has called the developer API since v0.2, so it needs
+nothing. A script that still calls `/api/consents` sends the same token to
+`/developer/v1-rc.0/consents` and reads the list from `items` instead of
+`consents`, with `client_id` and `client_name` for `clientId` and
+`clientName`, `grantedAt` as an RFC 3339 time, and further pages under
+`nextCursor`. The cookie-authenticated `GET /consents` stays, deprecated, for
+the CSRF token `POST /auth/link/wallet` takes from it. There is no migration.
 
 ## Upgrading within 1.x
 

@@ -249,7 +249,7 @@ The access token is issued to the system client, its `aud` is the developer
 API's audience, `urn:qauth:aud:developer:v1-rc.0` (#524), and its `scope` is
 `qauth:developer:read qauth:developer:write` (#933): it reaches the
 [Developer API](#developer-api-developer-family-v1-rc0), the deprecated
-`/api/clients/` and `/api/consents/`, userinfo and `POST /auth/logout`. A token
+`/api/clients/`, userinfo and `POST /auth/logout`. A token
 minted before #524, whose `aud` was the system client's id, is refused there, so
 its developer signs in again (see
 [API conventions](/reference/api-conventions/#issuing-a-family-audience)). It
@@ -376,7 +376,8 @@ only when `WALLET_FEDERATION_ENABLED` is on; otherwise the path does not exist
 (`404`).
 
 Requires a valid `__Host-qauth_session` cookie **and** an `X-CSRF-Token` header
-matching the per-session token returned by `GET /consents/`.
+matching the per-session token returned by
+[`GET /consents/`](#get-consents).
 
 **Request** (`application/json`, optional): `{ "device": "this" }`. Linking is
 **same-device only** ([ADR-013](/reference/records/adr/013-same-device-return-leg/),
@@ -1097,7 +1098,7 @@ whatever port the system gives it.
    the code at `POST /oauth/token` with `grant_type=authorization_code`, the same `redirect_uri`,
    `client_id` and `code_verifier`, and no secret.
 4. Send the access token as `Authorization: Bearer` to the developer API, the deprecated
-   `/api/clients/` and `/api/consents/`, and a [dynamic registration](#client-management-apiclients)
+   `/api/clients/`, and a [dynamic registration](#client-management-apiclients)
    you want attributed to you.
 
 [Code Examples](/integrate/code-examples/#1-a-script-sign-in-through-the-cli-client--call-the-developer-api)
@@ -1294,8 +1295,9 @@ Revoke a key, idempotently: **`200 OK`** with the key, `revokedAt` set. Errors: 
 ### `GET /developer/v1-rc.0/consents`
 
 The caller's own active consents, as a user, by when each was first given, newest first (a new grant
-to the same client keeps its place, so a page never skips one). It serves the developer portal until the
-account console takes them over.
+to the same client keeps its place, so a page never skips one). It serves the developer portal's own
+consents page; the account console's connected apps read the
+[account API's](#get-accountv1-rc1consents).
 
 `client` says who the client is by the same display rules as the consent screen (ADR-019 Decision 6,
 #915): `kind`, then for a `cimd` or `admin_registered` client the `verifiedDomain` the server checked,
@@ -1554,13 +1556,16 @@ serves. The whole contract, with the operations still to come, is on
 
 ### `GET /account/v1-rc.1/consents`
 
-The user's active consents, in the order and representation of
-`GET /developer/v1-rc.0/consents`. Errors: `400`, `401`, `403`.
+The user's connected apps: their active consents, in the order and representation of
+[`GET /developer/v1-rc.0/consents`](#get-developerv1-rc0consents). Name each app by `client`, whose
+`verifiedDomain` comes first, and show an app without one as unverified. Errors: `400`, `401`, `403`.
 
 ### `DELETE /account/v1-rc.1/consents/{consentId}`
 
-Revoke one of the user's consents, as `DELETE /developer/v1-rc.0/consents/{consentId}` does.
-**`204 No Content`**. Errors: `400`, `401`, `403`, `404`.
+Revoke one of the user's consents, as `DELETE /developer/v1-rc.0/consents/{consentId}` does: the
+refresh tokens and the unredeemed authorization codes the user holds for that app are revoked with
+it, and access tokens already issued stay valid until they expire. A consent of another user is the
+same `404` as one that does not exist. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`.
 
 ### `GET /account/v1-rc.1/linked-accounts`
 
@@ -1785,26 +1790,23 @@ and refuses an act-chain token. Errors: `400`, `401`, `403`, `404`, `409`, `503`
 ## Consents (`/consents/`)
 
 :::caution[Deprecated]
-Deprecated since #524: every answer carries the `Deprecation` header (RFC 9745), and the operations
-are `deprecated` in `openapi.json`. Use [`GET /account/v1-rc.1/consents`](#get-accountv1-rc1consents).
-The path keeps working until the release-candidate cleanup removes it
-([Deprecations](/reference/api-conventions/#deprecations)).
+Deprecated since #524: its answers carry the `Deprecation` header (RFC 9745), and the operation is
+`deprecated` in `openapi.json`. A person's consents are their connected apps in the account console,
+which calls the account API's [`GET /account/v1-rc.1/consents`](#get-accountv1-rc1consents) and
+[`DELETE /account/v1-rc.1/consents/{consentId}`](#delete-accountv1-rc1consentsconsentid) (#691).
+This list stays only for the CSRF token it carries, which
+[`POST /auth/link/wallet`](#post-authlinkwallet) checks, until wallet linking has another source for
+it ([Deprecations](/reference/api-conventions/#deprecations)).
 :::
 
-Lets a signed-in user manage their own OAuth consent grants from the auth-server's
-**hosted UI**. **Cookie-authed** (`__Host-qauth_session`), so it carries a CSRF
-token.
-
-If you are calling from a separate origin — the developer portal, or your own
-front end — use [`/api/consents/`](#consents-api-apiconsents) below instead. That
-cookie is set only by `POST /ui/login` and is `SameSite=Lax`, so it will not be
-attached to a cross-site `fetch()` whatever `credentials: 'include'` says.
+The revocation beside this list and the management API's own consent routes are gone since #691
+([Upgrades](/operate/upgrades/#the-old-consent-routes-are-gone)).
 
 ### `GET /consents/`
 
-List the signed-in user's active consents. The response also carries a
-per-session CSRF token that **must** be echoed back as `X-CSRF-Token` on
-`DELETE /consents/{id}`.
+List the signed-in browser session's active consents, with the per-session CSRF token. **Cookie-authed**
+(`__Host-qauth_session`): the cookie is `SameSite=Lax`, so it is not attached to a cross-site
+`fetch()`, whatever `credentials: 'include'` says.
 
 **`200 OK`**
 
@@ -1825,75 +1827,6 @@ per-session CSRF token that **must** be echoed back as `X-CSRF-Token` on
 
 Errors: `401` `unauthorized` (no or invalid session), a problem document like every other error
 here. The credential is a cookie, so the answer carries no `WWW-Authenticate` challenge.
-
-### `DELETE /consents/{id}`
-
-Revoke one consent owned by the signed-in user. The refresh tokens and the
-unredeemed authorization codes the user holds for that client are revoked with
-it. Access tokens already issued stay valid until they expire.
-
-**Headers**: `X-CSRF-Token: <csrfToken from GET /consents/>` (required).
-
-**`204 No Content`**. Errors: `400` (`invalid_csrf_token` — missing or
-mismatched `X-CSRF-Token`; the first outcome you'll hit if the header isn't
-wired up yet), `401` (`unauthorized` — no or invalid session), `404`
-(`not_found` — consent does not exist or is not owned by the caller).
-
----
-
-## Consents API (`/api/consents/`)
-
-:::caution[Deprecated]
-Deprecated since #524, with the same `Deprecation` header. Use
-[`GET /developer/v1-rc.0/consents`](#get-developerv1-rc0consents) (the developer portal does) or
-the account API. The shapes below stay as they are until the path is removed.
-:::
-
-The same consent management, **Bearer-authed** — the credential the developer
-portal and any other API client actually holds. Same auth model as
-[`/api/clients/`](#client-management-apiclients): `Authorization: Bearer
-<access_token>`, scoped strictly to the token subject, with `qauth:developer:read`
-to list and `qauth:developer:write` to revoke (#933).
-
-**No CSRF token.** A Bearer token is not ambient authority a cross-site page can
-make the browser attach, so there is nothing for one to add. The cookie-authed
-`/consents/` above needs one precisely because its credential is ambient.
-
-Ownership and auditing are shared with `/consents/`, so the two surfaces cannot
-diverge on who may revoke what.
-
-### `GET /api/consents/`
-
-List the authenticated user's active consents.
-
-**Headers**: `Authorization: Bearer <access_token>` (required).
-
-**`200 OK`**
-
-```json
-{
-  "consents": [
-    {
-      "id": "...",
-      "clientId": "...",
-      "clientName": "My App",
-      "scopes": ["openid"],
-      "grantedAt": 1750000000000
-    }
-  ]
-}
-```
-
-No `csrfToken` field — see above. Errors: `401` (missing/invalid bearer).
-
-### `DELETE /api/consents/{id}`
-
-Revoke one consent owned by the authenticated user, with the same effect as
-[`DELETE /consents/{id}`](#delete-consentsid).
-
-**`204 No Content`**. Errors: `401` (missing/invalid bearer), `404` (consent
-does not exist **or** is not owned by the caller — deliberately the same
-outcome, so the API never reveals that another user's consent id exists).
 
 ---
 

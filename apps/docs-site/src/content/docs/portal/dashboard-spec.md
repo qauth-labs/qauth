@@ -249,20 +249,17 @@ equivalent (`apps/developer-portal/src/server/actions/clients.server.ts:19`), re
 (`apps/developer-portal/src/server/actions/clients.ts:24`), and proxy with
 `Authorization: Bearer <token>`.
 
-**Two things #366 must solve that its task list does not name.** Both follow from the same fact —
-the consents endpoints are built around a browser session, and a server function does not have one:
+**Two things #366 must solve that its task list does not name.** (It did, and #691 has since removed
+the cookie-authenticated revocation described here.) Both follow from the same fact — the consents
+endpoints were built around a browser session, and a server function does not have one:
 
 1. **Authentication.** They authenticate by **session cookie** and have no Bearer path at all
-   (`apps/auth-server/src/app/routes/consents/index.ts:18`); the handlers resolve the caller through
-   `resolveBrowserSession` (`apps/auth-server/src/app/routes/consents/index.ts:100`), which reads
-   `__Host-qauth_session`. A portal server function holds a Bearer access token instead.
+   (`apps/auth-server/src/app/routes/consents/index.ts`); the handlers resolve the caller through
+   `resolveBrowserSession`, which reads `__Host-qauth_session`. A portal server function holds a Bearer access token instead.
 2. **CSRF.** `DELETE /consents/:id` requires the caller to echo an `X-CSRF-Token` header whose value
    is a per-session token minted (or reused) by the `GET` and stored on the browser session
-   (`apps/auth-server/src/app/routes/consents/index.ts:68`, `ensureApiCsrfToken`), then compared
-   with `csrfTokensEqual` on the delete
-   (`apps/auth-server/src/app/routes/consents/index.ts:143`); the control and its timing-safe
-   comparison are described in the module doc comment
-   (`apps/auth-server/src/app/routes/consents/index.ts:36`). The token is anchored to an
+   (`ensureApiCsrfToken`), then compared with `csrfTokensEqual` on the delete, in constant time. The
+   token is anchored to an
    auth-server session that a Bearer-authenticated server function never establishes, so there is
    nothing to mint it against. **#366 must redesign this control, not merely relay the header.** The
    good news is that the control's own stated purpose — defending a cookie-authed, state-changing
@@ -875,7 +872,7 @@ Three verdicts, not two — because a third category turned out to exist and mat
 | `oauth.client.registered`         | Unreachable       | Attributed, but dynamic registration creates clients with `developerId: null` — see below                                                                     |
 | `oid4vp.response.received`        | Unreachable       | `oauthClientId: null` (`apps/auth-server/src/app/routes/oid4vp/response.ts:240`); also wallet federation behind a default-off flag                            |
 | `oauth.consent.csrf_failure`      | Unreachable       | `oauthClientId: null` (`apps/auth-server/src/app/routes/ui/consent.ts:638`)                                                                                   |
-| `consents.revoke.csrf_failure`    | Unreachable       | `oauthClientId: null` (`apps/auth-server/src/app/routes/consents/index.ts:146`)                                                                               |
+| `consents.revoke.csrf_failure`    | Unreachable       | `oauthClientId: null` (the cookie-authenticated revocation, removed by #691)                                                                                  |
 
 **On the three that prompted this enumeration.** `oauth.introspect.success` was a genuine omission —
 `oauth.introspect.failure` was already on the list, so excluding its success twin was an
@@ -1170,7 +1167,7 @@ Ordered. Each step assumes every step above it has landed.
 7. **#366 — move the consent calls behind server functions.** Independent of 1–6; can run in
    parallel. Its own internal order: settle how a server function authenticates **and** what
    replaces the session-anchored `X-CSRF-Token` control
-   (`apps/auth-server/src/app/routes/consents/index.ts:143`) before writing the server functions —
+   (`apps/auth-server/src/app/routes/consents/index.ts`) before writing the server functions —
    both change the auth-server side, and discovering the CSRF problem after the portal side is
    written means writing it twice.
 8. **Link consents from the dashboard and the authed header.** Depends on 7, in the same pull

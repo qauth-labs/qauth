@@ -40,9 +40,9 @@ import { registerDeveloperSearchRoutes } from './search';
  * which the OpenAPI document publishes. Each route still looks its rows up in
  * `requestRealm(request)`.
  *
- * The domain logic is shared with the deprecated `/api/clients` and
- * `/api/consents`, which keep their old shapes: `helpers/developer-clients.ts`,
- * `helpers/developer-api-keys.ts` and `helpers/consent-management.ts`. A
+ * The domain logic is shared: with the deprecated `/api/clients`, which keeps
+ * its old shape (`helpers/developer-clients.ts`, `helpers/developer-api-keys.ts`),
+ * and with the account API's consents (`helpers/consent-management.ts`). A
  * client owned by another developer is 404, never 403 (ADR-012).
  */
 export const autoPrefix = '/developer/v1-rc.0';

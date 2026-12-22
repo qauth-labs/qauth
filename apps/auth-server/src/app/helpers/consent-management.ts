@@ -6,32 +6,28 @@ import type { Page } from '../api-conventions/paging';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
- * Consent listing and revocation, shared by the two surfaces that expose it
- * (issue #150, issue #366).
+ * Consent listing and revocation, shared by the surfaces that expose it
+ * (issue #150, issue #366):
  *
- * There are four since #524, and they authenticate differently on purpose:
- *
- *   - `routes/consents` — the auth-server's OWN hosted UI. Authenticated by the
- *     `__Host-qauth_session` browser cookie, which is ambient credentials, so it
- *     carries a per-session CSRF token that `DELETE` must echo back.
- *   - `routes/consents-api` (`/api/consents`) — the developer portal, through
- *     its TanStack Start server functions. Authenticated by a developer Bearer
- *     access token, exactly like `/api/clients`. A Bearer token is not ambient,
- *     so there is no CSRF token to check and none is required.
- *   - `/developer/v1-rc.0/consents` and `/account/v1-rc.1/consents` (#524),
- *     which replace the two above: a token for the developer or the account
- *     API family, and the API conventions' representation and paging. The
- *     first two are deprecated aliases until their callers have moved.
+ *   - `/account/v1-rc.1/consents` and `/developer/v1-rc.0/consents` (#524):
+ *     a token for the account or the developer API family, and the API
+ *     conventions' representation and paging (`helpers/family-consents.ts`).
+ *     The account console's connected apps call the first (#691).
+ *   - the admin API's consents of an account (#699), in its audited
+ *     transaction, for an account the route has resolved.
+ *   - `GET /consents` (`routes/consents`), the deprecated list a browser
+ *     session reads, kept for the CSRF token it carries. It revokes nothing
+ *     since #691.
  *
  * What must NOT differ between them is the authorization: a caller may only
- * ever see and revoke consents whose `user_id` is their own, and every
- * revocation is recorded as a `consent.revoked` event. That is why both
- * halves live here rather than being written twice — the ownership check
- * below is the security boundary, and a second copy of it is a second chance
- * to get it wrong.
+ * ever see and revoke consents whose `user_id` is their own (an admin, those
+ * of the account they act on), and every revocation is recorded as a
+ * `consent.revoked` event. That is why both halves live here rather than
+ * being written twice — the ownership check below is the security boundary,
+ * and a second copy of it is a second chance to get it wrong.
  */
 
-/** One row as both surfaces render it. */
+/** One row as the deprecated `GET /consents` renders it. */
 export interface ConsentView {
   id: string;
   clientId: string;
@@ -42,7 +38,7 @@ export interface ConsentView {
 
 /**
  * The active consents belonging to `userId` in the request's realm, in the
- * response shape both surfaces publish.
+ * response shape the deprecated `GET /consents` publishes.
  */
 export async function listConsentsForUser(
   fastify: FastifyInstance,
@@ -128,7 +124,7 @@ export interface ConsentRevocationCaller {
 
 /**
  * Revoke one consent row on behalf of `userId`, with the ownership check and
- * the event both surfaces owe. Every unredeemed authorization code and every
+ * the event every surface owes. Every unredeemed authorization code and every
  * refresh token the user holds for that client is revoked in the same
  * transaction, and the `consent.revoked` event commits with them.
  *

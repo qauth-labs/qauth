@@ -66,7 +66,7 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
     const endUser = await passwordLogin(baseUrl, state.endUser.email, state.endUser.password);
     const consents = await listConsents(baseUrl, endUser.accessToken);
     const consent = consents.find((row) => row.clientId === state.consent.clientId);
-    expect(consent, `GET /api/consents: ${JSON.stringify(consents)}`).toBeDefined();
+    expect(consent, `the consents: ${JSON.stringify(consents)}`).toBeDefined();
     expect([...(consent?.scopes ?? [])].sort()).toEqual([...state.consent.scopes].sort());
   });
 

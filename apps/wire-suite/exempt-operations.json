@@ -78,22 +78,7 @@
     },
     {
       "operation": "GET /consents/",
-      "reason": "Deprecated since #524. #691 removes it once the account API serves the same data. The error-format suite checks only its 401 without a browser session (errors/no-legacy-shape).",
-      "issue": "#691"
-    },
-    {
-      "operation": "DELETE /consents/{id}",
-      "reason": "Deprecated since #524. #691 removes it once the account API serves the same data.",
-      "issue": "#691"
-    },
-    {
-      "operation": "GET /api/consents/",
-      "reason": "Deprecated since #524. #691 removes it once the account API serves the same data.",
-      "issue": "#691"
-    },
-    {
-      "operation": "DELETE /api/consents/{id}",
-      "reason": "Deprecated since #524. #691 removes it once the account API serves the same data.",
+      "reason": "Deprecated since #524. Kept only for the CSRF token POST /auth/link/wallet takes from it; it goes once wallet linking has another source for the token (#691). The error-format suite checks only its 401 without a browser session (errors/no-legacy-shape).",
       "issue": "#691"
     },
     {

@@ -501,16 +501,16 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
 - The system client's token, which the developer portal gets through `/oauth/authorize` since
   #710 and `/auth/login` still mints, carries the developer audience since #524, and both developer scopes since #933. The system client lists the
   audience from its creation, and one created before is given it the next time a node boots or
-  reads it. The deprecated `/api/clients` and `/api/consents`, and `/auth/logout`
+  reads it. The deprecated `/api/clients`, and `/auth/logout`
   (`assertManagementToken`), accept a system-client token with exactly that audience, and no longer
   one whose audience is the system client's id. The deprecated routes also accept, with the same
   audience, the token of a client the operator listed with the seed manifest's
   `management_api_access`, the CLI client for scripts (#656); `/auth/logout` does not. Expand, then contract (ADR-018 §5): #509 made every
   node accept the audience before #524 minted it.
-- Each deprecated `/api/clients` and `/api/consents` route needs the developer scope of the
+- Each deprecated `/api/clients` route needs the developer scope of the
   operation it aliases, as that operation does (#933): `qauth:developer:read` to list or read,
-  `qauth:developer:write` to create, change, delete, regenerate, add or retire a secret, mint or revoke an API key,
-  or revoke a consent. So does `POST /oauth/register` to attribute the client it registers to the
+  `qauth:developer:write` to create, change, delete, regenerate, add or retire a secret, or mint or
+  revoke an API key. So does `POST /oauth/register` to attribute the client it registers to the
   developer whose token it carries: `qauth:developer:write`, or 403 `access_denied`. `/auth/logout`,
   which only ends access, needs none.
 - For the release of #933 only, the developer API, those routes and that attribution take a
@@ -529,9 +529,9 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
 | account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                                                                                                                                           |
 | developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `secrets` and `api-keys`, `/developer/v1-rc.0/consents`, `/developer/v1-rc.0/cimd/validate`, `/developer/v1-rc.0/search`, `/developer/v1-rc.0/tokens/inspect` |
 
-They replace `/api/clients`, `/api/consents` and the cookie-authenticated `/consents`, which stay as
-deprecated aliases ([Deprecations](#deprecations)) and share their domain logic, so ownership, the
-realm's scope allowlist and the events cannot drift between the two. Each route admits a user's
+They replace `/api/clients`, which stays as a deprecated alias ([Deprecations](#deprecations)) and
+shares their domain logic, so ownership, the realm's scope allowlist and the events cannot drift
+between the two, and the old consent routes, of which only `GET /consents` is left (#691). Each route admits a user's
 token only (`subjects: ['user']`), and looks its rows up in the request's realm again after the
 guard. A developer's client representation names registered client metadata by its RFC 7591 name
 (`client_id`, `client_name`, `redirect_uris`, `grant_types`, `response_types`,
@@ -887,17 +887,22 @@ off, and it may change in a minor release without a deprecation window (ADR-018 
 | `GET /api/clients/{clientId}/api-keys`            | `GET /developer/v1-rc.0/clients/{clientId}/api-keys`            | v0.2 (#524)   | —      |
 | `POST /api/clients/{clientId}/api-keys`           | `POST /developer/v1-rc.0/clients/{clientId}/api-keys`           | v0.2 (#524)   | —      |
 | `DELETE /api/clients/{clientId}/api-keys/{keyId}` | `DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}` | v0.2 (#524)   | —      |
-| `GET /api/consents`                               | `GET /developer/v1-rc.0/consents`                               | v0.2 (#524)   | —      |
-| `DELETE /api/consents/{id}`                       | `DELETE /developer/v1-rc.0/consents/{consentId}`                | v0.2 (#524)   | —      |
 | `GET /consents`                                   | `GET /account/v1-rc.1/consents`                                 | v0.2 (#524)   | —      |
-| `DELETE /consents/{id}`                           | `DELETE /account/v1-rc.1/consents/{consentId}`                  | v0.2 (#524)   | —      |
 
 Each answers as before, in its own shape, and carries `Deprecation: @1793404800` (2026-10-31) and
 `Link: <https://docs.qauth.dev/reference/api-conventions/#deprecations>; rel="deprecation"` on every
 response, errors included (`api-conventions/deprecation.ts`). No sunset date is set yet: before 1.0
 nothing is promised, and the release-candidate cleanup removes these paths once their callers have
-moved. The developer portal calls only the replacements; the cookie-authenticated `/consents`
-serves the hosted UI until the account console (v0.4) takes its place.
+moved. The developer portal calls only the replacements. `GET /consents` stays for the CSRF token it
+carries, which `POST /auth/link/wallet` checks, until wallet linking has another source for it.
+
+Removed in v0.4 (#691), once the account console listed and revoked a person's connected apps:
+
+| Removed operation           | Replacement                                                                                        |
+| --------------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET /api/consents`         | `GET /account/v1-rc.1/consents` or `GET /developer/v1-rc.0/consents`                               |
+| `DELETE /api/consents/{id}` | `DELETE /account/v1-rc.1/consents/{consentId}` or `DELETE /developer/v1-rc.0/consents/{consentId}` |
+| `DELETE /consents/{id}`     | `DELETE /account/v1-rc.1/consents/{consentId}`                                                     |
 
 The developer API's own `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` is
 deprecated since #606: a client holds two secrets, and its owner adds one with

@@ -487,35 +487,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/clients'),
   },
   {
+    // The deprecated list, kept for the CSRF token wallet linking takes from
+    // it (#691): it reads consents and revokes none.
     module: 'consents',
     prefix: '/consents',
     roles: ['web'],
     plugins: ['sessions'],
-    repositories: [
-      'adminGrants',
-      'authorizationCodes',
-      'events',
-      'oauthConsents',
-      'refreshTokens',
-      'users',
-    ],
+    repositories: ['adminGrants', 'events', 'oauthConsents', 'users'],
     load: () => import('./routes/consents'),
-  },
-  {
-    module: 'consents-api',
-    prefix: '/api/consents',
-    roles: ['api'],
-    plugins: ['jwt'],
-    repositories: [
-      'adminGrants',
-      'authorizationCodes',
-      'events',
-      'oauthClients',
-      'oauthConsents',
-      'refreshTokens',
-      'users',
-    ],
-    load: () => import('./routes/consents-api'),
   },
   {
     module: 'developer',

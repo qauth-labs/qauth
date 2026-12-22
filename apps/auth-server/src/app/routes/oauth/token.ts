@@ -1537,7 +1537,7 @@ async function handleAuthorizationCode(
   );
 
   // A refresh token is standing access, and the active consent row is the
-  // user's only handle on it: `/consents` lists those rows, and consent
+  // user's only handle on it: the account API lists those rows, and consent
   // revocation reaches the refresh tokens through one. So a refresh token is
   // minted only under a stored consent that covers its scopes and resources:
   // the code's scopes at every RFC 8707 resource the family is bound to
@@ -1574,7 +1574,7 @@ async function handleAuthorizationCode(
   // `authorization_codes.consent_basis`, #958) is held to that consent's own
   // rule instead, and never to a stored one: it starts a family while the
   // administrative consent still stands for it (`administrativeFamilyStarts`).
-  // `/consents` lists no row for such a family, so the family is bound to
+  // The account API lists no row for such a family, so the family is bound to
   // what the user does hold, the session behind the code, and to the
   // operator's profile: the refresh grant refuses it once either has gone
   // (`administrativeFamilyLapse`), and the session's end caps it whatever the
