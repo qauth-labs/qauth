@@ -7,7 +7,8 @@
 # - The person's side (#660) is GET /device, the verification URI, and its end page GET /device/status. A signed-out
 #   browser signs in first. The steps device_code, device_confirm and consent each run in an interaction of purpose
 #   device of their own (apps/auth-server/src/app/helpers/device-entry.ts), answered and cancelled through the
-#   Interaction API; no ceremony URL carries the user code. The ceremony app's screens are the UI graph #661 adds.
+#   Interaction API; no ceremony URL carries the user code. The ceremony app's screens are ui.yaml beside this file
+#   (#661).
 # - Exits are the endpoints' RFC 6749 §5.2 error bodies (OAuth protocol endpoints, #513), named `<error>.<cause>`.
 #   `unauthorized_client` is answered by both endpoints, so each has its own exit.
 # - `invoke: { external }` names a store the domain graph holds no entity for: the device authorization store in
@@ -998,6 +999,9 @@ states:
       READ_PERSONAL:
         target: showingConfirmPersonal
         say: 'the ceremony page reads the personal data, with the flow cookie'
+      OPEN_DETAILS:
+        target: showingConfirmText
+        say: 'the person opens the same data as plain text, which a page without JavaScript links to'
       ANSWER:
         target: takingTurn
         effect: [moveOn, answerConfirm]
@@ -1033,6 +1037,25 @@ states:
       CANCEL:
         target: takingCancel
         say: 'the person cancels'
+
+  showingConfirmText:
+    title: Return where the request came from, as plain text
+    description: >-
+      GET /interaction/v1-rc.0/<id>/device-details, for a page without JavaScript: the same data as the personal read's,
+      with when the request started, one labelled line each, what is unknown said to be unknown, and the network's name
+      and the user agent marked as declared. Only to the browser whose flow cookie binds the interaction. It changes
+      nothing: the browser's Back leads to the step's page again.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:226
+    response:
+      status: 200
+      headers:
+        Content-Type: text/plain; charset=utf-8
+        Cache-Control: no-store
+      body: 'Started, Location, Network and User agent, a line each'
+    on:
+      READ:
+        target: showingConfirmStep
+        say: 'the person goes back to the confirmation'
 
   takingTurn:
     title: Take the interaction's turn
