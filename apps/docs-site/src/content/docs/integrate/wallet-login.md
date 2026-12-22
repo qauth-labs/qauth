@@ -137,8 +137,8 @@ proxy strips QAuth's cookies from every `/ui/` request, and both need them.
    `wallet_presentation` step offers **exactly one** affordance for the wallet
    invocation URI: the **Open my wallet** deep link — a plain user-gesture
    `href` — for a same-device flow, the QR code for a cross-device one. Both
-   carry **Start again**, which ends this request and asks again, and **Sign in
-   with a password**. The URI is **opaque to the UI**: under
+   carry **Start again**, which ends this request and asks again, and **Cancel
+   and sign in with a password**. The URI is **opaque to the UI**: under
    `oid4vp-1.0-base` it carries the request inline; under a profile that
    mandates signed requests it is a `request_uri` reference to a signed JAR the
    wallet fetches from `GET /oid4vp/request/:handle` (#377). Which form it is
