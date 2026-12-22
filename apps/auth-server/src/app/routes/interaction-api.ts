@@ -1288,10 +1288,10 @@ export default async function (fastify: FastifyInstance) {
         throw new AlreadyShownError('No device is shown for the current step.');
       }
       // Parsed by the step's schema, as the personal read sends it.
-      const details = interactionPersonalView(current, data).data[DEVICE_CONFIRM_STEP];
+      const shown: Record<string, unknown> = interactionPersonalView(current, data).data;
       return reply
         .header('Content-Type', 'text/plain; charset=utf-8')
-        .send(deviceDetailsFile(details as DeviceDetails));
+        .send(deviceDetailsFile(shown[DEVICE_CONFIRM_STEP] as DeviceDetails));
     }
   );
 
