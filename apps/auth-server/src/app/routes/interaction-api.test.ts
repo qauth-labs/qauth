@@ -3165,6 +3165,88 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       expect(await listOf(browser, id)).toEqual([alice]);
     });
 
+    it('fails, ends nothing and keeps the cookie when the session cannot be read, and works once it can', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE]);
+      const [alice] = await listOf(browser, id);
+      const cookie = browser.cookies.get(SESSION_COOKIE_NAME);
+      const body = { type: SELECT_ACCOUNT, csrf, account: alice?.account, decision: 'sign_out' };
+      const get = sessions.service.get.getMockImplementation()!;
+      // The service answers a failed read as no session unless asked to throw it.
+      sessions.service.get.mockImplementation(async (query) => {
+        if (query.throwOnStoreError === true) throw new Error('database unavailable');
+        return null;
+      });
+
+      const failed = await browser.send(id, 'answer', body);
+      const list = await personalOf(browser, id);
+
+      // Not the sign-in, which would say that the account is signed out.
+      expect(failed.statusCode, failed.body).toBe(500);
+      expect(list.statusCode).toBe(500);
+      expect(sessions.service.revoke).not.toHaveBeenCalled();
+      expect(sessions.service.sessions.has(sids[0] ?? '')).toBe(true);
+      expect(browser.cookies.get(SESSION_COOKIE_NAME)).toBe(cookie);
+
+      sessions.service.get.mockImplementation(get);
+      const again = await browser.send(id, 'answer', body);
+      expect(again.json()).toMatchObject({ result: 'step', interaction: { step: IDENTIFIER } });
+      expect(sessions.service.sessions.has(sids[0] ?? '')).toBe(false);
+    });
+
+    it('records the sign-out when the cookie cannot be rewritten after it', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);
+      const [alice, bob] = await listOf(browser, id);
+      const revoke = sessions.service.revoke.getMockImplementation()!;
+      const get = sessions.service.get.getMockImplementation()!;
+      // The store fails right after the session ended.
+      sessions.service.revoke.mockImplementation(async (input) => {
+        const outcome = await revoke(input);
+        sessions.service.get.mockRejectedValueOnce(new Error('database unavailable'));
+        return outcome;
+      });
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+        decision: 'sign_out',
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(
+        vi
+          .mocked(emitUserEvent)
+          .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0')
+          .map(([, , data]) => data)
+      ).toEqual([{ sid: sids[0] }]);
+      // The cookie still names the ended session, and the next read drops it.
+      expect(await sessionCookieOf(browser)).toMatchObject({ sessionIds: sids });
+      sessions.service.get.mockImplementation(get);
+      expect(await listOf(browser, id)).toEqual([{ ...bob, current: true }]);
+    });
+
+    it('records nothing for a session another tab ended first', async () => {
+      const { browser, id, csrf } = await atChooser([ALICE, BOB]);
+      const [alice, bob] = await listOf(browser, id);
+      const revoke = sessions.service.revoke.getMockImplementation()!;
+      sessions.service.revoke.mockImplementation(async (input) => {
+        await revoke(input);
+        return 'already_ended';
+      });
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+        decision: 'sign_out',
+      });
+
+      expect(response.json()).toMatchObject({ interaction: { step: SELECT_ACCOUNT } });
+      expect(response.json().interaction).not.toHaveProperty('error');
+      expect(await listOf(browser, id)).toEqual([{ ...bob, current: true }]);
+      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+    });
+
     it('refuses a decision the step grammar does not read, and ends nothing', async () => {
       const { browser, id, csrf } = await atChooser([ALICE]);
       const [alice] = await listOf(browser, id);

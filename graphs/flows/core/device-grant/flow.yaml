@@ -1064,7 +1064,7 @@ states:
       Under the session the interaction holds, which must still be live (#963): the record is deleted, its secret
       leaves the flow cookie, and interaction.answered is recorded. What the answer asks for runs after it, in a new
       interaction or in the store: an interaction never changes what it shows.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2034
+    source: apps/auth-server/src/app/helpers/interaction.ts:2035
     invoke: { external: interactionStore }
     on:
       DONE:

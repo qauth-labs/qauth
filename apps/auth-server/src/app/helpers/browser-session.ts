@@ -467,9 +467,10 @@ async function accountsOfCookie(
   fastify: FastifyInstance,
   realmId: string,
   contents: SessionCookieContents,
-  reply: FastifyReply
+  reply: FastifyReply,
+  options: { readonly throwOnStoreError?: boolean } = {}
 ): Promise<BrowserAccounts> {
-  const { sessions, active } = await liveAccountsOf(fastify, realmId, contents);
+  const { sessions, active } = await liveAccountsOf(fastify, realmId, contents, options);
   const unchanged =
     sessions.length === contents.sessionIds.length && active?.sid === contents.activeSessionId;
   if (!unchanged) await writeBrowserAccounts(fastify, reply, realmId, sessions, active?.sid);
@@ -480,20 +481,38 @@ async function accountsOfCookie(
 async function liveAccountsOf(
   fastify: FastifyInstance,
   realmId: string,
-  contents: SessionCookieContents
+  contents: SessionCookieContents,
+  options: { readonly throwOnStoreError?: boolean } = {}
 ): Promise<BrowserAccounts> {
-  const sessions = await liveListedSessions(fastify, realmId, contents);
+  const sessions = await liveListedSessions(fastify, realmId, contents, options);
   const active =
     sessions.find((session) => session.sid === contents.activeSessionId) ?? sessions[0] ?? null;
   return { realmId, sessions, active };
 }
 
 /**
+ * Thrown when which accounts the browser holds is not known: its session
+ * cookie names a key this process has not read yet (#658). The caller must not
+ * take it for a browser with no account.
+ */
+export class BrowserAccountsUnknownError extends Error {
+  override readonly name = 'BrowserAccountsUnknownError';
+
+  constructor() {
+    super('the session cookie names a key that is not read yet');
+  }
+}
+
+/**
  * The browser's accounts in the request's realm, as {@link listBrowserAccounts}
  * finds them, for a request that answers with no cookie: nothing is written,
  * and a cookie that does not verify lists nothing. The account chooser's list
- * (#657) is read so, each time the page reads it.
+ * (#657) is read so, each time the page reads it. The page takes an empty list
+ * for "nobody is signed in here" and leaves the chooser (#658), so a list that
+ * could not be read is a failure, never an empty one.
  *
+ * @throws {BrowserAccountsUnknownError} when the cookie cannot be checked yet
+ * @throws the store's error when a session cannot be read
  * @throws the signer's error when the realm's cookie keys cannot be read
  */
 export async function readBrowserAccounts(
@@ -503,9 +522,12 @@ export async function readBrowserAccounts(
   const realmId = requestRealm(request).id;
   const raw = readCookie(request, SESSION_COOKIE_NAME);
   if (raw === undefined) return { realmId, sessions: [], active: null };
-  const { contents } = await inspectSessionCookie(fastify, realmId, raw);
-  if (contents === null) return { realmId, sessions: [], active: null };
-  return liveAccountsOf(fastify, realmId, contents);
+  const { contents, clear } = await inspectSessionCookie(fastify, realmId, raw);
+  if (contents === null) {
+    if (!clear) throw new BrowserAccountsUnknownError();
+    return { realmId, sessions: [], active: null };
+  }
+  return liveAccountsOf(fastify, realmId, contents, { throwOnStoreError: true });
 }
 
 /**
@@ -519,22 +541,35 @@ export async function readBrowserAccounts(
  *
  * No session is used by reading it: the caller uses the one it goes on with.
  *
+ * `strict` is for a listing that decides what a sign-out ends (#658): a
+ * session that cannot be read, and a cookie that cannot be checked yet, fail
+ * the listing before it writes a cookie, rather than pass for an account that
+ * is signed out already.
+ *
+ * @throws {BrowserAccountsUnknownError} with `strict`, when the cookie cannot
+ *   be checked yet
+ * @throws the store's error, with `strict`, when a session cannot be read
  * @throws the signer's error when the realm's cookie keys cannot be read
  */
 export async function listBrowserAccounts(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  reply: FastifyReply
+  reply: FastifyReply,
+  options: { readonly strict?: boolean } = {}
 ): Promise<BrowserAccounts> {
+  const strict = options.strict === true;
   const realmId = requestRealm(request).id;
   const raw = readCookie(request, SESSION_COOKIE_NAME);
   if (raw === undefined) return { realmId, sessions: [], active: null };
   const cookie = await inspectSessionCookie(fastify, realmId, raw);
   if (cookie.contents === null) {
     if (cookie.clear) clearSessionCookie(reply);
+    else if (strict) throw new BrowserAccountsUnknownError();
     return { realmId, sessions: [], active: null };
   }
-  return accountsOfCookie(fastify, realmId, cookie.contents, reply);
+  return accountsOfCookie(fastify, realmId, cookie.contents, reply, {
+    throwOnStoreError: strict,
+  });
 }
 
 /**
@@ -740,10 +775,13 @@ export async function forgetBrowserSessions(
  * next listed account becomes active. A session of another user is not
  * ended, nor dropped.
  *
- * The caller records the sign-out (`user.signed_out`).
+ * The caller records the sign-out (`user.signed_out`). So the cookie is
+ * dropped from best effort (#658): when it cannot be read or written after the
+ * session ended, it stays, and the next page that reads it drops the session,
+ * since it ended.
  *
  * @returns what the session service did with the session
- * @throws the signer's error when the realm's cookie keys cannot be read
+ * @throws the session service's error when the session could not be ended
  */
 export async function signOutBrowserAccount(
   fastify: FastifyInstance,
@@ -760,7 +798,15 @@ export async function signOutBrowserAccount(
     { type: 'user', id: session.userId },
     session.userId
   );
-  if (outcome !== 'not_found') await forgetBrowserSessions(fastify, request, reply, [session.sid]);
+  if (outcome === 'not_found') return outcome;
+  try {
+    await forgetBrowserSessions(fastify, request, reply, [session.sid]);
+  } catch (error) {
+    request.log.warn(
+      { reason: error instanceof Error ? error.name : 'unknown_error' },
+      'the session cookie could not be rewritten after a sign-out; it stays'
+    );
+  }
   return outcome;
 }
 

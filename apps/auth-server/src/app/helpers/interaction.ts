@@ -1665,7 +1665,8 @@ async function shownPersonalData(
  * or by its sessions ending elsewhere, is no longer listed, so a page read
  * again after a sign-out on a shared browser names nobody who left it. The
  * references are the same as the step's, under the interaction's key. With no
- * account left, the read gets the answer an ended interaction gets.
+ * account left, the read gets the answer an ended interaction gets; a list
+ * that could not be read is a failure instead, which the page can try again.
  */
 async function chooserPersonalData(
   request: FastifyRequest,
@@ -2263,9 +2264,11 @@ async function settleAnswer(
  * - The account, to sign out of (`signOut`, #658): its session ends as a
  *   sign-out by the account, in this browser alone, and leaves the cookie,
  *   which keeps the others ({@link signOutListedAccount}); then the chooser
- *   again, with no error and the accounts left. A failure after the session
- *   ended gives the turn back as any other: the answer sent again finds the
- *   account gone.
+ *   again, with no error and the accounts left. A browser whose accounts
+ *   cannot be read fails the answer and ends nothing (`strict`): the person is
+ *   never shown an account as signed out while it is not. A failure after the
+ *   session ended gives the turn back as any other: the answer sent again
+ *   finds the account gone.
  * - Anything else (a reference of no listed session, a session that ended):
  *   the chooser again, with `account_unavailable` and the accounts left. The
  *   same answer whatever the reference was.
@@ -2299,7 +2302,7 @@ async function settleAccountChoice(
     throw new Error('only the account chooser of an authorization nobody signed in to is answered');
   }
   const { server } = request;
-  const accounts = await listBrowserAccounts(server, request, reply);
+  const accounts = await listBrowserAccounts(server, request, reply, { strict: decision.signOut });
   const listed = accounts.sessions.find((session) =>
     namesSession(taken.csrfKey, session.sid, decision.account)
   );

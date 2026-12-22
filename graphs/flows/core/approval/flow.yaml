@@ -807,7 +807,7 @@ states:
         say: >-
           the interaction's deadline passed while the answer was decided, or the expiry sweep took the record first: what
           the transaction committed stands, the approval included
-        source: apps/auth-server/src/app/helpers/interaction.ts:1705
+        source: apps/auth-server/src/app/helpers/interaction.ts:1706
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
