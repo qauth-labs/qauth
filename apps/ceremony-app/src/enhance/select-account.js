@@ -24,27 +24,31 @@
     out.setAttribute('aria-labelledby', `${out.id} ${who.id}`);
     return item;
   };
+  // Each answer's body is read, a refusal's too, so the request ends with it.
+  const ask = async (url, init) => {
+    const r = await fetch(url, init);
+    const body = await r.json();
+    if (!r.ok && r.status != 410) throw r;
+    return r.ok ? body : undefined;
+  };
   // No account left to choose: "Use another account", sent as its button would. The answer the
   // read got is an ended interaction's too, so this one says which: it is refused the same way.
   const useAnother = async () => {
-    const r = await fetch(other.action, {
+    const answer = await ask(other.action, {
       method: 'POST',
       headers: { 'content-type': json, accept: json },
       body: JSON.stringify(Object.fromEntries(new FormData(other))),
     });
-    if (r.status == 410) return show('ended');
-    const { result, location: next } = await r.json();
-    if (!r.ok || result != 'redirect') throw r;
-    location.replace(next);
+    if (!answer) return show('ended');
+    if (answer.result != 'redirect') throw answer;
+    location.replace(answer.location);
   };
   show('loading');
   // The accounts on this browser: the step's personal data, which needs the flow cookie.
-  fetch(other.action.replace(/answer$/, 'personal'), { headers: { accept: json } })
-    .then(async (r) => {
-      if (r.status == 410) return useAnother();
-      if (!r.ok) throw r;
-      const { step, data } = await r.json();
-      one('list').replaceChildren(...data[step].accounts.map(row));
+  ask(other.action.replace(/answer$/, 'personal'), { headers: { accept: json } })
+    .then((read) => {
+      if (!read) return useAnother();
+      one('list').replaceChildren(...read.data[read.step].accounts.map(row));
       show('list');
     })
     .catch(() => show('failed'));
