@@ -16,8 +16,12 @@
 #   - PostgreSQL 18 and Redis, so tools/security-review/start-stack.sh can run
 #     the real auth-server on http://localhost:3000 inside the container.
 #
-# What is not inside: a Docker daemon. The `test-integration` suites use
-# testcontainers and cannot run here; the unit suites and the local stack can.
+# What is not inside:
+#   - a Docker daemon. The `test-integration` suites use testcontainers and
+#     cannot run here; the unit suites and the local stack can.
+#   - a reverse proxy, so http://localhost:3000 serves no sign-in page: those
+#     are the ceremony app's, under /ui/. start-stack.sh's header says how to
+#     drive a sign-in through the Interaction API, and how to look at a page.
 #
 # docs/security/threat-model.md tells a reviewer what to look at and how
 # findings are rated. SECURITY.md says how to report one.

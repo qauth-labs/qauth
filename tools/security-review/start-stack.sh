@@ -9,6 +9,39 @@
 # generates a throwaway EdDSA signing key, runs the migrations and starts the
 # auth-server on http://localhost:3000. Logs go to $STATE_DIR.
 #
+# No sign-in page opens at that address. The browser pages are the ceremony
+# app's (apps/ceremony-app), which a proxy serves under /ui/ of the same origin,
+# and this image has no proxy: /oauth/authorize redirects to
+# /ui/interaction/<id>, and the auth server answers 404 there. Every decision of
+# a sign-in is made by the Interaction API, so drive that, as the page does:
+#
+#   - Start the stack so that an account needs no mail:
+#       ALLOW_SIGN_UP=true REQUIRE_VERIFIED_ACCOUNT=false tools/security-review/start-stack.sh
+#     Make an account with POST /auth/register, and a client with
+#     POST /oauth/register.
+#   - Open /oauth/authorize with a cookie jar, and take <id> from its Location:
+#       curl -si -c jar -b jar 'http://localhost:3000/oauth/authorize?...'
+#   - Read the step, and the csrf value its answer needs:
+#       curl -s http://localhost:3000/interaction/v1-rc.0/<id>
+#   - Answer it from the realm's own origin, with the jar's flow cookie:
+#       curl -s -c jar -b jar http://localhost:3000/interaction/v1-rc.0/<id>/answer \
+#         -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' \
+#         -d '{"type":"urn:qauth:ia:identifier:v1-rc.0","csrf":"<csrf>","login_hint":"<address>"}'
+#     Each answer holds the next step, or `location`, where the browser goes
+#     next. The password step takes "password", the consent step
+#     "decision":"allow". apps/wire-suite/src/helpers/interaction.ts is the same
+#     client in TypeScript, and
+#     http://localhost:3000/interaction/v1-rc.0/openapi.json describes every step.
+#
+# To look at the pages themselves, start the built ceremony app beside it and
+# open http://localhost:3002/ui/interaction/<id>:
+#
+#   PORT=3002 INTERACTION_API_URL=http://localhost:3000 \
+#     node dist/apps/ceremony-app/server/index.mjs
+#
+# Its forms post to the origin they are on, so they reach nothing there and sign
+# nobody in; and it lacks the headers the proxy sets (deploy/reference/proxy).
+#
 # Every variable below is a default. Export your own value first to override
 # it, for example to turn on a default-off surface:
 #
@@ -132,7 +165,9 @@ fi
 # image builds no native ML-DSA binding, and a signer without it refuses to boot.
 : "${HYBRID_SIGNING_ENABLED:=false}"
 : "${SESSION_COOKIE_SECRET:=$(cat "$STATE_DIR/session-secret")}"
-: "${SESSION_COOKIE_SECURE:=false}"
+# curl and browsers drop a `__Host-` cookie without Secure, and take one with it
+# over plain http on localhost.
+: "${SESSION_COOKIE_SECURE:=true}"
 : "${KEK_PATH:=$STATE_DIR/kek}"
 : "${EMAIL_PROVIDER:=mock}"
 : "${EMAIL_FROM_ADDRESS:=noreply@example.test}"
