@@ -855,15 +855,15 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       // sign-in methods and password change (#1107), passkeys (#1108),
       // authenticator app and recovery codes (#1109), sessions (#1110),
       // security log and its "this wasn't me" (#689), addresses and their
-      // change (#690, three operations) and the developer API's client
-      // secrets (#606) and a client's sessions and
+      // change (#690, three operations), the deletion and its preview (#692)
+      // and the developer API's client secrets (#606) and a client's sessions and
       // refresh families (#625, five operations), its CIMD validator (#604),
       // its resource servers (#605, five operations), its search box and
       // token inspector (#607, two operations) and its realm (#715), which
       // replace nothing and are as undeprecated. The developer API's own
       // regenerate-secret is deprecated since #606: the client secrets
       // replace it.
-      expect(replacements).toHaveLength(51);
+      expect(replacements).toHaveLength(53);
       const regenerate = `${DEVELOPER}/clients/{clientId}/regenerate-secret`;
       for (const { path, method, operation } of replacements) {
         expect(operation.deprecated, `${method} ${path}`).toBe(

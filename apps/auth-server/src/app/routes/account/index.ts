@@ -6,6 +6,7 @@ import { registerAdminActChainAudit } from '../../helpers/admin-access';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { registerAccountAddressRoutes } from './addresses';
 import { registerAccountConsentRoutes } from './consents';
+import { registerAccountDeletionRoutes } from './deletion';
 import { registerAccountLinkedAccountRoutes } from './linked-accounts';
 import { registerAccountPasskeyRoutes } from './passkeys';
 import { registerAccountRecoveryCodeRoutes } from './recovery-codes';
@@ -25,7 +26,8 @@ import { registerAccountTotpRoutes } from './totp';
  * the authenticator app's enrolment and removal, and the recovery codes'
  * status and regeneration (#1109); then the sessions, ending one, and
  * signing out everywhere (#1110); then the security log and "this wasn't
- * me" (#689); then the addresses and their change (#690).
+ * me" (#689); then the addresses and their change (#690); then the account's
+ * deletion by its person, and the preview of what goes with it (#692).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -37,7 +39,7 @@ import { registerAccountTotpRoutes } from './totp';
  * (`accountOperation`) checks it with the operation's own rules. The account
  * family accepts a delegated token (RFC 8693 `act`); a route that changes a
  * credential, an identifier, the contact address or a linked account, or
- * deletes the account, will refuse one itself. Revoking a consent and ending
+ * deletes the account, refuses one itself. Revoking a consent and ending
  * a session are none of these. The routes follow the API conventions
  * (`reference/api-conventions.md`).
  *
@@ -79,4 +81,6 @@ export default async function (fastify: FastifyInstance) {
   // The address change mails its code and its notices through the same
   // engine mail (#690).
   registerAccountAddressRoutes(fastify, mailer);
+  // The deletion's last notice goes out through it too (#692).
+  registerAccountDeletionRoutes(fastify, mailer);
 }

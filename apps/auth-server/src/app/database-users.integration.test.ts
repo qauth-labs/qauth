@@ -584,6 +584,21 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(renamed.statusCode, renamed.body).toBe(200);
     const removed = await call('DELETE', `${ACCOUNT}/passkeys/${passkey.id}`, freshlySignedIn);
     expect(removed.statusCode, removed.body).toBe(204);
+
+    // The deletion and its preview (#692), last: the api role's user may
+    // delete an account only through the functions of migration 0120, which
+    // take the client it owns with it.
+    const preview = await call('GET', `${ACCOUNT}/deletion`, account);
+    expect(preview.statusCode, preview.body).toBe(200);
+    expect(json<{ allowed: boolean; clients: number }>(preview)).toMatchObject({
+      allowed: true,
+      clients: 1,
+    });
+    const deleted = await call('POST', `${ACCOUNT}/deletion`, freshlySignedIn, {
+      confirmation: 'delete-account',
+    });
+    expect(deleted.statusCode, deleted.body).toBe(204);
+    expect(await fixture.app.repositories.users.findById(realm.id, userId)).toBeUndefined();
     expectNoPermissionError();
   });
 

@@ -799,7 +799,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Account',
     summary: 'Preview the deletion',
     description:
-      'Whether the realm lets the person delete the account, and what a deletion removes: sessions, consents, sign-in methods, and the developer clients and API keys the account owns.',
+      'Whether the person can delete the account themselves, and what a deletion removes: sessions, consents, sign-in methods, and the developer clients and API keys the account owns. A preview, read when it is asked for: the deletion removes what the account holds then.',
     class: 'read',
     permission: 'account.read',
     freshAuthentication: 'none',
@@ -817,14 +817,14 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Account',
     summary: 'Delete the account',
     description:
-      'Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`. Audit records stay, detached from the account. The "account deleted" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes.',
+      'Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The "account deleted" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it.',
     class: 'write',
     permission: 'account.delete',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
     body: { mediaType: 'application/json', schema: 'DeletionRequest', required: true },
     success: NO_CONTENT('The account is deleted. The token no longer names an account.'),
-    codes: ['disabled_by_realm'],
+    codes: ['disabled_by_realm', 'conflict'],
     example: { summary: 'Delete the account', body: { confirmation: DELETION_CONFIRMATION } },
   },
 

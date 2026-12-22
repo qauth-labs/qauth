@@ -186,6 +186,9 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /account/v1-rc.1/addresses',
   'POST /account/v1-rc.1/address-change',
   'POST /account/v1-rc.1/address-change/confirm',
+  // The account API's deletion preview and the deletion (#692).
+  'GET /account/v1-rc.1/deletion',
+  'POST /account/v1-rc.1/deletion',
   // The account and developer APIs' own OpenAPI documents (#525).
   'GET /account/v1-rc.1/openapi.json',
   'GET /developer/v1-rc.0/openapi.json',
