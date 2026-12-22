@@ -3630,7 +3630,8 @@
                   "value": {
                     "type": "urn:qauth:ia:select_account:v1-rc.0",
                     "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
-                    "account": "c2Vzc2lvbi1yZWYtMDAwMDAx"
+                    "account": "c2Vzc2lvbi1yZWYtMDAwMDAx",
+                    "decision": "select"
                   }
                 },
                 "upstream": {
@@ -9125,7 +9126,16 @@
             "minLength": 22,
             "maxLength": 64,
             "pattern": "^[A-Za-z0-9_-]{22,64}$",
-            "description": "The `account` reference of the chosen entry."
+            "description": "The `account` reference of the entry the answer is about."
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "select",
+              "sign_out"
+            ],
+            "description": "What to do with the account: `select` goes on with it; `sign_out` ends its session in this browser and keeps the other accounts signed in.",
+            "default": "select"
           }
         },
         "required": [
