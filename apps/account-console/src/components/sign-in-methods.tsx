@@ -11,6 +11,7 @@ import {
 
 import type { ActionResult } from '../server/account-actions';
 import { ActionOutcome, useAccountAction, useResumedRefusal } from './account-action';
+import { ACCOUNT_DELETION_PATH } from './account-deletion-data';
 import { headTranslator, pageTitle, sectionName } from './console-shell';
 import { sectionIntro } from './section';
 import {
@@ -37,6 +38,8 @@ import {
  *   its own page: the passkeys' lists and changes them (#686), the others
  *   set up or remove the app and make new codes (#687). With no passkey, the
  *   passkeys' entry, where the realm offers them, suggests adding one.
+ * - The way to the account's deletion (#692), last: its own page says what goes
+ *   and whether the person can delete the account (`account-deletion.tsx`).
  *
  * The change runs on the console's server (`server/sign-in-methods.ts`):
  * the page posts the two passwords once and keeps neither. The console's
@@ -410,6 +413,23 @@ function PasswordChange({
   );
 }
 
+/** The way to the account deletion page, which says what goes and deletes the account. */
+function DeleteAccountEntry() {
+  const { t } = useTranslator();
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-delete-account="">
+      <Heading level={2} id={headingId}>
+        {t('account.deletion.entry.heading')}
+      </Heading>
+      <Text>{t('account.deletion.entry.lead')}</Text>
+      <Link href={ACCOUNT_DELETION_PATH} className="self-start">
+        {t('account.deletion.entry.link')}
+      </Link>
+    </section>
+  );
+}
+
 /**
  * The section's page, `/security`: its heading and line, each way of signing
  * in, and the password change while the account has a password.
@@ -439,6 +459,7 @@ export function SecurityPage({
           {...(preview === undefined ? {} : { preview })}
         />
       ) : null}
+      <DeleteAccountEntry />
     </div>
   );
 }

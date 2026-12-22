@@ -247,6 +247,8 @@ describe('the test locale', () => {
       // #686: the account console's passkeys.
       passkey: 'P',
       uri: 'U',
+      // #692: the account console's account deletion.
+      word: 'W',
       // #607: the search box.
       query: 'Q',
       // #701: a client's secrets, sessions and refresh tokens, shared by the portal and the console.

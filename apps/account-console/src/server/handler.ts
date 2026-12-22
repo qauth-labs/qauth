@@ -138,10 +138,14 @@ function clientAddress(request: Request): string | undefined {
   return typeof ip === 'string' ? ip : undefined;
 }
 
-const json = (status: number, body: ActionResult) =>
+const json = (status: number, body: ActionResult, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 /**
@@ -191,7 +195,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    console's own pages (`Origin`) and carry the session's check value.
  * 7. `POST /actions/account`, the sections' actions (`account-actions.ts`):
  *    JSON of 64 KiB at most, from the console's own pages, with the
- *    session's check value; it answers JSON.
+ *    session's check value; it answers JSON. One that ended the person's
+ *    account ends the console's session with its answer.
  * 8. Everything else is a page: `render` answers it, `no-store`. A signed-in
  *    page redirects to the signed-out page while the request has no session.
  *    A page that fails gets a `500` error page and a log line.
@@ -428,6 +433,10 @@ export function createConsoleHandler(
         code: result.code,
         ...(result.traceId === undefined ? {} : { upstreamTraceId: result.traceId }),
       });
+    }
+    // The account is gone (#692): the console's session goes with this answer.
+    if (result.kind === 'ended') {
+      return json(200, result, { 'set-cookie': await auth.forget(person) });
     }
     return json(200, result);
   }

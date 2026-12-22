@@ -1,4 +1,5 @@
 import type { AccountActions } from './account-actions';
+import { ACCOUNT_DELETE, ACCOUNT_DELETE_ACTION } from './account-deletion';
 import {
   ADDRESS_CHANGE_CONFIRM,
   ADDRESS_CHANGE_CONFIRM_ACTION,
@@ -62,6 +63,8 @@ import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
  *   completion with that code (`addresses.ts`).
  * - `connectedApps.remove` (#691): the connected apps section's removal of an
  *   app's access (`connected-apps.ts`).
+ * - `account.delete` (#692): the account deletion page's deletion, which ends
+ *   the console's sign-in with the account (`account-deletion.ts`).
  */
 export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [PASSWORD_CHANGE_ACTION]: PASSWORD_CHANGE,
@@ -79,4 +82,5 @@ export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [ADDRESS_CHANGE_START_ACTION]: ADDRESS_CHANGE_START,
   [ADDRESS_CHANGE_CONFIRM_ACTION]: ADDRESS_CHANGE_CONFIRM,
   [CONNECTED_APP_REMOVE_ACTION]: CONNECTED_APP_REMOVE,
+  [ACCOUNT_DELETE_ACTION]: ACCOUNT_DELETE,
 });

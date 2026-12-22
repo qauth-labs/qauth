@@ -3759,6 +3759,146 @@
     "message": "Your contact address is now {address}. We told your old address.",
     "description": "Once the contact address is changed. {address} is the new one; a notice went to the old one."
   },
+  "account.deletion.entry.heading": {
+    "message": "Delete your account",
+    "description": "The heading of the last block of the account console's sign-in and security page, which leads to the page that deletes the account."
+  },
+  "account.deletion.entry.lead": {
+    "message": "See what goes with your account, then delete it for good.",
+    "description": "The line under the same heading."
+  },
+  "account.deletion.entry.link": {
+    "message": "Go to account deletion",
+    "description": "The link in the same block. It opens the page that deletes the account, and deletes nothing itself."
+  },
+  "account.deletion.title": {
+    "message": "Delete your account",
+    "description": "The title and heading of the account console's page where the person deletes their own account."
+  },
+  "account.deletion.intro": {
+    "message": "Your account is deleted at once, and nobody can bring it back.",
+    "description": "The first line of the same page. It must not promise a way back: there is none, for an administrator either."
+  },
+  "account.deletion.goes.heading": {
+    "message": "What is deleted",
+    "description": "The heading of the list of what goes with the account, on the same page."
+  },
+  "account.deletion.goes.account": {
+    "message": "Your account",
+    "description": "A label in the same list, for the account itself."
+  },
+  "account.deletion.goes.account.value": {
+    "message": "Your profile and settings",
+    "description": "The value beside the same label."
+  },
+  "account.deletion.goes.sessions": {
+    "message": "Where you are signed in",
+    "description": "A label in the same list, for the browsers and devices signed in to the account."
+  },
+  "account.deletion.goes.sessions.value": {
+    "message": "{count, plural, one {# browser or device} other {# browsers and devices}}",
+    "description": "The value beside the same label. {count} is how many are signed in now, this one included; each is signed out."
+  },
+  "account.deletion.goes.consents": {
+    "message": "Connected apps",
+    "description": "A label in the same list, for the apps the person let use their account."
+  },
+  "account.deletion.goes.consents.value": {
+    "message": "{count, plural, =0 {None} one {# app} other {# apps}}",
+    "description": "The value beside the same label. {count} is how many apps lose their access."
+  },
+  "account.deletion.goes.credentials": {
+    "message": "Ways you sign in",
+    "description": "A label in the same list, for the password, each passkey, the authenticator app, the recovery codes and each linked account or wallet."
+  },
+  "account.deletion.goes.credentials.value": {
+    "message": "{count, plural, one {# way} other {# ways}}",
+    "description": "The value beside the same label. {count} is how many ways of signing in go; the recovery codes count as one."
+  },
+  "account.deletion.goes.clients": {
+    "message": "Apps you registered",
+    "description": "A label in the same list, only for a developer: the apps they registered with the service, which other people may sign in to."
+  },
+  "account.deletion.goes.clients.value": {
+    "message": "{count, plural, =0 {None} one {# app, which stops working for everyone} other {# apps, which stop working for everyone}}",
+    "description": "The value beside the same label. {count} is how many registered apps go; nobody can sign in to them after."
+  },
+  "account.deletion.goes.api-keys": {
+    "message": "API keys",
+    "description": "A label in the same list, only for a developer: the working API keys of the apps they registered."
+  },
+  "account.deletion.goes.api-keys.value": {
+    "message": "{count, plural, =0 {None} one {# key, which stops working} other {# keys, which stop working}}",
+    "description": "The value beside the same label. {count} is how many API keys stop working."
+  },
+  "account.deletion.stays": {
+    "message": "The service keeps its record of past activity, such as sign-ins. Apps you used keep what you shared with them, and access they already hold works until it runs out.",
+    "description": "Under the same list: what a deletion does not remove. Do not promise that an app loses its access at once, or that it deletes what it holds."
+  },
+  "account.deletion.mail": {
+    "message": "If your account has an email address, we send one last message there.",
+    "description": "Under the same text. The message says the account was deleted."
+  },
+  "account.deletion.form.heading": {
+    "message": "Confirm",
+    "description": "The heading of the form that deletes the account, on the same page."
+  },
+  "account.deletion.form.word": {
+    "message": "delete",
+    "description": "The word the person types to confirm that they want to delete their account. The page shows it inside the text of \"account.deletion.form.label\" and compares what was typed with it, without regard to upper and lower case. One short word that is easy to type on any keyboard of the language."
+  },
+  "account.deletion.form.label": {
+    "message": "Type “{word}” to confirm",
+    "description": "The label of the form's one field. {word} is the word to type (\"account.deletion.form.word\")."
+  },
+  "account.deletion.form.mistyped": {
+    "message": "That is not the word. Type “{word}”, then try again.",
+    "description": "Under the same field, when something else was typed. {word} is the word to type."
+  },
+  "account.deletion.form.needs-script": {
+    "message": "Deleting your account needs JavaScript. Turn it on in your browser, then reload this page.",
+    "description": "Shown when the browser runs no JavaScript: the form cannot be sent without it."
+  },
+  "account.deletion.form.submit": {
+    "message": "Delete account…",
+    "description": "The form's button. It opens a dialog that asks once more; it deletes nothing itself."
+  },
+  "account.deletion.dialog.title": {
+    "message": "Delete your account for good?",
+    "description": "The title of the dialog that asks the person to confirm the deletion of their account."
+  },
+  "account.deletion.dialog.body": {
+    "message": "Nobody can undo this. Everything listed on this page goes with your account.",
+    "description": "The first line of the same dialog."
+  },
+  "account.deletion.dialog.sign-in": {
+    "message": "If you signed in a while ago, we ask you to sign in again first. Your account is then deleted as soon as you are back.",
+    "description": "The second line of the same dialog: the deletion goes on by itself after that sign-in, with nothing more to confirm."
+  },
+  "account.deletion.dialog.cancel": {
+    "message": "Keep my account",
+    "description": "The button that closes the same dialog and deletes nothing."
+  },
+  "account.deletion.dialog.confirm": {
+    "message": "Delete account",
+    "description": "The button of the same dialog that deletes the account."
+  },
+  "account.deletion.blocked": {
+    "message": "You cannot delete this account yourself. Ask the administrator of your organization to delete it.",
+    "description": "On the same page in place of the list and the form, when only an administrator can delete the account."
+  },
+  "account.deletion.refused": {
+    "message": "Your account was not deleted ({errorCode}). Try again in a few minutes.",
+    "description": "What the same page says when the account's deletion was refused. {errorCode} is the refusal's code, such as too_many_requests."
+  },
+  "account.deletion.undecided": {
+    "message": "We could not tell whether your account was deleted ({errorCode}). Reload this page: if it was, you are signed out.",
+    "description": "What the same page says when nothing answered the deletion after it may have reached the account: the account may be gone. {errorCode} is the code, such as account_api_unavailable."
+  },
+  "account.deletion.done": {
+    "message": "Your account is deleted. You are signed out.",
+    "description": "What a page says for a moment once the account is deleted, before the browser goes on to the signed-out page. The link to continue by hand follows."
+  },
   "account.signed-out.title": {
     "message": "Signed out",
     "description": "The title of the page a person sees when they are not signed in to the account console."
@@ -3782,6 +3922,22 @@
   "account.signed-out.failed": {
     "message": "The sign-in did not finish. Try again.",
     "description": "An error alert on the same page, after a sign-in that failed or was cancelled."
+  },
+  "account.signed-out.deleted.title": {
+    "message": "Account deleted",
+    "description": "The title of the page a person sees once they deleted their own account in the account console."
+  },
+  "account.signed-out.deleted.heading": {
+    "message": "Your account is deleted",
+    "description": "The heading of the same page."
+  },
+  "account.signed-out.deleted.status": {
+    "message": "You are signed out here and on every other browser and device.",
+    "description": "The first line of the same page."
+  },
+  "account.signed-out.deleted.explanation": {
+    "message": "If your account had an email address, a last message is on its way there. You can sign in with another account.",
+    "description": "The second line of the same page, above the button that starts a sign-in."
   },
   "account.signed-out.not-set-up.heading": {
     "message": "Sign-in is not set up yet",

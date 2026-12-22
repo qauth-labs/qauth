@@ -248,6 +248,9 @@ describe('the signed-in shell', () => {
     const address = await (await browser.fetch('/profile/address?state=changed')).text();
     expect(address).not.toContain('data-address-outcome');
     expect(address).toContain('data-address-form');
+    const deletion = await (await browser.fetch('/security/delete-account?state=blocked')).text();
+    expect(deletion).toContain('data-deletion-form');
+    expect(deletion).not.toContain('data-deletion-blocked');
     // Nor a section's own: the sessions shown are the account's.
     const sessions = await (await browser.fetch('/sessions?state=only-this')).text();
     expect(sessions).toContain('data-session="7c1e5a2b-4d3f-4b6a-9e8d-2f1a0b9c8d7e"');
