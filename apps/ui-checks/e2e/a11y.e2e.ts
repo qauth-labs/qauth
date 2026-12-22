@@ -342,6 +342,37 @@ for (const [name, app] of [
   });
 }
 
+// #692: the account console's account deletion, in light and dark: the word that is not the one
+// asked for, said under the field, and the dialog that asks once more, each after a press. Nothing
+// is deleted: every check of the console shares the one person's account.
+const ACCOUNT_DELETION = TARGETS.find(
+  (target) => target.id === 'account-console/security-delete-account'
+);
+for (const [name, typed] of [
+  ['another word typed', 'yes'],
+  ['the delete account dialog', 'delete'],
+] as const) {
+  test(`account-console/security-delete-account, ${name}`, async ({ page }) => {
+    test.skip(ACCOUNT_DELETION === undefined, 'the account console is not among the apps checked');
+    const deletion = ACCOUNT_DELETION as NonNullable<typeof ACCOUNT_DELETION>;
+    await checkPage(page, deletion.url, {
+      id: deletion.id,
+      prepare: async (loaded) => {
+        const field = loaded.getByLabel('Type “delete” to confirm');
+        await field.fill(typed);
+        await loaded.getByRole('button', { name: 'Delete account…' }).click();
+        if (typed === 'delete') {
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete your account for good?' })
+          ).toBeVisible();
+        } else {
+          await expect(field).toHaveAccessibleDescription(/That is not the word/);
+        }
+      },
+    });
+  });
+}
+
 // #686: the account console's passkeys page, its two dialogs, which a press opens, in light and
 // dark: the rename, with the passkey's name in its field and then with a name it cannot take, and
 // the removal's confirmation. Nothing is sent: the passkeys are the checks' preview, not the

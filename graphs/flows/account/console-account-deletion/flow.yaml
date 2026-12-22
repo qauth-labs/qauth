@@ -1,0 +1,298 @@
+# The account console's account deletion (#692; ACC-12, ADR-020 §1 and §3, ADR-018 §3): /security/delete-account, which
+# the sign-in and security section links to, says what goes with the account, and deletes it.
+#
+# - Written with the console's code, so every state cites it (`source:`): the route and its loader
+#   (apps/account-console/src/routes/_signed-in/security_.delete-account.tsx, loadAccountDeletion in
+#   apps/account-console/src/server/account-deletion.ts), the page, its typed confirmation and its dialog
+#   (apps/account-console/src/components/account-deletion.tsx), and the action the page runs (ACCOUNT_DELETE in the
+#   same server file).
+# - The account API is an `external` effect: account.deletion.get for the page and account.deletion.create for the
+#   deletion, each with the session's token. Who may delete, and what a deletion does, are the API's
+#   (flows/account/delete-own-account).
+# - The word the person types is the page's own, in its language: the page compares it, whatever its letter case, and
+#   the console sends the API the constant the contract asks for once it was typed and the dialog confirmed.
+# - The deletion runs through the console's action route (flows/account/console-fresh-authentication), drawn here as
+#   one `external` effect: the route's own checks, the new sign-in it asks for when the last one is not recent, and the
+#   end of the console's session with its answer are drawn there. After that sign-in the confirmed deletion runs with no
+#   further question, which the dialog says before it is confirmed; the shell's resume reads its answer, and a refusal
+#   is said on this page.
+# - Exits: the page's loader answers are HTTP answers, named `account_deletion_page.<what it shows>` and
+#   `sign_in_required.<cause>`; a deletion's outcome is what the person sees, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: account.console-account-deletion
+status: captured
+title: Delete one's own account from the account console
+summary: >-
+  The account deletion page reads from the account API whether the person may delete the account, and what goes with it:
+  its sessions, connected apps and ways of signing in and, for a developer, the apps and API keys it owns. The person
+  types a word the page names, then confirms in an alert dialog, which keeps the focus while it is open and gives it
+  back to its button when it closes. A sign-in that is not recent is renewed first, and the confirmed deletion then
+  runs. Once the account is gone, the console's session is gone too, and the browser is on the signed-out page, which
+  says so. An account its person cannot delete, because the realm keeps deletions for an admin or only an admin deletes
+  this one, shows how to have it deleted instead of the form.
+
+scope:
+  shows: 'one opening of the account deletion page, or one deletion asked for on it'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate before the page's own loader runs (flows/account/console-sign-in)"
+    - "the action route's checks, its fresh-authentication challenge, the resume after it, and the end of the console's
+      session with the answer (flows/account/console-fresh-authentication)"
+    - "the account API's own checks and what a deletion does, the last mail included (flows/account/delete-own-account)"
+    - 'the signed-out page itself (flows/account/console-sign-in)'
+    - "the checks' build's previews of each state (?state=), which no production build has"
+
+context:
+  allowed:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the account API says the person may delete the account'
+      'false': >-
+        it says they may not: the realm keeps deletions for an admin, or the account holds an admin role or owns the
+        client of a service account
+  typed:
+    values: [word, other]
+    initial: any
+    say:
+      word: 'the field holds the word the page names, in any letter case and with any space around it'
+      other: 'it holds something else, or nothing'
+  sent: { values: [false, true], initial: false }
+
+guards:
+  mayNot: 'not allowed'
+  mistyped: "typed == 'other'"
+
+effects:
+  send: { set: { sent: true } }
+
+failures:
+  readingDeletion:
+    from: accountApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+  deleting:
+    from: actionRoute
+    onlyAnAdmin: [disabled_by_realm, conflict]
+    signedOut: [session_ended, unauthorized]
+    refused: [bad_request, forbidden, too_many_requests, service_unavailable]
+    unanswered: [network, timeout, account_api_unavailable]
+
+# The main story: a person types the word, confirms, and their account is gone.
+main:
+  given: { allowed: true, typed: word }
+  events: [SUBMIT, CONFIRM, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the account deletion page to open, or for its form to be sent
+    source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:107
+    on:
+      OPEN_PAGE:
+        target: readingDeletion
+        say: 'a signed-in person opens /security/delete-account, by the link at the end of the sign-in and security section'
+        source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:112
+      SUBMIT:
+        target: checkingWord
+        say: "the person presses Delete account… under the field, or Enter in it: the page's script takes the form"
+        source: apps/account-console/src/components/account-deletion.tsx:180
+
+  readingDeletion:
+    title: Read what a deletion removes, and whether the person may make it
+    description: >-
+      account.deletion.get with the session's token. An answer the console cannot read fails the page, never shows a
+      form that says less than what goes.
+    source: apps/account-console/src/server/account-deletion.ts:37
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        - guard: mayNot
+          target: account_deletion_page.blocked
+          say: 'the account API says the person cannot delete the account'
+          source: apps/account-console/src/components/account-deletion.tsx:274
+        - target: account_deletion_page.shown
+          say: 'they can, and it says what goes'
+          source: apps/account-console/src/server/account-deletion.ts:58
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the account API refused its token with 401'
+        source: apps/account-console/src/server/account-deletion.ts:48
+      FAIL.failed:
+        target: account_deletion_page.failed
+        say: 'any other refusal or failure, or an answer the console cannot read'
+        source: apps/account-console/src/server/account-deletion.ts:52
+
+  checkingWord:
+    title: Check the word that was typed
+    source: apps/account-console/src/components/account-deletion.tsx:182
+    always:
+      - guard: mistyped
+        target: wordRefused
+        say: 'it is not the word the page names'
+        source: apps/account-console/src/components/account-deletion.tsx:183
+      - target: confirming
+        say: 'it is: the dialog opens'
+        source: apps/account-console/src/components/account-deletion.tsx:188
+
+  confirming:
+    title: Ask once more before the account goes
+    description: >-
+      An alert dialog, Delete your account for good?, which says that nobody can undo it, and that a person who signed
+      in a while ago signs in again first and the account is deleted as soon as they are back; Keep my account, and
+      Delete account. It keeps the focus inside while it is open, and gives it back to the form's button when it closes.
+    source: apps/account-console/src/components/account-deletion.tsx:131
+    on:
+      CONFIRM:
+        target: deleting
+        effect: [send]
+        say: "the person presses the dialog's Delete account: the page posts the account.delete action with the contract's confirmation"
+        source: apps/account-console/src/components/account-deletion.tsx:193
+      CANCEL:
+        target: dialogClosed
+        say: 'Keep my account or Escape close the dialog: nothing is sent'
+        source: apps/account-console/src/components/account-deletion.tsx:138
+
+  deleting:
+    title: Delete the account through the console's action route
+    description: >-
+      POST /actions/account with the session's check value: the route takes the confirmation alone and runs
+      account.deletion.create with the session's token. The dialog cannot be closed while the deletion is on its way.
+    source: apps/account-console/src/server/account-deletion.ts:68
+    invoke: { external: actionRoute }
+    on:
+      DONE:
+        target: accountDeleted
+        say: "the account is deleted, and the console's session ended with the answer: the page follows the address in it"
+        source: apps/account-console/src/server/account-deletion.ts:74
+      FAIL.onlyAnAdmin:
+        target: deletionBlocked
+        say: 'the realm keeps deletions for an admin since the page was opened, or only an admin deletes this account'
+        source: apps/account-console/src/components/account-deletion.tsx:50
+      FAIL.signedOut:
+        target: deletionSignedOut
+        say: 'the session ended, or the account API refused its token'
+        source: apps/account-console/src/components/account-deletion.tsx:111
+      FAIL.refused:
+        target: deletionRefused
+        say: 'any other refusal the account API or the route gave, with its code'
+        source: apps/account-console/src/components/account-deletion.tsx:115
+      FAIL.unanswered:
+        target: deletionUndecided
+        say: 'nothing answered after the deletion may have reached the account: it may be gone or not'
+        source: apps/account-console/src/components/account-deletion.tsx:113
+
+  # The outcome of the form.
+
+  wordRefused:
+    type: final
+    title: Say, under the field, that the word is not the one asked for
+    source: apps/account-console/src/components/account-deletion.tsx:231
+    response:
+      body:
+        outcome: 'wordRefused: under the field, which takes the focus, that it is not the word and which one to type; nothing is sent'
+
+  dialogClosed:
+    type: final
+    title: Close the dialog with nothing deleted, the focus back on its button
+    source: apps/account-console/src/components/account-deletion.tsx:243
+    response:
+      body:
+        outcome: 'closed: nothing deleted, and the focus is back on Delete account…'
+
+  accountDeleted:
+    type: final
+    title: Leave for the signed-out page, which says the account is deleted
+    description: >-
+      The browser holds no session of the console any more: every signed-in page sends it to the signed-out page, and so
+      does Back.
+    source: apps/account-console/src/server/console-auth.ts:66
+    response:
+      body:
+        outcome: 'accountDeleted: the browser goes to /signed-out?deleted=true, which says the account is deleted'
+
+  deletionBlocked:
+    type: final
+    title: Say, in place of the form, that only an admin deletes this account
+    source: apps/account-console/src/components/account-deletion.tsx:292
+    response:
+      body:
+        outcome: 'deletionBlocked: the dialog closes, and the page says to ask the administrator, as for an account that opens blocked'
+
+  deletionSignedOut:
+    type: final
+    title: Say, above what goes, that the person was signed out
+    source: apps/account-console/src/components/account-deletion.tsx:297
+    response:
+      body:
+        outcome: 'deletionSignedOut: the dialog closes, and the page says that the person was signed out and signs in again to go on'
+
+  deletionRefused:
+    type: final
+    title: Say, above what goes, that the account was not deleted, with the refusal's code
+    source: apps/account-console/src/components/account-deletion.tsx:297
+    response:
+      body:
+        outcome: 'deletionRefused: the dialog closes, and the page says that the account was not deleted, with the code'
+
+  deletionUndecided:
+    type: final
+    title: Say, above what goes, that the account may have been deleted
+    source: apps/account-console/src/components/account-deletion.tsx:297
+    response:
+      body:
+        outcome: 'deletionUndecided: the dialog closes, and the page says that the account may be deleted, with the code, and to reload'
+
+  # The loader's answers.
+
+  account_deletion_page.shown:
+    type: final
+    title: Show what goes with the account, and the form that deletes it
+    source: apps/account-console/src/components/account-deletion.tsx:301
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: >-
+        the account deletion page: that the account goes at once and for good, what goes with it by kind and number, what
+        stays, that one last message goes to its address if it has one, and the field with its button
+
+  account_deletion_page.blocked:
+    type: final
+    title: Say that only an admin deletes this account
+    source: apps/account-console/src/components/account-deletion.tsx:290
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the account deletion page: that the person cannot delete the account themselves and asks the administrator, with no form'
+
+  account_deletion_page.failed:
+    type: final
+    title: Say the page could not be read
+    source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:116
+    response:
+      status: 500
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the page with the section's error state in the shell, and the request's trace id to quote"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/account-console/src/server/account-deletion.ts:48
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: nothing-sent-for-another-word
+    never: 'sent and mistyped'
+    say: 'No deletion is sent while the word typed is not the one the page names'
+    source: apps/account-console/src/components/account-deletion.tsx:182

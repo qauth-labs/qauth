@@ -31,5 +31,8 @@
   "Nav.address": "Email address",
   "Nav.addressLink": "Change your email address, Change your contact address, or Add a contact address",
   "Nav.backToProfile": "Back to profile",
-  "Goal.person-reaches-their-address": "A signed-in person reaches the page that changes their email address in two clicks"
+  "Goal.person-reaches-their-address": "A signed-in person reaches the page that changes their email address in two clicks",
+  "Nav.deleteAccount": "Delete your account",
+  "Nav.deleteAccountLink": "Go to account deletion",
+  "Goal.person-reaches-the-account-deletion": "A signed-in person reaches the page that deletes their account in two clicks"
 }

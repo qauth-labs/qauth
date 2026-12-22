@@ -841,6 +841,13 @@
       "when": 1797879565690,
       "tag": "0119_users_own_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1797904563816,
+      "tag": "0120_users_delete_own_account",
+      "breakpoints": true
     }
   ]
 }

@@ -626,6 +626,11 @@ describe('ssfEventMembers', () => {
       'admin'
     );
     expect(initiatingEntityOf({ category: 'user', actor: { type: 'system' } })).toBe('system');
+    // A person's deletion of their own account is an admin event no admin made (#692).
+    const person = { type: 'user' as const, id: '0192a000-0000-7000-8000-0000000000e3' };
+    const other = { type: 'user' as const, id: '0192a000-0000-7000-8000-0000000000e4' };
+    expect(initiatingEntityOf({ category: 'admin', actor: person, subject: person })).toBe('user');
+    expect(initiatingEntityOf({ category: 'admin', actor: person, subject: other })).toBe('admin');
     expect(initiatingEntityOf({ category: 'user', actor: { type: 'client' } })).toBeUndefined();
     expect(initiatingEntityOf({ category: 'user' })).toBeUndefined();
   });

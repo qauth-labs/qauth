@@ -93,6 +93,10 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // in `helpers/account-policies.ts`, #690), which no environment key seeds:
   // read by the account API's address read and change.
   'accounts.allowIdentifierChange',
+  // Whether a person deletes their own account (`accountPoliciesOf` in
+  // `helpers/account-policies.ts`, #692), which no environment key seeds:
+  // read by the account API's deletion and its preview.
+  'accounts.allowSelfDeletion',
   // The ceremony app's error page (`ceremonyErrorPageOf` in
   // `helpers/ceremony-error-page.ts`, #1106), seeded by
   // `CEREMONY_APP_ERROR_PAGE` (#1118): read by an upstream provider's

@@ -948,6 +948,10 @@ describe('sessions integration (real Postgres)', () => {
       await repo.create(session(lax, laxUser, { createdAt: now - 5 * HOUR, lastSeenAt: now }));
       expect(await repo.listLiveForUser(lax, laxUser, { ...live, limit: 10 })).toEqual([]);
       expect(await repo.listLiveForUser(other, user, { ...live, limit: 10 })).toEqual([]);
+      // The count is the list's, over every page (#692).
+      expect(await repo.countLiveForUser(realm, user, live)).toBe(3);
+      expect(await repo.countLiveForUser(lax, laxUser, live)).toBe(0);
+      expect(await repo.countLiveForUser(other, user, live)).toBe(0);
     });
 
     it('ends a user’s sessions but the one excepted and those created since the cut-off, returning their clients and spending their codes', async () => {

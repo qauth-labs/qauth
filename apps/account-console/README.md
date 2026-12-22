@@ -18,17 +18,18 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 
 ## Pages
 
-| Path               | What it shows                                                                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/signed-out`      | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing. |
-| `/`                | The overview: each section, with a line on what it holds.                                                                                                          |
-| `/profile`         | Profile (#690): the account's email address, with the link to change it. Its own fields come with #698. See below.                                                 |
-| `/profile/address` | The email address page (#690): the change of the address, with a code mailed to the new one. See below.                                                            |
-| `/security`        | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                |
-| `/security/…`      | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`). See below.                           |
-| `/sessions`        | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                        |
-| `/security-log`    | Security log (#689): the account's recent sign-ins and changes, by kind and a page at a time, and "This wasn't me" on a sign-in. See below.                        |
-| `/connected-apps`  | Connected apps (#691): the apps the person let use their account, a page at a time, and the removal of one's access. See below.                                    |
+| Path                       | What it shows                                                                                                                                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/signed-out`              | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed; `?deleted=true`: after the person deleted their account). With sign-in not set up (below) it says so and offers nothing. |
+| `/`                        | The overview: each section, with a line on what it holds.                                                                                                                                                                   |
+| `/profile`                 | Profile (#690): the account's email address, with the link to change it. Its own fields come with #698. See below.                                                                                                          |
+| `/profile/address`         | The email address page (#690): the change of the address, with a code mailed to the new one. See below.                                                                                                                     |
+| `/security`                | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                                                                         |
+| `/security/…`              | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`). See below.                                                                                    |
+| `/security/delete-account` | Account deletion (#692): what goes with the account, and its deletion. See below.                                                                                                                                           |
+| `/sessions`                | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                                                                                 |
+| `/security-log`            | Security log (#689): the account's recent sign-ins and changes, by kind and a page at a time, and "This wasn't me" on a sign-in. See below.                                                                                 |
+| `/connected-apps`          | Connected apps (#691): the apps the person let use their account, a page at a time, and the removal of one's access. See below.                                                                                             |
 
 A section route renders its loading state while its loader runs and its error state (`libs/ui`'s
 `ErrorPage`, with the request's trace id) when it fails, both inside the shell, so the navigation
@@ -316,6 +317,36 @@ travel only in the action route's `no-store` JSON and stay in the page's memory:
 address, a server-rendered page or a log. Done forgets them once the box is ticked, and `pagehide`
 forgets them before the browser's back-forward cache keeps the page.
 
+## Account deletion
+
+`/security/delete-account` (`src/components/account-deletion.tsx`), linked from the end of the
+sign-in and security section, reads the account API's `account.deletion.preview` on the server
+(`src/server/account-deletion.ts`) and says what goes with the account: how many browsers and
+devices are signed in, connected apps and ways of signing in it has and, for a developer alone, the
+apps and API keys they own. It also says what stays: the service's record of past activity, what
+an app was given, and the access an app already holds until it runs out.
+
+- **The typed confirmation:** the page asks for one word, in its own language (`delete` in
+  English), and reads it whatever its letter case and the spaces around it. Another word is said
+  under the field, and nothing opens. What the console sends is the contract's one value
+  (`delete-account`), only after the word was typed.
+- **Delete account…** then opens an alert dialog, which keeps the focus inside while it is open,
+  cannot be closed while the deletion is on its way, and gives the focus back to the button when it
+  closes. It says that nobody can undo this, and that the deletion goes on by itself after a new
+  sign-in.
+- The `account.delete` action deletes the account. The account API asks for a recent sign-in with
+  the account's strongest factor: the console keeps the confirmed deletion for it, as any
+  challenged action (below), and the resume runs it once.
+- **Once it is done** the console's session ends with the answer (`ended`, below), and the browser
+  goes to `/signed-out?deleted=true`, which says the account is deleted.
+- **An account only an admin deletes** (`allowed: false`: the realm turned
+  `accounts.allowSelfDeletion` off, or the account holds an admin role or owns the client of a
+  service account; the API does not say which) shows no list and no form, only to ask the
+  organization's administrator. A refusal that says so after the page was loaded (`403
+  disabled_by_realm`, `409 conflict`) shows the same.
+- Any other refusal is said above the list, and one that may have come after the account was
+  deleted says to reload the page: a deleted account's session leads to the signed-out page.
+
 ## Sign-in and sessions
 
 `src/server/console-auth.ts`, with `@qauth-labs/node`:
@@ -350,8 +381,9 @@ process's memory, so several instances of the console need sticky sessions.
 `POST /actions/account` (`src/server/account-actions.ts`) runs a change of a section for the
 signed-in person, and only the changes the sections register (`src/server/actions.ts`:
 `password.change`, `sessions.end`, `sessions.endOthers`, `sessions.endAll`, `passkeys.add`,
-`passkeys.rename`, `passkeys.remove`, `totp.enrol`, `totp.confirm`, `totp.remove` and
-`recoveryCodes.regenerate` so far): it is no
+`passkeys.rename`, `passkeys.remove`, `totp.enrol`, `totp.confirm`, `totp.remove`,
+`recoveryCodes.regenerate`, `securityLog.report`, `addressChange.start`, `addressChange.confirm`,
+`connectedApps.remove` and `account.delete` so far): it is no
 proxy to the account API. It takes JSON of 64 KiB at most, from the
 console's own pages, with the check value:
 
@@ -400,6 +432,13 @@ when a resumed action answers it; back on the page, the resume answers the kept 
 action's input (the passwords) is not kept past the action. A result that is gone by then (past its
 ten minutes, or kept by another instance of the console) is no change "not made": the change ran
 before the sign-in, so the shell says it may have been made and to check the page.
+
+An action that ends the person's account (`endsSignIn`, `account.delete`) leaves nobody to be signed
+in: once it is done, the console drops its session, revokes its refresh token, and answers
+`{ "kind": "ended", "name": …, "url": … }` with the `Set-Cookie` that removes the session cookie.
+The page follows the URL, a page open to a browser with no session, and so does the shell when a
+resumed action answers it. The browser is not sent to the realm's end-session endpoint: the realm
+ended its own session with the account.
 
 A kept action holds its input, the passwords of a password change among them, in the console's
 memory while its sign-in is on its way: past its ten minutes it is cleared within a minute, whether

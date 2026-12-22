@@ -458,13 +458,13 @@ export interface ConsentPage {
 
 /** What deleting the account removes. Audit and event records stay, apart from the account (ADR-018 §3). */
 export interface DeletionPreview {
-  /** Whether the realm lets the person delete the account. When it does not, only an admin deletes. */
+  /** Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. */
   allowed: boolean;
   /** Sessions that end. */
   sessions: number;
   /** Consents that go, with their refresh tokens. */
   consents: number;
-  /** Sign-in methods that go: password, passkeys, TOTP, recovery codes. */
+  /** Sign-in methods that go: the password, each passkey, TOTP, the recovery codes as one, and each linked account or wallet. */
   credentials: number;
   /** Developer clients the account owns, which go with it. */
   clients: number;
@@ -953,6 +953,7 @@ export interface Operations {
       400: Problem;
       401: Problem;
       403: Problem;
+      409: Problem;
       413: Problem;
       415: Problem;
       421: Problem;
@@ -1303,7 +1304,7 @@ export const OPERATIONS = {
     bodyMediaType: 'application/json',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
-    statuses: [204, 400, 401, 403, 413, 415, 421, 429, 500, 503],
+    statuses: [204, 400, 401, 403, 409, 413, 415, 421, 429, 500, 503],
     emptyStatuses: [204],
   },
   'account.notificationPreferences.get': {

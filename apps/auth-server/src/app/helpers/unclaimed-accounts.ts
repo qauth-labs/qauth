@@ -4,16 +4,22 @@ import {
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { endUserAuthSessions } from './auth-session';
+import {
+  type AccountRemovalRead,
+  endAccountForRemoval,
+  recordRemovedClients,
+  tidyRemovedAccount,
+} from './account-removal';
 import { eventClientIdOfEngineClient } from './interaction-record';
-import { deleteSessionSideRecord } from './session-side-record';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
  * THE END OF AN UNCLAIMED ACCOUNT AT THE FIRST MAILBOX PROOF (#641; ADR-017
  * Decision 8, PRO-17), as the sign-in engine's registration and reset run it
  * on the hosted pages (the web role) and at the authorization challenge
- * endpoint (the api role, #665), in one transaction:
+ * endpoint (the api role, #665), in one transaction. The steps around the
+ * deletion are the shared removal's (`account-removal.ts`), which a person's
+ * deletion of their own account runs too (#692):
  *
  * 1. The account and its password credential are locked while the account
  *    is unclaimed (`users_lock_unclaimed`, migration 0104): its password
@@ -44,17 +50,6 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  * the successor's id: not the ended account's holder.
  */
 
-/** Why the end's sessions are revoked: their account is deleted. Their back-channel notices carry it. */
-export const UNCLAIMED_END_SESSION_REASON = 'account_disabled';
-
-/** What the end reads under its lock, which its events name. */
-interface UnclaimedEndRead {
-  /** The ids of the sessions it ended. */
-  readonly sessions: readonly string[];
-  /** The clients the account owns as a developer in the realm, which the deletion removes. */
-  readonly clients: readonly { readonly clientId: string; readonly realmId: string }[];
-}
-
 /** What the server's end needs beside the process. */
 export interface ServerUnclaimedAccountOptions {
   /** The request of the round that ends the account: its events' request member. */
@@ -73,51 +68,18 @@ export function createServerUnclaimedAccounts(
   fastify: FastifyInstance,
   options: ServerUnclaimedAccountOptions
 ): UnclaimedAccounts {
-  return createRepositoryUnclaimedAccounts<EventTransaction, UnclaimedEndRead>(
+  return createRepositoryUnclaimedAccounts<EventTransaction, AccountRemovalRead>(
     { users: fastify.repositories.users },
     (work) => fastify.db.transaction(work),
     {
-      ending: async ({ realmId, userId }, tx) => {
-        const ended = await fastify.repositories.sessions.revokeForUser(
-          realmId,
-          userId,
-          UNCLAIMED_END_SESSION_REASON,
-          {},
-          tx
-        );
-        const clients = await fastify.repositories.oauthClients.listByDeveloper(
-          realmId,
-          userId,
-          tx
-        );
-        return {
-          sessions: ended.map(({ session }) => session.id),
-          clients: clients.map((client) => ({
-            clientId: client.clientId,
-            realmId: client.realmId,
-          })),
-        };
-      },
+      ending: ({ realmId, userId }, tx) => endAccountForRemoval(fastify, { realmId, userId }, tx),
       recorded: async ({ realmId, clientId, userId, successor, flow }, read, tx) => {
         const request = options.requestOf();
         if (request === undefined) {
           throw new Error('an unclaimed account ended outside the request that proved its mailbox');
         }
         const actor = { type: 'user' as const, id: successor };
-        for (const client of read.clients) {
-          await emitUserEvent(
-            request,
-            'urn:qauth:event:client.deleted:v1-rc.0',
-            {},
-            {
-              tx,
-              realmId: client.realmId,
-              subject: { type: 'client', id: client.clientId },
-              clientId: client.clientId,
-              actor,
-            }
-          );
-        }
+        await recordRemovedClients(request, read, actor, tx);
         await emitUserEvent(
           request,
           'urn:qauth:event:user.unclaimed_ended:v1-rc.0',
@@ -131,29 +93,11 @@ export function createServerUnclaimedAccounts(
           }
         );
       },
-      // Neither can undo the end, and neither may fail it: each failure is
-      // logged. A side record expires with its session.
-      committed: async ({ realmId, userId, identifier }, read) => {
-        const after = async (step: string, work: () => Promise<unknown>) => {
-          try {
-            await work();
-          } catch (error) {
-            fastify.log.error(
-              { err: error, realmId, step },
-              'an unclaimed account was ended, but a step after it failed'
-            );
-          }
-        };
-        for (const sid of read.sessions) {
-          await after('side_record', () => deleteSessionSideRecord(fastify, realmId, sid));
-        }
-        await after('auth_sessions', () =>
-          endUserAuthSessions(fastify.redis, realmId, userId, {
-            except: options.roundAuthSession?.(),
-          })
-        );
-        await after('failure_ladder', () => options.clearPasswordFailures(realmId, identifier));
-      },
+      committed: ({ realmId, userId, identifier }, read) =>
+        tidyRemovedAccount(fastify, { realmId, userId }, read, {
+          keepAuthSession: options.roundAuthSession?.(),
+          clearPasswordFailures: () => options.clearPasswordFailures(realmId, identifier),
+        }),
     }
   );
 }

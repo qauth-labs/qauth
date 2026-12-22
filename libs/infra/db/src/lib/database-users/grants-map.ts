@@ -508,9 +508,16 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // the lock that keeps anything from being added to the account until the
   // deletion commits, and the deletion, which refuses a service account's
   // account and one that holds an admin grant. `admin` holds no UPDATE and no
-  // DELETE on `users`.
-  '"users_lock_for_deletion"(uuid, uuid)': ['admin'],
+  // DELETE on `users`. The lock is a person's own deletion's too (#692).
+  '"users_lock_for_deletion"(uuid, uuid)': ['admin', 'api'],
   '"users_delete_account"(uuid, uuid)': ['admin'],
+  // A person's deletion of their own account through the account API
+  // (migration 0120, #692): whether the account is one its person may delete,
+  // which refuses a service account's and an admin's, and the deletion, which
+  // reads that again under the lock and takes the API keys and clients the
+  // account owns as a developer with it. `api` holds no DELETE on `users`.
+  '"users_self_deletion_allowed"(uuid, uuid)': ['api'],
+  '"users_delete_own_account"(uuid, uuid)': ['api'],
   // The admin API's account operations (migration 0098, #1322): an account
   // created with its invitation, the account locked for a change, its names
   // changed, and the account disabled or enabled. The writes refuse a service

@@ -796,11 +796,14 @@ export const consentSchema = object(
 export const deletionPreviewSchema = object(
   {
     allowed: boolean(
-      'Whether the realm lets the person delete the account. When it does not, only an admin deletes.'
+      'Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor.'
     ),
     sessions: count(10_000, 'Sessions that end.'),
     consents: count(10_000, 'Consents that go, with their refresh tokens.'),
-    credentials: count(1_000, 'Sign-in methods that go: password, passkeys, TOTP, recovery codes.'),
+    credentials: count(
+      1_000,
+      'Sign-in methods that go: the password, each passkey, TOTP, the recovery codes as one, and each linked account or wallet.'
+    ),
     clients: count(10_000, 'Developer clients the account owns, which go with it.'),
     apiKeys: count(10_000, 'API keys of those clients, which stop working.'),
   },

@@ -1,0 +1,505 @@
+# The account console's account deletion page (#692; ACC-12, ADR-020 §3), as the console draws it
+# (apps/account-console/src/components/account-deletion.tsx), in the shell of every signed-in page (drawn by
+# flows/account/console-sign-in/ui.yaml).
+#
+# - The page renders on the server and reads without JavaScript; the deletion runs in its script (script: actions),
+#   which posts JSON to the console's action route. Without it the page says that the deletion needs JavaScript, and its
+#   button stays disabled.
+# - What goes with the account is a list of names and values: the account, where the person is signed in, the connected
+#   apps, the ways they sign in and, for a developer alone, the apps they registered and their API keys, each with how
+#   many. One node stands here for each value.
+# - The word to type is named in the field's label, in the page's language. Another word is refused under the field,
+#   which takes the focus.
+# - The confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx), labelled by
+#   its title; it traps the focus, gives it back to the form's button when it closes, and cannot be closed while the
+#   deletion is on its way.
+# - What a deletion was answered is said above what goes, and takes the focus, since the dialog it was confirmed in is
+#   gone: the page's own answer, or the one the shell's resume read after a new sign-in. The outcome of a deletion that
+#   went through is the signed-out page's (flows/account/console-sign-in/ui.yaml).
+# - Not drawn: the shell, the line about JavaScript, and the page's loading and error states, which are every section's
+#   (flows/account/console-sign-in/ui.yaml).
+schema: delurio-graph/0
+kind: ui
+id: account.console-account-deletion
+flow: account.console-account-deletion
+status: captured
+title: The account console's account deletion page
+catalog: catalog/en.json
+locales: [en]
+task: { key: AccountDeletion.task }
+changes: { key: AccountDeletion.changes }
+samples:
+  count: '2'
+  word: delete
+  errorCode: too_many_requests
+
+focus:
+  wordRefused: wordField
+  dialogClosed: deleteOpen
+  deletionBlocked: blockedNote
+  deletionSignedOut: signedOutAlert
+  deletionRefused: refusedAlert
+  deletionUndecided: undecidedAlert
+
+nodes:
+  deletionPage:
+    type: page
+    component: Page
+    script: actions
+    frame: never
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+        account_deletion_page.blocked,
+        deletionBlocked,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:282
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountDeletion.back }
+    text: { key: AccountDeletion.back }
+    emits: NAVIGATE
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+        account_deletion_page.blocked,
+        deletionBlocked,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:284
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountDeletion.heading }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+        account_deletion_page.blocked,
+        deletionBlocked,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:287
+  # In place of the form, for an account that only an admin deletes; after a refused deletion it takes the focus.
+  blockedNote:
+    type: status
+    component: Status
+    tone: info
+    text: { key: AccountDeletion.blocked }
+    in: [account_deletion_page.blocked, deletionBlocked]
+    source: apps/account-console/src/components/account-deletion.tsx:292
+  intro:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.intro }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:288
+  # What the deletion was answered, above what goes; it takes the focus.
+  signedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AccountDeletion.signedOut }
+    in: [deletionSignedOut]
+    source: apps/account-console/src/components/account-action.tsx:231
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: AccountDeletion.refused, params: { errorCode: errorCode } }
+    in: [deletionRefused]
+    source: apps/account-console/src/components/account-deletion.tsx:115
+  undecidedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AccountDeletion.undecided, params: { errorCode: errorCode } }
+    in: [deletionUndecided]
+    source: apps/account-console/src/components/account-deletion.tsx:113
+  # What goes with the account.
+  goesHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountDeletion.goes.heading }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:61
+  accountLabel:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.account }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:67
+  accountValue:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.accountValue }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:68
+  sessionsLabel:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.sessions }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:72
+  sessionsValue:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.sessionsValue, params: { count: count } }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:73
+  consentsLabel:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.consents }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:77
+  consentsValue:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.consentsValue, params: { count: count } }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:78
+  credentialsLabel:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.credentials }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:82
+  credentialsValue:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.credentialsValue, params: { count: count } }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:83
+  # The next four are drawn for a developer alone, who owns an app or an API key.
+  clientsLabel:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.clients }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:90
+  clientsValue:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.clientsValue, params: { count: count } }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:91
+  apiKeysLabel:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.apiKeys }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:95
+  apiKeysValue:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.goes.apiKeysValue, params: { count: count } }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:96
+  staysNote:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.stays }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:102
+  mailNote:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.mail }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:103
+  # The form.
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountDeletion.form.heading }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:204
+  wordField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: AccountDeletion.form.label, params: { word: word } }
+    text: { key: AccountDeletion.form.label, params: { word: word } }
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:218
+  mistypedNote:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.form.mistyped, params: { word: word } }
+    in: [wordRefused]
+    source: apps/account-console/src/components/account-deletion.tsx:233
+  deleteOpen:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    tone: danger
+    name: { key: AccountDeletion.form.submit }
+    text: { key: AccountDeletion.form.submit }
+    emits: SUBMIT
+    in:
+      [
+        account_deletion_page.shown,
+        wordRefused,
+        confirming,
+        dialogClosed,
+        deletionSignedOut,
+        deletionRefused,
+        deletionUndecided,
+      ]
+    source: apps/account-console/src/components/account-deletion.tsx:237
+  # The dialog.
+  dialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: dialogTitle }
+    in: [confirming]
+    source: apps/account-console/src/components/account-deletion.tsx:131
+  dialogTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountDeletion.dialog.title }
+    in: [confirming]
+    source: apps/account-console/src/components/account-deletion.tsx:133
+  dialogBody:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.dialog.body }
+    in: [confirming]
+    source: apps/account-console/src/components/account-deletion.tsx:147
+  dialogSignIn:
+    type: text
+    component: Text
+    text: { key: AccountDeletion.dialog.signIn }
+    in: [confirming]
+    source: apps/account-console/src/components/account-deletion.tsx:148
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: AccountDeletion.dialog.cancel }
+    text: { key: AccountDeletion.dialog.cancel }
+    emits: CANCEL
+    in: [confirming]
+    source: apps/account-console/src/components/account-deletion.tsx:138
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: AccountDeletion.dialog.confirm }
+    text: { key: AccountDeletion.dialog.confirm }
+    emits: CONFIRM
+    in: [confirming]
+    source: apps/account-console/src/components/account-deletion.tsx:141
+
+edges:
+  - { labelledBy: [dialog, dialogTitle] }
+  - { returnsFocus: [dialog, deleteOpen] }
+
+rules:
+  - id: typed-then-confirmed
+    rule: >-
+      The account is deleted only after the person typed the word the page names and confirmed in the alert dialog;
+      another word, Keep my account and Escape send nothing.
+  - id: says-what-goes-first
+    rule: >-
+      The page says what goes with the account, how much of it, and what stays, before the form that deletes it; a
+      preview it cannot read fails the page.
+  - id: a-lost-answer-is-not-a-refusal
+    rule: >-
+      A deletion nothing answered says that the account may be deleted, never that it was not.
+  - id: no-reason-for-a-blocked-account
+    rule: >-
+      An account its person cannot delete is told to ask the administrator, the same whether the realm keeps deletions
+      for an admin or only an admin deletes this account.

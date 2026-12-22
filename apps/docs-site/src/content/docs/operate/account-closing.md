@@ -3,7 +3,7 @@ title: Account closing at a relying party
 description: Let a relying party that closes accounts on its own side delete each one on its realm at once, as a service account with the account-closer grant, with no approval, every session ended with its back-channel logouts, and retries that answer as the first call.
 sidebar:
   order: 17
-lastVerified: '2026-11-16'
+lastVerified: '2026-12-22'
 ---
 
 Some relying parties own account closing. The person closes the account at
@@ -23,13 +23,24 @@ Decision 7, amended 2026-11-16).
 
 ## Keep account closing at the relying party
 
-This release has no self-service account deletion: an account is deleted
-only through the admin API, so it closes only where the relying party closes
-it. Self-service deletion comes later, with a switch per realm
-([ADR-020](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/) §3,
-[#692](https://github.com/qauth-labs/qauth/issues/692)). Once it ships,
-switch it off on a realm whose relying party owns account closing, so that a
-person cannot delete the account behind the app's back.
+A person may delete their own account in the account console and through the
+account API ([When a person deletes their own account](/operate/accounts/#when-a-person-deletes-their-own-account)).
+The realm policy `accounts.allowSelfDeletion` decides it, and it is on by
+default ([Realm policies](/reference/realm-policies/)). Switch it off on a
+realm whose relying party owns account closing, so that a person cannot
+delete the account behind the app's back:
+
+```http
+PATCH /admin/v1-rc.0/realms/<realm id>/policies
+Content-Type: application/merge-patch+json
+If-Match: "<the realm's ETag>"
+
+{ "accounts": { "allowSelfDeletion": false } }
+```
+
+The account API then answers `403` `disabled_by_realm`, the console tells the
+person to ask an admin, and the account closes only through the admin API,
+where the relying party closes it.
 
 ## Create the service account with the grant
 

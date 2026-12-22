@@ -65,6 +65,13 @@
  *   with no fresh sign-in asked: a page at a time, each app named by the
  *   client display rules, and a consent that is another person's, or was
  *   removed before, is `not_found`.
+ *   It says what deleting an account removes and deletes it as QAuth does
+ *   (#692), the deletion with a fresh sign-in asked: a request that does not
+ *   confirm is a `validation_error`, and a realm a test has keep deletion for
+ *   an admin refuses it (`disabled_by_realm`). A deletion ends the account's
+ *   sessions, its access and refresh tokens and its consents, and mails its
+ *   address, if any, the "account deleted" notice; its tokens are then no
+ *   tokens of anyone's.
  * - For a browser (`browser`, the browser checks' server alone): the person a
  *   {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, so a check can
  *   sign in a person of its own, and the passkey set-up is a page on
@@ -534,7 +541,7 @@ export interface FakeMail {
   readonly to: string;
   /** The account it is about. */
   readonly account: string;
-  readonly kind: 'address-code' | 'account-exists' | 'address-changed';
+  readonly kind: 'address-code' | 'account-exists' | 'address-changed' | 'account-deleted';
   /** The code of an `address-code` mail. */
   readonly code?: string;
 }
@@ -825,6 +832,15 @@ export interface FakeAccountRealm {
   consentsOf(subject: string): readonly FakeConsent[];
   /** Give `subject` these consents, from now on. */
   setConsents(subject: string, consents: readonly FakeConsent[]): void;
+  /** Whether only an admin deletes an account from now on (`accounts.allowSelfDeletion` off). */
+  blockSelfDeletion(blocked: boolean): void;
+  /** Give `subject` this many clients and API keys of their own as a developer, from now on. */
+  setDeveloperOwned(
+    subject: string,
+    owned: { readonly clients: number; readonly apiKeys: number }
+  ): void;
+  /** Whether `subject` deleted their account. */
+  accountDeleted(subject: string): boolean;
 }
 
 /** A private JWK and its public half, for the console's client. */
@@ -963,6 +979,10 @@ export async function createFakeAccountRealm(
     const app = totpApps.get(subject);
     return app === undefined ? signInMethods(subject).totp.enabled : app !== null;
   };
+  let selfDeletionBlocked = false;
+  /** What each developer owns, once a test said so. */
+  const developerOwned = new Map<string, { readonly clients: number; readonly apiKeys: number }>();
+  const deletedAccounts = new Set<string>();
   /** `subject`'s passkeys, the newest first. */
   const consents = new Map<string, readonly FakeConsent[]>();
   const consentsHeld = (subject: string): readonly FakeConsent[] =>
@@ -1615,6 +1635,68 @@ document.getElementById('create').addEventListener('click', async () => {
     return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   }
 
+  /** `GET /deletion`, as QAuth answers it: whether the person may delete the account, and what goes. */
+  function previewDeletion(held: IssuedToken): Response {
+    const { subject } = held;
+    const methods = methodsAnswered(subject);
+    return json(
+      200,
+      {
+        allowed: !selfDeletionBlocked,
+        sessions: sessions.filter((session) => session.subject === subject && !session.ended)
+          .length,
+        consents: consentsHeld(subject).length,
+        credentials:
+          (methods.password.set ? 1 : 0) +
+          methods.passkeys.count +
+          (methods.totp.enabled ? 1 : 0) +
+          (methods.recoveryCodes.remaining > 0 ? 1 : 0) +
+          methods.linkedAccounts.count,
+        ...(developerOwned.get(subject) ?? { clients: 0, apiKeys: 0 }),
+      },
+      { 'cache-control': 'no-store' }
+    );
+  }
+
+  /**
+   * `POST /deletion`, as QAuth answers it: a recent sign-in, the
+   * confirmation, the realm's rule, then the account and everything of it.
+   */
+  function deleteAccount(held: IssuedToken, text: string): Response {
+    const challenged = freshChallenge(held);
+    if (challenged !== undefined) return challenged;
+    const { subject } = held;
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = undefined;
+    }
+    if (JSON.stringify(body) !== '{"confirmation":"delete-account"}') {
+      return problem(400, 'validation_error', 'Bad Request', {
+        errors: [{ field: 'confirmation', reason: 'invalid' }],
+      });
+    }
+    if (selfDeletionBlocked) return problem(403, 'disabled_by_realm', 'Forbidden');
+    const { contactAddress } = addressesHeld(subject);
+    for (const session of sessions) {
+      if (session.subject === subject && !session.ended) endSession(session);
+    }
+    for (const token of refreshTokens.values()) {
+      if (token.subject === subject) token.used = true;
+    }
+    for (const [token, value] of accessTokens) {
+      if (value.subject === subject) accessTokens.delete(token);
+    }
+    consents.set(subject, []);
+    deletedAccounts.add(subject);
+    if (contactAddress !== null) {
+      mail.push({ to: contactAddress, account: subject, kind: 'account-deleted' });
+    }
+    changes.push({ subject, method: 'POST', path: '/deletion', body });
+    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+  }
+
   /** The account API: a live Bearer token, then a read at once or a change with a recent sign-in. */
   function account(request: Request, text: string): Response {
     if (failure !== undefined) {
@@ -1684,6 +1766,8 @@ document.getElementById('create').addEventListener('click', async () => {
     if (request.method === 'POST' && path.startsWith('/address-change')) {
       return changeAddress(held, path, text);
     }
+    if (request.method === 'GET' && path === '/deletion') return previewDeletion(held);
+    if (request.method === 'POST' && path === '/deletion') return deleteAccount(held, text);
     if (request.method === 'GET' && path === '/passkeys') {
       return listPasskeys(held, url.searchParams);
     }
@@ -2069,5 +2153,12 @@ document.getElementById('create').addEventListener('click', async () => {
     setConsents(subject, list) {
       consents.set(subject, [...list]);
     },
+    blockSelfDeletion(blocked) {
+      selfDeletionBlocked = blocked;
+    },
+    setDeveloperOwned(subject, owned) {
+      developerOwned.set(subject, { ...owned });
+    },
+    accountDeleted: (subject) => deletedAccounts.has(subject),
   };
 }

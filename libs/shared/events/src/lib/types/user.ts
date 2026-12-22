@@ -128,14 +128,14 @@ export const userSignedOut = defineEventType({
   rc: 0,
   title: 'Signed out',
   description:
-    'A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended on the hosted account page or through the account API, or every session of the user at `POST /auth/logout` or at "sign out everywhere" on the hosted account page or the account API. A "sign out everywhere" that kept the session the person was using records one event per session it ended.',
+    'A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended on the hosted account page or through the account API, or every session of the user at `POST /auth/logout`, at "sign out everywhere" on the hosted account page or the account API, or as they deleted their own account through the account API, just before its `user.deleted`. A "sign out everywhere" that kept the session the person was using records one event per session it ended.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
   subject: 'user',
   data: z.strictObject({
     sid: recordId(
-      'The browser session this sign-out ended, when it ended one: the `sid` its ID tokens carry (#549). Absent when the sign-out ended every session of the user, as `POST /auth/logout` and "sign out everywhere" do; present on each event of a "sign out everywhere" that kept one session.'
+      'The browser session this sign-out ended, when it ended one: the `sid` its ID tokens carry (#549). Absent when the sign-out ended every session of the user, as `POST /auth/logout`, "sign out everywhere" and the deletion of their own account do; present on each event of a "sign out everywhere" that kept one session.'
     ).optional(),
   }),
   security: true,
@@ -460,11 +460,15 @@ export const userSessionRevoked = defineEventType({
 });
 
 /**
- * An admin deleted an account (ADR-020 §3, #681): the admin API's security
- * operation `users.delete`, run with its approval. Recorded in the
- * transaction of the deletion, after the `user.session_revoked` of each
- * session it ended; the subject is the account, which no longer exists, and
- * the actor the admin or the service account that filed it.
+ * An account was deleted (ADR-020 §3), by an admin (#681): the admin API's
+ * security operation `users.delete`, run with its approval, whose actor is
+ * the admin or the service account that filed it; or by its own person
+ * (#692): the account API's `account.deletion.create`, whose actor is the
+ * account itself, the event's subject. Recorded in the transaction of the
+ * deletion, after the `user.session_revoked` of each session an admin's
+ * deletion ended, or the `user.signed_out` of a person's; the subject no
+ * longer exists. One type for both: what happened to the account, and what
+ * a receiver does about it, is the same.
  */
 export const userDeleted = defineEventType({
   name: 'user.deleted',
@@ -472,7 +476,7 @@ export const userDeleted = defineEventType({
   rc: 0,
   title: 'Account deleted',
   description:
-    'An admin deleted an account, at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included. Every session it held ended first, in the same transaction, each with a `user.session_revoked`, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.',
+    'An admin deleted an account, or a person deleted their own through the account API, whose event names the account as its actor too. The deletion is at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included, and, when the person deleted it, the clients and API keys it owned as a developer, each client with a `client.deleted`. Every session it held ended first, in the same transaction, each with a `user.session_revoked` when an admin deleted it and all with one `user.signed_out` when the person did, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.',
   category: 'admin',
   severity: 'warning',
   since: 'v0.2.8',

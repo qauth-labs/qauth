@@ -36,7 +36,7 @@ It carries no `sub` and no `exp` (SSF 1.0 §4.1.2, §4.1.7). Its header names th
 ## Common members
 
 Every mapped event carries `event_timestamp`, the time the event happened in seconds (CAEP
-1.0 §2). It carries `initiating_entity` when QAuth knows who invoked it: `user` for a person acting on their own account, `admin` for an administrator (a person acting on an admin event, or an operator on the server host), and `system` for QAuth itself. A client acting for itself names none.
+1.0 §2). It carries `initiating_entity` when QAuth knows who invoked it: `user` for a person acting on their own account, `admin` for an administrator (a person acting on another account in an admin event, or an operator on the server host), and `system` for QAuth itself. A client acting for itself names none.
 A mapping may fix it instead, as the replay policy does.
 
 ## Subjects

@@ -110,6 +110,25 @@ describe('createUsersRepository — malformed ids', () => {
     for (const query of queries) expect(query.values).toEqual([REALM_ID, id]);
   });
 
+  it('asks and deletes a person’s own account through the definer functions of migration 0120, by the realm (#692)', async () => {
+    const { db, queries } = createRecordingDb();
+    const users = createUsersRepository(db);
+    const id = '019a0b9e-4c2f-7d31-9f6e-2b8c4d5e6f70';
+
+    // The recording database returns no row: no such account, so neither.
+    await expect(users.selfDeletionAllowed(REALM_ID, id)).resolves.toBe(false);
+    await expect(users.deleteOwnAccount(REALM_ID, id, db)).resolves.toBe(false);
+    // A malformed id reaches no function.
+    await expect(users.selfDeletionAllowed(REALM_ID, 'not-an-id')).resolves.toBe(false);
+    await expect(users.deleteOwnAccount(REALM_ID, 'not-an-id', db)).resolves.toBe(false);
+
+    expect(queries.map((query) => query.text)).toEqual([
+      'select "users_self_deletion_allowed"($1::uuid, $2::uuid) as "allowed"',
+      'select "id" from "users_delete_own_account"($1::uuid, $2::uuid)',
+    ]);
+    for (const query of queries) expect(query.values).toEqual([REALM_ID, id]);
+  });
+
   it('locks and ends an unclaimed account through the definer functions of migration 0104, by the realm and the address (#641)', async () => {
     const { db, queries } = createRecordingDb();
     const users = createUsersRepository(db);

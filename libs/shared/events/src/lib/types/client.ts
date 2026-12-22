@@ -94,7 +94,8 @@ export const clientDeleted = defineEventType({
   version: 1,
   rc: 0,
   title: 'Client deleted',
-  description: 'A developer or an admin deleted a client.',
+  description:
+    'A developer or an admin deleted a client, or it went with the account of the developer who owned it: one the person deleted, or an unclaimed one that ended.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,

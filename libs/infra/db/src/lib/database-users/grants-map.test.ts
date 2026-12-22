@@ -308,7 +308,8 @@ describe('the grants map (#498)', () => {
   });
 
   it("gives admin users.delete's two functions and the session ending it reuses, never a table delete of an account (#681)", () => {
-    expect(FUNCTION_GRANTS['"users_lock_for_deletion"(uuid, uuid)']).toEqual(['admin']);
+    // The lock is shared with a person's own deletion, on `api` (#692).
+    expect(FUNCTION_GRANTS['"users_lock_for_deletion"(uuid, uuid)']).toEqual(['admin', 'api']);
     expect(FUNCTION_GRANTS['"users_delete_account"(uuid, uuid)']).toEqual(['admin']);
     // What the sessions repository's `revokeForUser` runs: lock and revoke
     // the sessions, delete and return their registry rows, spend their codes.
@@ -330,6 +331,14 @@ describe('the grants map (#498)', () => {
     expect(
       FUNCTION_GRANTS['"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)']
     ).toEqual(['admin']);
+  });
+
+  it("gives api a person's own deletion through its functions alone, never a table delete of an account (#692)", () => {
+    expect(FUNCTION_GRANTS['"users_self_deletion_allowed"(uuid, uuid)']).toEqual(['api']);
+    expect(FUNCTION_GRANTS['"users_delete_own_account"(uuid, uuid)']).toEqual(['api']);
+    // The admin's deletion, which skips a person's own rule, stays the admin role's.
+    expect(FUNCTION_GRANTS['"users_delete_account"(uuid, uuid)']).toEqual(['admin']);
+    expect(privilegesOf('api', 'users')).not.toContain('DELETE');
   });
 
   it('gives admin the account functions of 0098 and reads alone of what its user list shows (#1322)', () => {

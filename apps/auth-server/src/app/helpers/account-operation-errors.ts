@@ -170,9 +170,27 @@ export class AddressChangeConflictError extends Error {
 }
 
 /**
+ * A person's deletion of an account only an admin deletes, whatever the
+ * realm's policy says (#692): `409`, the `conflict` problem document, for one
+ * that holds an admin role or owns a client a service account uses.
+ */
+export class SelfDeletionConflictError extends Error {
+  readonly statusCode = 409;
+  readonly code = 'CONFLICT';
+
+  constructor() {
+    super(
+      'Only an admin deletes this account: it holds an admin role or a service account’s client.'
+    );
+    this.name = 'SelfDeletionConflictError';
+  }
+}
+
+/**
  * A change the realm's policy keeps for an admin (#690): `403`, the
  * `disabled_by_realm` problem document, such as a sign-in address change
- * where the realm's `accounts.allowIdentifierChange` is off.
+ * where the realm's `accounts.allowIdentifierChange` is off, or a person's
+ * deletion of their account where `accounts.allowSelfDeletion` is (#692).
  */
 export class DisabledByRealmError extends Error {
   readonly statusCode = 403;

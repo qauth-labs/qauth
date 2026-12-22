@@ -72,6 +72,12 @@ import { LOGIN_PATH, SETUP_PASSKEY_ACTION } from './console-auth';
  * ({@link AccountAction.refusedOnChallenge}): a challenge then keeps nothing
  * and refuses it (`401 insufficient_user_authentication`), and its page says
  * how to start again.
+ *
+ * An action that ends the person's account (#692) leaves nobody to be signed
+ * in. It names the console page that says so
+ * ({@link AccountAction.endsSignIn}): once it is done the runner answers
+ * `ended` with that page, the action route drops the console's session and its
+ * cookie with the same answer (`handler.ts`), and the page follows it.
  */
 
 /** How long an action waits for its sign-in: the realm's sign-in pages take minutes, not hours. */
@@ -153,6 +159,12 @@ export interface AccountAction {
    * `401 insufficient_user_authentication`, with nothing kept.
    */
   readonly refusedOnChallenge?: boolean;
+  /**
+   * The console's page, open to a browser with no session, that an action
+   * which ends the account leads to once it is done (#692): the runner answers
+   * `ended` with it, and the console's session ends with the answer.
+   */
+  readonly endsSignIn?: string;
 }
 
 /**
@@ -242,6 +254,16 @@ export type ActionResult =
        * to read the kept result.
        */
       readonly kind: 'setUpPasskey';
+      readonly url: string;
+    }
+  | {
+      /**
+       * Done, and the account with it (#692): the console's session ends with
+       * this answer, and the page follows at once to the one that says so.
+       */
+      readonly kind: 'ended';
+      /** The action that was done, as the page named it. */
+      readonly name: string;
       readonly url: string;
     }
   | {
@@ -475,6 +497,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         name,
       };
     }
+    if (action.endsSignIn !== undefined) return { kind: 'ended', name, url: action.endsSignIn };
     const done: ActionResult = { kind: 'done', name, data };
     if (action.setsUpPasskey === true) {
       // Nothing changed yet: the realm's pages add the passkey, and the page

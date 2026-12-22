@@ -14,7 +14,7 @@ The contract is one OpenAPI 3.1 document, [openapi.json](/account/v1-rc.1/openap
 
 ## Status
 
-- This document is the contract, published before the implementation. The auth server serves twenty-three of its operations today: `account.consents.list` and `account.consents.delete`, `account.linkedAccounts.list` and `account.linkedAccounts.delete`, `account.signInMethods.get` and `account.password.change`, `account.passkeys.list`, `account.passkeys.get`, `account.passkeys.update` and `account.passkeys.delete`, `account.totp.enrollment.create`, `account.totp.enrollment.confirm` and `account.totp.delete`, `account.recoveryCodes.get` and `account.recoveryCodes.regenerate`, `account.sessions.list`, `account.sessions.delete` and `account.sessions.endAll`, `account.securityLog.list` and `account.securityLog.report`, and `account.addresses.get`, `account.addressChange.create` and `account.addressChange.confirm`; the others arrive with the account console’s backend. The served operations still answer errors with the auth server’s general problem document, which may carry `detail` and `errors[].message`; the implementation of this contract narrows them to its problem document. It also narrows what the two consent operations send beyond that: `client_name` is the name the client registered, which no display rule has checked, so a console names an app by `client`; and the path accepts an id in capital letters.
+- This document is the contract, published before the implementation. The auth server serves twenty-five of its operations today: `account.consents.list` and `account.consents.delete`, `account.linkedAccounts.list` and `account.linkedAccounts.delete`, `account.signInMethods.get` and `account.password.change`, `account.passkeys.list`, `account.passkeys.get`, `account.passkeys.update` and `account.passkeys.delete`, `account.totp.enrollment.create`, `account.totp.enrollment.confirm` and `account.totp.delete`, `account.recoveryCodes.get` and `account.recoveryCodes.regenerate`, `account.sessions.list`, `account.sessions.delete` and `account.sessions.endAll`, `account.securityLog.list` and `account.securityLog.report`, `account.addresses.get`, `account.addressChange.create` and `account.addressChange.confirm`, and `account.deletion.get` and `account.deletion.create`; the others arrive with the account console’s backend. The served operations still answer errors with the auth server’s general problem document, which may carry `detail` and `errors[].message`; the implementation of this contract narrows them to its problem document. It also narrows what the two consent operations send beyond that: `client_name` is the name the client registered, which no display rule has checked, so a console names an app by `client`; and the path accepts an id in capital letters.
 - The account console calls `account.consents.*` for a person’s connected apps (ADR-020 §3). They replaced `DELETE /consents/{id}`, `GET /api/consents` and `DELETE /api/consents/{id}`, which are removed. `GET /consents` is still there, deprecated: `POST /auth/link/wallet` takes its CSRF token from that list, and it goes once wallet linking has another source for the token.
 - `/developer/v1-rc.0/consents` lists and revokes the same consents with a developer-audience token, for the developer portal. Retiring it is a change of that family’s own contract.
 
@@ -138,10 +138,10 @@ The apps the person consented to, and their revocation.
 
 Deleting the account.
 
-| Operation                                      | Request          | Fresh authentication | Act-chain token | Success | Its own codes       |
-| ---------------------------------------------- | ---------------- | -------------------- | --------------- | ------- | ------------------- |
-| Preview the deletion (`account.deletion.get`)  | `GET /deletion`  | —                    | Accepted        | 200     | —                   |
-| Delete the account (`account.deletion.create`) | `POST /deletion` | Strongest factor     | Refused         | 204     | `disabled_by_realm` |
+| Operation                                      | Request          | Fresh authentication | Act-chain token | Success | Its own codes                   |
+| ---------------------------------------------- | ---------------- | -------------------- | --------------- | ------- | ------------------------------- |
+| Preview the deletion (`account.deletion.get`)  | `GET /deletion`  | —                    | Accepted        | 200     | —                               |
+| Delete the account (`account.deletion.create`) | `POST /deletion` | Strongest factor     | Refused         | 204     | `disabled_by_realm`, `conflict` |
 
 ### Notifications
 

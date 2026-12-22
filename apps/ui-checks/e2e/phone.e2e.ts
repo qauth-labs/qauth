@@ -81,6 +81,30 @@ for (const width of PHONE_WIDTHS) {
   });
 }
 
+// #692: the account console's account deletion dialog, which the typed word and a press open, at 360
+// and 320 px. Nothing is deleted: every check of the console shares the one person's account.
+const ACCOUNT_DELETION = TARGETS.find(
+  (target) => target.id === 'account-console/security-delete-account'
+);
+for (const width of PHONE_WIDTHS) {
+  test(`account-console/security-delete-account, the delete account dialog at ${width} px`, async ({
+    page,
+  }) => {
+    test.skip(ACCOUNT_DELETION === undefined, 'the account console is not among the apps checked');
+    const deletion = ACCOUNT_DELETION as NonNullable<typeof ACCOUNT_DELETION>;
+    await checkPhone(page, deletion.url, width, {
+      id: deletion.id,
+      prepare: async (loaded) => {
+        await loaded.getByLabel('Type “delete” to confirm').fill('delete');
+        await loaded.getByRole('button', { name: 'Delete account…' }).click();
+        await expect(
+          loaded.getByRole('alertdialog', { name: 'Delete your account for good?' })
+        ).toBeVisible();
+      },
+    });
+  });
+}
+
 // #686: the account console's passkey dialogs, which a press opens, at 360 and 320 px: the rename
 // and the removal's confirmation. Nothing is sent: the passkeys are the checks' preview.
 const ACCOUNT_PASSKEYS = TARGETS.find(

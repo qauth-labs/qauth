@@ -35,5 +35,8 @@
   "Security.change.undecided": "We could not tell whether your change was made ({errorCode}). Reload this page and check it before you make the change again.",
   "Security.change.signInAgain": "For this change, sign in again: it needs a recent sign-in.",
   "Security.change.changed": "Your password is changed. You stay signed in here, and you were signed out on other browsers and devices. Apps that use your account must sign in again once the access they hold runs out.",
-  "Security.change.submit": "Change password"
+  "Security.change.submit": "Change password",
+  "Security.delete.heading": "Delete your account",
+  "Security.delete.lead": "See what goes with your account, then delete it for good.",
+  "Security.delete.link": "Go to account deletion"
 }

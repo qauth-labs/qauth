@@ -165,6 +165,22 @@
       "environmentBound": false
     },
     {
+      "path": "accounts.allowSelfDeletion",
+      "summary": "Whether a person may delete their own account through the account API, after a fresh sign-in with their strongest factor and a typed confirmation; off, only an admin deletes it, as is always so for an account that administers the realm.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
+      "default": true,
+      "secret": false,
+      "direction": "false-is-stricter",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
       "path": "accounts.newFactorWindowDays",
       "summary": "How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",

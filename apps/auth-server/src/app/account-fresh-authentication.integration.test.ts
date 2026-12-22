@@ -39,8 +39,8 @@ import {
  * the guard lets the call through, the handler answers 404. The
  * authenticator app's enrolment and removal and the recovery-code
  * regeneration are served (#1109) and called on their routes too. So is the
- * start of an address change (#690): once the guard lets a call through, it
- * refuses the empty body (400).
+ * start of an address change (#690), and the deletion (#692): once the guard
+ * lets a call through, each refuses the empty body (400).
  * Tokens are minted as the
  * code exchange mints the account API's (`auth_time`, `amr`, `sid`); the
  * recovery-code suite (`recovery-codes.integration.test.ts`) walks the same
@@ -59,10 +59,8 @@ const PASSKEY_ID = '00000000-0000-4000-8000-0000000000e1';
 const PROBED = [
   // The credentials' operations are served and called where they are: the
   // password change (#1107), the passkey removal and rename (#1108), the
-  // authenticator app and the recovery codes (#1109), and the address change
-  // (#690).
-  // Deleting the account.
-  'account.deletion.create',
+  // authenticator app and the recovery codes (#1109), the address change
+  // (#690), and the deletion (#692).
   // An operation that asks for nothing.
   'account.profile.get',
 ] as const;
@@ -76,7 +74,8 @@ type ServedOperation =
   | 'account.totp.enrollment.create'
   | 'account.totp.delete'
   | 'account.recoveryCodes.regenerate'
-  | 'account.addressChange.create';
+  | 'account.addressChange.create'
+  | 'account.deletion.create';
 type CalledOperation = ProbedOperation | ServedOperation;
 
 /** The operation's path with its parameters filled, under the account prefix. */
@@ -249,8 +248,8 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     expect(response.json()).toMatchObject({ code: 'not_found' });
   }
 
-  /** The served start of an address change, past its guard: the empty body holds no address. */
-  function expectAddressChangePastGuard(response: LightMyRequestResponse): void {
+  /** A served change that reads a body, past its guard: the empty one holds no address, or no confirmation. */
+  function expectBodyRefusedPastGuard(response: LightMyRequestResponse): void {
     expect(response.statusCode, response.body).toBe(400);
     expect(response.json()).toMatchObject({ code: 'validation_error' });
   }
@@ -286,7 +285,7 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     // then the strongest factor. The served address change (#690) goes on
     // to read its body.
     const other = await account();
-    expectAddressChangePastGuard(
+    expectBodyRefusedPastGuard(
       await call(
         'account.addressChange.create',
         await token(other, { authTime: signedInAgo(10), amr: ['pwd'] })
@@ -298,10 +297,8 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     const userId = await account({ passkey: true });
     const fresh = await token(userId, { authTime: signedInAgo(5), amr: ['pop', 'mfa'] });
 
-    const deletion = await call('account.deletion.create', fresh);
-    expect(deletion.statusCode, deletion.body).toBe(200);
-    expect(deletion.json()).toEqual({ ran: 'account.deletion.create' });
-    expectAddressChangePastGuard(await call('account.addressChange.create', fresh));
+    expectBodyRefusedPastGuard(await call('account.deletion.create', fresh));
+    expectBodyRefusedPastGuard(await call('account.addressChange.create', fresh));
     // The served regeneration (#1109): the passkey stands behind a set.
     const regenerated = await call('account.recoveryCodes.regenerate', fresh);
     expect(regenerated.statusCode, regenerated.body).toBe(200);

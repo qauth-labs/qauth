@@ -135,6 +135,12 @@ What a stream hears when an operator switches something off ([Accounts](/operate
   receiver after a later one, so a receiver does not rely on their order. The account's consents
   and refresh tokens go with it, so the sweep deletes the subject once both have reached the
   stream.
+- **An account its person deleted** (`account.deletion.create` of the account API,
+  [Accounts](/operate/accounts/#when-a-person-deletes-their-own-account)). The stream receives one
+  CAEP `session-revoked` for the user, which names no session and covers every one, and RISC
+  `account-purged`, with `initiating_entity` `user`. An account with no live session sends only the
+  second. The consents and refresh tokens go with the account here too, so the sweep deletes the
+  subject the same way.
 - **An account disabled by hand** (`UPDATE users SET enabled = false`). Nothing is sent: no event
   is recorded. QAuth still refuses everything the account held at its next use, but a receiver
   that verifies tokens itself does not hear of it. Use the tool.

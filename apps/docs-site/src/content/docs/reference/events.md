@@ -367,7 +367,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.signed_out v1-rc.0
 
-**Signed out.** A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended on the hosted account page or through the account API, or every session of the user at `POST /auth/logout` or at "sign out everywhere" on the hosted account page or the account API. A "sign out everywhere" that kept the session the person was using records one event per session it ended.
+**Signed out.** A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended on the hosted account page or through the account API, or every session of the user at `POST /auth/logout`, at "sign out everywhere" on the hosted account page or the account API, or as they deleted their own account through the account API, just before its `user.deleted`. A "sign out everywhere" that kept the session the person was using records one event per session it ended.
 
 - Identifier: `urn:qauth:event:user.signed_out:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -375,9 +375,9 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [user.signed_out.v1-rc.0.json](/schemas/events/user.signed_out.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/session-revoked` ([SSF events](/reference/ssf-events/))
 
-| Member | Type | Required | Meaning                                                                                                                                                                                                                                                                                  |
-| ------ | ---- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sid`  | UUID | no       | The browser session this sign-out ended, when it ended one: the `sid` its ID tokens carry (#549). Absent when the sign-out ended every session of the user, as `POST /auth/logout` and "sign out everywhere" do; present on each event of a "sign out everywhere" that kept one session. |
+| Member | Type | Required | Meaning                                                                                                                                                                                                                                                                                                                     |
+| ------ | ---- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sid`  | UUID | no       | The browser session this sign-out ended, when it ended one: the `sid` its ID tokens carry (#549). Absent when the sign-out ended every session of the user, as `POST /auth/logout`, "sign out everywhere" and the deletion of their own account do; present on each event of a "sign out everywhere" that kept one session. |
 
 ### user.new_device_seen v1-rc.0
 
@@ -788,7 +788,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.deleted v1-rc.0
 
-**Account deleted.** An admin deleted an account, at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included. Every session it held ended first, in the same transaction, each with a `user.session_revoked`, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.
+**Account deleted.** An admin deleted an account, or a person deleted their own through the account API, whose event names the account as its actor too. The deletion is at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included, and, when the person deleted it, the clients and API keys it owned as a developer, each client with a `client.deleted`. Every session it held ended first, in the same transaction, each with a `user.session_revoked` when an admin deleted it and all with one `user.signed_out` when the person did, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.
 
 - Identifier: `urn:qauth:event:user.deleted:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.8
@@ -1185,7 +1185,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### client.deleted v1-rc.0
 
-**Client deleted.** A developer or an admin deleted a client.
+**Client deleted.** A developer or an admin deleted a client, or it went with the account of the developer who owned it: one the person deleted, or an unclaimed one that ended.
 
 - Identifier: `urn:qauth:event:client.deleted:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0

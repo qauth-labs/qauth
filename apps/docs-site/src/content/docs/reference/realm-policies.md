@@ -3,7 +3,7 @@ title: Realm policies
 description: Every realm policy field with its default, the environment key that seeds it, which way is stricter and when a change is a security operation, generated from the schema in libs/server/realm-policy.
 sidebar:
   order: 8
-lastVerified: '2026-12-18'
+lastVerified: '2026-12-22'
 ---
 
 <!-- Generated from libs/server/realm-policy by its tests. Do not edit by hand: change the schema and run `pnpm nx test docs-checks -- -u`. -->
@@ -21,7 +21,7 @@ scopes a dynamically registered client may hold, whether and from which hosts th
 Client ID Metadata Document, the mail transport and sender, whether the hosted sign-in offers a
 passkey after a password sign-in, the ceremony app's error page, whether a resource server a
 developer registers waits for an admin's approval, and whether a person may change the address
-their account signs in with. The rest are still read from
+their account signs in with or delete their account. The rest are still read from
 the environment, for every realm: the verification link's lifetime and resend rule. The
 `admin` group, which no environment key seeds, is read from the realm row as well: the two-admin
 rule reads its operations, and the operator realm's token endpoint its trusted workload issuers,
@@ -112,6 +112,7 @@ needs what its strictest change needs.
 | `accounts.requireVerifiedAccount` | `true`  | `REQUIRE_VERIFIED_ACCOUNT` | `true`        | `security` when loosened (`credential-path`), else `write` | Whether the legacy login routes (`POST /auth/login`, `POST /ui/login`) refuse an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says.                                      |
 | `accounts.allowSignUp`            | `false` | `ALLOW_SIGN_UP`            | `false`       | `security` when loosened (`credential-path`), else `write` | Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`), or through the legacy `POST /auth/register` (since 0.2.1; it answers 403 while this is off). |
 | `accounts.allowIdentifierChange`  | `true`  | none                       | `false`       | `security` when loosened (`credential-path`), else `write` | Whether a person may change the address their account signs in with through the account API, after a fresh sign-in and a code mailed to the new address; off, only an admin changes it, and a contact address stays the person's to change.                                                    |
+| `accounts.allowSelfDeletion`      | `true`  | none                       | `false`       | `write`                                                    | Whether a person may delete their own account through the account API, after a fresh sign-in with their strongest factor and a typed confirmation; off, only an admin deletes it, as is always so for an account that administers the realm.                                                   |
 | `accounts.newFactorWindowDays`    | `7`     | `NEW_FACTOR_WINDOW_DAYS`   | not ordered   | `security` on any change (`credential-path`)               | How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window.                                    |
 
 ### `signIn`

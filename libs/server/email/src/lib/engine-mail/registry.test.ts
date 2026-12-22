@@ -36,6 +36,7 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'account_exists', attempt: 'address_change' },
   { template: 'address_changed', use: 'sign_in' },
   { template: 'address_changed', use: 'contact' },
+  { template: 'account_deleted' },
   { template: 'password_changed' },
   { template: 'password_disabled', pass: PASS, passExpiresInSeconds: 86_400 },
   { template: 'send_ceiling', flow: 'reset', pass: PASS, passExpiresInSeconds: 86_400 },
@@ -438,6 +439,20 @@ describe('the engine mail registry (#637)', () => {
       expect(text).not.toContain('@');
     }
   );
+
+  it('tells the address of a deleted account that it is gone, with no link and no address (#692)', async () => {
+    const { subject, text } = await renderEngineMail(
+      { template: 'account_deleted' },
+      { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+    );
+    const said = text.replace(/\s+/g, ' ');
+
+    expect(subject).toBe('Your account was deleted');
+    expect(said).toContain('cannot be restored');
+    expect(said).toContain('tell the administrator of this service at once');
+    expect(text).not.toMatch(/https?:|@/);
+    expect(isSwitchedOffByRealm('account_deleted', new Set<string>(ENGINE_MAIL_NAMES))).toBe(false);
+  });
 
   it('lets no realm switch off the send-ceiling or password-disabled notice', () => {
     const everything = new Set<string>(ENGINE_MAIL_NAMES);

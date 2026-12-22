@@ -171,6 +171,26 @@ export function createServerLadderParts(
 }
 
 /**
+ * Clear the password failures counted under an address of a realm: what the
+ * removal of the address's account does (`account-removal.ts`), so a new
+ * account of the address starts with none.
+ */
+export function passwordFailureClearing({
+  ladder,
+  identifierDigest,
+}: Pick<ServerLadderParts, 'ladder' | 'identifierDigest'>): (
+  realmId: string,
+  identifier: string
+) => Promise<void> {
+  return async (realmId, identifier) =>
+    ladder.reset({
+      realmId,
+      identifierHmac: await identifierDigest({ realmId, identifier }),
+      factor: 'password',
+    });
+}
+
+/**
  * The failure ladder of this process as the legacy login routes use it
  * (`fastify.passwordAttempts`), over {@link createServerLadderParts}.
  */

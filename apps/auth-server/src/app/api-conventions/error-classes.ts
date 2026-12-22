@@ -51,6 +51,7 @@ import {
   LastCredentialError,
   SecondFactorRequiredError,
   SecurityLogReportConflictError,
+  SelfDeletionConflictError,
 } from '../helpers/account-operation-errors';
 import { AccountVerificationConflictError } from '../helpers/account-verification-errors';
 import {
@@ -474,6 +475,8 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // for an admin.
   { errorClass: AddressChangeConflictError, code: 'conflict', oauthError: 'invalid_request' },
   { errorClass: DisabledByRealmError, code: 'disabled_by_realm', oauthError: 'access_denied' },
+  // The account API's deletion (#692) of an account only an admin deletes.
+  { errorClass: SelfDeletionConflictError, code: 'conflict', oauthError: 'invalid_request' },
   // A "this wasn't me" on an entry the security log does not let be
   // reported (#689).
   { errorClass: SecurityLogReportConflictError, code: 'conflict', oauthError: 'invalid_request' },

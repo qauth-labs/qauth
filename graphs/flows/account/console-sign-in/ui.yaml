@@ -1,6 +1,6 @@
 # The account console's pages around its sign-in (#684; ADR-020 §1 and §5): the signed-out page, where every signed-in
-# page sends a browser that has no session, where a sign-out ends and where a sign-in the console could not finish lands
-# (?failed=true), and the shell of every signed-in page, as the console draws them
+# page sends a browser that has no session, where a sign-out ends, where a sign-in the console could not finish lands
+# (?failed=true) and where the deletion of the person's own account leads (?deleted=true, #692), and the shell of every signed-in page, as the console draws them
 # (apps/account-console/src/routes/signed-out.tsx and apps/account-console/src/routes/_signed-in.tsx, in the shell of
 # apps/account-console/src/components/console-shell.tsx, and the section pages of
 # apps/account-console/src/components/section.tsx).
@@ -46,8 +46,9 @@ nodes:
     component: Page
     script: optional
     frame: never
-    in: [signed_out_page, signed_out_page.failed, signed_out_page.not_set_up]
-    source: apps/account-console/src/routes/signed-out.tsx:34
+    in:
+      [signed_out_page, signed_out_page.failed, signed_out_page.deleted, signed_out_page.not_set_up]
+    source: apps/account-console/src/routes/signed-out.tsx:41
   shellPage:
     type: page
     component: Page
@@ -65,6 +66,7 @@ nodes:
       [
         signed_out_page,
         signed_out_page.failed,
+        signed_out_page.deleted,
         signed_out_page.not_set_up,
         page_shown,
         page_shown.loading,
@@ -83,6 +85,7 @@ nodes:
       [
         signed_out_page,
         signed_out_page.failed,
+        signed_out_page.deleted,
         signed_out_page.not_set_up,
         page_shown,
         page_shown.loading,
@@ -248,7 +251,7 @@ nodes:
     role: heading
     text: { key: AccountSignIn.heading }
     in: [signed_out_page, signed_out_page.failed]
-    source: apps/account-console/src/routes/signed-out.tsx:54
+    source: apps/account-console/src/routes/signed-out.tsx:61
 
   # An error alert: read at once.
   failedAlert:
@@ -258,19 +261,39 @@ nodes:
     tone: danger
     text: { key: AccountSignIn.failed }
     in: [signed_out_page.failed]
-    source: apps/account-console/src/routes/signed-out.tsx:57
+    source: apps/account-console/src/routes/signed-out.tsx:66
   statusLine:
     type: text
     component: Text
     text: { key: AccountSignIn.status }
     in: [signed_out_page, signed_out_page.failed]
-    source: apps/account-console/src/routes/signed-out.tsx:58
+    source: apps/account-console/src/routes/signed-out.tsx:74
   explanation:
     type: text
     component: Text
     text: { key: AccountSignIn.explanation }
     in: [signed_out_page, signed_out_page.failed]
-    source: apps/account-console/src/routes/signed-out.tsx:59
+    source: apps/account-console/src/routes/signed-out.tsx:75
+  # After the deletion of the account: its own heading and lines, and the same Sign in.
+  deletedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountSignIn.deleted.heading }
+    in: [signed_out_page.deleted]
+    source: apps/account-console/src/routes/signed-out.tsx:63
+  deletedStatus:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.deleted.status }
+    in: [signed_out_page.deleted]
+    source: apps/account-console/src/routes/signed-out.tsx:69
+  deletedExplanation:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.deleted.explanation }
+    in: [signed_out_page.deleted]
+    source: apps/account-console/src/routes/signed-out.tsx:70
   signInButton:
     type: action
     component: Button
@@ -279,27 +302,27 @@ nodes:
     name: { key: AccountSignIn.signIn }
     text: { key: AccountSignIn.signIn }
     emits: SIGN_IN
-    in: [signed_out_page, signed_out_page.failed]
-    source: apps/account-console/src/routes/signed-out.tsx:61
+    in: [signed_out_page, signed_out_page.failed, signed_out_page.deleted]
+    source: apps/account-console/src/routes/signed-out.tsx:79
   notSetUpHeading:
     type: text
     component: Heading
     role: heading
     text: { key: AccountSignIn.notSetUp.heading }
     in: [signed_out_page.not_set_up]
-    source: apps/account-console/src/routes/signed-out.tsx:42
+    source: apps/account-console/src/routes/signed-out.tsx:49
   notSetUpStatus:
     type: text
     component: Text
     text: { key: AccountSignIn.notSetUp.status }
     in: [signed_out_page.not_set_up]
-    source: apps/account-console/src/routes/signed-out.tsx:45
+    source: apps/account-console/src/routes/signed-out.tsx:52
   notSetUpExplanation:
     type: text
     component: Text
     text: { key: AccountSignIn.notSetUp.explanation }
     in: [signed_out_page.not_set_up]
-    source: apps/account-console/src/routes/signed-out.tsx:46
+    source: apps/account-console/src/routes/signed-out.tsx:53
 
 edges:
   - { triggers: [signInButton, startingSignIn] }
@@ -313,8 +336,8 @@ rules:
       hidden.
   - id: nothing-from-the-query-but-failed
     rule: >-
-      The signed-out page reads one thing from its query, whether failed is there, and says only that the sign-in did
-      not finish: no cause, no code and nothing the realm answered.
+      The signed-out page reads two things from its query, whether deleted or failed is there, and says only that the
+      account is deleted or that the sign-in did not finish: no cause, no code and nothing the realm answered.
   - id: no-shell-without-a-session
     rule: >-
       The signed-out page draws no navigation and no sign-out: nothing of a signed-in person.

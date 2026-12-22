@@ -40,6 +40,17 @@ import { policyField } from '../field';
  * a fresh sign-in move the account to an address they prove, a loosening of
  * the same `credential-path` effect (it changes which addresses can
  * authenticate an account). No environment key seeds it.
+ *
+ * `allowSelfDeletion` (#692; ADR-020 §3: "A realm can turn self-deletion
+ * off; then only an admin deletes") is whether a person may delete their own
+ * account through the account API (`account.deletion.create`), after a fresh
+ * sign-in with their strongest factor and a typed confirmation. On by
+ * default. Off, the call is refused `disabled_by_realm`, and only an admin
+ * deletes the account (`users.delete`). Off is the stricter value, but
+ * neither way is a security change: it has none of the effects of ADR-019
+ * Decision 7. A deletion adds no way to sign in to an account, changes
+ * nothing a token asserts and touches no admin's account, which the
+ * operation refuses whatever this says. No environment key seeds it.
  */
 export const ACCOUNTS_POLICY_GROUP = {
   requireVerifiedAccount: policyField(z.boolean(), {
@@ -81,6 +92,20 @@ export const ACCOUNTS_POLICY_GROUP = {
     doc: {
       summary:
         "Whether a person may change the address their account signs in with through the account API, after a fresh sign-in and a code mailed to the new address; off, only an admin changes it, and a contact address stays the person's to change.",
+      link: groupDocsLink('accounts'),
+    },
+  }),
+  allowSelfDeletion: policyField(z.boolean(), {
+    seedEnv: null,
+    default: true,
+    direction: 'false-is-stricter',
+    securityWhen: 'never',
+    effects: [],
+    secret: false,
+    environmentBound: false,
+    doc: {
+      summary:
+        'Whether a person may delete their own account through the account API, after a fresh sign-in with their strongest factor and a typed confirmation; off, only an admin deletes it, as is always so for an account that administers the realm.',
       link: groupDocsLink('accounts'),
     },
   }),

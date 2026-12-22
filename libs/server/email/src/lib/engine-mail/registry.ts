@@ -2,6 +2,7 @@ import { createElement, type ReactElement } from 'react';
 
 import type { EmailInlineImage } from '../../types';
 import { formatDuration } from '../format-duration';
+import { ACCOUNT_DELETED_SUBJECT, AccountDeletedEmail } from '../templates/engine/account-deleted';
 import {
   type AccountExistsAttempt,
   ENGINE_ACCOUNT_EXISTS_SUBJECT,
@@ -128,6 +129,8 @@ export type EngineMail =
       /** Which address the person changed (#690): the one they sign in with, or the contact address. */
       readonly use: ChangedAddressUse;
     }
+  /** The last mail about an account its person deleted (#692). */
+  | { readonly template: 'account_deleted' }
   | { readonly template: 'password_changed' }
   | {
       readonly template: 'password_disabled';
@@ -399,6 +402,15 @@ export const ENGINE_MAIL_TEMPLATES: {
       }
       return createElement(AddressChangedEmail, { brand, baseUrl, use: mail.use });
     },
+  }),
+  account_deleted: Object.freeze({
+    // The account's last notice (ADR-020 §3, Emails): it always goes out.
+    realmMaySwitchOff: false,
+    carriesPass: false,
+    carriesCode: () => false,
+    subject: () => ACCOUNT_DELETED_SUBJECT,
+    element: (_mail: MailOf<'account_deleted'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(AccountDeletedEmail, { brand, baseUrl }),
   }),
   password_changed: Object.freeze({
     realmMaySwitchOff: false,

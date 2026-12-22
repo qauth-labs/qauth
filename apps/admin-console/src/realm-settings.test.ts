@@ -37,7 +37,11 @@ const PAGES = [
     path: '/settings/login',
     title: en.t('admin.login.title'),
     nav: en.t('admin.nav.settings-login'),
-    settings: ['accounts.allowSignUp', 'accounts.requireVerifiedAccount'],
+    settings: [
+      'accounts.allowSignUp',
+      'accounts.requireVerifiedAccount',
+      'accounts.allowSelfDeletion',
+    ],
   },
   {
     path: '/settings/sessions',

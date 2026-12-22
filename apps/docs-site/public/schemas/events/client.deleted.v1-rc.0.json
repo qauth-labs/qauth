@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/client.deleted.v1-rc.0.json",
   "title": "urn:qauth:event:client.deleted:v1-rc.0",
-  "description": "The client.deleted event, v1-rc.0. A developer or an admin deleted a client.",
+  "description": "The client.deleted event, v1-rc.0. A developer or an admin deleted a client, or it went with the account of the developer who owned it: one the person deleted, or an unclaimed one that ended.",
   "type": "object",
   "properties": {
     "id": {

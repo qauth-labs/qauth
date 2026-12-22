@@ -1,0 +1,427 @@
+# A person's deletion of their own account through the account API (#692; ADR-020 §3, ADR-018 §3, ADR-019 Decision 7):
+# POST /account/v1-rc.1/deletion, who may make it, what each refusal answers and what it does in its transaction.
+#
+# - Written with the operation, so every state cites the code (`source:`): the guard of an account operation
+#   (apps/auth-server/src/app/helpers/account-operation-guard.ts), the route
+#   (apps/auth-server/src/app/routes/account/deletion.ts), the deletion's steps
+#   (apps/auth-server/src/app/helpers/account-deletion.ts), those it shares with the end of an unclaimed account
+#   (apps/auth-server/src/app/helpers/account-removal.ts), and the two database functions that hold the rule and the
+#   delete (migration 0120).
+# - An admin's deletion of an account is flows/admin/account-delete: another operation, under an approval, which this
+#   one never replaces for an account that administers the realm.
+# - The back-channel logout tokens are queued in the deletion's transaction and sent after it by the delivery role
+#   (flows/core/backchannel-logout).
+# - Exits are HTTP answers, named `<error>.<cause>` (graphs/README.md, "Protocol exits").
+schema: delurio-graph/0
+kind: flow
+id: account.delete-own-account
+status: captured
+domain: qauth
+title: Delete one's own account
+summary: >-
+  The account API checks the token's sign-in, which must be recent and with the account's strongest factor, refuses a
+  token an agent acts with, and takes the constant a console sends once the person typed its confirmation. A realm that
+  keeps deletions for an admin refuses the call. Otherwise the account is locked, a token whose browser session has
+  ended is asked for a fresh sign-in, an account that holds an admin role or owns the client of a service account is
+  refused, every session ends with its back-channel logouts queued, and the
+  account is deleted with everything keyed to it and the developer clients and API keys it owns, with the events, in
+  one transaction. Audit records and events keep its id. The mail that says the account was deleted goes to its
+  address, if it had one, after the answer.
+
+scope:
+  shows: one call of a person deleting their own account, from the operation's guard to the answer
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the account API's token guard, which answers a missing, invalid or foreign token, the token of an account that
+      is gone or disabled, and a missing scope before this flow runs"
+    - 'the per-address and per-realm rate limits, which answer 429 before the flow runs'
+    - 'GET /account/v1-rc.1/deletion, which counts what a deletion would remove and says whether the person may delete
+      the account: it asks for no recent sign-in and changes nothing'
+    - "the guard's rule for a factor added within the last days, which counts only when the sign-in proved another
+      (#1064)"
+    - 'sending the back-channel logout tokens, the Shared Signals delivery of the events, and the mail: each after the
+      commit'
+    - 'the steps after the commit that drop what the account held in Redis, whose failure is logged and undoes nothing'
+
+context:
+  token:
+    values: [own, delegated]
+    initial: any
+    say:
+      own: "the person's own token"
+      delegated: 'a token with an act chain (RFC 8693): an agent acting for the person'
+  signIn:
+    values: [fresh, stale]
+    initial: any
+    say:
+      fresh: "the token's sign-in (auth_time) is at most five minutes old"
+      stale: 'it is older, or the token does not say when it signed in'
+  factor:
+    values: [strongest, weaker]
+    initial: any
+    say:
+      strongest: "the sign-in's amr holds the account's strongest bound factor: a passkey, else TOTP, else the password"
+      weaker: 'it does not'
+  session:
+    values: [live, ended]
+    initial: any
+    say:
+      live: "the browser session the token names (sid) is a live one of the person's when the account is locked"
+      ended: 'it has ended since the sign-in, or the token names none, as a refreshed one does'
+  confirmation:
+    values: [given, missing]
+    initial: any
+    say:
+      given: 'the body is { confirmation: delete-account }, which a console sends once the person typed what it asked for'
+      missing: 'the body holds another value, another member or nothing'
+  selfDeletion:
+    values: [on, off]
+    initial: any
+    say:
+      'on': "the realm's accounts.allowSelfDeletion lets a person delete their account (the default)"
+      'off': 'the realm keeps deletions for an admin'
+  account:
+    values: [plain, administrator, serviceAccountOwner, gone]
+    initial: any
+    say:
+      plain: 'the account, once locked, holds no admin grant and owns no client of a service account'
+      administrator: 'it holds an admin grant that is not revoked'
+      serviceAccountOwner: 'it owns, as a developer, the client a service account is bound to'
+      gone: 'another deletion of it committed after the token guard read it'
+  address:
+    values: [set, none]
+    initial: any
+    say:
+      set: 'the account has a contact address, or an address it signs in with'
+      none: 'it has neither: no last mail is sent'
+  deleted: { values: [false, true], initial: false }
+  mailed: { values: [false, true], initial: false }
+
+guards:
+  delegated: "token == 'delegated'"
+  stale: "signIn == 'stale'"
+  weakerFactor: "factor == 'weaker'"
+  notConfirmed: "confirmation == 'missing'"
+  keptForAnAdmin: "selfDeletion == 'off'"
+  accountGone: "account == 'gone'"
+  sessionEnded: "session == 'ended'"
+  onlyAnAdmin: "account == 'administrator' or account == 'serviceAccountOwner'"
+  hasAddress: "address == 'set'"
+
+effects:
+  removeAccount: { set: { deleted: true } }
+  removeAccountAndMail: { set: { deleted: true, mailed: true } }
+
+failures:
+  readingFactors: { from: UserCredential.findAllByUserId, unavailable: [5xx] }
+  deleting: { from: accountStore, server: [server_error] }
+
+# The main story: a person who has just signed in with their strongest factor deletes their account.
+main:
+  given:
+    token: own
+    signIn: fresh
+    factor: strongest
+    session: live
+    confirmation: given
+    selfDeletion: 'on'
+    account: plain
+    address: set
+  events: [DELETE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a deletion request with a valid account API token
+    source: apps/auth-server/src/app/routes/account/deletion.ts:126
+    on:
+      DELETE:
+        target: checkingToken
+        say: 'POST /account/v1-rc.1/deletion, past the token guard'
+        source: apps/auth-server/src/app/routes/account/deletion.ts:127
+
+  checkingToken:
+    title: Refuse an act-chain token and a stale sign-in
+    description: 'The guard runs before the body is read, so a caller that may not delete learns nothing of its form.'
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:399
+    always:
+      - guard: delegated
+        target: delegated_token_refused.act_chain
+        say: 'a token with an act chain'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:400
+      - guard: stale
+        target: insufficient_user_authentication.too_old
+        say: 'a sign-in older than five minutes'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:414
+      - target: readingFactors
+        say: 'a fresh sign-in'
+
+  readingFactors:
+    title: Read the account's bound factors
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:427
+    invoke: { action: UserCredential.findAllByUserId }
+    on:
+      DONE:
+        target: checkingFactor
+        say: "the account's credentials"
+      FAIL.unavailable:
+        target: service_unavailable.factors
+        say: 'the database cannot answer'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:434
+
+  checkingFactor:
+    title: Ask for the account's strongest factor, then for the confirmation
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:450
+    always:
+      - guard: weakerFactor
+        target: insufficient_user_authentication.strongest_factor
+        say: "the sign-in did not use the account's strongest factor"
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:483
+      - guard: notConfirmed
+        target: validation_error.confirmation
+        say: 'the body is not the confirmation alone'
+        source: apps/auth-server/src/app/routes/account/deletion.ts:59
+      - target: readingPolicy
+        say: 'the guard lets the request through, and it carries the confirmation'
+
+  readingPolicy:
+    title: Read whether the realm lets a person delete their account
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:190
+    always:
+      - guard: keptForAnAdmin
+        target: disabled_by_realm.self_deletion
+        say: 'the realm keeps deletions for an admin: nothing is read or changed'
+        source: apps/auth-server/src/app/routes/account/deletion.ts:147
+      - target: deleting
+        say: 'the realm lets a person delete their account'
+
+  deleting:
+    title: Delete the account in one transaction
+    description: >-
+      The account is locked FOR UPDATE, as an admin's deletion locks it, so nothing is added to it until the commit.
+      Under the lock the session behind the token is read, since an access token outlives the session it came through,
+      then the rule, then the address of the last mail. Every session ends through the path every
+      revocation takes: its unredeemed codes are spent, and one back-channel logout for the account's sub is queued per
+      session and client that has a logout URI. The database function reads the rule again and deletes the account, with
+      its credentials, recovery codes, consents, attributes, refresh tokens and codes, and the developer clients it owns
+      with their API keys; a resource server it registered stays, with no owner. The events, their actor the person:
+      user.signed_out when a session ended, one client.deleted per client, and user.deleted. Audit rows and events keep
+      the account's id, which no foreign key ties to it.
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:194
+    invoke: { external: accountStore }
+    on:
+      DONE:
+        target: decidingDeletion
+        say: 'the transaction answers: deleted, or refused with nothing changed'
+      FAIL.server:
+        target: server_error.store
+        say: 'the database fails: nothing commits, and no session ended'
+
+  decidingDeletion:
+    title: Answer as the transaction did
+    source: apps/auth-server/src/app/routes/account/deletion.ts:142
+    always:
+      - guard: accountGone
+        target: unauthorized.account_gone
+        say: 'the lock found no account: another deletion committed first'
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:196
+      - guard: sessionEnded
+        target: insufficient_user_authentication.session_ended
+        say: 'the session behind the token has ended, or the token names none: nothing changed'
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:199
+      - guard: onlyAnAdmin
+        target: conflict.only_an_admin
+        say: 'the account holds an admin role, or owns the client of a service account'
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:200
+      - guard: hasAddress
+        target: deleted
+        effect: [removeAccountAndMail]
+        say: 'the account is gone, and the last mail goes to its address after the answer'
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:238
+      - target: deleted
+        effect: [removeAccount]
+        say: 'the account is gone, and it had no address to write to'
+        source: apps/auth-server/src/app/helpers/account-deletion.ts:242
+
+  # The answers.
+
+  deleted:
+    type: final
+    title: Answer the deletion
+    description: >-
+      The token names no account from here on: each later call answers 401, its refresh tokens fail, and an access token
+      an app holds works, where it is checked offline, until it runs out.
+    source: apps/auth-server/src/app/routes/account/deletion.ts:144
+    response:
+      status: 204
+
+  delegated_token_refused.act_chain:
+    type: final
+    title: Refuse an act-chain token
+    description: request.account_operation_refused is recorded with the reason delegated_token.
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:403
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#delegated-token-refused
+        status: 403
+        code: delegated_token_refused
+        trace_id: the request id
+
+  insufficient_user_authentication.too_old:
+    type: final
+    title: Ask for a fresh sign-in
+    description: request.account_operation_refused is recorded with the reason authentication_too_old.
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:415
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="300"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 300
+        trace_id: the request id
+
+  insufficient_user_authentication.strongest_factor:
+    type: final
+    title: Ask for a sign-in with the account's strongest factor
+    description: request.account_operation_refused is recorded with the reason strongest_factor_missing.
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:483
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="0"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 0
+        trace_id: the request id
+
+  insufficient_user_authentication.session_ended:
+    type: final
+    title: Ask for a sign-in whose session is live
+    description: >-
+      A person who signed out everywhere, or changed the password, ended the session: an access token of it, which other
+      operations accept until it runs out, deletes nothing.
+    source: apps/auth-server/src/app/routes/account/deletion.ts:152
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="0"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 0
+        trace_id: the request id
+
+  validation_error.confirmation:
+    type: final
+    title: Refuse a call without the confirmation
+    source: apps/auth-server/src/app/routes/account/deletion.ts:136
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        trace_id: the request id
+
+  disabled_by_realm.self_deletion:
+    type: final
+    title: Refuse a deletion the realm keeps for an admin
+    source: apps/auth-server/src/app/routes/account/deletion.ts:147
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#disabled-by-realm
+        status: 403
+        code: disabled_by_realm
+        trace_id: the request id
+
+  conflict.only_an_admin:
+    type: final
+    title: Refuse to delete an account that only an admin deletes
+    description: >-
+      Whatever the realm's policy says: removing an admin is the administration's own operation, under the two-admin
+      rule (ADR-019 Decision 7), and a service account's client would go with the account that owns it.
+    source: apps/auth-server/src/app/routes/account/deletion.ts:149
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+        trace_id: the request id
+
+  unauthorized.account_gone:
+    type: final
+    title: Answer a token whose account another deletion removed
+    source: apps/auth-server/src/app/routes/account/deletion.ts:156
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="invalid_token"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  service_unavailable.factors:
+    type: final
+    title: Answer a guard that cannot read the account's factors
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:434
+    response:
+      status: 503
+      headers:
+        Retry-After: the seconds to wait
+      body:
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  server_error.store:
+    type: final
+    title: Fail on a database error
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:194
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+assertions:
+  - id: no-deletion-on-a-stale-sign-in
+    never: 'deleted and stale'
+    say: 'A sign-in older than five minutes never deletes the account'
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:414
+  - id: no-deletion-without-the-strongest-factor
+    never: 'deleted and weakerFactor'
+    say: "Only a sign-in with the account's strongest factor deletes it"
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:483
+  - id: no-deletion-from-an-ended-session
+    never: 'deleted and sessionEnded'
+    say: 'A token whose browser session has ended never deletes the account'
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:199
+  - id: no-deletion-by-an-agent
+    never: 'deleted and delegated'
+    say: 'An act-chain token never deletes an account'
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:400
+  - id: no-deletion-unconfirmed
+    never: 'deleted and notConfirmed'
+    say: 'A call without the confirmation never deletes the account'
+    source: apps/auth-server/src/app/routes/account/deletion.ts:59
+  - id: the-realm-may-keep-deletions-for-an-admin
+    never: 'deleted and keptForAnAdmin'
+    say: 'While accounts.allowSelfDeletion is off, no person deletes their own account'
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:190
+  - id: never-an-admins-account
+    never: 'deleted and onlyAnAdmin'
+    say: 'An account that holds an admin role, or owns the client of a service account, is never deleted by its person'
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:200
+  - id: mail-only-after-a-deletion
+    never: 'mailed and not deleted'
+    say: 'The mail that says the account was deleted is sent only once it is'
+    source: apps/auth-server/src/app/helpers/account-deletion.ts:240

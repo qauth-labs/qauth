@@ -63,6 +63,9 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   // #690: on lets a person move their account to an address they prove, a
   // `credential-path` loosening; no environment key seeds it.
   'accounts.allowIdentifierChange': [null, 'false-is-stricter', 'loosening'],
+  // #692: whether a person deletes their own account has none of ADR-019
+  // Decision 7's effects, so an ordinary write changes it either way.
+  'accounts.allowSelfDeletion': [null, 'false-is-stricter', 'never'],
   // #1064: neither way is stricter. A longer window keeps a factor bound
   // after a password-only sign-in removable with the password for longer; a
   // shorter one leaves the owner less time to undo an intruder's.

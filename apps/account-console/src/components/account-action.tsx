@@ -89,12 +89,22 @@ function currentPath(): string {
   return `${url.pathname}${url.search}`;
 }
 
-/** Whether `result` sends the browser to the console's sign-in, which the page follows at once. */
+/**
+ * Whether `result` sends the browser to another page, which the page follows
+ * at once: the console's sign-in, or, once the account is gone, the signed-out
+ * page.
+ */
 function leavesThePage(
   result: ActionResult
-): result is Extract<ActionResult, { kind: 'signInAgain' | 'renewSignIn' | 'setUpPasskey' }> {
+): result is Extract<
+  ActionResult,
+  { kind: 'signInAgain' | 'renewSignIn' | 'setUpPasskey' | 'ended' }
+> {
   return (
-    result.kind === 'signInAgain' || result.kind === 'renewSignIn' || result.kind === 'setUpPasskey'
+    result.kind === 'signInAgain' ||
+    result.kind === 'renewSignIn' ||
+    result.kind === 'setUpPasskey' ||
+    result.kind === 'ended'
   );
 }
 
@@ -202,6 +212,12 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
           <a href={result.url}>{t('account.action.renewing-link')}</a>
         </Alert>
       );
+    case 'ended':
+      return (
+        <Alert variant="success">
+          {t('account.deletion.done')} <a href={result.url}>{t('account.action.renewing-link')}</a>
+        </Alert>
+      );
     case 'closed':
       return <Alert variant="warning">{t('account.action.closed')}</Alert>;
     case 'signInAgain':
@@ -281,7 +297,8 @@ export function useResumedResult(
  * back to with `?resume=<id>`, it asks the server to repeat the kept action,
  * takes the id out of the address, and says how it went. A second challenge
  * is shown, not followed: the person chooses to sign in again. A renewal is
- * followed: the change is made, and the sign-in asks the person nothing.
+ * followed: the change is made, and the sign-in asks the person nothing. So is
+ * the end of the account: the console has no session left to stay on.
  * After a renewal (`?renewed=<id>`) the change was made already: a result
  * that is gone says to check the page, never that the change was not made.
  * A refusal that the page under it claims ({@link useResumedRefusal}) is the
@@ -335,7 +352,7 @@ export function ResumedAction({
       .then((result) => {
         setAfterRenewal(renewed !== null);
         setState({ kind: 'finished', result });
-        if (result.kind === 'renewSignIn' || result.kind === 'setUpPasskey') navigate(result.url);
+        if (leavesThePage(result) && result.kind !== 'signInAgain') navigate(result.url);
       })
       .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
   }, [csrf, post, navigate]);

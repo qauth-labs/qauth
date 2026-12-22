@@ -227,7 +227,7 @@ states:
       - target: clientPage
         effect: [endSession]
         say: "the client's part of the session ends, and the client is told"
-        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:329
+        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:330
 
   revokingAll:
     title: "Find the developer's client, check the typed client_id, and revoke all of its access"

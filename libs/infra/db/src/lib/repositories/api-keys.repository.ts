@@ -3,7 +3,7 @@ import {
   isUniqueConstraintError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { and, desc, eq, isNull, lt, or } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, lt, or } from 'drizzle-orm';
 
 import type { ApiKey, ApiKeysRepository, KeysetPage, NewApiKey } from '../../types/repository';
 import { DbClient } from '../db';
@@ -72,6 +72,24 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
         .from(apiKeys)
         .where(and(eq(apiKeys.realmId, realmId), eq(apiKeys.clientId, clientId)))
         .orderBy(desc(apiKeys.createdAt));
+    },
+
+    async countActiveByDeveloper(
+      realmId: string,
+      developerId: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const [row] = await (tx ?? defaultDb)
+        .select({ value: count() })
+        .from(apiKeys)
+        .where(
+          and(
+            eq(apiKeys.realmId, realmId),
+            eq(apiKeys.developerId, developerId),
+            isNull(apiKeys.revokedAt)
+          )
+        );
+      return row?.value ?? 0;
     },
 
     /**

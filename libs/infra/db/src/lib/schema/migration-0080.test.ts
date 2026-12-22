@@ -84,15 +84,19 @@ describe('migration 0080 (an admin deletes an account)', () => {
     );
   });
 
-  it('runs both as definers with a pinned search path, the admin role alone executing them', () => {
-    for (const name of ['users_lock_for_deletion', 'users_delete_account']) {
+  it('runs both as definers with a pinned search path, the admin role alone deleting', () => {
+    // The lock is a person's own deletion's too, on the api role (migration 0120, #692).
+    for (const [name, roles] of [
+      ['users_lock_for_deletion', ['admin', 'api']],
+      ['users_delete_account', ['admin']],
+    ] as const) {
       const body = functionNamed(name);
       expect(body, name).toContain('SECURITY DEFINER');
       expect(body, name).toContain('VOLATILE');
       expect(body, name).toContain('SET search_path = pg_catalog, pg_temp');
       // Every statement names its schema: the search path holds none of ours.
       expect(body, name).toContain('public."users" u');
-      expect(FUNCTION_GRANTS[`"${name}"(uuid, uuid)`], name).toEqual(['admin']);
+      expect(FUNCTION_GRANTS[`"${name}"(uuid, uuid)`], name).toEqual(roles);
     }
   });
 

@@ -328,6 +328,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // A passkey removal (#1108) reads whether the account holds an admin
       // grant, where the realm's MFA policy requires a second factor of admins.
       'adminGrants',
+      // The deletion preview (#692) counts the keys the account owns.
+      'apiKeys',
       'authorizationCodes',
       'events',
       'oauthClients',

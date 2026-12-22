@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.deleted.v1-rc.0.json",
   "title": "urn:qauth:event:user.deleted:v1-rc.0",
-  "description": "The user.deleted event, v1-rc.0. An admin deleted an account, at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included. Every session it held ended first, in the same transaction, each with a `user.session_revoked`, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.",
+  "description": "The user.deleted event, v1-rc.0. An admin deleted an account, or a person deleted their own through the account API, whose event names the account as its actor too. The deletion is at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included, and, when the person deleted it, the clients and API keys it owned as a developer, each client with a `client.deleted`. Every session it held ended first, in the same transaction, each with a `user.session_revoked` when an admin deleted it and all with one `user.signed_out` when the person did, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.",
   "type": "object",
   "properties": {
     "id": {

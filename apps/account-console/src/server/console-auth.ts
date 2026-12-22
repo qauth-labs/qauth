@@ -62,6 +62,9 @@ export const SIGNED_OUT_PATH = '/signed-out';
 /** The signed-out page, saying the sign-in did not finish. */
 export const FAILED_SIGN_IN_PATH = `${SIGNED_OUT_PATH}?failed=true`;
 
+/** The signed-out page, saying the account was deleted (#692). */
+export const DELETED_ACCOUNT_PATH = `${SIGNED_OUT_PATH}?deleted=true`;
+
 /**
  * How long a console session lives from its sign-in: a working day. The
  * access token itself lives minutes and is refreshed while the session does.
@@ -109,6 +112,13 @@ export interface ConsoleAuth {
   ): Promise<Response>;
   /** `POST /auth/logout`: the refresh token revoked, the session dropped, the browser sent to the realm's end-session endpoint. */
   logout(signedIn: SignedInPerson): Promise<Response>;
+  /**
+   * End the console's own session of a person whose account is gone (#692),
+   * and answer the `Set-Cookie` value that removes its cookie. The browser is
+   * not sent to the realm's end-session endpoint: the realm ended its session
+   * with the account.
+   */
+  forget(signedIn: SignedInPerson): Promise<string>;
   /** The signed-in person the request's session cookie names, or `undefined`. */
   signedIn(request: Request): Promise<SignedInPerson | undefined>;
 }
@@ -255,6 +265,19 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       });
       if (!result.revoked) log('warn', 'a sign-out could not revoke its refresh token', {});
       return seeOther(result.url ?? SIGNED_OUT_PATH, [result.clearCookie]);
+    },
+
+    async forget(signedIn) {
+      try {
+        return (await sessions.logout(signedIn.session)).clearCookie;
+      } catch (error) {
+        // The account is gone whatever becomes of the console's session: the
+        // browser still loses its cookie, and the session's token is dead.
+        log('warn', 'the session of a deleted account could not be dropped', {
+          error: error instanceof Error ? error.name : 'a non-error value',
+        });
+        return sessions.clearCookie();
+      }
     },
 
     async signedIn(request) {

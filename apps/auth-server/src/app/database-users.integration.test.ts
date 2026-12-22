@@ -584,6 +584,40 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(renamed.statusCode, renamed.body).toBe(200);
     const removed = await call('DELETE', `${ACCOUNT}/passkeys/${passkey.id}`, freshlySignedIn);
     expect(removed.statusCode, removed.body).toBe(204);
+
+    // The deletion and its preview (#692), last: the api role's user may
+    // delete an account only through the functions of migration 0120, which
+    // take the client it owns with it.
+    const preview = await call('GET', `${ACCOUNT}/deletion`, account);
+    expect(preview.statusCode, preview.body).toBe(200);
+    expect(json<{ allowed: boolean; clients: number }>(preview)).toMatchObject({
+      allowed: true,
+      clients: 1,
+    });
+    // The deletion reads the live session its token names.
+    const authTime = (Math.floor(Date.now() / 1000) - 5) * 1000;
+    const signedIn = await fixture.app.repositories.sessions.create({
+      realmId: realm.id,
+      userId,
+      authTime,
+      amr: ['pwd'],
+      expiresAt: Date.now() + 3_600_000,
+    });
+    const claims = {
+      sub: userId,
+      clientId: 'account-console',
+      aud: API_FAMILY_AUDIENCES.account,
+      scope: API_FAMILY_SCOPES.account.write,
+      authTime,
+      amr: ['pwd'],
+      sid: signedIn.id,
+    };
+    const deleting = await fixture.app.jwtUtils.signAccessToken({ id: realm.id }, claims);
+    const deleted = await call('POST', `${ACCOUNT}/deletion`, deleting, {
+      confirmation: 'delete-account',
+    });
+    expect(deleted.statusCode, deleted.body).toBe(204);
+    expect(await fixture.app.repositories.users.findById(realm.id, userId)).toBeUndefined();
     expectNoPermissionError();
   });
 

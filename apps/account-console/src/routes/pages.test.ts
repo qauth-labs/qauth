@@ -59,6 +59,13 @@ describe('a protected route', () => {
     }
   });
 
+  it('keeps the account deletion page shut to a browser with no session (#692)', async () => {
+    const response = await createTestApp().fetch('/security/delete-account');
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('/signed-out');
+    expect(await response.text()).not.toContain(en.t('account.deletion.title'));
+  });
+
   it('leads nowhere a query names', async () => {
     const app = createTestApp();
     for (const query of [
