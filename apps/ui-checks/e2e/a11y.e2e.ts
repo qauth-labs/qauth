@@ -315,6 +315,33 @@ test('account-console/security-log, the this wasn’t me dialog', async ({ page 
   });
 });
 
+// #691: the account console's connected apps, the "Remove access" confirmation of each kind of app,
+// which a press opens, in light and dark. Nothing is removed: every check of the console shares the
+// one person's apps.
+const ACCOUNT_APPS = TARGETS.find((target) => target.id === 'account-console/connected-apps');
+for (const [name, app] of [
+  ['a verified app', 'notes.example.com'],
+  ['an unverified app', 'Unverified app'],
+  ['an app on a shared hosting address', 'quick-tasks.pages.example'],
+] as const) {
+  test(`account-console/connected-apps, the remove access dialog of ${name}`, async ({ page }) => {
+    test.skip(ACCOUNT_APPS === undefined, 'the account console is not among the apps checked');
+    const apps = ACCOUNT_APPS as NonNullable<typeof ACCOUNT_APPS>;
+    await checkPage(page, apps.url, {
+      id: apps.id,
+      prepare: async (loaded) => {
+        await loaded
+          .getByRole('listitem')
+          .filter({ has: loaded.getByRole('heading', { name: app }) })
+          .getByRole('button', { name: 'Remove access' })
+          .click();
+        const dialog = loaded.getByRole('alertdialog', { name: "Remove this app's access?" });
+        await expect(dialog).toContainText(app);
+      },
+    });
+  });
+}
+
 // #686: the account console's passkeys page, its two dialogs, which a press opens, in light and
 // dark: the rename, with the passkey's name in its field and then with a name it cannot take, and
 // the removal's confirmation. Nothing is sent: the passkeys are the checks' preview, not the
