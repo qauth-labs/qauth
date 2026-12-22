@@ -14,19 +14,32 @@ import type {
 } from '@qauth-labs/fastify-plugin-signer/src/testing/key-rotation';
 import { ServiceRoleBootError } from '@qauth-labs/server-config';
 import {
+  CEREMONY_PAGE_PREFIX,
+  INTERACTION_API_PREFIX,
+  stepUrn,
+  WALLET_LINK_START_PATH,
+  WALLET_QR_CODE_LABEL,
+  walletStatusPath,
+} from '@qauth-labs/shared-interaction-contract';
+import {
   type StartedPostgres,
   type StartedRedis,
   startPostgresContainer,
   startRedisContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
-import Fastify, { type FastifyInstance, type InjectOptions, type RouteOptions } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type InjectOptions,
+  type LightMyRequestResponse,
+  type RouteOptions,
+} from 'fastify';
 import fp from 'fastify-plugin';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 
 import type { AdminApiOptions } from '../app/admin/listener';
 import type { AppOptions } from '../app/app';
-import { WALLET_LOGIN_FLOW_TTL_MS } from '../app/constants';
+import { REDIS_KEYS, WALLET_LOGIN_FLOW_TTL_MS } from '../app/constants';
 import type { EventLogQueueLimits } from '../app/helpers/event-log-queue';
 import { encodeQrCode, renderQrCodeSvg } from '../app/helpers/qr-code';
 import {
@@ -893,37 +906,6 @@ export function extractCsrfToken(html: string): string {
 }
 
 /**
- * Pull the wallet invocation URI out of a SAME-DEVICE pending page (#405).
- *
- * The same-device page renders the "Open my wallet" anchor and nothing else
- * that carries the URI, so the href is the one place to read it. A
- * cross-device page has no such anchor — by design, see
- * {@link extractInvocationUriFromQr} — and this throws for it.
- */
-export function extractInvocationUri(html: string): string {
-  const match = /href="(openid4vp:[^"]+)"/.exec(html);
-  if (match?.[1] === undefined) {
-    throw new Error('no wallet invocation link in the rendered page');
-  }
-  return decodeHtmlEntities(match[1]);
-}
-
-/** Pull the flow handle out of the pending page's poll URL. */
-export function extractFlowHandle(html: string): string {
-  const match = /\/ui\/wallet-(?:login|link)\/([A-Za-z0-9_-]{43})/.exec(html);
-  if (match?.[1] === undefined) {
-    throw new Error('no wallet flow handle in the rendered page');
-  }
-  return match[1];
-}
-
-/** The regex the harness uses to find a same-device "Open my wallet" anchor. */
-const INVOCATION_ANCHOR = /href="openid4vp:/;
-
-/** One rendered QR symbol, as `renderQrCodeSvg` emits it — single line, no nesting. */
-const QR_SVG = /<svg [^>]*aria-label="([^"]*)"[^>]*>.*?<\/svg>/g;
-
-/**
  * The Redis key (inside the app's session namespace) of a wallet flow record.
  *
  * The literal is `WALLET_FLOW_KEY_PREFIX` in `helpers/wallet-login-flow.ts`,
@@ -977,169 +959,379 @@ export async function readWalletFlowRecord(
   };
 }
 
-/**
- * Obtain the wallet invocation URI behind a CROSS-DEVICE pending page (#405).
- *
- * ## A harness shortcut, and why
- *
- * Since #405 a cross-device pending page deliberately exposes the invocation
- * URI ONLY as a QR code: the "Open my wallet" anchor is the same-device
- * affordance, and rendering it for a device that is about to scan would
- * offer a link the scanning device cannot use. A real wallet decodes the QR
- * with a camera. This harness has no QR decoder (`helpers/qr-code.ts` is a
- * hand-rolled ENCODER, and pulling a decoder in for one helper would be a
- * dependency the product never needs), so it reads the URI where the server
- * keeps it — the flow record in the app's own session store, the record the
- * pending page was rendered FROM.
- *
- * ## What keeps it honest
- *
- * Reading the store alone would prove nothing about the page. So the helper
- * re-encodes the stored URI with the app's own `encodeQrCode` +
- * `renderQrCodeSvg` and requires the resulting SVG markup to be BYTE-EQUAL to
- * the one `<svg>` in the page. The encoder is deterministic (byte mode, level
- * M, lowest-penalty mask), so equality of the markup is equality of the
- * modules, and equality of the modules is what a camera would establish: the
- * QR on screen encodes exactly the URI the wallet is then driven with. A page
- * that rendered a different request, a stale one, or two symbols fails here,
- * loudly, before any wallet response is built.
- *
- * @throws Error when the page carries no QR, more than one, or one that does
- * not encode the flow record's invocation URI.
- */
-export async function extractInvocationUriFromQr(
-  page: string,
-  app: FastifyInstance
-): Promise<string> {
-  const rendered = [...page.matchAll(QR_SVG)];
-  if (rendered.length !== 1) {
-    throw new Error(`expected exactly one QR code in the rendered page, found ${rendered.length}`);
-  }
-  const [svg, escapedLabel] = rendered[0] as RegExpMatchArray;
-
-  const flow = await readWalletFlowRecord(app, extractFlowHandle(page));
-
-  const qr = encodeQrCode(flow.invocationUri);
-  if (qr === undefined) {
-    throw new Error("the flow record's invocation URI does not fit a QR code");
-  }
-  // `renderQrCodeSvg` escapes the label with `&amp; &lt; &gt; &quot;` only.
-  const label = (escapedLabel ?? '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&');
-
-  if (renderQrCodeSvg(qr, label) !== svg) {
-    throw new Error(
-      "the rendered QR code does not encode the flow record's invocation URI — the page and the store disagree"
-    );
-  }
-
-  return flow.invocationUri;
-}
-
-/** Which device the user said the wallet is on (#405, the sign-in form's `device` field). */
+/** Which device the person said the wallet is on (#405, the `wallet` step's `device`). */
 export type WalletDeviceChoice = 'this' | 'other';
+
+/** The client whose authorization request a wallet sign-in is part of (#620). */
+export interface WalletSignInClient {
+  readonly clientId: string;
+  readonly redirectUri: string;
+  readonly scopes: readonly string[];
+}
 
 /** What {@link startWalletLogin} may vary. */
 export interface StartWalletLoginOptions {
+  /** The registered client that asks for the sign-in. */
+  readonly client: WalletSignInClient;
   /**
-   * The `device` form field. Omitted → the field is NOT posted, which is the
-   * cross-device default every client built before #405 gets; `'other'` posts
-   * it explicitly and lands on the same path; `'this'` starts a same-device
-   * flow that completes on the return leg.
+   * Where the wallet is. `'other'`, the default here, shows a QR code and
+   * completes by the page's own answers; `'this'` starts a flow that completes
+   * on the return leg.
    */
   readonly device?: WalletDeviceChoice;
+  /** What every request of the start carries besides, for a suite about a peer or its headers. */
+  readonly from?: Pick<InjectOptions, 'remoteAddress'> & {
+    readonly headers?: Record<string, string>;
+  };
 }
 
-/** What a started wallet sign-in flow gives the browser. */
-export interface StartedWalletFlow {
+/** The current step of an interaction, as the ceremony app's server reads it: no cookie sent. */
+export interface InteractionStepView {
+  readonly step: string;
+  readonly alternatives: readonly string[];
+  readonly params: Record<string, Record<string, unknown>>;
+  readonly csrf: string;
+}
+
+/** An interaction in a browser: its cookies and the id in the page's address. */
+export interface InteractionInBrowser {
   readonly jar: CookieJar;
+  readonly interactionId: string;
+}
+
+const WALLET_STEP = stepUrn('wallet');
+const WALLET_LINK_STEP = stepUrn('wallet_link');
+const WALLET_PRESENTATION_STEP = stepUrn('wallet_presentation');
+const WALLET_RESULT_STEP = stepUrn('wallet_result');
+
+/** The headers a script of a page on the realm origin sends, with the browser's cookies. */
+function pageHeaders(jar: CookieJar): Record<string, string> {
+  const cookie = jar.header();
+  return {
+    origin: new URL(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'] as string).origin,
+    'sec-fetch-site': 'same-origin',
+    ...(cookie === undefined ? {} : { cookie }),
+  };
+}
+
+/** Send as the browser holding `jar`, and keep the cookies the answer set. */
+type SendAsBrowser = (
+  jar: CookieJar,
+  options: InjectOptions & { readonly headers?: Record<string, string> }
+) => Promise<LightMyRequestResponse>;
+
+function browserOf(
+  app: FastifyInstance,
+  from: StartWalletLoginOptions['from'] = {},
+  seen: LightMyRequestResponse[] = []
+): SendAsBrowser {
+  return async (jar, options) => {
+    const response = await app.inject({
+      ...options,
+      ...(from.remoteAddress === undefined ? {} : { remoteAddress: from.remoteAddress }),
+      headers: { ...from.headers, ...options.headers },
+    });
+    jar.absorb(response.headers['set-cookie']);
+    seen.push(response);
+    return response;
+  };
+}
+
+function assertStatus(response: LightMyRequestResponse, expected: number, what: string): void {
+  if (response.statusCode !== expected) {
+    throw new Error(`${what} answered ${response.statusCode}: ${response.body}`);
+  }
+}
+
+/** The interaction id of a redirect to a ceremony page, which carries nothing else. */
+function interactionIdOf(response: LightMyRequestResponse, what: string): string {
+  const location = String(response.headers['location']);
+  const { pathname, search } = new URL(location, REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER']);
+  const id = pathname.startsWith(CEREMONY_PAGE_PREFIX)
+    ? pathname.slice(CEREMONY_PAGE_PREFIX.length)
+    : '';
+  if (![302, 303].includes(response.statusCode) || !/^[\w-]{43}$/.test(id) || search !== '') {
+    throw new Error(`${what} led to no ceremony page: ${response.statusCode} ${location}`);
+  }
+  return id;
+}
+
+/** Read the interaction's current step, as the ceremony app's server does. */
+export async function readInteractionStep(
+  app: FastifyInstance,
+  interactionId: string,
+  send: SendAsBrowser = browserOf(app)
+): Promise<InteractionStepView> {
+  const read = await send(new CookieJar(), {
+    method: 'GET',
+    url: `${INTERACTION_API_PREFIX}/${interactionId}`,
+  });
+  assertStatus(read, 200, 'the step read');
+  return read.json();
+}
+
+/** Answer the interaction's current step, or one offered beside it, as the page's script does. */
+export async function answerInteractionStep(
+  app: FastifyInstance,
+  { jar, interactionId }: InteractionInBrowser,
+  answer: Readonly<Record<string, string>>,
+  send: SendAsBrowser = browserOf(app)
+): Promise<LightMyRequestResponse> {
+  const { csrf } = await readInteractionStep(app, interactionId, send);
+  return send(jar, {
+    method: 'POST',
+    url: `${INTERACTION_API_PREFIX}/${interactionId}/answer`,
+    headers: { ...pageHeaders(jar), 'content-type': 'application/json' },
+    payload: JSON.stringify({ csrf, ...answer }),
+  });
+}
+
+/** What a started wallet flow gives the browser. */
+export interface StartedWalletFlow extends InteractionInBrowser {
+  /** The flow's handle, read from the interaction's record: no page ever holds it. */
   readonly handle: string;
   /** The wallet invocation URI, read the way the page's affordance allows (see below). */
   readonly invocationUri: string;
   /** Whether the flow was started with `device=this`. */
   readonly sameDevice: boolean;
-  /** The rendered pending page, for assertions about what it shows. */
-  readonly page: string;
+  /** Every response of the start, in order, for a suite that looks for something in all of them. */
+  readonly responses: readonly LightMyRequestResponse[];
+}
+
+/** A started wallet sign-in: the flow, and what the client keeps to redeem the code it ends in. */
+export interface StartedWalletLogin extends StartedWalletFlow {
+  readonly codeVerifier: string;
 }
 
 /**
- * Drive `GET /ui/wallet-login` then `POST /ui/wallet-login` exactly as a
- * browser would, cookies and CSRF included, and read the invocation URI back
- * the way the rendered page allows (#405):
+ * Start a wallet sign-in as a browser does on the hosted pages (#620):
+ * `/oauth/authorize` starts an interaction, "Sign in with your wallet" leads to
+ * the `wallet` step, and its answer names the account and the device. The
+ * invocation URI is read the way the page of that device gets it (#405):
  *
- * - same-device (`device: 'this'`): from the "Open my wallet" anchor's href,
- *   and the page must carry NO QR;
- * - cross-device (field absent or `'other'`): via
- *   {@link extractInvocationUriFromQr}, and the page must carry NO anchor.
+ * - same-device (`device: 'this'`): from the page's personal read, and the
+ *   Interaction API must draw NO QR code;
+ * - cross-device: through the QR code, and the personal read must give NO link.
  *
- * Exactly one affordance is the page's contract, so the helper refuses a page
- * that shows both or neither rather than reading whichever it finds.
+ * Exactly one affordance is the step's contract, so the helper refuses a step
+ * that has both or neither rather than reading whichever it finds.
  */
 export async function startWalletLogin(
   app: FastifyInstance,
   identifier: string,
-  options: StartWalletLoginOptions = {}
-): Promise<StartedWalletFlow> {
+  options: StartWalletLoginOptions
+): Promise<StartedWalletLogin> {
+  const { client, device = 'other', from } = options;
+  const responses: LightMyRequestResponse[] = [];
+  const send = browserOf(app, from, responses);
   const jar = new CookieJar();
+  const pkce = pkcePair();
 
-  const form = await app.inject({ method: 'GET', url: '/ui/wallet-login' });
-  if (form.statusCode !== 200) {
-    throw new Error(`GET /ui/wallet-login answered ${form.statusCode}: ${form.body}`);
-  }
-  jar.absorb(form.headers['set-cookie']);
-
-  const started = await app.inject({
-    method: 'POST',
-    url: '/ui/wallet-login',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }),
-    },
-    payload: new URLSearchParams({
-      identifier,
-      csrf_token: extractCsrfToken(form.body),
-      ...(options.device === undefined ? {} : { device: options.device }),
-    }).toString(),
+  const authorize = await send(jar, {
+    method: 'GET',
+    url: `/oauth/authorize?${new URLSearchParams({
+      response_type: 'code',
+      client_id: client.clientId,
+      redirect_uri: client.redirectUri,
+      scope: client.scopes.join(' '),
+      code_challenge: pkce.challenge,
+      code_challenge_method: 'S256',
+      state: 'e2e-wallet-state',
+    }).toString()}`,
   });
-  if (started.statusCode !== 200) {
-    throw new Error(`POST /ui/wallet-login answered ${started.statusCode}: ${started.body}`);
+  const interactionId = interactionIdOf(authorize, '/oauth/authorize');
+  const browser = { jar, interactionId };
+
+  assertStatus(
+    await answerInteractionStep(app, browser, { type: WALLET_STEP }, send),
+    200,
+    '"Sign in with your wallet"'
+  );
+  assertStatus(
+    await answerInteractionStep(
+      app,
+      browser,
+      { type: WALLET_STEP, login_hint: identifier, device },
+      send
+    ),
+    200,
+    'the wallet step'
+  );
+  return {
+    ...(await startedFlow(app, browser, device === 'this', send)),
+    responses,
+    codeVerifier: pkce.verifier,
+  };
+}
+
+/** What the page of a started presentation holds, through its one affordance. */
+async function startedFlow(
+  app: FastifyInstance,
+  browser: InteractionInBrowser,
+  sameDevice: boolean,
+  send: SendAsBrowser
+): Promise<Omit<StartedWalletFlow, 'responses'>> {
+  const { step, params } = await readInteractionStep(app, browser.interactionId, send);
+  const shown = params[WALLET_PRESENTATION_STEP];
+  if (step !== WALLET_PRESENTATION_STEP || shown?.['presentable'] !== true) {
+    throw new Error(`the interaction shows no wallet request: ${step} ${JSON.stringify(params)}`);
   }
-  jar.absorb(started.headers['set-cookie']);
-
-  const page = started.body;
-  const sameDevice = options.device === 'this';
-  const invocationUri = await readInvocationUriFromPendingPage(app, page, sameDevice);
-
-  return { jar, handle: extractFlowHandle(page), invocationUri, sameDevice, page };
+  const handle = await readWalletFlowHandle(app, browser.interactionId);
+  return {
+    ...browser,
+    handle,
+    sameDevice,
+    invocationUri: await readInvocationUri(app, browser, handle, sameDevice, send),
+  };
 }
 
 /**
- * Read the invocation URI off a pending page through the ONE affordance the
- * page is supposed to render for its device choice, refusing the other.
- *
- * Shared by the login and the link flows: both pending pages have the same
- * contract (#405).
+ * The handle of the presentation an interaction shows, read where the server
+ * keeps it: the interaction's record in Redis. No page and no answer holds it.
  */
-export async function readInvocationUriFromPendingPage(
+async function readWalletFlowHandle(app: FastifyInstance, interactionId: string): Promise<string> {
+  const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
+  if (realm === undefined) throw new Error('the default realm is missing');
+  const idHash = createHash('sha256').update(interactionId).digest('hex');
+  const record = await app.redis.get(REDIS_KEYS.INTERACTION(realm.id, idHash));
+  const flow = record === null ? undefined : JSON.parse(record)['walletFlow'];
+  if (typeof flow?.handle !== 'string') throw new Error('the interaction holds no wallet flow');
+  return flow.handle;
+}
+
+/**
+ * Read the invocation URI through the ONE affordance the step gives its device,
+ * refusing the other.
+ *
+ * ## The QR code, and a harness shortcut
+ *
+ * Since #405 a cross-device presentation exposes the invocation URI ONLY as a
+ * QR code: the "Open my wallet" link is the same-device affordance. A real
+ * wallet decodes the code with a camera. This harness has no QR decoder
+ * (`helpers/qr-code.ts` is a hand-rolled ENCODER, and pulling a decoder in for
+ * one helper would be a dependency the product never needs), so it reads the
+ * URI from the flow record the code was drawn FROM.
+ *
+ * Reading the store alone would prove nothing about what is shown. So the
+ * helper encodes the stored URI again with the app's own encoder and requires
+ * the image to be BYTE-EQUAL to the one the Interaction API drew. The encoder
+ * is deterministic (byte mode, level M, lowest-penalty mask), so equality of
+ * the markup is equality of the modules, which is what a camera would
+ * establish. A code of a different request, or a stale one, fails here, loudly,
+ * before any wallet response is built.
+ */
+async function readInvocationUri(
   app: FastifyInstance,
-  page: string,
-  sameDevice: boolean
+  { jar, interactionId }: InteractionInBrowser,
+  handle: string,
+  sameDevice: boolean,
+  send: SendAsBrowser
 ): Promise<string> {
-  const hasAnchor = INVOCATION_ANCHOR.test(page);
-  const hasQr = /<svg /.test(page);
+  const read = (operation: string) =>
+    send(jar, {
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${interactionId}/${operation}`,
+      headers: pageHeaders(jar),
+    });
+  const personal = await read('personal');
+  assertStatus(personal, 200, 'the personal read');
+  const link = (personal.json() as { data: Record<string, Record<string, unknown> | undefined> })
+    .data[WALLET_PRESENTATION_STEP]?.['invocation_uri'];
+  const image = await read('qr-code');
 
   if (sameDevice) {
-    if (hasQr) throw new Error('a same-device pending page rendered a QR code');
-    if (!hasAnchor) throw new Error('a same-device pending page rendered no wallet anchor');
-    return extractInvocationUri(page);
+    assertStatus(image, 410, 'the QR code of a same-device presentation');
+    if (typeof link !== 'string') throw new Error('a same-device presentation gave no wallet link');
+    return link;
   }
+  if (link !== undefined) throw new Error('a cross-device presentation gave a wallet link');
+  assertStatus(image, 200, 'the QR code of a cross-device presentation');
+  const { invocationUri } = await readWalletFlowRecord(app, handle);
+  const qr = encodeQrCode(invocationUri);
+  if (qr === undefined) throw new Error("the flow record's invocation URI does not fit a QR code");
+  if (renderQrCodeSvg(qr, WALLET_QR_CODE_LABEL) !== image.body) {
+    throw new Error("the QR code drawn does not encode the flow record's invocation URI");
+  }
+  return invocationUri;
+}
 
-  if (hasAnchor) throw new Error('a cross-device pending page rendered a wallet anchor');
-  if (!hasQr) throw new Error('a cross-device pending page rendered no QR code');
-  return extractInvocationUriFromQr(page, app);
+/** Where a wallet's presentation stands, as the tab that started it finds out. */
+export interface WalletProgress {
+  /**
+   * `pending`: the wallet has not answered, or has not brought the browser
+   * back. `complete`: the browser is signed in, and the sign-in went on.
+   * `gone`: the interaction is over. Any other word is the `wallet_result`
+   * step's own outcome, which stays until it is answered.
+   */
+  readonly status:
+    | 'pending'
+    | 'complete'
+    | 'gone'
+    | 'linked'
+    | 'rebound'
+    | 'conflict'
+    | 'rejected'
+    | 'expired'
+    | 'unavailable';
+  /** Where a completed sign-in led: the client, or the page of its next interaction (the consent). */
+  readonly location?: string;
+}
+
+/**
+ * Do once what the page's script does while a wallet works
+ * (`apps/ceremony-app/src/enhance/wallet.js`): ask the Interaction API how the
+ * presentation stands, answer the step when it is ready, and go on by itself
+ * from a sign-in the return leg completed.
+ */
+export async function advanceWallet(
+  app: FastifyInstance,
+  browser: InteractionInBrowser
+): Promise<WalletProgress> {
+  const send = browserOf(app);
+  const asked = await send(browser.jar, {
+    method: 'GET',
+    url: walletStatusPath(browser.interactionId),
+    headers: pageHeaders(browser.jar),
+  });
+  if (asked.statusCode === 410) return { status: 'gone' };
+  assertStatus(asked, 200, 'the wallet status');
+  const { status } = asked.json() as { status: string };
+  if (status === 'pending') return { status };
+
+  if (status === 'ready') {
+    const answered = await answerInteractionStep(app, browser, { type: WALLET_PRESENTATION_STEP });
+    return progressOf(app, browser, answered);
+  }
+  const { step, params } = await readInteractionStep(app, browser.interactionId);
+  return resultOf(app, browser, step, params);
+}
+
+/** What the answer to a wallet step led to. */
+async function progressOf(
+  app: FastifyInstance,
+  browser: InteractionInBrowser,
+  answered: LightMyRequestResponse
+): Promise<WalletProgress> {
+  assertStatus(answered, 200, 'the answer to a wallet step');
+  const next = answered.json() as
+    | { result: 'redirect'; location: string }
+    | { result: 'step'; interaction: InteractionStepView };
+  if (next.result === 'redirect') return { status: 'complete', location: next.location };
+  return resultOf(app, browser, next.interaction.step, next.interaction.params);
+}
+
+async function resultOf(
+  app: FastifyInstance,
+  browser: InteractionInBrowser,
+  step: string,
+  params: InteractionStepView['params']
+): Promise<WalletProgress> {
+  if (step === WALLET_PRESENTATION_STEP) return { status: 'pending' };
+  if (step !== WALLET_RESULT_STEP) throw new Error(`the interaction left the wallet for ${step}`);
+  const outcome = String(params[WALLET_RESULT_STEP]?.['outcome']);
+  if (outcome !== 'signed_in') return { status: outcome as WalletProgress['status'] };
+  const answered = await answerInteractionStep(app, browser, { type: WALLET_RESULT_STEP });
+  return progressOf(app, browser, answered);
 }
 
 /** The password every E2E password account is registered with. */
@@ -1256,57 +1448,78 @@ export async function signInWithPassword(
   return jar;
 }
 
-/** What a started wallet LINK flow gives the signed-in browser. */
-export interface StartedWalletLink {
-  readonly handle: string;
-  /** The wallet invocation URI, read through the page's one affordance. */
-  readonly invocationUri: string;
-  /** The rendered pending page. */
-  readonly page: string;
-}
-
 /**
- * Start a linking flow through the server-rendered screens (#238), as the
- * signed-in browser holding `jar`. A link is same-device only (ADR-013 as
- * amended 2026-11-07). The form is posted with no `device` field, which means
- * what the page's one button (`device=this`) sends, and the pending page must
- * carry the "Open my wallet" anchor and no QR code.
+ * Start a linking flow on the hosted pages (#238, #620), as the signed-in
+ * browser holding `jar`: `GET /interaction/v1-rc.0/wallet/link` starts the
+ * account's interaction, and the person confirms on its page. A link is
+ * same-device only (ADR-013 as amended 2026-11-07), so the page must get the
+ * wallet's link and no QR code.
  *
- * @throws Error when either screen does not answer 200.
+ * @throws Error when the start or the confirmation is refused.
  */
 export async function startWalletLink(
   app: FastifyInstance,
   jar: CookieJar
-): Promise<StartedWalletLink> {
-  const confirm = await app.inject({
+): Promise<StartedWalletFlow> {
+  const responses: LightMyRequestResponse[] = [];
+  const send = browserOf(app, {}, responses);
+  const opened = await send(jar, {
     method: 'GET',
-    url: '/ui/wallet-link',
-    headers: { cookie: jar.header() as string },
+    url: WALLET_LINK_START_PATH,
+    headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
   });
-  if (confirm.statusCode !== 200) {
-    throw new Error(`GET /ui/wallet-link answered ${confirm.statusCode}`);
-  }
-  jar.absorb(confirm.headers['set-cookie']);
+  const browser = { jar, interactionId: interactionIdOf(opened, 'the wallet link') };
+  const { step } = await readInteractionStep(app, browser.interactionId, send);
+  if (step !== WALLET_LINK_STEP) throw new Error(`the wallet link started at ${step}`);
+  assertStatus(
+    await answerInteractionStep(app, browser, { type: WALLET_LINK_STEP, device: 'this' }, send),
+    200,
+    'the wallet link step'
+  );
+  return { ...(await startedFlow(app, browser, true, send)), responses };
+}
 
+/** What the linking API gives an application's own page. */
+export interface StartedApiWalletLink {
+  readonly handle: string;
+  readonly invocationUri: string;
+}
+
+/**
+ * Start a linking flow through the JSON API (`POST /auth/link/wallet`, #238),
+ * which has no interaction: the application shows the link and polls
+ * `GET /auth/link/wallet/{handle}`.
+ *
+ * @throws Error when the API refuses the start.
+ */
+export async function startApiWalletLink(
+  app: FastifyInstance,
+  jar: CookieJar
+): Promise<StartedApiWalletLink> {
+  const cookie = { cookie: jar.header() as string };
   const started = await app.inject({
     method: 'POST',
-    url: '/ui/wallet-link',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      cookie: jar.header() as string,
-    },
-    payload: new URLSearchParams({ csrf_token: extractCsrfToken(confirm.body) }).toString(),
+    url: '/auth/link/wallet',
+    headers: { ...cookie, 'x-csrf-token': await readApiCsrfToken(app, jar) },
   });
-  if (started.statusCode !== 200) {
-    throw new Error(`POST /ui/wallet-link answered ${started.statusCode}: ${started.body}`);
-  }
   jar.absorb(started.headers['set-cookie']);
-
-  return {
-    handle: extractFlowHandle(started.body),
-    invocationUri: await readInvocationUriFromPendingPage(app, started.body, true),
-    page: started.body,
+  assertStatus(started, 200, 'POST /auth/link/wallet');
+  const { handle, invocation_uri: invocationUri } = started.json() as {
+    handle: string;
+    invocation_uri: string;
   };
+  return { handle, invocationUri };
+}
+
+/** The session's CSRF token for the cookie-authenticated APIs, from `GET /consents`. */
+export async function readApiCsrfToken(app: FastifyInstance, jar: CookieJar): Promise<string> {
+  const listed = await app.inject({
+    method: 'GET',
+    url: '/consents',
+    headers: { cookie: jar.header() as string },
+  });
+  assertStatus(listed, 200, 'GET /consents');
+  return (listed.json() as { csrfToken: string }).csrfToken;
 }
 
 /** The heading `walletLinkedPage` renders (`WALLET_LINKED_TITLE` in `helpers/wallet-ui.ts`). */

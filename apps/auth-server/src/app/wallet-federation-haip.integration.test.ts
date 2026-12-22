@@ -1,29 +1,31 @@
 import { protectEphemeralKey } from '@qauth-labs/fastify-plugin-federation';
 import { OID4VP_RESPONSE_KEY_CONTEXT_PREFIX } from '@qauth-labs/fastify-plugin-signer';
+import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { decodeProtectedHeader, exportJWK, generateKeyPair, type JWK } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  advanceWallet,
+  answerInteractionStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
   decodeHtmlEntities,
   type E2eInfrastructure,
-  extractCsrfToken,
-  extractInvocationUri,
   followRedirect,
   generateJwtPem,
   linkWalletToNewAccount,
   type PemKeyPair,
   pkcePair,
+  readInteractionStep,
   readWalletFlowRecord,
   REQUIRED_TEST_ENVIRONMENT,
   resetE2eState,
   startE2eInfrastructure,
-  type StartedWalletFlow,
+  type StartedWalletLogin,
   startWalletLogin,
   type StartWalletLoginOptions,
   withoutNonces,
@@ -118,6 +120,8 @@ const TRUSTED_ISSUER = 'https://issuer.example.com';
 const CLIENT_ID = 'e2e-haip-client';
 const REDIRECT_URI = 'https://client.example.com/callback';
 const SCOPES = ['openid', 'email', 'profile'];
+/** The same client, as a wallet sign-in's authorization request names it. */
+const CLIENT = { clientId: CLIENT_ID, redirectUri: REDIRECT_URI, scopes: SCOPES };
 
 const CREDENTIAL_CLAIMS = {
   given_name: 'Alice',
@@ -300,6 +304,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
     if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
+      INTERACTION_UI_ENABLED: 'true',
       ...haipVerifierEnvironment(pki),
       OID4VP_ISSUER_JWKS: issuerJwksConfig(issuers),
       OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
@@ -336,7 +341,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
   }
 
   /** A started wallet sign-in — the harness's shape, named for the reader. */
-  type StartedFlow = StartedWalletFlow;
+  type StartedFlow = StartedWalletLogin;
 
   /**
    * The session cookie's name — `SESSION_COOKIE_NAME` in
@@ -345,7 +350,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
    */
   const SESSION_COOKIE = '__Host-qauth_session';
 
-  /** The one refusal page `/ui/wallet-login/return` renders, by its title. */
+  /** The one refusal page the return leg renders, by its title. */
   const RETURN_REFUSAL_TITLE = 'Finish signing in where you started';
 
   /**
@@ -448,21 +453,6 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
     return { redeemed: redeemed_at !== null, ...columns };
   }
 
-  async function pollStatus(
-    app: FastifyInstance,
-    flow: StartedFlow
-  ): Promise<{ status: string; redirect_to?: string }> {
-    const response = await app.inject({
-      method: 'GET',
-      url: `/ui/wallet-login/${flow.handle}/status`,
-      headers: {
-        ...(flow.jar.header() === undefined ? {} : { cookie: flow.jar.header() as string }),
-      },
-    });
-    flow.jar.absorb(response.headers['set-cookie']);
-    return response.json() as { status: string; redirect_to?: string };
-  }
-
   /**
    * Every E2E deployment boots with the verifier key in the default realm's
    * key store, imported by an earlier boot, and no key variable (#546).
@@ -537,7 +527,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
   /**
    * Start a flow, let the wallet read the JAR and build its (encrypted) answer.
    *
-   * `options.device` is the sign-in form's choice (#405); omitted, the flow is
+   * `options.device` is the wallet step's choice (#405); omitted, the flow is
    * cross-device, as every scenario written before #405 expects. `stateHash`
    * addresses the flow's request-state row (see {@link storedEncryptionColumns}).
    */
@@ -545,14 +535,14 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
     app: FastifyInstance,
     wallet: MockWallet,
     identifier: string,
-    options: StartWalletLoginOptions = {}
+    options: Pick<StartWalletLoginOptions, 'device'> = {}
   ): Promise<{
     flow: StartedFlow;
     request: Oid4vpRequestView;
     answer: WalletAuthorizationResponse;
     stateHash: string;
   }> {
-    const flow = await startWalletLogin(app, identifier, options);
+    const flow = await startWalletLogin(app, identifier, { client: CLIENT, ...options });
     const { stateHash } = await readWalletFlowRecord(app, flow.handle);
     const request = await fetchAndVerifyRequest(app, flow.invocationUri);
     const answer = await wallet.buildResponseForRequest(request);
@@ -661,11 +651,11 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
 
       // Cross-device (no device choice): acknowledged with exactly `{}` —
       // OID4VP 1.0 §14.2, the Response Code technique "is not applicable to
-      // cross-device scenarios" — and completed by polling.
+      // cross-device scenarios" — and completed by the page's next answer.
       const posted = await postWalletResponse(app, answer.formBody);
       expect(posted.statusCode).toBe(200);
       expect(posted.body).toEqual({});
-      expect((await pollStatus(app, flow)).status).toBe('complete');
+      expect((await advanceWallet(app, flow)).status).toBe('complete');
 
       // The row was consumed — and its key went with it. The private half's
       // only job ended with the response it opened; a key that outlived it
@@ -694,7 +684,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       const { flow, answer } = await walletAnswers(app, wallet, 'haip-replay@example.com');
 
       expect((await postWalletResponse(app, answer.formBody)).statusCode).toBe(200);
-      expect((await pollStatus(app, flow)).status).toBe('complete');
+      expect((await advanceWallet(app, flow)).status).toBe('complete');
 
       // The identical ciphertext, again. The kid finds no live row — the
       // single guarded UPDATE consumed it — and the refusal is the uniform one.
@@ -741,7 +731,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       // price of "consume before decrypt", and it is the right price — the
       // alternative is a retry oracle against a key QAuth itself published.
       expect((await postWalletResponse(app, answer.formBody)).statusCode).toBe(400);
-      expect((await pollStatus(app, flow)).status).not.toBe('complete');
+      expect((await advanceWallet(app, flow)).status).not.toBe('complete');
     });
   }, 180_000);
 
@@ -767,7 +757,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       });
 
       expect(plaintext.statusCode).toBe(400);
-      expect((await pollStatus(app, flow)).status).not.toBe('complete');
+      expect((await advanceWallet(app, flow)).status).not.toBe('complete');
     });
   }, 180_000);
 
@@ -787,7 +777,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       expect(
         (await postWalletResponse(app, { ...answer.formBody, state: request.state })).statusCode
       ).toBe(200);
-      expect((await pollStatus(app, flow)).status).toBe('complete');
+      expect((await advanceWallet(app, flow)).status).toBe('complete');
 
       expect(await providerTypesOn(app, ids.realmId, asserted)).toEqual(['password', 'wallet']);
     });
@@ -811,7 +801,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       expect(declined.statusCode).toBe(200);
       // Cross-device: nothing to follow, even for an error (§14.2).
       expect(declined.body).toEqual({});
-      expect((await pollStatus(app, flow)).status).toBe('rejected');
+      expect((await advanceWallet(app, flow)).status).toBe('rejected');
 
       // Consumed, key erased, and nobody was created.
       expect(
@@ -852,7 +842,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
         // The transport accepts it — it is well-formed and correlated — and
         // the verification seam refuses it.
         expect((await postWalletResponse(app, answer.formBody)).statusCode).toBe(200);
-        expect((await pollStatus(app, flow)).status).toBe('rejected');
+        expect((await advanceWallet(app, flow)).status).toBe('rejected');
         expect(
           await app.repositories.userCredentials.findAllByRealmAndExternalSub(ids.realmId, asserted)
         ).toEqual([]);
@@ -890,7 +880,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
         expect(legacy.response_encryption_private_jwk?.startsWith('1.')).toBe(true);
 
         expect((await postWalletResponse(app, answer.formBody)).statusCode).toBe(200);
-        expect((await pollStatus(app, flow)).status).toBe('complete');
+        expect((await advanceWallet(app, flow)).status).toBe('complete');
       }
     );
   }, 240_000);
@@ -911,7 +901,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
         (await storedEncryptionColumns(app, live.stateHash)).response_encryption_key_protection
       ).toBe('plain');
       expect((await postWalletResponse(app, live.answer.formBody)).statusCode).toBe(200);
-      expect((await pollStatus(app, live.flow)).status).toBe('complete');
+      expect((await advanceWallet(app, live.flow)).status).toBe('complete');
 
       const expired = await walletAnswers(app, wallet, 'haip-plain@example.com');
       await rewriteAsPreviousRelease(app, expired.stateHash);
@@ -920,7 +910,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
         [expired.stateHash, Date.now() - 1_000]
       );
       expect((await postWalletResponse(app, expired.answer.formBody)).statusCode).toBe(400);
-      expect((await pollStatus(app, expired.flow)).status).not.toBe('complete');
+      expect((await advanceWallet(app, expired.flow)).status).not.toBe('complete');
     });
   }, 240_000);
 
@@ -1004,7 +994,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
         response_encryption_key_protection: null,
         response_encryption_sealing_kid: null,
       });
-      expect((await pollStatus(second.app, flow)).status).not.toBe('complete');
+      expect((await advanceWallet(second.app, flow)).status).not.toBe('complete');
     } finally {
       await second.close();
     }
@@ -1027,9 +1017,9 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       // wallet sees on the request side.
       expect(request.responseMode).toBe('direct_post.jwt');
       expect(Object.keys(answer.formBody)).toEqual(['response']);
-      // And exactly one affordance on the page: the deep link, no QR.
-      expect(flow.page).toMatch(/href="openid4vp:/);
-      expect(flow.page).not.toContain('<svg');
+      // And exactly one affordance: the deep link, and no QR code (the harness
+      // refuses a step that has both).
+      expect(flow.invocationUri).toMatch(/^openid4vp:/);
 
       // The acknowledgement of the JWE carries the return leg: an absolute
       // URI under the issuer with a fresh Response Code (OID4VP 1.0 §8.2).
@@ -1037,7 +1027,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       if (ack.redirectUri === undefined) throw new Error('no redirect_uri in the ack');
       const target = new URL(ack.redirectUri);
       expect(target.origin).toBe(new URL(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'] as string).origin);
-      expect(target.pathname).toBe('/ui/wallet-login/return');
+      expect(target.pathname).toBe('/interaction/v1-rc.0/wallet/return');
       expect(ack.responseCode).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
       // The row was consumed by the kid path — the key erased — and the
@@ -1050,12 +1040,12 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
         response_encryption_sealing_kid: null,
       });
 
-      // §14.2: the poll never completes a same-device flow.
-      expect((await pollStatus(app, flow)).status).toBe('pending');
+      // §14.2: the waiting tab never completes a same-device flow.
+      expect((await advanceWallet(app, flow)).status).toBe('pending');
       expect(await canMintAuthorizationCode(app, flow.jar)).toBe(false);
 
       // The wallet brings the same browser back; the landing signs it in and
-      // the original tab's poll consumes the marker once.
+      // the original tab goes on from the interaction once.
       const landed = await followRedirect(app, flow.jar, ack.redirectUri);
       expect(landed.statusCode).toBe(200);
       expect(decodeHtmlEntities(landed.body)).toContain("You're signed in");
@@ -1064,8 +1054,11 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       expect(landed.headers['referrer-policy']).toBe('no-referrer');
       expect(flow.jar.get(SESSION_COOKIE)).toBeDefined();
 
-      expect(await pollStatus(app, flow)).toEqual({ status: 'complete', redirect_to: '/' });
-      expect((await pollStatus(app, flow)).status).toBe('expired');
+      // No consent is stored yet, so the sign-in goes on at the consent page.
+      const done = await advanceWallet(app, flow);
+      expect(done.status).toBe('complete');
+      expect(done.location).toMatch(/\/ui\/interaction\/[A-Za-z0-9_-]{43}$/);
+      expect(await advanceWallet(app, flow)).toEqual({ status: 'gone' });
 
       // A real login to the linked account, which it left as it was, with a
       // session that the authorization endpoint honours. Consent is
@@ -1096,7 +1089,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
         'x-forwarded-prefix': '/evil',
         forwarded: 'host=evil.example.net;proto=http',
       };
-      const jar = new CookieJar();
+      const from = { headers: spoofed, remoteAddress: '192.0.2.7' };
       const send = (options: {
         method: 'GET' | 'POST';
         url: string;
@@ -1105,32 +1098,14 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       }) =>
         app.inject({
           ...options,
-          headers: {
-            ...spoofed,
-            ...options.headers,
-            ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }),
-          },
-          remoteAddress: '192.0.2.7',
+          headers: { ...from.headers, ...options.headers },
+          remoteAddress: from.remoteAddress,
         });
 
-      const form = await send({ method: 'GET', url: '/ui/wallet-login' });
-      expect(form.statusCode).toBe(200);
-      jar.absorb(form.headers['set-cookie']);
-      const started = await send({
-        method: 'POST',
-        url: '/ui/wallet-login',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        payload: new URLSearchParams({
-          identifier: asserted,
-          csrf_token: extractCsrfToken(form.body),
-          device: 'this',
-        }).toString(),
-      });
-      expect(started.statusCode).toBe(200);
-      jar.absorb(started.headers['set-cookie']);
+      const flow = await startWalletLogin(app, asserted, { client: CLIENT, device: 'this', from });
 
       // The request_uri the wallet is handed.
-      const reference = parseOid4vpRequestReference(extractInvocationUri(started.body));
+      const reference = parseOid4vpRequestReference(flow.invocationUri);
       expect(reference.requestUri.startsWith(`${issuerUrl}/`)).toBe(true);
 
       // The response_uri inside the signed JAR.
@@ -1153,9 +1128,11 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       const ack = parseOid4vpResponseAck(JSON.parse(posted.body) as unknown);
       if (ack.redirectUri === undefined) throw new Error('no redirect_uri in the ack');
       const target = new URL(ack.redirectUri);
-      expect(`${target.origin}${target.pathname}`).toBe(`${issuerUrl}/ui/wallet-login/return`);
+      expect(`${target.origin}${target.pathname}`).toBe(
+        `${issuerUrl}/interaction/v1-rc.0/wallet/return`
+      );
 
-      for (const response of [form, started, fetched, posted]) {
+      for (const response of [...flow.responses, fetched, posted]) {
         for (const text of [response.body, JSON.stringify(response.headers)]) {
           expect(text).not.toContain('evil.example.net');
           expect(text).not.toContain('8443');
@@ -1188,7 +1165,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
 
       // The initiating tab is told; the presentation was discarded, so
       // neither browser can mint a code and the account is as linking left it.
-      expect((await pollStatus(app, flow)).status).toBe('rejected');
+      expect((await advanceWallet(app, flow)).status).toBe('rejected');
       expect(await canMintAuthorizationCode(app, elsewhere)).toBe(false);
       expect(await canMintAuthorizationCode(app, flow.jar)).toBe(false);
       expect(await providerTypesOn(app, ids.realmId, asserted)).toEqual(['password', 'wallet']);
@@ -1210,7 +1187,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
     const wallet = await walletHolding(issuer);
 
     await withDeployment(haipEnv([issuer]), async ({ app, ids }) => {
-      // (a) The original tab polls first: a wallet error reaches it ungated,
+      // (a) The original tab asks first: a wallet error reaches it ungated,
       // and the redirect arriving afterwards finds no flow to advance.
       const polledFirst = await walletAnswers(app, wallet, 'haip-declined-poll@example.com', {
         device: 'this',
@@ -1221,7 +1198,7 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       });
       expect(ackA.redirectUri).toBeDefined();
       expect(ackA.responseCode).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      expect((await pollStatus(app, polledFirst.flow)).status).toBe('rejected');
+      expect((await advanceWallet(app, polledFirst.flow)).status).toBe('rejected');
 
       const lateLanding = await followRedirect(
         app,
@@ -1232,9 +1209,9 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
       expect(lateLanding.body).toContain(RETURN_REFUSAL_TITLE);
       expect(polledFirst.flow.jar.get(SESSION_COOKIE)).toBeUndefined();
 
-      // (b) The wallet brings the browser back first: the landing renders the
-      // existing "not completed" refusal (401), and the original tab is told
-      // once, then finds the flow gone.
+      // (b) The wallet brings the browser back first: the landing leads to the
+      // interaction's page, which says the sign-in was not completed, in the
+      // returning tab and in the original one.
       const returnedFirst = await walletAnswers(app, wallet, 'haip-declined-return@example.com', {
         device: 'this',
       });
@@ -1246,17 +1223,20 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
         throw new Error('no redirect_uri for a same-device error');
 
       const landed = await followRedirect(app, returnedFirst.flow.jar, ackB.redirectUri);
-      expect(landed.statusCode).toBe(401);
-      expect(landed.body).toContain('Sign-in was not completed');
+      expect(landed.statusCode).toBe(303);
+      expect(String(landed.headers['location'])).toMatch(
+        new RegExp(`${ceremonyPagePath(returnedFirst.flow.interactionId)}$`)
+      );
       expect(landed.headers['cache-control']).toBe('no-store');
       expect(landed.headers['referrer-policy']).toBe('no-referrer');
       expect(returnedFirst.flow.jar.get(SESSION_COOKIE)).toBeUndefined();
-      // The original tab learns the refusal ONCE through the done-marker the
-      // return leg left behind (its outcome word is `rejected`), then finds
-      // the flow gone — the same shape as a completed return, so the user
-      // reads "not completed" in the tab they started in, never "expired".
-      expect((await pollStatus(app, returnedFirst.flow)).status).toBe('rejected');
-      expect((await pollStatus(app, returnedFirst.flow)).status).toBe('expired');
+      // The user reads "not completed" in the tab they started in, never
+      // "expired", and "Try again" leads back to the wallet step.
+      expect((await advanceWallet(app, returnedFirst.flow)).status).toBe('rejected');
+      await answerInteractionStep(app, returnedFirst.flow, { type: stepUrn('wallet_result') });
+      expect((await readInteractionStep(app, returnedFirst.flow.interactionId)).step).toBe(
+        stepUrn('wallet')
+      );
 
       // Nobody was created, nobody can mint, on either path.
       for (const asserted of [
