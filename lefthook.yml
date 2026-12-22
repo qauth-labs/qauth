@@ -1,0 +1,33 @@
+# Git hooks, run by lefthook (https://lefthook.dev). Install them once per
+# clone, from the main checkout: `pnpm exec lefthook install`. Every worktree
+# of the clone shares them (CONTRIBUTING.md, "Commits").
+
+# A hook that cannot find lefthook fails the commit instead of letting it
+# through unchecked: run `pnpm install` in that worktree.
+assert_lefthook_installed: true
+
+# Sequential (the default): lint and format rewrite the same files.
+pre-commit:
+  jobs:
+    # Needs the gitleaks binary on PATH. It is not an npm package, so a machine
+    # without it gets a warning, not a refused commit.
+    - name: no secrets
+      run: |
+        if command -v gitleaks >/dev/null 2>&1; then
+          gitleaks git --pre-commit --redact --staged --no-banner --verbose
+        else
+          echo 'gitleaks is not installed: staged changes were NOT scanned for secrets (https://github.com/gitleaks/gitleaks#installing)' >&2
+        fi
+    - name: lint
+      glob: '*.{ts,tsx,js,jsx}'
+      run: pnpm exec oxlint --fix --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+    - name: format
+      glob: '*.{js,jsx,json,yml,yaml,css,less,scss,ts,tsx,md,graphql}'
+      run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit {1}
