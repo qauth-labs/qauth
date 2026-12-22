@@ -95,7 +95,7 @@ And the routes, all on the auth server:
 | `GET /interaction/v1-rc.0/wallet/link`        | Starts a link for the browser's session and shows its page; a signed-out browser signs in first and comes back                     |
 | `GET /interaction/v1-rc.0/wallet/return`      | The same-device **return leg** — the `redirect_uri` the wallet brings the browser back to, carrying the Response Code (#405)       |
 | `GET /interaction/v1-rc.0/<id>/wallet-status` | The one place a page asks how the wallet stands: `pending`, `ready` or `moved`. It completes nothing                               |
-| `GET /interaction/v1-rc.0/<id>/qr-code`       | The QR code of the request, for a wallet on another device                                                                         |
+| `GET /interaction/v1-rc.0/<id>/qr-code`       | The QR code of the request, for a wallet on another device; none for a request longer than 1,059 bytes                             |
 | `POST /auth/link/wallet`                      | JSON API: starts a linking flow (session cookie + `X-CSRF-Token`; optional `{ "device": "this" }`, `other` refused)                |
 | `GET /auth/link/wallet/:handle`               | JSON API: polls; reports the outcome once the return leg has completed the link                                                    |
 | `POST /oid4vp/response`                       | The `response_uri` the **wallet** posts to (issue #233) — not a browser surface; answers `{ redirect_uri }` for a same-device flow |

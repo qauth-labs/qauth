@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a credential type is set. A page asks how the wallet stands at
   `GET /interaction/v1-rc.0/{interactionId}/wallet-status`, and
   `GET /interaction/v1-rc.0/{interactionId}/qr-code` also draws the
-  request's QR code. The wallet brings the browser back to
+  request's QR code, for a request of up to 1,059 bytes (2,331 before; one
+  sent by value takes about 700). The wallet brings the browser back to
   `GET /interaction/v1-rc.0/wallet/return`, with the Response Code and the
   `__Host-qauth_wallet_flow` cookie as before, and
   `GET /interaction/v1-rc.0/wallet/link` starts a link for a signed-in
