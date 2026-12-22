@@ -262,8 +262,8 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   session_clients: { web: SID, api: SID, admin: SD },
   // The refresh families a logout-only session's codes started (#1144): the
   // code exchange, on `api`, links a family's first token; ending one session
-  // reads the links, on `web` (the hosted account page) and on `api` (the
-  // account API), and so does ending one client's part of a session, on
+  // reads the links, on `web` (a sign-out) and on `api` (the account API),
+  // and so does ending one client's part of a session, on
   // `api` (the developer API) and on `admin` (#625). Purging a session
   // deletes its rows through the cascade.
   session_refresh_families: { web: S, api: SI, admin: S },

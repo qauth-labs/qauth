@@ -173,7 +173,7 @@
             "requireVerifiedAccount": {
               "default": true,
               "type": "boolean",
-              "description": "Whether the legacy login routes (`POST /auth/login`, `POST /ui/login`) refuse an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says.",
+              "description": "Whether the legacy login route (`POST /auth/login`) refuses an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
                 "seedEnv": "REQUIRE_VERIFIED_ACCOUNT",
@@ -303,7 +303,7 @@
                 "required",
                 "required_for_admins"
               ],
-              "description": "Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` and `/ui/login` refuse the password of an account it asks one of.",
+              "description": "Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` refuses the password of an account it asks one of.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
                 "seedEnv": null,
@@ -450,7 +450,7 @@
             "enabled": {
               "default": true,
               "type": "boolean",
-              "description": "Whether repeated failed sign-ins for one identifier lock it out for a while; when off, failures are only logged.",
+              "description": "Whether repeated failed password checks for one identifier lock it out for a while at `POST /auth/login` and at the email verification; the browser sign-in is not under this lock, and always counts failures on the per-account failure ladder instead.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
                 "seedEnv": "FAILED_LOGIN_TRACKING_ENABLED",
@@ -568,7 +568,7 @@
             "offerAfterSignIn": {
               "default": true,
               "type": "boolean",
-              "description": "Whether the hosted sign-in offers to add a passkey after a password sign-in, to a verified account whose only factor is that password, while passkeys are on (`WEBAUTHN_ENABLED`); a passkey added from the account page is not affected.",
+              "description": "Whether the hosted sign-in offers to add a passkey after a password sign-in, to a verified account whose only factor is that password, while passkeys are on (`WEBAUTHN_ENABLED`); a passkey an app asks for (`qauth_action=setup_passkey`) is not affected.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#passkeys",
                 "seedEnv": "PASSKEY_OFFER_AFTER_SIGN_IN",
@@ -602,7 +602,7 @@
                   "type": "null"
                 }
               ],
-              "description": "The path on the realm origin, under `/ui/`, of the ceremony app’s page for the endings that leave no interaction to show (a provider callback whose sign-in has ended, the logout’s own pages), or null to keep the auth server’s own pages.",
+              "description": "The path on the realm origin, under `/ui/`, of the ceremony app’s page for the endings that leave no interaction to show (a provider callback whose sign-in has ended, a logout, an account ceremony no app started), or null to keep the auth server’s own pages.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#ceremonyapp",
                 "seedEnv": "CEREMONY_APP_ERROR_PAGE",

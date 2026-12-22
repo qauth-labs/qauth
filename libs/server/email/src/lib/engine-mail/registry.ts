@@ -156,12 +156,12 @@ export type EngineMail =
   | { readonly template: 'totp_added' }
   | {
       readonly template: 'passkey_removed';
-      /** Set when an administrator removed it (#1323), not the owner on the account page. */
+      /** Set when an administrator removed it (#1323), not the owner. */
       readonly by?: 'admin';
     }
   | {
       readonly template: 'totp_removed';
-      /** Set when an administrator removed it (#1323), not the owner on the account page. */
+      /** Set when an administrator removed it (#1323), not the owner. */
       readonly by?: 'admin';
     }
   | { readonly template: 'second_factor_disabled' }

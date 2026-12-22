@@ -207,8 +207,8 @@ export interface RoundContext {
    */
   readonly freshSignIn?: boolean;
   /**
-   * An enrolment the person asked for (#844): the hosted account page's "Add
-   * a passkey" or "Set up an authenticator app", passed on every round of the
+   * An enrolment the person asked for (#844), such as the passkey
+   * set-up an app starts for them (`qauth_action`, #686), passed on every round of the
    * transaction. Rule 8 binds the factor it names after every factor the
    * sign-in needs and the forced update, before the recovery codes: a passkey
    * for any account, not only a password-only one as the optional offer

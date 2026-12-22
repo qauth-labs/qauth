@@ -67,7 +67,7 @@ export const userSignInFailed = defineEventType({
     identifierHmac: identifierHmac().optional(),
     verifierProfile: verifierProfile().optional(),
     step: stepName(
-      'The sign-in step whose answer was refused, when the sign-in engine refused it (#614): a refused authenticator-app code is the TOTP step, after the password the engine accepted. Absent for the hosted pages that do not run the engine, and on events recorded before #689.'
+      'The sign-in step whose answer was refused, when the sign-in engine refused it (#614): a refused authenticator-app code is the TOTP step, after the password the engine accepted. Absent for `POST /auth/login`, which does not run the engine, and on events recorded before #689.'
     ).optional(),
   }),
 });
@@ -128,7 +128,7 @@ export const userSignedOut = defineEventType({
   rc: 0,
   title: 'Signed out',
   description:
-    'A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended on the hosted account page or through the account API, or every session of the user at `POST /auth/logout`, at "sign out everywhere" on the hosted account page or the account API, or as they deleted their own account through the account API, just before its `user.deleted`. A "sign out everywhere" that kept the session the person was using records one event per session it ended.',
+    'A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended through the account API, or every session of the user at `POST /auth/logout`, at the account API’s "sign out everywhere", or as they deleted their own account through the account API, just before its `user.deleted`. A "sign out everywhere" that kept the session the person was using records one event per session it ended.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -187,7 +187,7 @@ export const userSignInReported = defineEventType({
   rc: 0,
   title: 'Sign-in reported as not the person’s',
   description:
-    'A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action; the legacy `/ui/login` and `/auth/login` do not read it yet). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.',
+    'A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action; `POST /auth/login` does not read it). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.',
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
@@ -647,7 +647,7 @@ export const userPasswordChanged = defineEventType({
   rc: 0,
   title: 'Password changed',
   description:
-    "A person changed their account's password with the current one, after a fresh sign-in with the account's strongest factor, on the hosted account page. The new password met the realm's password policy. Every other browser session and every refresh token of the account ended; the session the change was made in stays. The person is told by email.",
+    "A person changed their account's password with the current one, after a fresh sign-in with the account's strongest factor, through the account API. The new password met the realm's password policy. Every other browser session and every refresh token of the account ended; the session the change was made in stays. The person is told by email.",
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -669,7 +669,7 @@ export const userCredentialAdded = defineEventType({
   rc: 0,
   title: 'Passkey or authenticator app added',
   description:
-    'A passkey or an authenticator app (TOTP) was bound to a person’s account, in a step of the hosted pages the person answered: after a sign-in that offered or asked for it, in a recovery that replaced a lost passkey, from the hosted account page after a fresh sign-in, for an admin account the break-glass CLI created, at its one-time enrolment (#621), recorded with `admin.enrolment_completed`, or, for an account an admin created, at its set-up through its set-up link (#1388), recorded with `user.account_set_up`. A passkey an account was registered with is recorded by the registration (`user.registered`). One bound after a sign-in that proved only the password is new for the realm’s `accounts.newFactorWindowDays` (#1064).',
+    'A passkey or an authenticator app (TOTP) was bound to a person’s account, in a step of the hosted pages the person answered: after a sign-in that offered or asked for it, in a recovery that replaced a lost passkey, on the request of an app the person manages the account in, after a fresh sign-in, for an admin account the break-glass CLI created, at its one-time enrolment (#621), recorded with `admin.enrolment_completed`, or, for an account an admin created, at its set-up through its set-up link (#1388), recorded with `user.account_set_up`. A passkey an account was registered with is recorded by the registration (`user.registered`). One bound after a sign-in that proved only the password is new for the realm’s `accounts.newFactorWindowDays` (#1064).',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -696,7 +696,7 @@ export const userCredentialRemoved = defineEventType({
   rc: 0,
   title: 'Passkey or authenticator app removed',
   description:
-    'A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin. An admin also removes one from a user’s account through `users.passkeys.delete` or `users.totp.delete`, with an approval; the event’s actor is then the admin.',
+    'A person removed a passkey or their authenticator app (TOTP) from their account through the account API, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin. An admin also removes one from a user’s account through `users.passkeys.delete` or `users.totp.delete`, with an approval; the event’s actor is then the admin.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,
@@ -729,7 +729,7 @@ export const userPasskeyRenamed = defineEventType({
   rc: 0,
   title: 'Passkey renamed',
   description:
-    'A person changed the name they gave one of their passkeys, on the hosted account page. A name is no credential: the passkey signs in as before.',
+    'A person changed the name they gave one of their passkeys, through the account API. A name is no credential: the passkey signs in as before.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -745,7 +745,7 @@ export const userRecoveryCodesRegenerated = defineEventType({
   rc: 0,
   title: 'New recovery codes issued',
   description:
-    'A person issued a new set of recovery codes on the hosted account page, after a fresh sign-in with the account’s strongest factor: every code of the old set stopped working, and the new codes were shown once. The person is told by email.',
+    'A person issued a new set of recovery codes through the account API, after a fresh sign-in with the account’s strongest factor: every code of the old set stopped working, and the new codes were shown once. The person is told by email.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,

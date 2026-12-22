@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.passkey_renamed.v1-rc.0.json",
   "title": "urn:qauth:event:user.passkey_renamed:v1-rc.0",
-  "description": "The user.passkey_renamed event, v1-rc.0. A person changed the name they gave one of their passkeys, on the hosted account page. A name is no credential: the passkey signs in as before.",
+  "description": "The user.passkey_renamed event, v1-rc.0. A person changed the name they gave one of their passkeys, through the account API. A name is no credential: the passkey signs in as before.",
   "type": "object",
   "properties": {
     "id": {

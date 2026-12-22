@@ -44,7 +44,7 @@ export const BRUTE_FORCE_POLICY_GROUP = {
     environmentBound: false,
     doc: {
       summary:
-        'Whether repeated failed sign-ins for one identifier lock it out for a while; when off, failures are only logged.',
+        'Whether repeated failed password checks for one identifier lock it out for a while at `POST /auth/login` and at the email verification; the browser sign-in is not under this lock, and always counts failures on the per-account failure ladder instead.',
       link,
     },
   }),

@@ -24,7 +24,7 @@ export default async function (fastify: FastifyInstance) {
         description:
           'The page an account ceremony that no app started ends on when the realm names no ceremony error page: result=signed_in (the browser is signed in), closed (the ceremony’s last page said how it ended), cancelled (nothing was changed) or refused (the link could no longer be used). Any other value reads as closed. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=account_finished and result.',
         tags: ['UI'],
-        'x-qauth-stability': 'experimental',
+        'x-qauth-stability': 'stable',
         'x-qauth-errors': [429],
         querystring: z.object({
           // Any value is answered: one that is not a result reads as closed.

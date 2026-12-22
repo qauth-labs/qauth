@@ -14,7 +14,7 @@ export const CSRF_FORMS = [
   'consent_revocation',
   /** An answer or a cancel at the Interaction API (#616). */
   'interaction',
-  /** A change on the hosted account page (#844). */
+  /** Only on events of a release that served account pages of its own (#844). */
   'account',
 ] as const;
 

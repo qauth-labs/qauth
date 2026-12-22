@@ -23,8 +23,9 @@ export const CEREMONY_APP_PAGE_MAX_LENGTH = 256;
  *
  * `errorPage` names the ceremony app's page for the endings that leave no
  * interaction to read: an upstream provider's callback for an interaction
- * that expired, moved on or belongs to another browser, and the pages an
- * RP-initiated logout ends on. With it set, the auth server answers `303` to
+ * that expired, moved on or belongs to another browser, the pages an
+ * RP-initiated logout ends on, and the end of an account ceremony with no app
+ * to go back to (`account_finished`). With it set, the auth server answers `303` to
  * it with `code` and `trace_id` (and, for a logout, `signed_out` and `host`)
  * instead of rendering a page of its own; `null`, the default, keeps the
  * auth server's own pages. It is a path on the realm origin, never a URL, so
@@ -65,7 +66,7 @@ export const CEREMONY_APP_POLICY_GROUP = {
       environmentBound: false,
       doc: {
         summary:
-          'The path on the realm origin, under `/ui/`, of the ceremony app’s page for the endings that leave no interaction to show (a provider callback whose sign-in has ended, the logout’s own pages), or null to keep the auth server’s own pages.',
+          'The path on the realm origin, under `/ui/`, of the ceremony app’s page for the endings that leave no interaction to show (a provider callback whose sign-in has ended, a logout, an account ceremony no app started), or null to keep the auth server’s own pages.',
         link: groupDocsLink('ceremonyApp'),
       },
     }

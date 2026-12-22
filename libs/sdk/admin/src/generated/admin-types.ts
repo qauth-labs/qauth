@@ -473,7 +473,7 @@ export interface AdminRealmPolicyPatchInput {
     idleTimeoutSeconds?: unknown;
   };
   accounts?: {
-    /** Whether the legacy login routes (`POST /auth/login`, `POST /ui/login`) refuse an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether the legacy login route (`POST /auth/login`) refuses an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says. null gives it its default; the merged value is checked against the policy schema (422). */
     requireVerifiedAccount?: unknown;
     /** Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`), or through the legacy `POST /auth/register` (since 0.2.1; it answers 403 while this is off). null gives it its default; the merged value is checked against the policy schema (422). */
     allowSignUp?: unknown;
@@ -487,7 +487,7 @@ export interface AdminRealmPolicyPatchInput {
   signIn?: {
     /** The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered. null gives it its default; the merged value is checked against the policy schema (422). */
     methods?: unknown;
-    /** Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` and `/ui/login` refuse the password of an account it asks one of. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` refuses the password of an account it asks one of. null gives it its default; the merged value is checked against the policy schema (422). */
     mfa?: unknown;
     /** Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first. null gives it its default; the merged value is checked against the policy schema (422). */
     passkeyFirst?: unknown;
@@ -505,7 +505,7 @@ export interface AdminRealmPolicyPatchInput {
     breachListSource?: unknown;
   };
   bruteForce?: {
-    /** Whether repeated failed sign-ins for one identifier lock it out for a while; when off, failures are only logged. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether repeated failed password checks for one identifier lock it out for a while at `POST /auth/login` and at the email verification; the browser sign-in is not under this lock, and always counts failures on the per-account failure ladder instead. null gives it its default; the merged value is checked against the policy schema (422). */
     enabled?: unknown;
     /** How many failed sign-ins within the window lock an identifier out, at most 100 (the floor). null gives it its default; the merged value is checked against the policy schema (422). */
     maxAttempts?: unknown;
@@ -521,11 +521,11 @@ export interface AdminRealmPolicyPatchInput {
     difficulty?: unknown;
   };
   passkeys?: {
-    /** Whether the hosted sign-in offers to add a passkey after a password sign-in, to a verified account whose only factor is that password, while passkeys are on (`WEBAUTHN_ENABLED`); a passkey added from the account page is not affected. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether the hosted sign-in offers to add a passkey after a password sign-in, to a verified account whose only factor is that password, while passkeys are on (`WEBAUTHN_ENABLED`); a passkey an app asks for (`qauth_action=setup_passkey`) is not affected. null gives it its default; the merged value is checked against the policy schema (422). */
     offerAfterSignIn?: unknown;
   };
   ceremonyApp?: {
-    /** The path on the realm origin, under `/ui/`, of the ceremony app’s page for the endings that leave no interaction to show (a provider callback whose sign-in has ended, the logout’s own pages), or null to keep the auth server’s own pages. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** The path on the realm origin, under `/ui/`, of the ceremony app’s page for the endings that leave no interaction to show (a provider callback whose sign-in has ended, a logout, an account ceremony no app started), or null to keep the auth server’s own pages. null gives it its default; the merged value is checked against the policy schema (422). */
     errorPage?: unknown;
   };
   registration?: {

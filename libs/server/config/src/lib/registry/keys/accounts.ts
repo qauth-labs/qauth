@@ -216,7 +216,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: 'true',
     since: '0.1.0',
-    docs: "Lock an identifier out after repeated failed logins (with it off, failed logins are only logged), that seeds `bruteForce.enabled` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
+    docs: "Lock an identifier out after repeated failed password checks at `POST /auth/login` and at the email verification (with it off, this lock counts nothing; the browser sign-in is not under it and always counts on the per-account failure ladder), that seeds `bruteForce.enabled` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
   },
   {
     name: 'FAILED_LOGIN_MAX_ATTEMPTS',
@@ -338,7 +338,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'sessions',
     default: null,
     since: '0.2.5',
-    docs: "The path on the realm origin of the ceremony app's page for the endings that leave no interaction to show (an upstream provider's callback whose interaction is gone, the pages an RP-initiated logout ends on), which the auth server then answers `303` to instead of rendering a page of its own, such as `/ui/error`: under `/ui/`, of RFC 3986 unreserved characters, with no query or fragment, or the boot fails; it seeds `ceremonyApp.errorPage` of a new realm and of a realm whose stored policies lack it, and the first boot of 0.2.5 or later fills with it, once, the `null` a realm stored under 0.2.4, which added the policy with no key (an admin's deliberate `null` too); unset or blank, the realm keeps the auth server's own pages, and once the realm has it, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is.",
+    docs: "The path on the realm origin of the ceremony app's page for the endings that leave no interaction to show (an upstream provider's callback whose interaction is gone, the pages an RP-initiated logout ends on, an account ceremony with no app to go back to, with the code `account_finished`), which the auth server then answers `303` to instead of rendering a page of its own, such as `/ui/error`: under `/ui/`, of RFC 3986 unreserved characters, with no query or fragment, or the boot fails; it seeds `ceremonyApp.errorPage` of a new realm and of a realm whose stored policies lack it, and the first boot of 0.2.5 or later fills with it, once, the `null` a realm stored under 0.2.4, which added the policy with no key (an admin's deliberate `null` too); unset or blank, the realm keeps the auth server's own pages, and once the realm has it, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is.",
   },
   {
     name: 'SESSION_RETENTION_DAYS',

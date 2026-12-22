@@ -127,7 +127,7 @@ describe('REMOVED_CONFIG_KEYS', () => {
     }
   });
 
-  it('holds the two private-address switches, the two PQC delivery settings, the two portal session settings and the account chooser switch', () => {
+  it('holds the two private-address switches, the two PQC delivery settings, the two portal session settings, the account chooser switch and the two switches of the hosted pages', () => {
     expect(REMOVED_CONFIG_KEYS.map(({ name }) => name)).toEqual([
       ...SWITCHES,
       'PQC_SELF_CONTAINED_ACK',
@@ -135,6 +135,8 @@ describe('REMOVED_CONFIG_KEYS', () => {
       'PORTAL_SESSION_SECRET',
       'PORTAL_SESSION_TTL',
       'ACCOUNT_CHOOSER_ENABLED',
+      'INTERACTION_UI_ENABLED',
+      'CEREMONY_APP_DEPLOYED',
     ]);
   });
 });
