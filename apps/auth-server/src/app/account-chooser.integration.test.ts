@@ -418,7 +418,7 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     );
     expect(rows).toEqual([{ id: aliceSid }]);
     expect(
-      await count('SELECT count(*) AS count FROM events WHERE type = $1 AND user_id = $2', [
+      await count('SELECT count(*) AS count FROM events WHERE type = $1 AND subject_id = $2', [
         SIGNED_OUT,
         bob.userId,
       ])
