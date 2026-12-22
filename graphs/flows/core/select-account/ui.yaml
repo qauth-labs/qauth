@@ -1,0 +1,175 @@
+# The account chooser (#658; ADR-020 §3 and §5, ADR-019 Decisions 3 and 6): the select_account step of this flow, as
+# the reference ceremony app draws it (apps/ceremony-app/src/screens/select-account). Written before the screen and its
+# visual baselines, as ADR-021 Decision 4 asks of a new screen.
+#
+# - The list is personal data, so the page's server never has it: the page's script reads it with the flow cookie
+#   (showingPersonal) and draws one row per account. Every form is still a plain HTML form that posts straight to the
+#   Interaction API with the step's CSRF value: a row's is one form with two submit buttons, the account itself and
+#   "Sign out of this account".
+# - Without JavaScript (script: optional) the page is showingStep for good: the heading, a line that says why no
+#   account is listed (needsScriptLine, which only a browser with no JavaScript shows) and "Use another account". With
+#   it, showingStep is the page while the list is on its way (loadingLine).
+# - The empty state is no screen: a browser that holds no account starts at the sign-in, a sign-out of the last one
+#   goes on to it, and when the read finds none left (noAccountLeft) the script sends "Use another account" by itself.
+#   When that is refused too (interaction_expired), the page says the sign-in has ended and offers nothing else.
+# - An identifier is written as text, never as markup.
+# - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
+#   one locale installed, so no state or variable of this flow says when it shows. It answers no step: its form posts
+#   the chosen language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on
+#   the interaction, and the same step is shown again in that language. It moves this flow to no other state.
+schema: delurio-graph/0
+kind: ui
+id: core.select-account
+flow: core.select-account
+status: proposed
+title: The account chooser
+catalog: catalog/en.json
+locales: [en]
+samples:
+  accounts:
+    - { identifier: alice@example.com, state: 'Signed in, last used on this browser' }
+    - { identifier: alice@work.example, state: 'Signed in' }
+task: { key: Chooser.task }
+changes: { key: Chooser.changes }
+
+nodes:
+  chooserPage:
+    type: page
+    component: Page
+    in:
+      [
+        showingStep,
+        showingPersonal,
+        listUnavailable,
+        noAccountLeft,
+        interaction_expired.no_flow_cookie,
+      ]
+    script: optional
+    frame: never
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Chooser.heading }
+    in:
+      [
+        showingStep,
+        showingPersonal,
+        listUnavailable,
+        noAccountLeft,
+        interaction_expired.no_flow_cookie,
+      ]
+  leadLine:
+    type: text
+    component: Text
+    text: { key: Chooser.lead }
+    in: [showingStep, showingPersonal, listUnavailable, noAccountLeft]
+  # Only in a browser with no JavaScript.
+  needsScriptLine:
+    type: text
+    component: Text
+    text: { key: Chooser.needsScript }
+    in: [showingStep]
+  # Only while the script reads the list.
+  loadingLine:
+    type: text
+    component: Text
+    role: status
+    text: { key: Chooser.loading }
+    in: [showingStep]
+  # The step's error, when the account an answer named could not be used.
+  unavailableAlert:
+    type: text
+    component: Alert
+    role: alert
+    text: { key: Chooser.unavailable }
+    in: [showingStep, showingPersonal]
+    when: "answer == 'endedSince' or answer == 'neverListed'"
+  accountButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Chooser.choose.name, params: { identifier: row.identifier, state: row.state } }
+    text: { key: Chooser.choose.name, params: { identifier: row.identifier, state: row.state } }
+    repeat: accounts
+    emits: ANSWER
+    in: [showingPersonal]
+  signOutButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Chooser.signOut.name, params: { identifier: row.identifier } }
+    text: { key: Chooser.signOut }
+    repeat: accounts
+    emits: ANSWER
+    in: [showingPersonal]
+  failedAlert:
+    type: text
+    component: Alert
+    role: alert
+    text: { key: Chooser.failed.title }
+    in: [listUnavailable]
+  failedDescription:
+    type: text
+    component: Text
+    text: { key: Chooser.failed.description }
+    in: [listUnavailable]
+  retryLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: secondary
+    name: { key: Chooser.failed.retry }
+    text: { key: Chooser.failed.retry }
+    emits: READ
+    in: [listUnavailable]
+  endedAlert:
+    type: text
+    component: Alert
+    role: alert
+    text: { key: Chooser.ended.title }
+    in: [interaction_expired.no_flow_cookie]
+  endedDescription:
+    type: text
+    component: Text
+    text: { key: Chooser.ended.description }
+    in: [interaction_expired.no_flow_cookie]
+  endedAction:
+    type: text
+    component: Text
+    text: { key: Chooser.ended.action }
+    in: [interaction_expired.no_flow_cookie]
+  anotherButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Chooser.another }
+    text: { key: Chooser.another }
+    emits: SWITCH
+    in: [showingStep, showingPersonal, listUnavailable, noAccountLeft]
+
+edges:
+  - { triggers: [accountButton, checkingAnswer] }
+  - { triggers: [signOutButton, checkingAnswer] }
+  - { triggers: [retryLink, showingStep] }
+  - { triggers: [anotherButton, sign_in_started.another_account] }
+
+rules:
+  - id: the-list-never-reaches-the-page-server
+    rule: >-
+      The page the server sends names no account and says nothing of how many there are. Only the browser reads the
+      list, with the flow cookie, which the ceremony app's server never gets (ADR-019 Decision 6).
+  - id: no-session-id-on-the-page
+    rule: >-
+      A row carries what it shows and an opaque reference valid for this interaction alone: no session id, no token.
+  - id: works-without-javascript
+    rule: >-
+      Without JavaScript the page lists nobody, says why, and "Use another account" posts a plain HTML form with the
+      step's CSRF value (ADR-020 §5 criterion 5).
+  - id: each-sign-out-names-its-account
+    rule: >-
+      The accessible name of a row's "Sign out of this account" holds the account it signs out, so two rows are told
+      apart without sight of the layout (WCAG 2.2, 2.4.6 and 2.5.3).
