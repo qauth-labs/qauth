@@ -187,6 +187,25 @@ test('ceremony-app/select-account, while its accounts are loading', async ({ pag
   }
 });
 
+// #661: the device confirmation while its script reads where the request came from, with "Continue"
+// held back, which no URL opens either.
+const DEVICE_CONFIRM = TARGETS.find((target) => target.id === 'ceremony-app/device-confirm');
+test('ceremony-app/device-confirm, while where the request came from is loading', async ({
+  page,
+}) => {
+  test.skip(DEVICE_CONFIRM === undefined, 'the ceremony app is not among the apps checked');
+  const target = DEVICE_CONFIRM as NonNullable<typeof DEVICE_CONFIRM>;
+  await page.route('**/personal', () => undefined);
+  for (const colorScheme of COLOR_SCHEMES) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.goto(target.url);
+    await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    await settle(page);
+    expect((await runAxe(page)).violations, colorScheme).toEqual([]);
+  }
+});
+
 // #625: the developer portal's confirmations on a client's page, which a press opens: ending one
 // session, revoking one refresh token, and revoking all of the client's access with its client ID
 // typed, each scanned once shown, in light and dark.

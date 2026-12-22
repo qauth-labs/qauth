@@ -1234,6 +1234,21 @@ export interface Operations {
       503: Problem;
     };
   };
+  'interactions.deviceDetails.get': {
+    method: 'GET';
+    path: '/interaction/v1-rc.0/{interactionId}/device-details';
+    pathParams: { interactionId: InteractionId };
+    requestBody: never;
+    responses: {
+      200: string;
+      403: Problem;
+      410: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'interactions.walletStatus.get': {
     method: 'GET';
     path: '/interaction/v1-rc.0/{interactionId}/wallet-status';
@@ -1350,6 +1365,14 @@ export const OPERATIONS = {
     csrf: false,
     statuses: [200, 403, 410, 421, 429, 500, 503],
   },
+  'interactions.deviceDetails.get': {
+    method: 'GET',
+    path: '/interaction/v1-rc.0/{interactionId}/device-details',
+    pathPatterns: { interactionId: '^[A-Za-z0-9_-]{43}$' },
+    flowCookie: true,
+    csrf: false,
+    statuses: [200, 403, 410, 421, 429, 500, 503],
+  },
   'interactions.walletStatus.get': {
     method: 'GET',
     path: '/interaction/v1-rc.0/{interactionId}/wallet-status',
@@ -1445,6 +1468,18 @@ export function createInteractionClient(options: InteractionClientOptions = {}) 
       callOperation<Operations['interactions.totpKey.get']>(
         options,
         OPERATIONS['interactions.totpKey.get'],
+        pathParams,
+        undefined,
+        init
+      ),
+    /** Read where a device’s request came from as text: `interactions.deviceDetails.get`. */
+    interactionsDeviceDetailsGet: (
+      pathParams: Operations['interactions.deviceDetails.get']['pathParams'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['interactions.deviceDetails.get']>(
+        options,
+        OPERATIONS['interactions.deviceDetails.get'],
         pathParams,
         undefined,
         init

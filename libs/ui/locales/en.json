@@ -1527,6 +1527,66 @@
     "message": "Sign in to this site with your admin account, then open the approval link again.",
     "description": "What to do, on the same page."
   },
+  "ceremony.error.device-approved.title": {
+    "message": "Return to your device",
+    "description": "The heading of the page a device's sign-in ends on once the person allowed the app on their device."
+  },
+  "ceremony.error.device-approved.description": {
+    "message": "You approved the request. Your device signs in on its own within a few seconds.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.device-approved.action": {
+    "message": "You can close this page.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.device-denied.title": {
+    "message": "The request is denied",
+    "description": "The heading of the page a device's sign-in ends on once the person refused the device or the app."
+  },
+  "ceremony.error.device-denied.description": {
+    "message": "Your device will not be signed in.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.device-denied.action": {
+    "message": "If you did not start this request, nothing more needs doing. You can close this page.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.device-cancelled.title": {
+    "message": "Nothing was decided",
+    "description": "The heading of the page a device's sign-in ends on when the person gave up signing in before entering a code."
+  },
+  "ceremony.error.device-cancelled.description": {
+    "message": "Your device is not signed in.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.device-cancelled.action": {
+    "message": "Until its code expires, you can enter the code again to decide.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.device-expired.title": {
+    "message": "This code can no longer be used",
+    "description": "The heading of the page a device's sign-in ends on when the code expired or was used already while the person was deciding."
+  },
+  "ceremony.error.device-expired.description": {
+    "message": "It expired, or it was used already.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.device-expired.action": {
+    "message": "Start again on your device to get a new code.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.device-refused.title": {
+    "message": "This request cannot be approved",
+    "description": "The heading of the page a device's sign-in ends on when the app on the device may no longer sign in."
+  },
+  "ceremony.error.device-refused.description": {
+    "message": "The app on your device may no longer sign in here.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.device-refused.action": {
+    "message": "Start again on your device, or ask the app’s provider for help.",
+    "description": "What to do, on the same page."
+  },
   "ceremony.error.admin-enrolled.title": {
     "message": "Your passkey is registered",
     "description": "The heading of the page an admin enrolment ends on once the new admin account's passkey is stored."
@@ -1866,6 +1926,138 @@
   "ceremony.setup.cancel": {
     "message": "Cancel",
     "description": "A button that leaves the page without saving anything. The link the person was sent keeps working until it expires."
+  },
+  "ceremony.device.code.title": {
+    "message": "Connect a device",
+    "description": "The title of the page where a person types the code their TV, console or command line shows, to sign in there."
+  },
+  "ceremony.device.code.heading": {
+    "message": "Enter the code from your device",
+    "description": "The heading of that page."
+  },
+  "ceremony.device.code.lead": {
+    "message": "The device you want to sign in on shows a code.",
+    "description": "The line under the heading of the same page."
+  },
+  "ceremony.device.code.label": {
+    "message": "Code",
+    "description": "The label of the one field for the code, on the same page."
+  },
+  "ceremony.device.code.hint": {
+    "message": "{length} letters, such as {example}. Capitals and the dash do not matter.",
+    "description": "The hint under the field. {length} is how many letters a code has, 8, and {example} a code as a device shows it, WDJB-MJHT."
+  },
+  "ceremony.device.code.letters": {
+    "message": "{length} letters, as your device shows them",
+    "description": "What the browser adds to its own message when what was typed in the field is no code: something other than letters, spaces and dashes, or too few or too many letters. {length} is how many letters a code has, 8."
+  },
+  "ceremony.device.code.error": {
+    "message": "This code does not work. It may be mistyped, expired or used already. Check the code on your device, or get a new one there.",
+    "description": "The error after a code that did not work, on the same page. The server does not say whether the code was wrong, expired or used, so the message must name all three."
+  },
+  "ceremony.device.code.submit": {
+    "message": "Continue",
+    "description": "The button that sends the code, on the same page."
+  },
+  "ceremony.device.confirm.title": {
+    "message": "Confirm your device",
+    "description": "The title of the page that asks a person to confirm that the device asking to sign in is their own."
+  },
+  "ceremony.device.confirm.heading": {
+    "message": "Is this your device?",
+    "description": "The heading of that page."
+  },
+  "ceremony.device.confirm.warning": {
+    "message": "Only continue if you started this on a device in front of you. Nobody else should have given you this code.",
+    "description": "The warning at the top of the same page: someone who sends a person a code is trying to get into their account. Keep it plain and firm."
+  },
+  "ceremony.device.confirm.code": {
+    "message": "Check that your device shows this code",
+    "description": "The line above the code, on the same page: an instruction to compare it with the one on the device, not a statement that they match."
+  },
+  "ceremony.device.confirm.app": {
+    "message": "The app on the device",
+    "description": "The heading of the part of the same page that says which app asks to sign in on the device."
+  },
+  "ceremony.device.confirm.deny": {
+    "message": "Deny",
+    "description": "The button that refuses the device, on the same page."
+  },
+  "ceremony.device.confirm.continue": {
+    "message": "Continue",
+    "description": "The button that goes on to the page where the person allows or denies what the app asks for."
+  },
+  "ceremony.device.request.heading": {
+    "message": "Where the request came from",
+    "description": "The heading of the part of the same page that says when and where the device asked to sign in."
+  },
+  "ceremony.device.request.started": {
+    "message": "Started <when>a moment ago</when>.",
+    "description": "When the device asked for the code. The page replaces the words between the <when> tags with the time that passed, such as \"2 minutes ago\", in the page's language; keep the tags around the words that say when."
+  },
+  "ceremony.device.request.loading": {
+    "message": "Loading where the request came from…",
+    "description": "Shown while the page's script reads where the request came from."
+  },
+  "ceremony.device.request.loaded": {
+    "message": "The location, network and device are shown.",
+    "description": "Said by a screen reader alone, once that read ended and the three rows are on the page."
+  },
+  "ceremony.device.request.failed.title": {
+    "message": "The location, network and device could not be loaded",
+    "description": "The title of the error shown in place of the three rows when that read failed."
+  },
+  "ceremony.device.request.failed": {
+    "message": "You can continue once they are shown here.",
+    "description": "The text under that title. The button \"Continue\" stays off until they are loaded."
+  },
+  "ceremony.device.request.retry": {
+    "message": "Try again",
+    "description": "The button-styled link in the same error, which loads the page again."
+  },
+  "ceremony.device.request.location": {
+    "message": "Location",
+    "description": "The name of the row with the approximate place the request came from."
+  },
+  "ceremony.device.request.location.unknown": {
+    "message": "Location unknown",
+    "description": "The same row when the service does not know the place."
+  },
+  "ceremony.device.request.location.note": {
+    "message": "Approximate, from the device’s network address",
+    "description": "The line under a location that is known."
+  },
+  "ceremony.device.request.network": {
+    "message": "Network",
+    "description": "The name of the row with the network, such as an internet provider, the request came from."
+  },
+  "ceremony.device.request.network.unknown": {
+    "message": "Network unknown",
+    "description": "The same row when the service does not know the network."
+  },
+  "ceremony.device.request.network.note": {
+    "message": "The name the network gives itself",
+    "description": "The line under a network that is known: nobody checked the name."
+  },
+  "ceremony.device.request.user-agent": {
+    "message": "Device",
+    "description": "The name of the row with what the device says it is, such as \"ExampleTV/4.2 (Linux; Android 14)\"."
+  },
+  "ceremony.device.request.user-agent.unknown": {
+    "message": "Device unknown",
+    "description": "The same row when the device did not say what it is."
+  },
+  "ceremony.device.request.user-agent.note": {
+    "message": "What the device says it is, not checked",
+    "description": "The line under what the device says it is."
+  },
+  "ceremony.device.request.check": {
+    "message": "Check where the request came from before you continue.",
+    "description": "The line above the link to the same three rows as plain text, for a browser without JavaScript, which cannot show them on the page."
+  },
+  "ceremony.device.request.link": {
+    "message": "See the location, network and device",
+    "description": "The link to the same three rows as plain text, for a browser without JavaScript."
   },
   "ceremony.approval.title": {
     "message": "Review a request",
@@ -2355,6 +2547,10 @@
     "message": "This service could not verify who runs this app. Continue only if you trust where it sends you.",
     "description": "A warning under \"Unverified app\". \"Where it sends you\" is the address shown under it."
   },
+  "ceremony.consent.unverified.no-redirect": {
+    "message": "This service could not verify who runs this app. Continue only if you started this yourself, on a device you trust.",
+    "description": "The same warning for an app on another device, such as a TV or a command line: its request names no address the browser goes to."
+  },
   "ceremony.consent.redirect.host": {
     "message": "After your choice you continue to <host></host>",
     "description": "Where the browser goes once the person allows or denies: the address of the app's site. The page puts the address between the <host> tags; keep the tags, with nothing between them."
@@ -2382,6 +2578,10 @@
   "ceremony.consent.new-client.description": {
     "message": "It registered itself recently. Check the address above before you allow it.",
     "description": "Under that title: why the person should look again."
+  },
+  "ceremony.consent.new-client.no-redirect": {
+    "message": "It registered itself recently. Continue only if you know this app.",
+    "description": "The same notice for an app on another device, whose request names no address to check."
   },
   "ceremony.consent.account": {
     "message": "Signed in as <account></account>",

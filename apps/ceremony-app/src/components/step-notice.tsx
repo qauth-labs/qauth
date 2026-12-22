@@ -4,6 +4,7 @@ import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import type { ReactElement } from 'react';
 
 import { SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
+import { DEVICE_CODE_STEP, DEVICE_CONFIRM_STEP } from '../screens/device/steps';
 import { pageScripts } from '../screens/page-scripts';
 import { RECOVERY_CODE_STEP } from '../screens/recovery/steps';
 import { IDENTIFIER_STEP, PASSWORD_STEP } from '../screens/sign-in/steps';
@@ -64,8 +65,9 @@ function refusalAlert(
 }
 
 /**
- * The steps before any recovery code: a code never leads to them, so their
- * pages hold no copy of its notice.
+ * The steps before any recovery code, and the device grant's (#661), whose
+ * interactions ask for none: no answer to a code reloads their pages, so they
+ * hold no copy of its notice.
  */
 const BEFORE_A_CODE: ReadonlySet<string> = new Set([
   IDENTIFIER_STEP,
@@ -73,6 +75,8 @@ const BEFORE_A_CODE: ReadonlySet<string> = new Set([
   RECOVERY_CODE_STEP,
   WALLET_PRESENTATION_STEP,
   WALLET_RESULT_STEP,
+  DEVICE_CODE_STEP,
+  DEVICE_CONFIRM_STEP,
 ]);
 
 /**

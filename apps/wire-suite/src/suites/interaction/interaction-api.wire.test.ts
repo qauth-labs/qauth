@@ -33,6 +33,7 @@ function interactionUrl(
     | '/recovery-codes'
     | '/qr-code'
     | '/totp-key'
+    | '/device-details'
     | '/wallet-status'
     | '/answer'
     | '/cancel'
@@ -151,6 +152,25 @@ describe('[GET /interaction/v1-rc.0/{interactionId}/totp-key] the TOTP set-up’
 
   it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
     const response = await fetch(interactionUrl(unknownInteractionId(), '/totp-key'), {
+      headers: { 'sec-fetch-site': 'same-origin' },
+      redirect: 'manual',
+    });
+    await expectBareProblem(response, 410, 'interaction_expired');
+    expect(response.headers.get('content-type')).not.toContain('text/plain');
+  });
+});
+
+describe('[GET /interaction/v1-rc.0/{interactionId}/device-details] where a device’s request came from', () => {
+  it('refuses a request from another site with 403 forbidden', async () => {
+    const response = await fetch(interactionUrl(unknownInteractionId(), '/device-details'), {
+      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
+      redirect: 'manual',
+    });
+    await expectBareProblem(response, 403, 'forbidden');
+  });
+
+  it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
+    const response = await fetch(interactionUrl(unknownInteractionId(), '/device-details'), {
       headers: { 'sec-fetch-site': 'same-origin' },
       redirect: 'manual',
     });

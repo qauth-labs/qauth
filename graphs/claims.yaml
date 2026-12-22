@@ -69,6 +69,7 @@ operations:
       flow: [consent, logout, approval, recovery-code, select-account, wallet-sign-in, wallet-link],
     }
   GET /interaction/v1-rc.0/{interactionId}/qr-code: { flow: [totp, wallet-sign-in] }
+  GET /interaction/v1-rc.0/{interactionId}/device-details: { flow: [device-grant] }
   GET /interaction/v1-rc.0/{interactionId}/wallet-status: { flow: [wallet-sign-in, wallet-link] }
   GET /interaction/v1-rc.0/wallet/link: { flow: [wallet-link] }
   GET /interaction/v1-rc.0/wallet/return: { flow: [wallet-sign-in, wallet-link] }

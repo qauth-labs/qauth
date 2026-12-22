@@ -7,6 +7,9 @@ import { ApprovalScreen } from './approval/approval-screen';
 import { APPROVAL_STEP } from './approval/steps';
 import { ConsentScreen } from './consent/consent-screen';
 import { CONSENT_STEP } from './consent/steps';
+import { DeviceCodeScreen } from './device/code-screen';
+import { DeviceConfirmScreen } from './device/confirm-screen';
+import { DEVICE_CODE_STEP, DEVICE_CONFIRM_STEP } from './device/steps';
 import { LogoutConfirmScreen } from './logout/logout-confirm-screen';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
 import { PasskeyCreateScreen } from './passkey/enrol-screen';
@@ -97,7 +100,9 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * with a wallet's credential; `wallet_link`, a link of one to the signed-in
  * person's account; and, of both, `wallet_presentation`, the wait for the
  * wallet, and `wallet_result`, how it ended. The account chooser (#658):
- * `select_account`, for `prompt=select_account`.
+ * `select_account`, for `prompt=select_account`. The device authorization
+ * grant's (#661): `device_code`, the code entry, and `device_confirm`, the
+ * confirmation, which the consent always follows.
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -122,6 +127,8 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [WALLET_PRESENTATION_STEP, WalletPresentationScreen],
   [WALLET_RESULT_STEP, WalletResultScreen],
   [SELECT_ACCOUNT_STEP, SelectAccountScreen],
+  [DEVICE_CODE_STEP, DeviceCodeScreen],
+  [DEVICE_CONFIRM_STEP, DeviceConfirmScreen],
 ]);
 
 /**
@@ -130,8 +137,9 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
  * The consent says what the person would allow from them, and never guesses;
  * the code how many digits it has and why it was sent, the new password the
  * length rule, the bot challenge its puzzle, and the account set-up what it
- * offers; the approval and the admin enrolment their passkey's options; and
- * the wallet's wait and its result what they are about.
+ * offers; the approval and the admin enrolment their passkey's options;
+ * the wallet's wait and its result what they are about; and the device's
+ * code how many letters it has, and its confirmation the code to compare.
  */
 const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   CONSENT_STEP,
@@ -143,6 +151,8 @@ const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   ADMIN_ENROLMENT_STEP,
   WALLET_PRESENTATION_STEP,
   WALLET_RESULT_STEP,
+  DEVICE_CODE_STEP,
+  DEVICE_CONFIRM_STEP,
 ]);
 
 /**

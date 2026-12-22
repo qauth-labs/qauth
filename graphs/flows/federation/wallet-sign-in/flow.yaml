@@ -194,7 +194,7 @@ states:
       - guard: notOffered
         target: invalid_answer.not_offered
         say: 'the realm takes no wallet credential: no page shows the button'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:659
+        source: apps/auth-server/src/app/routes/interaction-api.ts:672
       - target: choosingDevice
         say: 'the wallet step'
         source: apps/auth-server/src/app/helpers/wallet-steps.ts:64
@@ -587,23 +587,23 @@ states:
       CANCEL:
         target: access_denied.cancelled
         say: '"Cancel sign-in": the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1578
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1619
       ABANDON:
         target: abandoned
         say: 'the person leaves the page, signed in'
 
   goingOn:
     title: Finish the interaction under the session the return leg started
-    source: apps/auth-server/src/app/helpers/interaction.ts:2054
+    source: apps/auth-server/src/app/helpers/interaction.ts:2055
     always:
       - guard: newSessionEnded
         target: sayingSignedIn
         say: >-
           the answer is refused (410, interaction_expired) and the step stays; the page, drawn again, waits for a press
-        source: apps/auth-server/src/app/helpers/interaction.ts:2054
+        source: apps/auth-server/src/app/helpers/interaction.ts:2055
       - target: signed_in.after_return
         say: 'the interaction finishes; the return leg recorded the sign-in already'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2055
+        source: apps/auth-server/src/app/helpers/interaction.ts:2056
 
   sayingRejected:
     title: Say that the sign-in was not completed
@@ -738,7 +738,7 @@ states:
     title: Refuse a wallet answer where no wallet is offered
     description: The turn is given back; the step and its CSRF value stay.
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:659
+    source: apps/auth-server/src/app/routes/interaction-api.ts:672
     response:
       status: 400
       headers:

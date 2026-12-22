@@ -160,8 +160,8 @@ last answer redirects to, is not checked. What a flow posts is answered by the s
 API of the app's check server: the ceremony app's (`apps/ceremony-app/checks/interaction-stub.mts`)
 answers the sign-in screens' posts (#619), the consent's (#630), the sign-up screens' (#644),
 the recovery-code screens' (#650), the password reset's and forced update's (#645), the
-passkey screens' (#652), the TOTP screens' (#654), the wallet screens' (#620), the account chooser's (#658) and the
-language picker's (#1365), and a screen
+passkey screens' (#652), the TOTP screens' (#654), the wallet screens' (#620), the account chooser's (#658), the device
+code's (#661) and the language picker's (#1365), and a screen
 that adds a form adds the answer its flow posts. A passkey
 needs JavaScript, so its ceremonies are checked in the `csp` suite instead: the stub's passkeys
 are for the RP ID `localhost` (an IP address is never one), those tests open the app's front as

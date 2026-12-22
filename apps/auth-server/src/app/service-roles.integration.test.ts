@@ -123,6 +123,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   // The TOTP set-up's QR code and key (#654).
   'GET /interaction/v1-rc.0/:interactionId/qr-code',
   'GET /interaction/v1-rc.0/:interactionId/totp-key',
+  // Where a device's request came from, as text (#661).
+  'GET /interaction/v1-rc.0/:interactionId/device-details',
   // What the wallet did, for the page that waits for it (#620).
   'GET /interaction/v1-rc.0/:interactionId/wallet-status',
   // The language a person chose on a ceremony page (#1365).

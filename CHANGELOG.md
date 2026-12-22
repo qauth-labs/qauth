@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The ceremony app's device code screens** ([#661], ADR-020 §3, ADR-019
+  Decision 6). The bundled ceremony app can now approve a device
+  authorization. "Enter the code from your device" takes the code in one
+  field, in any case, with or without the dash, and gives a wrong, an expired
+  and a used code one message. "Is this your device?" is always asked, also
+  after `verification_uri_complete`: it warns first, then shows the code, the
+  app as the consent page does, and when and where the request came from, or
+  that the location is unknown. "Continue" stays off until the page has
+  loaded that, also when the load failed. The consent page follows every
+  time, and the result pages say how it ended. The two steps' interactions
+  no longer expire with the device's codes, so an answer given just after
+  they did ends on the page that says so, not in a `410`. No page has the code
+  in its URL, and all of them work without JavaScript: a new read,
+  `GET /interaction/v1-rc.0/{interactionId}/device-details`, serves the
+  location, the network and the user agent as plain text to the browser that
+  holds the flow cookie.
 - **The ceremony app's account chooser** ([#658], ADR-020 §3, ADR-019
   Decisions 3 and 6). `prompt=select_account` shows "Choose an account": the
   accounts signed in on this browser, each with whether the browser used it
@@ -430,7 +446,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   purpose `device`. The code entry runs on a ceremony app that serves
   `/ui/interaction/{id}`, as the reference proxy routes it, whatever
   `INTERACTION_UI_ENABLED` says; the bundled ceremony app's screens for both
-  steps are [#661]. The distributed reference deployment's proxy sends
+  steps are the entry of [#661] above. The distributed reference deployment's proxy sends
   `/device` and `/device/status` to the web nodes.
 - **Developer tokens for scripts through an operator-listed CLI client**
   ([#656], ADR-017 Decision 12). `POST /auth/login` is removed before 1.0, so

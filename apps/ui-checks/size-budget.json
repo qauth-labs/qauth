@@ -186,6 +186,8 @@
       "scriptBytes": 2120,
       "requests": 9
     },
+    "ceremony-app/device-code": { "transferBytes": 65382, "scriptBytes": 3232, "requests": 11 },
+    "ceremony-app/device-confirm": { "transferBytes": 66340, "scriptBytes": 3454, "requests": 11 },
     "ceremony-app/select-account": { "transferBytes": 64304, "scriptBytes": 2166, "requests": 9 },
     "ceremony-app/setup": { "transferBytes": 128000, "scriptBytes": 5000, "requests": 10 },
     "ceremony-app/setup/passkey-only": {

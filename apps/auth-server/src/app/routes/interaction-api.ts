@@ -14,6 +14,8 @@ import {
 import { BadRequestError } from '@qauth-labs/shared-errors';
 import {
   ceremonyPagePath,
+  type DeviceDetails,
+  deviceDetailsFile,
   isLocaleTag,
   QR_CODE_LABEL,
   RECOVERY_CODES_CONTENT_DISPOSITION,
@@ -69,6 +71,7 @@ import { createBackgroundTasks } from '../helpers/background-tasks';
 import {
   cancelDeviceInteraction,
   decideDeviceAnswer,
+  DEVICE_CONFIRM_STEP,
   type DeviceAnswer,
   type DeviceOutcome,
   type DeviceSignIn,
@@ -104,7 +107,11 @@ import {
   decisionOf,
   requestRoundFlagsOf,
 } from '../helpers/interaction-engines';
-import { ContentTooLargeError, InvalidAnswerError } from '../helpers/interaction-errors';
+import {
+  AlreadyShownError,
+  ContentTooLargeError,
+  InvalidAnswerError,
+} from '../helpers/interaction-errors';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { restartNoticeOf } from '../helpers/interaction-outcomes';
 import type { InteractionStep } from '../helpers/interaction-record';
@@ -146,7 +153,7 @@ import {
 } from '../helpers/wallet-interaction';
 
 /**
- * THE INTERACTION API (#616, ADR-019 Decision 6): the nine operations of
+ * THE INTERACTION API (#616, ADR-019 Decision 6): the ten operations of
  * `/interaction/v1-rc.0` (`libs/shared/interaction-contract`), which the
  * ceremony app's pages call and a plain HTML form posts to.
  *
@@ -157,6 +164,7 @@ import {
  * | `GET  …/{id}/recovery-codes` | not another origin, the flow cookie          |
  * | `GET  …/{id}/qr-code`        | not another origin, the flow cookie          |
  * | `GET  …/{id}/totp-key`       | not another origin, the flow cookie          |
+ * | `GET  …/{id}/device-details` | not another origin, the flow cookie          |
  * | `GET  …/{id}/wallet-status`  | not another origin, the flow cookie          |
  * | `POST …/{id}/answer`         | the realm origin, the flow cookie, the CSRF value |
  * | `POST …/{id}/cancel`         | the realm origin, the flow cookie, the CSRF value |
@@ -238,6 +246,11 @@ import {
  * ceremony app's server never reads the secret. The QR code of a
  * `wallet_presentation` step (#620) is drawn at the same path, from the
  * presentation request in progress. Another step gets `410 already_shown`.
+ *
+ * Where a device's request came from (#661, `…/device-details`) is the
+ * `device_confirm` step's personal data as plain text, a labelled line each,
+ * which the confirmation of a page without JavaScript links to. Another step
+ * gets `410 already_shown`.
  *
  * The status of a wallet's presentation (#620, `…/wallet-status`) is what the
  * page asks while it waits. It completes nothing: once it is `ready`, the page
@@ -1251,6 +1264,34 @@ export default async function (fastify: FastifyInstance) {
       await requireRealmOrigin(request, 'unless_absent');
       const { secret } = await readTotpSetupKey(request, interactionIdOf(request));
       return reply.header('Content-Type', 'text/plain; charset=utf-8').send(totpKeyFile(secret));
+    }
+  );
+
+  fastify.get(
+    '/interaction/v1-rc.0/:interactionId/device-details',
+    {
+      schema: {
+        description: `Read where the request of the current \`device_confirm\` step came from as plain text (#661), for a page without JavaScript: the approximate location, the network and the user agent, a labelled line each, \`unknown\` for what the server does not know. Another step gets 410 \`already_shown\`. Needs the flow cookie; refused from another origin. ${contract}`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        'x-qauth-errors': [403, 410, 429],
+      },
+      config: { surface: 'browser', rateLimit: personalReadRateLimit },
+    },
+    async (request, reply) => {
+      await requireRealmOrigin(request, 'unless_absent');
+      const { current, data } = await readInteractionPersonalData(
+        request,
+        interactionIdOf(request)
+      );
+      if (current.name !== DEVICE_CONFIRM_STEP) {
+        throw new AlreadyShownError('No device is shown for the current step.');
+      }
+      // Parsed by the step's schema, as the personal read sends it.
+      const shown: Record<string, unknown> = interactionPersonalView(current, data).data;
+      return reply
+        .header('Content-Type', 'text/plain; charset=utf-8')
+        .send(deviceDetailsFile(shown[DEVICE_CONFIRM_STEP] as DeviceDetails));
     }
   );
 

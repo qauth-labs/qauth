@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { DEVICE_DETAILS_FILE_PATTERN } from './device-details-file';
 import { INTERACTION_API_PREFIX } from './identifiers';
 import { INTERACTION_OPENAPI, stepComponentNames } from './openapi';
 import {
@@ -148,7 +149,7 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     }
   });
 
-  it('answers only JSON and problem documents, never HTML, but for the codes file of #650 and the TOTP set-up’s QR code and key of #654', () => {
+  it('answers only JSON and problem documents, never HTML, but for the codes file of #650, the TOTP set-up’s QR code and key of #654 and the device details of #661', () => {
     for (const { at, mediaType, schema } of responseSchemas()) {
       if (at === `GET ${INTERACTION_API_PREFIX}/{interactionId}/recovery-codes 200`) {
         // The codes alone, one per line: typed data in a file a page without
@@ -161,6 +162,12 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         // The key alone: typed data a page without JavaScript links to.
         expect(mediaType, at).toBe('text/plain');
         expect(schema['pattern'], at).toBe(TOTP_KEY_FILE_PATTERN);
+        continue;
+      }
+      if (at === `GET ${INTERACTION_API_PREFIX}/{interactionId}/device-details 200`) {
+        // Three labelled display values: a page without JavaScript links to them.
+        expect(mediaType, at).toBe('text/plain');
+        expect(schema['pattern'], at).toBe(DEVICE_DETAILS_FILE_PATTERN);
         continue;
       }
       if (at === QR_CODE_AT) {

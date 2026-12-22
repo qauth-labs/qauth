@@ -387,6 +387,29 @@ Every form is still a plain HTML form that posts to the auth server.
 - **Errors**: an account that is no longer signed in, a list that could not be loaded, with "Try
   again", and a sign-in that has ended.
 
+### Device code ([#661])
+
+The device authorization grant's `device_code` and `device_confirm` steps (`src/screens/device/`),
+whose UI graph is `graphs/flows/core/device-grant/ui.yaml`. A device shows a short code and the
+realm's `/device`; the auth server's `/device` leads here, and the consent ([#630]) always follows.
+No page has the code in its URL, and nothing on them is ever sent by itself.
+
+- **Enter the code from your device**: one field, with capitals asked for and no autocomplete. The
+  server reads the letters alone, so case, spaces and the dash do not matter; what is no code at
+  all, such as a digit or too few letters, the browser refuses before it counts as an attempt. The
+  page's script (`src/enhance/device-code.js`) writes the code in its two groups as it is typed. A
+  wrong, an expired and a used code get one message, and a throttled answer shows its wait.
+- **Is this your device?**: the warning first, the code to compare, the app as the consent shows it,
+  and where the request came from: when it started, its approximate location, network and user
+  agent, each said to be unknown when the server knows nothing. All but the start time is personal
+  data, so the app's server never has it: the script (`src/enhance/device-confirm.js`) draws it from
+  the personal read and holds "Continue" back until it is on the page. When that read failed,
+  "Continue" stays held back and "Try again" loads the page anew, so nobody is led past the check by
+  a read made to fail. Without JavaScript the page asks the person to look first, and a link shows
+  the same as plain text (`…/device-details`). "Deny" and "Continue" are two buttons of the same
+  size in one plain form.
+- **How it ended** is the error page's `device_finished` (below).
+
 ### Recovery codes ([#650])
 
 The `recovery_code` and `recovery_codes` steps (`src/screens/recovery/`), whose UI graph is
@@ -544,6 +567,11 @@ logs. `/ui/error` reads its page from the query alone, as text:
 | `code=approval_finished&result=cancelled`      | Nothing was decided; the request stays open                |
 | `code=approval_refused`                        | This approval link cannot be used                          |
 | `code=approval_refused&signed_in=false`        | Sign in to approve                                         |
+| `code=device_finished&result=approved`         | Return to your device                                      |
+| `code=device_finished&result=denied`           | The device's request is denied                             |
+| `code=device_finished&result=cancelled`        | Nothing was decided; the code works until it expires       |
+| `code=device_finished&result=expired`          | The device's code expired or was used already              |
+| `code=device_finished&result=refused`          | The app on the device may no longer sign in                |
 | `code=admin_enrolment_finished&enrolled=true`  | Your passkey is registered; approvals after 7 days         |
 | `code=admin_enrolment_finished&enrolled=false` | The enrolment was cancelled                                |
 | `code=admin_enrolment_refused`                 | This enrolment link cannot be used                         |

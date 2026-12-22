@@ -1,0 +1,42 @@
+{
+  "page": "ceremony-app/device-code",
+  "description": "A wrong, an expired and a used device code with JavaScript off (#661), typed in three ways: each leads to the same page with the same message, which takes the right code next.",
+  "steps": [
+    { "goto": "/ui/interaction/ZGV2aWNlLWNvZGUtZW50cnktaW50ZXJhY3Rpb24tMzI" },
+    { "fill": { "label": "Code", "value": "BCDF-GHJK" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/ZGV2aWNlLWNvZGUtcmVmdXNlZC1pbnRlcmFjdGlvbi0",
+        "heading": "Enter the code from your device",
+        "text": "This code does not work. It may be mistyped, expired or used already. Check the code on your device, or get a new one there."
+      }
+    },
+    { "fill": { "label": "Code", "value": "klmn pqrs" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/ZGV2aWNlLWNvZGUtcmVmdXNlZC1pbnRlcmFjdGlvbi0",
+        "heading": "Enter the code from your device",
+        "text": "This code does not work. It may be mistyped, expired or used already. Check the code on your device, or get a new one there."
+      }
+    },
+    { "fill": { "label": "Code", "value": "TVWXZBCD" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/ZGV2aWNlLWNvZGUtcmVmdXNlZC1pbnRlcmFjdGlvbi0",
+        "heading": "Enter the code from your device",
+        "text": "This code does not work. It may be mistyped, expired or used already. Check the code on your device, or get a new one there."
+      }
+    },
+    { "fill": { "label": "Code", "value": "Wdjb-mJht" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/ZGV2aWNlLWNvbmZpcm0tdmVyaWZpZWQtaW50ZXJhY3Q",
+        "heading": "Is this your device?"
+      }
+    }
+  ]
+}

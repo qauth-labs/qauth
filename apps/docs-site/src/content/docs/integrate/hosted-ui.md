@@ -592,6 +592,45 @@ usable second factor, the authenticator app is turned off and the account is
 told. The next sign-in takes a recovery code in its place, then asks to set
 up the app again before it completes. No realm can switch these notices off.
 
+## The device pages
+
+The code entry of the
+[device authorization grant](/integrate/oauth-flow/#device-authorization-grant-rfc-8628)
+(#660, #661; ADR-020 §3) has no page of the auth server's own: `GET /device`
+starts it, and the ceremony app's `/ui/interaction/{interactionId}` shows its
+steps, whatever `INTERACTION_UI_ENABLED` says. They work without JavaScript,
+and no page has the code in its URL.
+
+- **"Enter the code from your device"**, for the `device_code` step: one
+  field, which takes the code in capitals or not, with or without the dash. A
+  wrong, an expired and a used code get the same message, and a throttled
+  entry shows how long to wait.
+- **"Is this your device?"**, for the `device_confirm` step, always asked, also
+  after a link that holds the code: "Only continue if you started this on a
+  device in front of you. Nobody else should have given you this code.", the
+  code to compare, the app as the consent page shows it, and where the
+  request came from: when it started, the approximate location, the network
+  and the user agent, each shown as unknown when QAuth knows nothing of it.
+  Nothing goes on until the person presses "Continue" or "Deny", and
+  "Continue" always leads to the consent page. It stays off while the page
+  could not load where the request came from, with "Try again" beside it.
+- **The end**: "Return to your device" after an approval, and a page for a
+  denial, a code that expired, a request that can no longer be approved and
+  one left undecided, on the realm's error page (`code=device_finished`) or,
+  in a realm that names none, on `GET /device/status`. An answer given after
+  the code expired, on the confirmation or on the consent page, ends there
+  too, while the page's interaction lives (`INTERACTION_TTL`, and ten minutes
+  at most before its first answer).
+
+The location, the network and the user agent are personal data, which the
+ceremony app's server never reads (ADR-019 Decision 6). The page's script reads
+them with the flow cookie; without JavaScript, "See the location, network and
+device" links to `GET /interaction/v1-rc.0/{interactionId}/device-details`, the
+same three as plain text, read with the flow cookie, refused from another
+origin (`403`) and sent with `Cache-Control: no-store`. Another step gets `410`
+`already_shown`. Its words are for a person to read and may be translated: a
+program reads the step's personal data.
+
 ## The account pages
 
 `/ui/account` is the signed-in person's own account (#844; ADR-017 Decision 8,

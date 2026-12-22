@@ -1505,6 +1505,293 @@ test.describe('the account chooser', () => {
   });
 });
 
+// #661: the device code's entry and confirmation, with JavaScript on, under the same enforced
+// policy. The stub knows one code, `WDJB-MJHT`, read as the auth server reads it; it answers a
+// wrong, an expired and a used one alike, and throttles `ZZZZ-ZZZZ` for 15 minutes. `/device` is
+// the verification URI, which leads to the code entry, and with a `user_code` to the confirmation.
+const DEVICE_CODE = TARGETS.find((target) => target.id === 'ceremony-app/device-code');
+const DEVICE_CONFIRM = TARGETS.find((target) => target.id === 'ceremony-app/device-confirm');
+const DEVICE_UNKNOWN = TARGETS.find(
+  (target) => target.id === 'ceremony-app/device-confirm/unknown'
+);
+const DEVICE_FAILED = TARGETS.find((target) => target.id === 'ceremony-app/device-confirm/failed');
+
+test.describe('the device code screens', () => {
+  test.skip(
+    [DEVICE_CODE, DEVICE_CONFIRM, DEVICE_UNKNOWN, DEVICE_FAILED].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const code = DEVICE_CODE as NonNullable<typeof DEVICE_CODE>;
+  const confirm = DEVICE_CONFIRM as NonNullable<typeof DEVICE_CONFIRM>;
+  const unknown = DEVICE_UNKNOWN as NonNullable<typeof DEVICE_UNKNOWN>;
+  const failed = DEVICE_FAILED as NonNullable<typeof DEVICE_FAILED>;
+
+  const CONFIRM_STEP = 'urn:qauth:ia:device_confirm:v1-rc.0';
+  const ASK = 'Is this your device?';
+  const WARNING =
+    'Only continue if you started this on a device in front of you. Nobody else should have given you this code.';
+  const field = (page: Page) => page.getByLabel('Code', { exact: true });
+  const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+  const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+
+  /** Every URL `page` shows from now on. */
+  function shownBy(page: Page): string[] {
+    const urls: string[] = [];
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) urls.push(frame.url());
+    });
+    return urls;
+  }
+
+  for (const typed of ['WDJB-MJHT', 'WDJBMJHT', 'wdjb-mjht', 'wdjbmjht', 'Wdjb mJht']) {
+    test(`take the code typed as "${typed}", with and without JavaScript`, async ({
+      page,
+      browser,
+    }) => {
+      await page.goto(code.url, { waitUntil: 'networkidle' });
+      await field(page).pressSequentially(typed);
+      // In two groups of capitals, as the device shows it.
+      await expect(field(page)).toHaveValue('WDJB-MJHT');
+      await press(page, 'Continue').click();
+      await expect(heading(page)).toHaveText(ASK);
+      await expect(page).toHaveURL(confirm.url);
+
+      const context = await browser.newContext({ javaScriptEnabled: false });
+      try {
+        const plain = await context.newPage();
+        await plain.goto(code.url);
+        await field(plain).pressSequentially(typed);
+        await expect(field(plain)).toHaveValue(typed);
+        await press(plain, 'Continue').click();
+        await expect(heading(plain)).toHaveText(ASK);
+        await expect(plain).toHaveURL(confirm.url);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  test('say the same of a wrong, an expired and a used code', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    const pages: string[] = [];
+    for (const typed of ['BCDF-GHJK', 'KLMN-PQRS', 'TVWX-ZBCD']) {
+      await page.goto(code.url, { waitUntil: 'networkidle' });
+      await field(page).fill(typed);
+      await press(page, 'Continue').click();
+      await expect(page.getByRole('alert')).toContainText(
+        'This code does not work. It may be mistyped, expired or used already.'
+      );
+      await expect(field(page)).toHaveAttribute('aria-invalid', 'true');
+      pages.push(`${page.url()} ${await page.locator('main').innerText()}`);
+    }
+    expect(new Set(pages).size, 'the three pages are one').toBe(1);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('show the wait of a throttled code, and keep what was typed', async ({ page }) => {
+    await page.goto(code.url, { waitUntil: 'networkidle' });
+    await field(page).fill('zzzz-zzzz');
+    await press(page, 'Continue').click();
+    const alert = page.locator('[data-answer-alert="429"]');
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText('You can try again in 15 minutes.');
+    await expect(field(page)).toHaveValue('ZZZZ-ZZZZ');
+    await expect(page).toHaveURL(code.url);
+  });
+
+  test('refuse what is no code in the field itself, before it is sent', async ({ page }) => {
+    const answers = answersOf(page);
+    await page.goto(code.url, { waitUntil: 'networkidle' });
+    // Too few letters too, whether or not the script rewrote them: neither counts as an attempt.
+    for (const typed of ['WDJ8-MJHT', 'WDJB', 'wdjb', 'wdjbmjh']) {
+      await field(page).fill('');
+      await field(page).pressSequentially(typed);
+      await press(page, 'Continue').click();
+      expect(
+        await field(page).evaluate((input) => (input as HTMLInputElement).validity.valid),
+        typed
+      ).toBe(false);
+      await expect(field(page)).toBeFocused();
+    }
+    expect(answers).toEqual([]);
+  });
+
+  test('ask after the link with the code in it too, and go on only at a press', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    const answers = answersOf(page);
+    const shown = shownBy(page);
+    const sent: string[] = [];
+    page.on('request', (request) => sent.push(request.url()));
+    const link = new URL('/device?user_code=WDJB-MJHT', confirm.url).href;
+    const response = await page.goto(link, { waitUntil: 'networkidle' });
+    await expect(page).toHaveURL(confirm.url);
+    await expect(heading(page)).toHaveText(ASK);
+    await expect(page.getByRole('note').filter({ hasText: WARNING })).toBeVisible();
+    await expect(page.locator('[data-user-code]')).toHaveText('WDJB-MJHT');
+
+    // The requesting device, which the page's server never knew.
+    const html = (await response?.text()) ?? '';
+    for (const known of ['Bavaria', 'Example Broadband', 'ExampleTV/4.2']) {
+      expect(html).not.toContain(known);
+    }
+    const details = page.locator('[data-device-details]');
+    await expect(details).toContainText('Bavaria, Germany');
+    await expect(details).toContainText('Example Broadband, AS64500');
+    await expect(details).toContainText('ExampleTV/4.2 (Linux; Android 14)');
+    await expect(page.getByText('Started 2 minutes ago.')).toBeVisible();
+    await expect(page.locator('[data-client-lead]')).toHaveText('tv.example.com');
+    // Drawn and at rest: nothing was answered for the person.
+    await expect(press(page, 'Continue')).toBeEnabled();
+    expect(answers).toEqual([]);
+    await expect(page).toHaveURL(confirm.url);
+
+    // By keyboard alone: to the consent, which follows always, and through it.
+    for (const [name, next] of [
+      ['Continue', 'Allow access to your account?'],
+      ['Allow', 'Return to your device'],
+    ] as const) {
+      for (let presses = 0; presses < 30; presses += 1) {
+        if (await press(page, name).evaluate((button) => button === document.activeElement)) break;
+        await page.keyboard.press('Tab');
+      }
+      await expect(press(page, name)).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(heading(page)).toHaveText(next);
+      await page.waitForLoadState('networkidle');
+    }
+    expect(answers.map((answer) => [answer['type'], answer['decision']])).toEqual([
+      [CONFIRM_STEP, 'confirm'],
+      ['urn:qauth:ia:consent:v1-rc.0', 'allow'],
+    ]);
+    // No screen has the code in its URL, and nothing but the link itself was asked for with it.
+    expect(shown).toHaveLength(3);
+    for (const url of shown) expect(url).not.toMatch(/wdjb/i);
+    expect(sent.filter((url) => /wdjb/i.test(url))).toEqual([link]);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('ask after the link with the code in it without JavaScript too', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      const shown = shownBy(page);
+      await page.goto(new URL('/device?user_code=WDJB-MJHT', confirm.url).href);
+      await expect(heading(page)).toHaveText(ASK);
+      await expect(page.getByText(WARNING)).toBeVisible();
+      await press(page, 'Continue').click();
+      await expect(heading(page)).toHaveText('Allow access to your account?');
+      await press(page, 'Allow').click();
+      await expect(heading(page)).toHaveText('Return to your device');
+      expect(shown).toHaveLength(3);
+      for (const url of shown) expect(url).not.toMatch(/wdjb/i);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('deny, while where the request came from is still being read', async ({ page }) => {
+    const answers = answersOf(page);
+    await page.route('**/personal', () => undefined);
+    await page.goto(confirm.url);
+    await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toBeVisible();
+    await expect(press(page, 'Continue')).toBeDisabled();
+    await press(page, 'Deny').click();
+    await expect(heading(page)).toHaveText('The request is denied');
+    expect(answers.map((answer) => answer['decision'])).toEqual(['deny']);
+  });
+
+  test('say what is unknown of a request nothing is known about', async ({ page }) => {
+    await page.goto(unknown.url, { waitUntil: 'networkidle' });
+    const details = page.locator('[data-device-details]');
+    for (const line of ['Location unknown', 'Network unknown', 'Device unknown']) {
+      await expect(details.getByText(line, { exact: true })).toBeVisible();
+    }
+    await expect(page.locator('[data-client-lead]')).toHaveText('Unverified app');
+    await expect(press(page, 'Continue')).toBeEnabled();
+  });
+
+  test('hold Continue back while the page could not load where the request came from', async ({
+    page,
+  }) => {
+    await page.goto(failed.url, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('alert')).toContainText(
+      'The location, network and device could not be loaded'
+    );
+    await expect(page.locator('[data-device-details]')).toBeHidden();
+    await expect(
+      page.getByRole('link', { name: 'See the location, network and device' })
+    ).toBeHidden();
+    await expect(press(page, 'Continue')).toBeDisabled();
+    await expect(press(page, 'Deny')).toBeEnabled();
+
+    // The read works again: "Try again" brings it.
+    await page.route('**/personal', async (route) => {
+      const { pathname } = new URL(confirm.url);
+      const id = pathname.slice(pathname.lastIndexOf('/') + 1);
+      await route.fulfill({
+        response: await route.fetch({
+          url: new URL(`/interaction/v1-rc.0/${id}/personal`, confirm.url).href,
+        }),
+      });
+    });
+    await page.getByRole('link', { name: 'Try again' }).click();
+    await expect(page.locator('[data-device-details]')).toContainText('Bavaria, Germany');
+    await expect(press(page, 'Continue')).toBeEnabled();
+  });
+
+  test('group a code an input method wrote, once it is done', async ({ page }) => {
+    await page.goto(code.url, { waitUntil: 'networkidle' });
+    await field(page).focus();
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send('Input.imeSetComposition', {
+      text: 'wdjbmjht',
+      selectionStart: 8,
+      selectionEnd: 8,
+    });
+    await expect(field(page)).toHaveValue('wdjbmjht');
+    await devtools.send('Input.insertText', { text: 'wdjbmjht' });
+    await expect(field(page)).toHaveValue('WDJB-MJHT');
+  });
+
+  test('show where the request came from without JavaScript, as text', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      // From the verification URI the device shows.
+      await page.goto(new URL('/device', code.url).href);
+      await expect(page).toHaveURL(code.url);
+      await field(page).fill('wdjb-mjht');
+      await press(page, 'Continue').click();
+      await expect(page).toHaveURL(confirm.url);
+      await expect(page.getByText(WARNING)).toBeVisible();
+      await expect(page.getByText('Started 2 minutes ago.')).toBeVisible();
+      await expect(
+        page.getByText('Check where the request came from before you continue.')
+      ).toBeVisible();
+      const [text] = await Promise.all([
+        page.waitForResponse((response) => response.url().endsWith('/device-details')),
+        page.getByRole('link', { name: 'See the location, network and device' }).click(),
+      ]);
+      expect(text.headers()['content-type']).toBe('text/plain; charset=utf-8');
+      expect(text.headers()['cache-control']).toContain('no-store');
+      const body = page.locator('body');
+      await expect(body).toContainText('Location (approximate): Bavaria, Germany');
+      await expect(body).toContainText('Example Broadband, AS64500');
+      await expect(body).toContainText('ExampleTV/4.2 (Linux; Android 14)');
+      await page.goBack();
+      await expect(heading(page)).toHaveText(ASK);
+      await press(page, 'Continue').click();
+      await expect(heading(page)).toHaveText('Allow access to your account?');
+    } finally {
+      await context.close();
+    }
+  });
+});
+
 // The account set-up (#1388): the stub's set-up refuses a password shorter than 15 characters,
 // and a saved password or passkey goes on to the sign-in's address step (`ceremony-app/start`).
 const SETUP = TARGETS.find((target) => target.id === 'ceremony-app/setup');

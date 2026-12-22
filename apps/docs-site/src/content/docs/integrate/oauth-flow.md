@@ -775,14 +775,13 @@ password with: a TV, a console, a CLI on a remote host. The device shows the
 person a short code; the person enters it on their phone or computer, signs in
 and approves; the device polls the token endpoint until they have.
 
-> **The ceremony app's screens come with #661.** The auth server runs the
-> code entry at `{issuer}/device` through the Interaction API's `device_code`
-> and `device_confirm` steps, on the ceremony page `/ui/interaction/{id}`,
-> whatever `INTERACTION_UI_ENABLED` says: a deployment needs a ceremony app
-> that serves that page, as the reference proxy routes it. The bundled
-> ceremony app has no screens for these steps yet and shows its error page
-> there; a ceremony app of your own that renders both can approve device
-> authorizations now.
+> **The code entry needs a ceremony app.** The auth server runs it at
+> `{issuer}/device` through the Interaction API's `device_code` and
+> `device_confirm` steps, on the ceremony page `/ui/interaction/{id}`,
+> whatever `INTERACTION_UI_ENABLED` says. The bundled ceremony app has a
+> screen for both ([The device pages](/integrate/hosted-ui/#the-device-pages)),
+> and the reference proxy routes to it; a ceremony app of your own renders
+> the two steps itself.
 
 The client needs the `urn:ietf:params:oauth:grant-type:device_code` grant: an
 operator sets it through the admin API, a developer in the developer portal.

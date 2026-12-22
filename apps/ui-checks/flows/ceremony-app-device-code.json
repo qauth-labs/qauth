@@ -1,0 +1,40 @@
+{
+  "page": "ceremony-app/device-code",
+  "description": "A device approved with JavaScript off (#661): the code is typed in lower case with no dash, and the confirmation shows the warning, the code, the app and a link to where the request came from. Continue leads to the consent, always, and Allow to the page that sends the person back to the device. No page has the code in its URL.",
+  "steps": [
+    { "goto": "/ui/interaction/ZGV2aWNlLWNvZGUtZW50cnktaW50ZXJhY3Rpb24tMzI" },
+    {
+      "expect": {
+        "url": "/ui/interaction/ZGV2aWNlLWNvZGUtZW50cnktaW50ZXJhY3Rpb24tMzI",
+        "heading": "Enter the code from your device"
+      }
+    },
+    { "fill": { "label": "Code", "value": "wdjbmjht" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/ZGV2aWNlLWNvbmZpcm0tdmVyaWZpZWQtaW50ZXJhY3Q",
+        "heading": "Is this your device?",
+        "text": "Only continue if you started this on a device in front of you. Nobody else should have given you this code."
+      }
+    },
+    { "expect": { "text": "WDJB-MJHT" } },
+    { "expect": { "text": "tv.example.com" } },
+    { "expect": { "text": "Started 2 minutes ago." } },
+    { "expect": { "text": "See the location, network and device" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/ZGV2aWNlLWNvbnNlbnQtaW50ZXJhY3Rpb24tb2YtMzI",
+        "heading": "Allow access to your account?"
+      }
+    },
+    { "submit": "Allow" },
+    {
+      "expect": {
+        "url": "/ui/error?code=device_finished&trace_id=stub-api-trace&result=approved",
+        "heading": "Return to your device"
+      }
+    }
+  ]
+}

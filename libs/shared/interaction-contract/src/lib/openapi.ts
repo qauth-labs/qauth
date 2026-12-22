@@ -1,4 +1,10 @@
 import {
+  DEVICE_DETAILS_FILE_MAX_LENGTH,
+  DEVICE_DETAILS_FILE_PATTERN,
+  type DeviceDetails,
+  deviceDetailsFile,
+} from './device-details-file';
+import {
   answerResultSchema,
   assetSchema,
   brandSchema,
@@ -517,6 +523,39 @@ function paths() {
                   description:
                     'The key, 160 bits in base32 (RFC 4648 §6), unpadded, then a line feed: the `secret` of the step’s personal data.',
                 },
+              },
+            },
+          },
+          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
+        },
+      },
+    },
+    [`${base}/device-details`]: {
+      get: {
+        operationId: 'interactions.deviceDetails.get',
+        summary: 'Read where a device’s request came from as text',
+        description: `The personal data of the current \`device_confirm\` step as text (#661): the approximate location, the network and the user agent of the device that asked, a labelled line each, \`unknown\` for what the server does not know. A page without JavaScript links to it, so the ceremony app’s server never reads the data. Only the browser that started the interaction can read it: the request needs the flow cookie. ${SAME_ORIGIN_READ_NOTE} The server checks the origin, then the flow cookie. Another step answers 410 \`already_shown\`.`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        ...requirements(true, false),
+        parameters: [interactionIdParameter],
+        responses: {
+          '200': {
+            description:
+              'The details, shown in the browser as plain text. Typed data, as every answer of the API (ADR-019 Decision 6). Never stored by a cache.',
+            headers: { ...NO_STORE },
+            content: {
+              'text/plain': {
+                schema: {
+                  type: 'string',
+                  maxLength: DEVICE_DETAILS_FILE_MAX_LENGTH,
+                  pattern: DEVICE_DETAILS_FILE_PATTERN,
+                  description:
+                    'Three lines: the location, the network and the user agent, each after its label. The network’s name and the user agent are declared, by the network’s registrant and by the device, and their labels say so. The words are for a person to read, English today, and may be translated without a new version: a program reads the step’s personal data instead.',
+                },
+                example: deviceDetailsFile(
+                  stepNamed('device_confirm').example.personal as DeviceDetails
+                ),
               },
             },
           },

@@ -106,6 +106,10 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *
  * Each step is an interaction of its own, as a consent after a sign-in is:
  * an answer never changes what an interaction holds. Every ending is audited.
+ * An interaction may outlive the codes it is about, so that an answer given
+ * after they expired still ends on the page that says so (`expired`): the
+ * device authorization's own expiry, read again at every answer, is what
+ * refuses it, never the interaction's.
  */
 
 /** The step that asks for the code the device shows. */
@@ -368,7 +372,7 @@ interface EntryContinuation {
   readonly locale?: string;
 }
 
-/** The transaction, the carried session and the continuation of an interaction of a code entry. */
+/** The transaction, the carried session and what an interaction of a code entry goes on with. */
 function entryStart(continuation: EntryContinuation) {
   const { session } = continuation;
   const transaction: InteractionTransaction = {
@@ -381,13 +385,9 @@ function entryStart(continuation: EntryContinuation) {
     transaction,
     carriedSession: { userId: session.userId, sid: session.sid },
     ...(continuation.secrets === undefined ? {} : { secrets: continuation.secrets }),
+    ...(continuation.expiresAt === undefined ? {} : { expiresAt: continuation.expiresAt }),
     ...(continuation.locale === undefined ? {} : { locale: continuation.locale }),
   };
-}
-
-/** The earlier of two expiries, either of which may be absent. */
-function earlier(a: number, b: number | undefined): number {
-  return b === undefined ? a : Math.min(a, b);
 }
 
 /** The ceremony page of a new interaction. */
@@ -422,7 +422,6 @@ export async function startDeviceEntry(
         request: { phase: 'entry' },
         step: deviceCodeStep('invalid_user_code'),
         ...start,
-        ...(continuation.expiresAt === undefined ? {} : { expiresAt: continuation.expiresAt }),
       });
       return ceremonyPageUrl(request, started.id);
     }
@@ -431,7 +430,6 @@ export async function startDeviceEntry(
     request: { phase: 'entry' },
     step: deviceCodeStep(),
     ...start,
-    ...(continuation.expiresAt === undefined ? {} : { expiresAt: continuation.expiresAt }),
   });
   return ceremonyPageUrl(request, started.id);
 }
@@ -507,7 +505,6 @@ async function startConfirmation(
     // Who the client is (#593): a device authorization has no redirect URI.
     client: clientDisplay(client),
     ...entryStart(continuation),
-    expiresAt: earlier(record.expiresAt, continuation.expiresAt),
   });
   return ceremonyPageUrl(request, started.id);
 }
@@ -736,7 +733,6 @@ export async function finishDeviceInteraction(
       personal: await consentPersonal(fastify, step, session),
       client: clientDisplay(client),
       ...entryStart(continuation),
-      expiresAt: earlier(record.expiresAt, continuation.expiresAt),
     });
     return ceremonyPageUrl(request, started.id);
   }

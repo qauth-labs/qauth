@@ -17,7 +17,9 @@
 #   (the identifier step) and "Use another account" (add_account), which the Interaction API offers beside the step
 #   (#619). The screen draws each only while the read offers it.
 # - Drawn by the screen but not by this flow: a federation client (its entity id and trust marks), whose display no
-#   server builds yet, and the device grant's consent (PRO-36, #661), whose display names no redirect.
+#   server builds yet, and the device grant's consent (#661, graphs/flows/core/device-grant), whose display names no
+#   redirect: the block then draws no redirect line, and the notices of an unverified and of a new app say so in their
+#   own words (noRedirect).
 # - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
 #   one locale installed, so no state or variable of this flow says when it shows. It answers no step: its form posts
 #   the chosen language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on
@@ -93,7 +95,7 @@ nodes:
     type: alert
     component: Alert
     role: note
-    text: { key: Consent.unverified.description }
+    text: { oneOf: [Consent.unverified.description, Consent.unverified.noRedirect] }
     in: [showingStep, showingStepForAgent, showingPersonal]
     when: unverifiedClient
     source: apps/ceremony-app/src/screens/consent/client-block.tsx
@@ -122,7 +124,7 @@ nodes:
     component: Alert
     role: note
     name: { key: Consent.newClient }
-    text: { key: Consent.newClient.description }
+    text: { oneOf: [Consent.newClient.description, Consent.newClient.noRedirect] }
     in: [showingStep, showingStepForAgent, showingPersonal]
     when: newClient
     source: apps/ceremony-app/src/screens/consent/client-block.tsx

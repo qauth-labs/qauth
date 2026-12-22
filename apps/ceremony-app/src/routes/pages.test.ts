@@ -506,6 +506,13 @@ describe('the error page’s codes (#708, #622)', () => {
     ['code=admin_enrolment_finished', 'nothing-to-continue'],
     ['code=admin_enrolment_finished&enrolled=yes', 'nothing-to-continue'],
     ['code=admin_enrolment_refused', 'admin-enrolment-refused'],
+    ['code=device_finished&result=approved', 'device-approved'],
+    ['code=device_finished&result=denied', 'device-denied'],
+    ['code=device_finished&result=cancelled', 'device-cancelled'],
+    ['code=device_finished&result=expired', 'device-expired'],
+    ['code=device_finished&result=refused', 'device-refused'],
+    ['code=device_finished&result=other', 'nothing-to-continue'],
+    ['code=device_finished', 'nothing-to-continue'],
     ['code=no_such_code', 'nothing-to-continue'],
     ['', 'nothing-to-continue'],
   ];

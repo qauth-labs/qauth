@@ -1,4 +1,11 @@
 export {
+  DEVICE_DETAILS_FILE_MAX_LENGTH,
+  DEVICE_DETAILS_FILE_PATTERN,
+  type DeviceDetails,
+  deviceDetailsFile,
+  deviceDetailsPath,
+} from './lib/device-details-file';
+export {
   BRAND_FONTS,
   isLocaleTag,
   isTraceId,
