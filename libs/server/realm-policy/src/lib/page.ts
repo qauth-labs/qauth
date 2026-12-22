@@ -160,8 +160,9 @@ Most of them already live on the realm row: the access, development access and r
 lifetimes, the verified-account, password and brute-force policy, the environment ceiling, the
 scopes a dynamically registered client may hold, whether and from which hosts the realm accepts a
 Client ID Metadata Document, the mail transport and sender, whether the hosted sign-in offers a
-passkey after a password sign-in, the ceremony app's error page, and whether a resource server a
-developer registers waits for an admin's approval. The rest are still read from
+passkey after a password sign-in, the ceremony app's error page, whether a resource server a
+developer registers waits for an admin's approval, and whether a person may change the address
+their account signs in with. The rest are still read from
 the environment, for every realm: the verification link's lifetime and resend rule. The
 \`admin\` group, which no environment key seeds, is read from the realm row as well: the two-admin
 rule reads its operations, and the operator realm's token endpoint its trusted workload issuers,

@@ -150,3 +150,36 @@ export class SecurityLogReportConflictError extends Error {
     this.name = 'SecurityLogReportConflictError';
   }
 }
+
+/**
+ * An address change the account does not take as it stands (#690): `409`,
+ * the `conflict` problem document, such as a sign-in address change of an
+ * account that signs in without one, a contact address for an account whose
+ * contact address is its sign-in address, the address the account has
+ * already, or an address another account's password took since the change
+ * started. The message names why, for the log only.
+ */
+export class AddressChangeConflictError extends Error {
+  readonly statusCode = 409;
+  readonly code = 'CONFLICT';
+
+  constructor(reason: string) {
+    super(`The account's addresses do not allow the change: ${reason}.`);
+    this.name = 'AddressChangeConflictError';
+  }
+}
+
+/**
+ * A change the realm's policy keeps for an admin (#690): `403`, the
+ * `disabled_by_realm` problem document, such as a sign-in address change
+ * where the realm's `accounts.allowIdentifierChange` is off.
+ */
+export class DisabledByRealmError extends Error {
+  readonly statusCode = 403;
+  readonly code = 'DISABLED_BY_REALM';
+
+  constructor(what: string) {
+    super(`The realm's policy does not let a person do this themselves: ${what}.`);
+    this.name = 'DisabledByRealmError';
+  }
+}

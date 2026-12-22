@@ -309,6 +309,19 @@ export const REDIS_KEYS = {
   ACCOUNT_TOTP_ENROLMENT: (realmId: string, userId: string) =>
     `account-totp-enrolment:${realmId}:${userId}`,
   /**
+   * An account's address change the account API started and nobody
+   * confirmed yet (#690): a hash whose `change` field is JSON of the new
+   * address, the one it replaces, the code's salt and keyed HMAC (never the
+   * code) and when it was issued, and whose `tries` field counts the answers
+   * compared against it. Written by one script at the start, replacing one
+   * not yet confirmed, with a `PX` of the code's ten minutes; each answer
+   * takes a try before it is compared, and the confirmation that changes the
+   * address, or the fifth wrong answer, deletes it, only while it still holds
+   * the change it read. Both components are UUIDs.
+   */
+  ACCOUNT_ADDRESS_CHANGE: (realmId: string, userId: string) =>
+    `account-address-change:${realmId}:${userId}`,
+  /**
    * The state of one round of a first-party sign-in at the authorization
    * challenge endpoint (#647, ADR-017 Decision 6), as JSON, under the realm
    * and the SHA-256 (hex) of the round's `auth_session` handle: the handle

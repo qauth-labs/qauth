@@ -3159,6 +3159,462 @@
           }
         }
       }
+    },
+    "/account/v1-rc.1/addresses": {
+      "get": {
+        "operationId": "account.addresses.get",
+        "tags": [
+          "Account API"
+        ],
+        "description": "The token's account's addresses: the one it signs in with, its contact address, and whether the realm lets the person change the sign-in address. An account with a password signs in with its address, which is also its contact address; one without has the contact address a code proved, if any.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "addresses.read",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "accepted",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "signInAddress": {
+                      "description": "The address the account signs in with; `null` for an account with none, such as a passkey-only account.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "contactAddress": {
+                      "description": "Where notices go: the sign-in address, or a contact address added to an account without one; `null` when there is none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "signInAddressChange": {
+                      "type": "string",
+                      "enum": [
+                        "allowed",
+                        "blocked"
+                      ],
+                      "description": "Whether the realm lets the person change the sign-in address (`blocked`: only an admin can)."
+                    }
+                  },
+                  "required": [
+                    "signInAddress",
+                    "contactAddress",
+                    "signInAddressChange"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/address-change": {
+      "post": {
+        "operationId": "account.addressChange.create",
+        "tags": [
+          "Account API"
+        ],
+        "description": "Start changing the token's account's sign-in address (`use: sign_in`, an account with a password) or its contact address (`use: contact`, an account without one): an 8-digit code goes to the new address through the capped sender, valid ten minutes, and nothing changes until it is confirmed. The answer is the same, in body and timing, whether or not the new address is another account's sign-in address; that account's owner is told, and no code goes out. The other `use`, and the address the account has already, are 409 conflict; a realm that keeps sign-in address changes for an admin answers `use: sign_in` with 403 disabled_by_realm. A new start replaces one not yet confirmed. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "use": {
+                    "type": "string",
+                    "enum": [
+                      "sign_in",
+                      "contact"
+                    ],
+                    "description": "Which address changes: the one the account signs in with, or the contact address of an account that signs in without one."
+                  },
+                  "address": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                    "description": "The new address."
+                  }
+                },
+                "required": [
+                  "use",
+                  "address"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "addresses.write",
+        "x-qauth-fresh-authentication": "strongest-factor",
+        "x-qauth-act-chain": "refused",
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "use": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in",
+                        "contact"
+                      ],
+                      "description": "Which address changes: the one the account signs in with, or the contact address of an account that signs in without one."
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "description": "When the mailed code lapses."
+                    }
+                  },
+                  "required": [
+                    "use",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/address-change/confirm": {
+      "post": {
+        "operationId": "account.addressChange.confirm",
+        "tags": [
+          "Account API"
+        ],
+        "description": "Complete the token's account's address change with the code mailed to the new address. A new sign-in address replaces the old one, verified, and the account's other browser sessions and refresh-token families end, the session the token names staying; a contact address is added or replaced, verified, and ends nothing. The old address, if any, is told. A wrong code is 400 invalid_code, and the fifth ends the change. No change started, or one that lapsed or ended, is 404; a realm that blocked sign-in address changes since the start answers 403 disabled_by_realm, and an address another account's password took since the start 409 conflict. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{8}$",
+                    "description": "The code mailed to the new address."
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "addresses.write",
+        "x-qauth-fresh-authentication": "strongest-factor",
+        "x-qauth-act-chain": "refused",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "signInAddress": {
+                      "description": "The address the account signs in with; `null` for an account with none, such as a passkey-only account.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "contactAddress": {
+                      "description": "Where notices go: the sign-in address, or a contact address added to an account without one; `null` when there is none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "signInAddressChange": {
+                      "type": "string",
+                      "enum": [
+                        "allowed",
+                        "blocked"
+                      ],
+                      "description": "Whether the realm lets the person change the sign-in address (`blocked`: only an admin can)."
+                    }
+                  },
+                  "required": [
+                    "signInAddress",
+                    "contactAddress",
+                    "signInAddressChange"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

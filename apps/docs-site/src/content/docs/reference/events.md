@@ -670,7 +670,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.identifier_changed v1-rc.0
 
-**Email address changed by an admin.** An admin changed an account’s email address through the admin API (`users.identifiers.update`), with an approval. For an account with a password, it is the address its password signs in with: `credentialId` names that credential, and the new address counts as unconfirmed until its mailbox proves it. For an account with no password, it is the contact address its set-up link goes to, with no `credentialId`: the earlier link stops working and a new one goes to the new address. The old address is told by email. Neither address is in the event.
+**Email address changed.** An account’s email address changed: by an admin through the admin API (`users.identifiers.update`), with an approval, or by the person through the account API (`account.addressChange.confirm`), after a fresh sign-in and with the code mailed to the new address (#690). For an account with a password, it is the address its password signs in with: `credentialId` names that credential. An admin’s new address counts as unconfirmed until its mailbox proves it; the person’s is proved by the code, and their other sessions and refresh tokens end. For an account with no password, it is the contact address, with no `credentialId`: an admin’s change mails a new set-up link to the new address and stops the earlier one, and the person’s adds or replaces the account’s verified contact address. The old address is told by email. Neither address is in the event. The actor is the admin or the person.
 
 - Identifier: `urn:qauth:event:user.identifier_changed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.12

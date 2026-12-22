@@ -18,16 +18,17 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 
 ## Pages
 
-| Path              | What it shows                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/signed-out`     | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing. |
-| `/`               | The overview: each section, with a line on what it holds.                                                                                                          |
-| `/profile`        | Profile (#698).                                                                                                                                                    |
-| `/security`       | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                |
-| `/security/…`     | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`). See below.                           |
-| `/sessions`       | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                        |
-| `/security-log`   | Security log (#689): the account's recent sign-ins and changes, by kind and a page at a time, and "This wasn't me" on a sign-in. See below.                        |
-| `/connected-apps` | Connected apps (#691).                                                                                                                                             |
+| Path               | What it shows                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/signed-out`      | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing. |
+| `/`                | The overview: each section, with a line on what it holds.                                                                                                          |
+| `/profile`         | Profile (#690): the account's email address, with the link to change it. Its own fields come with #698. See below.                                                 |
+| `/profile/address` | The email address page (#690): the change of the address, with a code mailed to the new one. See below.                                                            |
+| `/security`        | Sign-in and security (#685): every way the person signs in, each with its status and an action, and the password change. See below.                                |
+| `/security/…`      | The pages of the passkeys (#686), the authenticator app and the recovery codes (#687; `authenticator-app`, `recovery-codes`). See below.                           |
+| `/sessions`        | Sessions (#688): where the person is signed in, the end of one session, and sign out everywhere. See below.                                                        |
+| `/security-log`    | Security log (#689): the account's recent sign-ins and changes, by kind and a page at a time, and "This wasn't me" on a sign-in. See below.                        |
+| `/connected-apps`  | Connected apps (#691).                                                                                                                                             |
 
 Each section shows its empty state until its issue fills it. A section route renders its loading
 state while its loader runs and its error state (`libs/ui`'s `ErrorPage`, with the request's trace
@@ -55,6 +56,46 @@ too. A route whose guard or loader fails keeps its cause out of the page: the ro
 an error with no message into the page's state for the browser, and the cause goes to the log
 (`src/router.tsx`). Every page is `libs/ui`'s `AppShell`, phone first (ADR-020 §5, criterion 7).
 The messages are `libs/ui/locales/en.json`'s `account.*`, English only.
+
+## Profile and email address
+
+`/profile` (`src/components/profile.tsx`) reads `account.addresses.get` on the server
+(`src/server/addresses.ts`) and shows the account's email address: the address it signs in with,
+with "Change your email address"; for a passkey-only account, its contact address, with "Change
+your contact address", or that it has none, so its notices reach it only in its
+security log, with "Add a contact address". A realm that lets only an admin change a sign-in address
+(`signInAddressChange: blocked`) says so, with no link; a contact address is the person's alone.
+
+`/profile/address` (`src/components/address-change.tsx`) shows the current address, which stays as
+it is until the change is done, and a form for a new one. It needs the page's script; Send code is
+disabled until it runs, and the new address and the code are posted to the action route as JSON,
+never put in a URL, another page or the console's log.
+
+- **Send code** runs `addressChange.start`. What is no email address once its spaces are taken out
+  is said under the field and never sent. The action asks for a sign-in of the last two minutes
+  (`FreshSignInNeeded`), so the person has three of the API's five minutes left to type the code;
+  it reads the account's addresses for which address the change is for (its sign-in address, else
+  its contact address), so the page sends the new address alone, and `account.addressChange.create`
+  mails an eight-digit code to it, which works for ten minutes. The answer is the same whether or
+  not another account signs in with the address: that account's owner is told, and no code goes
+  out. The address the account has already (`409`), one the API cannot use (`400`), too many codes
+  (`429`) and a realm that blocks the change (`403 disabled_by_realm`) are each said on the form.
+- **The code step** asks for the code: its field is numeric, with `autocomplete="one-time-code"`,
+  and takes the focus. A code that is not eight digits once its spaces and dashes are taken out is
+  said under the field and never sent. `addressChange.confirm` sends it: a wrong code (`400
+  invalid_code`) is said under the field, which is emptied; a change that lapsed, or that its fifth
+  wrong code ended (`404`), and an address another account took meanwhile (`409`) offer to start
+  again; "Use another address" goes back to the form.
+- **Done:** a new sign-in address is said as the address the person now signs in with; the API told
+  the old one and ended the account's other sessions and every refresh token, the console's own too,
+  so the action renews the console's sign-in first (`renewsSignIn` as a function of the answer:
+  see "Account actions and the fresh sign-in"). A contact address is said as the account's contact address now.
+
+A confirmation the account API asks a new sign-in for is kept and resumed (not `refusedOnChallenge`,
+as an authenticator app's first code is): the mailed code works for ten minutes, as long as the
+action runner keeps an action, it is kept for the person and the console session alone and run
+once, and asking for a new one would mail again through a capped sender. A resume after the code
+lapsed answers `404`, and the page offers to start again.
 
 ## Sign-in and security
 
@@ -317,8 +358,9 @@ authenticator app's code lasts 30 seconds) is never kept: a challenge, the API's
 answered `refused` with `401 insufficient_user_authentication`, and the page offers to start again.
 
 An action that ends the console's own refresh token (`renewsSignIn`, the password change and
-`sessions.endOthers`) does
-not answer `done` at once: the console keeps the result for that person, for ten minutes and one
+`sessions.endOthers`; or a function of the action's answer, as for `addressChange.confirm`, whose
+answer says whether it changed the address the account signs in with, which ends it, or only a
+contact address, which ends nothing) does not answer `done` at once: the console keeps the result for that person, for ten minutes and one
 read, and answers `{ "kind": "renewSignIn", "url": … }`, the console's sign-in with no `maxAge`,
 coming back to the page with `?renewed=<id>`. The page follows it at once, and so does the shell
 when a resumed action answers it; back on the page, the resume answers the kept result. The

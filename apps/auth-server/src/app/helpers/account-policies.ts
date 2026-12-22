@@ -35,6 +35,13 @@ export interface AccountPolicies {
    * not read it.
    */
   readonly allowSignUp: boolean;
+  /**
+   * `accounts.allowIdentifierChange` (#690): whether a person may change the
+   * address their account signs in with through the account API. Off, the
+   * change is refused `disabled_by_realm` and only an admin makes it; a
+   * contact address is no identifier, and stays the person's to change.
+   */
+  readonly allowIdentifierChange: boolean;
   /** `password.minScore`: the lowest zxcvbn score, 0 to 4, a new password may have. */
   readonly passwordMinScore: number;
   /**
@@ -81,6 +88,7 @@ export function accountPoliciesOf(
   return Object.freeze({
     requireVerifiedAccount: accounts.requireVerifiedAccount,
     allowSignUp: accounts.allowSignUp,
+    allowIdentifierChange: accounts.allowIdentifierChange,
     passwordMinScore: password.minScore,
     passwordMinLength: password.minLength,
     serviceName: mail.fromName,

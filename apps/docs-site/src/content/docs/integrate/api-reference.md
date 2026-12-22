@@ -1735,6 +1735,51 @@ or for a refreshed token its `auth_time`) and one reported already are `409` `co
 that is not the user's, or past the log's window, is `404`. Needs no fresh sign-in and refuses an
 act-chain token. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
 
+### `GET /account/v1-rc.1/addresses`
+
+The user's addresses (#690): `signInAddress`, the address the account's password signs in with
+(`null` for an account without a password, such as a passkey-only one); `contactAddress`, which is
+the sign-in address, or for an account without a password the address of the set-up or reset link an
+admin sent it, else the contact address a mailed code proved (`null` for none), as the admin API
+reads it too; and `signInAddressChange`, `blocked` when the realm keeps
+sign-in address changes for an admin (`accounts.allowIdentifierChange` off), `allowed` otherwise.
+A contact address is no identifier: nothing signs in with it. Takes an act-chain token. Errors:
+`401`, `403`.
+
+### `POST /account/v1-rc.1/address-change`
+
+Start changing an address: a JSON body of `use` and `address`. An account with a password changes
+the address it signs in with (`use: sign_in`); one without adds or changes its contact address
+(`use: contact`). An 8-digit code goes to the new address, normalised to lower case, through the
+capped sender, valid ten minutes; nothing changes until it is confirmed, and a new start replaces
+one not yet confirmed. The answer is the same `202` `{ use, expiresAt }`, in body and timing,
+whether or not the new address is another account's sign-in address: that account's owner gets the
+"account already exists" notice and no code goes out, so the change cannot be confirmed. The other
+`use`, and the address the account has already, are `409` `conflict`; a sign-in address change in
+a realm that keeps it for an admin is `403` `disabled_by_realm`. The send caps count the account in
+place of an end-user IP: past ten starts an hour, as past the per-address ceiling of 30 a day, the
+answer is `429` with `Retry-After`; past three in fifteen minutes to one address, the code is
+quietly not sent.
+Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token.
+**`202 Accepted`**. Errors: `400`, `401`, `403`, `409`, `429`, `503`.
+
+### `POST /account/v1-rc.1/address-change/confirm`
+
+Complete the started change with the mailed code: a JSON body of `code`. A new sign-in address
+replaces the old one, verified on the password and on the account's email attribute, in one
+transaction that also ends the old address's verification links, any set-up or reset link, the
+account's unredeemed authorization codes and its refresh tokens, and records
+`user.identifier_changed`; then the sign-ins in progress and every other browser session end, the
+session the token names in `sid` staying. A contact address is written verified and ends no session;
+the account's set-up or reset link, which went to the old address, stops with it.
+The old address, if any, gets the "address changed" notice, which no realm switches off. Answers the
+addresses after the change. A wrong code is `400` `invalid_code`, and the fifth ends the change;
+no started change, or one that lapsed or ended, or whose contact address an admin changed since the
+start, is `404`; a realm that blocked sign-in address
+changes since the start is `403` `disabled_by_realm`, and an address another account's password
+took since the start `409` `conflict`. Needs a fresh sign-in with the account's strongest factor
+and refuses an act-chain token. Errors: `400`, `401`, `403`, `404`, `409`, `503`.
+
 ---
 
 ## Consents (`/consents/`)

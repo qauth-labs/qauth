@@ -224,6 +224,13 @@ export interface AccountState {
     readonly source: string;
     readonly value: string;
   }[];
+  /**
+   * The contact address the person proved with a mailed code (#690): the
+   * verified, unexpired self-reported `email` attribute of an account
+   * without a password. Absent otherwise, so the state, and its version, of
+   * every other account is what it was.
+   */
+  readonly provedAddress?: string;
 }
 
 function byId<T extends { readonly id: string }>(a: T, b: T): number {
@@ -351,6 +358,16 @@ export async function readAccount(
     .map(({ key, source, value }) => ({ key, source, value }))
     .sort(byKeyThenSource);
   const user = adminUserOf(row, credentials, invitation);
+  const now = Date.now();
+  const provedAddress = credentials.some((credential) => credential.providerType === 'password')
+    ? undefined
+    : attributes.find(
+        (attribute) =>
+          attribute.key === 'email' &&
+          attribute.source === 'self_reported' &&
+          attribute.verified &&
+          (attribute.expiresAt === null || attribute.expiresAt > now)
+      )?.value;
   const state: AccountState = {
     userId: row.id,
     createdAt: row.createdAt,
@@ -381,6 +398,7 @@ export async function readAccount(
           },
     recoveryCodes: recoveryCodes === undefined ? null : { issuedAt: recoveryCodes.issuedAt },
     ...(profile.length === 0 ? {} : { profile }),
+    ...(provedAddress === undefined ? {} : { provedAddress }),
   };
   return {
     user: { ...user, serviceAccount: user.serviceAccount || serviceAccount },
@@ -486,10 +504,13 @@ export function profileChangedBetween(before: AccountState, after: AccountState)
 /**
  * The account's contact address (ADR-020 §3), the only address an admin's
  * link and the account's notices go to: its password's address, or for an
- * account with no password the address its link holds; `null` for none.
+ * account with no password the address its link holds, else the one the
+ * person proved with a mailed code (#690); `null` for none. The account API
+ * reads it by the same rule (`users_own_contact_address`, migration 0119),
+ * and the person's own change of it stops the link, so the two agree.
  */
 export function contactAddressOf(state: AccountState): string | null {
   const password = state.credentials.find((credential) => credential.type === 'password');
   if (password !== undefined) return password.identifier;
-  return state.invitation?.address ?? null;
+  return state.invitation?.address ?? state.provedAddress ?? null;
 }

@@ -692,14 +692,14 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Addresses',
     summary: 'Start an address change',
     description:
-      'Start changing the sign-in address, or adding a contact address to an account that signs in without one. An 8-digit code goes to the new address through the capped sender. The answer is the same, in body and timing, whether or not the address belongs to another account; that account’s owner gets the "account already exists" notice. A realm that blocks the change answers `disabled_by_realm`. A new start replaces one not yet confirmed.',
+      'Start changing the sign-in address, or adding a contact address to an account that signs in without one. An account with a password changes the address it signs in with (`use: sign_in`); an account without one adds or changes its contact address (`use: contact`), which is no identifier. The other `use`, and the address the account has already, get `conflict`. An 8-digit code goes to the new address through the capped sender, valid ten minutes. The answer is the same, in body and timing, whether or not the address belongs to another account; that account’s owner gets the "account already exists" notice, and no code goes out. A realm that blocks sign-in address changes answers `use: sign_in` with `disabled_by_realm`. A new start replaces one not yet confirmed.',
     class: 'write',
     permission: 'addresses.write',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
     body: { mediaType: 'application/json', schema: 'AddressChangeRequest', required: true },
     success: { status: 202, schema: 'AddressChange', description: 'The code was sent.' },
-    codes: ['disabled_by_realm'],
+    codes: ['disabled_by_realm', 'conflict'],
     example: {
       summary: 'Change the sign-in address',
       body: { use: 'sign_in', address: 'ada.lovelace@example.org' },
@@ -713,14 +713,14 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Addresses',
     summary: 'Confirm an address change',
     description:
-      'Complete the change with the code mailed to the new address. A new sign-in address replaces the old one in one transaction; the old address gets the "address changed" notice, and the account’s other sessions and refresh-token families end. Accounts are never matched or linked by address. Without a started change, or after it lapsed, the answer is `not_found`.',
+      'Complete the change with the code mailed to the new address. A new sign-in address replaces the old one, as a verified address, in one transaction, and the account’s other sessions and refresh-token families end; a contact address is added or replaced, verified, and ends nothing. The old address, if any, gets the "address changed" notice, which no realm switches off. Accounts are never matched or linked by address. A wrong code is `invalid_code`, and the fifth ends the started change. Without a started change, or after it lapsed or ended, the answer is `not_found`. A realm that blocked sign-in address changes since the start answers `disabled_by_realm`, and an address another account’s password took since the start `conflict`.',
     class: 'write',
     permission: 'addresses.write',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
     body: { mediaType: 'application/json', schema: 'AddressChangeConfirmRequest', required: true },
     success: { status: 200, schema: 'Addresses', description: 'The addresses after the change.' },
-    codes: ['invalid_code', 'not_found', 'disabled_by_realm'],
+    codes: ['invalid_code', 'not_found', 'disabled_by_realm', 'conflict'],
     example: {
       summary: 'Confirm with the mailed code',
       body: { code: '40718263' },

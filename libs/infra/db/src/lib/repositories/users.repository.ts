@@ -429,6 +429,33 @@ export interface UsersRepository extends Omit<
     tx?: DbClient
   ): Promise<UserInvitationRow[]>;
   /**
+   * The contact address of the realm's account `userId` (ADR-020 §3, #690),
+   * by the rule the admin API's `contactAddressOf` keeps: its password's
+   * address, else its set-up or reset link's, else the self-reported `email`
+   * attribute its mailbox proved; `null` for none. Through
+   * `users_own_contact_address` (migration 0119), which the api role, with
+   * no grant on `user_invitations`, may call.
+   */
+  ownContactAddress(realmId: string, userId: string, tx?: DbClient): Promise<string | null>;
+  /**
+   * Replace the contact address `from` of the realm's account `userId`, one
+   * without a password, by `to`, which its mailbox just proved: the person's
+   * own change through the account API (`account.addressChange.confirm`,
+   * #690), through `users_change_own_contact_address` (migration 0119). The
+   * self-reported `email` attribute holds `to`, verified, and the account's
+   * set-up or reset link stops. `to` is normalized (lower case, trimmed).
+   *
+   * @returns whether it changed: not when the contact address is no longer
+   * `from`, the account holds a password, the addresses are one, or the
+   * function keeps the account (disabled, or a service account's)
+   */
+  changeOwnContactAddress(
+    realmId: string,
+    userId: string,
+    change: { readonly from: string | null; readonly to: string },
+    tx: DbClient
+  ): Promise<boolean>;
+  /**
    * The names of the realm's accounts `ids` (#625), in no set order, for a
    * list that shows an account by its id and display name: no address, no
    * other column. An id the realm does not hold has none.
@@ -789,6 +816,22 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         )
         .orderBy(desc(users.createdAt), desc(users.id))
         .limit(page.limit);
+    },
+
+    async ownContactAddress(realmId, userId, tx) {
+      if (!isUserIdShape(realmId) || !isUserIdShape(userId)) return null;
+      const { rows } = await (tx ?? defaultDb).execute<{ address: string | null }>(
+        sql`select "users_own_contact_address"(${realmId}::uuid, ${userId}::uuid) as "address"`
+      );
+      return rows[0]?.address ?? null;
+    },
+
+    async changeOwnContactAddress(realmId, userId, change, tx) {
+      if (!isUserIdShape(realmId) || !isUserIdShape(userId)) return false;
+      const { rows } = await tx.execute<{ changed: boolean }>(
+        sql`select "users_change_own_contact_address"(${realmId}::uuid, ${userId}::uuid, ${change.from}::varchar, ${change.to}::varchar) as "changed"`
+      );
+      return rows[0]?.changed === true;
     },
 
     async findInvitations(

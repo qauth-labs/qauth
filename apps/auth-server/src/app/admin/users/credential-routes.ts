@@ -410,6 +410,17 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       if (!before.state.enabled) throw new AccountAdministrationConflictError('account_disabled');
       const address = contactAddressOf(before.state);
       if (address === null) throw new AccountAdministrationConflictError('no_contact_address');
+      // A contact address the person proved themselves (#690) gets no link:
+      // a link is mailed only to a password's address or as a repeat of the
+      // invitation (migration 0100), as a self-service reset reaches. Such an
+      // account holds a credential, so it is refused as an invitation's
+      // address would be, before the function finds no address at all.
+      if (
+        !before.state.credentials.some((credential) => credential.type === 'password') &&
+        (before.state.invitation?.address ?? null) === null
+      ) {
+        throw new AccountAdministrationConflictError('address_unproved');
+      }
       if (!(await realmCanMail(request, realm.id))) {
         throw new AccountAdministrationConflictError('mail_unavailable');
       }

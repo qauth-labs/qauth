@@ -376,6 +376,41 @@ for (const [id, opener, dialogName] of [
   });
 }
 
+// #690: the account console's address page, the answers its script says under a field, which no
+// URL opens: an address that is none on the form (`/profile/address`), and a code that is not eight
+// digits on the code step (`?state=code`), each after a press, in light and dark. Nothing is sent:
+// the page checks both before it posts.
+for (const [id, label, typed, button, error] of [
+  [
+    'account-console/profile-address',
+    'New email address',
+    'not an address',
+    'Send code',
+    'Enter an email address, such as name@example.com.',
+  ],
+  [
+    'account-console/profile-address/code',
+    'Code from the email',
+    '1234',
+    'Confirm',
+    'Enter the 8 digits from the email, with nothing else.',
+  ],
+] as const) {
+  const target = TARGETS.find((candidate) => candidate.id === id);
+  test(`${id}, a refused ${label.toLowerCase()}`, async ({ page }) => {
+    test.skip(target === undefined, 'the account console is not among the apps checked');
+    const shown = target as NonNullable<typeof target>;
+    await checkPage(page, shown.url, {
+      id: shown.id,
+      prepare: async (loaded) => {
+        await loaded.getByLabel(label).fill(typed);
+        await loaded.getByRole('button', { name: button, exact: true }).click();
+        await expect(loaded.getByLabel(label)).toHaveAccessibleDescription(new RegExp(error));
+      },
+    });
+  });
+}
+
 // #679: the admin console's administration screens, each form and review that a press opens: the
 // form of a new admin, its diff and the step-up dialog over it; the role editor's permission
 // picker; and the forms of a new service account and a new workload issuer. Nothing is saved:

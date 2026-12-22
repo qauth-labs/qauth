@@ -182,6 +182,10 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   // The account API's security log and "this wasn't me" (#689).
   'GET /account/v1-rc.1/security-log',
   'POST /account/v1-rc.1/security-log/:entryId/report',
+  // The account API's addresses and their change (#690).
+  'GET /account/v1-rc.1/addresses',
+  'POST /account/v1-rc.1/address-change',
+  'POST /account/v1-rc.1/address-change/confirm',
   // The account and developer APIs' own OpenAPI documents (#525).
   'GET /account/v1-rc.1/openapi.json',
   'GET /developer/v1-rc.0/openapi.json',

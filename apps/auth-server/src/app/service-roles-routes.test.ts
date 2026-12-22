@@ -105,7 +105,7 @@ const ROUTES_BEFORE_THE_MANIFEST: readonly string[] = [
 /**
  * The routes added since the manifest replaced the autoload: the account and
  * developer APIs under their versioned prefixes (#524), with the account
- * API's later operations (#670, #1107, #1108, #1109, #1110).
+ * API's later operations (#670, #1107, #1108, #1109, #1110, #689, #690).
  */
 const ROUTES_ADDED_SINCE: readonly string[] = [
   'DELETE /account/v1-rc.1/consents/:consentId',
@@ -119,6 +119,7 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'DELETE /developer/v1-rc.0/clients/:clientId/secrets/:secretId',
   'DELETE /developer/v1-rc.0/clients/:clientId/sessions/:sessionId',
   'DELETE /developer/v1-rc.0/consents/:consentId',
+  'GET /account/v1-rc.1/addresses',
   'GET /account/v1-rc.1/consents',
   'GET /account/v1-rc.1/linked-accounts',
   'GET /account/v1-rc.1/passkeys',
@@ -136,6 +137,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /developer/v1-rc.0/consents',
   'PATCH /account/v1-rc.1/passkeys/:passkeyId',
   'PATCH /developer/v1-rc.0/clients/:clientId',
+  'POST /account/v1-rc.1/address-change',
+  'POST /account/v1-rc.1/address-change/confirm',
   'POST /account/v1-rc.1/password/change',
   'POST /account/v1-rc.1/recovery-codes/regenerate',
   'POST /account/v1-rc.1/security-log/:entryId/report',

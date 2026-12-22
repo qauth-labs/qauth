@@ -1,5 +1,11 @@
 import type { AccountActions } from './account-actions';
 import {
+  ADDRESS_CHANGE_CONFIRM,
+  ADDRESS_CHANGE_CONFIRM_ACTION,
+  ADDRESS_CHANGE_START,
+  ADDRESS_CHANGE_START_ACTION,
+} from './addresses';
+import {
   TOTP_CONFIRM,
   TOTP_CONFIRM_ACTION,
   TOTP_ENROL,
@@ -50,6 +56,9 @@ import { PASSWORD_CHANGE, PASSWORD_CHANGE_ACTION } from './sign-in-methods';
  *   which stops the old one (`recovery-codes.ts`).
  * - `securityLog.report` (#689): the security log's "This wasn't me" on a
  *   sign-in (`security-log.ts`).
+ * - `addressChange.start` and `addressChange.confirm` (#690): the address
+ *   page's start of a change, which mails a code to the new address, and its
+ *   completion with that code (`addresses.ts`).
  */
 export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [PASSWORD_CHANGE_ACTION]: PASSWORD_CHANGE,
@@ -64,4 +73,6 @@ export const ACCOUNT_ACTIONS: AccountActions = Object.freeze({
   [TOTP_REMOVE_ACTION]: TOTP_REMOVE,
   [RECOVERY_CODES_REGENERATE_ACTION]: RECOVERY_CODES_REGENERATE,
   [SECURITY_LOG_REPORT_ACTION]: SECURITY_LOG_REPORT,
+  [ADDRESS_CHANGE_START_ACTION]: ADDRESS_CHANGE_START,
+  [ADDRESS_CHANGE_CONFIRM_ACTION]: ADDRESS_CHANGE_CONFIRM,
 });

@@ -475,6 +475,31 @@ export interface UserCredentialsRepository {
     identifier: string,
     tx: DbClient
   ): Promise<string | undefined>;
+  /**
+   * Replace the address `from` that the password of the realm's account
+   * `userId` signs in with by `to`, which its mailbox just proved: the
+   * person's own change through the account API (`account.addressChange.confirm`,
+   * #690), through `users_change_own_password_identifier` (migration 0119).
+   * The password's `email_verified` and the self-reported `email` attribute
+   * turn true with the new address, the old one's verification tokens stop
+   * and the account's set-up or reset link goes. `to` is normalized (lower
+   * case, trimmed). Only an enabled person's account, an admin's included
+   * (ADR-020 §4).
+   *
+   * @returns the password credential's id, or `undefined` when nothing
+   * changed: no such password, one that no longer signs in with `from`, the
+   * same address, or an account the function keeps
+   * @throws a unique violation (23505) of
+   * `idx_user_credentials_realm_provider_sub_unique` when another account's
+   * password signs in with the address; the caller's transaction is then
+   * aborted
+   */
+  changeOwnPasswordIdentifier(
+    realmId: string,
+    userId: string,
+    change: { readonly from: string; readonly to: string },
+    tx: DbClient
+  ): Promise<string | undefined>;
   /** Every credential a user holds for one provider type (#238). */
   findAllByUserIdAndType(
     userId: string,

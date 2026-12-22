@@ -16,9 +16,12 @@ function pageIsDark(): boolean {
 /**
  * The dark mode switch of the account console (ADR-020 §5, criterion 10):
  * the pages follow the system until the person picks the other mode here.
- * It is a toggle button (`aria-pressed`: pressed is dark), drawn hidden by
+ * It is a toggle button (`aria-pressed`: pressed is dark), drawn invisible by
  * the server and shown once the page's script runs, so a page without
- * JavaScript offers no control it cannot work. A choice that matches the
+ * JavaScript offers no control it cannot work: invisible, it takes no focus
+ * and is no part of the accessibility tree. It keeps its place meanwhile, so
+ * the header does not grow when it shows, which at 360 px moved the whole
+ * page 40 px down under the reader. A choice that matches the
  * system is not kept: the page follows the system again. The choice lives in
  * the browser's localStorage alone (`theme/script.ts`).
  */
@@ -55,7 +58,7 @@ export function ThemeSwitch() {
       type="button"
       variant="ghost"
       size="sm"
-      hidden={dark === undefined}
+      className={dark === undefined ? 'invisible' : undefined}
       aria-pressed={dark ?? false}
       onClick={toggle}
       data-theme-toggle=""

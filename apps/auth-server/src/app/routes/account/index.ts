@@ -4,6 +4,7 @@ import { MERGE_PATCH_MEDIA_TYPE } from '../../api-conventions/conditional-reques
 import { createAccountFactors } from '../../helpers/account-factors';
 import { registerAdminActChainAudit } from '../../helpers/admin-access';
 import { createEngineMailer } from '../../helpers/engine-mail';
+import { registerAccountAddressRoutes } from './addresses';
 import { registerAccountConsentRoutes } from './consents';
 import { registerAccountLinkedAccountRoutes } from './linked-accounts';
 import { registerAccountPasskeyRoutes } from './passkeys';
@@ -25,7 +26,7 @@ import { registerAccountTotpRoutes } from './totp';
  * the authenticator app's enrolment and removal, and the recovery codes'
  * status and regeneration (#1109); then the sessions, ending one, and
  * signing out everywhere (#1110); then the security log and "this wasn't
- * me" (#689).
+ * me" (#689); then the addresses and their change (#690).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -76,4 +77,7 @@ export default async function (fastify: FastifyInstance) {
   registerAccountRecoveryCodeRoutes(fastify, factors);
   registerAccountSessionRoutes(fastify);
   registerAccountSecurityLogRoutes(fastify);
+  // The address change mails its code and its notices through the same
+  // engine mail (#690).
+  registerAccountAddressRoutes(fastify, mailer);
 }

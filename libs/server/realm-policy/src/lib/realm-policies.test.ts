@@ -34,7 +34,12 @@ const TABLE_DEFAULTS: RealmPolicies = {
     adminAccessTokenLifespanSeconds: 600,
   },
   sessions: { maxLifespanSeconds: null, idleTimeoutSeconds: null },
-  accounts: { requireVerifiedAccount: true, allowSignUp: false, newFactorWindowDays: 7 },
+  accounts: {
+    requireVerifiedAccount: true,
+    allowSignUp: false,
+    allowIdentifierChange: true,
+    newFactorWindowDays: 7,
+  },
   signIn: {
     methods: ['password', 'passkey', 'wallet', 'upstream'],
     mfa: 'off',

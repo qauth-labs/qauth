@@ -3587,6 +3587,186 @@
     "message": "Done",
     "description": "The button that stops showing the codes, once the checkbox is ticked."
   },
+  "account.profile.email.heading": {
+    "message": "Email address",
+    "description": "The heading of the block of the account console's profile section that shows the account's email address."
+  },
+  "account.profile.email.sign-in": {
+    "message": "You sign in with {address}. Security notices go there too.",
+    "description": "In the same block, for an account that signs in with an email address and a password. {address} is that address."
+  },
+  "account.profile.email.change": {
+    "message": "Change your email address",
+    "description": "A link under that line to the page that changes the address the account signs in with."
+  },
+  "account.profile.email.blocked": {
+    "message": "Only an administrator can change the address you sign in with.",
+    "description": "Under the same line when the realm lets only an administrator change it: there is no link to change it."
+  },
+  "account.profile.email.contact": {
+    "message": "Your contact address is {address}. You sign in with passkeys, not with this address.",
+    "description": "In the same block, for an account that signs in with passkeys alone and has a contact address. {address} is the contact address, which is no way to sign in."
+  },
+  "account.profile.email.change-contact": {
+    "message": "Change your contact address",
+    "description": "A link under that line to the page that changes the contact address."
+  },
+  "account.profile.email.none": {
+    "message": "Your account has no email address. Security notices reach you only in your security log.",
+    "description": "In the same block, for an account that signs in with passkeys alone and has no contact address: notices such as \"a passkey was added\" are not mailed anywhere, and only the security log shows them."
+  },
+  "account.profile.email.add-contact": {
+    "message": "Add a contact address",
+    "description": "A link under that line to the page that adds a contact address."
+  },
+  "account.address.title": {
+    "message": "Email address",
+    "description": "The title and heading of the account console's page that changes the account's email address."
+  },
+  "account.address.back": {
+    "message": "Back to profile",
+    "description": "The link at the top of the same page, back to the profile section."
+  },
+  "account.address.intro.sign-in": {
+    "message": "You sign in with this address, and security notices go to it. A new address is used once you enter the code we send to it.",
+    "description": "The first line of the same page, for an account that signs in with an email address."
+  },
+  "account.address.intro.contact": {
+    "message": "This is your contact address. You keep signing in with passkeys. A new address is used once you enter the code we send to it.",
+    "description": "The first line of the same page, for an account that signs in with passkeys and has a contact address, which is no way to sign in."
+  },
+  "account.address.intro.add": {
+    "message": "Add a contact address: an email address of yours, which you prove with a code we send to it. You keep signing in with passkeys.",
+    "description": "The first line of the same page, for an account that signs in with passkeys and has no contact address."
+  },
+  "account.address.current.sign-in": {
+    "message": "Address you sign in with",
+    "description": "The name of the account's current sign-in address on the same page. It stays the current one until the change is complete."
+  },
+  "account.address.current.contact": {
+    "message": "Contact address",
+    "description": "The name of the account's current contact address on the same page."
+  },
+  "account.address.current.none": {
+    "message": "None",
+    "description": "The value shown as the contact address when the account has none."
+  },
+  "account.address.blocked": {
+    "message": "Only an administrator can change the address you sign in with. Ask the administrator of your organization if it needs to change.",
+    "description": "On the same page in place of the form, when the realm lets only an administrator change the address an account signs in with."
+  },
+  "account.address.form.heading.sign-in": {
+    "message": "New sign-in address",
+    "description": "The heading of the form that changes the address the account signs in with."
+  },
+  "account.address.form.heading.contact": {
+    "message": "New contact address",
+    "description": "The heading of the form that changes the contact address."
+  },
+  "account.address.form.heading.add": {
+    "message": "Add a contact address",
+    "description": "The heading of the form that adds a contact address to an account with none."
+  },
+  "account.address.form.label": {
+    "message": "New email address",
+    "description": "The label of the form's one field."
+  },
+  "account.address.form.hint": {
+    "message": "We send an {digits}-digit code to it. Nothing changes until you enter that code.",
+    "description": "Under the same field: a code of {digits} digits (8) goes to the new address, and the address is changed only once that code is entered."
+  },
+  "account.address.form.needs-script": {
+    "message": "Changing your address needs JavaScript. Turn it on in your browser, then reload this page.",
+    "description": "Shown when the browser runs no JavaScript: the form cannot be sent without it."
+  },
+  "account.address.form.submit": {
+    "message": "Send code",
+    "description": "The form's button: it sends a code to the new address."
+  },
+  "account.address.form.invalid": {
+    "message": "Enter an email address, such as name@example.com.",
+    "description": "Under the field when what was typed is not an email address. Nothing was sent."
+  },
+  "account.address.form.same": {
+    "message": "That is already your address. Enter a new one.",
+    "description": "Under the field when the address typed is the account's own already. Nothing was sent."
+  },
+  "account.address.form.refused": {
+    "message": "That address cannot be used. Enter another one.",
+    "description": "Under the field when the account refused the address as no valid email address. Nothing was sent."
+  },
+  "account.address.throttled": {
+    "message": "Too many codes were sent. Wait a few minutes, then try again.",
+    "description": "Under the form when the account sent as many codes as it allows for now, to that address or from this account."
+  },
+  "account.address.code.heading": {
+    "message": "Enter the code",
+    "description": "The heading of the step that asks for the code mailed to the new address."
+  },
+  "account.address.code.sent": {
+    "message": "We sent an {digits}-digit code to {address}. It works for {minutes, plural, one {# minute} other {# minutes}}.",
+    "description": "The first line of the same step. {address} is the new address, {digits} the code's length (8), {minutes} how long the code works (10)."
+  },
+  "account.address.code.sent-unnamed": {
+    "message": "We sent an {digits}-digit code to your new address. It works for {minutes, plural, one {# minute} other {# minutes}}.",
+    "description": "The same line when the page no longer knows the new address: it came back from a new sign-in."
+  },
+  "account.address.code.not-received": {
+    "message": "No email? Check the address, look in your spam folder, or use another address.",
+    "description": "Under the same line: what to do when no code arrives."
+  },
+  "account.address.code.label": {
+    "message": "Code from the email",
+    "description": "The label of the field for the mailed code."
+  },
+  "account.address.code.hint": {
+    "message": "Enter the {digits} digits from the email.",
+    "description": "Under the same field: how many digits the code has ({digits}, 8)."
+  },
+  "account.address.code.invalid": {
+    "message": "Enter the {digits} digits from the email, with nothing else.",
+    "description": "Under the field when what was typed is not a code of {digits} digits (8). Nothing was sent."
+  },
+  "account.address.code.wrong": {
+    "message": "That code is not right. Check the email, then enter its code again.",
+    "description": "Under the field when the account refused the code: the address is not changed yet, and the same code can be entered again."
+  },
+  "account.address.code.submit": {
+    "message": "Confirm",
+    "description": "The button that sends the code and completes the change."
+  },
+  "account.address.code.other": {
+    "message": "Use another address",
+    "description": "The button that leaves the code step for the form, to send a code to another address."
+  },
+  "account.address.code.lapsed": {
+    "message": "This change ended. A code works for {minutes, plural, one {# minute} other {# minutes}}, and too many wrong codes end it too. Start again to get a new code.",
+    "description": "Shown when the code came after the change ended: it lapsed ({minutes}, 10), or too many wrong codes were entered. Nothing was changed."
+  },
+  "account.address.code.taken": {
+    "message": "Another account started using that address meanwhile, so your address was not changed. Start again with another address.",
+    "description": "Shown when, between the code being sent and entered, another account was given the new address. Nothing was changed."
+  },
+  "account.address.code.blocked": {
+    "message": "Only an administrator can now change the address you sign in with, so it was not changed.",
+    "description": "Shown when the realm stopped letting people change their sign-in address after the code was sent. Nothing was changed."
+  },
+  "account.address.code.restart": {
+    "message": "Start again",
+    "description": "The button under the two messages above it, which goes back to the form."
+  },
+  "account.address.done.sign-in": {
+    "message": "You now sign in with {address}. We told your old address, and signed you out on your other browsers and devices. Apps that use your account must sign in again once the access they hold runs out.",
+    "description": "Once the address the account signs in with is changed: {address} is the new one. A notice went to the old address; every other browser and device was signed out, and no app can renew its access."
+  },
+  "account.address.done.contact-added": {
+    "message": "Your contact address is now {address}.",
+    "description": "Once a contact address is added to an account that had none. {address} is the new address."
+  },
+  "account.address.done.contact-changed": {
+    "message": "Your contact address is now {address}. We told your old address.",
+    "description": "Once the contact address is changed. {address} is the new one; a notice went to the old one."
+  },
   "account.signed-out.title": {
     "message": "Signed out",
     "description": "The title of the page a person sees when they are not signed in to the account console."

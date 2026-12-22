@@ -104,6 +104,11 @@ operations:
   PATCH /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
   DELETE /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
   DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}: { flow: [unlink-upstream] }
+  # account.addresses.get, account.addressChange.create and account.addressChange.confirm, as the account console
+  # calls them (#690).
+  GET /account/v1-rc.1/addresses: { flow: [console-address] }
+  POST /account/v1-rc.1/address-change: { flow: [console-address] }
+  POST /account/v1-rc.1/address-change/confirm: { flow: [console-address] }
   POST /oauth/register: { flow: [client-registration] }
   GET /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
   POST /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
@@ -250,7 +255,8 @@ routes:
     POST /auth/logout: { flow: [console-sign-in] }
     GET /signed-out: { flow: [console-sign-in] }
     GET /: { flow: [console-sign-in] }
-    GET /profile: { flow: [console-sign-in] }
+    GET /profile: { flow: [console-sign-in, console-address] }
+    GET /profile/address: { flow: [console-sign-in, console-address] }
     GET /security: { flow: [console-sign-in, console-security] }
     GET /security/passkeys: { flow: [console-sign-in, console-passkeys] }
     GET /security/authenticator-app: { flow: [console-sign-in, console-authenticator-app] }
@@ -268,6 +274,7 @@ routes:
             console-passkeys,
             console-authenticator-app,
             console-recovery-codes,
+            console-address,
           ],
       }
   # The routes of the developer portal (apps/developer-portal, #710), by app, as the consoles' above: its paths are kept

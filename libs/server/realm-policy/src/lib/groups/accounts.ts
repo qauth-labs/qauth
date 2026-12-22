@@ -29,6 +29,17 @@ import { policyField } from '../field';
  * one keeps the account at its password's strength for longer, a loosening
  * of the same `credential-path` effect (it changes which credentials can
  * authenticate a change of the account's factors).
+ *
+ * `allowIdentifierChange` (#690; ADR-020 §3: "A realm can block username
+ * changes") is whether a person may change the identifier their account
+ * signs in with through the account API (`account.addressChange.*`): in 1.0
+ * the address a password signs in with. On by default. Off, the person's
+ * change is refused `disabled_by_realm`, and only an admin changes it
+ * (`users.identifiers.update`). It never holds a contact address, which is
+ * no identifier. Off is the stricter value: turning it on lets the holder of
+ * a fresh sign-in move the account to an address they prove, a loosening of
+ * the same `credential-path` effect (it changes which addresses can
+ * authenticate an account). No environment key seeds it.
  */
 export const ACCOUNTS_POLICY_GROUP = {
   requireVerifiedAccount: policyField(z.boolean(), {
@@ -56,6 +67,20 @@ export const ACCOUNTS_POLICY_GROUP = {
     doc: {
       summary:
         'Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`), or through the legacy `POST /auth/register` (since 0.2.1; it answers 403 while this is off).',
+      link: groupDocsLink('accounts'),
+    },
+  }),
+  allowIdentifierChange: policyField(z.boolean(), {
+    seedEnv: null,
+    default: true,
+    direction: 'false-is-stricter',
+    securityWhen: 'loosening',
+    effects: ['credential-path'],
+    secret: false,
+    environmentBound: false,
+    doc: {
+      summary:
+        "Whether a person may change the address their account signs in with through the account API, after a fresh sign-in and a code mailed to the new address; off, only an admin changes it, and a contact address stays the person's to change.",
       link: groupDocsLink('accounts'),
     },
   }),

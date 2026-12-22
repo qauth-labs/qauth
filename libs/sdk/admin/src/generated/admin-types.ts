@@ -477,6 +477,8 @@ export interface AdminRealmPolicyPatchInput {
     requireVerifiedAccount?: unknown;
     /** Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`), or through the legacy `POST /auth/register` (since 0.2.1; it answers 403 while this is off). null gives it its default; the merged value is checked against the policy schema (422). */
     allowSignUp?: unknown;
+    /** Whether a person may change the address their account signs in with through the account API, after a fresh sign-in and a code mailed to the new address; off, only an admin changes it, and a contact address stays the person's to change. null gives it its default; the merged value is checked against the policy schema (422). */
+    allowIdentifierChange?: unknown;
     /** How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window. null gives it its default; the merged value is checked against the policy schema (422). */
     newFactorWindowDays?: unknown;
   };
@@ -2051,6 +2053,7 @@ export interface AdminRealm {
     accounts: {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
+      allowIdentifierChange: boolean;
       newFactorWindowDays: number;
     };
     signIn: {
@@ -2275,6 +2278,7 @@ export interface AdminRealmCreated {
     accounts: {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
+      allowIdentifierChange: boolean;
       newFactorWindowDays: number;
     };
     signIn: {
@@ -2480,6 +2484,7 @@ export interface AdminOperatorRealmSplit {
     accounts: {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
+      allowIdentifierChange: boolean;
       newFactorWindowDays: number;
     };
     signIn: {
