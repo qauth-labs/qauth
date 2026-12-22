@@ -11,6 +11,14 @@ export const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 /** `INTERACTION_API_PREFIX`: where the operations of this version of the API are. */
 export const INTERACTION_API_PREFIX = '/interaction/v1-rc.0';
 
+/**
+ * The start page of `interactionId` (`ceremonyPagePath`), which this app
+ * serves: a link to it loads the page of the current step again.
+ */
+export function startPagePath(interactionId: string): string {
+  return `/ui/interaction/${interactionId}`;
+}
+
 /** The step read's member, and the answer's, that carries the step's CSRF value (`Csrf`). */
 export const CSRF_MEMBER = 'csrf';
 

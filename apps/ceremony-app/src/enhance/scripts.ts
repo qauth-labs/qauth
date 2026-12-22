@@ -7,6 +7,7 @@ import hostedChallengeScript from './hosted-challenge.js?url';
 import passkeyScript from './passkey.js?url';
 import recoveryCodesScript from './recovery-codes.js?url';
 import resendScript from './resend.js?url';
+import selectAccountScript from './select-account.js?url';
 import signInScript from './sign-in.js?url';
 import signOutScript from './sign-out.js?url';
 import themeScript from './theme.js?url';
@@ -178,6 +179,34 @@ export const RESEND_SCRIPT_URL: string = resendScript;
  * Without JavaScript the page names no account and keeps that button.
  */
 export const SIGN_OUT_SCRIPT_URL: string = signOutScript;
+
+/**
+ * The URL of the account chooser's script (`select-account.js`), named in the
+ * head of the `select_account` step's page alone, the same way as the theme's
+ * (#658). It reads the step's personal data from the Interaction API
+ * (`GET /interaction/v1-rc.0/{id}/personal`, which needs the flow cookie the
+ * app never sees): the accounts signed in on this browser, each an
+ * identifier, an opaque reference and whether the browser used it last. What
+ * it does with it:
+ *
+ * - It draws one row per account in the list marked `data-chooser-list`, from
+ *   the template marked `data-chooser-row`: the identifier as text, the
+ *   reference in the row's `account` field, and an `aria-labelledby` that
+ *   puts the account into the name of its "Sign out of this account". Each
+ *   row stays a plain HTML form, which posts straight to the auth server.
+ * - A read answered `410` has no account to choose: every one was signed out
+ *   since, or the interaction is over, which the answer does not tell apart.
+ *   So it sends "Use another account" as JSON, as its button would: the
+ *   sign-in it starts replaces this page, or, when that is a `410` too, the
+ *   page says the sign-in has ended (`data-chooser-ended`) and hides the
+ *   rest.
+ * - Any other answer, or none, shows the message of a list that could not be
+ *   loaded (`data-chooser-failed`), with its link that loads the page again.
+ *
+ * Without JavaScript the page says why it lists nobody (`<noscript>`), and
+ * "Use another account" posts as a plain form.
+ */
+export const SELECT_ACCOUNT_SCRIPT_URL: string = selectAccountScript;
 
 /**
  * The URL of the error pages' copy script (`copy.js`), named in the head of

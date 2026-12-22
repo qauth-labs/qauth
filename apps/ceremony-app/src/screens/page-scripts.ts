@@ -5,6 +5,7 @@ import {
   PASSKEY_SCRIPT_URL,
   RECOVERY_CODES_SCRIPT_URL,
   RESEND_SCRIPT_URL,
+  SELECT_ACCOUNT_SCRIPT_URL,
   SIGN_IN_SCRIPT_URL,
   SIGN_OUT_SCRIPT_URL,
   WALLET_SCRIPT_URL,
@@ -15,6 +16,7 @@ import { CONSENT_STEP } from './consent/steps';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
+import { SELECT_ACCOUNT_STEP } from './select-account/steps';
 import { ACCOUNT_SETUP_STEP } from './setup/steps';
 import { IDENTIFIER_STEP, PASSWORD_RESET_STEP, PASSWORD_STEP } from './sign-in/steps';
 import {
@@ -91,7 +93,9 @@ const PASSKEY_STEPS: ReadonlySet<string> = new Set([
  * challenge's (`enhance/challenge.js`) for the `captcha` step, or, when its
  * page frames a hosted provider's challenge (`framesChallenge`, #1021), the
  * hosted challenge's (`enhance/hosted-challenge.js`); the sign-out
- * script (`enhance/sign-out.js`) for the `logout_confirm` step; the recovery
+ * script (`enhance/sign-out.js`) for the `logout_confirm` step; the account
+ * chooser's (`enhance/select-account.js`, #658) for the `select_account`
+ * step; the recovery
  * codes script (`enhance/recovery-codes.js`) alone for the `recovery_codes`
  * step (#650); the approval script (`enhance/approval.js`, #622) after the
  * sign-in and passkey scripts on the `approval` step's page; the wallet script
@@ -137,6 +141,7 @@ export function pageScripts(
     ];
   }
   if (step === LOGOUT_CONFIRM_STEP) return [{ src: SIGN_OUT_SCRIPT_URL, defer: true }];
+  if (step === SELECT_ACCOUNT_STEP) return [{ src: SELECT_ACCOUNT_SCRIPT_URL, defer: true }];
   if (step === RECOVERY_CODES_STEP) return [{ src: RECOVERY_CODES_SCRIPT_URL, defer: true }];
   return [];
 }

@@ -16,6 +16,8 @@ import { RecoveryCodesScreen } from './recovery/recovery-codes-screen';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { ForgotPasswordScreen } from './reset/forgot-password-screen';
 import { TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
+import { SelectAccountScreen } from './select-account/select-account-screen';
+import { SELECT_ACCOUNT_STEP } from './select-account/steps';
 import { AccountSetupScreen } from './setup/account-setup-screen';
 import { ACCOUNT_SETUP_STEP } from './setup/steps';
 import { IdentifierScreen } from './sign-in/identifier-screen';
@@ -94,7 +96,8 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * created: `admin_enrolment`. The wallet screens (#620): `wallet`, a sign-in
  * with a wallet's credential; `wallet_link`, a link of one to the signed-in
  * person's account; and, of both, `wallet_presentation`, the wait for the
- * wallet, and `wallet_result`, how it ended.
+ * wallet, and `wallet_result`, how it ended. The account chooser (#658):
+ * `select_account`, for `prompt=select_account`.
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -118,6 +121,7 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [WALLET_LINK_STEP, WalletLinkScreen],
   [WALLET_PRESENTATION_STEP, WalletPresentationScreen],
   [WALLET_RESULT_STEP, WalletResultScreen],
+  [SELECT_ACCOUNT_STEP, SelectAccountScreen],
 ]);
 
 /**
