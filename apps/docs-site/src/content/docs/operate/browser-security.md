@@ -62,7 +62,6 @@ so check the column before integrating:
 | ------------------------ | --------------------------------- | --------------------------------------------------------------------------- |
 | `POST /ui/consent`       | `csrf_token` form field           | Session-bound double-submit; token stored in the server-side session.       |
 | `POST /ui/login`         | `csrf_token` form field           | Signed `__Host-qauth_login_csrf` double-submit cookie (pre-authentication). |
-| `POST /ui/wallet-link`   | `csrf_token` form field           | Session cookie + the same signed login-CSRF cookie.                         |
 | `POST /auth/link/wallet` | `X-CSRF-Token` **request header** | Per-session `apiCsrfToken`, echoed from `GET /consents/`.                   |
 
 `POST /auth/link/wallet` is a JSON API on the same session cookie; it is

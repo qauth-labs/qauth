@@ -164,7 +164,7 @@ At boot, each auth server node compares a digest of the keys below with the node
 | Key                         | Role       | Default | Since | Description                                                                                                                                                                                                   |
 | --------------------------- | ---------- | ------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OID4VP_VERIFIER_PROFILE`   | deployment | unset   | 0.1.0 | The verifier profile wallet sign-in runs under, `haip-1.0` or `oid4vp-1.0-base`, with no default: with wallet sign-in on and no profile, the server refuses to start. Experimental values: `oid4vp-1.0-base`. |
-| `WALLET_FEDERATION_ENABLED` | deployment | `false` | 0.1.0 | Turn on wallet sign-in with OpenID for Verifiable Presentations, which also requires `OID4VP_VERIFIER_PROFILE`.                                                                                               |
+| `WALLET_FEDERATION_ENABLED` | deployment | `false` | 0.1.0 | Turn on wallet sign-in with OpenID for Verifiable Presentations, which also requires `OID4VP_VERIFIER_PROFILE`; its pages are the ceremony app’s, so people see it only while `INTERACTION_UI_ENABLED` is on. |
 
 ## Advanced keys
 

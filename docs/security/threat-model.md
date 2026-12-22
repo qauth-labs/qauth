@@ -46,16 +46,16 @@ operator's configuration is out of scope.
 Every HTTP route takes untrusted input. The routes live in
 `apps/auth-server/src/app/routes/`:
 
-| Area                 | Routes                                                                                                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Discovery            | `GET /.well-known/oauth-authorization-server`, `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`                                                                        |
-| OAuth / OIDC         | `GET`/`POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/introspect`, `POST /oauth/revoke`, `POST /oauth/register`, `GET`/`POST /oauth/userinfo`                                    |
-| Hosted pages         | `GET`/`POST /ui/login`, `GET`/`POST /ui/consent`, `GET /ui/resume/:handle`, `/ui/wallet-login` and its `/:handle`, `/:handle/status` and `/return` routes, `/ui/wallet-link` and `/:handle` |
-| Wallet response leg  | `GET /oid4vp/request/:handle`, `POST /oid4vp/response`                                                                                                                                      |
-| JSON account API     | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/verify`, `/auth/resend-verification`, `/auth/link/wallet` and `/auth/link/wallet/:handle`                                      |
-| Management API       | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`                                                                                   |
-| Browser consent list | `GET /consents`                                                                                                                                                                             |
-| Operations           | `GET /health`, `GET /metrics`, `GET /`                                                                                                                                                      |
+| Area                 | Routes                                                                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discovery            | `GET /.well-known/oauth-authorization-server`, `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`                                     |
+| OAuth / OIDC         | `GET`/`POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/introspect`, `POST /oauth/revoke`, `POST /oauth/register`, `GET`/`POST /oauth/userinfo` |
+| Hosted pages         | `GET`/`POST /ui/login`, `GET`/`POST /ui/consent`, `GET /ui/resume/:handle`                                                                               |
+| Wallet response leg  | `GET /oid4vp/request/:handle`, `POST /oid4vp/response`, `GET /interaction/v1-rc.0/wallet/return`, `GET /interaction/v1-rc.0/wallet/link`                 |
+| JSON account API     | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/verify`, `/auth/resend-verification`, `/auth/link/wallet` and `/auth/link/wallet/:handle`   |
+| Management API       | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`                                                |
+| Browser consent list | `GET /consents`                                                                                                                                          |
+| Operations           | `GET /health`, `GET /metrics`, `GET /`                                                                                                                   |
 
 `POST /oauth/token` carries the most logic. It serves `authorization_code`,
 `refresh_token`, `client_credentials`, RFC 8693 token exchange, and the
@@ -87,7 +87,7 @@ on, and name the switch in the report.
 
 | Switch                                      | Default | Surface                                                                                                                         |
 | ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `WALLET_FEDERATION_ENABLED`                 | `false` | Wallet sign-in over OID4VP 1.0: `/ui/wallet-*`, `/oid4vp/*`, account links                                                      |
+| `WALLET_FEDERATION_ENABLED`                 | `false` | Wallet sign-in over OID4VP 1.0: the Interaction API's wallet steps, `/interaction/v1-rc.0/wallet/*`, `/oid4vp/*`, account links |
 | `HYBRID_SIGNING_ENABLED`                    | `true`  | Hybrid signing, P-384 + ML-DSA-87 + SLH-DSA-SHA2-128f by default (`SIGNING_ALGORITHM_MODE`). On by default since 0.2.11 (#1195) |
 | `ID_JAG_ENABLED` + `ID_JAG_TRUSTED_ISSUERS` | `false` | Enterprise-managed authorization: consuming and minting ID-JAG                                                                  |
 | `CIMD_ENABLED`                              | `true`  | Client ID Metadata Documents. On by default; per realm since #534                                                               |

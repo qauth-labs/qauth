@@ -46,7 +46,7 @@ grant types, response types, and signing algorithms.
 
 Wallet federation (T4, Epic #231) is **merged and flag-gated** behind
 `WALLET_FEDERATION_ENABLED`, which is off by default. Sign-in runs on the dedicated
-`/ui/wallet-login` + `/oid4vp/response` seam in `apps/auth-server`, not through
+seam of the Interaction API's wallet steps + `/oid4vp/response` in `apps/auth-server`, not through
 `WalletProvider.verify()` — that method throws unconditionally by design and must keep
 throwing (see `AGENTS.md`). Two discovery fields are still **not** advertised, and each is
 gated on a distinct condition rather than on wallet federation shipping (checked

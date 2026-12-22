@@ -108,14 +108,15 @@ presentation on an identifier with no account is refused, so every sign-in
 below needs an account the wallet was linked to first:
 
 - [ ] Register a password account, sign in with it **on the device the wallet
-      is on**, open `/ui/wallet-link` and complete a link with the wallet (see
+      is on**, open `/interaction/v1-rc.0/wallet/link` and complete a link with the wallet (see
       [Account linking](#account-linking)).
       Use that account's email as the asserted identifier in every sign-in
       below.
 
 ### Request construction
 
-- [ ] `GET /ui/wallet-login` renders, and asks for an account identifier. There
+- [ ] Start a sign-in at a client: the first page offers **Sign in with your
+      wallet**, whose page asks for an account identifier. There
       is no usernameless wallet login (ADR-009 §1) — if the field is missing, the
       deployment is not on the shipped UI.
 - [ ] The identifier form offers two submit buttons — **Use a wallet on this
@@ -147,7 +148,7 @@ below needs an account the wallet was linked to first:
 - [ ] Approving posts to `response_uri`, form-encoded, and the endpoint answers
       HTTP 200 with a JSON object: `{}` for a flow started with **Scan with a
       wallet on another device**, and
-      `{ "redirect_uri": "https://<issuer>/ui/wallet-login/return?response_code=…" }`
+      `{ "redirect_uri": "https://<issuer>/interaction/v1-rc.0/wallet/return?response_code=…" }`
       (43 base64url characters) for one started with **Use a wallet on this
       device** (OID4VP 1.0 §8.2; #405). Declining answers the same shape.
 - [ ] The `vp_token` is a JSON object **keyed by DCQL Credential Query id**, each
@@ -265,16 +266,16 @@ against issuers who publish none has bought nothing.
 
 ### Account linking
 
-- [ ] Sign in with a password, visit `/ui/wallet-link`, and complete a link with
-      the wallet. A second `user_credentials` row appears under the same
+- [ ] Sign in with a password, visit `/interaction/v1-rc.0/wallet/link`, and
+      complete a link with the wallet. A second `user_credentials` row appears under the same
       `users.id`.
 - [ ] The confirmation screen offers one button, **Use a wallet on this
       device**, and no QR code: linking is same-device only (ADR-013, amended
       2026-11-07). The link completes on the wallet's return into the same
       browser ("Wallet credential linked"), and the original tab reports
       `linked` once.
-- [ ] Posting the form with `device=other` (by hand, for example with `curl`)
-      answers `400` with a `validation_error` problem naming `/device`.
+- [ ] `POST /auth/link/wallet` with `{ "device": "other" }` (for example with
+      `curl`) answers `400` with a `validation_error` problem naming `/device`.
 - [ ] A link answered by a wallet on another device does not complete: the
       wallet's browser lands on the refusal page, the original tab reports
       `rejected`, and no `user_credentials` row is written.

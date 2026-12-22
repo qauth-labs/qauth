@@ -60,8 +60,8 @@ is "deferred":
   the real-wallet interoperability pass (#376).
 - **`WalletProvider.verify()` throws unconditionally and must keep throwing** —
   a deliberate fail-closed property, not a stub. Never "fix" it. Wallet login
-  does **not** use it; it runs on the dedicated `/ui/wallet-login` +
-  `/oid4vp/response` seam in `apps/auth-server`. The provider is the generic
+  does **not** use it; it runs on the dedicated seam of the Interaction API's
+  wallet steps + `/oid4vp/response` in `apps/auth-server`. The provider is the generic
   `CredentialProvider`-registry entry point, which no wallet path calls.
 
 Guides, the OAuth 2.1 / OIDC reference, and the rendered design records live at

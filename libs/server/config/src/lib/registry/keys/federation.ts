@@ -14,7 +14,7 @@ export const FEDERATION_KEYS = defineKeys([
     owner: 'wallet-federation',
     default: 'false',
     since: '0.1.0',
-    docs: 'Turn on wallet sign-in with OpenID for Verifiable Presentations, which also requires `OID4VP_VERIFIER_PROFILE`.',
+    docs: 'Turn on wallet sign-in with OpenID for Verifiable Presentations, which also requires `OID4VP_VERIFIER_PROFILE`; its pages are the ceremony app’s, so people see it only while `INTERACTION_UI_ENABLED` is on.',
   },
   {
     name: 'OID4VP_VERIFIER_PROFILE',
