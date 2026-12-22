@@ -4,12 +4,13 @@ import type { ComponentType } from 'react';
 import { OrDivider, PasskeyCreateControl, PasskeyGetControl } from '../passkey/passkey-control';
 import type { ScreenProps } from '../registry';
 import { WEBAUTHN_CREATE_STEP } from '../sign-up/steps';
+import { WalletControl } from '../wallet/wallet-control';
 
 /**
  * The places on the sign-in screens that other screens fill:
  *
  * - `wallet`: the button that starts a sign-in with a wallet, above the
- *   identifier form, once wallet sign-in moves onto the ceremony app (#620);
+ *   identifier form, while the read offers the `wallet` step (#620);
  * - `upstream`: the realm's upstream identity providers, one button each,
  *   under the form, while the read offers the `upstream` step;
  * - `passkey`: the passkey control of the passkey screens (#652): the one
@@ -44,7 +45,10 @@ function PasskeySlot({ interactionId, interaction }: ScreenProps) {
 export const SIGN_IN_SLOTS: ReadonlyMap<SignInSlotName, ComponentType<ScreenProps>> = new Map<
   SignInSlotName,
   ComponentType<ScreenProps>
->([['passkey', PasskeySlot]]);
+>([
+  ['wallet', WalletControl],
+  ['passkey', PasskeySlot],
+]);
 
 /** The component that fills `name`, given the screen's props, or nothing. */
 export function SignInSlot({ name, ...props }: ScreenProps & { readonly name: SignInSlotName }) {

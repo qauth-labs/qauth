@@ -33,6 +33,16 @@ import {
 import { TotpSetupScreen } from './totp/setup-screen';
 import { TOTP_SETUP_STEP } from './totp/steps';
 import { TotpScreen } from './totp/totp-screen';
+import { WalletPresentationScreen } from './wallet/presentation-screen';
+import { WalletResultScreen } from './wallet/result-screen';
+import {
+  WALLET_LINK_STEP,
+  WALLET_PRESENTATION_STEP,
+  WALLET_RESULT_STEP,
+  WALLET_STEP,
+} from './wallet/steps';
+import { WalletLinkScreen } from './wallet/wallet-link-screen';
+import { WalletScreen } from './wallet/wallet-screen';
 
 /** What a screen is given: the interaction id of the page's path and the step read. */
 export interface ScreenProps {
@@ -81,7 +91,10 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * created (#1388): `account_setup`, a password or a passkey. The approval of
  * a security operation (#622): `approval`, approved with a passkey or
  * declined; and the first passkey of an admin account the break-glass CLI
- * created: `admin_enrolment`.
+ * created: `admin_enrolment`. The wallet screens (#620): `wallet`, a sign-in
+ * with a wallet's credential; `wallet_link`, a link of one to the signed-in
+ * person's account; and, of both, `wallet_presentation`, the wait for the
+ * wallet, and `wallet_result`, how it ended.
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -101,6 +114,10 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [ACCOUNT_SETUP_STEP, AccountSetupScreen],
   [APPROVAL_STEP, ApprovalScreen],
   [ADMIN_ENROLMENT_STEP, AdminEnrolmentScreen],
+  [WALLET_STEP, WalletScreen],
+  [WALLET_LINK_STEP, WalletLinkScreen],
+  [WALLET_PRESENTATION_STEP, WalletPresentationScreen],
+  [WALLET_RESULT_STEP, WalletResultScreen],
 ]);
 
 /**
@@ -109,7 +126,8 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
  * The consent says what the person would allow from them, and never guesses;
  * the code how many digits it has and why it was sent, the new password the
  * length rule, the bot challenge its puzzle, and the account set-up what it
- * offers; the approval and the admin enrolment their passkey's options.
+ * offers; the approval and the admin enrolment their passkey's options; and
+ * the wallet's wait and its result what they are about.
  */
 const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   CONSENT_STEP,
@@ -119,6 +137,8 @@ const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   ACCOUNT_SETUP_STEP,
   APPROVAL_STEP,
   ADMIN_ENROLMENT_STEP,
+  WALLET_PRESENTATION_STEP,
+  WALLET_RESULT_STEP,
 ]);
 
 /**

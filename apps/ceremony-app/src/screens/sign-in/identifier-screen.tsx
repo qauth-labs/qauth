@@ -5,6 +5,7 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
 import { TermsLine } from '../sign-up/terms-line';
+import { WALLET_STEP } from '../wallet/steps';
 import { TryAnotherWay } from './another-way';
 import {
   AnswerAlerts,
@@ -62,7 +63,9 @@ export function IdentifierScreen({ interactionId, interaction }: ScreenProps) {
     <div className="flex flex-col gap-6">
       <SignInHeading variant={variant} heading={t('ceremony.sign-in.identifier.heading')} />
       <SignInNotice notice={interaction.notice} held />
-      <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />
+      {offers(alternatives, WALLET_STEP) ? (
+        <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />
+      ) : null}
       <StepError id="identifier-error" interaction={interaction} />
       <AddressForm
         interactionId={interactionId}

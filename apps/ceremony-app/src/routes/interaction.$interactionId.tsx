@@ -15,6 +15,7 @@ import { screenFor } from '../screens/registry';
 import { isResetStep } from '../screens/reset/steps';
 import { ACCOUNT_SETUP_STEP } from '../screens/setup/steps';
 import { isRegistrationStep } from '../screens/sign-up/steps';
+import { isWalletLink } from '../screens/wallet/steps';
 import { loadStartPage, requestTranslator } from '../server/pages';
 
 const startPageData = createServerOnlyFn((interactionId: string) => loadStartPage(interactionId));
@@ -54,7 +55,9 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                               ? translator().t('ceremony.sign-up.title')
                               : isResetStep(loaderData.interaction)
                                 ? translator().t('ceremony.reset.title')
-                                : translator().t('ceremony.title'),
+                                : isWalletLink(loaderData.interaction)
+                                  ? translator().t('ceremony.wallet.link.title')
+                                  : translator().t('ceremony.title'),
       },
     ],
     // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with
@@ -66,8 +69,8 @@ export const Route = createFileRoute('/interaction/$interactionId')({
     // The screen's own script (`screens/page-scripts.ts`): the sign-in script on the sign-in,
     // consent and sign-up pages, with the passkey script where a passkey control is (#652), the
     // bot challenge's on its page (a hosted one's when it frames one, #1021), the sign-out script
-    // on the sign-out page, the recovery codes script on theirs (#650); the copy script on an
-    // error page (#708).
+    // on the sign-out page, the recovery codes script on theirs (#650), the wallet script on the
+    // pages that wait for a wallet (#620); the copy script on an error page (#708).
     scripts:
       loaderData === undefined
         ? []
