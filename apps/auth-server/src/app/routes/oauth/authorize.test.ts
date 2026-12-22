@@ -961,7 +961,7 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
   it.each([
     ['a wallet session at high assurance', 'high', 'high'],
     ['a wallet session at substantial assurance', 'substantial', 'substantial'],
-    // The password path: `ui/login.ts` signs in with no `assuranceLevel`
+    // The password path: a sign-in by password sets no `assuranceLevel`
     // (ADR-003 makes a password credential `'low'`), so the session holds NULL,
     // the code records NULL and /oauth/token emits no `acr`. This is the
     // #237/#240 invariant, asserted at the hop where it could first be broken.

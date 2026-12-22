@@ -24,6 +24,9 @@ const SELF = relative(ROOT, import.meta.filename);
 /** What a source may not name: the removed modules, and what only they used. */
 const REMOVED = [
   'routes/ui/',
+  'ui/login.ts',
+  'ui/consent.ts',
+  'ui/resume.ts',
   'helpers/pending-authorization',
   'helpers/return-to',
   'helpers/account-changes',

@@ -1001,6 +1001,7 @@ export interface InteractionInBrowser {
 
 const IDENTIFIER_STEP = stepUrn('identifier');
 const PASSWORD_STEP = stepUrn('password');
+const WEBAUTHN_CREATE_STEP = stepUrn('webauthn_create');
 const CONSENT_STEP = stepUrn('consent');
 const WALLET_STEP = stepUrn('wallet');
 const WALLET_LINK_STEP = stepUrn('wallet_link');
@@ -1445,7 +1446,8 @@ export async function answerPasswordSignIn(
  * Sign a password account in on the hosted pages, with no app that asked for
  * it: `GET /device` sends a signed-out browser to a sign-in of its own (#660),
  * whose identifier and password steps are answered as the ceremony app does.
- * It suits an account whose sign-in needs nothing past its password.
+ * It suits an account whose sign-in needs nothing past its password; the
+ * passkey a suite with passkeys on is offered after it is declined.
  *
  * @returns the browser's cookie jar, holding the session cookie.
  * @throws Error when the sign-in does not end in a redirect.
@@ -1461,7 +1463,19 @@ export async function signInWithPassword(
   const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
   const signedIn = await answerPasswordSignIn(app, browser, email, password, send);
   assertStatus(signedIn, 200, 'the password step');
-  const answer = signedIn.json<InteractionAnswerResult>();
+  let answer = signedIn.json<InteractionAnswerResult>();
+  if (answer.result === 'step' && answer.interaction.step === WEBAUTHN_CREATE_STEP) {
+    // An answer with no passkey declines the offer; a passkey that is asked
+    // for, not offered, refuses it, and the sign-in fails below.
+    const declined = await answerInteractionStep(
+      app,
+      browser,
+      { type: WEBAUTHN_CREATE_STEP },
+      send
+    );
+    assertStatus(declined, 200, 'the passkey offer');
+    answer = declined.json<InteractionAnswerResult>();
+  }
   if (answer.result !== 'redirect') {
     throw new Error(`the sign-in of ${email} goes on at ${answer.interaction.step}`);
   }

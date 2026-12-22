@@ -542,7 +542,8 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       } else if (view.step === RECOVERY_CODES) {
         response = await answer(flow, RECOVERY_CODES, { acknowledged: 'true' });
       } else if (view.step === CONSENT) {
-        response = await answer(flow, CONSENT, { decision: 'allow' });
+        // Remembered, so a later request of a signed-in browser needs no page.
+        response = await answer(flow, CONSENT, { decision: 'allow', remember: 'true' });
       } else {
         throw new Error(`no answer for the step ${view.step}`);
       }
