@@ -54,10 +54,9 @@ scope:
     - 'the steps of a sign-in before its last answer: core.sign-in (the engine) and the Interaction API (#616), whose
       answers lead to another step until the one that finishes the interaction'
     - 'the server-rendered pages: /ui/login and /ui/resume (core.sign-in-page) and /ui/consent (core.consent-page)'
-    - 'prompt=select_account with INTERACTION_UI_ENABLED and ACCOUNT_CHOOSER_ENABLED on: the account chooser
-      (core.select-account, #657), whose choice finishes its interaction for the session chosen; the request is then
-      decided again for that session, as one with no prompt, as after any other finish. With ACCOUNT_CHOOSER_ENABLED
-      off, its default, the prompt starts the sign-in'
+    - 'prompt=select_account with INTERACTION_UI_ENABLED on: the account chooser (core.select-account, #657), whose
+      choice finishes its interaction for the session chosen; the request is then decided again for that session, as
+      one with no prompt, as after any other finish'
     - 'the consent step past its start (core.consent, #629): its reads, its answer, the request checked again, and the
       code for exactly the scope set the step showed, or the error the client gets. core.consent also draws two
       refusals of the start this graph does not: a redirect URI the client display cannot describe (400, never

@@ -58,8 +58,6 @@ vi.mock('../../../config/env', () => ({
     REDIRECT_URI_CUSTOM_SCHEMES: [] as string[],
     // Set per suite by `describeModes`.
     INTERACTION_UI_ENABLED: false,
-    // Set by the account chooser's tests (#657); off, the default.
-    ACCOUNT_CHOOSER_ENABLED: false,
   },
 }));
 
@@ -104,7 +102,7 @@ beforeEach(() => {
 });
 
 /** The env the route reads, writable for `describeModes`. */
-const mutableEnv = env as { INTERACTION_UI_ENABLED: boolean; ACCOUNT_CHOOSER_ENABLED: boolean };
+const mutableEnv = env as { INTERACTION_UI_ENABLED: boolean };
 
 /**
  * Every suite of this file runs twice (#628): with the server-rendered pages
@@ -122,7 +120,6 @@ function describeModes(name: string, suite: () => void): void {
       });
       afterEach(() => {
         mutableEnv.INTERACTION_UI_ENABLED = false;
-        mutableEnv.ACCOUNT_CHOOSER_ENABLED = false;
       });
       suite();
     });
@@ -2049,7 +2046,6 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
   }
 
   it('shows the chooser for prompt=select_account with one account, and issues no silent code', async () => {
-    mutableEnv.ACCOUNT_CHOOSER_ENABLED = true;
     const { fastify, state, call } = await authorizeWithAccounts([ALICE], {
       prompt: 'select_account',
       login_hint: ALICE.identifier,
@@ -2070,7 +2066,6 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
   });
 
   it('lists every account for prompt=select_account, the one the browser acts as first, and changes no cookie', async () => {
-    mutableEnv.ACCOUNT_CHOOSER_ENABLED = true;
     const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
       prompt: 'select_account',
     });
@@ -2087,7 +2082,6 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
   });
 
   it('starts prompt=select_account at the sign-in when the browser holds no account', async () => {
-    mutableEnv.ACCOUNT_CHOOSER_ENABLED = true;
     const { fastify, state, call } = await authorizeWithAccounts([], { prompt: 'select_account' });
 
     await call();
@@ -2098,23 +2092,6 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
       expect(startedInteraction()).not.toHaveProperty('accountChoices');
       expect(startedInteraction().request).toMatchObject({ prompt: 'select_account' });
     }
-  });
-
-  it('starts prompt=select_account at the sign-in while the account chooser is off, its default', async () => {
-    // The bundled ceremony app has no screen for the chooser yet (#658).
-    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
-      prompt: 'select_account',
-    });
-
-    await call();
-
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    expectSignIn(state);
-    if (env.INTERACTION_UI_ENABLED) {
-      expect(startedInteraction()).not.toHaveProperty('accountChoices');
-      expect(startedInteraction().request).toMatchObject({ prompt: 'select_account' });
-    }
-    expect(state.headers['Set-Cookie']).toBeUndefined();
   });
 
   it('goes on with the active account without a prompt, and with the one a hint names, which becomes active', async () => {

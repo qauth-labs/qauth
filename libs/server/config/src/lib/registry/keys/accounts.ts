@@ -351,16 +351,6 @@ export const ACCOUNT_KEYS = defineKeys([
     docs: "Temporary: the operator's word that a ceremony app serves the ceremony page `/ui/interaction/{id}` on every realm host (operate/reverse-proxy.md), required while `INTERACTION_UI_ENABLED` is on, which sends every browser sign-in there, a page the auth server does not serve, so that without a ceremony app every sign-in would end in a 404; it only lifts that refusal, the auth server goes on serving its own `/ui` pages, and it goes with the switch.",
   },
   {
-    name: 'ACCOUNT_CHOOSER_ENABLED',
-    tier: 'experimental',
-    role: 'deployment',
-    digest: 'shared',
-    owner: 'sessions',
-    default: 'false',
-    since: '0.3.1',
-    docs: "Temporary: while `INTERACTION_UI_ENABLED` is on, have `/oauth/authorize` answer `prompt=select_account` from a browser that holds an account with the account chooser, the Interaction API's `select_account` step, instead of the request's sign-in, and list `select_account` in discovery's `prompt_values_supported`; the bundled ceremony app has no screen for that step yet and shows its error page at it, so turn this on only with a ceremony app that shows the step; it does nothing while `INTERACTION_UI_ENABLED` is off, and the bundled app's chooser removes the switch.",
-  },
-  {
     name: 'CEREMONY_APP_ERROR_PAGE',
     tier: 'advanced',
     role: 'realm-seed',

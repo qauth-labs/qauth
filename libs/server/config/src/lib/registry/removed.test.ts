@@ -127,13 +127,14 @@ describe('REMOVED_CONFIG_KEYS', () => {
     }
   });
 
-  it('holds the two private-address switches, the two PQC delivery settings and the two portal session settings', () => {
+  it('holds the two private-address switches, the two PQC delivery settings, the two portal session settings and the account chooser switch', () => {
     expect(REMOVED_CONFIG_KEYS.map(({ name }) => name)).toEqual([
       ...SWITCHES,
       'PQC_SELF_CONTAINED_ACK',
       'PQC_TOKEN_DELIVERY',
       'PORTAL_SESSION_SECRET',
       'PORTAL_SESSION_TTL',
+      'ACCOUNT_CHOOSER_ENABLED',
     ]);
   });
 });
@@ -148,4 +149,26 @@ describe('the developer portal session settings (#710)', () => {
       expect(refuse).toThrow(`Unset ${name}.`);
     }
   );
+});
+
+/*
+ * ACCOUNT_CHOOSER_ENABLED (issue #658) held the account chooser back until the
+ * bundled ceremony app had a screen for it. A deployment that sets it, to
+ * `false` too, learns that `prompt=select_account` shows the chooser now.
+ */
+describe('refuseRemovedKeys (ACCOUNT_CHOOSER_ENABLED)', () => {
+  it.each(['true', 'false'])(
+    'ACCOUNT_CHOOSER_ENABLED=%s stops the boot, naming what serves the chooser now',
+    (value) => {
+      const refuse = () => refuseRemovedKeys({ ACCOUNT_CHOOSER_ENABLED: value });
+      expect(refuse).toThrow(RemovedConfigKeyError);
+      expect(refuse).toThrow('ACCOUNT_CHOOSER_ENABLED was removed in 0.3.2 and is set.');
+      expect(refuse).toThrow('while INTERACTION_UI_ENABLED is on');
+      expect(refuse).toThrow('Unset ACCOUNT_CHOOSER_ENABLED.');
+    }
+  );
+
+  it('treats a blank value as unset, as docker-compose forwards one', () => {
+    expect(() => refuseRemovedKeys({ ACCOUNT_CHOOSER_ENABLED: '' })).not.toThrow();
+  });
 });
