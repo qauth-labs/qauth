@@ -349,9 +349,9 @@ export interface UsersRepository extends Omit<
   ): Promise<RecordedOperatorVerification | undefined>;
   /**
    * Lock the account `id` of the realm `FOR UPDATE` in `tx`, for its deletion
-   * (`users.delete`, #681), through `users_lock_for_deletion` (migration
-   * 0080): the admin role that deletes holds no `UPDATE` on `users`, which a
-   * locking clause needs. Until `tx` ends nothing adds a row that refers to
+   * (`users.delete`, #681, and a person's own, #692), through
+   * `users_lock_for_deletion` (migration 0080): the admin role that deletes
+   * holds no `UPDATE` on `users`, which a locking clause needs. Until `tx` ends nothing adds a row that refers to
    * the account (a session, a token, a credential, an admin grant), since
    * their foreign keys wait for the lock, so what the deletion's cascade
    * removes is what the caller saw after the lock.
@@ -373,6 +373,30 @@ export interface UsersRepository extends Omit<
    * @returns whether it deleted the account
    */
   deleteAccount(realmId: string, id: string, tx: DbClient): Promise<boolean>;
+  /**
+   * Whether the account `id` of the realm is one its person may delete
+   * themselves (#692; ADR-020 §3), through `users_self_deletion_allowed`
+   * (migration 0120): enabled, no service account's, holding no admin grant
+   * not revoked, and owning no client a service account is bound to. It says
+   * nothing of the realm's policy, which the caller reads.
+   *
+   * @returns `false` for an unknown or malformed id and another realm's
+   *   account as well
+   */
+  selfDeletionAllowed(realmId: string, id: string, tx?: DbClient): Promise<boolean>;
+  /**
+   * Delete the account `id` of the realm at its person's own request (#692)
+   * through `users_delete_own_account` (migration 0120): the API keys and
+   * clients it owns as a developer in the realm, then the account and,
+   * through the schema's cascades, everything that hangs off it. The function
+   * reads {@link selfDeletionAllowed}'s rule again under the account's lock
+   * and deletes nothing for an account that does not meet it, whoever calls
+   * it. Call it after {@link lockForDeletion} in the same transaction, once
+   * the account's sessions are ended.
+   *
+   * @returns whether it deleted the account
+   */
+  deleteOwnAccount(realmId: string, id: string, tx: DbClient): Promise<boolean>;
   /**
    * Lock the account `id` of the realm and its password credential for
    * `identifier` `FOR UPDATE` in `tx`, while the account is unclaimed (#641;
@@ -762,6 +786,22 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       if (!isUserIdShape(id)) return false;
       const { rows } = await tx.execute<{ id: string }>(
         sql`select "id" from "users_delete_account"(${realmId}::uuid, ${id}::uuid)`
+      );
+      return rows.length > 0;
+    },
+
+    async selfDeletionAllowed(realmId: string, id: string, tx?: DbClient): Promise<boolean> {
+      if (!isUserIdShape(id)) return false;
+      const { rows } = await (tx ?? defaultDb).execute<{ allowed: boolean }>(
+        sql`select "users_self_deletion_allowed"(${realmId}::uuid, ${id}::uuid) as "allowed"`
+      );
+      return rows[0]?.allowed === true;
+    },
+
+    async deleteOwnAccount(realmId: string, id: string, tx: DbClient): Promise<boolean> {
+      if (!isUserIdShape(id)) return false;
+      const { rows } = await tx.execute<{ id: string }>(
+        sql`select "id" from "users_delete_own_account"(${realmId}::uuid, ${id}::uuid)`
       );
       return rows.length > 0;
     },
