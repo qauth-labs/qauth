@@ -1309,7 +1309,7 @@
         "tags": [
           "Interaction"
         ],
-        "description": "Draw the QR code of the current step as an SVG image (#654): the `totp_setup` step's `otpauth://` URI, for a page without JavaScript. Another step gets 410 `already_shown`. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
+        "description": "Draw the QR code of the current step as an SVG image: the `totp_setup` step's `otpauth://` URI (#654), or the presentation request of a `wallet_presentation` step whose wallet is on another device (#620). For a page without JavaScript. Another step gets 410 `already_shown`. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
         "x-qauth-stability": "stable",
         "parameters": [
           {
@@ -1384,6 +1384,80 @@
           "Interaction"
         ],
         "description": "Read the key of the current `totp_setup` step as plain text (#654), for manual entry on a page without JavaScript. Another step gets 410 `already_shown`. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
+        "x-qauth-stability": "stable",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "interactionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/{interactionId}/wallet-status": {
+      "get": {
+        "tags": [
+          "Interaction"
+        ],
+        "description": "Ask how the wallet's presentation of the current `wallet_presentation` step stands (#620): `pending`, `ready` once the page should answer the step, or `moved` once the interaction stands at another one. It completes nothing. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
         "x-qauth-stability": "stable",
         "parameters": [
           {

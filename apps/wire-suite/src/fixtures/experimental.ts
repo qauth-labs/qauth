@@ -15,6 +15,8 @@ export const EXPERIMENTAL_OPERATIONS: readonly string[] = [
   'GET /.well-known/ssf-configuration',
   'POST /auth/link/wallet',
   'GET /auth/link/wallet/{handle}',
+  'GET /interaction/v1-rc.0/wallet/link',
+  'GET /interaction/v1-rc.0/wallet/return',
   'POST /oauth/authorize-challenge',
   'GET /oid4vp/request/{handle}',
   'POST /oid4vp/response',
@@ -44,14 +46,6 @@ export const EXPERIMENTAL_OPERATIONS: readonly string[] = [
   'POST /ui/account/sessions/{sessionId}/end',
   'POST /ui/account/totp/remove',
   'POST /ui/account/totp/setup',
-  'GET /ui/wallet-link',
-  'POST /ui/wallet-link',
-  'GET /ui/wallet-link/{handle}',
-  'GET /ui/wallet-login',
-  'POST /ui/wallet-login',
-  'GET /ui/wallet-login/return',
-  'GET /ui/wallet-login/{handle}',
-  'GET /ui/wallet-login/{handle}/status',
 ];
 
 /** Every discovery member an experimental item adds while its switch is on. */
