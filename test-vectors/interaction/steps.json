@@ -1001,7 +1001,8 @@
           "type": "urn:qauth:ia:select_account:v1-rc.0",
           "params": {},
           "answer": {
-            "account": "c2Vzc2lvbi1yZWYtMDAwMDAx"
+            "account": "c2Vzc2lvbi1yZWYtMDAwMDAx",
+            "decision": "select"
           },
           "personal": {
             "accounts": [

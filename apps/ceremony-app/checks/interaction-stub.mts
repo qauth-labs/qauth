@@ -100,6 +100,16 @@
  *   for by an app with a verified domain, on a browser with two accounts,
  *   and `LOGOUT_ONE_ID`, asked for by a request that named no app, on a
  *   browser with one.
+ * - The account chooser (#658), each with "Use another account" beside it:
+ *   `SELECT_ACCOUNT_ID`, on a browser with two accounts;
+ *   `SELECT_ACCOUNT_ONE_ID` and `SELECT_ACCOUNT_WORK_ID`, the same step once
+ *   one of the two was signed out, each with the other left;
+ *   `SELECT_ACCOUNT_GONE_ID`, the step after an answer that named an account
+ *   no longer signed in; `SELECT_ACCOUNT_FAILED_ID`, whose list the service
+ *   cannot answer (`503`); `SELECT_ACCOUNT_ENDED_ID`, which ended once its
+ *   page was drawn, so its list and its answers are `410`; and
+ *   `SELECT_ACCOUNT_EMPTY_ID`, a browser whose accounts were all signed out
+ *   since, whose list is `410` and whose "Use another account" still works.
  * - The recovery codes (#650): `RECOVERY_CODE_ID`, "use a recovery code" with
  *   "Not you?" beside it, and `RECOVERY_CODE_REFUSED_ID`, the same step after
  *   a refused code; `RECOVERY_CODES_ID`, a new set whose codes every read
@@ -281,6 +291,11 @@
  *   two accounts) or signed out (`LOGOUT_ONE_ID`, one), `logout_all` signed
  *   out of all accounts, `stay` still signed in; any other decision is
  *   refused (`400`).
+ * - The account chooser: an account its list holds sends the browser to the
+ *   client, with no password; the decision `sign_out` leads to the page with
+ *   the account left, or, from the last one, to the sign-in's first step
+ *   (the example interaction); an account it does not list, to
+ *   `SELECT_ACCOUNT_GONE_ID`; any other decision is refused (`400`).
  *
  * The reset's code and factor steps name the address that reached them;
  * the forced update's steps and the reset's new password name
@@ -288,7 +303,8 @@
  *
  * Its personal read (`/personal`) answers the password and consent steps with
  * the account `alice@example.com`, the sign-out with the accounts on the
- * browser (`alice@example.com` first, the one signed out), and the sign-in asked for again with the
+ * browser (`alice@example.com` first, the one signed out), the account chooser with the same
+ * two, each with its reference, and the sign-in asked for again with the
  * same account as the identifier step's `login_hint`. The code and
  * new-password steps name the transaction's address: `alice@example.com`, or
  * `new@example.com` for a registration's new address. "Use a recovery code"
@@ -453,6 +469,25 @@ export const LOGOUT_ID = 'bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU';
 
 /** An interaction at the sign-out's confirm step, of no app, on a browser with one account. */
 export const LOGOUT_ONE_ID = 'bG9nb3V0LWNvbmZpcm0tb25lLWFjY291bnQtaW50ZXI';
+
+/** An interaction at the account chooser, on a browser with two accounts (#658). */
+export const SELECT_ACCOUNT_ID = 'c2VsZWN0LWFjY291bnQtdHdvLWludGVyYWN0aW9uLW8';
+
+/** The same step once the second of the two was signed out, and once the first was. */
+export const SELECT_ACCOUNT_ONE_ID = 'c2VsZWN0LWFjY291bnQtb25lLWludGVyYWN0aW9uLW8';
+export const SELECT_ACCOUNT_WORK_ID = 'c2VsZWN0LWFjY291bnQtd29yay1pbnRlcmFjdGlvbi0';
+
+/** The same step after an answer that named an account no longer signed in. */
+export const SELECT_ACCOUNT_GONE_ID = 'c2VsZWN0LWFjY291bnQtZ29uZS1pbnRlcmFjdGlvbi0';
+
+/** A chooser whose list the service cannot answer. */
+export const SELECT_ACCOUNT_FAILED_ID = 'c2VsZWN0LWFjY291bnQtZmFpbGVkLWludGVyYWN0aW8';
+
+/** A chooser that ended once its page was drawn: its list and its answers are `410`. */
+export const SELECT_ACCOUNT_ENDED_ID = 'c2VsZWN0LWFjY291bnQtZW5kZWQtaW50ZXJhY3Rpb24';
+
+/** A chooser on a browser with no account left: its list is `410`, and its answers work. */
+export const SELECT_ACCOUNT_EMPTY_ID = 'c2VsZWN0LWFjY291bnQtZW1wdHktaW50ZXJhY3Rpb24';
 
 /** An interaction at "use a recovery code", with "Not you?" beside it. */
 export const RECOVERY_CODE_ID = 'cmVjb3ZlcnktY29kZS1zdGVwLWludGVyYWN0aW9uLTM';
@@ -689,6 +724,7 @@ const EMAIL_CODE = step('email_code');
 const NEW_PASSWORD = step('new_password');
 const CAPTCHA = step('captcha');
 const LOGOUT_CONFIRM = step('logout_confirm');
+const SELECT_ACCOUNT = step('select_account');
 const RECOVERY_CODE = step('recovery_code');
 const RECOVERY_CODES_STEP = step('recovery_codes');
 const PASSWORD_RESET = step('password_reset');
@@ -1056,6 +1092,14 @@ function codesRead(shown: boolean): StepRead {
   });
 }
 
+/** A chooser's read (#658): no account is in it, and "Use another account" is beside it. */
+function chooserRead(extra: Record<string, unknown> = {}): StepRead {
+  return stepRead('select_account', 'enabled', ['identifier'], {
+    params: { [SELECT_ACCOUNT]: {} },
+    ...extra,
+  });
+}
+
 /** The bot challenge's read: the built-in proof of work's `puzzle`, or a hosted provider. */
 function challengeRead(
   params: Record<string, unknown>,
@@ -1202,6 +1246,21 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     }),
   ],
   [LOGOUT_ONE_ID, stepRead('logout_confirm', 'enabled', [], { params: { [LOGOUT_CONFIRM]: {} } })],
+  ...[
+    SELECT_ACCOUNT_ID,
+    SELECT_ACCOUNT_ONE_ID,
+    SELECT_ACCOUNT_WORK_ID,
+    SELECT_ACCOUNT_FAILED_ID,
+    SELECT_ACCOUNT_ENDED_ID,
+    SELECT_ACCOUNT_EMPTY_ID,
+  ].map((id) => [id, chooserRead()] as const),
+  [
+    SELECT_ACCOUNT_GONE_ID,
+    chooserRead({
+      error: 'account_unavailable',
+      trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
+    }),
+  ],
   [RECOVERY_CODE_ID, stepRead('recovery_code', 'enabled', ['identifier'])],
   [
     RECOVERY_CODE_REFUSED_ID,
@@ -1375,6 +1434,33 @@ const KEY_ROTATION = {
   ],
 };
 
+/** The accounts the chooser lists, each with its opaque reference, as the personal read has them (#658). */
+const ALICE_LISTED = {
+  account: 'c3R1Yi1hY2NvdW50LXJlZmVyZW5jZS1hbGljZS0zMmI',
+  identifier: ACCOUNT,
+  current: true,
+};
+const WORK_LISTED = {
+  account: 'c3R1Yi1hY2NvdW50LXJlZmVyZW5jZS13b3JrLS0zMmI',
+  identifier: 'alice@work.example',
+  current: false,
+};
+
+/** Each chooser's list. The rest of them answer no list: `NO_LIST`. */
+const CHOOSER_LISTS: ReadonlyMap<string, readonly (typeof ALICE_LISTED)[]> = new Map([
+  [SELECT_ACCOUNT_ID, [ALICE_LISTED, WORK_LISTED]],
+  [SELECT_ACCOUNT_ONE_ID, [ALICE_LISTED]],
+  [SELECT_ACCOUNT_WORK_ID, [{ ...WORK_LISTED, current: true }]],
+  [SELECT_ACCOUNT_GONE_ID, [ALICE_LISTED]],
+]);
+
+/** The choosers whose personal read is refused, by status. */
+const NO_LIST: ReadonlyMap<string, readonly [status: number, code: string]> = new Map([
+  [SELECT_ACCOUNT_FAILED_ID, [503, 'temporarily_unavailable']],
+  [SELECT_ACCOUNT_ENDED_ID, [410, 'interaction_expired']],
+  [SELECT_ACCOUNT_EMPTY_ID, [410, 'interaction_expired']],
+]);
+
 /** The personal data of each interaction's step, by id; an empty object for the rest. */
 const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   string,
@@ -1411,6 +1497,7 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
     },
   ],
   [LOGOUT_ONE_ID, { accounts: [{ identifier: ACCOUNT, current: true }] }],
+  ...[...CHOOSER_LISTS].map(([id, accounts]) => [id, { accounts }] as const),
   [RECOVERY_CODE_ID, { identifier: ACCOUNT }],
   [RECOVERY_CODE_REFUSED_ID, { identifier: ACCOUNT }],
   // The passkey steps (#652): the account a passkey is asked of, and the user entity of a new one.
@@ -1806,6 +1893,27 @@ function walletOutcome(
   return { kind: 'go', location: purpose === 'link' ? ACCOUNT_PAGE : page(INTERACTION_ID) };
 }
 
+/** What the account chooser's own answer does (#658): the account, or its sign-out. */
+function chooserOutcome(id: string, answer: Record<string, unknown>): Outcome {
+  const { account, decision = 'select' } = answer;
+  if (typeof account !== 'string' || (decision !== 'select' && decision !== 'sign_out')) {
+    return { kind: 'problem', status: 400 };
+  }
+  const listed = CHOOSER_LISTS.get(id) ?? [];
+  if (!listed.some((entry) => entry.account === account)) {
+    return { kind: 'go', location: page(SELECT_ACCOUNT_GONE_ID) };
+  }
+  if (decision === 'select') return { kind: 'go', location: CLIENT_CALLBACK };
+  // The account left, or the sign-in when none is.
+  if (listed.length === 1) return { kind: 'go', location: page(INTERACTION_ID) };
+  return {
+    kind: 'go',
+    location: page(
+      account === ALICE_LISTED.account ? SELECT_ACCOUNT_WORK_ID : SELECT_ACCOUNT_ONE_ID
+    ),
+  };
+}
+
 /** What the stub does with `answer` to the interaction `id`, at `read`. */
 function outcomeOf(
   id: string,
@@ -1950,6 +2058,7 @@ function outcomeOf(
     if (answer['decision'] === 'deny') return { kind: 'go', location: CLIENT_DENIED };
     return { kind: 'problem', status: 400 };
   }
+  if (type === SELECT_ACCOUNT) return chooserOutcome(id, answer);
   if (type === LOGOUT_CONFIRM) {
     const decision = answer['decision'];
     if (decision === 'logout') {
@@ -2223,6 +2332,8 @@ export function createInteractionStub(): Server {
       if (request.method === 'GET' && operation === 'personal') {
         // Not the browser that started the sign-in: its page stays, and answers nothing by itself.
         if (id === WALLET_RESULTS.signed_in) return problem(response, 403, 'forbidden');
+        const refused = NO_LIST.get(id);
+        if (refused !== undefined) return problem(response, ...refused);
         let data = PERSONAL.get(id) ?? {};
         if (interaction.step === RECOVERY_CODES_STEP) {
           const codes = takeCodes(id, state);
@@ -2303,7 +2414,7 @@ export function createInteractionStub(): Server {
         });
         return;
       }
-      if (request.method === 'POST' && operation === 'answer') {
+      if (request.method === 'POST' && operation === 'answer' && id !== SELECT_ACCOUNT_ENDED_ID) {
         answer(request, response, id, interaction, state).catch(() => {
           response.destroy();
         });

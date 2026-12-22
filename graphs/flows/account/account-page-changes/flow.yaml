@@ -1159,4 +1159,4 @@ assertions:
   - id: only-the-accounts-own-sessions
     never: 'sessionsEnded and endingSession and missingSession'
     say: "Ending a session ends only one of the session's own account"
-    source: apps/auth-server/src/app/helpers/browser-session.ts:277
+    source: apps/auth-server/src/app/helpers/browser-session.ts:280

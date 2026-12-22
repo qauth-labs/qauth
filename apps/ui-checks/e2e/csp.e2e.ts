@@ -1386,6 +1386,125 @@ test.describe('the wallet screens', () => {
   });
 });
 
+// #658: the account chooser, with JavaScript on, under the same enforced policy. The stub lists
+// `alice@example.com`, the account this browser used last, and `alice@work.example`; an account
+// it lists goes to the client, and a sign-out leads to the chooser with the account left.
+const CHOOSER = TARGETS.find((target) => target.id === 'ceremony-app/select-account');
+const CHOOSER_ENDED = TARGETS.find((target) => target.id === 'ceremony-app/select-account/ended');
+/** A chooser whose accounts were all signed out since: its page moves on, so no check opens it. */
+const CHOOSER_EMPTY = '/ui/interaction/c2VsZWN0LWFjY291bnQtZW1wdHktaW50ZXJhY3Rpb24';
+const SELECT_ACCOUNT = 'urn:qauth:ia:select_account:v1-rc.0';
+
+test.describe('the account chooser', () => {
+  test.skip(CHOOSER === undefined, 'the ceremony app is not among the apps checked');
+
+  const accounts = (page: Page) =>
+    page.getByRole('list', { name: 'Accounts signed in on this browser' }).getByRole('listitem');
+
+  test('list both accounts, and go on with one by keyboard alone, with no password', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    const answers = answersOf(page);
+    const response = await page.goto(CHOOSER!.url, { waitUntil: 'networkidle' });
+    // The app's server knows nobody: the names are the browser's own read's.
+    expect(await response?.text()).not.toContain('alice@');
+    await expect(accounts(page)).toHaveCount(2);
+    await expect(accounts(page).nth(0)).toContainText('alice@example.com');
+    await expect(accounts(page).nth(0)).toContainText('Signed in, last used on this browser');
+    await expect(accounts(page).nth(1)).toContainText('alice@work.example');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+
+    const work = page.getByRole('button', { name: 'alice@work.example Signed in', exact: true });
+    for (let presses = 0; presses < 20; presses += 1) {
+      if (await work.evaluate((button) => button === document.activeElement)) break;
+      await page.keyboard.press('Tab');
+    }
+    await expect(work).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIGNED_IN);
+    // The one answer names the account by its reference: no password was asked for.
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ type: SELECT_ACCOUNT });
+    expect(answers[0]?.['account']).toMatch(/^[\w-]{43}$/);
+    expect(answers[0]).not.toHaveProperty('decision');
+  });
+
+  test('sign out of one account: its row goes, and the other stays', async ({ page }) => {
+    const answers = answersOf(page);
+    await page.goto(CHOOSER!.url, { waitUntil: 'networkidle' });
+    await page
+      .getByRole('button', { name: 'Sign out of this account alice@work.example', exact: true })
+      .click();
+    await expect(accounts(page)).toHaveCount(1);
+    await expect(accounts(page)).toContainText('alice@example.com');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose an account');
+    expect(answers).toEqual([
+      expect.objectContaining({ type: SELECT_ACCOUNT, decision: 'sign_out' }),
+    ]);
+  });
+
+  test('reach the sign-in with "Use another account"', async ({ page }) => {
+    await page.goto(CHOOSER!.url, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Use another account' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+    await expect(page.getByLabel('Email address')).toBeVisible();
+  });
+
+  test('say why nobody is listed without JavaScript', async ({ page, request }) => {
+    // Read from the markup parsed with scripting off, as the bot challenge's warning above is.
+    const html = await (await request.get(CHOOSER!.url)).text();
+    const line = await page.evaluate(
+      (markup) =>
+        new DOMParser().parseFromString(markup, 'text/html').querySelector('noscript p')
+          ?.textContent ?? null,
+      html
+    );
+    expect(line).toBe(
+      'The accounts signed in on this browser cannot be shown, because JavaScript is off. ' +
+        'Use another account to sign in.'
+    );
+  });
+
+  test('move on to the sign-in by itself when no account is left', async ({ page }) => {
+    await page.goto(new URL(CHOOSER_EMPTY, CHOOSER!.url).href);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+    await expect(page.getByLabel('Email address')).toBeVisible();
+  });
+
+  test('offer nothing to press once the sign-in has ended', async ({ page }) => {
+    await page.goto(CHOOSER_ENDED!.url, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('alert')).toContainText('This sign-in has ended');
+    await expect(page.getByRole('button', { name: 'Use another account' })).toBeHidden();
+    await expect(page).toHaveURL(CHOOSER_ENDED!.url);
+  });
+
+  test('send the flow cookie with the list request alone, never to the app’s server', async ({
+    page,
+    context,
+  }) => {
+    // By name: a browser keeps a `Secure` cookie of http://localhost, as the realm's is on https.
+    const url = CHOOSER!.url.replace('127.0.0.1', 'localhost');
+    await page.goto(new URL('/', url).href);
+    await page.evaluate(() => {
+      document.cookie = '__Host-qauth_flow=ui-checks-flow; Secure; Path=/';
+    });
+    expect((await context.cookies(url)).map((cookie) => cookie.name)).toEqual([
+      '__Host-qauth_flow',
+    ]);
+    const listed = page.waitForRequest((request) => request.url().endsWith('/personal'));
+    // The app answers 400 to a request that brings it a QAuth cookie (its README, "Request
+    // rules"): the page is there, so the front took the cookie off, as the reference proxy does.
+    const response = await page.goto(url, { waitUntil: 'networkidle' });
+    expect(response?.status()).toBe(200);
+    expect((await (await listed).allHeaders())['cookie']).toContain(
+      '__Host-qauth_flow=ui-checks-flow'
+    );
+    await expect(accounts(page)).toHaveCount(2);
+  });
+});
+
 // The account set-up (#1388): the stub's set-up refuses a password shorter than 15 characters,
 // and a saved password or passkey goes on to the sign-in's address step (`ceremony-app/start`).
 const SETUP = TARGETS.find((target) => target.id === 'ceremony-app/setup');

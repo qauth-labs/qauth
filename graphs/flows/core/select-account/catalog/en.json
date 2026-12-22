@@ -1,0 +1,23 @@
+{
+  "Chooser.task": "Choose an account",
+  "Chooser.changes": "Choosing an account goes on with the app for it. Signing out of an account ends its session in this browser; the other accounts stay signed in. Using another account ends no session.",
+  "Chooser.title": "Choose an account",
+  "Chooser.heading": "Choose an account",
+  "Chooser.lead": "Continue with an account signed in on this browser, or use another one.",
+  "Chooser.needsScript": "The accounts signed in on this browser cannot be shown, because JavaScript is off. Use another account to sign in.",
+  "Chooser.loading": "Loading your accounts…",
+  "Chooser.listLabel": "Accounts signed in on this browser",
+  "Chooser.state.current": "Signed in, last used on this browser",
+  "Chooser.state.signedIn": "Signed in",
+  "Chooser.choose.name": "{identifier} {state}",
+  "Chooser.signOut": "Sign out of this account",
+  "Chooser.signOut.name": "Sign out of this account {identifier}",
+  "Chooser.unavailable": "That account is no longer signed in on this browser. Choose another one, or use another account.",
+  "Chooser.failed.title": "Your accounts could not be loaded",
+  "Chooser.failed.description": "Try again, or use another account to sign in.",
+  "Chooser.failed.retry": "Try again",
+  "Chooser.ended.title": "This sign-in has ended",
+  "Chooser.ended.description": "It expired or was finished, or it was started in another browser.",
+  "Chooser.ended.action": "Go back to the app you came from and sign in again.",
+  "Chooser.another": "Use another account"
+}

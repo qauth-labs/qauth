@@ -186,6 +186,7 @@
       "scriptBytes": 2120,
       "requests": 9
     },
+    "ceremony-app/select-account": { "transferBytes": 64304, "scriptBytes": 2166, "requests": 9 },
     "ceremony-app/setup": { "transferBytes": 128000, "scriptBytes": 5000, "requests": 10 },
     "ceremony-app/setup/passkey-only": {
       "transferBytes": 128000,

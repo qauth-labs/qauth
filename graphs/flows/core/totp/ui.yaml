@@ -13,6 +13,8 @@
 #   under "Try another way" while the read offers one (flows/core/recovery-code). A sign-in that offers no switch
 #   (the account page's, a fresh sign-in before a sensitive change) and a password reset ask for the code on the
 #   factor page of flows/core/password-reset instead, drawn by its ui.yaml.
+# - Not drawn, because this flow has no state or variable that says when the read offers it: "Use another account" (the
+#   add_account marker), which both pages show under "Not you? Sign out" on a sign-in the app asked for again (#658).
 # - A wrong code and a code the TOTP accepted already get the same message (codeRefused, invalid_credentials): the
 #   engine does not say which, and the message says what helps in both, that a code works once and a new one comes
 #   every 30 seconds.

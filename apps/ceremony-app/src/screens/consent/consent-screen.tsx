@@ -5,8 +5,8 @@ import type { ReactNode } from 'react';
 
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
-import { PathForm } from '../sign-in/parts';
-import { ADD_ACCOUNT_STEP, IDENTIFIER_STEP, offers } from '../sign-in/steps';
+import { AddAccountForm, PathForm } from '../sign-in/parts';
+import { IDENTIFIER_STEP, offers } from '../sign-in/steps';
 import { ClientBlock } from './client-block';
 import { durationText, plainText } from './display';
 import { CONSENT_STEP } from './steps';
@@ -95,11 +95,7 @@ export function ConsentScreen({ interactionId, interaction }: ScreenProps) {
           </Button>
         </div>
       </StepForm>
-      {offers(alternatives, ADD_ACCOUNT_STEP) ? (
-        <PathForm interactionId={interactionId} interaction={interaction} step={ADD_ACCOUNT_STEP}>
-          {t('ceremony.sign-in.add-account')}
-        </PathForm>
-      ) : null}
+      <AddAccountForm interactionId={interactionId} interaction={interaction} />
     </div>
   );
 }

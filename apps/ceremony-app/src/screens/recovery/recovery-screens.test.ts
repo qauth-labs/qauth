@@ -107,6 +107,21 @@ describe('"use a recovery code" (#650)', () => {
     expect(html).not.toContain('recovery-codes-R3c0v3ry');
   });
 
+  it('offers "Use another account" beside "Not you?" on a sign-in asked for again (#658)', async () => {
+    const switches = (html: string) =>
+      [...html.matchAll(/<form[^>]*>.*?<\/form>/gs)]
+        .map(([form]) => form)
+        .filter((form) => form.includes(`value="${urn('add_account')}"`));
+    const again = await page(
+      read(RECOVERY_CODE, { alternatives: [urn('identifier'), urn('add_account')] })
+    );
+    expect(switches(again)).toHaveLength(1);
+    expect(switches(again)[0]).toContain('>Use another account</button>');
+    expect(
+      switches(await page(read(RECOVERY_CODE, { alternatives: [urn('identifier')] })))
+    ).toEqual([]);
+  });
+
   it('says a refused code did not work, with the trace id, the same for every reason', async () => {
     const html = await page(
       read(RECOVERY_CODE, { error: 'invalid_credentials', trace_id: TRACE_ID })

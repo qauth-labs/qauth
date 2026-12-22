@@ -324,7 +324,7 @@ export const selectAccount = defineStep({
   transports: ['interaction'],
   summary: 'Asks which signed-in account to continue with.',
   description:
-    'The account chooser for `prompt=select_account`: the accounts of the realm the browser holds a session for, one or several (ADR-019 Decision 3, ADR-020 §3). The server asks for it while `ACCOUNT_CHOOSER_ENABLED` is on; off, its default, the prompt starts the sign-in. A browser with no account starts at the sign-in instead: the `identifier` step, or, while passkey sign-in is on and the request has no `login_hint`, the passkey asked for first (`webauthn_get`) with `identifier` beside it. The list is personal data, each account by what it shows and a reference that holds no session id or token; each read lists the accounts the browser holds then, and one with none left is answered `interaction_expired`. An answer names one reference; the server checks it against the browser’s sessions as they are then, so an account signed out since gets `account_unavailable` and the chooser again while the browser holds another account, or, when it holds none, the request’s sign-in at its first step, in this interaction. A choice finishes the interaction for that account’s session, with no password asked: the authorization request goes on for that account, and the browser acts as it from then on. "Use another account" answers the `identifier` step, offered beside this one: that starts a new interaction for the same authorization request, and the result is a redirect to its page (#592). It ends no session: the accounts the list shows stay signed in (#964). Needs JavaScript, to read the list.',
+    'The account chooser for `prompt=select_account`: the accounts of the realm the browser holds a session for, one or several (ADR-019 Decision 3, ADR-020 §3). A browser with no account starts at the sign-in instead: the `identifier` step, or, while passkey sign-in is on and the request has no `login_hint`, the passkey asked for first (`webauthn_get`) with `identifier` beside it. The list is personal data, each account by what it shows and a reference that holds no session id or token; each read lists the accounts the browser holds then, and one with none left is answered `interaction_expired`. An answer names one reference, to go on with that account or, with `decision` `sign_out`, to sign the browser out of it; the server checks the reference against the browser’s sessions as they are then, so an account signed out since gets `account_unavailable` and the chooser again while the browser holds another account, or, when it holds none, the request’s sign-in at its first step, in this interaction. A choice finishes the interaction for that account’s session, with no password asked: the authorization request goes on for that account, and the browser acts as it from then on. A sign-out ends that account’s session in this browser and no other (#658): the step is shown again with the accounts left, or, when none is left, the request’s sign-in at its first step, in this interaction. "Use another account" answers the `identifier` step, offered beside this one: that starts a new interaction for the same authorization request, and the result is a redirect to its page (#592). It ends no session: the accounts the list shows stay signed in (#964). Needs JavaScript, to read the list.',
   params: EMPTY_OBJECT,
   personal: object(
     {
@@ -354,7 +354,14 @@ export const selectAccount = defineStep({
   ),
   answer: closedObject(
     {
-      account: base64url(22, 64, 'The `account` reference of the chosen entry.'),
+      account: base64url(22, 64, 'The `account` reference of the entry the answer is about.'),
+      decision: {
+        ...closedEnum(
+          ['select', 'sign_out'],
+          'What to do with the account: `select` goes on with it; `sign_out` ends its session in this browser and keeps the other accounts signed in.'
+        ),
+        default: 'select',
+      },
     },
     ['account']
   ),
@@ -362,7 +369,7 @@ export const selectAccount = defineStep({
   amr: [],
   example: {
     params: {},
-    answer: { account: 'c2Vzc2lvbi1yZWYtMDAwMDAx' },
+    answer: { account: 'c2Vzc2lvbi1yZWYtMDAwMDAx', decision: 'select' },
     personal: {
       accounts: [
         { account: 'c2Vzc2lvbi1yZWYtMDAwMDAx', identifier: 'alice@example.com', current: true },

@@ -2479,6 +2479,58 @@
     "message": "Stay signed in",
     "description": "A button that keeps the account signed in: nothing is signed out."
   },
+  "ceremony.select-account.title": {
+    "message": "Choose an account",
+    "description": "The title of the browser tab of the page where the person chooses which signed-in account to go on with."
+  },
+  "ceremony.select-account.heading": {
+    "message": "Choose an account",
+    "description": "The heading of the page where the person chooses which of the accounts signed in on this browser to go on with."
+  },
+  "ceremony.select-account.lead": {
+    "message": "Continue with an account signed in on this browser, or use another one.",
+    "description": "Under that heading: what the page is for."
+  },
+  "ceremony.select-account.needs-script": {
+    "message": "The accounts signed in on this browser cannot be shown, because JavaScript is off. Use another account to sign in.",
+    "description": "Shown in place of the list when the browser runs no JavaScript: the page cannot read the accounts without it. \"Use another account\" is the button under it (ceremony.sign-in.add-account)."
+  },
+  "ceremony.select-account.loading": {
+    "message": "Loading your accounts…",
+    "description": "Shown for a moment in place of the list, while the page reads the accounts."
+  },
+  "ceremony.select-account.list-label": {
+    "message": "Accounts signed in on this browser",
+    "description": "The name of the list of accounts, for screen readers."
+  },
+  "ceremony.select-account.state.current": {
+    "message": "Signed in, last used on this browser",
+    "description": "Under an account's address in the list: it is signed in, and it is the account this browser used last."
+  },
+  "ceremony.select-account.state.signed-in": {
+    "message": "Signed in",
+    "description": "Under an account's address in the list: it is signed in on this browser."
+  },
+  "ceremony.select-account.sign-out": {
+    "message": "Sign out of this account",
+    "description": "A button beside one account of the list: it signs this browser out of that account and keeps the others. Screen readers read the account's address after it."
+  },
+  "ceremony.select-account.error.unavailable": {
+    "message": "That account is no longer signed in on this browser. Choose another one, or use another account.",
+    "description": "Shown above the list when the account the person chose, or signed out of, was not signed in any more, for example because it was signed out in another tab."
+  },
+  "ceremony.select-account.failed.title": {
+    "message": "Your accounts could not be loaded",
+    "description": "The title of a message shown when the page could not read the accounts."
+  },
+  "ceremony.select-account.failed.description": {
+    "message": "Try again, or use another account to sign in.",
+    "description": "Under that title. \"Use another account\" is the button under the message (ceremony.sign-in.add-account)."
+  },
+  "ceremony.select-account.failed.retry": {
+    "message": "Try again",
+    "description": "A link in the same message: it loads the page again."
+  },
   "ceremony.recovery-code.heading": {
     "message": "Use a recovery code",
     "description": "The heading of the page where the person types one of their saved recovery codes, in place of a second factor or a passkey they lost."

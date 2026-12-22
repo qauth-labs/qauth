@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The ceremony app's account chooser** ([#658], ADR-020 §3, ADR-019
+  Decisions 3 and 6). `prompt=select_account` shows "Choose an account": the
+  accounts signed in on this browser, each with whether the browser used it
+  last. Choosing one goes on with the request, with no password asked. "Sign
+  out of this account" beside each one ends that account's session in this
+  browser, records `user.signed_out` and shows the list again with the
+  others, or the sign-in when none is left. "Use another account" starts the
+  sign-in and ends no session. The page's script reads the list with the flow
+  cookie, so the app's server never has it; without JavaScript the page says
+  so and offers "Use another account". An answer to the `select_account` step
+  of the Interaction API takes `decision`, `select` (the default) or
+  `sign_out`.
 - **Wallet sign-in and wallet link on the ceremony app** ([#620],
   ADR-019 Decisions 5 and 6, ADR-013). The wallet pages are steps of the
   Interaction API (`wallet`, `wallet_link`, `wallet_presentation` and
@@ -733,6 +745,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **The switch `ACCOUNT_CHOOSER_ENABLED`** ([#658]). The Interaction API
+  serves the account chooser whenever `INTERACTION_UI_ENABLED` is on, and
+  discovery lists `select_account` then. **Upgrading:** take the key out of
+  the environment, whatever its value; the server does not start while it is
+  set. Deploy the ceremony app of this release once every auth server node
+  runs it: a v0.3.1 node would take the chooser's sign-out for a choice of
+  that account. An older ceremony app, or one of your own without the
+  `select_account` step, has no screen for `prompt=select_account`.
 - **The auth server's own wallet pages** ([#620], ADR-019 Decision 5).
   `/ui/wallet-login`, `/ui/wallet-link` and every path under them are gone,
   and `/ui/login` has no wallet link: the ceremony app draws these pages

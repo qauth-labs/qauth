@@ -161,6 +161,16 @@ describe("a sign-in's TOTP code (#654)", () => {
     expect(shown(html)).toContain('Not you? Sign out');
   });
 
+  it('offers "Use another account" beside "Not you?" on a sign-in asked for again (#658)', async () => {
+    const html = await page(
+      totpRead({ alternatives: [urn('recovery_code'), urn('identifier'), urn('add_account')] })
+    );
+    expect(html).toMatch(/<h1[^>]*>Confirm it’s you<\/h1>/);
+    expect(answeredSteps(html)).toEqual(['identifier', 'add_account', 'totp', 'recovery_code']);
+    expect(shown(html)).toContain('Use another account');
+    expect(shown(await page(totpRead()))).not.toContain('Use another account');
+  });
+
   it('lists a recovery code under "Try another way"', async () => {
     const html = await page(totpRead());
     const item = only(html, /<li data-method="recovery_code">.*?<\/li>/s);
@@ -266,6 +276,11 @@ describe('setting up an authenticator app (#654)', () => {
   it('puts no secret in the page the app’s server draws', async () => {
     const html = await page(setupRead());
     expect(html).not.toMatch(/otpauth:|secret=|[A-Z2-7]{32}/);
+  });
+
+  it('offers "Use another account" beside "Not you?" on a sign-in asked for again (#658)', async () => {
+    const html = await page(setupRead({ alternatives: [urn('identifier'), urn('add_account')] }));
+    expect(answeredSteps(html)).toEqual(['identifier', 'add_account', 'totp_setup']);
   });
 
   it('draws without "Not you?" when the read offers no account switch', async () => {

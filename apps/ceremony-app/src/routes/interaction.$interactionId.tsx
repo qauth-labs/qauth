@@ -13,6 +13,7 @@ import { pageScripts } from '../screens/page-scripts';
 import { RECOVERY_CODES_STEP } from '../screens/recovery/steps';
 import { screenFor } from '../screens/registry';
 import { isResetStep } from '../screens/reset/steps';
+import { SELECT_ACCOUNT_STEP } from '../screens/select-account/steps';
 import { ACCOUNT_SETUP_STEP } from '../screens/setup/steps';
 import { isRegistrationStep } from '../screens/sign-up/steps';
 import { isWalletLink } from '../screens/wallet/steps';
@@ -43,21 +44,23 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                   ? translator().t('ceremony.consent.title')
                   : loaderData.interaction.step === LOGOUT_CONFIRM_STEP
                     ? translator().t('ceremony.logout.title')
-                    : loaderData.interaction.step === RECOVERY_CODES_STEP
-                      ? translator().t('ceremony.recovery-codes.title')
-                      : loaderData.interaction.step === ACCOUNT_SETUP_STEP
-                        ? translator().t('ceremony.setup.title')
-                        : loaderData.interaction.step === APPROVAL_STEP
-                          ? translator().t('ceremony.approval.title')
-                          : loaderData.interaction.step === ADMIN_ENROLMENT_STEP
-                            ? translator().t('ceremony.admin-enrolment.title')
-                            : isRegistrationStep(loaderData.interaction)
-                              ? translator().t('ceremony.sign-up.title')
-                              : isResetStep(loaderData.interaction)
-                                ? translator().t('ceremony.reset.title')
-                                : isWalletLink(loaderData.interaction)
-                                  ? translator().t('ceremony.wallet.link.title')
-                                  : translator().t('ceremony.title'),
+                    : loaderData.interaction.step === SELECT_ACCOUNT_STEP
+                      ? translator().t('ceremony.select-account.title')
+                      : loaderData.interaction.step === RECOVERY_CODES_STEP
+                        ? translator().t('ceremony.recovery-codes.title')
+                        : loaderData.interaction.step === ACCOUNT_SETUP_STEP
+                          ? translator().t('ceremony.setup.title')
+                          : loaderData.interaction.step === APPROVAL_STEP
+                            ? translator().t('ceremony.approval.title')
+                            : loaderData.interaction.step === ADMIN_ENROLMENT_STEP
+                              ? translator().t('ceremony.admin-enrolment.title')
+                              : isRegistrationStep(loaderData.interaction)
+                                ? translator().t('ceremony.sign-up.title')
+                                : isResetStep(loaderData.interaction)
+                                  ? translator().t('ceremony.reset.title')
+                                  : isWalletLink(loaderData.interaction)
+                                    ? translator().t('ceremony.wallet.link.title')
+                                    : translator().t('ceremony.title'),
       },
     ],
     // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with
@@ -69,7 +72,7 @@ export const Route = createFileRoute('/interaction/$interactionId')({
     // The screen's own script (`screens/page-scripts.ts`): the sign-in script on the sign-in,
     // consent and sign-up pages, with the passkey script where a passkey control is (#652), the
     // bot challenge's on its page (a hosted one's when it frames one, #1021), the sign-out script
-    // on the sign-out page, the recovery codes script on theirs (#650), the wallet script on the
+    // on the sign-out page, the account chooser's on its page (#658), the recovery codes script on theirs (#650), the wallet script on the
     // pages that wait for a wallet (#620); the copy script on an error page (#708).
     scripts:
       loaderData === undefined

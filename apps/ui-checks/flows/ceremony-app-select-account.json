@@ -1,0 +1,23 @@
+{
+  "page": "ceremony-app/select-account",
+  "description": "The account chooser with JavaScript off (#658): the accounts are personal data that only a script can read, so \"Use another account\" is what the page offers, and it posts the switch to the sign-in's identifier step. The line that says why nobody is listed is in a <noscript>, which this browser does not draw: the csp suite reads it.",
+  "steps": [
+    {
+      "goto": "/ui/interaction/c2VsZWN0LWFjY291bnQtdHdvLWludGVyYWN0aW9uLW8"
+    },
+    {
+      "expect": {
+        "heading": "Choose an account"
+      }
+    },
+    {
+      "submit": "Use another account"
+    },
+    {
+      "expect": {
+        "url": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
+        "heading": "Sign in"
+      }
+    }
+  ]
+}

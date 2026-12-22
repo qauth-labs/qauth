@@ -105,6 +105,17 @@ describe('an answer on the Interaction API', () => {
     // A JSON body has real booleans.
     expectRefusal(() => read({ decision: 'allow', remember: 'true' }, 'json'), 'invalid_answer');
   });
+
+  it('reads an account chooser’s answer with no decision as a choice, and signs out only when told to', () => {
+    const offer = exampleOffer('select_account');
+    const account = 'c2Vzc2lvbi1yZWYtMDAwMDAx';
+    const read = (answer: Record<string, unknown>) =>
+      interaction.readAnswer(offer, STEP_URNS.select_account, answer).answer;
+    expect(read({ account })).toEqual({ account, decision: 'select' });
+    expect(read({ account, decision: 'sign_out' })).toEqual({ account, decision: 'sign_out' });
+    expectRefusal(() => read({ account, decision: 'logout' }), 'invalid_answer');
+    expectRefusal(() => read({ decision: 'sign_out' }), 'invalid_answer');
+  });
 });
 
 describe('an answer on the FiPA endpoint', () => {

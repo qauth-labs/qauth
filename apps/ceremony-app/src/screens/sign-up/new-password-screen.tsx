@@ -4,7 +4,7 @@ import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
-import { AnswerAlerts, PathForm, StepError } from '../sign-in/parts';
+import { AddAccountForm, AnswerAlerts, PathForm, StepError } from '../sign-in/parts';
 import { IDENTIFIER_STEP, offers } from '../sign-in/steps';
 import { NEW_PASSWORD_STEP } from './steps';
 
@@ -76,6 +76,7 @@ export function NewPasswordScreen({ interactionId, interaction }: ScreenProps) {
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
+        <AddAccountForm interactionId={interactionId} interaction={interaction} />
       </div>
       {interaction.error === 'password_rejected' ? (
         <StepError

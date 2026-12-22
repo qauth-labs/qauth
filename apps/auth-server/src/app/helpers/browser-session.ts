@@ -264,7 +264,10 @@ export async function liveBrowserSession(
 const SYSTEM_ACTOR: SessionActor = Object.freeze({ type: 'system' });
 
 /**
- * Revoke one session through the service and drop its side record.
+ * Revoke one session through the service and drop its side record. The side
+ * record is never read for an ended session and expires with it, so a Redis
+ * failure there is logged and the outcome still answered (#658): the caller
+ * records a sign-out only once it has it.
  *
  * @param userId - the session's owner. Required for a `user` actor: the
  *   service ends only that user's session and answers another's as not found,
@@ -303,7 +306,14 @@ export async function revokeBrowserSession(
     ...(userId === undefined ? {} : { userId }),
   });
   if (userId !== undefined && result.outcome === 'not_found') return result;
-  await deleteSessionSideRecord(fastify, realmId, sid);
+  try {
+    await deleteSessionSideRecord(fastify, realmId, sid);
+  } catch (error) {
+    fastify.log.warn(
+      { err: error, realmId },
+      'The session is ended, but its side record could not be dropped; it expires with the session'
+    );
+  }
   return result;
 }
 
@@ -467,9 +477,10 @@ async function accountsOfCookie(
   fastify: FastifyInstance,
   realmId: string,
   contents: SessionCookieContents,
-  reply: FastifyReply
+  reply: FastifyReply,
+  options: { readonly throwOnStoreError?: boolean } = {}
 ): Promise<BrowserAccounts> {
-  const { sessions, active } = await liveAccountsOf(fastify, realmId, contents);
+  const { sessions, active } = await liveAccountsOf(fastify, realmId, contents, options);
   const unchanged =
     sessions.length === contents.sessionIds.length && active?.sid === contents.activeSessionId;
   if (!unchanged) await writeBrowserAccounts(fastify, reply, realmId, sessions, active?.sid);
@@ -480,20 +491,38 @@ async function accountsOfCookie(
 async function liveAccountsOf(
   fastify: FastifyInstance,
   realmId: string,
-  contents: SessionCookieContents
+  contents: SessionCookieContents,
+  options: { readonly throwOnStoreError?: boolean } = {}
 ): Promise<BrowserAccounts> {
-  const sessions = await liveListedSessions(fastify, realmId, contents);
+  const sessions = await liveListedSessions(fastify, realmId, contents, options);
   const active =
     sessions.find((session) => session.sid === contents.activeSessionId) ?? sessions[0] ?? null;
   return { realmId, sessions, active };
 }
 
 /**
+ * Thrown when which accounts the browser holds is not known: its session
+ * cookie names a key this process has not read yet (#658). The caller must not
+ * take it for a browser with no account.
+ */
+export class BrowserAccountsUnknownError extends Error {
+  override readonly name = 'BrowserAccountsUnknownError';
+
+  constructor() {
+    super('the session cookie names a key that is not read yet');
+  }
+}
+
+/**
  * The browser's accounts in the request's realm, as {@link listBrowserAccounts}
  * finds them, for a request that answers with no cookie: nothing is written,
  * and a cookie that does not verify lists nothing. The account chooser's list
- * (#657) is read so, each time the page reads it.
+ * (#657) is read so, each time the page reads it. The page takes an empty list
+ * for "nobody is signed in here" and leaves the chooser (#658), so a list that
+ * could not be read is a failure, never an empty one.
  *
+ * @throws {BrowserAccountsUnknownError} when the cookie cannot be checked yet
+ * @throws the store's error when a session cannot be read
  * @throws the signer's error when the realm's cookie keys cannot be read
  */
 export async function readBrowserAccounts(
@@ -503,9 +532,12 @@ export async function readBrowserAccounts(
   const realmId = requestRealm(request).id;
   const raw = readCookie(request, SESSION_COOKIE_NAME);
   if (raw === undefined) return { realmId, sessions: [], active: null };
-  const { contents } = await inspectSessionCookie(fastify, realmId, raw);
-  if (contents === null) return { realmId, sessions: [], active: null };
-  return liveAccountsOf(fastify, realmId, contents);
+  const { contents, clear } = await inspectSessionCookie(fastify, realmId, raw);
+  if (contents === null) {
+    if (!clear) throw new BrowserAccountsUnknownError();
+    return { realmId, sessions: [], active: null };
+  }
+  return liveAccountsOf(fastify, realmId, contents, { throwOnStoreError: true });
 }
 
 /**
@@ -519,22 +551,35 @@ export async function readBrowserAccounts(
  *
  * No session is used by reading it: the caller uses the one it goes on with.
  *
+ * `strict` is for a listing that decides what a sign-out ends (#658): a
+ * session that cannot be read, and a cookie that cannot be checked yet, fail
+ * the listing before it writes a cookie, rather than pass for an account that
+ * is signed out already.
+ *
+ * @throws {BrowserAccountsUnknownError} with `strict`, when the cookie cannot
+ *   be checked yet
+ * @throws the store's error, with `strict`, when a session cannot be read
  * @throws the signer's error when the realm's cookie keys cannot be read
  */
 export async function listBrowserAccounts(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  reply: FastifyReply
+  reply: FastifyReply,
+  options: { readonly strict?: boolean } = {}
 ): Promise<BrowserAccounts> {
+  const strict = options.strict === true;
   const realmId = requestRealm(request).id;
   const raw = readCookie(request, SESSION_COOKIE_NAME);
   if (raw === undefined) return { realmId, sessions: [], active: null };
   const cookie = await inspectSessionCookie(fastify, realmId, raw);
   if (cookie.contents === null) {
     if (cookie.clear) clearSessionCookie(reply);
+    else if (strict) throw new BrowserAccountsUnknownError();
     return { realmId, sessions: [], active: null };
   }
-  return accountsOfCookie(fastify, realmId, cookie.contents, reply);
+  return accountsOfCookie(fastify, realmId, cookie.contents, reply, {
+    throwOnStoreError: strict,
+  });
 }
 
 /**
@@ -702,14 +747,20 @@ export interface ForgottenSessions {
  * realm's; one that does not verify is cleared, one of a key not read yet is
  * left.
  *
+ * Another session whose read fails is dropped as an ended one is, unless
+ * `throwOnStoreError` asks for the failure: the cookie then stays as it was.
+ *
  * @returns the ids of `sids` the cookie listed, and how many accounts it keeps
  * @throws the signer's error when the realm's cookie keys cannot be read
+ * @throws the store's error, with `throwOnStoreError`, when a session cannot
+ *   be read
  */
 export async function forgetBrowserSessions(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  sids: readonly string[]
+  sids: readonly string[],
+  options: { readonly throwOnStoreError?: boolean } = {}
 ): Promise<ForgottenSessions> {
   const realmId = requestRealm(request).id;
   const raw = readCookie(request, SESSION_COOKIE_NAME);
@@ -720,7 +771,7 @@ export async function forgetBrowserSessions(
     return { forgotten: [], left: cookie.clear ? 0 : undefined };
   }
   const forgotten = cookie.contents.sessionIds.filter((sid) => sids.includes(sid));
-  const live = (await liveListedSessions(fastify, realmId, cookie.contents)).filter(
+  const live = (await liveListedSessions(fastify, realmId, cookie.contents, options)).filter(
     (session) => !sids.includes(session.sid)
   );
   const active =
@@ -740,10 +791,14 @@ export async function forgetBrowserSessions(
  * next listed account becomes active. A session of another user is not
  * ended, nor dropped.
  *
- * The caller records the sign-out (`user.signed_out`).
+ * The caller records the sign-out (`user.signed_out`). So the cookie is
+ * dropped from best effort (#658): when it cannot be read or written after the
+ * session ended, or another account's session cannot be read, it stays, and
+ * the next page that reads it drops the session, since it ended. So a failed
+ * read never costs the browser an account it was not asked to leave.
  *
  * @returns what the session service did with the session
- * @throws the signer's error when the realm's cookie keys cannot be read
+ * @throws the session service's error when the session could not be ended
  */
 export async function signOutBrowserAccount(
   fastify: FastifyInstance,
@@ -760,7 +815,17 @@ export async function signOutBrowserAccount(
     { type: 'user', id: session.userId },
     session.userId
   );
-  if (outcome !== 'not_found') await forgetBrowserSessions(fastify, request, reply, [session.sid]);
+  if (outcome === 'not_found') return outcome;
+  try {
+    await forgetBrowserSessions(fastify, request, reply, [session.sid], {
+      throwOnStoreError: true,
+    });
+  } catch (error) {
+    fastify.log.warn(
+      { err: error, realmId },
+      'The session is ended, but the session cookie could not be rewritten; it stays'
+    );
+  }
   return outcome;
 }
 

@@ -24,6 +24,9 @@
 #   which the sign-in script fills in), "Not you? Sign out", and the recovery code under "Try another way" while the
 #   read offers it (flows/core/recovery-code). Where the read offers no other way, "Cancel sign-in" ends the
 #   interaction: a passkey that does not work never leaves the person stuck.
+# - Not drawn, because this flow has no state or variable that says when the read offers it: "Use another account" (the
+#   add_account marker), which the passkey-first page and the page after a password show on a sign-in the app asked
+#   for again, the second under "Not you? Sign out" (#658).
 # - The enrolment offer after a password sign-in: "Add a passkey", with an optional name for it (at most 64
 #   characters), and "Not now", a plain form that declines it. The required enrolment, after a recovery code stood in
 #   for a lost passkey, is flows/core/passkey-sign-up's.

@@ -59,6 +59,13 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
     replacement:
       "A developer portal session lasts eight hours at most and no setting changes it, while the access token inside it is refreshed on the portal's server as it falls due.",
   },
+  {
+    // #658: the bundled ceremony app shows the chooser, so nothing waits for it.
+    name: 'ACCOUNT_CHOOSER_ENABLED',
+    removedIn: '0.3.2',
+    replacement:
+      'The account chooser is always served while INTERACTION_UI_ENABLED is on, and the bundled ceremony app shows it, so no switch turns it on; a ceremony app of your own must show the select_account step.',
+  },
 ]);
 
 /**

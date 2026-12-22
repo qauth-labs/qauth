@@ -22,6 +22,7 @@ import {
   qrCodePath,
   RECOVERY_CODES_FILE_NAME,
   recoveryCodesPath,
+  startPagePath,
   totpKeyPath,
   TRACE_ID_MAX_LENGTH,
   TRACE_ID_PATTERN,
@@ -39,6 +40,7 @@ describe('the ceremony app names the contract as it is', () => {
   it('serves the ceremony page path of the contract', () => {
     expect(contract.CEREMONY_PAGE_PREFIX.startsWith(UI_PREFIX)).toBe(true);
     expect(contract.ceremonyPagePath('a'.repeat(43))).toBe(`/ui/interaction/${'a'.repeat(43)}`);
+    expect(startPagePath(INTERACTION_ID)).toBe(contract.ceremonyPagePath(INTERACTION_ID));
   });
 
   it('reads an interaction id as the ceremony page path does', () => {

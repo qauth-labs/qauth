@@ -191,7 +191,11 @@ export const selectAccount = defineStep({
       }),
   }),
   answer: object({
-    account: base64url(22, 64, 'The `account` reference of the chosen entry.'),
+    account: base64url(22, 64, 'The `account` reference of the entry the answer is about.'),
+    decision: closedEnum(
+      ['select', 'sign_out'],
+      'What to do with the account: `select` goes on with it; `sign_out` ends its session in this browser and keeps the other accounts signed in.'
+    ).default('select'),
   }),
   errors: ['account_unavailable'],
   amr: [],

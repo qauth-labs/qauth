@@ -54,10 +54,9 @@ scope:
     - 'the steps of a sign-in before its last answer: core.sign-in (the engine) and the Interaction API (#616), whose
       answers lead to another step until the one that finishes the interaction'
     - 'the server-rendered pages: /ui/login and /ui/resume (core.sign-in-page) and /ui/consent (core.consent-page)'
-    - 'prompt=select_account with INTERACTION_UI_ENABLED and ACCOUNT_CHOOSER_ENABLED on: the account chooser
-      (core.select-account, #657), whose choice finishes its interaction for the session chosen; the request is then
-      decided again for that session, as one with no prompt, as after any other finish. With ACCOUNT_CHOOSER_ENABLED
-      off, its default, the prompt starts the sign-in'
+    - 'prompt=select_account with INTERACTION_UI_ENABLED on: the account chooser (core.select-account, #657), whose
+      choice finishes its interaction for the session chosen; the request is then decided again for that session, as
+      one with no prompt, as after any other finish'
     - 'the consent step past its start (core.consent, #629): its reads, its answer, the request checked again, and the
       code for exactly the scope set the step showed, or the error the client gets. core.consent also draws two
       refusals of the start this graph does not: a redirect URI the client display cannot describe (400, never
@@ -377,7 +376,7 @@ states:
         say: >-
           an answer, a cancel or a read names an interaction of this request that already finished, such as a
           replayed or a second form post
-        source: apps/auth-server/src/app/helpers/interaction.ts:423
+        source: apps/auth-server/src/app/helpers/interaction.ts:777
 
   resolvingRealm:
     title: Find the realm of the host
@@ -640,7 +639,7 @@ states:
         source: apps/auth-server/src/app/helpers/session-cookie.ts:337
       - target: startingRegistration
         say: 'the registration is allowed'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:387
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:381
 
   startingRegistration:
     title: Start a registration interaction
@@ -648,18 +647,18 @@ states:
       As a sign-in interaction, at the identifier step alone, the request held without prompt=create's routing to an
       upstream provider (qauth_upstream): the engine's rounds are core.sign-up's. The request's login_hint fills in
       the address. A browser already signed in registers all the same; its session is carried, not ended.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:389
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:383
     invoke: { external: interactionStore }
     on:
       DONE:
         target: atRegistrationCeremony
         effect: [openInteraction]
         say: 'the interaction is stored'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:393
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:387
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:672
+        source: apps/auth-server/src/app/helpers/interaction.ts:676
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -674,7 +673,7 @@ states:
       and the code the endpoint mints carries no auth_time, no amr and no session. prompt=create is not carried past
       that finish. For an address an account holds, core.sign-up hands over to the sign-in, whose finish is a
       sign-in's.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:393
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:387
     response:
       status: '302 from /oauth/authorize; 303 or 200 from the Interaction API when an interaction finished'
       headers:
@@ -692,11 +691,11 @@ states:
         target: takingFinish
         effect: [finishRegistration]
         say: 'the new password creates the account, which finishes the interaction'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1414
+        source: apps/auth-server/src/app/helpers/interaction.ts:1418
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1034
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1039
 
   findingSession:
     title: Find the browser session
@@ -986,7 +985,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:672
+        source: apps/auth-server/src/app/helpers/interaction.ts:676
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -1008,7 +1007,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:672
+        source: apps/auth-server/src/app/helpers/interaction.ts:676
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -1039,11 +1038,11 @@ states:
         target: takingFinish
         effect: [finishInteraction]
         say: "the person's last answer, such as the right password, finishes the interaction"
-        source: apps/auth-server/src/app/routes/interaction-api.ts:962
+        source: apps/auth-server/src/app/routes/interaction-api.ts:967
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1034
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1039
 
   atConsentCeremony:
     title: The person is asked for consent at the ceremony page
@@ -1066,7 +1065,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1034
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1039
 
   recheckingCancel:
     title: Check the request again before the cancel goes to the client
@@ -1098,21 +1097,21 @@ states:
       interaction's secret leaves the flow cookie. Only now is the request decided again: the code is never minted
       while the interaction can still be answered, and a finish the sweep beat issues none. For a sign-in, the answer
       also carries the new session cookie, and the user's last sign-in and user.signed_in are recorded.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1032
+    source: apps/auth-server/src/app/helpers/interaction.ts:1036
     invoke: { external: interactionStore }
     on:
       DONE:
         target: recheckingRequest
         say: 'the interaction is over'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:962
+        source: apps/auth-server/src/app/routes/interaction-api.ts:967
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1040
+        source: apps/auth-server/src/app/helpers/interaction.ts:1044
       FAIL.sessionEnded:
         target: interaction_expired.session_ended
         say: 'the session the sign-in started has ended since, such as by a sign-out in another tab'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1036
+        source: apps/auth-server/src/app/helpers/interaction.ts:1040
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails; the turn is given back'
@@ -1159,7 +1158,7 @@ states:
     description: >-
       continueInteraction: as a new interaction, but within the finished one's absolute expiry (one request, one
       lifetime) and on the flow secrets the finish left.
-    source: apps/auth-server/src/app/helpers/interaction.ts:719
+    source: apps/auth-server/src/app/helpers/interaction.ts:723
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1170,7 +1169,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large_after_sign_in
         say: 'the record of the next interaction is over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:672
+        source: apps/auth-server/src/app/helpers/interaction.ts:676
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails'
@@ -1179,7 +1178,7 @@ states:
   continuingToConsent:
     title: Continue the request in a consent interaction
     description: As continuingToSignIn, at the consent step, for the session the finished interaction holds.
-    source: apps/auth-server/src/app/helpers/interaction.ts:719
+    source: apps/auth-server/src/app/helpers/interaction.ts:723
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1190,7 +1189,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large_after_sign_in
         say: 'the record of the next interaction is over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:672
+        source: apps/auth-server/src/app/helpers/interaction.ts:676
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails'
@@ -1214,7 +1213,7 @@ states:
     title: Send the authorization code to the client once the interaction finished
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:991
+    source: apps/auth-server/src/app/routes/interaction-api.ts:996
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1308,7 +1307,7 @@ states:
     description: >-
       core.consent draws the answer (#629): the step grammar, the finish, the request checked again, deny or allow, and
       the code for exactly the scope set the step showed, or the error the client gets.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:974
+    source: apps/auth-server/src/app/routes/interaction-api.ts:979
 
   interaction_expired.finished:
     type: final
@@ -1317,7 +1316,7 @@ states:
       The record is gone once the interaction finished, so a replayed answer issues no second code, and an id is never
       answered again.
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:423
+    source: apps/auth-server/src/app/helpers/interaction.ts:777
     response:
       status: 410
       headers:
@@ -1334,7 +1333,7 @@ states:
     title: Refuse a finish the expiry sweep beat
     description: The sweep reports the interaction expired; nothing is issued.
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:1040
+    source: apps/auth-server/src/app/helpers/interaction.ts:1044
     response:
       status: 410
       headers:
@@ -1351,7 +1350,7 @@ states:
     title: Refuse a finish whose session ended since
     description: Nothing is written; the turn is given back (#963).
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:1036
+    source: apps/auth-server/src/app/helpers/interaction.ts:1040
     response:
       status: 410
       headers:
@@ -1399,7 +1398,7 @@ states:
     type: final
     title: Refuse a next interaction too large to hold
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:672
+    source: apps/auth-server/src/app/helpers/interaction.ts:676
     response:
       status: 400
       headers:
@@ -1560,7 +1559,7 @@ states:
     title: Tell the client prompt=create needs the openid scope
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:380
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
     response:
       status: 302
       headers:
@@ -1588,7 +1587,7 @@ states:
     title: Tell the client the realm offers no sign-up
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:380
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
     response:
       status: 302
       headers:
@@ -1616,7 +1615,7 @@ states:
     title: Tell the client it may not register accounts
     redirect: error
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:380
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
     response:
       status: 302
       headers:
@@ -1644,7 +1643,7 @@ states:
     title: Tell the client prompt=create takes no max_age
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:380
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
     response:
       status: 302
       headers:
@@ -2078,7 +2077,7 @@ states:
       and a record of 32 KiB.
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/interaction.ts:672
+    source: apps/auth-server/src/app/helpers/interaction.ts:676
     response:
       status: 400
       headers:
@@ -2198,7 +2197,7 @@ assertions:
     say: >-
       A code is minted only once the interaction has ended: never while it can still be answered, so a finish that the
       expiry sweep beat, or a replayed answer, issues none
-    source: apps/auth-server/src/app/helpers/interaction.ts:1037
+    source: apps/auth-server/src/app/helpers/interaction.ts:1041
   - id: no-code-without-consent
     never: 'codeMinted and consentMissing'
     say: 'A code is minted only under a stored or administrative consent that covers the request'
@@ -2229,7 +2228,7 @@ assertions:
   - id: a-finish-only-from-an-interaction
     never: "phase == 'finish' and not interactionStarted"
     say: 'The request is decided at a finish only for an interaction this request started'
-    source: apps/auth-server/src/app/routes/interaction-api.ts:991
+    source: apps/auth-server/src/app/routes/interaction-api.ts:996
   - id: registration-only-when-allowed
     never: "state in ['startingRegistration', 'atRegistrationCeremony'] and create != 'allowed'"
     say: >-

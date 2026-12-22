@@ -9,9 +9,10 @@
 #   once, so that a throttled or unavailable answer shows its message on the page.
 # - The words come from the read's params alone: six digits to verify an account say "Your account is not verified
 #   yet", and the wrong-code message is the same for any account.
-# - Not drawn, because this flow has no state or variable that says when the read offers it: "Not you? Sign out",
-#   the identifier step the Interaction API offers beside a step after a factor (#964). The screen draws it only
-#   while the read offers it. The resend wait is drawn while the read's resend_after is not 0, which resendDue says.
+# - Not drawn, because this flow has no state or variable that says when the read offers them: "Not you? Sign out",
+#   the identifier step the Interaction API offers beside a step after a factor (#964), and under it "Use another
+#   account" (add_account) on a sign-in the app asked for again (#658). The screen draws each only while the read
+#   offers it. The resend wait is drawn while the read's resend_after is not 0, which resendDue says.
 # - sendCapped and lockedOut are refusals of a round: the page that sent the answer stays, with the message the
 #   script shows. burned and ended end the interaction, and the ceremony app shows its error page, which is not a
 #   node of this screen.

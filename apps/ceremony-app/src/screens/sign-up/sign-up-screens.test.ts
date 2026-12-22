@@ -243,6 +243,14 @@ describe('the email-code screen', () => {
     expect(expired).toContain('That code has expired.');
   });
 
+  it('offers "Use another account" beside "Not you?" on a sign-in asked for again (#658)', async () => {
+    const html = await page(
+      codeRead({ length: 6 }, { alternatives: [urn('identifier'), urn('add_account')] })
+    );
+    expect(formsAnswering(html, 'identifier')).toHaveLength(1);
+    expect(formsAnswering(html, 'add_account')[0]).toContain('Use another account');
+  });
+
   it('offers "Not you?" while the read offers the address step', async () => {
     const html = await page(codeRead({ length: 6 }, { alternatives: [urn('identifier')] }));
     const [notYou] = formsAnswering(html, 'identifier');

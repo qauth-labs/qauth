@@ -8,6 +8,7 @@ import { TermsLine } from '../sign-up/terms-line';
 import { WALLET_STEP } from '../wallet/steps';
 import { TryAnotherWay } from './another-way';
 import {
+  AddAccountForm,
   AnswerAlerts,
   PathForm,
   SignInHeading,
@@ -16,14 +17,7 @@ import {
   StepError,
 } from './parts';
 import { SignInSlot } from './slots';
-import {
-  ADD_ACCOUNT_STEP,
-  offers,
-  PASSWORD_RESET_STEP,
-  REGISTER_STEP,
-  SIGN_IN_STEP,
-  UPSTREAM_STEP,
-} from './steps';
+import { offers, PASSWORD_RESET_STEP, REGISTER_STEP, SIGN_IN_STEP, UPSTREAM_STEP } from './steps';
 
 /**
  * A password manager fills the field with the account's name, and the browser
@@ -98,11 +92,7 @@ export function IdentifierScreen({ interactionId, interaction }: ScreenProps) {
             {t('ceremony.sign-in.sign-in')}
           </PathForm>
         ) : null}
-        {offers(alternatives, ADD_ACCOUNT_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={ADD_ACCOUNT_STEP}>
-            {t('ceremony.sign-in.add-account')}
-          </PathForm>
-        ) : null}
+        <AddAccountForm interactionId={interactionId} interaction={interaction} />
       </div>
     </div>
   );

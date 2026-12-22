@@ -746,8 +746,10 @@ export interface SelectAccountAnswer {
   /** The step this request answers. */
   type: 'urn:qauth:ia:select_account:v1-rc.0';
   csrf: Csrf;
-  /** The `account` reference of the chosen entry. */
+  /** The `account` reference of the entry the answer is about. */
   account: string;
+  /** What to do with the account: `select` goes on with it; `sign_out` ends its session in this browser and keeps the other accounts signed in. */
+  decision?: 'select' | 'sign_out';
 }
 
 export interface SelectAccountPersonalData {

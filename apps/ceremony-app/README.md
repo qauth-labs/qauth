@@ -207,7 +207,8 @@ The identifier and password steps (`src/screens/sign-in/`), whose UI graph is
   the browser out of the account the page shows. A wrong password shows `invalid_credentials`,
   the same message for any account, with the trace id.
 - **Re-authentication**: a read that offers `add_account` is a sign-in the app asked for again, and
-  the screens show their own heading and lead.
+  the screens show their own heading and lead. Every screen that shows "Not you? Sign out" then shows
+  "Use another account" too (`AddAccountForm`), which ends no session.
 - **Try another way**: each sign-in method the read offers beside the step, in its order (the
   strongest first), as a disclosure that holds the method's own form. A method is listed only once
   this app has its form (`METHOD_FORMS` in `another-way.tsx`): a passkey ([#652]), the password, a
@@ -366,6 +367,25 @@ this browser" and "Stay signed in" are three submit buttons of one plain form. I
 (`src/enhance/sign-out.js`) names the account from the personal read and hides "all accounts" when
 the read lists one; without it the button stays, and on a browser with one account it signs out
 that one.
+
+### Account chooser ([#658])
+
+The `select_account` step (`src/screens/select-account/`), for `prompt=select_account`, whose UI
+graph is `graphs/flows/core/select-account/ui.yaml`: "Choose an account". Which accounts are signed
+in on the browser is personal data, so the app's server never has it: its script
+(`src/enhance/select-account.js`) reads the list with the flow cookie and draws a row for each.
+Every form is still a plain HTML form that posts to the auth server.
+
+- **A row** is the account, with whether this browser used it last, and "Sign out of this account".
+  Pressing the account goes on with it, with no password. The sign-out ends that account's session
+  in this browser and comes back to the page with the accounts left, or goes on to the sign-in when
+  none is.
+- **"Use another account"** starts the sign-in and ends no session. Without JavaScript the page says
+  why it lists no account, and this button is what it offers.
+- **No account left** (each was signed out in another tab): the script presses "Use another account"
+  by itself.
+- **Errors**: an account that is no longer signed in, a list that could not be loaded, with "Try
+  again", and a sign-in that has ended.
 
 ### Recovery codes ([#650])
 
@@ -556,6 +576,7 @@ which a tag rule cannot tell from the static one.
 [#652]: https://github.com/qauth-labs/qauth/issues/652
 [#654]: https://github.com/qauth-labs/qauth/issues/654
 [#655]: https://github.com/qauth-labs/qauth/issues/655
+[#658]: https://github.com/qauth-labs/qauth/issues/658
 [#661]: https://github.com/qauth-labs/qauth/issues/661
 [#708]: https://github.com/qauth-labs/qauth/issues/708
 [#844]: https://github.com/qauth-labs/qauth/issues/844

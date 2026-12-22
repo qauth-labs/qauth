@@ -6,10 +6,10 @@
 #   (apps/auth-server/src/app/helpers/account-chooser.ts), the Interaction API's answer route
 #   (apps/auth-server/src/app/routes/interaction-api.ts) and the interaction core that resolves a choice
 #   (apps/auth-server/src/app/helpers/interaction.ts).
-# - The walk runs from GET /oauth/authorize with prompt=select_account, while INTERACTION_UI_ENABLED and
-#   ACCOUNT_CHOOSER_ENABLED are on, through
-#   the select_account step's reads to its answer: a choice, or "Use another account". What the request does once
-#   its account is chosen is core.authorization's; the sign-in either way starts is core.sign-in's.
+# - The walk runs from GET /oauth/authorize with prompt=select_account, while INTERACTION_UI_ENABLED is on, through
+#   the select_account step's reads to its answer: a choice, "Sign out of this account" (#658), or "Use another
+#   account". What the request does once its account is chosen is core.authorization's; the sign-in either way starts
+#   is core.sign-in's. The screen of the bundled ceremony app is this flow's ui.yaml.
 # - Exits are the responses the browser gets, named <outcome>.<cause> or <error>.<cause> (graphs/README.md,
 #   "Protocol exits"). Only a choice can send the browser back to the client's redirect_uri (`redirect: success`);
 #   every other exit is a page or an answer of QAuth's own (`redirect: never`).
@@ -28,14 +28,16 @@ summary: >-
   when the answer arrives, never against the list it showed: a live one finishes the interaction for that session,
   with no password asked and nobody signed in, and the browser acts as that account from then on. A reference that
   names none, or an account signed out since, shows the chooser again with account_unavailable, or the sign-in when
-  the browser holds no account any more. "Use another account" starts the request's sign-in in a new interaction and
-  ends no session. A browser with no account starts at the sign-in.
+  the browser holds no account any more. An answer whose decision is sign_out ends the session of the account it names,
+  as a sign-out by that account, and keeps the browser's others: the chooser is shown again with the accounts left, or
+  the sign-in when none is. "Use another account" starts the request's sign-in in a new interaction and ends no
+  session. A browser with no account starts at the sign-in.
 
 scope:
   shows: >-
-    GET /oauth/authorize with prompt=select_account while the Interaction API and ACCOUNT_CHOOSER_ENABLED are on, from
-    the account decision to the select_account interaction; its step and personal-data reads; and its answer, a choice
-    or the identifier switch
+    GET /oauth/authorize with prompt=select_account while the Interaction API is on, from the account decision to the
+    select_account interaction; its step and personal-data reads; and its answer, a choice, the sign-out of one listed
+    account or the identifier switch
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - "the authorization endpoint's request checks, before the account is decided (core.authorization): a request
@@ -43,14 +45,13 @@ scope:
     - 'the server-rendered pages: while INTERACTION_UI_ENABLED is off, prompt=select_account leads to the sign-in page
       with the intent select_account in the pending authorization, and the account signed in there is the one the
       request goes on with (core.sign-in-page)'
-    - "the switch: while ACCOUNT_CHOOSER_ENABLED is off, its default, prompt=select_account starts the request's
-      sign-in (core.sign-in) and discovery does not list select_account; the bundled ceremony app has no screen for
-      the step until its chooser ships (#658), which removes the switch"
     - 'the checks an answer passes before its turn is taken, unchanged from #616: the same origin (403,
       request.csrf_rejected), the media type (415), the body bound (413), the flow cookie that binds the interaction
       (410 interaction_expired), the CSRF value of the current step view (403), and the turn'
     - 'the other refusals of the reads: an id that names no live interaction answers 410 interaction_expired, the
-      personal-data read answers 403 from another origin, and both reads have their own rate limits (#616)'
+      personal-data read answers 403 from another origin, and the step read has its own rate limit (#616)'
+    - "what the sign-out of one account sets off past its session: the back-channel logout queued for each client the
+      session signed in to (#624), and the account's sessions in other browsers, which stay"
     - "an account whose sign-in identifier and sub the step's grammar cannot carry is left out of the list, and
       logged; the person reaches it through Use another account"
     - 'what the request does once its account is chosen, decided again for that session as a request with no prompt
@@ -83,6 +84,18 @@ context:
       endedSince: 'the answer names the reference of an account whose session ended after the list was shown'
       neverListed: 'the answer names a reference the list never held, such as a session id or one of another interaction'
       malformed: "the answer is not what the step's grammar reads: a member it does not declare, or no reference"
+  decision:
+    values: [select, signOut]
+    initial: any
+    say:
+      select: 'the answer chooses the account it names: decision select, or none, its default'
+      signOut: 'the answer signs the browser out of the account it names: decision sign_out'
+  listRead:
+    values: [answers, fails]
+    initial: any
+    say:
+      answers: 'the read of the list is answered'
+      fails: 'the read of the list is throttled, fails or gets no answer'
   goneSince:
     values: [false, true]
     initial: any
@@ -93,29 +106,37 @@ context:
     values: [false, true]
     initial: any
     say:
-      'true': 'when the choice cannot be used, the browser still holds another live account'
-      'false': 'when the choice cannot be used, the browser holds no live account any more'
+      'true': 'when the account named cannot be used, or is signed out, the browser still holds another live one'
+      'false': 'when the account named cannot be used, or is signed out, the browser holds no live account any more'
   listShown: { values: [false, true], initial: false }
   chosen: { values: [false, true], initial: false }
+  signedOut: { values: [false, true], initial: false }
 
 guards:
   noAccount: "accounts == 'none'"
   noFlowCookie: "flowCookie == 'missing'"
+  readFails: "listRead == 'fails'"
   noAccountAtRead: 'goneSince'
   malformedAnswer: "answer == 'malformed'"
-  usable: "answer == 'listed'"
+  usable: "answer == 'listed' and decision == 'select'"
+  signsOut: "answer == 'listed' and decision == 'signOut'"
   othersStillLive: 'othersLeft'
 
 effects:
   showList: { set: { listShown: true } }
   choose: { set: { chosen: true } }
+  endSession: { set: { signedOut: true } }
+  readAgain: { set: { listRead: answers } }
 
 # The main story: a browser signed in to several accounts reads the chooser's list and chooses one.
 main:
   given:
     accounts: several
     flowCookie: held
+    listRead: answers
+    goneSince: false
     answer: listed
+    decision: select
   events: [AUTHORIZE, READ, READ_PERSONAL, ANSWER]
 
 initial: idle
@@ -137,15 +158,15 @@ states:
       The accounts the browser's session cookie lists, ended ones dropped, are read without a use, labelled by their
       sign-in identifier or their sub, and ordered with the one the browser acts as first. Nothing is chosen, and the
       browser acts as it did.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:339
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:336
     always:
       - guard: noAccount
         target: sign_in_started.no_account
         say: 'the browser holds no account to choose: the sign-in is the choice'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:356
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:350
       - target: atChooser
         say: 'the chooser is started, with the list as the step personal data'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:360
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:354
 
   atChooser:
     title: Send the browser to the ceremony page of the chooser
@@ -153,7 +174,7 @@ states:
       An interaction (#592) at the select_account step holds the request, its prompt kept, and no session: the choice
       is the person's, made in it. The list is stored as the step's personal data, each session id replaced by its
       reference under the interaction's key.
-    source: apps/auth-server/src/app/helpers/interaction.ts:974
+    source: apps/auth-server/src/app/helpers/interaction.ts:978
     response:
       status: 302
       headers:
@@ -168,7 +189,7 @@ states:
   showingStep:
     title: Return the chooser step
     description: The step read needs the interaction id only and holds no personal data.
-    source: apps/auth-server/src/app/helpers/account-chooser.ts:55
+    source: apps/auth-server/src/app/helpers/account-chooser.ts:58
     response:
       status: 200
       headers:
@@ -186,27 +207,82 @@ states:
         say: 'the ceremony page reads the list'
       ANSWER:
         target: checkingAnswer
-        say: 'the person chooses an account, with the CSRF value of this view; the answer takes the turn'
+        say: >-
+          the person chooses an account, or signs out of one, with the CSRF value of this view; the answer takes the turn
       SWITCH:
         target: sign_in_started.another_account
         say: 'the person presses Use another account: an answer whose type is the identifier step'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1199
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1315
 
   readingPersonal:
     title: Check that the flow cookie binds the interaction
-    source: apps/auth-server/src/app/helpers/interaction.ts:1381
+    source: apps/auth-server/src/app/helpers/interaction.ts:1485
     always:
+      - guard: readFails
+        target: listUnavailable
+        say: 'the read is throttled, fails or gets no answer'
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1167
       - guard: noFlowCookie
         target: interaction_expired.no_flow_cookie
         say: 'no flow cookie of this browser binds the interaction'
-        source: apps/auth-server/src/app/helpers/interaction.ts:752
+        source: apps/auth-server/src/app/helpers/interaction.ts:794
       - guard: noAccountAtRead
-        target: interaction_expired.no_account_left
+        target: noAccountLeft
         say: 'the browser holds none of its accounts any more'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1569
+        source: apps/auth-server/src/app/helpers/interaction.ts:1678
       - target: showingPersonal
         effect: [showList]
         say: 'the flow cookie binds it'
+
+  listUnavailable:
+    title: Answer no list
+    description: >-
+      The personal-data read is over its rate limit (429, drawn here), the server cannot answer (500, 503), or no
+      answer comes. The interaction stays as it is.
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1167
+    response:
+      status: 429
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+        Retry-After: the seconds to wait
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+    on:
+      READ:
+        target: showingStep
+        effect: [readAgain]
+        say: 'the person tries again: the ceremony page is read again, and the list with it'
+      SWITCH:
+        target: sign_in_started.another_account
+        say: 'the person presses Use another account'
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1315
+
+  noAccountLeft:
+    title: Refuse the list when every account it showed was signed out since
+    description: >-
+      The answer an ended interaction gets: a page read again on a shared browser after its accounts signed out names
+      nobody. The interaction stays, and the ceremony page answers it with Use another account by itself: with no
+      account to choose, the sign-in is the choice.
+    source: apps/auth-server/src/app/helpers/interaction.ts:1678
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
+    on:
+      SWITCH:
+        target: sign_in_started.another_account
+        say: 'the ceremony page sends the identifier switch, or the person presses Use another account'
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1315
 
   showingPersonal:
     title: Return the chooser's list
@@ -214,7 +290,7 @@ states:
       The accounts as the browser holds them at this read, not as the step was shown: one signed out since is no
       longer listed. Display data and references only: no session id, no token, no cookie value. A reference is the
       same on every read of this interaction and another in every other one. The read writes no cookie.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1562
+    source: apps/auth-server/src/app/helpers/interaction.ts:1671
     response:
       status: 200
       headers:
@@ -230,23 +306,23 @@ states:
         say: 'the ceremony page reads the step again'
       ANSWER:
         target: checkingAnswer
-        say: 'the person chooses an account, with the CSRF value of the step view'
+        say: 'the person chooses an account, or signs out of one, with the CSRF value of the step view'
       SWITCH:
         target: sign_in_started.another_account
         say: 'the person presses Use another account'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1199
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1315
 
   checkingAnswer:
     title: Check the answer against the step's grammar
     description: >-
-      { type: urn:qauth:ia:select_account:v1-rc.0, csrf, account }, nothing else. No engine round runs. A refusal
-      gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:703
+      { type: urn:qauth:ia:select_account:v1-rc.0, csrf, account, decision }, nothing else; decision is select, the
+      default, or sign_out. No engine round runs. A refusal gives the turn back; the step and its CSRF value stay.
+    source: apps/auth-server/src/app/routes/interaction-api.ts:713
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:712
+        source: apps/auth-server/src/app/routes/interaction-api.ts:722
       - target: resolvingChoice
         say: 'the answer names a reference'
 
@@ -254,28 +330,65 @@ states:
     title: Resolve the reference against the browser's sessions as they are now
     description: >-
       The sessions the browser's session cookie lists now, never the list the step showed. The reference must name
-      one of them under the interaction's key, compared in constant time, and the session is read again as a use.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2117
+      one of them under the interaction's key, compared in constant time, and a session chosen is read again as a use.
+    source: apps/auth-server/src/app/helpers/interaction.ts:2306
     always:
+      - guard: signsOut
+        target: signingOut
+        effect: [endSession]
+        say: 'the reference names a live session of the browser, and the answer signs out of it'
+        source: apps/auth-server/src/app/helpers/interaction.ts:2311
       - guard: usable
         target: account_chosen
         effect: [choose]
         say: 'the reference names a live session of the browser'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2146
+        source: apps/auth-server/src/app/helpers/interaction.ts:2316
       - guard: othersStillLive
         target: chooserAgain
         say: 'the reference names no live session, and the browser holds other accounts'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2158
+        source: apps/auth-server/src/app/helpers/interaction.ts:2328
       - target: sign_in_started.no_account_left
         say: 'the reference names no live session, and the browser holds no account any more'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2154
+        source: apps/auth-server/src/app/helpers/interaction.ts:2324
+
+  signingOut:
+    title: End the session of the account named, and keep the browser's others
+    description: >-
+      The session ends as a sign-out by its own account (user.signed_out, naming the session), which queues the
+      back-channel logout of the clients it served; the session cookie drops it. When it was the account the browser
+      acts as, the next one listed becomes it.
+    source: apps/auth-server/src/app/helpers/interaction.ts:2343
+    always:
+      - guard: othersStillLive
+        target: accountSignedOut
+        say: 'the browser holds other accounts'
+      - target: sign_in_started.no_account_left
+        say: 'the browser holds no account any more'
+        source: apps/auth-server/src/app/helpers/interaction.ts:2324
+
+  accountSignedOut:
+    title: Show the chooser again with the accounts left
+    description: >-
+      The same interaction, at the select_account step with no error, a new CSRF value and a fresh list without the
+      account signed out, by references under the same key.
+    source: apps/auth-server/src/app/helpers/interaction.ts:2328
+    response:
+      status: 303
+      headers:
+        Location: '/ui/interaction/<the same interaction id>'
+        Set-Cookie: '__Host-qauth_session=<the cookie, without the account signed out>'
+        Cache-Control: no-store
+    on:
+      READ:
+        target: showingStep
+        say: 'the ceremony page reads the step again'
 
   chooserAgain:
     title: Show the chooser again, without the account that cannot be used
     description: >-
       The same interaction, at the select_account step with account_unavailable, and a fresh list of the accounts
       left, by references under the same key. The answer is the same whatever the reference named.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2158
+    source: apps/auth-server/src/app/helpers/interaction.ts:2328
     response:
       status: 303
       headers:
@@ -296,7 +409,7 @@ states:
       flow cookie. Its transaction is that account's session, with no authenticator added: no password is asked, no
       session is created, and no sign-in is recorded. The request is decided again for that session, as one with no
       prompt; a form post gets the leave page, a JSON answer the redirect.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1888
+    source: apps/auth-server/src/app/helpers/interaction.ts:2022
     redirect: success
     carries: [code, state, iss]
     response:
@@ -315,7 +428,7 @@ states:
   sign_in_started.no_account:
     type: final
     title: Start the request's sign-in for a browser with no account
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:356
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:350
     redirect: never
     response:
       status: 302
@@ -328,7 +441,7 @@ states:
     type: final
     title: Go on to the sign-in when the browser holds no account any more
     description: The same interaction, now at the request's first sign-in step, with no personal data.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2154
+    source: apps/auth-server/src/app/helpers/interaction.ts:2324
     redirect: never
     response:
       status: 303
@@ -342,7 +455,7 @@ states:
     description: >-
       The user switch (#619): this interaction is cancelled (interaction.cancelled, reason user_switch), and a new
       one for the same request starts at its sign-in. The accounts the list showed stay signed in.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2548
+    source: apps/auth-server/src/app/helpers/interaction.ts:2903
     redirect: never
     response:
       status: 303
@@ -357,7 +470,7 @@ states:
     type: final
     title: Refuse an answer the step grammar does not accept
     description: The turn is given back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:712
+    source: apps/auth-server/src/app/routes/interaction-api.ts:722
     redirect: never
     response:
       status: 400
@@ -374,27 +487,7 @@ states:
     type: final
     title: Refuse the list to a browser whose flow cookie does not bind the interaction
     description: The answer an ended interaction gets, so the read tells nothing of whether it is live.
-    source: apps/auth-server/src/app/helpers/interaction.ts:752
-    redirect: never
-    code: interaction_expired
-    response:
-      status: 410
-      headers:
-        Content-Type: application/problem+json
-        Cache-Control: no-store
-      body:
-        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
-        status: 410
-        code: interaction_expired
-        trace_id: the request id
-
-  interaction_expired.no_account_left:
-    type: final
-    title: Refuse the list when every account it showed was signed out since
-    description: >-
-      The answer an ended interaction gets: a page read again on a shared browser after its accounts signed out names
-      nobody. The interaction stays, and Use another account still answers it.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1569
+    source: apps/auth-server/src/app/helpers/interaction.ts:794
     redirect: never
     code: interaction_expired
     response:
@@ -412,12 +505,20 @@ assertions:
   - id: only-a-live-listed-account-is-chosen
     never: "chosen and answer != 'listed'"
     say: "A choice finishes only for one of the browser's own accounts, live when the answer arrives"
-    source: apps/auth-server/src/app/helpers/interaction.ts:2140
+    source: apps/auth-server/src/app/helpers/interaction.ts:2306
+  - id: only-the-named-live-account-is-signed-out
+    never: "signedOut and (answer != 'listed' or decision != 'signOut')"
+    say: "A session ends only when an answer signs out of it, by the reference of one of the browser's own live accounts"
+    source: apps/auth-server/src/app/helpers/interaction.ts:2311
+  - id: a-sign-out-chooses-nobody
+    never: "chosen and decision == 'signOut'"
+    say: 'Signing out of an account never goes on with the request for it'
+    source: apps/auth-server/src/app/helpers/interaction.ts:2311
   - id: the-list-needs-the-flow-cookie
     never: "listShown and flowCookie == 'missing'"
     say: 'Only the browser whose flow cookie binds the interaction reads the list'
-    source: apps/auth-server/src/app/helpers/interaction.ts:752
+    source: apps/auth-server/src/app/helpers/interaction.ts:794
   - id: no-browser-without-an-account-gets-a-list
     never: "listShown and (accounts == 'none' or goneSince)"
     say: 'A browser with no account, from the start or signed out since, is shown no list'
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:356
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:350

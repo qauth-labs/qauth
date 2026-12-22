@@ -189,7 +189,7 @@ states:
       The step stands beside the identifier step and the passkey-first one, before anyone is named, so the offer is the
       same for every account (ADR-017 Decision 4). Without wallet federation, a profile and a credential type it is not
       in the alternatives, and an answer that names it is one the step does not take.
-    source: apps/auth-server/src/app/helpers/interaction.ts:920
+    source: apps/auth-server/src/app/helpers/interaction.ts:924
     always:
       - guard: notOffered
         target: invalid_answer.not_offered
@@ -587,23 +587,23 @@ states:
       CANCEL:
         target: access_denied.cancelled
         say: '"Cancel sign-in": the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1573
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1578
       ABANDON:
         target: abandoned
         say: 'the person leaves the page, signed in'
 
   goingOn:
     title: Finish the interaction under the session the return leg started
-    source: apps/auth-server/src/app/helpers/interaction.ts:2047
+    source: apps/auth-server/src/app/helpers/interaction.ts:2054
     always:
       - guard: newSessionEnded
         target: sayingSignedIn
         say: >-
           the answer is refused (410, interaction_expired) and the step stays; the page, drawn again, waits for a press
-        source: apps/auth-server/src/app/helpers/interaction.ts:2047
+        source: apps/auth-server/src/app/helpers/interaction.ts:2054
       - target: signed_in.after_return
         say: 'the interaction finishes; the return leg recorded the sign-in already'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2048
+        source: apps/auth-server/src/app/helpers/interaction.ts:2055
 
   sayingRejected:
     title: Say that the sign-in was not completed
@@ -869,7 +869,7 @@ assertions:
   - id: no-wallet-flow-without-the-capability
     never: "device != 'unset' and notOffered"
     say: 'No presentation starts in a realm without wallet federation, a verifier profile and a credential type'
-    source: apps/auth-server/src/app/helpers/interaction.ts:927
+    source: apps/auth-server/src/app/helpers/interaction.ts:931
   - id: only-the-starting-browser-comes-back-signed-in
     never: 'signedIn and onReturnLeg and (foreignBrowser or interactionLeft or interactionBusy)'
     say: >-

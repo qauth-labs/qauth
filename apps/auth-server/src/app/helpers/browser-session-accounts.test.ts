@@ -16,10 +16,12 @@ import {
 import { testRealm } from '../../testing/request-realm';
 import {
   addBrowserAccount,
+  BrowserAccountsUnknownError,
   BrowserSignOutIncompleteError,
   endDisplacedSessions,
   forgetBrowserSessions,
   listBrowserAccounts,
+  readBrowserAccounts,
   resolveBrowserSession,
   selectBrowserAccount,
   signOutAllBrowserAccounts,
@@ -202,6 +204,67 @@ describe('listBrowserAccounts (#548)', () => {
     expect(accounts).toEqual({ realmId: REALM.id, sessions: [], active: null });
     expect(cookies[0]).toMatch(/^__Host-qauth_session=;.*Max-Age=0/);
     expect((await listBrowserAccounts(fastify, makeRequest(), reply)).sessions).toEqual([]);
+  });
+});
+
+describe('a read of the accounts that fails (#658)', () => {
+  /** A request whose cookie names a key this process has not read, past the first refresh. */
+  async function withUnreadKey(sids: readonly string[]): Promise<FastifyRequest> {
+    const [, payload, mac] = (await cookieOf([...sids]))
+      .slice(`${SESSION_COOKIE_NAME}=`.length)
+      .split('.');
+    const unread = `${SESSION_COOKIE_NAME}=kid-not-read-yet.${payload}.${mac}`;
+    // The first read of an unknown key reads the signer again and finds it absent.
+    await listBrowserAccounts(fastify, makeRequest(unread), makeReply().reply);
+    return makeRequest(unread);
+  }
+
+  /** The store fails for `sid`: `null`, unless the read asks for the failure. */
+  function failReadsOf(sid: string): void {
+    const get = sessions.service.get.getMockImplementation()!;
+    sessions.service.get.mockImplementation(async (query) => {
+      if (query.sid !== sid) return get(query);
+      if (query.throwOnStoreError === true) throw new Error('database unavailable');
+      return null;
+    });
+  }
+
+  it('fails a strict listing, which writes no cookie; any other drops the session', async () => {
+    const [a, b] = [seed(USERS[0]), seed(USERS[1])];
+    failReadsOf(b.sid);
+    const request = makeRequest(await cookieOf([a.sid, b.sid]));
+    const strict = makeReply();
+
+    await expect(
+      listBrowserAccounts(fastify, request, strict.reply, { strict: true })
+    ).rejects.toThrow('database unavailable');
+    expect(strict.cookies).toEqual([]);
+
+    const accounts = await listBrowserAccounts(fastify, request, makeReply().reply);
+    expect(accounts.sessions.map((session) => session.sid)).toEqual([a.sid]);
+  });
+
+  it('fails a strict listing of a cookie whose key is not read yet; any other lists nothing', async () => {
+    const request = await withUnreadKey([seed(USERS[0]).sid]);
+    const { reply, cookies } = makeReply();
+
+    await expect(
+      listBrowserAccounts(fastify, request, reply, { strict: true })
+    ).rejects.toBeInstanceOf(BrowserAccountsUnknownError);
+    expect((await listBrowserAccounts(fastify, request, reply)).sessions).toEqual([]);
+    expect(cookies).toEqual([]);
+  });
+
+  it('fails the read of the chooser’s list, rather than answer an empty one', async () => {
+    const a = seed(USERS[0]);
+    await expect(readBrowserAccounts(fastify, await withUnreadKey([a.sid]))).rejects.toBeInstanceOf(
+      BrowserAccountsUnknownError
+    );
+
+    failReadsOf(a.sid);
+    await expect(
+      readBrowserAccounts(fastify, makeRequest(await cookieOf([a.sid])))
+    ).rejects.toThrow('database unavailable');
   });
 });
 
@@ -442,6 +505,45 @@ describe('signOutBrowserAccount (#548)', () => {
       sessionIds: [a.sid, c.sid],
       activeSessionId: a.sid,
     });
+  });
+
+  it('keeps the cookie, and still answers the end, when another account cannot be read after it (#658)', async () => {
+    const [a, b] = [seed(USERS[0]), seed(USERS[1])];
+    const get = sessions.service.get.getMockImplementation()!;
+    // The service answers a failed read as no session unless asked to throw it.
+    sessions.service.get.mockImplementation(async (query) => {
+      if (query.sid !== b.sid) return get(query);
+      if (query.throwOnStoreError === true) throw new Error('database unavailable');
+      return null;
+    });
+    const { reply, cookies } = makeReply();
+
+    const outcome = await signOutBrowserAccount(
+      fastify,
+      makeRequest(await cookieOf([a.sid, b.sid])),
+      reply,
+      { sid: a.sid, userId: USERS[0] }
+    );
+
+    expect(outcome).toBe('ended');
+    // B is signed in still: the cookie that lists it is not rewritten without it.
+    expect(sessions.service.sessions.has(b.sid)).toBe(true);
+    expect(cookies).toEqual([]);
+  });
+
+  it('answers the end when the session’s side record cannot be dropped (#658)', async () => {
+    const a = seed(USERS[0]);
+    vi.mocked(fastify.redis.del).mockRejectedValueOnce(new Error('redis unavailable'));
+
+    const outcome = await signOutBrowserAccount(
+      fastify,
+      makeRequest(await cookieOf([a.sid])),
+      makeReply().reply,
+      { sid: a.sid, userId: USERS[0] }
+    );
+
+    expect(outcome).toBe('ended');
+    expect(sessions.service.sessions.has(a.sid)).toBe(false);
   });
 
   it('ends nothing, and drops nothing, for a session of another user', async () => {

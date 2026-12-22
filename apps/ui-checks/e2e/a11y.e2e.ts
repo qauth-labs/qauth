@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
-import { checkPage } from '../src/axe.js';
+import { checkPage, runAxe } from '../src/axe.js';
 import { HOSTED_HCAPTCHA, standInProviders } from '../src/hosted-challenge.js';
-import { settle } from '../src/page.js';
+import { COLOR_SCHEMES, settle } from '../src/page.js';
 import { inLocaleOf, TARGETS } from './targets.js';
 
 // WCAG 2.2 A and AA rules of axe-core on every registered page and state, in light and dark.
@@ -169,6 +169,22 @@ test('ceremony-app/approval, its alert when the operation cannot be shown', asyn
       await expect(loaded.getByText('The change could not be shown')).toBeVisible();
     },
   });
+});
+
+// #658: the account chooser while its script waits for the list, which no URL opens: the read is
+// held back, so the page never comes to rest and is scanned as it stands.
+const CHOOSER = TARGETS.find((target) => target.id === 'ceremony-app/select-account');
+test('ceremony-app/select-account, while its accounts are loading', async ({ page }) => {
+  test.skip(CHOOSER === undefined, 'the ceremony app is not among the apps checked');
+  const target = CHOOSER as NonNullable<typeof CHOOSER>;
+  await page.route('**/personal', () => undefined);
+  for (const colorScheme of COLOR_SCHEMES) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.goto(target.url);
+    await expect(page.getByRole('status')).toHaveText('Loading your accounts…');
+    await settle(page);
+    expect((await runAxe(page)).violations, colorScheme).toEqual([]);
+  }
 });
 
 // #625: the developer portal's confirmations on a client's page, which a press opens: ending one

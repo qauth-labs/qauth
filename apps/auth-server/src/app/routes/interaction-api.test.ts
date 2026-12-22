@@ -3018,6 +3018,255 @@ describe('the account chooser (prompt=select_account, #657)', () => {
     });
   });
 
+  describe('"Sign out of this account" (#658)', () => {
+    it('ends that session alone, records the sign-out, and shows the chooser again with the accounts left', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);
+      const [alice, bob] = await listOf(browser, id);
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+        decision: 'sign_out',
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      const body = response.json() as { result: string; interaction: Record<string, unknown> };
+      expect(body).toMatchObject({ result: 'step', interaction: { step: SELECT_ACCOUNT } });
+      expect(body.interaction).not.toHaveProperty('error');
+      expect(body.interaction['csrf']).not.toBe(csrf);
+      // Bob's row stays, by the same reference, and is the account the browser acts as now.
+      expect(await listOf(browser, id)).toEqual([{ ...bob, current: true }]);
+      expect(sessions.service.revoke).toHaveBeenCalledOnce();
+      expect(sessions.service.revoke).toHaveBeenCalledWith(
+        expect.objectContaining({
+          realmId: REALM.id,
+          sid: sids[0],
+          reason: 'sign_out',
+          actor: { type: 'user', id: ALICE.userId },
+        })
+      );
+      expect(await sessionCookieOf(browser)).toMatchObject({
+        sessionIds: [sids[1]],
+        activeSessionId: sids[1],
+      });
+      const signedOut = vi
+        .mocked(emitUserEvent)
+        .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0');
+      expect(signedOut.map(([, , data, about]) => ({ data, about }))).toEqual([
+        {
+          data: { sid: sids[0] },
+          about: expect.objectContaining({
+            realmId: REALM.id,
+            userId: ALICE.userId,
+            actor: 'user',
+          }),
+        },
+      ]);
+      // The request goes on for nobody.
+      expect(finishAuthorization).not.toHaveBeenCalled();
+      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_in:v1-rc.0');
+    });
+
+    it('keeps the account the browser acts as when another is signed out', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);
+      const [alice, bob] = await listOf(browser, id);
+
+      await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: bob?.account,
+        decision: 'sign_out',
+      });
+
+      expect(await listOf(browser, id)).toEqual([alice]);
+      expect(await sessionCookieOf(browser)).toMatchObject({
+        sessionIds: [sids[0]],
+        activeSessionId: sids[0],
+      });
+    });
+
+    it('takes a form post, and leads back to the same page', async () => {
+      const { browser, id, csrf } = await atChooser([ALICE, BOB]);
+      const [alice] = await listOf(browser, id);
+
+      const response = await browser.send(
+        id,
+        'answer',
+        `type=${encodeURIComponent(SELECT_ACCOUNT)}&csrf=${csrf}&account=${alice?.account}&decision=sign_out`
+      );
+
+      expect(response.statusCode, response.body).toBe(303);
+      expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+      expect((await listOf(browser, id)).map((entry) => entry.identifier)).toEqual([
+        BOB.identifier,
+      ]);
+    });
+
+    it('goes on to the sign-in after the last account, in the same interaction', async () => {
+      const { browser, id, csrf } = await atChooser([ALICE]);
+      const [alice] = await listOf(browser, id);
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+        decision: 'sign_out',
+      });
+
+      expect(response.json()).toMatchObject({ result: 'step', interaction: { step: IDENTIFIER } });
+      expect(switchedSignInStep).toHaveBeenCalledOnce();
+      expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
+      const personal = await personalOf(browser, id);
+      expect(personal.json()).toEqual({ step: IDENTIFIER, data: { [IDENTIFIER]: {} } });
+      expect(finishAuthorization).not.toHaveBeenCalled();
+    });
+
+    it('ends nothing for a reference it never listed, or a session id: account_unavailable, as a choice gets', async () => {
+      const { browser, id, sids } = await atChooser([ALICE, BOB]);
+      const before = await listOf(browser, id);
+
+      for (const account of [randomBytes(32).toString('base64url'), sids[1]]) {
+        const { csrf } = await browser.read(id);
+        const response = await browser.send(id, 'answer', {
+          type: SELECT_ACCOUNT,
+          csrf,
+          account,
+          decision: 'sign_out',
+        });
+        expect(response.json()).toMatchObject({
+          result: 'step',
+          interaction: { step: SELECT_ACCOUNT, error: 'account_unavailable' },
+        });
+        expect(await listOf(browser, id)).toEqual(before);
+      }
+      expect(sessions.service.revoke).not.toHaveBeenCalled();
+      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+    });
+
+    it('ends nothing without the CSRF value, from another origin or without the flow cookie', async () => {
+      const { browser, id, csrf } = await atChooser([ALICE]);
+      const [alice] = await listOf(browser, id);
+      const body = { type: SELECT_ACCOUNT, csrf, account: alice?.account, decision: 'sign_out' };
+      const sessionOnly = new Browser();
+      sessionOnly.cookies.set(
+        SESSION_COOKIE_NAME,
+        String(browser.cookies.get(SESSION_COOKIE_NAME))
+      );
+
+      const refusals = [
+        await browser.send(id, 'answer', { ...body, csrf: 'A'.repeat(43) }),
+        await browser.send(id, 'answer', body, { 'sec-fetch-site': 'cross-site' }),
+        await sessionOnly.send(id, 'answer', body),
+      ];
+
+      expect(refusals.map((response) => response.statusCode)).toEqual([403, 403, 410]);
+      expect(sessions.service.revoke).not.toHaveBeenCalled();
+      expect(await listOf(browser, id)).toEqual([alice]);
+    });
+
+    it('fails, ends nothing and keeps the cookie when the session cannot be read, and works once it can', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE]);
+      const [alice] = await listOf(browser, id);
+      const cookie = browser.cookies.get(SESSION_COOKIE_NAME);
+      const body = { type: SELECT_ACCOUNT, csrf, account: alice?.account, decision: 'sign_out' };
+      const get = sessions.service.get.getMockImplementation()!;
+      // The service answers a failed read as no session unless asked to throw it.
+      sessions.service.get.mockImplementation(async (query) => {
+        if (query.throwOnStoreError === true) throw new Error('database unavailable');
+        return null;
+      });
+
+      const failed = await browser.send(id, 'answer', body);
+      const list = await personalOf(browser, id);
+
+      // Not the sign-in, which would say that the account is signed out.
+      expect(failed.statusCode, failed.body).toBe(500);
+      expect(list.statusCode).toBe(500);
+      expect(sessions.service.revoke).not.toHaveBeenCalled();
+      expect(sessions.service.sessions.has(sids[0] ?? '')).toBe(true);
+      expect(browser.cookies.get(SESSION_COOKIE_NAME)).toBe(cookie);
+
+      sessions.service.get.mockImplementation(get);
+      const again = await browser.send(id, 'answer', body);
+      expect(again.json()).toMatchObject({ result: 'step', interaction: { step: IDENTIFIER } });
+      expect(sessions.service.sessions.has(sids[0] ?? '')).toBe(false);
+    });
+
+    it('records the sign-out when the cookie cannot be rewritten after it', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);
+      const [alice, bob] = await listOf(browser, id);
+      const revoke = sessions.service.revoke.getMockImplementation()!;
+      const get = sessions.service.get.getMockImplementation()!;
+      // The store fails right after the session ended.
+      sessions.service.revoke.mockImplementation(async (input) => {
+        const outcome = await revoke(input);
+        sessions.service.get.mockRejectedValueOnce(new Error('database unavailable'));
+        return outcome;
+      });
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+        decision: 'sign_out',
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(
+        vi
+          .mocked(emitUserEvent)
+          .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0')
+          .map(([, , data]) => data)
+      ).toEqual([{ sid: sids[0] }]);
+      // The cookie still names the ended session, and the next read drops it.
+      expect(await sessionCookieOf(browser)).toMatchObject({ sessionIds: sids });
+      sessions.service.get.mockImplementation(get);
+      expect(await listOf(browser, id)).toEqual([{ ...bob, current: true }]);
+    });
+
+    it('records nothing for a session another tab ended first', async () => {
+      const { browser, id, csrf } = await atChooser([ALICE, BOB]);
+      const [alice, bob] = await listOf(browser, id);
+      const revoke = sessions.service.revoke.getMockImplementation()!;
+      sessions.service.revoke.mockImplementation(async (input) => {
+        await revoke(input);
+        // The other tab's sign-out won: this one finds the session ended.
+        return revoke(input);
+      });
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+        decision: 'sign_out',
+      });
+
+      await expect(sessions.service.revoke.mock.results[0]?.value).resolves.toMatchObject({
+        outcome: 'already_ended',
+      });
+      expect(response.json()).toMatchObject({ interaction: { step: SELECT_ACCOUNT } });
+      expect(response.json().interaction).not.toHaveProperty('error');
+      expect(await listOf(browser, id)).toEqual([{ ...bob, current: true }]);
+      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+    });
+
+    it('refuses a decision the step grammar does not read, and ends nothing', async () => {
+      const { browser, id, csrf } = await atChooser([ALICE]);
+      const [alice] = await listOf(browser, id);
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+        decision: 'sign_out_all',
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(sessions.service.revoke).not.toHaveBeenCalled();
+    });
+  });
+
   describe('"Use another account"', () => {
     it('reaches the identifier step in a new interaction, and ends no session', async () => {
       const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);

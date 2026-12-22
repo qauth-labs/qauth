@@ -27,8 +27,7 @@ import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-va
 
 /**
  * THE ACCOUNT CHOOSER (#657, ADR-019 Decision 3, ADR-020 §3), end to end
- * against real Postgres and Redis, with INTERACTION_UI_ENABLED and
- * ACCOUNT_CHOOSER_ENABLED on.
+ * against real Postgres and Redis, with INTERACTION_UI_ENABLED on.
  *
  * - `prompt=select_account` shows the chooser, the `select_account` step, for
  *   a browser signed in to one account and to several, and issues no code
@@ -39,6 +38,8 @@ import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-va
  * - A choice uses the account's session: the code is for that account and
  *   that session, no password is asked, nobody signs in, and the browser acts
  *   as the account chosen.
+ * - "Sign out of this account" (#658) ends that account's session in this
+ *   browser and keeps the others: the list is shown again without it.
  * - "Use another account" reaches the identifier step, and ends no session.
  * - Discovery lists `select_account`.
  *
@@ -54,6 +55,7 @@ const SELECT_ACCOUNT = stepUrn('select_account');
 const IDENTIFIER = stepUrn('identifier');
 const FLOW_COOKIE = '__Host-qauth_flow';
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
+const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 /** A post from a page of the realm origin, as the ceremony page sends it. */
 const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
@@ -81,7 +83,6 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
       INTERACTION_UI_ENABLED: 'true',
-      ACCOUNT_CHOOSER_ENABLED: 'true',
     });
   }, 240_000);
 
@@ -383,6 +384,73 @@ describe('prompt=select_account shows the account chooser (#657, real containers
 
     expect([200, 303], refused.body).toContain(refused.statusCode);
     expect((await read(id)).step).toBe(SELECT_ACCOUNT);
+    expect(await codes()).toBe(0);
+  });
+
+  it('signs out of one account, which leaves the list, and keeps the other signed in (#658)', async () => {
+    const alice = await account();
+    const bob = await account();
+    const jar = new CookieJar();
+    await signIn(jar, alice.email);
+    await signIn(jar, bob.email);
+    const [bobSid, aliceSid] = cookieOf(jar).sessionIds;
+    const id = interactionIdOf(await chooser(jar));
+    const listed = (await listOf(jar, id)).find((entry) => entry.identifier === bob.email);
+    if (listed === undefined) throw new Error('the chooser does not list the account');
+
+    const signedOut = await answer(jar, id, {
+      type: SELECT_ACCOUNT,
+      csrf: (await read(id)).csrf,
+      account: listed.account,
+      decision: 'sign_out',
+    });
+
+    // The same page again, with the account left, which the browser acts as.
+    expect(interactionIdOf(signedOut)).toBe(id);
+    const left = await listOf(jar, id);
+    expect(left.map(({ identifier, current }) => ({ identifier, current }))).toEqual([
+      { identifier: alice.email, current: true },
+    ]);
+    expect(cookieOf(jar)).toMatchObject({ sid: aliceSid, sessionIds: [aliceSid] });
+    const { rows } = await server().dbPool.query<{ id: string }>(
+      'SELECT id FROM sessions WHERE id = ANY($1) AND revoked_at IS NULL',
+      [[aliceSid, bobSid]]
+    );
+    expect(rows).toEqual([{ id: aliceSid }]);
+    expect(
+      await count('SELECT count(*) AS count FROM events WHERE type = $1 AND subject_id = $2', [
+        SIGNED_OUT,
+        bob.userId,
+      ])
+    ).toBe(1);
+    expect(await codes()).toBe(0);
+
+    // The account left still goes on with the request, with no password.
+    const chosen = await answer(jar, id, {
+      type: SELECT_ACCOUNT,
+      csrf: (await read(id)).csrf,
+      account: String(left[0]?.account),
+    });
+    expect(new URL(leavePageTarget(chosen)).searchParams.get('code')).toMatch(/.+/);
+  });
+
+  it('goes on to the sign-in after signing out of the last account (#658)', async () => {
+    const alice = await account();
+    const jar = new CookieJar();
+    await signIn(jar, alice.email);
+    const id = interactionIdOf(await chooser(jar));
+    const [listed] = await listOf(jar, id);
+
+    const signedOut = await answer(jar, id, {
+      type: SELECT_ACCOUNT,
+      csrf: (await read(id)).csrf,
+      account: String(listed?.account),
+      decision: 'sign_out',
+    });
+
+    expect(interactionIdOf(signedOut)).toBe(id);
+    expect((await read(id)).step).toBe(IDENTIFIER);
+    expect(jar.get(SESSION_COOKIE)).toBeUndefined();
     expect(await codes()).toBe(0);
   });
 
