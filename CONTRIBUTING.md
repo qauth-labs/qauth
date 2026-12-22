@@ -18,6 +18,7 @@ By participating in this project, you are expected to uphold our
 
 ```bash
 pnpm install
+pnpm exec lefthook install     # git hooks: once per clone, from the main checkout
 cp .env.docker.example .env   # fill in the values listed in the README's Quick start
 docker compose up -d          # Postgres + Redis + auth-server
 curl http://localhost:3000/health
@@ -70,7 +71,7 @@ Keep changes aligned with the principles in [`AGENTS.md`](./AGENTS.md):
 ## Commits
 
 We use [Conventional Commits](https://www.conventionalcommits.org/), enforced by
-commitlint via a husky `commit-msg` hook:
+commitlint via a [lefthook](https://lefthook.dev) `commit-msg` hook (`lefthook.yml`):
 
 ```
 <type>(<scope>): <subject>
@@ -80,7 +81,15 @@ commitlint via a husky `commit-msg` hook:
 - **Common scopes**: `auth`, `oauth`, `db`, `config`, `ci`, `api`, `portal`
 - Example: `feat(oauth): add RFC 8693 token exchange for agent delegation`
 
-A husky `pre-commit` hook runs lint-staged (`oxlint --fix`, then Oxfmt) on staged files.
+The `pre-commit` hook scans the staged changes for secrets with
+[gitleaks](https://github.com/gitleaks/gitleaks#installing), then runs `oxlint --fix` and Oxfmt
+on the staged files and stages what they rewrote. Without gitleaks on your `PATH` it prints a
+warning and skips the scan, so install it.
+
+The hooks are installed once per clone with `pnpm exec lefthook install`, from the main
+checkout, and every worktree shares them; a new worktree needs only its own `pnpm install`. In a
+clone from before lefthook, where husky set `core.hooksPath`, run
+`pnpm exec lefthook install --reset-hooks-path` once instead.
 
 ## Pull requests
 
