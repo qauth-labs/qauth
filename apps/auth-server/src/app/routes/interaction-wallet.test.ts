@@ -1540,7 +1540,7 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
   ])(
     '(HAIP 1.0 §5.1) refuses a return with %s, discards the presentation, and links nothing',
     async (_label, change) => {
-      const { browser, flow } = await startLink();
+      const { browser, id, handle, flow } = await startLink();
       wallet(flow);
       linkAs(LINKED);
       await change(browser);
@@ -1552,9 +1552,33 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
       expect(store.get(`wallet-login-signal:${flow.stateHash}`)).toMatchObject({
         signal: 'return_rejected',
       });
+
+      // The tab that waits is told to go on, and its answer ends the wait:
+      // refused, the page would come back to this step and ask for ever.
+      expect((await browser.status(id)).json()).toEqual({ status: 'ready' });
+      expect((await browser.answer(id, { type: PRESENTATION })).statusCode).toBe(200);
+      expect(outcomeOf(await browser.read(id))).toBe('expired');
+      expect((await browser.status(id)).json()).toEqual({ status: 'moved' });
+      expect(store.has(`wallet-login:${handle}`)).toBe(false);
+      expect(linkWalletPresentation).not.toHaveBeenCalled();
       expect(eventTypes()).toEqual([]);
     }
   );
+
+  it('ends a wait whose session is gone before the wallet answered, and starts no link after it', async () => {
+    const { browser, id, handle, flow } = await startLink();
+    browser.cookies.delete(SESSION_COOKIE_NAME);
+    await browser.answer(id, { type: PRESENTATION });
+    expect(outcomeOf(await browser.read(id))).toBe('expired');
+    expect(store.has(`wallet-login:${handle}`)).toBe(false);
+    // What the wallet still brings back finds no flow.
+    wallet(flow);
+    expect((await browser.follow(responseCode(flow))).body).toBe(REFUSAL_PAGE);
+    await browser.answer(id, { type: RESULT });
+    expect((await browser.read(id)).step).toBe(WALLET_LINK);
+    expect((await browser.answer(id, { type: WALLET_LINK, device: 'this' })).statusCode).toBe(410);
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+  });
 
   it('refuses a cross-device link flow left from before linking became same-device only', async () => {
     const { browser, id, handle, flow } = await startLink();

@@ -218,23 +218,30 @@ async function startPresentation(
 
 /**
  * The user a link is for: the one the interaction was started for, whose
- * browser session is still live in this browser, active. Anything else ends as
- * an expired interaction does: a link never attaches a credential to an
- * account the browser has left.
- *
- * @throws {InteractionExpiredError}
+ * browser session is still live in this browser, active. `undefined` for
+ * anything else: a link never attaches a credential to an account the browser
+ * has left.
  */
-async function linkingUser(
+async function linkingUserOf(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
   state: WalletState
-): Promise<string> {
+): Promise<string | undefined> {
   const { userId } = state.transaction;
   const session = await resolveBrowserSession(fastify, request, reply);
-  if (purposeOf(state) !== 'link' || userId === undefined || session?.userId !== userId) {
-    throw new InteractionExpiredError();
-  }
+  return purposeOf(state) === 'link' && session?.userId === userId ? userId : undefined;
+}
+
+/**
+ * {@link linkingUserOf}, for a link that starts: without that user the answer
+ * ends as one to an expired interaction does.
+ *
+ * @throws {InteractionExpiredError}
+ */
+async function linkingUser(...link: Parameters<typeof linkingUserOf>): Promise<string> {
+  const userId = await linkingUserOf(...link);
+  if (userId === undefined) throw new InteractionExpiredError();
   return userId;
 }
 
@@ -285,7 +292,15 @@ async function advancePresentation(
   if (state.walletFlow === undefined) return { kind: 'ended', outcome: 'expired' };
   const { handle } = state.walletFlow;
   if (purposeOf(state) === 'link') {
-    const userId = await linkingUser(fastify, request, reply, state);
+    const userId = await linkingUserOf(fastify, request, reply, state);
+    if (userId === undefined) {
+      // The return leg is a foreign landing. The tab that waits is told that
+      // the request is over: refused, it would find the same step and the same
+      // status, and ask again until the interaction ends.
+      if (via === 'return') throw new InteractionExpiredError();
+      await leavePresentation(fastify, state);
+      return { kind: 'ended', outcome: 'expired' };
+    }
     return linkOutcome(
       await advanceWalletLinkFlow(fastify, request, reply, handle, userId, { via })
     );

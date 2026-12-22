@@ -175,6 +175,9 @@ export async function startWalletLinkFlow(
  * marker's open index signature — the marker type is deliberately
  * mode-agnostic and lives with the login flow — so the replay can apply the
  * same-user gate the live flow did.
+ *
+ * A link that is a step of an interaction (#620) leaves no marker: its tab
+ * reads the outcome from the interaction, which stands at `wallet_result`.
  */
 async function concludeReturnLeg(
   fastify: FastifyInstance,
@@ -183,12 +186,14 @@ async function concludeReturnLeg(
   userId: string,
   outcome: WalletLinkDoneOutcome
 ): Promise<void> {
-  await writeWalletFlowDoneMarker(fastify, handle, {
-    binder: flow.binder,
-    mode: 'link',
-    outcome,
-    linkUserId: userId,
-  });
+  if (flow.interactionId === undefined) {
+    await writeWalletFlowDoneMarker(fastify, handle, {
+      binder: flow.binder,
+      mode: 'link',
+      outcome,
+      linkUserId: userId,
+    });
+  }
   await terminateWalletFlow(fastify, handle, flow);
 }
 
