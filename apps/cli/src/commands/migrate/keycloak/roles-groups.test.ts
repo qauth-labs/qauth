@@ -129,12 +129,17 @@ describe('a role', () => {
   it('keeps its description as one line, and drops one that holds a secret', async () => {
     const result = await convert({
       smtpServer: { host: 'smtp.example', password: 'fixture-only-mail' },
+      identityProviders: [
+        { alias: 'sso', providerId: 'oidc', config: { clientSecret: 'fixture only phrase' } },
+      ],
       roles: {
         realm: [
           { name: 'lines', description: ' Two\n lines. ' },
           { name: 'long', description: 'x'.repeat(600) },
           { name: 'hidden', description: 'a\u200bb' },
           { name: 'leak', description: 'See fixture-only-mail' },
+          // It holds the secret only once it is one line.
+          { name: 'parted', description: 'The words are fixture\n only phrase' },
           { name: 'url', description: 'https://me:pw@example.com' },
           { name: 'blank', description: ' ' },
         ],
@@ -146,10 +151,28 @@ describe('a role', () => {
     expect(described).toEqual({ lines: 'Two lines.', long: 'x'.repeat(500) });
     expect(realmLine(result, 'roles.realm["lines"].description').status).toBe('changed');
     expect(realmLine(result, 'roles.realm["long"].description').status).toBe('changed');
-    for (const name of ['hidden', 'leak', 'url']) {
+    for (const name of ['hidden', 'leak', 'parted', 'url']) {
       expect(realmLine(result, `roles.realm["${name}"].description`).status).toBe('dropped');
     }
-    expect(JSON.stringify(result)).not.toContain('fixture-only-mail');
+    expect(JSON.stringify(result)).not.toMatch(/fixture-only-mail|fixture only phrase/);
+  });
+
+  it('has a line that says so when an approval could not show its description', async () => {
+    const result = await convert({
+      roles: {
+        realm: [
+          { name: 'fits', description: 'ü'.repeat(90) },
+          { name: 'long', description: 'ü'.repeat(120) },
+        ],
+      },
+    });
+    expect(result.report.realm.map(({ element }) => element)).not.toContain(
+      'roles.realm["fits"].description'
+    );
+    expect(realmLine(result, 'roles.realm["long"].description')).toMatchObject({
+      status: 'needs-operator',
+      detail: expect.stringContaining('Shorten it in realm.json'),
+    });
   });
 
   it('has a line for its attributes, and for a member the converter does not know', async () => {
@@ -552,11 +575,11 @@ describe('a group', () => {
     });
     expect(realmLine(result, 'groups["/fits"]').status).toBe('changed');
     expect(realmLine(result, 'groups["/roles"]').status).toBe('needs-operator');
-    for (const [path, words] of [
-      ['/described', 'Shorten its description'],
-      ['/attributed', 'Shorten its attributes'],
+    for (const [element, words] of [
+      ['groups["/described"].description', 'Shorten it in realm.json'],
+      ['groups["/attributed"]', 'Shorten its attributes'],
     ] as const) {
-      expect(realmLine(result, `groups["${path}"]`), path).toMatchObject({
+      expect(realmLine(result, element), element).toMatchObject({
         status: 'needs-operator',
         detail: expect.stringContaining(words),
       });

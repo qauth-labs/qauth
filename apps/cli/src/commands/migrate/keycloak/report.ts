@@ -164,6 +164,7 @@ export function renderReportMarkdown(report: MigrationReport): string {
     [
       '`realm.json` states every realm policy: the ones the export sets, and QAuth’s default for every other.',
       'Read `qauth realm diff` before you import it, since the import sets them all.',
+      'Import it without `--prune`: that deletes what the realm has and the file leaves out, and the file leaves out what this report says is not in it.',
       'No client secret, password, hash or private key of the export is in `realm.json` or in this report.',
       'The converter cannot know a secret that somebody wrote in a text of their own, such as the description or an attribute of a group: read those before you commit `realm.json`.',
     ].join('\n'),
