@@ -1,15 +1,18 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   AUTH_METHOD_CONTRACT,
   type AuthMethod,
   authMethodSecretPaths,
   configMemberAt,
   UPSTREAM_TENANT_PLACEHOLDER,
+  upstreamClientAssertionOf,
   type UpstreamOidcPresetOptions,
   upstreamOidcPresetProblems,
 } from '@qauth-labs/server-federation';
 
+import { upstreamAssertionClientOf } from './assertion-client';
 import { type UpstreamOidcClientConfig, upstreamOidcClientConfigSchema } from './config';
-import { upstreamClientSecretDestination } from './stored-config';
 import { upstreamOidcClientMethod, type UpstreamOidcTransaction } from './upstream-oidc-method';
 
 export type { UpstreamOidcPresetOptions };
@@ -47,24 +50,27 @@ export { MAX_UPSTREAM_OIDC_PRESET_ORIGINS } from '@qauth-labs/server-federation'
  *   use. Whatever a realm's admin configures, the secret goes to that
  *   provider's origins and to no other host. A provider whose host an admin
  *   chooses is the generic client's, not a preset's;
- * - **its destination** (#1031): within those origins, the method's
- *   `secretDestination` names the issuer and the token endpoint set by hand
- *   that `upstreamConfig` makes for a config, as the digest the generic
- *   client binds its secret to (`upstreamClientSecretDestination`). The admin
- *   API compares it for the stored config and the new one at each
- *   configure, on top of its own URL-origin rule, so a configure that
- *   changes either (a member that shapes the issuer's path, such as a tenant
- *   or a region, or a token endpoint's path) must send the secret again, as
- *   the generic client asks for it again. The plugin secret's context does
- *   not name the destination, as the generic client's does.
+ * - **its destination** (#1031): within those origins, the preset names the
+ *   members of its config that shape the issuer or the token endpoint
+ *   (`secretDestinationMembers`), such as a tenant or a region. The admin API
+ *   reads them from the plugin's manifest (#950) and asks for the secret
+ *   again at a configure that changes one, on top of its own URL-origin rule,
+ *   as the generic client asks for it again. A preset that names none is held
+ *   to every member. The plugin secret's context does not name the
+ *   destination, as the generic client's does;
+ * - **whose client its assertions speak for** (#950, #1073): the members that
+ *   hold the client id and the assertion issuer (`clientAssertions`), which
+ *   the admin API reads from the manifest too, and stores for the signer.
  *
  * What it adds to the generic client, it checks when the config is parsed,
- * so the admin API refuses such a config at the configure: a config whose
- * provider config does not parse, names a URL off the preset's origins,
+ * which is at every use: a config whose provider config does not parse, names a URL off the preset's origins,
  * sends a client secret that is not the value of one of the preset's secret
  * members (a secret taken from a plain member would be stored in the clear),
- * or carries a secret member's value anywhere but in the client secret (a
- * client id, a scope or a URL goes out, and is logged, in the clear).
+ * carries a secret member's value anywhere but in the client secret (a
+ * client id, a scope or a URL goes out, and is logged, in the clear), or has
+ * the signer sign for another client than `clientAssertions` names. The
+ * admin API runs none of a plugin's code, so it takes such a config, and the
+ * sign-in refuses it.
  * Everything else is the generic client's, unchanged: discovery, PKCE with
  * S256, `state` and `nonce`, the ID token checks, the callback and its
  * `form_post` bounce, `verify()` and the attributes, under the preset's type.
@@ -236,6 +242,18 @@ export function createUpstreamOidcPresetMethod<TConfig>(
         );
       }
     }
+    // The admin side stored the client the preset declares for this config,
+    // and the signer signs for that one, whatever this one says.
+    if (
+      !isDeepStrictEqual(
+        upstreamClientAssertionOf(options.clientAssertions ?? [], config),
+        upstreamAssertionClientOf(parsed.data)
+      )
+    ) {
+      problems.push(
+        "the client the provider config authenticates by an assertion is not the one the preset's clientAssertions names for the config"
+      );
+    }
     return problems.length > 0 ? { problems } : { config: parsed.data };
   };
 
@@ -244,8 +262,8 @@ export function createUpstreamOidcPresetMethod<TConfig>(
     type,
     display,
     // The preset's own schema, with the checks above: a config that fails
-    // them is refused where the host parses it, at the admin API's configure
-    // and at every context. The issues name no value.
+    // them is refused where the host parses it, at every context. The issues
+    // name no value.
     configSchema: configSchema.superRefine((config, context) => {
       const resolved = resolve(config);
       if ('problems' in resolved) {
@@ -272,18 +290,8 @@ export function createUpstreamOidcPresetMethod<TConfig>(
   });
   return Object.freeze({
     ...method,
-    // Where the client secret goes (#1031): the issuer and the token
-    // endpoint set by hand that the config makes, as the generic client's
-    // stored secret is bound to them. A discovered token endpoint is not part
-    // of it: discovery reads the issuer's own document, on the origins.
-    secretDestination(config: TConfig): string {
-      const resolved = resolve(config);
-      if ('problems' in resolved) {
-        // As in providerConfig: the host passes only a config the schema
-        // above parsed. The host counts a throw as a new destination.
-        throw new Error(`The preset ${type} made a provider config that fails its checks`);
-      }
-      return upstreamClientSecretDestination(resolved.config);
-    },
+    ...(options.secretDestinationMembers === undefined
+      ? {}
+      : { secretDestinationMembers: Object.freeze([...options.secretDestinationMembers]) }),
   });
 }

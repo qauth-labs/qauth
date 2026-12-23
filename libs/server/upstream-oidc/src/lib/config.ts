@@ -137,6 +137,19 @@ const clientSecret = z
   .meta({ writeOnly: true });
 
 /**
+ * Why `value` cannot be a client id, or `undefined` when it can: a non-empty
+ * string of at most {@link MAX_UPSTREAM_CLIENT_ID_LENGTH} characters.
+ */
+export function upstreamClientIdProblem(value: unknown): string | undefined {
+  if (typeof value !== 'string') return 'is not a string';
+  if (value.length === 0) return 'is empty';
+  if (value.length > MAX_UPSTREAM_CLIENT_ID_LENGTH) {
+    return `is longer than ${MAX_UPSTREAM_CLIENT_ID_LENGTH} characters`;
+  }
+  return undefined;
+}
+
+/**
  * Why `value` cannot be a signed client secret's `assertionIssuer`, or
  * `undefined` when it can: a non-empty string of at most
  * {@link MAX_UPSTREAM_ASSERTION_ISSUER_LENGTH} characters, no control
