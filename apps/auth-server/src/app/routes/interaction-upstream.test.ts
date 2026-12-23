@@ -46,12 +46,13 @@ vi.mock('../helpers/interaction-engines', async (importOriginal) => ({
   createInteractionEngines: () => ({ of: () => ({ advance }) }),
   decisionOf: (_reply: unknown, round: { readonly kind: string }) => ({ kind: round.kind }),
 }));
-vi.mock('../helpers/upstream-providers', () => ({
+vi.mock('../helpers/upstream-providers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../helpers/upstream-providers')>()),
   upstreamProviderCatalog: () => ({ offered: async () => [], find }),
 }));
 
 import { fixturePluginMethod } from '../../testing/auth-method-plugins';
-import { testPolicyStore } from '../../testing/realm-policies';
+import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { emitUserEvent } from '../helpers/user-events';
@@ -76,10 +77,13 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
   /** The interaction's state, as its first round finds it. */
   let state: Record<string, unknown>;
   const redisSet = vi.fn(async (..._args: unknown[]) => 'OK');
+  /** The realm's sign-in policy: every method allowed, unless a test sets another. */
+  let signInPolicy: ReturnType<typeof testSignInPolicy>;
 
   beforeEach(async () => {
     vi.mocked(emitUserEvent).mockClear();
     redisSet.mockClear();
+    signInPolicy = testSignInPolicy();
     state = {
       purpose: 'authorization',
       revision: 0,
@@ -124,6 +128,7 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
     app.decorate('policyStore', testPolicyStore() as never);
+    app.decorate('signInPolicy', signInPolicy);
     app.decorate('redis', { set: redisSet } as never);
     app.decorateReply('cspNonce', null as never);
     app.addHook('onRequest', async (_request, reply) => {
@@ -210,6 +215,14 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
 
     expectRefused(response, 'upstream_unavailable');
     expect(answerInteraction).not.toHaveBeenCalled();
+  });
+
+  it('refuses a provider while the realm does not allow upstream sign-in (#1504)', async () => {
+    signInPolicy.ofRealm = testSignInPolicy({ methods: ['password', 'passkey'] }).ofRealm;
+
+    expectRefused(await open(), 'upstream_unavailable');
+    expect(answerInteraction).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('refuses an interaction that is gone, or is not this browser’s, with no way back to it', async () => {
