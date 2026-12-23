@@ -21,14 +21,18 @@
  *   which the front sends it that session from then on. Every other browser
  *   keeps the session it had, so a page another check loaded, and the CSRF
  *   token the console bound to that session, keep working while the checks
- *   run in parallel.
+ *   run in parallel. A realm a check creates is seen by the session that
+ *   created it alone (`fake-realms.ts`, #1505), so no other check's page,
+ *   each of which lists the realms, changes under it.
  * - A second admin (#680): `POST /__checks/sign-in?as=<account>` signs in
  *   one of the fake realm's other security admins instead. Two browser
  *   contexts are then two admins, as the approvals end-to-end test needs:
  *   one files a request, the other approves it. The answer also sets
  *   `qauth-checks-admin` to the account, which the fake realm's approval
  *   page reads to give its approval as that admin. A browser that never
- *   signed in is the first admin, as every other check is.
+ *   signed in is the first admin, as every other check is. The operator
+ *   realm's second security admin holds a grant on the operator realm alone,
+ *   so the realm screens show it what simple mode shows (#1505).
  * - The mail of a resource server's review (#705): `GET /__checks/review-notices`
  *   answers, as JSON, the notices the fake realm's admin API recorded when an
  *   admin approved or rejected a developer's resource server, which it mails
@@ -65,6 +69,7 @@ import {
   createClientKeyPair,
   createFakeOperatorRealm,
   OPERATOR_REALM_ID,
+  SECOND_ADMIN_SUBJECT,
 } from '../src/testing/fake-operator-realm.ts';
 
 const HOST = '127.0.0.1';
@@ -80,6 +85,7 @@ const realm = await createFakeOperatorRealm({
   issuer: REALM,
   adminApiUrl: REALM,
   clientKey: publicJwk,
+  privateRealms: true,
 });
 
 // The console reads its client key from a file, as a deployment's secret
@@ -137,8 +143,11 @@ const browserSessions = new Map<string, Session>();
 /** The cookie that names a browser's own session, once it signed in through the front. */
 const SESSION_KEY_COOKIE = 'qauth-checks-session';
 
-/** The admins a check may sign in as: the first, and Acme's security admin (#680). */
-const ADMINS = new Set([ADMIN_SUBJECT, ACME_ADMIN_SUBJECT]);
+/**
+ * The admins a check may sign in as: the first, Acme's security admin (#680), and the operator
+ * realm's second security admin, who is listed the operator realm alone (#1505).
+ */
+const ADMINS = new Set([ADMIN_SUBJECT, ACME_ADMIN_SUBJECT, SECOND_ADMIN_SUBJECT]);
 
 /**
  * The cookie that names the admin a browser signed in as through the front. The fake realm's
