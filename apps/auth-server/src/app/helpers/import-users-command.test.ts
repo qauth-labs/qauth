@@ -1,15 +1,18 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { importUsers, type ReportEntry } from './import-users';
 import {
   IMPORT_EXIT,
   IMPORT_USAGE,
   importFailure,
   ImportUsageError,
   parseImportArguments,
+  readImportLines,
   reportLines,
   runImportProcess,
 } from './import-users-command';
@@ -24,6 +27,27 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+/** A file of its own directory, which the test removes. */
+function temporaryFile(content: string | Uint8Array): string {
+  const directory = mkdtempSync(join(tmpdir(), 'qauth-import-'));
+  directories.push(directory);
+  const file = join(directory, 'users.jsonl');
+  writeFileSync(file, content);
+  return file;
+}
+
+/** The lines the command reads from a file with `content`. */
+async function linesOf(content: string | Uint8Array): Promise<string[]> {
+  const input = await open(temporaryFile(content), 'r');
+  try {
+    const lines: string[] = [];
+    for await (const line of readImportLines(input)) lines.push(line);
+    return lines;
+  } finally {
+    await input.close();
+  }
+}
 
 /** Run the process and keep what it prints. */
 async function runProcess(argv: readonly string[], environ: Record<string, string> = {}) {
@@ -58,6 +82,71 @@ describe('parseImportArguments', () => {
     [[...ARGUMENTS, 'more.jsonl']],
   ])('refuses %j', (argv) => {
     expect(() => parseImportArguments(argv)).toThrow(ImportUsageError);
+  });
+});
+
+describe('readImportLines', () => {
+  // A reader that starts at once has read all of a short file, and part of a
+  // long one, before the database answers: those lines were lost.
+  it.each([3, 3000])(
+    'loses none of %i records while the database is asked first',
+    async (count) => {
+      const text = Array.from(
+        { length: count },
+        (_, index) =>
+          `${JSON.stringify({
+            email: `user-${index}@example.com`,
+            identity_proved: true,
+            password_hash: '$argon2id$v=19$m=64,t=1,p=1$BwcHBwcHBwc$DOHY2OccmBDHWfkela3ctQ',
+          })}\n`
+      ).join('');
+      const input = await open(temporaryFile(text), 'r');
+      const entries: ReportEntry[] = [];
+      try {
+        await importUsers({
+          lines: readImportLines(input),
+          store: {
+            importedAccounts: () =>
+              new Promise((answer) => setTimeout(() => answer(new Map()), 1000)),
+            holdersOf: async () => new Map(),
+            create: async (accounts) => accounts.map(({ email }) => email),
+          },
+          report: async (batch) => {
+            entries.push(...batch);
+          },
+          dryRun: false,
+        });
+      } finally {
+        await input.close();
+      }
+      expect(entries).toEqual(
+        Array.from({ length: count }, (_, index) => ({
+          line: index + 1,
+          status: 'imported',
+          sub: `user-${index}@example.com`,
+        }))
+      );
+    }
+  );
+
+  it('splits at a line feed alone, and drops a byte order mark', async () => {
+    expect(await linesOf('\uFEFF{"a":"x\u2028y\u2029z"}\n\n{"b":1}\r\n{"c":2}')).toEqual([
+      '{"a":"x\u2028y\u2029z"}',
+      '',
+      '{"b":1}\r',
+      '{"c":2}',
+    ]);
+    expect(await linesOf('')).toEqual([]);
+  });
+
+  it('keeps a character that two reads share', async () => {
+    // One byte first, so that a two-byte character lies across every even boundary.
+    const text = `a${'\u00e9'.repeat(100_000)}`;
+    expect(await linesOf(`${text}\n${text}`)).toEqual([text, text]);
+  });
+
+  it('refuses bytes that are not UTF-8', async () => {
+    await expect(linesOf(Buffer.from([0x7b, 0xe9, 0x7d, 0x0a]))).rejects.toThrow(TypeError);
   });
 });
 
@@ -116,12 +205,9 @@ describe('runImportProcess', () => {
   });
 
   it('exits 3 when the database cannot be reached, and leaves no report', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'qauth-import-'));
-    directories.push(directory);
-    const file = join(directory, 'users.jsonl');
-    writeFileSync(file, '');
+    const file = temporaryFile('');
     const result = await runProcess(
-      ['--realm=master', `--file=${file}`, `--report=${join(directory, 'report.jsonl')}`],
+      ['--realm=master', `--file=${file}`, `--report=${file}.report`],
       { DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none' }
     );
     expect(result.code).toBe(IMPORT_EXIT.stopped);

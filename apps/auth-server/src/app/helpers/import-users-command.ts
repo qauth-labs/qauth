@@ -161,6 +161,28 @@ function printCounts(counts: ImportCounts, io: ImportIo): void {
   for (const [reason, count] of counts.reasons) io.out(`  ${reason}: ${count}`);
 }
 
+/**
+ * The file's lines (JSON Lines: split at U+000A alone, since a JSON string may
+ * hold U+2028 raw), read as they are asked for. `FileHandle.readLines()` is no
+ * substitute: it reads from the moment it is called and drops every line that
+ * comes before the first one is asked for, and the run asks the database first.
+ *
+ * @throws TypeError for bytes that are not UTF-8, rather than import a record
+ *   with a replacement character in it
+ */
+export async function* readImportLines(input: FileHandle): AsyncGenerator<string, void, undefined> {
+  // Drops a leading byte order mark.
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let rest = '';
+  for await (const chunk of input.createReadStream()) {
+    const lines = (rest + decoder.decode(chunk as Buffer, { stream: true })).split('\n');
+    rest = lines.pop() as string;
+    yield* lines;
+  }
+  rest += decoder.decode();
+  if (rest !== '') yield rest;
+}
+
 /** Open a file, or say why not. */
 async function openFile(
   path: string,
@@ -241,7 +263,7 @@ export async function runImportProcess(
 
     const operator = (options.operator ?? (() => hostOperator(environ)))();
     counts = await importUsers({
-      lines: input.readLines(),
+      lines: readImportLines(input),
       store: createImportStore(server, realm.id, operator.name),
       report: (entries) => written.appendFile(reportLines(entries)),
       dryRun,

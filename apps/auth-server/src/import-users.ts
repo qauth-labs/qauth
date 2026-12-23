@@ -26,6 +26,9 @@ import { IMPORT_EXIT, importFailure, runImportProcess } from './app/helpers/impo
 // .env is read there: the container's environment is the configuration.
 const checkout = resolve(__dirname, '../../..');
 
+// A run that never settles, with nothing left to wait for, is no success.
+process.exitCode = IMPORT_EXIT.stopped;
+
 runImportProcess(
   process.argv.slice(2),
   process.env,
