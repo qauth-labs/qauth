@@ -348,10 +348,13 @@ holds it as a secret or its name says so. Keep the export off your repository,
 and delete it when the migration is done.
 
 Then read what the import would change with `qauth realm diff`, and import the
-file as [any other](#from-a-laptop). An approval shows at most 50 lines, so a
-larger realm is refused until you import it in parts, each a file with some of
-the sections: the `policies`, then the `clients`, then the `roles`, then the
-`groups`. A client role needs its client, and a group needs its roles.
+file as [any other](#from-a-laptop). An approval shows at most 50 lines, so the
+import of a larger realm is refused until you make it in parts. Give each part a
+file of its own: the `policies` first, then the `clients`, then the `roles`,
+then the `groups`, since a client role needs its client, and a group needs its
+roles. Some twenty clients or groups fill an approval, so split a longer section
+over several files too. Leave out `--prune` then: it deletes what the file at
+hand leaves out, which the other files hold.
 
 ### Roles and groups
 
@@ -373,14 +376,20 @@ both apart in a way that leaves everyone the roles they have in Keycloak:
 - **A group's attributes are copied** when they have one value. Read them
   before the import: whoever may read the group sees them.
 
-People are not converted yet, so nobody is in a group or holds a role until you
-add them. Give a person who has a composite role the roles within it as well.
+People are not converted yet. Add them to their groups and give them their roles
+yourself, and give a person who has a composite role the roles within it as
+well. **Every account made after the import joins the default groups,** one that
+[`db:import-users`](/operate/importing-users/) makes too, whether or not the
+person has those roles in Keycloak. To decide it for each person, import the
+people before the `groups`: an account that is there already joins none.
 
-What does not come along has a `needs-operator` line: a name QAuth does not
-take, two groups that come to one name, a role of a client that is not in the
-file, an attribute with several values or a name that says it is a secret, and
-a group that comes to more than 100 roles. Rename it in Keycloak and convert
-again.
+What does not come along has a `needs-operator` line, which says what to do: a
+name QAuth does not take, two groups that come to one name, a role of a client
+that is not in the file, an attribute with several values or a name that says it
+is a secret, and a group that comes to more than 100 roles. So has a group with
+a value too long for an approval, some 1000 characters: about 25 to 40 roles.
+The server refuses the import until you shorten it in the file.
+
 The roles that administer Keycloak itself, such as `realm-management`'s, are
 left out: give your admins their roles in QAuth's admin console.
 
