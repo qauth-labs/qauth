@@ -1,0 +1,1883 @@
+# core.registration-dcr bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the
+# binding schema, so it adds nothing to bindings-baseline.sarif.
+#
+# Never run it against a deployment that serves real users: it closes and opens the realm's registration, changes an
+# account, and puts back the defaults, not what was there before.
+#
+# Nothing replays it yet, and two things come first:
+#
+# - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
+#   issuer; `issuer`, the same address, which the Interaction API takes answers from; and `databaseUrl` and `cacheUrl`,
+#   how a command reaches the server's stores.
+# - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and
+#   sets REGISTER_CLIENT_RATE_LIMIT to `registerRateLimit` below, LOGIN_RATE_LIMIT and AUTHORIZE_RATE_LIMIT above the
+#   walks' sign-ins, and DPOP_ENABLED=true. MAX_CLIENTS_PER_DEVELOPER keeps its default, 100. The server, its
+#   database and its cache are throwaway ones: the walks register clients that nothing deletes, and change the realm
+#   master.
+#
+# What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
+# The SQL holds no JSON object as a text, whose braces could read as a placeholder.
+# An account, a client's row and the realm's switch are changed by SQL where no fixture has a member for it, and changed
+# back in the teardown. The token comes first in such a setup: the change is what happened to the account since.
+#
+# No scenario reaches the failures of the stores (server_error.*), which a replay cannot make fail, nor the two exits
+# whose scenario says `skip`: misdirected_request.realm_deleted and invalid_token.delegated.
+schema: delurio-graph/0
+kind: binding
+flow: core.registration-dcr
+extends: ../../../bindings/server.binding.yaml # written by #565
+
+vars:
+  pkce:
+    # a throwaway pair, for replays only: the challenge is the S256 of the verifier
+    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
+    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
+  # the password of every account of graphs/fixtures/users.sql: a throwaway, for replays only
+  password: replay-sign-in-throwaway-2026
+  registerRateLimit: 300
+  # the developer_id the new client's row must hold: none, unless the scenario sends a developer's token
+  owner: none
+  # what a scenario's setup and teardown write, in the realm master, the fixtures' own; the user is verified@
+  sql:
+    narrowCap: >-
+      UPDATE realms SET dynamic_registration_allowed_scopes = '["openid", "profile"]' WHERE name = 'master'
+    defaultCap: >-
+      UPDATE realms SET dynamic_registration_allowed_scopes = '["openid", "profile", "email", "offline_access"]'
+      WHERE name = 'master'
+    registrationOff: >-
+      UPDATE realms
+      SET policies = jsonb_set(policies, ARRAY['registration', 'dynamicRegistrationEnabled'], 'false')
+      WHERE name = 'master'
+    registrationOn: >-
+      UPDATE realms
+      SET policies = jsonb_set(policies, ARRAY['registration', 'dynamicRegistrationEnabled'], 'true')
+      WHERE name = 'master'
+    consent: >-
+      INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
+      SELECT '0199fa20-5e1a-7000-8000-000000000001', c.id, c.realm_id, '["openid", "profile"]'
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master' WHERE c.client_id = 'consent-web'
+      ON CONFLICT (user_id, oauth_client_id) WHERE revoked_at IS NULL DO NOTHING
+    scriptOff: UPDATE oauth_clients SET enabled = false WHERE client_id = 'registration-script'
+    scriptOn: UPDATE oauth_clients SET enabled = true WHERE client_id = 'registration-script'
+    scriptShortLived: UPDATE oauth_clients SET access_token_lifespan_seconds = 1 WHERE client_id = 'registration-script'
+    scriptLifespan: >-
+      UPDATE oauth_clients SET access_token_lifespan_seconds = NULL WHERE client_id = 'registration-script'
+    userOff: UPDATE users SET enabled = false WHERE id = '0199fa20-5e1a-7000-8000-000000000001'
+    userOn: UPDATE users SET enabled = true WHERE id = '0199fa20-5e1a-7000-8000-000000000001'
+    operatorVerified: >-
+      UPDATE users SET operator_verified_at = 1, operator_verified_by = 'operator_cli:replay'
+      WHERE id = '0199fa20-5e1a-7000-8000-000000000001'
+    notOperatorVerified: >-
+      UPDATE users SET operator_verified_at = NULL, operator_verified_by = NULL
+      WHERE id = '0199fa20-5e1a-7000-8000-000000000001'
+    unconfirmed: >-
+      UPDATE user_credentials SET credential_data = credential_data || jsonb_build_object('email_verified', false)
+      WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
+    confirmed: >-
+      UPDATE user_credentials SET credential_data = credential_data || jsonb_build_object('email_verified', true)
+      WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
+    # the primary credential as another kind left it, beside the password's own data, which `password` keeps
+    upstream: >-
+      UPDATE user_credentials SET provider_type = 'oidc_replay',
+      credential_data = credential_data || jsonb_build_object('kind', 'upstream', 'verified', true)
+      WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
+    uncheckedPasskey: >-
+      UPDATE user_credentials SET provider_type = 'webauthn', credential_data = credential_data || jsonb_build_object(
+      'public_key', 'cmVwbGF5', 'algorithm', -7, 'sign_count', 0, 'transports', '[]'::jsonb, 'backup_eligible', false,
+      'backed_up', false, 'aaguid', '00000000-0000-0000-0000-000000000000', 'user_verified', false, 'rp_id',
+      'sign-in.example', 'user_handle', 'cmVwbGF5', 'nickname', null, 'created_at', 1, 'last_used_at', null,
+      'sign_counter_regressed_at', null)
+      WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
+    unproved: >-
+      UPDATE user_credentials SET provider_type = 'replay_unproved' WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
+    password: >-
+      UPDATE user_credentials SET provider_type = 'password', credential_data = jsonb_build_object(
+      'password_hash', credential_data -> 'password_hash', 'email_verified', true)
+      WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
+    ownedClients: >-
+      INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris, developer_id)
+      SELECT c.realm_id, 'registration-owned-' || n, c.client_secret_hash, 'Registration replay owned client',
+      c.redirect_uris, '0199fa20-5e1a-7000-8000-000000000001'
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master', generate_series(1, 100) AS n
+      WHERE c.client_id = 'consent-web'
+    noOwnedClients: DELETE FROM oauth_clients WHERE client_id LIKE 'registration-owned-%'
+
+  # a node script, with no brace in it, as a brace would start a placeholder; core.token's binding has the same
+  script:
+    # a DPoP proof of a new key, for a POST: <htu>
+    proof: >-
+      const c = require('node:crypto'), o = Object.fromEntries, pair = c.generateKeyPairSync('ec', o([['namedCurve',
+      'P-256']])), part = (v) => Buffer.from(JSON.stringify(o(v))).toString('base64url'), text = part([['typ',
+      'dpop+jwt'], ['alg', 'ES256'], ['jwk', pair.publicKey.export(o([['format', 'jwk']]))]]) + '.' + part([['htm',
+      'POST'], ['htu', process.argv[1]], ['iat', Math.floor(Date.now() / 1000)], ['jti', c.randomUUID()]]);
+      process.stdout.write(text + '.' + c.sign('sha256', Buffer.from(text), o([['key', pair.privateKey],
+      ['dsaEncoding', 'ieee-p1363']])).toString('base64url'))
+
+accounts:
+  verified: { email: verified@sign-in.example } # enabled, address confirmed (graphs/fixtures/users.sql)
+  noPrimary: { email: no-primary@sign-in.example } # its one credential is not its primary one
+
+signIn:
+  # by the sign-in of an authorization request, whose own end, a code or the consent page, is left alone
+  - request:
+      url: /oauth/authorize
+      query:
+        response_type: code
+        client_id: consent-web
+        redirect_uri: https://consent-web.example/callback
+        scope: openid profile
+        code_challenge: '{pkce.challenge}'
+        code_challenge_method: S256
+    keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
+  - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+    keep: { interaction: stdout }
+  - request: { url: '/interaction/v1-rc.0/{interaction}' }
+    keep: { csrf: body.csrf }
+  - request:
+      method: POST
+      url: '/interaction/v1-rc.0/{interaction}/answer'
+      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+      json:
+        { type: 'urn:qauth:ia:identifier:v1-rc.0', csrf: '{csrf}', login_hint: '{account.email}' }
+  - request: { url: '/interaction/v1-rc.0/{interaction}' }
+    keep: { csrf: body.csrf }
+  - request:
+      method: POST
+      url: '/interaction/v1-rc.0/{interaction}/answer'
+      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+      json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
+
+events:
+  REGISTER:
+    - request:
+        method: POST
+        url: /oauth/register
+        json:
+          client_name: Registration replay client
+          redirect_uris: ['http://127.0.0.1/callback']
+          scope: openid profile
+      keep: { clientId: body.client_id }
+
+effects:
+  # the row beside the answer: the owner is the token's, the scopes are the realm's to allow, and the secret is a hash
+  create:
+    - run:
+        - psql
+        - '{databaseUrl}'
+        - --set
+        - ON_ERROR_STOP=1
+        - --tuples-only
+        - --no-align
+        - --command
+        - >-
+          SELECT 'owner ' || coalesce(developer_id::text, 'none') || ', scopes ' || scopes::text || ', secret ' ||
+          split_part(client_secret_hash, '$', 2) || ', environment ' || environment
+          FROM oauth_clients WHERE client_id = '{clientId}'
+      expect: 'owner {owner}, scopes ["openid", "profile"], secret argon2id, environment production'
+
+states:
+  # what flow.yaml says in words, as a value the answer is held to
+  registered.public:
+    response:
+      body: '/^(?=.*"client_id":"[0-9a-f-]+")(?=.*"client_id_issued_at":[0-9]+)(?=.*"client_name":"Registration replay client")(?=.*"token_endpoint_auth_method":"none")(?=.*"scope":"openid profile")(?!.*client_secret)(?!.*argon2)/'
+  registered.confidential:
+    response:
+      body: '/^(?=.*"client_id":"[0-9a-f-]+")(?=.*"client_secret":"[0-9a-f]+")(?=.*"client_secret_expires_at":0)(?=.*"token_endpoint_auth_method":"client_secret_basic")(?=.*"scope":"openid profile")(?!.*argon2)/'
+  too_many_requests.register_limit:
+    response:
+      headers: { Retry-After: '/^[0-9]+$/' }
+      body: { error_description: '/^Rate limit exceeded, retry in .+$/' }
+  invalid_request.malformed_body:
+    response:
+      body: { error_description: '/^Body is not valid JSON/' }
+  invalid_client_metadata.schema:
+    response:
+      body: { error_description: '/^\/client_name: /' }
+  invalid_redirect_uri.schema:
+    response:
+      body: { error_description: '/^\/redirect_uris\/0: /' }
+  invalid_token.unverified:
+    response:
+      headers:
+        WWW-Authenticate: '/^Bearer realm="OAuth", error="invalid_token", error_description="Invalid JWT token/'
+      body: { error_description: '/^Invalid JWT token/' }
+  access_denied.client_limit:
+    response:
+      body:
+        error_description: 'Client limit reached: a developer may own at most 100 clients'
+  invalid_client_metadata.post_logout_redirect_uri:
+    response:
+      body:
+        error_description: 'post_logout_redirect_uris: http:// redirect_uri is only permitted for loopback addresses'
+  invalid_client_metadata.backchannel_logout_uri_form:
+    response:
+      body: { error_description: backchannel_logout_uri must use https }
+  invalid_client_metadata.id_token_algorithm:
+    response:
+      body:
+        error_description: '/^id_token_signed_response_alg must be one of the algorithms this realm signs ID tokens with: /'
+  invalid_redirect_uri.unparseable:
+    response:
+      body: { error_description: not-a-uri is not a valid URI }
+  invalid_redirect_uri.scheme:
+    response:
+      body: { error_description: '/^unsupported scheme: ftp: /' }
+  invalid_redirect_uri.response_parameter:
+    response:
+      body:
+        error_description: 'redirect_uri must not carry the authorization response parameter  code  in its query'
+
+scenarios:
+  publicClient:
+    # the main story: an MCP client registers itself, with no secret and no owner
+    given:
+      gate: open
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    walks: [[REGISTER]]
+
+  confidentialClient:
+    # a client that authenticates with a secret: it gets the secret, and the row holds its hash
+    given:
+      gate: open
+      caller: anonymous
+      client: other
+      authMethod: secret
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { token_endpoint_auth_method: client_secret_basic }
+    walks: [[REGISTER]]
+
+  scopesBeyondTheCap:
+    # a realm that lets a dynamic client hold openid and profile alone: the scope beyond them, and one of the
+    # reserved namespace, are dropped, and the client is registered. The realm's list is set here and not in the
+    # seed manifest, whose `policies` would replace every policy of the realm master for every other flow
+    given:
+      gate: open
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: beyondCap
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.narrowCap}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.defaultCap}']
+    request:
+      json: { scope: 'openid profile email qauth:developer:write' }
+    walks: [[REGISTER]]
+
+  anonymousAgent:
+    # an agent client with no token: it has no owner, so none is checked
+    given:
+      gate: open
+      caller: anonymous
+      client: agent
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { is_agent: true }
+    walks: [[REGISTER]]
+
+  ownedClient:
+    # a developer's token: the developer owns the client
+    given:
+      gate: open
+      caller: developer
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: confirmedPassword
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    vars: { owner: '0199fa20-5e1a-7000-8000-000000000001' }
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
+
+  ownedAgent:
+    # an agent client of a developer whose address is confirmed
+    given:
+      gate: open
+      caller: developer
+      client: agent
+      authMethod: none
+      scopes: permitted
+      primary: confirmedPassword
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    vars: { owner: '0199fa20-5e1a-7000-8000-000000000001' }
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+      json: { is_agent: true }
+    walks: [[REGISTER]]
+
+  operatorVerifiedOwner:
+    # an account an operator verified, whose address is not confirmed
+    given:
+      gate: open
+      caller: developer
+      client: agent
+      authMethod: none
+      scopes: permitted
+      primary: unconfirmedPassword
+      operatorVerified: true
+      clientCount: below
+    as: verified
+    vars: { owner: '0199fa20-5e1a-7000-8000-000000000001' }
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unconfirmed}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.operatorVerified}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.confirmed}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.notOperatorVerified}']
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+      json: { is_agent: true }
+    walks: [[REGISTER]]
+
+  operatorVerifiedUpstreamOwner:
+    # the same for an account an upstream provider made, which the realm does not have
+    given:
+      gate: open
+      caller: developer
+      client: agent
+      authMethod: none
+      scopes: permitted
+      primary: unvouchedUpstream
+      operatorVerified: true
+      clientCount: below
+    as: verified
+    vars: { owner: '0199fa20-5e1a-7000-8000-000000000001' }
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.upstream}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.operatorVerified}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.notOperatorVerified}']
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+      json: { is_agent: true }
+    walks: [[REGISTER]]
+
+  unknownHost:
+    # a host that names no realm
+    given:
+      gate: unknownHost
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      headers: { Host: nobody.invalid }
+    walks: [[REGISTER]]
+
+  overTheLimit:
+    # an address that has used up its registrations, with requests that register nothing; its counters are deleted
+    # after
+    given:
+      gate: rateLimited
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    setup:
+      - request: { method: POST, url: /oauth/register, json: { redirect_uris: [] } }
+        repeat: '{registerRateLimit}'
+    teardown:
+      - run:
+          - valkey-cli
+          - -u
+          - '{cacheUrl}'
+          - EVAL
+          - for _, key in ipairs(redis.call('KEYS', ARGV[1])) do redis.call('DEL', key) end
+          - '0'
+          - fastify-rate-limit-POST/oauth/register-*
+    walks: [[REGISTER]]
+
+  otherMediaType:
+    # a body that is neither JSON nor a form
+    given:
+      gate: unsupportedMedia
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      headers: { Content-Type: text/xml }
+      json: null
+      body: <client/>
+    walks: [[REGISTER]]
+
+  bodyTooLarge:
+    # a body over 1 MiB: the name alone is that long
+    given:
+      gate: bodyTooLarge
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    setup:
+      - run: [node, --eval, "process.stdout.write('a'.repeat(1024 * 1024))"]
+        keep: { overTheBound: stdout }
+    request:
+      json: { client_name: '{overTheBound}' }
+    walks: [[REGISTER]]
+
+  malformedBody:
+    # a JSON body that does not parse
+    given:
+      gate: bodyMalformed
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      headers: { Content-Type: application/json }
+      json: null
+      body: '['
+    walks: [[REGISTER]]
+
+  schemaRefused:
+    # an empty client_name
+    given:
+      gate: schemaRefused
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { client_name: '' }
+    walks: [[REGISTER]]
+
+  redirectUrisSchemaRefused:
+    # an empty redirect URI
+    given:
+      gate: redirectUrisSchemaRefused
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: [''] }
+    walks: [[REGISTER]]
+
+  noBearerToken:
+    # an Authorization header with no Bearer token: refused, not registered without an owner
+    given:
+      gate: open
+      caller: missingToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      headers: { Authorization: Basic cmVwbGF5OnJlcGxheQ== }
+    walks: [[REGISTER]]
+
+  unverifiedToken:
+    # a token that is no JWT
+    given:
+      gate: open
+      caller: unverifiedToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      headers: { Authorization: Bearer not-a-token }
+    walks: [[REGISTER]]
+
+  expiredToken:
+    # a management token past its lifetime, which its client's row makes one second
+    given:
+      gate: open
+      caller: expiredToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptShortLived}']
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:read
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [sleep, '2']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptLifespan}']
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
+
+  revokedToken:
+    # a developer's token whose authorization code was used again
+    given:
+      gate: open
+      caller: revokedToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      # the code a second time: what the grant issued is revoked with it
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
+
+  dpopBoundToken:
+    # a token bound to a DPoP key, sent as a Bearer token
+    given:
+      gate: open
+      caller: dpopBoundToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:read
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { proof: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { DPoP: '{proof}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
+
+  otherClientToken:
+    # a token of a client that may not use the management API
+    given:
+      gate: open
+      caller: otherClientToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: consent-web
+            redirect_uri: https://consent-web.example/callback
+            scope: openid profile
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { code: location.query.code }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://consent-web.example/callback
+            client_id: consent-web
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
+
+  delegatedToken:
+    # a token that acts for an agent
+    given:
+      gate: open
+      caller: delegatedToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    skip: >-
+      the token exchange alone writes an act claim, and the database refuses that grant on a client of the
+      management API: the check is a second line of defence
+
+  otherAudienceToken:
+    # a management client's token for the client itself: its request named no resource
+    given:
+      gate: open
+      caller: otherAudienceToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: openid
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
+
+  inactiveClientToken:
+    # a token of a management client that its operator switched off since
+    given:
+      gate: open
+      caller: inactiveClientToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:read
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptOff}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptOn}']
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
+
+  inactiveSubjectToken:
+    # a token of a developer whose account was disabled since
+    given:
+      gate: open
+      caller: inactiveSubjectToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userOff}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userOn}']
+      - run: [sleep, '2'] # a token of the second after the disabling is refused too, in whole seconds
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
+
+  readOnlyToken:
+    # a management token that may read and not write
+    given:
+      gate: open
+      caller: readOnlyToken
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:read
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
+
+  realmDeleted:
+    # a realm deleted while the server still keeps its row
+    given:
+      gate: realmDeleted
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    skip: >-
+      the replay's one realm cannot be deleted under the other scenarios
+
+  registrationOff:
+    # a realm that takes no dynamic registrations; the endpoint reads the realm's row, so nothing waits
+    given:
+      gate: registrationOff
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.registrationOff}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.registrationOn}']
+    walks: [[REGISTER]]
+
+  codeWithoutItsResponseType:
+    # the authorization_code grant without the code response type
+    given:
+      gate: codeResponseMissing
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { grant_types: [authorization_code], response_types: [] }
+    walks: [[REGISTER]]
+
+  responseTypeWithoutTheCodeGrant:
+    # the code response type without the authorization_code grant
+    given:
+      gate: codeGrantMissing
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { grant_types: [refresh_token], response_types: [code] }
+    walks: [[REGISTER]]
+
+  noRedirectUri:
+    # a client of the code grant with no redirect URI
+    given:
+      gate: redirectUriMissing
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: null }
+    walks: [[REGISTER]]
+
+  redirectUriWithATab:
+    # a tab in a redirect URI
+    given:
+      gate: redirectUriLineBreak
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: ["https://replay.example/\tcallback"] }
+    walks: [[REGISTER]]
+
+  redirectUriNotAscii:
+    # a character outside ASCII in a redirect URI
+    given:
+      gate: redirectUriCharacters
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: ["https://replay.example/caf\u00e9"] }
+    walks: [[REGISTER]]
+
+  redirectUriNoUri:
+    # a redirect URI that is no URI
+    given:
+      gate: redirectUriUnparseable
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: [not-a-uri] }
+    walks: [[REGISTER]]
+
+  redirectUriWithAFragment:
+    # a fragment in a redirect URI
+    given:
+      gate: redirectUriFragment
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: ['https://replay.example/callback#fragment'] }
+    walks: [[REGISTER]]
+
+  redirectUriNotShown:
+    # a host name of a label the consent page could not show
+    given:
+      gate: redirectUriTarget
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: ['https://not_a_label.example/callback'] }
+    walks: [[REGISTER]]
+
+  redirectUriPlainHttp:
+    # plain http to a host that is not loopback
+    given:
+      gate: redirectUriPlainHttp
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: ['http://replay.example/callback'] }
+    walks: [[REGISTER]]
+
+  redirectUriOtherScheme:
+    # a scheme that is no private-use one
+    given:
+      gate: redirectUriScheme
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: ['ftp://replay.example/callback'] }
+    walks: [[REGISTER]]
+
+  redirectUriWithACode:
+    # a redirect URI whose query holds a code already
+    given:
+      gate: redirectUriResponseParameter
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { redirect_uris: ['https://replay.example/callback?code=replay'] }
+    walks: [[REGISTER]]
+
+  postLogoutUriRefused:
+    # a post-logout redirect URI on plain http
+    given:
+      gate: postLogoutUriRefused
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { post_logout_redirect_uris: ['http://replay.example/signed-out'] }
+    walks: [[REGISTER]]
+
+  logoutUriForm:
+    # a back-channel logout URI on plain http
+    given:
+      gate: logoutUriForm
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { backchannel_logout_uri: 'http://replay.example/logout' }
+    walks: [[REGISTER]]
+
+  publicClientCredentials:
+    # the client_credentials grant for a client with no secret
+    given:
+      gate: publicClientCredentials
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { grant_types: [client_credentials], response_types: [] }
+    walks: [[REGISTER]]
+
+  publicTokenExchange:
+    # the token-exchange grant for a client with no secret
+    given:
+      gate: publicTokenExchange
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { grant_types: ['urn:ietf:params:oauth:grant-type:token-exchange'], response_types: [] }
+    walks: [[REGISTER]]
+
+  logoutUriNotPublic:
+    # a back-channel logout URI that leads to the server itself
+    given:
+      gate: logoutUriDestination
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { backchannel_logout_uri: 'https://127.0.0.1/logout' }
+    walks: [[REGISTER]]
+
+  otherIdTokenAlgorithm:
+    # an ID-token algorithm the realm has no key of
+    given:
+      gate: idTokenAlgorithm
+      caller: anonymous
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    request:
+      json: { id_token_signed_response_alg: ML-DSA-44 }
+    walks: [[REGISTER]]
+
+  unconfirmedOwner:
+    # an agent client of a developer whose address was never confirmed
+    given:
+      gate: open
+      caller: developer
+      client: agent
+      authMethod: none
+      scopes: permitted
+      primary: unconfirmedPassword
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unconfirmed}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.confirmed}']
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+      json: { is_agent: true }
+    walks: [[REGISTER]]
+
+  uncheckedPasskeyOwner:
+    # of a developer whose account a passkey made, registered without user verification
+    given:
+      gate: open
+      caller: developer
+      client: agent
+      authMethod: none
+      scopes: permitted
+      primary: uncheckedPasskey
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.uncheckedPasskey}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+      json: { is_agent: true }
+    walks: [[REGISTER]]
+
+  unvouchedUpstreamOwner:
+    # of a developer whose account an upstream provider made, which the realm does not have
+    given:
+      gate: open
+      caller: developer
+      client: agent
+      authMethod: none
+      scopes: permitted
+      primary: unvouchedUpstream
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.upstream}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+      json: { is_agent: true }
+    walks: [[REGISTER]]
+
+  unprovedOwner:
+    # of a developer whose account was made with a credential that proves nothing
+    given:
+      gate: open
+      caller: developer
+      client: agent
+      authMethod: none
+      scopes: permitted
+      primary: other
+      operatorVerified: false
+      clientCount: below
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unproved}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+      json: { is_agent: true }
+    walks: [[REGISTER]]
+
+  noPrimaryOwner:
+    # of a developer whose account holds no primary credential
+    given:
+      gate: open
+      caller: developer
+      client: agent
+      authMethod: none
+      scopes: permitted
+      primary: none
+      operatorVerified: false
+      clientCount: below
+    as: noPrimary
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+      json: { is_agent: true }
+    walks: [[REGISTER]]
+
+  clientLimit:
+    # a developer who owns the maximum of clients
+    given:
+      gate: open
+      caller: developer
+      client: other
+      authMethod: none
+      scopes: permitted
+      primary: confirmedPassword
+      operatorVerified: false
+      clientCount: reached
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:write
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownedClients}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noOwnedClients}']
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
