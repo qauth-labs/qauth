@@ -1615,7 +1615,7 @@ scenarios:
     setup:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.developmentConsent}']
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.development}']
-      - run: [sleep, '121'] # the server keeps its realms for 30 seconds, and a sign-in is fresh for two minutes
+      - run: [sleep, '121'] # the server keeps its realms for 30 seconds, and a sign-in is fresh for its default window of two minutes
     teardown:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.production}']
       - run: [sleep, '31'] # the server keeps its realms for 30 seconds

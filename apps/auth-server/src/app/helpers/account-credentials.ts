@@ -14,8 +14,8 @@ import {
 } from './credential-removal';
 import type { EngineMailer } from './engine-mail';
 import { ACCOUNT_PAGES_ENGINE_CLIENT_ID } from './interaction-record';
-import { secondFactorRequiredOf } from './mfa-policy';
 import { requestRealm } from './request-realm';
+import { secondFactorRequiredOf } from './sign-in-policy';
 import { emitUserEvent } from './user-events';
 
 export type { CredentialTarget } from './account-operation-guard';

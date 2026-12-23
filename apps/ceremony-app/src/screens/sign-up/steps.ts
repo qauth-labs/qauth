@@ -20,14 +20,18 @@ export const WEBAUTHN_CREATE_STEP = 'urn:qauth:ia:webauthn_create:v1-rc.0' satis
  * `webauthn_create` the Interaction API offers `identifier` only as a passkey
  * sign-up's way to an email address, never as the account switch
  * (`interaction-switch.ts`), so an enrolment after a sign-in, or the passkey a
- * recovery code binds, is never read as a sign-up.
+ * recovery code binds, is never read as a sign-up. A realm that allows no
+ * password (`signIn.methods`, #1504) takes no address: there the way back to
+ * the sign-in (`sign_in`), which only a registration's first step has, says so.
  */
 export function isPasskeyFirstRegistration(interaction: {
   readonly step: string;
   readonly alternatives: readonly string[];
 }): boolean {
   return (
-    interaction.step === WEBAUTHN_CREATE_STEP && offers(interaction.alternatives, IDENTIFIER_STEP)
+    interaction.step === WEBAUTHN_CREATE_STEP &&
+    (offers(interaction.alternatives, IDENTIFIER_STEP) ||
+      offers(interaction.alternatives, SIGN_IN_STEP))
   );
 }
 

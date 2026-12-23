@@ -211,11 +211,12 @@ nodes:
     text: { oneOf: [PasswordReset.factor.heading.passkey, PasswordReset.factor.heading.totp] }
     in: [offeringFactor, factorRefused]
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
-  # Why the mailed code is not enough: the account is protected by more than its password.
+  # Why the mailed code is not enough. The passkey's lead names no password: the same page starts
+  # a sign-in where the realm allows only passkeys (#1504).
   factorLead:
     type: text
     component: Text
-    text: { key: PasswordReset.factor.lead }
+    text: { oneOf: [PasswordReset.factor.leadPasskey, PasswordReset.factor.lead] }
     in: [offeringFactor, factorRefused]
     when: factorDrawn
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx

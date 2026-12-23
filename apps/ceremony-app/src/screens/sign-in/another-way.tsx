@@ -11,6 +11,7 @@ import { RECOVERY_CODE_STEP } from '../recovery/steps';
 import type { ScreenProps } from '../registry';
 import { TOTP_STEP, WEBAUTHN_GET_STEP } from '../reset/steps';
 import { TotpForm } from '../reset/totp-form';
+import { WALLET_STEP } from '../wallet/steps';
 import { type MethodFormProps, PasswordForm } from './password-form';
 import { IDENTIFIER_STEP, methodAlternatives, PASSWORD_STEP, UPSTREAM_STEP } from './steps';
 
@@ -54,7 +55,8 @@ const NEEDS_SCRIPT: ReadonlySet<string> = new Set([WEBAUTHN_GET_STEP]);
  * TOTP code is a second factor, which proves an account the transaction
  * already holds. The passkey-first page (#652) holds no identifier either:
  * its address form leads to the password. Nor does a refused upstream
- * sign-in's (`upstream`), which is offered before anyone is named.
+ * sign-in's (`upstream`), which is offered before anyone is named, or the
+ * wallet's page (`wallet`).
  */
 const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([PASSWORD_STEP, TOTP_STEP]);
 
@@ -83,6 +85,7 @@ export function drawnMethods(interaction: ScreenProps['interaction']): StepName[
   const noIdentifier =
     interaction.step === IDENTIFIER_STEP ||
     interaction.step === UPSTREAM_STEP ||
+    interaction.step === WALLET_STEP ||
     isPasskeyFirst(interaction);
   return methodAlternatives(interaction.alternatives).filter(
     (step) =>

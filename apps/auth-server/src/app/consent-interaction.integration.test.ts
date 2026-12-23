@@ -24,7 +24,7 @@ import {
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
-import { REDIS_KEYS, STEP_UP_FRESH_AUTH_WINDOW_MS } from './constants';
+import { REDIS_KEYS } from './constants';
 
 /**
  * THE CONSENT STEP OF THE INTERACTION API (#629, ADR-019 Decision 6), end to
@@ -58,8 +58,8 @@ import { REDIS_KEYS, STEP_UP_FRESH_AUTH_WINDOW_MS } from './constants';
  */
 
 const MINUTE = 60_000;
-/** Past the fresh-sign-in window a dangerous scope, `prompt=login` and a native profile need. */
-const STALE_MS = STEP_UP_FRESH_AUTH_WINDOW_MS + MINUTE;
+/** Past the default window (two minutes) of the fresh sign-in a dangerous scope, `prompt=login` and a native profile need. */
+const STALE_MS = 3 * MINUTE;
 const EMAIL = 'consent-interaction@example.test';
 const ORIGIN = 'https://auth.example.com';
 const CLIENT_ID = 'consent-notes-app';

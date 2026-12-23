@@ -176,7 +176,9 @@ describe("the reset's factor page", () => {
     const html = await page(factorRead('webauthn_get'));
     expect(title(html)).toBe('Sign in');
     expect(html).toContain('>Use your passkey</h1>');
-    expect(html).toContain('protected by more than its password');
+    // The page of a sign-in in a realm that allows only passkeys as well (#1504).
+    expect(html).toContain('Confirm it’s you to go on.');
+    expect(html).not.toContain('protected by more than its password');
     // The passkey's own control (#652), in the page's passkey slot, hidden until its script runs.
     expect(answeredSteps(html)).toEqual(['webauthn_get', 'recovery_code']);
     expect(html).toMatch(/<div data-slot="passkey">.*?data-passkey-control="" hidden=""/s);

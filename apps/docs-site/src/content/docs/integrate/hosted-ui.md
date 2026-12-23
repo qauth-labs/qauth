@@ -104,7 +104,9 @@ path to another rather than pages.
 
 The first step asks for the email address, with the realm's other ways in
 beside it. While passkeys are on (`WEBAUTHN_ENABLED`) and the request has no
-`login_hint`, it asks for a passkey first and offers the address beside it.
+`login_hint`, it asks for a passkey first and offers the address beside it. A
+realm with passkey-first off (`signIn.passkeyFirst`) asks for the address first
+and offers the passkey beside it.
 
 - **One answer for every address.** The steps, the messages and the errors of
   an address that has an account and one that has none are the same, up to the
@@ -117,6 +119,39 @@ beside it. While passkeys are on (`WEBAUTHN_ENABLED`) and the request has no
 - **Too many wrong answers** make the next one wait. The page says until when.
   The limits are the operator's
   ([Observability](/operate/observability/#per-account-failure-ladder)).
+
+### The realm's sign-in methods
+
+A realm allows one or more of the password, the passkey, the wallet and the
+upstream providers (`signIn.methods`, every one of them by default; the admin
+console's "Sign-in methods" screen). The policy is read on every step, so a
+change reaches the sign-ins that are under way.
+
+- **A method the realm does not allow is not offered and not accepted**, on the
+  hosted pages and at the
+  [authorization challenge endpoint](/integrate/first-party-login/) alike. An
+  answer that uses one is not checked, however right it is, and the person gets
+  a step the realm allows. A sign-in that already used the method ends, and the
+  person starts again.
+- **Nothing sets one up either.** Without passwords there is no password reset,
+  and a sign-up makes a passkey alone. Without passkeys no passkey is offered
+  after a sign-in. A realm that allows neither takes no sign-up but the one
+  an upstream provider starts.
+- **The accounts keep what they have.** Turning a method off deletes no
+  password, passkey or link. An account whose only method is turned off cannot
+  sign in until the realm allows it again. An account that holds a passkey still
+  has to prove more than its password: in a realm that turned passkeys off, it
+  signs in with the password and a recovery code. The console says so before the
+  change is saved. On the account page, that sign-in may remove the passkey, which
+  no longer signs in; until it does, the changes that ask for the passkey, such as a
+  new password or new recovery codes, stay closed to it.
+- **The operator realm keeps passkeys.** Its admins sign in and approve with
+  nothing else, so a change that takes the passkey away there is refused.
+
+Turning a method off ends no session and no token: a person who signed in with
+it stays signed in until the session ends.
+
+### The session
 
 The sign-in sets the session cookie `__Host-qauth_session` with a new session
 id. The session lives until its absolute end: `SESSION_COOKIE_TTL` from the
@@ -131,10 +166,15 @@ ends every browser session of the user.
 A request asks for a sign-in although the browser has a session when it carries
 `prompt=login`, when the session's sign-in is older than its `max_age`, or when
 it asks for a dangerous scope (`write:*`, `agent:admin`, `agent:exec`, every
-`qauth:admin:*`) and the sign-in is more than two minutes old. The person signs
-in again to the account of the session, whose address is filled in, and the
-request goes on. The same rule is checked again when the code is issued: a
-consent left open too long leads to a sign-in, not to a code.
+`qauth:admin:*`) and the sign-in is older than the realm's step-up window. The
+person signs in again to the account of the session, whose address is filled in,
+and the request goes on. The same rule is checked again when the code is issued:
+a consent left open too long leads to a sign-in, not to a code.
+
+The step-up window is the realm's `signIn.stepUp.freshSignInSeconds`: two
+minutes by default, from one minute to one hour. A sign-in inside it also
+answers `prompt=login`. An app that needs an exact age sends `max_age`, which
+the window never widens.
 
 ### Several accounts, and the account chooser
 
@@ -339,7 +379,7 @@ consent, an administrative consent:
 - The waiver never covers an admin sign-in (#959). A first-party client that
   asks for a `qauth:admin:*` scope, such as an admin console asking for
   `qauth:admin:security`, shows this screen every time, and the code needs a
-  sign-in of the last two minutes, as for any dangerous scope below. The admin
+  sign-in inside the realm's step-up window, as for any dangerous scope below. The admin
   API checks the sign-in itself as well, whatever the client: it runs a
   security operation only on a token whose sign-in is at most 300 seconds old
   ([Security operations](/reference/security-operations/#fresh-sign-in)).
@@ -391,14 +431,15 @@ consent, an administrative consent:
 - A dangerous scope or `prompt=consent` shows this screen, as for any client,
   even when a stored consent covers the request. Under `prompt=none` such a
   request answers `login_required` when a fresh sign-in is due (a dangerous
-  scope on a sign-in more than two minutes old), else `consent_required`.
+  scope on a sign-in older than the realm's step-up window), else
+  `consent_required`.
 - A client whose profile is `native_backend`, the backend of a native app, has
   every request treated as `prompt=login`, whatever the request says: a
   browser that already holds a session meets the sign-in unless its sign-in
-  is less than two minutes old, and `prompt=none` answers `login_required`
+  is inside the realm's step-up window, and `prompt=none` answers `login_required`
   however recent the sign-in. Allowing the consent step for such a client asks for
   the same fresh sign-in. So a native app's browser leg completes only on a
-  sign-in of the last two minutes, the window `prompt=login` gives every
+  sign-in inside that window, the one `prompt=login` gives every
   client, never on an older session. Its own `prompt=consent` still shows this
   screen.
 

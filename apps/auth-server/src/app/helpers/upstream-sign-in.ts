@@ -71,13 +71,18 @@ import { realmRateLimitKey } from './realm-rate-limit';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { roundEnvironment } from './round-limits';
+import { signInMethodAllowed } from './sign-in-policy';
 import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import { finishHeldUpstreamLink, type UpstreamLinkRefusal } from './upstream-links';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { mappedUpstreamAttributes } from './upstream-mappers';
 import { sendUpstreamPage, upstreamErrorPage, upstreamWaitingPage } from './upstream-pages';
-import type { RealmUpstreamProviderOf, UpstreamProviderCatalog } from './upstream-providers';
+import {
+  allowedUpstreamProvider,
+  type RealmUpstreamProviderOf,
+  type UpstreamProviderCatalog,
+} from './upstream-providers';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -738,7 +743,12 @@ export async function decideUpstreamLinkChoice(
     ...(link.mapped === undefined ? {} : { mapped: link.mapped }),
   };
   try {
+    const realm = requestRealm(request);
+    const provider = await allowedUpstreamProvider(fastify, input.catalog, realm.id, link.provider);
     if (input.decision === 'link') {
+      // The realm turned upstream sign-in off since the provider proved the
+      // identity (#1504), or the provider: there is nothing to link.
+      if (provider === undefined) throw new UpstreamSignInRefusal('upstream_unavailable');
       return linkSignInDecision(
         reply,
         await input.engine.advance(null, null, input.context(receivedAt, { linking: true })),
@@ -749,8 +759,6 @@ export async function decideUpstreamLinkChoice(
     if (!link.create || state.purpose !== 'authorization') {
       throw new InvalidAnswerError('the step offered no new account');
     }
-    const realm = requestRealm(request);
-    const provider = await input.catalog.find(realm.id, link.provider);
     if (provider?.method.type !== link.provider) {
       throw new UpstreamSignInRefusal('upstream_unavailable');
     }
@@ -936,6 +944,10 @@ export function upstreamRouteHost(
     // The provider of the callback's type in the realm, for a callback this
     // browser started: its name goes on the refused step.
     const provider = pending === undefined ? undefined : await providerOf(method, request);
+    // The realm may have turned upstream sign-in off while the person was at
+    // the provider (#1504): its proof then finds no account and creates none.
+    const allowed =
+      provider !== undefined && (await signInMethodAllowed(fastify, realm.id, 'upstream'));
 
     /**
      * End the callback for a refusal: recorded as `user.sign_in_failed` with
@@ -1037,7 +1049,7 @@ export function upstreamRouteHost(
           completion.reason === 'upstream_unavailable' ? 'provider_unavailable' : 'provider_error',
       });
     }
-    if (provider === undefined) return refuse('upstream_unavailable');
+    if (provider === undefined || !allowed) return refuse('upstream_unavailable');
 
     const subject = subjectOf(completion.identity);
     if (subject === undefined) return refuse('invalid_response');

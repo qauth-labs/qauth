@@ -7,6 +7,7 @@ import { pageQuerySchema } from '../../api-conventions/paging';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
+import { passkeysAllowed } from '../../helpers/sign-in-policy';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -207,7 +208,7 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: 'Require an action of an account',
         description:
-          'Requires the action of the account at its next sign-in (#700): after every factor the sign-in needs and the verification of its address, the sign-in asks for a new password, the set-up of an authenticator app or a passkey before it completes. An account that holds a usable authenticator app or a passkey has done setup_mfa, and one that holds a passkey setup_passkey: the sign-in clears it. A write, needing users.write: it adds a duty and takes no protection away. Idempotent: an account that owes the action already keeps its first request, and changed is false. complete_profile is refused 409 until the realm has a user profile schema, and setup_passkey while this server signs in with no passkey (WEBAUTHN_ENABLED off). An account the realm does not hold is 404; a service account’s account and one that holds an admin grant are refused 409.',
+          'Requires the action of the account at its next sign-in (#700): after every factor the sign-in needs and the verification of its address, the sign-in asks for a new password, the set-up of an authenticator app or a passkey before it completes. An account that holds a usable authenticator app or a passkey has done setup_mfa, and one that holds a passkey setup_passkey: the sign-in clears it. A write, needing users.write: it adds a duty and takes no protection away. Idempotent: an account that owes the action already keeps its first request, and changed is false. complete_profile is refused 409 until the realm has a user profile schema, and setup_passkey while this server signs in with no passkey (WEBAUTHN_ENABLED off) or the realm does not allow passkeys (signIn.methods). An account the realm does not hold is 404; a service account’s account and one that holds an admin grant are refused 409.',
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params: accountParams,
         body: addBodySchema,
@@ -221,7 +222,7 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
       const { action } = request.body;
       const tx = adminTransaction(request);
       await requireActionableAccount(request.server, realmId, userId, tx);
-      requireAskableAction(action, request.server);
+      await requireAskableAction(action, () => passkeysAllowed(request.server, realmId, tx));
       const requestedBy = adminEventActor(caller);
       const changed = await request.server.repositories.userRequiredActions.add(
         { realmId, userId, action, source: 'admin', requestedBy },
@@ -301,7 +302,7 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: 'Require an action of every member of a group',
         description:
-          "Requires the action of every member of the group at the next sign-in (#700), as a job, and answers 202 with it and its address in Location: groups.requiredActionJobs.get reads its progress and its result. The job reads the members after the call, in batches, and asks the action of each who owes it not yet; a member who owes it already keeps the first request, and a service account's account or one that holds an admin grant is skipped. Idempotent: asked again once it completed, a new job adds nothing it added; asked while the same job runs, it answers that job and starts none. A job no batch moved for a minute stopped with its process, and this call takes it over from where it stopped. A write, needing users.write and groups.read. complete_profile is refused 409 until the realm has a user profile schema, and setup_passkey while this server signs in with no passkey (WEBAUTHN_ENABLED off). A group the realm does not hold, another realm's included, is 404.",
+          "Requires the action of every member of the group at the next sign-in (#700), as a job, and answers 202 with it and its address in Location: groups.requiredActionJobs.get reads its progress and its result. The job reads the members after the call, in batches, and asks the action of each who owes it not yet; a member who owes it already keeps the first request, and a service account's account or one that holds an admin grant is skipped. Idempotent: asked again once it completed, a new job adds nothing it added; asked while the same job runs, it answers that job and starts none. A job no batch moved for a minute stopped with its process, and this call takes it over from where it stopped. A write, needing users.write and groups.read. complete_profile is refused 409 until the realm has a user profile schema, and setup_passkey while this server signs in with no passkey (WEBAUTHN_ENABLED off) or the realm does not allow passkeys (signIn.methods). A group the realm does not hold, another realm's included, is 404.",
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params: groupParams,
         body: jobCreateBodySchema,
@@ -322,7 +323,7 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         tx
       );
       if (group === undefined) throw new NotFoundError(GROUP_ENTITY, groupId);
-      requireAskableAction(action, request.server);
+      await requireAskableAction(action, () => passkeysAllowed(request.server, realmId, tx));
       const running = await jobs.findRunningJob(realmId, group.id, action, tx);
       let job = running;
       let run = false;

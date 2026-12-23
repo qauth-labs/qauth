@@ -1,5 +1,5 @@
 {
-  "policySchemaVersion": "1-rc.4",
+  "policySchemaVersion": "1-rc.5",
   "description": "The realm policy settings, generated from the realm policy schema (libs/server/realm-policy): what the admin console shows beside each setting. Never edited by hand.",
   "settings": [
     {
@@ -200,7 +200,7 @@
     },
     {
       "path": "signIn.methods",
-      "summary": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered.",
+      "summary": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; one left out is neither offered nor accepted, and an account with no other method cannot sign in.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
       "default": [
         "password",
@@ -247,7 +247,7 @@
     },
     {
       "path": "signIn.passkeyFirst",
-      "summary": "Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first.",
+      "summary": "Whether the hosted sign-in asks for a passkey first, with the address and password beside it, while passkeys are allowed; when off, it starts at the address, with the passkey beside it.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
       "default": true,
       "secret": false,
@@ -265,7 +265,7 @@
     },
     {
       "path": "signIn.stepUp.freshSignInSeconds",
-      "summary": "How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds.",
+      "summary": "How many seconds, 60 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; an older one is sent to sign in again.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
       "default": 120,
       "secret": false,

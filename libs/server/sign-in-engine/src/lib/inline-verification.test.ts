@@ -18,6 +18,7 @@ import {
   FakePolicy,
   passwordAccount,
   recordingAudit,
+  signInPolicy,
 } from '../testing/fakes';
 import { createMemoryLadder, type MemoryLadder } from '../testing/memory-ladder';
 import { EMAIL_CODE_RESEND_AFTER_MS, EMAIL_CODE_TTL_MS } from './email-code';
@@ -207,7 +208,7 @@ describe('the code step after a correct password', () => {
 
   it('gives an account that lacks the second factor the policy requires the set-up redirect, never a code', async () => {
     const built = build();
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const result = await toCode(built);
     expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
     expect(built.sender.sent).toEqual([]);
@@ -233,7 +234,7 @@ describe('the code step after a correct password', () => {
       }),
       { steps: [totp] }
     );
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const second = await toCode(built);
     expect(second).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
     expect(built.sender.sent).toHaveLength(1);

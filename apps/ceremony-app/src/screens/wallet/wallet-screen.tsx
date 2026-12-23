@@ -3,7 +3,8 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
-import { PathForm } from '../sign-in/parts';
+import { TryAnotherWay } from '../sign-in/another-way';
+import { AddAccountForm, PathForm, SignInNotice } from '../sign-in/parts';
 import { offers, SIGN_IN_STEP } from '../sign-in/steps';
 
 /** The longest account name the step takes (`wallet`'s `login_hint`). */
@@ -21,6 +22,11 @@ const ACCOUNT_MAX_LENGTH = 320;
  *   the choice of where the wallet is, so it works without JavaScript. The
  *   first one, which Enter in the field presses, is the wallet on another
  *   device: it cannot strand a person on a device with no wallet.
+ *
+ * The person reaches it from the sign-in's first page, and "Sign in another
+ * way" goes back there. In a realm that allows wallet sign-in alone
+ * (`signIn.methods`, #1504) it is that first page: no way back, and what the
+ * read offers beside it, a notice included, is shown here.
  */
 export function WalletScreen({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
@@ -30,6 +36,7 @@ export function WalletScreen({ interactionId, interaction }: ScreenProps) {
         <Heading level={1}>{t('ceremony.wallet.heading')}</Heading>
         <Text tone="muted">{t('ceremony.wallet.lead')}</Text>
       </div>
+      <SignInNotice notice={interaction.notice} />
       <StepForm
         interactionId={interactionId}
         interaction={interaction}
@@ -63,9 +70,11 @@ export function WalletScreen({ interactionId, interaction }: ScreenProps) {
       </StepForm>
       {offers(interaction.alternatives, SIGN_IN_STEP) ? (
         <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>
-          {t('ceremony.wallet.password-instead')}
+          {t('ceremony.wallet.another-way')}
         </PathForm>
       ) : null}
+      <TryAnotherWay interactionId={interactionId} interaction={interaction} />
+      <AddAccountForm interactionId={interactionId} interaction={interaction} />
     </div>
   );
 }

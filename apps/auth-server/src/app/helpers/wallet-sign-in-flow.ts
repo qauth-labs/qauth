@@ -9,6 +9,7 @@ import {
   readCookie,
   WALLET_FLOW_COOKIE_NAME,
 } from './session-cookie';
+import { signInMethodAllowed } from './sign-in-policy';
 import { emitUserEvent } from './user-events';
 import {
   claimWalletPresentation,
@@ -158,6 +159,14 @@ export async function advanceWalletSignInFlow(
     return { status: 'rejected' };
   }
 
+  // The realm turned wallet sign-in off since the presentation started
+  // (#1504): its credential is not validated and signs nobody in.
+  if (!(await signInMethodAllowed(fastify, flow.realmId, 'wallet'))) {
+    await terminateWalletFlow(fastify, handle, flow);
+    await recordRefusal(request, flow, 'method_not_allowed');
+    return { status: 'rejected' };
+  }
+
   // The session cookie is signed with the realm's cookie key (#493): read the
   // keys before anything claims the presentation or ends the flow, so a signer
   // that cannot answer fails this request while the flow can be tried again.
@@ -243,7 +252,7 @@ export async function advanceWalletSignInFlow(
 async function recordRefusal(
   request: FastifyRequest,
   flow: WalletLoginFlow,
-  reason: 'not_resolved' | 'user_unavailable'
+  reason: 'not_resolved' | 'user_unavailable' | 'method_not_allowed'
 ): Promise<void> {
   await emitUserEvent(
     request,

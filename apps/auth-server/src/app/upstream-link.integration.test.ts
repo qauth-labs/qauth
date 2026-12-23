@@ -13,7 +13,6 @@ import {
   sealUpstreamOidcConfig,
   type UpstreamOidcConfigInput,
 } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
-import type { MfaPolicyReader } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import * as accountContract from '@qauth-labs/shared-account-contract';
 import {
   CEREMONY_PAGE_PREFIX,
@@ -45,6 +44,7 @@ import { SESSION_COOKIE } from '../testing/session-cookie-value';
 import { softPasskey } from '../testing/soft-passkey';
 import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
+import type { MfaPolicySource } from './helpers/sign-in-policy';
 
 /**
  * LINKING AN UPSTREAM ACCOUNT TO AN EXISTING ONE (#670; ADR-020 §3, NIST SP
@@ -153,10 +153,10 @@ const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
 const INTERACTION_ID = /^[A-Za-z0-9_-]{43}$/;
 const TOTP_STEP_MS = 30_000;
 const POLICY_OFF = Object.freeze({ realm: 'off', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicyReader['read']>
+  ReturnType<MfaPolicySource['read']>
 >;
 const POLICY_REQUIRED = Object.freeze({ realm: 'required', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicyReader['read']>
+  ReturnType<MfaPolicySource['read']>
 >;
 /** The background tasks of the recovery-code port this suite builds: run now, failures dropped. */
 const TASKS: BackgroundTasks = {

@@ -17,6 +17,7 @@
   "PasswordReset.factor.heading.passkey": "Use your passkey",
   "PasswordReset.factor.heading.totp": "Enter the code from your authenticator app",
   "PasswordReset.factor.lead": "Your account is protected by more than its password. Confirm it’s you to go on.",
+  "PasswordReset.factor.leadPasskey": "Confirm it’s you to go on.",
   "PasswordReset.factor.passkeyLead": "This account signs in with a passkey. Use it to continue.",
   "PasswordReset.factor.error.passkey": "That passkey did not work. Try again, or try another way.",
   "PasswordReset.factor.error.totp": "That code is not right. Check your authenticator app and try again.",

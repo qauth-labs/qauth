@@ -47,14 +47,16 @@ context:
     values: ['on', 'off']
     initial: any
     say:
-      'on': 'wallet federation is on, a verifier profile is selected and a credential type is set'
+      'on': >-
+        wallet federation is on, a verifier profile is selected, a credential type is set and the realm's
+        signIn.methods holds wallet (#1504)
       'off': 'one of them is missing: no page offers the wallet'
   offerAtStart:
     values: [still, gone]
     initial: any
     say:
       still: 'the realm still takes a wallet credential when the person chooses the device'
-      gone: 'it stopped since the page was drawn'
+      gone: 'it stopped since the page was drawn, the realm having turned the wallet off (#1504) included'
   request:
     values: [fits, cannotShow]
     initial: any
@@ -176,7 +178,7 @@ initial: idle
 states:
   idle:
     title: Wait for a person who picks the wallet on the first page of a sign-in
-    source: apps/auth-server/src/app/helpers/wallet-steps.ts:137
+    source: apps/auth-server/src/app/helpers/wallet-steps.ts:139
     on:
       PICK:
         target: checkingOffer
@@ -187,9 +189,11 @@ states:
     title: Take the wallet step only where the sign-in offered it
     description: >-
       The step stands beside the identifier step and the passkey-first one, before anyone is named, so the offer is the
-      same for every account (ADR-017 Decision 4). Without wallet federation, a profile and a credential type it is not
-      in the alternatives, and an answer that names it is one the step does not take.
-    source: apps/auth-server/src/app/helpers/interaction.ts:924
+      same for every account (ADR-017 Decision 4). In a realm that allows neither a password nor a passkey (#1504) it
+      stands beside the upstream providers, or alone in the identifier step's place. Without wallet federation, a
+      profile, a credential type and the realm's signIn.methods holding wallet it is not in the alternatives, and an
+      answer that names it is one the step does not take.
+    source: apps/auth-server/src/app/helpers/interaction.ts:927
     always:
       - guard: notOffered
         target: invalid_answer.not_offered
@@ -217,7 +221,7 @@ states:
         say: '"Use a wallet on this device"'
       PASSWORD:
         target: step_continues.first_step
-        say: '"Sign in with a password instead"'
+        say: '"Sign in another way"'
         source: apps/auth-server/src/app/helpers/wallet-interaction.ts:143
       ABANDON:
         target: abandoned
@@ -301,7 +305,7 @@ states:
       EXPIRE:
         target: sayingExpired
         say: 'the request reaches its end, and the next answer says so'
-        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:131
+        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:132
       START_AGAIN:
         target: choosingDevice
         say: '"Start again": the presentation ends, whatever the wallet still sends'
@@ -315,12 +319,12 @@ states:
 
   decidingScan:
     title: Go on once the wallet on the other device has responded
-    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:153
+    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:154
     always:
       - guard: walletFailed
         target: sayingRejected
         say: 'the wallet answered an error'
-        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:155
+        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:156
       - guard: noAnswerYet
         target: waitingForScan
         say: 'nothing yet: the same step again'
@@ -334,7 +338,7 @@ states:
       The link is personal data, read by the page's script with the flow cookie; the ceremony app's server never holds
       it. A page that waits here never completes the sign-in (OID4VP 1.0 §14.2).
     by: human
-    source: apps/auth-server/src/app/helpers/wallet-steps.ts:190
+    source: apps/auth-server/src/app/helpers/wallet-steps.ts:196
     on:
       WALLET_RETURNS:
         target: checkingCode
@@ -348,7 +352,7 @@ states:
       EXPIRE:
         target: sayingExpired
         say: 'the request reaches its end, and the next answer says so'
-        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:131
+        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:132
       START_AGAIN:
         target: choosingDevice
         say: '"Start again": the presentation ends, and a return that still comes is refused'
@@ -367,10 +371,10 @@ states:
       - guard: walletFailed or notBroughtBack
         target: sayingRejected
         say: 'the wallet answered an error, its return landed elsewhere, or it never brought the browser back in time'
-        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:155
+        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:156
       - target: waitingForReturn
         say: 'the wallet may still bring the browser back'
-        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:154
+        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:155
 
   checkingCode:
     title: Check the form of the Response Code
@@ -424,7 +428,7 @@ states:
       - guard: walletFailed
         target: backWithNothing
         say: 'the wallet declined, and brought the browser back'
-        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:155
+        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:156
       - guard: noAnswerYet
         target: return_refused.no_response
         say: "the code is spent and the wallet's response never reached the store"
@@ -434,7 +438,7 @@ states:
 
   claiming:
     title: Claim the presentation, so it is checked once
-    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:169
+    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:178
     invoke: { external: walletRequestStore }
     on:
       DONE:
@@ -449,7 +453,7 @@ states:
     description: >-
       The presented bytes are the wallet's; the nonce, the audience and the query they are checked against are the flow
       record's. The flow ends here, whatever the answer.
-    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:183
+    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:192
     invoke: { external: walletVerifier }
     on:
       DONE:
@@ -458,7 +462,7 @@ states:
       FAIL.refused:
         target: recordingRefusal
         say: 'an untrusted issuer, a wrong type, a revoked credential, or a proof that does not hold'
-        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:194
+        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:203
 
   lookingUpAccount:
     title: Look up the account the credential is linked to
@@ -474,12 +478,12 @@ states:
 
   checkingAccount:
     title: Sign in an existing, active account alone
-    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:204
+    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:213
     always:
       - guard: noUsableAccount
         target: recordingRefusal
         say: 'no account holds the credential, or it is disabled; none is created (ADR-009 §1)'
-        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:205
+        source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:214
       - guard: onReturnLeg
         target: signingInOnReturn
         say: 'the account, in the browser the wallet brought back'
@@ -489,7 +493,7 @@ states:
   recordingRefusal:
     title: Record the refused sign-in
     description: user.sign_in_failed (method wallet), which names no account and not what the person typed.
-    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:243
+    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:252
     invoke: { external: eventStore }
     on:
       DONE:
@@ -594,16 +598,16 @@ states:
 
   goingOn:
     title: Finish the interaction under the session the return leg started
-    source: apps/auth-server/src/app/helpers/interaction.ts:2054
+    source: apps/auth-server/src/app/helpers/interaction.ts:2063
     always:
       - guard: newSessionEnded
         target: sayingSignedIn
         say: >-
           the answer is refused (410, interaction_expired) and the step stays; the page, drawn again, waits for a press
-        source: apps/auth-server/src/app/helpers/interaction.ts:2054
+        source: apps/auth-server/src/app/helpers/interaction.ts:2063
       - target: signed_in.after_return
         say: 'the interaction finishes; the return leg recorded the sign-in already'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2055
+        source: apps/auth-server/src/app/helpers/interaction.ts:2064
 
   sayingRejected:
     title: Say that the sign-in was not completed
@@ -871,7 +875,7 @@ assertions:
   - id: no-wallet-flow-without-the-capability
     never: "device != 'unset' and notOffered"
     say: 'No presentation starts in a realm without wallet federation, a verifier profile and a credential type'
-    source: apps/auth-server/src/app/helpers/interaction.ts:931
+    source: apps/auth-server/src/app/helpers/interaction.ts:934
   - id: only-the-starting-browser-comes-back-signed-in
     never: 'signedIn and onReturnLeg and (foreignBrowser or interactionLeft or interactionBusy)'
     say: >-
@@ -888,7 +892,7 @@ assertions:
   - id: only-a-linked-active-account-signs-in
     never: 'signedIn and noUsableAccount'
     say: 'A credential signs in the active account it is linked to; it never creates one (ADR-009 §1)'
-    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:204
+    source: apps/auth-server/src/app/helpers/wallet-sign-in-flow.ts:213
   - id: a-refused-return-signs-nobody-in
     never: >-
       signedIn and state in ['return_refused.malformed_code', 'return_refused.spent_code', 'return_refused.other_browser',

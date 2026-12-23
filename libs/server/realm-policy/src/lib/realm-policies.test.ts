@@ -1311,14 +1311,15 @@ describe('the sign-in policy, the self-registration fields and the brute-force f
     ]);
   });
 
-  it('refuses no method, a repeated one, an unknown one and a step-up window past an hour', () => {
+  it('refuses no method, a repeated one, an unknown one and a step-up window under a minute or past an hour', () => {
     for (const members of [
       { methods: [] },
       { methods: ['password', 'password'] },
       { methods: ['sms'] },
       { mfa: 'always' },
       { stepUp: { freshSignInSeconds: 3601 } },
-      { stepUp: { freshSignInSeconds: -1 } },
+      { stepUp: { freshSignInSeconds: 59 } },
+      { stepUp: { freshSignInSeconds: 0 } },
     ]) {
       expect(() => parseRealmPolicies({ signIn: members }), JSON.stringify(members)).toThrow(
         PolicyValidationError

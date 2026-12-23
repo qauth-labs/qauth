@@ -10,7 +10,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
-import { MINT_TRANSACTION, STEP_UP_FRESH_AUTH_WINDOW_MS } from '../constants';
+import { MINT_TRANSACTION } from '../constants';
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { DEVICE_CODE_GRANT_TYPE } from '../schemas/oauth';
 import { CONSENT_STEP, consentPersonal, consentStep } from './authorization-interaction';
@@ -66,6 +66,7 @@ import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
 import { catalogScopeDisplay, scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
 import { highestAgentModeInScopes } from './scope-modes';
+import { stepUpWindowMs } from './sign-in-policy';
 import { evaluateStepUp, isDangerousScope } from './step-up';
 import { uiStylesheetLink } from './ui-assets';
 import { emitUserEvent, type UserEventOptions } from './user-events';
@@ -774,7 +775,7 @@ export async function finishDeviceInteraction(
     maxAgeSeconds: null,
     authTimeMs: session.authTime,
     nowMs: Date.now(),
-    freshAuthWindowMs: STEP_UP_FRESH_AUTH_WINDOW_MS,
+    freshAuthWindowMs: await stepUpWindowMs(fastify, realm.id),
     enforceDangerousStepUp: resolveEnvironmentPolicy(client, realm).agentStepUpEnforced,
     forceFreshLogin: forcedLogin,
   });

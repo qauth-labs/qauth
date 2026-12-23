@@ -1,5 +1,5 @@
 import { SIGN_IN_FACTS } from '@qauth-labs/shared-admin-settings';
-import { Link } from '@qauth-labs/ui';
+import { Alert, Link } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { type ReactNode, useId } from 'react';
 
@@ -36,6 +36,8 @@ const docsOf = (group: string) => `https://docs.qauth.dev/reference/realm-polici
 
 /** The sign-in methods a realm may allow, in the order the screen lists them. */
 const SIGN_IN_METHODS = ['password', 'passkey', 'wallet', 'upstream'] as const;
+
+type SignInMethod = (typeof SIGN_IN_METHODS)[number];
 
 /** A CIMD domain entry, in lower case, as the policy stores it. */
 const DOMAIN =
@@ -97,11 +99,48 @@ export function FactRow({
   );
 }
 
+/** Whether a policy value, a list of methods, allows `method`. */
+const allows = (value: unknown, method: SignInMethod) =>
+  Array.isArray(value) && value.includes(method);
+
+/**
+ * What turning a method off does to the accounts that sign in with it (#1504), one line for each
+ * method the realm allows today and the draft does not. It appears with the change, before the
+ * review, and stays through it: turning a method off tightens the policy, so Save asks for no
+ * passkey. Nothing when the draft turns none off.
+ */
+function MethodsTurnedOff({ saved, draft }: { readonly saved: unknown; readonly draft: unknown }) {
+  const { t } = useTranslator();
+  const consequences: Record<SignInMethod, string> = {
+    password: t('admin.sign-in.turned-off.password'),
+    passkey: t('admin.sign-in.turned-off.passkey'),
+    wallet: t('admin.sign-in.turned-off.wallet'),
+    upstream: t('admin.sign-in.turned-off.upstream'),
+  };
+  const off = SIGN_IN_METHODS.filter((method) => allows(saved, method) && !allows(draft, method));
+  // No method at all is refused under the setting itself, so it is never saved.
+  if (off.length === 0 || !SIGN_IN_METHODS.some((method) => allows(draft, method))) return null;
+  return (
+    <Alert
+      variant="warning"
+      title={t('admin.sign-in.turned-off.title')}
+      data-methods-turned-off={off.join(' ')}
+    >
+      <ul className="m-0 flex list-disc flex-col gap-1 ps-5">
+        {off.map((method) => (
+          <li key={method}>{consequences[method]}</li>
+        ))}
+      </ul>
+      <p className="m-0">{t('admin.sign-in.turned-off.undo')}</p>
+    </Alert>
+  );
+}
+
 /**
  * The sign-in methods screen: the methods the realm allows, passkey-first, the MFA policy and
- * the step-up window, then the passkey and authenticator app values the server fixes. The MFA
- * policy is the one the sign-in engine reads on every round; the methods, passkey-first and the
- * step-up window are stored for the engine to read, and the screen says so.
+ * the step-up window, then the passkey and authenticator app values the server fixes. The
+ * server reads the policy on every sign-in step, so a save reaches the sign-ins in progress; a
+ * draft that turns a method off says first whom it locks out.
  */
 export function SignInScreen({ data, view }: PolicyScreenProps) {
   const { t } = useTranslator();
@@ -118,7 +157,7 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
     labels,
     checks: {
       'signIn.methods': choicesCheck(t, SIGN_IN_METHODS),
-      'signIn.stepUp.freshSignInSeconds': integerCheck(t, 0, 3_600),
+      'signIn.stepUp.freshSignInSeconds': integerCheck(t, 60, 3_600),
     },
   });
   const relyingParty = data.facts.passkeyRelyingParty;
@@ -132,12 +171,7 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
     >
       <SettingsSection
         heading={t('admin.sign-in.methods-section')}
-        body={
-          <>
-            <p>{t('admin.sign-in.methods-body')}</p>
-            <p data-not-enforced="">{t('admin.sign-in.not-enforced')}</p>
-          </>
-        }
+        body={t('admin.sign-in.methods-body')}
       >
         <RealmSettingRow
           path="signIn.methods"
@@ -158,6 +192,10 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
               ]}
             />
           )}
+        />
+        <MethodsTurnedOff
+          saved={editor.saved('signIn.methods')}
+          draft={editor.value('signIn.methods')}
         />
         <RealmSettingRow
           path="signIn.passkeyFirst"
@@ -210,7 +248,7 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
               field={field}
               value={editor.value('signIn.stepUp.freshSignInSeconds')}
               onChange={(value) => editor.set('signIn.stepUp.freshSignInSeconds', value)}
-              min={0}
+              min={60}
               max={3_600}
             />
           )}

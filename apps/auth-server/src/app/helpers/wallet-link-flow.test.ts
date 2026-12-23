@@ -51,6 +51,7 @@ vi.mock('./user-events', async (importOriginal) => {
 });
 
 import { createFakeCookieSigner } from '../../testing/cookie-keys';
+import { testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import { WALLET_RETURN_CODE_TTL_MS } from '../constants';
 import type { RealmRow } from './request-realm';
@@ -528,6 +529,28 @@ describe('advanceWalletLinkFlow — concurrent polls validate a presentation onc
     expect(linkWalletPresentation).toHaveBeenCalledTimes(1);
     const statuses = results.map((r) => r.outcome.status).sort();
     expect(statuses).toEqual(['linked', 'pending', 'pending']);
+  });
+});
+
+describe('advanceWalletLinkFlow — a realm that turned wallet sign-in off (#1504)', () => {
+  it('ends the link as rejected on the return leg, validating nothing, and tells the original tab', async () => {
+    const { fastify, sessionUtils, handle, flow, userId, binderCookie } = await startLink();
+    fastify.signInPolicy = testSignInPolicy({ methods: ['password', 'passkey', 'upstream'] });
+    publishSignal(sessionUtils, flow['stateHash'], 'received');
+    linkAs(LINKED);
+
+    const { outcome } = await advance(fastify, handle, userId, {
+      cookie: `__Host-qauth_wallet_flow=${binderCookie}`,
+      via: 'return',
+    });
+
+    expect(outcome).toEqual({ status: 'rejected' });
+    expect(linkWalletPresentation).not.toHaveBeenCalled();
+    expect(eventsOf(WALLET_LINKED)).toEqual([]);
+    expect(sessionUtils.store.has(`wallet-login:${handle}`)).toBe(false);
+    expect(sessionUtils.store.get(`wallet-login-done:${handle}`)).toMatchObject({
+      outcome: 'rejected',
+    });
   });
 });
 

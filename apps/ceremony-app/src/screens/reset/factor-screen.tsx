@@ -3,7 +3,7 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 
 import type { ScreenProps } from '../registry';
 import { TryAnotherWay } from '../sign-in/another-way';
-import { StepError } from '../sign-in/parts';
+import { AddAccountForm, SignInNotice, StepError } from '../sign-in/parts';
 import { SignInSlot } from '../sign-in/slots';
 import { TOTP_STEP } from './steps';
 import { TotpForm } from './totp-form';
@@ -25,6 +25,11 @@ import { TotpForm } from './totp-form';
  * The registry shows it only where the read offers no account switch beside
  * the step (`isFactorWithoutSwitch`), which a reset never does, and, for a
  * passkey, another way this app draws (`passkey/passkey-screen.tsx`).
+ *
+ * The passkey's page is also the first page of a sign-in in a realm that
+ * allows only passkeys (`signIn.methods`, #1504), whose read holds the same
+ * steps. So its lead names no account and no password, and it shows the
+ * sign-in's notice and "Use another account" while the read has them.
  */
 export function FactorScreen({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
@@ -36,8 +41,11 @@ export function FactorScreen({ interactionId, interaction }: ScreenProps) {
         <Heading level={1}>
           {totp ? t('ceremony.factor.heading.totp') : t('ceremony.factor.heading.passkey')}
         </Heading>
-        <Text tone="muted">{t('ceremony.factor.lead')}</Text>
+        <Text tone="muted">
+          {totp ? t('ceremony.factor.lead') : t('ceremony.factor.lead.passkey')}
+        </Text>
       </div>
+      <SignInNotice notice={interaction.notice} held />
       <StepError
         id="factor-error"
         interaction={interaction}
@@ -60,6 +68,7 @@ export function FactorScreen({ interactionId, interaction }: ScreenProps) {
         <SignInSlot name="passkey" interactionId={interactionId} interaction={interaction} />
       )}
       <TryAnotherWay interactionId={interactionId} interaction={interaction} />
+      <AddAccountForm interactionId={interactionId} interaction={interaction} />
     </div>
   );
 }

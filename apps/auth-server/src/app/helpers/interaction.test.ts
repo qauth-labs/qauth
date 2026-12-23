@@ -39,6 +39,7 @@ import {
 } from '../../testing/browser-sessions';
 import { createFakeCookieSigner } from '../../testing/cookie-keys';
 import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
+import { testSignInPolicy } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import {
   INTERACTION_SWEEP_GRACE_MS,
@@ -3738,5 +3739,41 @@ describe('an account interaction (#844)', () => {
     const id = await startAccount(browser);
     const switched = await browser.request('POST', `${INTERACTION_API_PREFIX}/${id}/switch`);
     expect(switched.statusCode).toBe(410);
+  });
+});
+
+describe('the first step of a realm that allows neither a password nor a passkey (#1504)', () => {
+  const UPSTREAM_STEP = stepUrn('upstream');
+  const PROVIDERS = { providers: [{ provider: 'oidc_corp', name: 'Example Corp' }] };
+  const FIRST: InteractionStep = {
+    name: IDENTIFIER_STEP,
+    params: {},
+    alternatives: [UPSTREAM_STEP],
+    alternativeParams: { [UPSTREAM_STEP]: PROVIDERS },
+  };
+
+  /** The step and personal data of an interaction that starts at {@link FIRST} in the realm. */
+  async function startedIn(signIn: Parameters<typeof testSignInPolicy>[0]) {
+    harness.app.signInPolicy = testSignInPolicy(signIn);
+    const browser = new Browser();
+    const id = await browser.start({ step: FIRST, personal: { login_hint: 'ada@example.com' } });
+    const step = await browser.request('GET', `${INTERACTION_API_PREFIX}/${id}`);
+    const personal = await browser.request('GET', `${INTERACTION_API_PREFIX}/${id}/personal`);
+    return {
+      step: (step.json() as { step: InteractionStep }).step,
+      personal: personal.json() as object,
+    };
+  }
+
+  it('is the upstream providers, with no address to fill in', async () => {
+    const { step, personal } = await startedIn({ methods: ['upstream', 'wallet'] });
+    expect(step).toMatchObject({ name: UPSTREAM_STEP, params: PROVIDERS });
+    expect(JSON.stringify([step, personal])).not.toContain(IDENTIFIER_STEP);
+    expect(JSON.stringify(personal)).not.toContain('ada@example.com');
+  });
+
+  it('stays the identifier step in a realm that allows a password', async () => {
+    const { step } = await startedIn({ methods: ['password', 'upstream'] });
+    expect(step).toMatchObject({ name: IDENTIFIER_STEP });
   });
 });

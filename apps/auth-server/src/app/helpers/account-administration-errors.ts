@@ -39,8 +39,9 @@
  *   profile schema requires (ADR-020 fork E), and no realm has one yet
  *   (#697): the step would ask for nothing.
  * - `passkey_sign_in_off`: `setup_passkey` asks for a passkey, and this
- *   server signs in with none (`WEBAUTHN_ENABLED` off): every sign-in that
- *   owes it would stop at a step no page can serve.
+ *   server signs in with none (`WEBAUTHN_ENABLED` off), so every sign-in that
+ *   owes it would stop at a step no page can serve, or the realm does not
+ *   allow passkeys (`signIn.methods`, #1504), so no sign-in would ask for it.
  * - `required_action_reported`: the person asked for the action themselves,
  *   reporting a sign-in that was not theirs, so their password must be
  *   replaced: only a new password clears it.
@@ -99,7 +100,7 @@ const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.
   profile_schema_missing:
     'The realm has no user profile schema, so there is no required field for a profile completion to ask for.',
   passkey_sign_in_off:
-    'This server signs in with no passkey (WEBAUTHN_ENABLED is off), so no sign-in could register the passkey this action asks for.',
+    'This server signs in with no passkey (WEBAUTHN_ENABLED is off), or the realm does not allow passkeys (signIn.methods), so no sign-in could register the passkey this action asks for.',
   required_action_reported:
     'The person reported a sign-in that was not theirs, so their password must be replaced: only a new password clears this action.',
   mail_unavailable:

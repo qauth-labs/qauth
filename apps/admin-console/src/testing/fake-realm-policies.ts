@@ -313,7 +313,7 @@ function valid(document: Record<string, unknown>, known: ReadonlySet<string>): b
     ['bruteForce.windowSeconds', 60, 86_400],
     ['bruteForce.lockoutSeconds', 60, 86_400],
     ['botChallenge.difficulty', 1, 32],
-    ['signIn.stepUp.freshSignInSeconds', 0, 3_600],
+    ['signIn.stepUp.freshSignInSeconds', 60, 3_600],
   ];
   if (!bounds.every(([path, min, max, nullable]) => integer(path, min, max, nullable))) {
     return false;

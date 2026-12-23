@@ -14,6 +14,11 @@ import type { PolicyIssue } from './registry';
 /** What a rule may ask beside the document. */
 export interface PolicyRuleContext {
   /**
+   * Whether the realm is the operator realm (ADR-019 Decisions 1 and 7),
+   * whose admins administer the deployment.
+   */
+  readonly operatorRealm: boolean;
+  /**
    * Whether the secret field at `path` holds a value after the update: set
    * by it, or left set by an earlier one. Never the value.
    *

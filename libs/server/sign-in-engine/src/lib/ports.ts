@@ -374,7 +374,6 @@ export interface PasswordUpdates {
   }): Promise<PasswordReplacement>;
 }
 
-/** How a realm or a client sets MFA (ADR-020): off, optional, required, or required for admins. */
 /** What creating an account found (#640). */
 export type AccountRegistration =
   /**
@@ -672,31 +671,65 @@ export interface RecoveryCodes {
   }): Promise<{ readonly userId: string } | null>;
 }
 
+/** How a realm or a client sets MFA (ADR-020): off, optional, required, or required for admins. */
 export const MFA_MODES = ['off', 'optional', 'required', 'required_for_admins'] as const;
 export type MfaMode = (typeof MFA_MODES)[number];
 
-/** The MFA policy that applies to one round: the realm's and the client's. */
-export interface MfaPolicy {
-  readonly realm: MfaMode;
-  readonly client: MfaMode;
+/**
+ * The sign-in methods a realm may allow (ADR-020 §2 B), the values of its
+ * `signIn.methods` policy. The engine runs `password`, `passkey` and
+ * `upstream`; `wallet` is the Interaction API's own step, which reads the
+ * same policy.
+ */
+export const SIGN_IN_METHODS = ['password', 'passkey', 'wallet', 'upstream'] as const;
+export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
+
+/** A realm's sign-in policy (ADR-020 §2 B): its `signIn` policy group. */
+export interface RealmSignInPolicy {
+  /** The methods the realm allows, at least one. */
+  readonly methods: readonly SignInMethod[];
+  readonly mfa: MfaMode;
+  /** Whether a sign-in asks for a passkey before the identifier, while the engine has passkeys. */
+  readonly passkeyFirst: boolean;
+  readonly stepUp: {
+    /**
+     * How many seconds a sign-in counts as fresh for a step-up. The
+     * transport's step-up gate reads it; no rule of the engine does.
+     */
+    readonly freshSignInSeconds: number;
+  };
+}
+
+/** The sign-in policy that applies to one round: the realm's, and what the client sets of its own. */
+export interface SignInPolicy {
+  readonly realm: RealmSignInPolicy;
+  /** The client's own MFA policy: the engine applies the stricter of the two. */
+  readonly client: { readonly mfa: MfaMode };
 }
 
 /**
- * Where the engine reads the MFA policy: on every round, never from the
+ * Where the engine reads the sign-in policy: on every round, never from the
  * transaction, so a change reaches live transactions (ADR-017 Decision 4).
  * A read that throws refuses the round.
  */
-export interface MfaPolicyReader {
-  read(input: { readonly realmId: string; readonly clientId: string }): Promise<MfaPolicy>;
+export interface SignInPolicyReader {
+  read(input: { readonly realmId: string; readonly clientId: string }): Promise<SignInPolicy>;
 }
 
 /**
- * The policy until its storage exists (Foundations, the admin console): no
- * second factor is required, for the realm or for any client.
+ * The sign-in policy of a realm that never set one: every method allowed, a
+ * passkey first, no second factor required, and a sign-in fresh for two
+ * minutes. The defaults of the realm's `signIn` policy group.
  */
-export const NO_SECOND_FACTOR_POLICY: MfaPolicyReader = Object.freeze({
-  read: async () => Object.freeze({ realm: 'off', client: 'off' }) as MfaPolicy,
-});
+export const DEFAULT_SIGN_IN_POLICY: SignInPolicy = Object.freeze({
+  realm: Object.freeze({
+    methods: SIGN_IN_METHODS,
+    mfa: 'off',
+    passkeyFirst: true,
+    stepUp: Object.freeze({ freshSignInSeconds: 120 }),
+  }),
+  client: Object.freeze({ mfa: 'off' }),
+} as const);
 
 /**
  * The keyed HMAC of an identifier: HMAC-SHA-256 under a server-side key,
@@ -772,6 +805,13 @@ export const SIGN_IN_AUDIT_REASONS = [
   'request_refused',
   /** The answer is malformed: nothing was verified or counted. */
   'invalid_answer',
+  /**
+   * The realm's sign-in policy does not allow the method (`signIn.methods`,
+   * #1504). On `refused`, the step's answer, or an upstream provider's proof,
+   * was not verified and not counted. On `ended`, the transaction proved the
+   * method before the realm turned it off.
+   */
+  'method_not_allowed',
   /** The realm's password policy refused a new password (#635): too short, too long, blocklisted or too weak. */
   'password_rejected',
   /** A new password is on the realm's breach list (#635): refused as blocklisted. */

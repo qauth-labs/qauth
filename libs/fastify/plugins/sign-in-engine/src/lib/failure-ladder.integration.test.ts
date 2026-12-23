@@ -24,6 +24,7 @@ import { buildPasswordCredentialData } from '@qauth-labs/server-federation';
 import { createPasswordHasher } from '@qauth-labs/server-password';
 import {
   createSignInEngine,
+  DEFAULT_SIGN_IN_POLICY,
   PASSWORD_LADDER_POLICY,
   type PasswordVerifier,
   RECOVERY_CODE_LADDER_POLICY,
@@ -155,7 +156,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
           { hardActionArmed: armed }
         ),
         passwords,
-        policy: { read: async () => ({ realm: 'off', client: 'off' }) },
+        policy: { read: async () => DEFAULT_SIGN_IN_POLICY },
         identifierDigest,
         requireVerifiedAccount: true,
         hooks: {

@@ -12,7 +12,7 @@ import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
-import { upstreamProviderCatalog } from '../helpers/upstream-providers';
+import { allowedUpstreamProvider, upstreamProviderCatalog } from '../helpers/upstream-providers';
 import {
   auditUpstreamRefusal,
   ceremonyPageUrlOf,
@@ -86,7 +86,12 @@ export default async function (fastify: FastifyInstance) {
       const receivedAt = Date.now();
       const realm = requestRealm(request);
       const interactionId = request.query.interaction;
-      const provider = await catalog.find(realm.id, request.params.type);
+      const provider = await allowedUpstreamProvider(
+        fastify,
+        catalog,
+        realm.id,
+        request.params.type
+      );
       if (provider === undefined) {
         await auditUpstreamRefusal(request, 'upstream_unavailable');
         return sendUpstreamErrorPage(request, reply);

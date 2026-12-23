@@ -1,10 +1,18 @@
 import { type OfferedStep, type StepName, transactionAmr } from '@qauth-labs/server-step-grammar';
 
-import type { BoundFactor, FactorType, MfaMode, MfaPolicy, SignInAccount } from './ports';
+import type {
+  BoundFactor,
+  FactorType,
+  MfaMode,
+  SignInAccount,
+  SignInMethod,
+  SignInPolicy,
+} from './ports';
 
 /**
- * The downgrade rule and the MFA policy (ADR-017 Decision 4), as pure
- * functions of the account, the transaction and the policy just read.
+ * The downgrade rule, the MFA policy (ADR-017 Decision 4) and the realm's
+ * allowed methods (ADR-020 §2 B), as pure functions of the account, the
+ * transaction and the policy just read.
  */
 
 /**
@@ -110,8 +118,30 @@ function requires(mode: MfaMode, account: SignInAccount): boolean {
 }
 
 /** Whether the realm's or the client's policy requires a second factor of this account. */
-export function secondFactorRequired(policy: MfaPolicy, account: SignInAccount): boolean {
-  return requires(policy.realm, account) || requires(policy.client, account);
+export function secondFactorRequired(policy: SignInPolicy, account: SignInAccount): boolean {
+  return requires(policy.realm.mfa, account) || requires(policy.client.mfa, account);
+}
+
+/**
+ * The sign-in method each step proves or binds (ADR-020 §2 B, #1504): what
+ * the realm's `signIn.methods` decides about the step. A reset is the
+ * password's, since it sets one. A step not listed here belongs to no
+ * method: the identifier, the email code, the second factors, a recovery
+ * code. `new_password` is not listed either, because what it is for decides:
+ * a registration, a reset or a forced update, each with its own gate.
+ */
+const METHOD_OF_STEP: Readonly<Partial<Record<StepName, SignInMethod>>> = Object.freeze({
+  password: 'password',
+  password_reset: 'password',
+  webauthn_get: 'passkey',
+  webauthn_create: 'passkey',
+  upstream: 'upstream',
+});
+
+/** Whether the realm's policy allows `step`: its method is allowed, or it belongs to none. */
+export function stepAllowed(policy: SignInPolicy, step: StepName): boolean {
+  const method = METHOD_OF_STEP[step];
+  return method === undefined || policy.realm.methods.includes(method);
 }
 
 /** Whether the transaction's `amr` carries `mfa`: the only way to meet a policy that requires a second factor. */

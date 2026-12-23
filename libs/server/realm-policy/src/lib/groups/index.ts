@@ -42,6 +42,7 @@ import { RESOURCE_SERVERS_POLICY_GROUP } from './resource-servers';
 import { RETENTION_POLICY_GROUP } from './retention';
 import { SESSIONS_POLICY_GROUP } from './sessions';
 import {
+  operatorRealmPasskeyIssues,
   SIGN_IN_METHODS,
   SIGN_IN_MFA_MODES,
   SIGN_IN_POLICY_GROUP,
@@ -49,6 +50,7 @@ import {
   type SignInMfaMode,
   STEP_UP_FRESH_SIGN_IN_DEFAULT_SECONDS,
   STEP_UP_FRESH_SIGN_IN_MAX_SECONDS,
+  STEP_UP_FRESH_SIGN_IN_MIN_SECONDS,
 } from './sign-in';
 import { TOKENS_POLICY_GROUP } from './tokens';
 import { USER_PROFILE_FIELD_SCHEMA, USER_PROFILE_POLICY_GROUP } from './user-profile';
@@ -73,6 +75,7 @@ export {
   mailTransportGaps,
   mailTransportIssues,
   normalizeSmtpHost,
+  operatorRealmPasskeyIssues,
   OVERRIDE_KEY_MAX_LENGTH,
   OVERRIDE_KEY_PATTERN,
   OVERRIDE_MAX_LOCALES,
@@ -94,6 +97,7 @@ export {
   smtpHostRefusal,
   STEP_UP_FRESH_SIGN_IN_DEFAULT_SECONDS,
   STEP_UP_FRESH_SIGN_IN_MAX_SECONDS,
+  STEP_UP_FRESH_SIGN_IN_MIN_SECONDS,
   TOKENS_POLICY_GROUP,
   USER_PROFILE_FIELD_SCHEMA,
   USER_PROFILE_POLICY_GROUP,

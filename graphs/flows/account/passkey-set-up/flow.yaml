@@ -66,8 +66,8 @@ context:
     values: [yes, no]
     initial: any
     say:
-      yes: 'passkey sign-in (WEBAUTHN_ENABLED) is on'
-      no: 'it is off'
+      yes: "passkey sign-in (WEBAUTHN_ENABLED) is on, and the realm's signIn.methods holds passkey (#1504)"
+      no: 'it is off, or the realm does not allow passkeys'
   signIn:
     values: [finished, cancelled]
     initial: any
@@ -123,40 +123,40 @@ initial: idle
 states:
   idle:
     title: Wait for an authorization request that asks for a passkey set-up
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:135
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:137
     on:
       AUTHORIZE:
         target: checkingAction
         say: 'GET or POST /oauth/authorize with qauth_action=setup_passkey, past the checks that need no user'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:139
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:141
 
   checkingAction:
     title: Refuse a set-up the request cannot ask for
     description: >-
       Before the person sees any page, and before prompt=create, qauth_link or the browser session is read. A value of
       qauth_action other than setup_passkey never gets here: the route's schema answers 400 and never redirects.
-    source: apps/auth-server/src/app/helpers/authorization-actions.ts:71
+    source: apps/auth-server/src/app/helpers/authorization-actions.ts:72
     always:
       - guard: promptCreate
         target: invalid_request.action_with_prompt_create
         say: 'the request also asks for prompt=create: a registration binds no factor the person asked for'
-        source: apps/auth-server/src/app/helpers/authorization-actions.ts:77
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:78
       - guard: withLink
         target: invalid_request.action_with_link
         say: 'the request also carries qauth_link, a flow of its own'
-        source: apps/auth-server/src/app/helpers/authorization-actions.ts:84
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:85
       - guard: otherAudience
         target: unauthorized_client.action_not_allowed_for_client
         say: "the client's audience does not list the account API"
-        source: apps/auth-server/src/app/helpers/authorization-actions.ts:91
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:92
       - guard: notOffered
         target: invalid_request.action_not_offered
         say: 'passkey sign-in is off: nothing would bind a passkey'
-        source: apps/auth-server/src/app/helpers/authorization-actions.ts:98
+        source: apps/auth-server/src/app/helpers/authorization-actions.ts:99
       - guard: promptNone
         target: login_required.set_up
         say: 'prompt=none: the request is decided as one with no session, and a set-up always signs in'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:205
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:207
       - target: startingInteraction
         say: 'the set-up may run'
 
@@ -166,13 +166,13 @@ states:
       The request is decided as one with no browser session, so it signs in. The interaction holds the request with its
       qauth_action, which every round of its sign-in reads: a fresh sign-in, the passkey enrolment asked for, and no
       switch to a registration. The browser is sent to the ceremony page with the interaction id.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:396
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:409
     invoke: { external: interactionStore }
     on:
       DONE:
         target: signingIn
         say: 'the interaction starts: 302 to the ceremony page'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:401
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:414
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -182,8 +182,9 @@ states:
     description: >-
       Every round of the engine runs with freshSignIn and enrol set (helpers/authorization-actions.ts, actionRoundOf):
       no earlier session or sign-in stands in, a password reset does not either, and the downgrade rule asks for the
-      account's strongest bound factor. Passkey-first when the request has no login_hint; no upstream provider creates an
-      account here.
+      account's strongest bound factor. Passkey-first when the request has no login_hint and the realm keeps
+      signIn.passkeyFirst (#1504); no upstream provider creates an account here. A realm that turns passkeys off during
+      the sign-in is asked for none: the set-up ends without a passkey.
     source: apps/auth-server/src/app/helpers/interaction-engines.ts:534
     invoke: { flow: core.sign-in }
     on:
@@ -197,13 +198,13 @@ states:
 
   checkingAccount:
     title: Bind no passkey to an unclaimed account
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4031
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4148
     always:
       - guard: unclaimed
         target: code_issued.unclaimed
         effect: [signInFresh]
         say: 'the account is not claimed: the sign-in completes with no enrolment'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4031
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4148
       - target: offeringPasskey
         say: 'the account is claimed'
 
@@ -213,7 +214,7 @@ states:
       The webauthn_create step, drawn on the ceremony app's "add a passkey" page, with the
       realm's relying party. It is asked for, so the realm's passkeys.offerAfterSignIn does not turn it off; it stays
       optional.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4681
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4804
     always:
       - guard: declined
         target: code_issued.declined
@@ -224,7 +225,7 @@ states:
 
   bindingPasskey:
     title: Verify and bind the passkey
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4686
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4809
     invoke: { flow: core.passkey }
     on:
       DONE:
@@ -243,7 +244,7 @@ states:
     description: authorization.failed is recorded with the reason action_with_prompt_create.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:169
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -257,7 +258,7 @@ states:
     description: authorization.failed is recorded with the reason action_with_link.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:169
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -271,7 +272,7 @@ states:
     description: authorization.failed is recorded with the reason action_not_allowed_for_client.
     redirect: error
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:169
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -287,7 +288,7 @@ states:
       set-up done, so the request is refused rather than run without the enrolment.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:169
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
     response:
       status: 302
       headers:
@@ -300,7 +301,7 @@ states:
     title: Tell the client prompt=none cannot set up a passkey
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:398
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:399
     response:
       status: 302
       headers:
@@ -389,16 +390,16 @@ assertions:
   - id: no-passkey-without-a-fresh-sign-in
     never: 'bound and not signedInFresh'
     say: 'A set-up binds a passkey only after a sign-in in its own interaction'
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:205
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:207
   - id: only-a-client-of-the-account-api
     never: 'bound and otherAudience'
     say: 'Only a client whose audience lists the account API sets up a passkey'
-    source: apps/auth-server/src/app/helpers/authorization-actions.ts:91
+    source: apps/auth-server/src/app/helpers/authorization-actions.ts:92
   - id: no-passkey-for-an-unclaimed-account
     never: 'bound and unclaimed'
     say: 'An unclaimed account binds no passkey'
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4031
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4148
   - id: no-passkey-the-person-declined
     never: 'bound and declined'
     say: 'A passkey the person declined is never bound'
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4681
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4804

@@ -217,7 +217,8 @@ needs what its strictest change needs.
   removes a stored \`admin.workloadIssuers\` entry that is an issuer URL alone: an entry names the
   issuer, audience and subject of a workload token and its service account, which a URL does not.
   1-rc.4 raises a stored brute-force value past the floor to the floor: at most 100 attempts, a
-  window and a lockout of at least 60 seconds.
+  window and a lockout of at least 60 seconds. 1-rc.5 raises a stored
+  \`signIn.stepUp.freshSignInSeconds\` under 60 to 60.
 - A field added within a schema version always has a default, so a stored document that predates
   it still parses.
 - **Secret** fields, such as the SMTP password, are write-only. Their value is never stored in the

@@ -13,6 +13,10 @@
 # - Registration is off unless both allow it, on every round: the realm's accounts.allowSignUp, served by the
 #   Interaction API, and the client's operator-set hosted_flows naming register (a native client's
 #   first_party_policy.flows). Nothing is mailed or written before the gate passes.
+# - The realm's signIn.methods (#1504), read on every round: an account is registered with a password or a passkey, so
+#   a realm that allows neither of those the transport can register with is closed to sign-up. One that allows the
+#   passkey alone takes no address (flows/core/passkey-sign-up), and a registration that holds an address when the
+#   realm turns the password off ends.
 # - The realm's botChallenge.requiredAtSignUp or the client's operator-set registration_challenge asks for the bot
 #   challenge after the gate (#643; ADR-017 Decision 7), once a transaction: nothing is mailed before it is passed. A
 #   transport that does not serve the captcha step is refused, never sent to a browser in its place.
@@ -108,8 +112,17 @@ context:
     values: [false, true]
     initial: any
     say:
-      'false': 'the realm does not allow sign-up, or the deployment runs no Interaction API'
+      'false': >-
+        the realm does not allow sign-up, or allows no method the transport can register with (signIn.methods, #1504),
+        or the deployment runs no Interaction API
       'true': "the realm's accounts.allowSignUp is on, and the Interaction API serves it"
+  # The realm allows the password (signIn.methods, #1504), which an address registers with, when the round reads it.
+  passwordAllowed:
+    values: [false, true]
+    initial: any
+    say:
+      'false': "the realm's signIn.methods does not hold password: a registration takes no address"
+      'true': "the realm's signIn.methods holds password, the default"
   # The client, when the round reads the gate.
   clientAllows:
     values: [false, true]
@@ -255,6 +268,7 @@ context:
 guards:
   notServed: 'not stepsServed'
   closed: 'not realmAllows or not clientAllows'
+  passwordOff: 'not passwordAllowed'
   challengeOwed: "challenge == 'owed'"
   challengeOffered: "challenge == 'owed' and captchaServed and challengeProvider == 'answers'"
   challengeUnanswerable: "challenge == 'owed' and captchaServed and challengeProvider == 'down'"
@@ -310,7 +324,18 @@ effects:
   # what the operator, another transaction or the clock may have changed by the next round
   moveOn:
     {
-      havoc: [realmAllows, clientAllows, startCap, sendCaps, holder, endOutcome, newPassword, race],
+      havoc:
+        [
+          realmAllows,
+          passwordAllowed,
+          clientAllows,
+          startCap,
+          sendCaps,
+          holder,
+          endOutcome,
+          newPassword,
+          race,
+        ],
     }
 
 failures:
@@ -331,6 +356,7 @@ failures:
 main:
   given:
     realmAllows: true
+    passwordAllowed: true
     clientAllows: true
     stepsServed: true
     startCap: open
@@ -394,8 +420,9 @@ states:
     title: Read whether the realm and the client both allow sign-up
     description: >-
       On every round, before anything is mailed or written (ADR-017 Decision 8): the realm's accounts.allowSignUp,
-      served by the Interaction API, and the client's operator-set hosted_flows naming register. The client is read
-      again, so a client disabled meanwhile allows nothing. A store error refuses the round.
+      served by the Interaction API, a method in its signIn.methods that this transport can register with (#1504), and
+      the client's operator-set hosted_flows naming register. The client is read again, so a client disabled meanwhile
+      allows nothing. A store error refuses the round.
     invoke: { external: accountRegistrations }
     on:
       DONE:
@@ -403,6 +430,13 @@ states:
           target: registrationClosed
           effect: [audit, waitFloor]
           say: 'the realm or the client does not allow sign-up: refused, audited as registration_closed'
+        - guard: passwordOff and addressTaken
+          target: methodTurnedOff
+          effect: [audit, waitFloor]
+          say: 'the realm turned the password off since the address was given: the transaction ends'
+        - guard: passwordOff
+          target: passkeyAlone
+          say: 'the realm allows the passkey alone: no address is asked for or taken'
         - target: checkingChallenge
           say: 'both allow it'
       FAIL.store:
@@ -982,6 +1016,28 @@ states:
       kind: refused
       body: { reason: request_refused, code: registration_not_allowed }
 
+  passkeyAlone:
+    type: final
+    title: Register with a passkey alone (#1504)
+    description: >-
+      flows/core/passkey-sign-up goes on in this same round, after the bot challenge where one is owed, with no address
+      step beside its passkey; an address the request or the round brings is ignored.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3736
+    response:
+      kind: continue
+      body: { next: 'flows/core/passkey-sign-up, from firstOffer' }
+
+  methodTurnedOff:
+    type: final
+    title: End the registration of a password the realm turned off (#1504)
+    description: >-
+      The transaction holds an address, which only a password registers with. Audited as method_not_allowed; nothing is
+      created. The Interaction API starts again, with what the realm allows now.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3460
+    response:
+      kind: refused
+      body: { reason: transaction_ended, transaction: null, cause: method_not_allowed }
+
   redirected:
     type: final
     title: Continue elsewhere
@@ -1046,6 +1102,18 @@ assertions:
     say: >-
       No registration step is offered, nothing is mailed and nothing is written unless the realm and the client allow
       it
+  - id: no-password-the-realm-does-not-allow
+    never: >-
+      state in ['offeringAddress', 'offeringCode', 'codeRefused', 'offeringNewPassword', 'newPasswordRefused',
+      'registered', 'signInHelped', 'startThrottled', 'sendCapped', 'registrationConflict'] and not passwordAllowed
+    say: >-
+      While the realm does not allow the password (#1504), no address is asked for, no code is mailed and no password is
+      set, also in a registration that began before the realm turned it off
+  - id: an-address-never-becomes-a-passkey-registration
+    never: "state == 'passkeyAlone' and (addressTaken or codeHeld or mailboxProved)"
+    say: >-
+      A registration that holds an address ends when the realm turns the password off (#1504): it never goes on as a
+      passkey registration, which has no address
   - id: nothing-mailed-while-the-challenge-is-owed
     never: "(mailQueued or accountCreated) and challenge == 'owed'"
     say: 'Nothing is mailed or written while the registration owes the bot challenge'
@@ -1102,13 +1170,13 @@ assertions:
   - id: every-refusal-is-audited
     never: >-
       state in ['registrationClosed', 'startThrottled', 'sendCapped', 'codeRefused', 'newPasswordRefused',
-      'registrationConflict', 'registered', 'answerRefused'] and not audited
+      'registrationConflict', 'registered', 'answerRefused', 'methodTurnedOff'] and not audited
     say: 'Every refused answer and the created account write an audit record'
   - id: every-round-waits-the-floor
     never: >-
       state in ['offeringAddress', 'offeringChallenge', 'offeringCode', 'codeRefused', 'offeringNewPassword',
       'newPasswordRefused', 'registered', 'registrationClosed', 'redirected', 'startThrottled', 'sendCapped',
-      'registrationConflict', 'unavailable', 'answerRefused'] and not floorWaited
+      'registrationConflict', 'unavailable', 'answerRefused', 'methodTurnedOff'] and not floorWaited
     say: >-
       Every round that ends here answers no earlier than 500 ms after it arrived, so a new address and an existing one
       take the same time

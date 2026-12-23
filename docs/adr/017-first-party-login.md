@@ -389,6 +389,28 @@
 >   the written reason stored for its profile, as a change of `pkce_required` does.
 >
 > Decisions 3, 6 and 10, the metadata table and the Phasing status table are edited in place.
+>
+> **Amended 2026-12-23** with #1504, which makes the engine follow the realm's whole `signIn` policy
+> (ADR-020 §2 B): the allowed methods, passkey first and the step-up window. What the text left
+> open:
+>
+> - A method the realm does not allow behaves as one the deployment switched off, on every transport.
+>   No step of it is offered, an answer to one is neither verified nor counted, and nothing binds
+>   it. The offer reads the policy and never an account, so it stays the same for every one.
+> - A live transaction that proved a method before the realm turned it off ends (`invalid_session`).
+> - A method that is off still counts as bound in the downgrade rule, as a disabled authenticator
+>   does. So an account whose only method is turned off cannot sign in until the realm allows the
+>   method again, and one with a password and a passkey, in a realm without passkeys, needs a
+>   recovery code beside the password. Nothing is deleted. The admin console says so before the
+>   save.
+> - `passkeyFirst` off starts at `identifier`, with `webauthn_get` beside it. A registration is not
+>   changed by it.
+> - The operator realm keeps `passkey`: its admins sign in and approve with nothing else, so taking
+>   it away would lock out whoever saved it.
+> - The step-up window is the realm's, from 60 seconds to an hour and 120 by default. A window of
+>   zero would send every sign-in back to itself. `max_age` is held to its own value.
+>
+> Decision 4's passkey-first and downgrade rules are edited in place.
 
 > **As implemented 2026-12-23 (#711).** F1c is built. `/auth/login`, `/auth/logout`, `/auth/register`,
 > `/auth/verify` and `/auth/resend-verification` are removed directly, with no freeze phase, and
@@ -895,6 +917,8 @@ Any other rule that needs a step the client did not list answers `redirect_to_we
   later factor is verified only against that user's password, passkeys and address. A different
   `login_hint`, or an assertion or code of another user, ends the transaction with 400
   `invalid_session`, audited as `subject_mismatch`.
+- Allowed methods (amended 2026-12-23, #1504). The realm's `signIn.methods` limits every list
+  below: a method it leaves out is neither offered nor accepted, on any transport.
 - Passkey-first (F2b). With no `login_hint`, the first response requires a discoverable
   `webauthn_get` and offers `password` and `identifier`; with one, it is the same password-required
   shape for every account, with `webauthn_get` offered. A passkey is always one tap away, and the
@@ -902,14 +926,15 @@ Any other rule that needs a step the client did not list answers `redirect_to_we
   required: a client that did not list `webauthn_get` gets `password` as
   `interaction_type_required`, with `identifier` offered, instead of `redirect_to_web` (amended
   2026-10-31). A step the engine requires, such as the passkey of a passkey-bound account after its
-  password, never gives way like this.
+  password, never gives way like this. A realm may turn passkey-first off (`signIn.passkeyFirst`):
+  the first response is then `identifier`, with `webauthn_get` offered.
 - Downgrade rule (defined in F1 so the wire does not change; binding from F2b). A login completes
   only if the transaction proved the account's strongest bound authenticator (passkey above
   password). On the hosted pages a recovery code may stand in for it (Decision 8); it adds no `amr`
   value. After a correct password on a passkey-bound account the next step is `webauthn_get`, or
   `redirect_to_web` if the client did not list it. An email code never replaces an authenticator. A
   disabled authenticator (Decision 7) still counts as bound, so disabling a factor never lowers what
-  a login must prove. Wallet credentials are outside the ranking
+  a login must prove; so does one of a method the realm does not allow (#1504). Wallet credentials are outside the ranking
   ([ADR-009 §6](./009-wallet-account-resolution.md) "Wallet presentation is onboarding and
   assurance-raising, not session authentication"). An upstream sign-in ranks with the password,
   below a passkey (decided 2026-10-23, maintainer). After an upstream sign-in on a passkey-bound

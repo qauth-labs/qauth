@@ -33,11 +33,13 @@ import { assertionParams, creationParams } from './steps';
  * besides it. An account set-up (#1388) offers its password (`password`), or,
  * with none, the link again later (`setup`). An approval (#622) offers to
  * decline it (`approval`); an admin enrolment, the link again later or on
- * another device (`enrolment`).
+ * another device (`enrolment`). A registration that takes no address (#1504)
+ * offers nothing else (`register`).
  */
 export type PasskeyWay =
   | 'another-way'
   | 'address'
+  | 'register'
   | 'not-now'
   | 'cancel'
   | 'password'
@@ -88,6 +90,8 @@ function nextText(t: Translator['t'], way: PasskeyWay): string {
       return t('ceremony.passkey.next.another-way');
     case 'address':
       return t('ceremony.passkey.next.address');
+    case 'register':
+      return t('ceremony.passkey.next.register');
     case 'not-now':
       return t('ceremony.passkey.next.not-now');
     case 'password':
@@ -110,6 +114,8 @@ function unsupportedText(t: Translator['t'], way: PasskeyWay): string {
       return t('ceremony.passkey.unsupported.another-way');
     case 'address':
       return t('ceremony.passkey.unsupported.address');
+    case 'register':
+      return t('ceremony.passkey.unsupported.register');
     case 'not-now':
       return t('ceremony.passkey.unsupported.not-now');
     case 'password':

@@ -3,7 +3,10 @@ import {
   isUpstreamCredentialData,
   PASSWORD_PROVIDER_TYPE,
   UPSTREAM_CREDENTIAL_KIND,
+  WALLET_PROVIDER_TYPE,
+  WEBAUTHN_PROVIDER_TYPE,
 } from '@qauth-labs/fastify-plugin-federation';
+import type { SignInMethod } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -14,9 +17,10 @@ import type { EngineMailer, MailRealm } from './engine-mail';
 import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
 import type { RealmRow } from './request-realm';
+import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
 import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { upstreamProviderCatalog } from './upstream-providers';
-import { emitUserEvent } from './user-events';
+import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
  * THE UPSTREAM ACCOUNT LINKS (#670; ADR-020 §3, ADR-019 Decision 7, NIST SP
@@ -44,8 +48,9 @@ import { emitUserEvent } from './user-events';
  * - **The last way in.** An unlink that would leave the account with no
  *   credential to sign in with (a password, a passkey, an upstream identity,
  *   a wallet) is refused with `last_credential`. An authenticator app is a
- *   second factor, never a way in on its own; a marked credential, or the
- *   identity of a provider switched off, signs in with none (#844).
+ *   second factor, never a way in on its own; a marked credential, the
+ *   identity of a provider switched off (#844), and a credential of a method
+ *   the realm does not allow (#1504) sign in with none.
  *
  * Each change locks the user's row, so a link, an unlink and its
  * last-credential check of one account never interleave, and its event
@@ -86,7 +91,10 @@ export type LinkUpstreamResult =
   | { readonly kind: 'refused'; readonly reason: UpstreamLinkRefusal };
 
 /** What {@link linkUpstreamIdentity} and {@link unlinkUpstreamIdentity} need of the server. */
-export type UpstreamLinkServer = Pick<FastifyInstance, 'db' | 'repositories' | 'log'> &
+export type UpstreamLinkServer = Pick<
+  FastifyInstance,
+  'db' | 'repositories' | 'log' | 'signInPolicy'
+> &
   Parameters<typeof upstreamProviderCatalog>[0];
 
 /** The input of {@link linkUpstreamIdentity}. */
@@ -128,6 +136,11 @@ export async function linkUpstreamIdentity(
       // The sign-in that just finished proved the account after any earlier
       // disablement: only one disabled since refuses the link.
       if (user === undefined || !user.enabled) {
+        return refused('account_unavailable');
+      }
+      // The realm turned upstream sign-in off during the sign-in (#1504): the
+      // account takes no upstream identity.
+      if (!(await signInMethodAllowed(fastify, realm.id, 'upstream', tx))) {
         return refused('account_unavailable');
       }
       const held = await repositories.userCredentials.findByRealmProviderSub(
@@ -308,24 +321,43 @@ function isUpstreamCandidate(credential: WayInCandidate): boolean {
   return credential.upstream ?? isUpstreamCredentialData(credential.credentialData);
 }
 
+/** The sign-in method a candidate signs in with, as the realm's policy names it (#1504). */
+function methodOfCandidate(credential: WayInCandidate): SignInMethod {
+  if (isUpstreamCandidate(credential)) return 'upstream';
+  switch (credential.providerType) {
+    case WEBAUTHN_PROVIDER_TYPE:
+      return 'passkey';
+    case WALLET_PROVIDER_TYPE:
+      return 'wallet';
+    default:
+      return 'password';
+  }
+}
+
 /**
  * Whether one of `credentials` still signs the account in on its own: an
- * unmarked credential that is no authenticator app and, for an upstream
- * identity, one whose provider the realm has on. A credential the failure
- * ladder or a rebind marked signs in with nothing until a reset or a new
- * set-up, nor does the identity of a provider switched off (#844), so
- * neither is a way in a removal may leave the account with. A provider is
- * read only when nothing else signs in.
+ * unmarked credential that is no authenticator app, of a method the realm
+ * allows (#1504) and, for an upstream identity, one whose provider the realm
+ * has on. A credential the failure ladder or a rebind marked signs in with
+ * nothing until a reset or a new set-up, nor does one of a method the realm
+ * turned off, nor the identity of a provider switched off (#844), so none is
+ * a way in a removal may leave the account with. A provider is read only when
+ * nothing else signs in. `tx` is the caller's transaction, which the policy
+ * is read in.
  */
 export async function signsInNow(
   fastify: UpstreamLinkServer,
   realmId: string,
-  credentials: readonly WayInCandidate[]
+  credentials: readonly WayInCandidate[],
+  tx?: EventTransaction
 ): Promise<boolean> {
-  const live = credentials.filter(
+  const unmarked = credentials.filter(
     (credential) =>
       signsIn(credential) && (credential.disabledAt === null || credential.disabledAt === undefined)
   );
+  if (unmarked.length === 0) return false;
+  const { methods } = await signInPolicyReaderOf(fastify).ofRealm(realmId, tx);
+  const live = unmarked.filter((credential) => methods.includes(methodOfCandidate(credential)));
   if (live.some((credential) => !isUpstreamCandidate(credential))) return true;
   const catalog = upstreamProviderCatalog(fastify);
   for (const credential of live) {

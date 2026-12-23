@@ -10677,7 +10677,7 @@
       "post": {
         "operationId": "users.requiredActions.add",
         "summary": "Require an action of an account",
-        "description": "Requires the action of the account at its next sign-in (#700): after every factor the sign-in needs and the verification of its address, the sign-in asks for a new password, the set-up of an authenticator app or a passkey before it completes. An account that holds a usable authenticator app or a passkey has done setup_mfa, and one that holds a passkey setup_passkey: the sign-in clears it. A write, needing users.write: it adds a duty and takes no protection away. Idempotent: an account that owes the action already keeps its first request, and changed is false. complete_profile is refused 409 until the realm has a user profile schema, and setup_passkey while this server signs in with no passkey (WEBAUTHN_ENABLED off). An account the realm does not hold is 404; a service account’s account and one that holds an admin grant are refused 409.",
+        "description": "Requires the action of the account at its next sign-in (#700): after every factor the sign-in needs and the verification of its address, the sign-in asks for a new password, the set-up of an authenticator app or a passkey before it completes. An account that holds a usable authenticator app or a passkey has done setup_mfa, and one that holds a passkey setup_passkey: the sign-in clears it. A write, needing users.write: it adds a duty and takes no protection away. Idempotent: an account that owes the action already keeps its first request, and changed is false. complete_profile is refused 409 until the realm has a user profile schema, and setup_passkey while this server signs in with no passkey (WEBAUTHN_ENABLED off) or the realm does not allow passkeys (signIn.methods). An account the realm does not hold is 404; a service account’s account and one that holds an admin grant are refused 409.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10956,7 +10956,7 @@
       "post": {
         "operationId": "groups.requiredActionJobs.create",
         "summary": "Require an action of every member of a group",
-        "description": "Requires the action of every member of the group at the next sign-in (#700), as a job, and answers 202 with it and its address in Location: groups.requiredActionJobs.get reads its progress and its result. The job reads the members after the call, in batches, and asks the action of each who owes it not yet; a member who owes it already keeps the first request, and a service account's account or one that holds an admin grant is skipped. Idempotent: asked again once it completed, a new job adds nothing it added; asked while the same job runs, it answers that job and starts none. A job no batch moved for a minute stopped with its process, and this call takes it over from where it stopped. A write, needing users.write and groups.read. complete_profile is refused 409 until the realm has a user profile schema, and setup_passkey while this server signs in with no passkey (WEBAUTHN_ENABLED off). A group the realm does not hold, another realm's included, is 404.",
+        "description": "Requires the action of every member of the group at the next sign-in (#700), as a job, and answers 202 with it and its address in Location: groups.requiredActionJobs.get reads its progress and its result. The job reads the members after the call, in batches, and asks the action of each who owes it not yet; a member who owes it already keeps the first request, and a service account's account or one that holds an admin grant is skipped. Idempotent: asked again once it completed, a new job adds nothing it added; asked while the same job runs, it answers that job and starts none. A job no batch moved for a minute stopped with its process, and this call takes it over from where it stopped. A write, needing users.write and groups.read. complete_profile is refused 409 until the realm has a user profile schema, and setup_passkey while this server signs in with no passkey (WEBAUTHN_ENABLED off) or the realm does not allow passkeys (signIn.methods). A group the realm does not hold, another realm's included, is 404.",
         "requestBody": {
           "required": true,
           "content": {
@@ -27645,19 +27645,19 @@
             "type": "object",
             "properties": {
               "methods": {
-                "description": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered. null gives it its default; the merged value is checked against the policy schema (422)."
+                "description": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; one left out is neither offered nor accepted, and an account with no other method cannot sign in. null gives it its default; the merged value is checked against the policy schema (422)."
               },
               "mfa": {
                 "description": "Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round. null gives it its default; the merged value is checked against the policy schema (422)."
               },
               "passkeyFirst": {
-                "description": "Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first. null gives it its default; the merged value is checked against the policy schema (422)."
+                "description": "Whether the hosted sign-in asks for a passkey first, with the address and password beside it, while passkeys are allowed; when off, it starts at the address, with the passkey beside it. null gives it its default; the merged value is checked against the policy schema (422)."
               },
               "stepUp": {
                 "type": "object",
                 "properties": {
                   "freshSignInSeconds": {
-                    "description": "How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds. null gives it its default; the merged value is checked against the policy schema (422)."
+                    "description": "How many seconds, 60 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; an older one is sent to sign in again. null gives it its default; the merged value is checked against the policy schema (422)."
                   }
                 },
                 "additionalProperties": false
@@ -33784,7 +33784,7 @@
                     "properties": {
                       "freshSignInSeconds": {
                         "type": "integer",
-                        "minimum": 0,
+                        "minimum": 60,
                         "maximum": 3600
                       }
                     },
@@ -35007,7 +35007,7 @@
                     "properties": {
                       "freshSignInSeconds": {
                         "type": "integer",
-                        "minimum": 0,
+                        "minimum": 60,
                         "maximum": 3600
                       }
                     },
@@ -36147,7 +36147,7 @@
                     "properties": {
                       "freshSignInSeconds": {
                         "type": "integer",
-                        "minimum": 0,
+                        "minimum": 60,
                         "maximum": 3600
                       }
                     },

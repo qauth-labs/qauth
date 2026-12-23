@@ -48,10 +48,15 @@ export function PasskeyGetScreen(props: ScreenProps) {
  *
  * Without JavaScript, or in a browser without WebAuthn, the passkey button
  * and the "or" under it are not shown: the page is the identifier page.
+ *
+ * A realm that allows no password (#1504) offers no identifier step, so the
+ * page has no address form and no "or"; the note then says why no passkey
+ * button is shown.
  */
 function PasskeyFirstScreen({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
   const { alternatives } = interaction;
+  const asksAddress = offers(alternatives, IDENTIFIER_STEP);
   return (
     <div className="flex flex-col gap-6">
       <SignInHeading
@@ -75,11 +80,17 @@ function PasskeyFirstScreen({ interactionId, interaction }: ScreenProps) {
         interactionId={interactionId}
         interaction={interaction}
         way="another-way"
-        note={false}
+        note={!asksAddress}
       >
-        <OrDivider />
+        {asksAddress ? <OrDivider /> : null}
       </PasskeyGetControl>
-      <AddressForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP} />
+      {asksAddress ? (
+        <AddressForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={IDENTIFIER_STEP}
+        />
+      ) : null}
       {offers(alternatives, UPSTREAM_STEP) ? (
         <SignInSlot name="upstream" interactionId={interactionId} interaction={interaction} />
       ) : null}

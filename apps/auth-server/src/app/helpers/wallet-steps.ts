@@ -122,11 +122,13 @@ export function walletResultStep(purpose: WalletPurpose, outcome: WalletResult):
 }
 
 const PASSKEY_STEP = stepUrn('webauthn_get');
+const UPSTREAM_STEP = stepUrn('upstream');
 
 /**
  * Whether a sign-in with a wallet may stand beside `record`'s step, before
  * asking whether the realm can take a wallet's credential: beside the first
- * step of a sign-in, the identifier step or the passkey-first one, of an
+ * step of a sign-in, the identifier step, the passkey-first one or, in a
+ * realm that allows neither (#1504), the upstream providers, of an
  * authorization request or of an account interaction. Before anyone is named, so the
  * offer is the same for every account (ADR-017 Decision 4).
  *
@@ -151,7 +153,11 @@ export function mayOfferWallet(record: InteractionRecord): boolean {
   const { step } = record;
   return (
     step.name === IDENTIFIER_STEP ||
-    (step.name === PASSKEY_STEP && step.alternatives.includes(IDENTIFIER_STEP))
+    step.name === UPSTREAM_STEP ||
+    // The engine holds the ceremony of every passkey step. With nobody named
+    // in its transaction the step is the sign-in's first, whether or not the
+    // realm asks for an address beside it (#1504).
+    (step.name === PASSKEY_STEP && (step.alternatives.includes(IDENTIFIER_STEP) || signIn !== null))
   );
 }
 

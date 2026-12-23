@@ -659,7 +659,7 @@ states:
     description: >-
       A form or JSON, of 1 MiB at most. text/plain is read too, by the parser Fastify brings, and the schema refuses
       the string it gives.
-    source: apps/auth-server/src/app/app.ts:1581
+    source: apps/auth-server/src/app/app.ts:1589
     always:
       - guard: mediaUnsupported
         target: invalid_request.unsupported_media_type

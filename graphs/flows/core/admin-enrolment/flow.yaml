@@ -51,13 +51,21 @@ context:
     say:
       realm: 'Sec-Fetch-Site: same-origin, or without it an Origin of the realm'
       other: 'another site, a null Origin without Sec-Fetch-Site, or neither header'
-  # WEBAUTHN_ENABLED, which every passkey path of the deployment reads.
+  # WEBAUTHN_ENABLED, which every passkey path of the deployment reads, and the realm's signIn.methods (#1504). The
+  # operator realm always allows passkeys: its update refuses to drop them (422).
   passkeys:
     values: ['on', 'off']
     initial: any
     say:
-      'on': 'passkey sign-in is on'
-      'off': 'it is off: an account whose one credential is a passkey could not sign in'
+      'on': 'passkey sign-in is on, and the realm allows passkeys'
+      'off': 'it is off, or the realm does not allow them: an account whose one credential is a passkey could not sign in'
+  # Whether that still holds when the answer is decided (#1504).
+  passkeysSince:
+    values: [still, turnedOff]
+    initial: any
+    say:
+      still: 'the realm still allows passkeys'
+      turnedOff: 'the realm turned them off since the start'
   # What the post's token names.
   token:
     values: [redeemable, absent, damaged, unknown, used, expired]
@@ -147,6 +155,7 @@ guards:
   errorPageNamed: "errorPage == 'named'"
   malformedAnswer: "answer == 'malformed'"
   ceremonyRefused: "ceremony == 'refused'"
+  passkeysTurnedOff: "passkeysSince == 'turnedOff'"
 
 effects:
   openInteraction: { set: { interactionOpen: true } }
@@ -192,6 +201,7 @@ main:
   given:
     origin: realm
     passkeys: 'on'
+    passkeysSince: still
     token: redeemable
     account: usable
     realm: usable
@@ -234,9 +244,10 @@ states:
   checkingPasskeys:
     title: Check that passkeys can sign in
     description: >-
-      The account's one credential will be a passkey. While WEBAUTHN_ENABLED is off it could not sign in, so the token
-      is not read, and stays usable once passkeys are on; the log says why at warn.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:226
+      The account's one credential will be a passkey. While WEBAUTHN_ENABLED is off, or the realm does not allow
+      passkeys (signIn.methods, #1504), it could not sign in, so the token is not read, and stays usable once passkeys
+      are on; the log says which at warn.
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:229
     always:
       - guard: 'passkeysOff and errorPageNamed'
         target: admin_enrolment_refused.at_start
@@ -250,7 +261,7 @@ states:
       - guard: "token == 'absent'"
         target: bad_request.no_token
         say: 'no token: the body is read in the handler, so a bad body answers as a bad token'
-        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:233
+        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:238
       - target: readingEnrolment
         say: 'a token'
 
@@ -259,7 +270,7 @@ states:
     description: >-
       By the token's SHA-256, in the request's realm, unused, created and unexpired by the request's clock. A token of
       another shape reads no row. Starting spends nothing, so a link scanner or an abandoned ceremony costs nothing.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:235
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:239
     invoke: { external: adminEnrolmentStore }
     on:
       DONE:
@@ -269,19 +280,19 @@ states:
         - guard: "token == 'damaged'"
           target: bad_request.damaged_token
           say: 'a damaged token'
-          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:240
+          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:244
         - guard: "token == 'unknown'"
           target: bad_request.unknown_token
           say: 'a token no enrolment of this realm holds'
-          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:240
+          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:244
         - guard: "token == 'used'"
           target: bad_request.used_token
           say: 'a used one'
-          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:240
+          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:244
         - guard: "token == 'expired'"
           target: bad_request.expired_token
           say: 'an expired one'
-          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:240
+          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:244
         - target: readingAccount
           say: 'an enrolment that may still be redeemed'
       FAIL.server:
@@ -290,7 +301,7 @@ states:
 
   readingAccount:
     title: Read the account the enrolment is for
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:241
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:245
     invoke: { external: accountStore }
     on:
       DONE:
@@ -300,7 +311,7 @@ states:
         - guard: "account == 'unusable'"
           target: bad_request.account_unusable
           say: 'the account is gone or disabled'
-          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:242
+          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:246
         - target: readingRealm
           say: 'the account is enabled'
       FAIL.server:
@@ -309,7 +320,7 @@ states:
 
   readingRealm:
     title: Read the realm again
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:243
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:247
     invoke: { external: realmStore }
     on:
       DONE:
@@ -319,7 +330,7 @@ states:
         - guard: "realm == 'unusable'"
           target: bad_request.realm_unusable
           say: 'the realm was disabled or deleted since the resolver read it'
-          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:244
+          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:248
         - target: startingCeremony
           say: 'the realm is enabled'
       FAIL.server:
@@ -332,7 +343,7 @@ states:
       Under a new ceremony key and a new user handle, with an account name made from the handle (admin-<8 characters>),
       which names nobody: a discoverable passkey (residentKey required), user verification required, attestation none,
       the realm's RP ID and origin. The challenge is stored for 5 minutes.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:174
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:175
     invoke: { external: passkeyChallenges }
     on:
       DONE:
@@ -348,7 +359,7 @@ states:
       An interaction record of purpose admin_enrolment, holding the enrolment's id, the account's id, the ceremony key
       and the user handle, never the token or its hash; it expires with the enrolment, or sooner. A new secret in the
       __Host-qauth_flow cookie binds it to this browser; interaction.created is recorded.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:254
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:258
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -435,7 +446,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB, as webauthn_create's.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1425
+    source: apps/auth-server/src/app/helpers/interaction.ts:1434
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -458,22 +469,35 @@ states:
       - guard: malformedAnswer
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-      - target: verifyingRegistration
+      - target: checkingPasskeysAgain
         say: 'the answer passes the grammar'
+
+  checkingPasskeysAgain:
+    title: Ask whether passkeys can still sign in (#1504)
+    description: >-
+      The realm's signIn.methods, read again: an enrolment started before the realm turned passkeys off stores none. It
+      ends as refused before the registration is checked, and stays unspent.
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:315
+    always:
+      - guard: passkeysTurnedOff
+        target: endingInteraction
+        say: 'the realm turned passkeys off: nothing is checked or stored'
+      - target: verifyingRegistration
+        say: 'passkeys can sign in'
 
   verifyingRegistration:
     title: Verify the registration response
     description: >-
       The provider takes the ceremony's challenge once, whatever it finds, and verifies the response with user
       verification required.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:308
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:326
     invoke: { external: passkeyChallenges }
     on:
       DONE:
         - guard: ceremonyRefused
           target: askingAfterRefusal
           say: 'refused: the step again with invalid_credentials and a new ceremony; nothing is stored'
-          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:314
+          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:332
         - target: storingPasskey
           effect: [verifyCeremony]
           say: 'a passkey created with user verification'
@@ -490,7 +514,7 @@ states:
       and admin.enrolment_completed are recorded in the same transaction; the first moves the admin grant's
       last_security_change_at, so the account cannot approve for 7 days. No password credential is written. A failure
       rolls all of it back.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:318
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:336
     invoke: { external: credentialStore }
     on:
       DONE:
@@ -502,15 +526,15 @@ states:
         say: >-
           the enrolment was spent or expired meanwhile, or its account disabled: nothing is stored, and the enrolment
           ends as refused
-        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:343
+        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:361
       FAIL.held:
         target: askingAfterHeldCredential
         say: 'the realm holds the credential id: the step again with a new ceremony'
-        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:375
+        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:393
       FAIL.rpIdChanged:
         target: askingUnderNewRpId
         say: "the realm's RP ID changed: the step again with a new ceremony under the new one"
-        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:376
+        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:394
       FAIL.server:
         target: server_error.credential_store
         say: 'the database fails; the turn is given back'
@@ -535,16 +559,18 @@ states:
         - guard: errorPageNamed
           target: admin_enrolment_refused.spent
           effect: [closeInteraction]
-          say: "the enrolment was spent meanwhile, and the realm names its ceremony app's error page"
+          say: >-
+            the enrolment was spent or passkeys were turned off meanwhile, and the realm names its ceremony app's error
+            page
         - target: refused.spent
           effect: [closeInteraction]
-          say: 'the enrolment was spent meanwhile'
+          say: 'the enrolment was spent, or passkeys were turned off, meanwhile'
       FAIL.expired:
         target: interaction_expired.finished_late
         say: >-
           the interaction's deadline passed while the answer was decided, or the expiry sweep took the record first:
           what the transaction committed stands, the passkey included
-        source: apps/auth-server/src/app/helpers/interaction.ts:1599
+        source: apps/auth-server/src/app/helpers/interaction.ts:1608
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
@@ -567,7 +593,7 @@ states:
 
   askingAfterHeldCredential:
     title: Show the step again for a credential id the realm holds
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:375
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:393
     response:
       status: 303
       headers:
@@ -580,7 +606,7 @@ states:
 
   askingUnderNewRpId:
     title: Show the step again under the realm's new RP ID
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:376
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:394
     response:
       status: 303
       headers:
@@ -622,7 +648,7 @@ states:
     description: >-
       The page an enrolment ends on when the realm names no error page. It says what its result names; a value that is
       no result reads as refused, the page that claims nothing was stored, so a crafted URL can claim no enrolment.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:480
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:498
     always:
       - guard: "errorPageNamed and result == 'enrolled'"
         target: status.error_page_enrolled
@@ -665,7 +691,7 @@ states:
   bad_request.passkeys_off:
     type: final
     title: Refuse every start while passkeys are off
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:459
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:477
     response:
       status: 400
       headers:
@@ -779,7 +805,7 @@ states:
   admin_enrolment_refused.at_start:
     type: final
     title: Send a refused start to the realm's error page
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:468
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:486
     response:
       status: 303
       headers:
@@ -792,7 +818,7 @@ states:
   enrolled:
     type: final
     title: Send the browser to the page that says the passkey is registered
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:403
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:421
     response:
       status: 303
       headers:
@@ -802,7 +828,7 @@ states:
   admin_enrolment_finished.enrolled:
     type: final
     title: Send the browser to the realm's error page, enrolled
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:399
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:417
     response:
       status: 303
       headers:
@@ -912,7 +938,7 @@ states:
   status.enrolled:
     type: final
     title: Say that the passkey is registered
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:423
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:441
     response:
       status: 200
       headers:
@@ -1152,6 +1178,9 @@ assertions:
       interactionOpen and (origin == 'other' or passkeys == 'off' or token != 'redeemable' or account == 'unusable' or
       realm == 'unusable')
     say: 'Only a post from the realm origin, with passkeys on and a token that may be redeemed, opens an interaction'
+  - id: no-passkey-the-realm-does-not-allow
+    never: "(passkeyStored or enrolmentSpent) and (passkeys == 'off' or passkeysSince == 'turnedOff')"
+    say: 'An enrolment stores no passkey the realm does not allow (#1504), at its start or at its answer, and stays unspent'
   - id: a-cancel-spends-nothing
     never: "state in ['cancelled', 'admin_enrolment_finished.cancelled'] and enrolmentSpent"
     say: 'A cancel stores nothing and leaves the enrolment unspent'

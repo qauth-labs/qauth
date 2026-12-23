@@ -132,6 +132,7 @@ describe('realmPolicyRecord', () => {
     expect(record).toEqual({
       realmId: '00000000-0000-7000-8000-000000000001',
       realmName: 'master',
+      isOperator: true,
       version: 4,
       schemaVersion: '1-rc.0',
       document: {

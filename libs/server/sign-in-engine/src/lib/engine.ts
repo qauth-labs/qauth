@@ -51,6 +51,7 @@ import {
   resetOwesFactorBeyondPassword,
   secondFactorRequired,
   settledAccount,
+  stepAllowed,
   strongestBoundFactor,
 } from './factors';
 import {
@@ -77,8 +78,6 @@ import {
   type IdentifierDigest,
   type LadderCounter,
   MFA_MODES,
-  type MfaPolicy,
-  type MfaPolicyReader,
   NO_HARD_ACTION,
   PASSKEY_REGISTRATION_MAX_LENGTH,
   type PasskeyCeremonies,
@@ -90,10 +89,13 @@ import {
   type RecoveryCodeStatus,
   type RequiredActionStore,
   type SessionEpochReader,
+  SIGN_IN_METHODS,
   type SignInAccount,
   type SignInAuditReason,
   type SignInAuditRecord,
   type SignInCandidate,
+  type SignInPolicy,
+  type SignInPolicyReader,
   SYSTEM_CLOCK,
   TOTP_SEALED_MAX_LENGTH,
   type TotpCredentials,
@@ -149,8 +151,11 @@ import {
  * one produces the answer. The transport's own checks (rule 1) and client
  * authentication (rule 2) come before the call.
  *
- * 3. The MFA policy is read (a policy that cannot be read refuses the round),
- *    then the limiters' hook (#636): a round from an end-user IP inside its
+ * 3. The realm's sign-in policy is read (a policy that cannot be read refuses
+ *    the round), and holds for the whole round, whatever an earlier round
+ *    offered or took (#1504): a method it does not allow
+ *    (`signIn.methods`) is not offered below, an answer to its step is
+ *    refused, and a transaction that verified one ends. Then the limiters' hook (#636): a round from an end-user IP inside its
  *    hard block, or above the client's rounds a minute, is refused. Every
  *    credential round (a password, an `otp`, a recovery code, a WebAuthn
  *    response) is reserved on the same hook before its credential is
@@ -169,8 +174,10 @@ import {
  * 6. The identifier: the request's `login_hint`, else an answer's. The first
  *    one is fixed; a different one ends the transaction (`subject_mismatch`).
  *    With none, a discoverable passkey (#651), preferred, with the password
- *    and the identifier step beside it, or the identifier step alone for an
- *    engine built without passkeys; and the realm's upstream identity
+ *    and the identifier step beside it; the identifier step first when the
+ *    realm turned passkey-first off (`signIn.passkeyFirst`, #1504), and
+ *    alone without passkeys. The offer reads the policy and never an
+ *    account, so it is the same for every one. And the realm's upstream identity
  *    providers beside them (#639), but for the one a round withholds
  *    (`RoundContext.withheldUpstream`, #1080): a pick sends the browser to the provider, whose callback
  *    proves the account it holds ({@link SignInEngine.completeUpstream}). An
@@ -269,8 +276,8 @@ export interface EmailCodeDependencies {
 export interface SignInEngineDependencies {
   readonly accounts: AccountDirectory;
   readonly passwords: PasswordVerifier;
-  /** The realm's and the client's MFA policy, read on every round. */
-  readonly policy: MfaPolicyReader;
+  /** The realm's sign-in policy and the client's MFA mode, read on every round (#1504). */
+  readonly policy: SignInPolicyReader;
   readonly identifierDigest: IdentifierDigest;
   /**
    * `REQUIRE_VERIFIED_ACCOUNT`, as the deployment set it. It decides only for
@@ -712,17 +719,36 @@ function buildHandlers(deps: SignInEngineDependencies) {
   });
 }
 
-/** A policy the reader returned, checked: a value outside the known modes is a store fault. */
-function checkedPolicy(policy: unknown): MfaPolicy {
+/**
+ * A policy the reader returned, checked: anything but a policy whose every
+ * member is known is a store fault, so a round never runs on part of one
+ * (#1504). A realm that allows no method at all is one too: the realm's own
+ * validation never stores it.
+ */
+function checkedPolicy(policy: unknown): SignInPolicy {
+  const fault = (what: string) => new SignInStoreUnavailableError('policy', new Error(what));
   const modes = MFA_MODES as readonly unknown[];
-  const value = policy as Partial<MfaPolicy> | null;
-  if (value === null || typeof value !== 'object') {
-    throw new SignInStoreUnavailableError('policy', new Error('not a policy'));
+  const known = SIGN_IN_METHODS as readonly unknown[];
+  if (!isRecord(policy) || !isRecord(policy['realm']) || !isRecord(policy['client'])) {
+    throw fault('not a policy');
   }
-  if (!modes.includes(value.realm) || !modes.includes(value.client)) {
-    throw new SignInStoreUnavailableError('policy', new Error('unknown MFA mode'));
+  const { methods, mfa, passkeyFirst, stepUp } = policy['realm'];
+  if (!modes.includes(mfa) || !modes.includes(policy['client']['mfa'])) {
+    throw fault('unknown MFA mode');
   }
-  return { realm: value.realm as MfaPolicy['realm'], client: value.client as MfaPolicy['client'] };
+  if (
+    !Array.isArray(methods) ||
+    methods.length === 0 ||
+    !methods.every((method) => known.includes(method))
+  ) {
+    throw fault('not a list of sign-in methods');
+  }
+  if (typeof passkeyFirst !== 'boolean') throw fault('not a passkey-first setting');
+  const window = isRecord(stepUp) ? stepUp['freshSignInSeconds'] : undefined;
+  if (typeof window !== 'number' || !Number.isSafeInteger(window) || window < 0) {
+    throw fault('not a step-up window');
+  }
+  return policy as unknown as SignInPolicy;
 }
 
 /** The offer of a lone path marker (#1079), to read its answer against: the marker, with no params. */
@@ -1073,17 +1099,27 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     const served = new Set<StepName>(context.serves ?? STEP_NAMES);
     const answeredName =
       answer !== null && typeof answer.step === 'string' ? stepNameOfUrn(answer.step) : undefined;
+    /**
+     * Whether the realm's policy, as this round read it, allows `step`
+     * ({@link stepAllowed}, #1504). Asked only once the round read it.
+     */
+    const allows = (step: StepName): boolean => stepAllowed(policy, step);
+    /** Whether the transport serves `step` and the realm allows it. */
+    const offerable = (step: StepName): boolean => served.has(step) && allows(step);
 
     let signUpGate: Promise<boolean> | undefined;
     /**
      * The registration gate (#640; ADR-017 Decision 8): the realm and the
      * client both allow sign-up, read once a round. A verdict that is not a
-     * boolean is a store fault.
+     * boolean is a store fault. A registration creates an account with a
+     * password or a passkey, so it is closed while the realm allows neither
+     * of those this transport can register with (#1504).
      */
     const signUpAllowed = (): Promise<boolean> => {
       signUpGate ??= (async () => {
         const { registrations } = deps;
         if (registrations === undefined) return false;
+        if (!allows('password') && passkeyRegistration() === null) return false;
         const allowed: unknown = await fromStore('registrations', () =>
           registrations.allowed({ realmId, clientId })
         );
@@ -1688,7 +1724,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     /**
      * The `upstream` step's params for this round (#639): the realm's
      * providers, `null` when it offers none, when the engine has no provider
-     * directory, or when the transport can serve or start none. An entry
+     * directory, when the transport can serve or start none, or while the
+     * realm does not allow upstream sign-in (#1504). An entry
      * outside the step's schema (a name the screen cannot show) is left out
      * and reported, so one provider's bad row never stops the sign-in; a
      * directory that answers no list is a store fault. The provider the
@@ -1700,7 +1737,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (
         directory === undefined ||
         context.startUpstream === undefined ||
-        !served.has('upstream')
+        !offerable('upstream')
       ) {
         return null;
       }
@@ -1805,6 +1842,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           transaction: freezeTransaction(state.transaction),
         });
       };
+      // The realm turned upstream sign-in off while the person was at the
+      // provider (#1504): its proof signs nobody in.
+      if (!allows('upstream')) return refuse('method_not_allowed');
       const { subject, identifier, upstream } = state.transaction;
       if (
         subject !== undefined ||
@@ -2791,7 +2831,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * preferred, beside the address step, when the engine holds the passkeys,
      * the recovery codes and the registration's passkey write, and the
      * transport serves the step and `recovery_codes` (the set is owed before
-     * the registration completes): the hosted pages. `null` otherwise.
+     * the registration completes): the hosted pages. `null` otherwise, and
+     * while the realm does not allow passkeys (#1504).
      */
     const passkeyRegistration = (): Offerable | null => {
       const { passkeys, registrations } = deps;
@@ -2799,7 +2840,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         passkeys === undefined ||
         registrations?.createWithPasskey === undefined ||
         recoveryCodes === undefined ||
-        !served.has('webauthn_create') ||
+        !offerable('webauthn_create') ||
         !served.has('recovery_codes')
       ) {
         return null;
@@ -2886,11 +2927,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * ADR-017 Decision 4, "Try another way"): on a transport that serves it
      * (the hosted pages), for every account alike, when the engine can find
      * an account by its code alone and holds the passkeys the code's account
-     * binds a new one with.
+     * binds a new one with, which the realm must allow (#1504).
      */
     const codeBeforeFirstFactor = (): boolean =>
       recoveryCodes?.findAccount !== undefined &&
       deps.passkeys !== undefined &&
+      allows('webauthn_create') &&
       served.has('recovery_code');
 
     /**
@@ -3003,11 +3045,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
 
     /**
      * Whether this round's password step offers a reset beside the password
-     * (#642; ADR-017 Decision 8): the engine holds the reset's ports, the
-     * transport serves its steps, the request asks for no fresh sign-in, and
-     * the client may reset. Nothing of the account decides it.
+     * (#642; ADR-017 Decision 8): the realm allows passwords (#1504), the
+     * engine holds the reset's ports, the transport serves its steps, the
+     * request asks for no fresh sign-in, and the client may reset. Nothing of
+     * the account decides it.
      */
     const resetOffered = async (): Promise<boolean> => {
+      if (!allows('password_reset')) return false;
       const { resets } = deps;
       if (resets === undefined || emailCodes === undefined || deps.passwordUpdates === undefined) {
         return false;
@@ -3213,7 +3257,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         const verifiedSteps = new Set(state.transaction.verified.map((step) => step.step));
         const needed: Offerable[] = [...handlers.secondFactors, ...handlers.firstFactors].filter(
           (handler) =>
-            served.has(handler.step) &&
+            offerable(handler.step) &&
             !verifiedSteps.has(handler.step) &&
             handler.factor !== undefined &&
             handler.factor !== 'password' &&
@@ -3289,11 +3333,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
     }
 
-    // Rule 8's input, read on every round and never kept: a policy that
-    // cannot be read refuses the round (ADR-017 Decision 4).
+    // The realm's and the client's sign-in policy, read on every round and
+    // never kept: a policy that cannot be read refuses the round (ADR-017
+    // Decision 4).
     const policy = checkedPolicy(
       await fromStore('policy', () => deps.policy.read({ realmId, clientId }))
     );
+    // A transaction that proved a method the realm has turned off since ends
+    // (#1504), whatever it still owes: nothing it proved with that method
+    // signs anyone in. The person starts again with a method the realm allows.
+    const turnedOff = state.transaction.verified.find((step) => !stepAllowed(policy, step.step));
+    if (turnedOff !== undefined) return ended(turnedOff.step, 'method_not_allowed');
 
     const hookRound: HookRound = Object.freeze({
       realmId,
@@ -3404,13 +3454,19 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           transaction: freezeTransaction(state.transaction),
         });
       }
+      // A registration that holds an address sets a password, which the realm
+      // turned off since it began (#1504): it ends, and one that starts again
+      // is offered what the realm allows.
+      if (!allows('password') && state.transaction.identifier !== undefined) {
+        return ended('identifier', 'method_not_allowed');
+      }
     }
 
     // Rule 4, for a reset (#642; ADR-017 Decision 8): the client must allow
-    // it, on every round, before anything is mailed or written. A request
-    // that asks for a fresh sign-in is never reset: a reset proves no
-    // authenticator. A transport or an engine that cannot serve its steps
-    // sends the person elsewhere.
+    // it, on every round, before anything is mailed or written, and the realm
+    // must allow the password it sets (#1504). A request that asks for a fresh
+    // sign-in is never reset: a reset proves no authenticator. A transport or
+    // an engine that cannot serve its steps sends the person elsewhere.
     if (resetting) {
       const { resets } = deps;
       if (
@@ -3422,8 +3478,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         return redirect('step_not_available');
       }
       if (context.freshSignIn === true) return redirect('request');
-      if (!(await resetAllowed(resets))) {
-        await audit('refused', roundStep(), 'reset_closed');
+      const methodAllowed = allows('password_reset');
+      if (!methodAllowed || !(await resetAllowed(resets))) {
+        await audit('refused', roundStep(), methodAllowed ? 'reset_closed' : 'method_not_allowed');
         return Object.freeze({
           kind: 'refused',
           reason: 'request_refused',
@@ -3431,6 +3488,18 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           transaction: freezeTransaction(state.transaction),
         });
       }
+    }
+
+    // An answer to a step of a method the realm does not allow (#1504): one a
+    // transport sent unasked, or one this transaction was offered before the
+    // realm turned the method off. It is refused before anything about it is
+    // read, so it is neither verified nor counted, and it names nobody; the
+    // round goes on without it and answers with a step the realm allows, the
+    // same for every account.
+    if (turn.pending !== null && !allows(turn.pending.name)) {
+      const refused = turn.pending.name;
+      turn.pending = null;
+      await audit('refused', refused, 'method_not_allowed');
     }
 
     // Rule 5: the bot challenge (PRO-19, #643; ADR-017 Decisions 4 and 7).
@@ -3661,7 +3730,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // Rule 6: the identifier. The request's login_hint first, then an
     // answer's; the first is fixed, and a different one ends the transaction.
     const brought: { readonly identifier: string; readonly step: StepName }[] = [];
-    if (context.loginHint !== undefined) {
+    // A registration takes an address for the password it sets: while the
+    // realm allows no password it takes none, the request's or an answer's
+    // (#1504), and a passkey alone creates the account.
+    const takesAddress = !registering || allows('password');
+    if (!takesAddress && turn.pending?.name === 'identifier') turn.pending = null;
+    if (takesAddress && context.loginHint !== undefined) {
       const identifier = readIdentifier(context.loginHint);
       if (identifier !== null) brought.push({ identifier, step: 'identifier' });
     }
@@ -3722,16 +3796,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         const byPasskey = passkeyRegistration();
         const wayBack: Offerable[] = signInSwitchOpen(state.transaction) ? [SIGN_IN_SWITCH] : [];
         let offer: StepOffer | null = null;
-        const steps: Offerable[] =
-          byPasskey === null ? [] : [byPasskey, handlers.identifier, ...wayBack];
+        const address: Offerable[] = takesAddress ? [handlers.identifier] : [];
+        const steps: Offerable[] = byPasskey === null ? [] : [byPasskey, ...address, ...wayBack];
         if (byPasskey !== null) {
           try {
             offer = await offerOf(steps, { preferred: true });
           } catch (error) {
             // A ceremony that cannot start (a store that failed, options the
             // grammar refuses) leaves the address: reported, and the address
-            // step alone. An answer to the held ceremony starts nothing.
-            if (turn.pending?.name === 'webauthn_create') throw error;
+            // step alone. An answer to the held ceremony starts nothing, and a
+            // realm that allows no password (#1504) leaves no address.
+            if (turn.pending?.name === 'webauthn_create' || !takesAddress) throw error;
             report('passkeys', error);
             state.transaction = { ...state.transaction, ceremony: undefined };
           }
@@ -3744,26 +3819,58 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // Nobody is named yet: the identifier step, the same for everyone, or
         // a discoverable first factor before it, with the identifier step and
         // the other first factors beside it (ADR-017 Decision 4); and the
-        // realm's upstream providers after them (#639).
-        const discoverable = handlers.discoverable.filter((handler) => served.has(handler.step));
-        const others = handlers.firstFactors.filter(
+        // realm's upstream providers after them (#639). Only what the realm
+        // allows is offered (#1504), and no account is read for it.
+        const allowedFactors = handlers.firstFactors.filter((handler) => allows(handler.step));
+        const discoverable = allowedFactors.filter(
+          (handler) => handler.discoverable === true && served.has(handler.step)
+        );
+        const others = allowedFactors.filter(
           (handler) => handler.discoverable !== true && served.has(handler.step)
         );
         const upstreamOffered = await upstreamProviders();
         const upstreamStep: Offerable[] =
           upstreamOffered === null ? [] : [{ step: 'upstream', params: () => upstreamOffered }];
-        // No discoverable factor is registered (this issue's shape): the
-        // identifier step alone. One is registered, but this transport cannot
-        // serve it: the password it can serve, with the identifier step
-        // beside it (ADR-017 Decision 4, amended 2026-10-31). A password
-        // offered beside a discoverable factor is answered with its
-        // login_hint, which the identifier rule above has already taken.
-        const firstSteps: Offerable[] =
-          discoverable.length === 0
-            ? handlers.discoverable.length === 0
-              ? [handlers.identifier]
-              : [...others, handlers.identifier]
-            : [...discoverable, ...others, handlers.identifier];
+        // The identifier is asked for while the realm allows a first factor
+        // that needs it: beside a discoverable factor alone it would lead to
+        // that factor again.
+        const needsIdentifier = allowedFactors.some((handler) => handler.discoverable !== true);
+        const identifierStep: Offerable[] = needsIdentifier ? [handlers.identifier] : [];
+        // A discoverable factor answers: the person picked it, whichever step
+        // the realm starts at, so a refused one comes back on the offer that
+        // leads with it, which keeps the address and the password beside it.
+        const picked = discoverable.some((handler) => handler.step === turn.pending?.name);
+        let firstSteps: Offerable[];
+        if (!policy.realm.passkeyFirst && !picked) {
+          // The realm starts at the identifier (`signIn.passkeyFirst` off,
+          // #1504). A discoverable factor stays beside it: an account with no
+          // address has no other way in.
+          firstSteps =
+            needsIdentifier || discoverable.length > 0
+              ? [handlers.identifier, ...discoverable]
+              : [];
+        } else if (discoverable.length > 0) {
+          // A password offered beside a discoverable factor is answered with
+          // its login_hint, which the identifier rule above has already taken.
+          firstSteps = [...discoverable, ...others, ...identifierStep];
+        } else if (allowedFactors.some((handler) => handler.discoverable === true)) {
+          // A discoverable factor is registered, but this transport cannot
+          // serve it: the password it can serve, with the identifier step
+          // beside it (ADR-017 Decision 4, amended 2026-10-31).
+          firstSteps = [...others, ...identifierStep];
+        } else {
+          // None is registered, or the realm allows none: the identifier step
+          // alone.
+          firstSteps = identifierStep;
+        }
+        if (firstSteps.length === 0 && upstreamStep.length === 0) {
+          // The engine has nothing to offer here (#1504). The hosted pages,
+          // which serve every step, get the identifier step, where the
+          // transport offers its own wallet sign-in in its place; any other
+          // transport is sent to them.
+          if (context.serves !== undefined) return redirect('step_not_available');
+          firstSteps = [handlers.identifier];
+        }
         // On the hosted pages a recovery code comes last, for every account
         // alike (#655; ADR-017 Decision 4): it finds an account with no
         // address whose passkey was lost. The switch to a registration comes
@@ -3781,9 +3888,15 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         );
         const pendingName = turn.pending?.name;
         // The authorization request routes to a provider (#639): at round 0,
-        // with no answer, it starts at once. The way back is this offer.
+        // with no answer, it starts at once, while the realm allows it
+        // (#1504). The way back is this offer.
         const { upstreamRoute } = context;
-        if (upstreamRound.fresh && turn.pending === null && upstreamRoute !== undefined) {
+        if (
+          upstreamRound.fresh &&
+          turn.pending === null &&
+          upstreamRoute !== undefined &&
+          allows('upstream')
+        ) {
           return pickUpstream(offer, upstreamRoute);
         }
         if (upstreamOffered !== null && pendingName === 'upstream') return pickUpstream(offer);
@@ -3844,8 +3957,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         }
 
         // Rule 7: the first factor, offered alike to every account until one
-        // succeeds. Only an answer to it is verified; any other is ignored.
-        const firstFactors = handlers.firstFactors.filter((handler) => served.has(handler.step));
+        // succeeds: those the realm allows (#1504). Only an answer to it is
+        // verified; any other is ignored.
+        const firstFactors = handlers.firstFactors.filter((handler) => offerable(handler.step));
         if (firstFactors.length === 0) return redirect('step_not_available');
         // The owner's reset beside it (#642), the same for every account: a
         // registration helped to sign in is offered none.
@@ -3944,9 +4058,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * Whether the sign-in must set a new password before it completes
      * (#635): the password it proved is on the realm's breach list, or the
      * account holds an `update_password` required action; and the account
-     * has a password to replace.
+     * has a password to replace. Not while the realm allows no password
+     * (#1504): none signs in then, and none is set. The action stays on the
+     * account until the realm allows passwords again.
      */
     const updateDue = (current: SignInAccount): boolean =>
+      allows('password') &&
       !passwordUpdated() &&
       (state.transaction.breachedPassword === true ||
         state.transaction.updatePasswordRequired === true ||
@@ -4278,6 +4395,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * `null` once the passkey is bound.
      */
     const rebindPasskey = async (subject: string): Promise<RoundResult | null> => {
+      // The realm turned passkeys off since the code was taken (#1504): it
+      // binds none, and the code alone signs nobody in.
+      if (!allows('webauthn_create')) return ended('webauthn_create', 'method_not_allowed');
       const { passkeys } = deps;
       if (passkeys === undefined || !served.has('webauthn_create')) {
         return redirect('step_not_available');
@@ -4552,7 +4672,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const current: SignInAccount = account;
       const verifiedSteps = new Set(state.transaction.verified.map((step) => step.step));
       const candidate = (handler: AnyStepHandler) =>
-        served.has(handler.step) &&
+        offerable(handler.step) &&
         !verifiedSteps.has(handler.step) &&
         (handler.usableBy?.(current) ?? false);
       let needed: Offerable[] | null = null;
@@ -4572,7 +4692,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // pages a recovery code may stand in for it (ADR-017 Decision 4). A
         // code that found the account before any first factor stood in for
         // its lost passkey only to bind a new one (#655): the new one proves
-        // the account here.
+        // the account here. A factor the realm no longer allows still counts
+        // as bound, as a disabled one does (#1504): it is not offered, so
+        // only the recovery code can stand in for it, and turning a method
+        // off never lowers what a sign-in must prove.
         needed = [
           ...handlers.firstFactors.filter(
             (handler) => candidate(handler) && factorStrength(handler.factor) >= strongest
@@ -4720,8 +4843,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // registration that signs in to the account holding its address meets
     // them too: an account it creates owes none.
     if (account.requiredActions.includes('setup_mfa')) {
-      // A passkey is a second factor only where this engine signs in with one.
-      const passkeyCounts = deps.passkeys !== undefined && holdsUsablePasskey(account);
+      // A passkey is a second factor only where this engine signs in with one,
+      // and the realm allows it (#1504).
+      const passkeyCounts =
+        deps.passkeys !== undefined && allows('webauthn_get') && holdsUsablePasskey(account);
       if (!holdsUsableTotp(account) && !passkeyCounts) {
         if (deps.totp === undefined) return redirect('step_not_available');
         const result = await enrolTotp(deps.totp, account, subject);
@@ -4734,7 +4859,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       await clearRequiredAction(subject, 'setup_mfa');
     }
-    if (account.requiredActions.includes('setup_passkey')) {
+    // No passkey is bound while the realm does not allow one (#1504): the
+    // action stays on the account, asked for once the realm allows passkeys
+    // again, and the sign-in goes on with what the account has.
+    if (account.requiredActions.includes('setup_passkey') && allows('webauthn_create')) {
       if (!holdsUsablePasskey(account)) {
         if (deps.passkeys === undefined) return redirect('step_not_available');
         const result = await enrolPasskey(deps.passkeys, account, subject, false, true);
@@ -4777,7 +4905,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // Rule 8: the passkey enrolment (#651; ADR-017 Decision 4), after every
     // factor the sign-in needs and the forced update: the optional offer to a
     // password-only account, or the passkey the person asked for (#844).
-    if (deps.passkeys !== undefined && !registering) {
+    // Neither while the realm does not allow passkeys (#1504).
+    if (deps.passkeys !== undefined && allows('webauthn_create') && !registering) {
       const result = await enrolPasskey(
         deps.passkeys,
         account,
