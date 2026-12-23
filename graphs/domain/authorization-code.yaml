@@ -1,7 +1,7 @@
 # The hand-written overlay of AuthorizationCode, the authorization_codes table. The entity and its fields are generated
 # from the Drizzle schema (#563); an overlay only adds to them (#564). This one marks the code a credential, and adds the
-# examples, the internal action core.authorization and core.consent invoke, and the sweep of a user's unredeemed codes.
-# The token flow (#609) adds consume.
+# examples, the internal actions core.authorization, core.consent and core.token invoke, and the sweep of a user's
+# unredeemed codes.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -174,3 +174,34 @@ actions:
       43 to 128 unreserved characters, whatever the environment policy (PkceChallengeRequiredError, a server error).
       The request schemas apply the same rule first, so a request reaches that refusal only through a defect in a
       caller.
+
+  AuthorizationCode.consume:
+    # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
+    # the code is spent, and the refresh token it starts is stored, or neither is
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1799
+    body:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, format: uuid } # the code row the endpoint has read and checked
+        # the first refresh token of the family the code starts, where the grant gives one (RefreshToken.create): its
+        # authorizationCodeId is the code's id, so a second redemption finds the family
+        refreshToken: { type: [object, 'null'] }
+    refusals:
+      already_used:
+        note: >-
+          The code was spent between the read and this step: another redemption of it committed first, or a sign-out
+          or a withdrawn consent spent it. Nothing is written. core.token answers it as a second use of the code
+          (invalid_grant), and revokes what the first one issued.
+        source: libs/infra/db/src/lib/repositories/authorization-codes.repository.ts:133
+    sideEffects:
+      - >-
+        the AuthorizationCode gets used = true and usedAt = now, by a compare-and-set on used = false, so of two
+        concurrent redemptions one alone succeeds
+      - 'a new RefreshToken, the first of its family, where the grant gives one'
+      - >-
+        the access token is recorded against the code and its family, best effort, so a replay can put it on the
+        denylist; the event token.issued commits with the code
+    note: >-
+      The access token and the ID token are signed before this step, so a signer that is busy leaves the code unspent
+      and the client can send it again.

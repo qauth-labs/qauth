@@ -260,10 +260,11 @@ unreachable.
 
 ### Bindings
 
-`flows/core/authorization/binding.yaml` is the one binding today. It meets delurio's binding schema:
-its events are requests, and its scenarios make every guard of the flow true. It extends the shared
-server binding #565 writes, and its header says what else the replay needs first. It starts from
-`fixtures/users.sql`.
+`flows/core/authorization/binding.yaml` and `flows/core/token/binding.yaml` are the bindings today.
+They meet delurio's binding schema: their events are requests, and their scenarios make the guards of
+the flow true. A guard no request can make true has a scenario that says why (`skip`). Both extend
+the shared server binding #565 writes, and their headers say what else the replay needs first. The
+first starts from `fixtures/users.sql`.
 
 ## Writing a graph
 
