@@ -27,14 +27,15 @@ status: captured
 domain: qauth
 title: Exchange a grant for tokens
 summary: >-
-  The token endpoint of OAuth 2.1. It answers one request with tokens or with one RFC 6749 error. It refuses a grant it
-  does not serve and a body its schema does not accept, then authenticates the client by the one mechanism it is
-  registered for, a public client by its client_id alone, and checks its DPoP proof. With a code it checks the client,
-  the redirect URI, the PKCE verifier, the key and the resources the code is bound to, and the user, and spends the code
-  as it answers; with client_credentials it checks the scopes and the resources the client may have for itself; with a
-  refresh token it checks the client, the key, the family and the user, and rotates the token. A code or a refresh token
-  used twice revokes every token its first use led to. Before it signs, it checks that the realm issues a token for the
-  audience, and admin tokens to the account, so such a refusal leaves the code or the refresh token as it was.
+  The token endpoint of OAuth 2.1. It answers one request with tokens or with one RFC 6749 error. It refuses a grant
+  it does not serve and a body its schema does not accept, then authenticates the client by one mechanism, a secret or
+  a signed assertion as it is registered for, a public client by its client_id alone, and checks its DPoP proof. With
+  a code it checks the client, the redirect URI, the PKCE verifier, the key and the resources the code is bound to,
+  and the user, and spends the code as it answers; with client_credentials it checks the scopes and the resources the
+  client may have for itself; with a refresh token it checks the client, the key, the family and the user, and rotates
+  the token. A code or a refresh token used twice revokes every token its first use led to. Before it signs, it checks
+  that the realm issues a token for the audience, and admin tokens to the account, so such a refusal leaves the code
+  or the refresh token as it was.
 
 scope:
   shows: >-
@@ -96,12 +97,13 @@ context:
         hexadecimal characters) or code_verifier (43 to 128 characters) is missing or malformed; a resource is no
         absolute URI; or the body is no set of parameters, such as text/plain
   grant:
-    values: [authorizationCode, clientCredentials, refreshToken]
-    initial: any
+    values: [none, authorizationCode, clientCredentials, refreshToken]
+    initial: none
     say:
-      authorizationCode: 'grant_type=authorization_code: a code for tokens'
-      clientCredentials: 'grant_type=client_credentials: the client asks for a token of its own'
-      refreshToken: 'grant_type=refresh_token: a refresh token for new tokens'
+      none: 'no request yet'
+      authorizationCode: 'the request redeems a code'
+      clientCredentials: 'the client asks for a token of its own'
+      refreshToken: 'the request refreshes a token'
   method:
     values: [none, basic, post, assertion]
     initial: any
@@ -191,11 +193,11 @@ context:
       disabled: 'the client is disabled, or suspended by an operator'
       confidential: 'the client is registered for a secret or an assertion, and sends neither'
   proof:
-    values: [absent, missing, refused]
+    values: [passes, missing, refused]
     initial: any
     say:
-      absent: >-
-        no DPoP proof, and the client does not have to send one: its tokens are Bearer tokens
+      passes: >-
+        no DPoP proof, from a client that does not have to send one; or a proof that checks out
       missing: 'no DPoP proof, from a client registered with dpop_bound_access_tokens'
       refused: >-
         a DPoP header the endpoint refuses: malformed, for another request, too old, used before, or not checkable now
@@ -345,7 +347,8 @@ context:
       rotated: >-
         the token was rotated by an earlier refresh. One a sign-out or a revocation ended reads the same
       familyEnded: >-
-        the family of the token is past its end: the session it started in, or the sso_max_lifespan of the realm
+        the family of the token is past its end: the sso_max_lifespan of the realm, where it has one, or sooner the
+        end of the session it started in, which always ends a family of an administrative consent
       expired: 'the token is expired, and its family is not'
       userMissing: 'the user of the token no longer exists'
       userDisabled: 'the user of the token is disabled'
@@ -545,6 +548,9 @@ guards:
   scopesWithheld: "issuance == 'scopesWithheld'"
 
 effects:
+  redeemCode: { set: { grant: authorizationCode } }
+  askAsClient: { set: { grant: clientCredentials } }
+  refresh: { set: { grant: refreshToken } }
   # the code is marked used, before the answer: by its redemption, or by a refusal that ends it
   spendCode: { set: { codeSpent: true } }
   # the presented refresh token is revoked: by its rotation, or by a refusal that ends it
@@ -570,27 +576,40 @@ failures:
 main:
   given:
     gate: open
-    grant: authorizationCode
     method: none
     mechanisms: single
     publicClient: known
-    proof: absent
+    proof: passes
     environment: strict
     code: redeemable
     openid: true
     family: started
     issuance: issuable
-  events: [REQUEST_TOKEN, DONE, DONE]
+  events: [REDEEM_CODE, DONE, DONE]
 
 initial: idle
 states:
   idle:
     title: Wait for a token request
+    description: >-
+      POST /oauth/token, its parameters in a form or as JSON. grant_type says which of the three requests it is; one
+      that names no grant of the endpoint, or a body the schema refuses, is refused the same way on each.
     source: apps/auth-server/src/app/routes/oauth/token.ts:295
     on:
-      REQUEST_TOKEN:
+      REDEEM_CODE:
         target: resolvingRealm
-        say: 'POST /oauth/token arrives, its parameters in a form or as JSON'
+        effect: [redeemCode]
+        say: 'a client sends a code: grant_type=authorization_code'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:295
+      REQUEST_CLIENT_TOKEN:
+        target: resolvingRealm
+        effect: [askAsClient]
+        say: 'a client asks for a token of its own: grant_type=client_credentials'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:295
+      REFRESH_TOKEN:
+        target: resolvingRealm
+        effect: [refresh]
+        say: 'a client sends a refresh token: grant_type=refresh_token'
         source: apps/auth-server/src/app/routes/oauth/token.ts:295
 
   resolvingRealm:
@@ -888,8 +907,8 @@ states:
         say: 'the proof does not check out'
         source: apps/auth-server/src/app/routes/oauth/token.ts:514
       - target: resolvingPolicy
-        say: 'the request needs no proof'
-        source: apps/auth-server/src/app/helpers/dpop.ts:48
+        say: 'the request needs no proof, or its proof checks out'
+        source: apps/auth-server/src/app/helpers/dpop.ts:52
 
   resolvingPolicy:
     title: Resolve the environment policy and the token lifetimes
@@ -1179,8 +1198,8 @@ states:
   checkingRefreshLifetime:
     title: Check the family and the token have not run out
     description: >-
-      The family ends with the session it started in, and at the sso_max_lifespan of the realm; the token at its own
-      expiry.
+      A family ends at the sso_max_lifespan of the realm, where it has one, or sooner with the session it started in;
+      one that stands on an administrative consent always ends with that session. The token ends at its own expiry.
     source: apps/auth-server/src/app/routes/oauth/token.ts:2771
     always:
       - guard: refreshFamilyEnded
@@ -3116,7 +3135,7 @@ assertions:
   - id: no-tokens-without-client-authentication
     never: >-
       tokensIssued and (mechanisms != 'single' or (withSecret and secret != 'matches') or (withAssertion and assertion
-      != 'good') or (noCredential and publicClient != 'known') or proof != 'absent')
+      != 'good') or (noCredential and publicClient != 'known') or proof != 'passes')
     say: 'Tokens go only to a client that proved itself as it is registered to, with the DPoP proof it must send'
     source: apps/auth-server/src/app/routes/oauth/token.ts:428
   - id: client-credentials-need-a-credential
