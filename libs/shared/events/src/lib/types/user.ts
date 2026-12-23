@@ -1026,6 +1026,46 @@ export const userVerified = defineEventType({
     'Neither CAEP 1.0 nor RISC 1.0 defines an event for an account an operator verified, and none is agreed with receivers yet.',
 });
 
+/**
+ * An operator brought an account in from another identity provider with
+ * `db:import-users` (#648; ADR-017 Decision 12). Recorded in the transaction
+ * that created the account. `sourceSubject` is the one record in QAuth of who
+ * the account was at the source, so a rerun, and an app that re-keys its own
+ * rows, can tell the account by it and never by its address. Never the
+ * address or the password's hash.
+ */
+export const userImported = defineEventType({
+  name: 'user.imported',
+  version: 1,
+  rc: 0,
+  title: 'Account imported',
+  description:
+    'An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created under a new `sub`, with its address and the Argon2id hash of the password the person already has. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.',
+  category: 'admin',
+  severity: 'info',
+  since: 'v0.3.2',
+  subject: 'user',
+  data: z.strictObject({
+    sourceSubject: z
+      .string()
+      .min(1)
+      .max(255)
+      .optional()
+      .describe(
+        'The account’s identifier at the source, such as its `sub` there, as the record gave it. Absent when the record gave none.'
+      ),
+    identityProved: z
+      .boolean()
+      .describe(
+        'Whether the source said it had proved the account’s primary identity. `true`: the address was imported as verified. `false`: it was not, and the account is unclaimed until its owner proves the mailbox, which may end it (`user.unclaimed_ended`).'
+      ),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'Neither CAEP 1.0 nor RISC 1.0 defines an event for an account brought in from another provider, and none is agreed with receivers yet.',
+});
+
 export const USER_EVENT_TYPES = [
   userSignedIn,
   userSignInFailed,
@@ -1061,6 +1101,7 @@ export const USER_EVENT_TYPES = [
   userIdJagSubjectUnlinked,
   userAgentOwnershipRefused,
   userVerified,
+  userImported,
   userDeleted,
   userUnclaimedEnded,
 ] as const;

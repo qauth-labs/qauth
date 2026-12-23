@@ -95,6 +95,15 @@
       },
       "description": "Apply a seed manifest, a realm file (#533), to the realm it names, directly on the database: its policies and clients through the realm-file import, its CIMD grants, protected resources and system client converged on the file, in one transaction, recorded in the realm's admin audit log. Pass `-- --manifest=<path> [--rotate | --sync] [--dry-run]`: without a flag existing clients are skipped, `--rotate` converges them and re-issues their secrets, `--sync` converges them and keeps their secrets, `--dry-run` prints the plan and changes nothing. A relative path is read from libs/infra/db. The command is the auth server's src/seed-oauth-clients.ts."
     },
+    "db:import-users": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx --tsconfig ../../../apps/auth-server/tsconfig.app.json ../../../apps/auth-server/src/import-users.ts",
+        "cwd": "libs/infra/db",
+        "forwardAllArgs": true
+      },
+      "description": "Import password accounts from another identity provider into a realm (#648), directly on the database: Argon2id hashes only, in batches of one transaction each, every account recorded as a user.imported event. Pass `-- --realm=<name> --file=<path> --report=<path> [--dry-run]`: the file holds one JSON record per line, and the report maps each source subject to its new sub and lists every record that was not imported. A record whose account exists is skipped, so a run can be repeated. A relative path is read from libs/infra/db. The command is the auth server's src/import-users.ts, which exits 0 when every record is imported, 1 when some were not, 2 on a usage error and 3 when it stopped, but Nx reports every failure as 1: run `pnpm --dir apps/auth-server exec tsx src/import-users.ts` for the codes."
+    },
     "db:grants": {
       "executor": "nx:run-commands",
       "options": {

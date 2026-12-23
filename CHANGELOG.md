@@ -26,6 +26,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   off. A client already stored keeps its setting, but a manifest that does not
   name the member now switches it on: see
   [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#first-party-native-backends-use-dpop-by-default).
+- **Import of users from another identity provider** ([#648], ADR-017
+  Decision 12). `db:import-users` creates password accounts in a realm from a
+  file of JSON records, directly on the database, and takes over their Argon2id
+  hashes, so people sign in with the password they already have. A record with
+  any other hash is refused and listed in the report; that person signs in
+  through upstream OpenID Connect. The address is verified only when the record
+  says the source proved the account's identity; without it the account is
+  unclaimed. The report maps each source subject to the new `sub`, and never
+  names the account of an address registered here before. The accounts are
+  written in batches of one transaction each, each account with a new admin
+  event, `user.imported`, that holds the source subject and never the address
+  or the hash. `--dry-run` writes only the report. A rerun skips every record
+  whose account exists, changes no account, and reports a record that now says
+  otherwise about the identity's proof. The guide is "Migrating users".
 - **`qauth migrate keycloak`** ([#1337], ADR-018 §5). Converts an export of a
   Keycloak 24, 25 or 26 realm into a realm file with its `policies` and
   `clients`, and a report, `report.md` and `report.json`, that says what
@@ -9280,6 +9294,7 @@ It adds migrations 0068 and 0069.
 [#645]: https://github.com/qauth-labs/qauth/issues/645
 [#646]: https://github.com/qauth-labs/qauth/issues/646
 [#647]: https://github.com/qauth-labs/qauth/issues/647
+[#648]: https://github.com/qauth-labs/qauth/issues/648
 [#649]: https://github.com/qauth-labs/qauth/issues/649
 [#650]: https://github.com/qauth-labs/qauth/issues/650
 [#651]: https://github.com/qauth-labs/qauth/issues/651

@@ -751,5 +751,26 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
         .returning();
       return credential;
     },
+
+    /** Who holds each external subject of one provider type in the realm (#648). */
+    async findHoldersByProviderSubs(
+      realmId: string,
+      providerType: string,
+      externalSubs: readonly string[],
+      tx?: DbClient
+    ): Promise<ReadonlyMap<string, string>> {
+      if (externalSubs.length === 0) return new Map();
+      const rows = await (tx ?? defaultDb)
+        .select({ externalSub: userCredentials.externalSub, userId: userCredentials.userId })
+        .from(userCredentials)
+        .where(
+          and(
+            eq(userCredentials.realmId, realmId),
+            eq(userCredentials.providerType, providerType),
+            inArray(userCredentials.externalSub, [...externalSubs])
+          )
+        );
+      return new Map(rows.map(({ externalSub, userId }) => [externalSub, userId]));
+    },
   };
 }
