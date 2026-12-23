@@ -176,7 +176,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: '65536',
     since: '0.1.0',
-    docs: 'The Argon2id memory cost, in KiB, of a password hash.',
+    docs: "The Argon2id memory cost, in KiB, of a password hash. A stored hash of a lower cost is replaced at its account's next sign-in, so raising it reaches every account that signs in.",
   },
   {
     name: 'PASSWORD_TIME_COST',
@@ -186,7 +186,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: '3',
     since: '0.1.0',
-    docs: 'The Argon2id time cost, in iterations, of a password hash.',
+    docs: "The Argon2id time cost, in iterations, of a password hash. A stored hash of a lower cost is replaced at its account's next sign-in.",
   },
   {
     name: 'PASSWORD_PARALLELISM',
@@ -196,7 +196,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: '4',
     since: '0.1.0',
-    docs: 'The Argon2id parallelism, in lanes, of a password hash.',
+    docs: "The Argon2id parallelism, in lanes, of a password hash. A stored hash of a lower one is replaced at its account's next sign-in.",
   },
   {
     name: 'PASSWORD_HASH_QUEUE_LIMIT',

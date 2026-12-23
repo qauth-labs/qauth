@@ -155,7 +155,9 @@ A break of any of these is a finding:
   authenticate, whatever its owner's `enabled` says. Only an operator lifts a
   suspension.
 - Data in one realm never reaches another.
-- Secrets are hashed with Argon2id and compared in constant time.
+- Secrets are hashed with Argon2id and compared in constant time. A password
+  hash an operator imported (`db:import-users`) may be a PBKDF2 one; the
+  account's first sign-in replaces it with Argon2id, and nothing else writes one.
 - Sign-in and registration do not reveal whether an account exists. A
   registration, on the hosted pages or at the authorization challenge endpoint,
   goes through the same steps for a free address and for one an account holds
@@ -163,7 +165,11 @@ A break of any of these is a finding:
   its mail learns which it is, and an account is created only after that code
   and a new password. A sign-in answers an unknown address as it answers a
   wrong password, after the same Argon2id work. An account whose address is not
-  verified is told so only after its right password, with a mailed code.
+  verified is told so only after its right password, with a mailed code. One
+  known limit: an account that still holds an imported hash of another cost
+  takes that hash's time to refuse a wrong password, so timing shows that it
+  exists. It ends at the account's first sign-in, or for every PBKDF2 hash when
+  the operator retires them (`db:import-users --retire-imported-hashes`, #1342).
 - Every cookie-authenticated state change is CSRF-protected.
 - Authorization responses carry `iss` (RFC 9207).
 - A URL a client or credential names never makes QAuth reach a private or

@@ -1,6 +1,6 @@
 ---
 title: Migrating users
-description: How to move password accounts in from another identity provider with db:import-users — which password hashes are taken over, the file it reads, when an address counts as verified, the report that maps each source subject to its new sub, running it again, and what to do about everyone else.
+description: How to move password accounts in from another identity provider with db:import-users — which password hashes are taken over and when they are replaced, the file it reads, when an address counts as verified, the report that maps each source subject to its new sub, running it again, retiring the hashes that are left, and what to do about everyone else.
 sidebar:
   order: 13
 lastVerified: '2026-12-23'
@@ -8,18 +8,19 @@ lastVerified: '2026-12-23'
 
 `db:import-users` brings password accounts from another identity provider into
 a realm. People go on signing in with the password they already have: the tool
-takes over its **Argon2id** hash. It is an operator's command, run on a host
+takes over its hash, **Argon2id** or **PBKDF2**, and the first sign-in replaces
+a PBKDF2 hash with Argon2id. It is an operator's command, run on a host
 that holds the database credentials, and it writes to the database directly
 ([ADR-017](/reference/records/adr/017-first-party-login/), Decision 12).
 
 ## Who can be imported
 
-| At the source, the person has                              | What to do                                                                                     |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| an email address and a password hashed with **Argon2id**   | Import the account.                                                                            |
-| a password hashed any other way (bcrypt, PBKDF2, scrypt …) | They sign in through the old provider, configured as an upstream OpenID Connect provider.      |
-| no password (a social or enterprise sign-in)               | They sign in through that provider, configured as an upstream provider.                        |
-| no email address                                           | They cannot be imported: the address is the [sign-in identifier](/operate/accounts/) in QAuth. |
+| At the source, the person has                                          | What to do                                                                                     |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| an email address and a password hashed with **Argon2id** or **PBKDF2** | Import the account.                                                                            |
+| a password hashed any other way (bcrypt, scrypt …)                     | They sign in through the old provider, configured as an upstream OpenID Connect provider.      |
+| no password (a social or enterprise sign-in)                           | They sign in through that provider, configured as an upstream provider.                        |
+| no email address                                                       | They cannot be imported: the address is the [sign-in identifier](/operate/accounts/) in QAuth. |
 
 A hash in another format is never imported. The report lists the record, so
 you know who is left.
@@ -35,13 +36,14 @@ One JSON object per line (JSON Lines), in UTF-8:
 ```json
 {"email":"ada@example.com","identity_proved":true,"password_hash":"$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQxMjM0NTY$…","source_subject":"24400320"}
 {"email":"grace@example.com","identity_proved":false,"password_hash":"$argon2id$v=19$m=7168,t=5,p=1$b3RoZXJzYWx0MTIzNDU$…"}
+{"email":"alan@example.com","identity_proved":true,"password_hash":"$pbkdf2-sha256$i=27500$dGhpcmRzYWx0MTIzNDU2$…"}
 ```
 
 | Member            | Required | Meaning                                                                                                                                                                                       |
 | ----------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `email`           | yes      | The person's address. It becomes the account's sign-in identifier, in lower case.                                                                                                             |
 | `identity_proved` | yes      | `true` only when the source proved the account's primary identity, for a password account that it confirmed the address. See [Verified or not](#verified-or-not).                             |
-| `password_hash`   | yes      | The Argon2id hash in the PHC string format, exactly as above: version 19, the parameters `m`, `t` and `p` in this order, and unpadded base64.                                                 |
+| `password_hash`   | yes      | The hash in the PHC string format, exactly as above, with unpadded base64: Argon2id of version 19 with `m`, `t` and `p` in this order, or [PBKDF2](#pbkdf2-hashes).                           |
 | `source_subject`  | no       | The account's identifier at the source, its `sub` there, at most 255 characters. Give it: it is how the report maps the old identifier to the new one, and how a rerun recognises an account. |
 
 A member the release does not know fails its record, so nothing in the file is
@@ -54,10 +56,34 @@ looks like a password hash or a token, is therefore refused. When the source
 identifies people by their address, leave the member out.
 
 Every sign-in runs the hash with its own parameters, so the import limits what
-one may cost: at most 262144 KiB of memory (`m`), 10 passes (`t`) and 255 lanes
-(`p`), with a salt of 8 to 64 bytes and a tag of 16 to 64. A server that holds
+one may cost. An Argon2id hash has at most 262144 KiB of memory (`m`), 10 passes
+(`t`) and 255 lanes (`p`). A PBKDF2 hash has 10000 to 2000000 iterations. Either
+has a salt of 8 to 64 bytes and a hash of 16 to 64. A server that holds
 hashes above its own `PASSWORD_MEMORY_COST` needs the memory for them
 ([Docker](/operate/docker/)).
+
+### PBKDF2 hashes
+
+```text
+$pbkdf2-sha256$i=<iterations>[,pad=<n>]$<salt>$<hash>
+```
+
+| Part            | Meaning                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pbkdf2-sha256` | HMAC with SHA-256. `pbkdf2-sha1` and `pbkdf2-sha512` are taken too.                                                                                                      |
+| `i`             | The iterations, 10000 to 2000000.                                                                                                                                        |
+| `pad`           | Only when the source pads a password that is too short with U+0000 before it hashes it: the characters it pads to, at most 1024. Leave it out when the source pads none. |
+| `<salt>`        | The salt's bytes in standard base64, with no `=` at the end.                                                                                                             |
+| `<hash>`        | The derived key's bytes in the same base64. Its length is the key length.                                                                                                |
+
+Most providers store these parts one by one, so the file is a matter of putting
+them together. For example, a password credential of Keycloak holds
+`algorithm` and `hashIterations` in its `credentialData`, and `salt` and
+`value` in its `secretData`, both in base64: cut the `=` off, and write its
+algorithm `pbkdf2` as `pbkdf2-sha1`.
+
+QAuth checks the password against such a hash and never writes one. See
+[what happens at the first sign-in](#the-first-sign-in-replaces-a-weaker-hash).
 
 ### Verified or not
 
@@ -73,6 +99,34 @@ someone proves the mailbox through a registration or a password reset first,
 the owner included, the imported account ends, and that person gets a new
 account with another `sub`: the report's line for the old one then no longer
 applies.
+
+## The first sign-in replaces a weaker hash
+
+QAuth keeps only hashes, so it can write a stronger one only when the person
+types the password. The first time an imported person signs in, their hash is
+replaced with an Argon2id one at the server's own cost (`PASSWORD_MEMORY_COST`,
+`PASSWORD_TIME_COST` and `PASSWORD_PARALLELISM`) when it is
+
+- a PBKDF2 hash, whatever its iterations, or
+- an Argon2id hash with less memory, fewer passes or fewer lanes than the
+  server's.
+
+The password stays the same, and so do the address, its proof and the person's
+sessions. The account records a
+[`user.password_rehashed`](/reference/events/#userpassword_rehashed-v1-rc0)
+event with the old format's name and no hash. When two sign-ins come at once,
+one replaces the hash. A sign-in whose replacement fails is not refused: the
+server logs the failure and tries again at the next one.
+
+The rule is not only for imports: when you raise one of the three settings,
+every account's hash follows at its next sign-in.
+
+### Who has not signed in yet
+
+The admin API's [user list and user read](/reference/admin-api/) name the format
+of an imported PBKDF2 hash in the credential's `importedHashFormat`, until the
+first sign-in replaces it. `null` means there is none. A lighter Argon2id hash
+is not shown there.
 
 ## Run it
 
@@ -138,6 +192,50 @@ if the record says so, a verified address. So run a file again only while the
 migration goes on, and keep the first report: once the event is gone, a rerun
 no longer reports the account's `sub` either.
 
+## Retire the hashes that are left
+
+Some people never come back. Their PBKDF2 hashes stay in the database, and until
+one is gone, a wrong password for its account takes the time that hash needs, not
+the time QAuth's own takes: whoever measures it can tell that the account exists.
+Once enough people have signed in, end the transition:
+
+```bash
+DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
+  pnpm nx run infra-db:db:import-users -- \
+  --realm=<realm name> --retire-imported-hashes --dry-run
+```
+
+`--dry-run` counts the PBKDF2 hashes of the realm. Without it, each is replaced
+with an Argon2id hash that no password matches. Set `PASSWORD_MEMORY_COST`,
+`PASSWORD_TIME_COST` and `PASSWORD_PARALLELISM` as the server has them, if you
+changed them: the new hash has that cost, so these accounts answer a wrong
+password in the same time as every other.
+
+What it means for these people:
+
+- Their old password no longer signs in. They use "Forgot password" and set a
+  new one. This cannot be undone, so tell them first.
+- An address the source had proved stays verified, and the reset keeps the
+  account with its `sub`.
+- An account imported with `identity_proved: false` that nobody has verified is
+  still [unclaimed](/operate/accounts/#unclaimed-accounts). A reset ends it and
+  makes a new account with another `sub`.
+- A reset needs mail. In a deployment that sends none, give each person a
+  one-time link through the admin API
+  ([Accounts](/operate/accounts/#manage-accounts-through-the-admin-api)).
+- Sessions and tokens go on: nobody found the password to be wrong.
+
+Each account is recorded as a
+[`user.imported_password_retired`](/reference/events/#userimported_password_retired-v1-rc0)
+event, an admin event in the realm's hash chain, with the operating-system user
+who ran the tool as the actor. It works in batches of 100, holds the same lock
+as an import, and leaves a hash alone that a sign-in or a reset replaced
+meanwhile. It exits `0` when none is left, `2` when it could not start and `3`
+when it stopped: run it again, and it goes on with the rest.
+
+An imported Argon2id hash is never retired, whatever its cost. Nor does an import
+bring a retired hash back: a rerun changes no account.
+
 ## The report
 
 One JSON object per record, in the order of the file; `line` is the record's
@@ -158,8 +256,8 @@ line there.
 
 | `reason`                   | Meaning                                                                                                                                                                                                          |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unsupported_hash`         | The hash is not Argon2id in the format above.                                                                                                                                                                    |
-| `hash_out_of_limits`       | It is Argon2id, with a cost or a size past the limits above.                                                                                                                                                     |
+| `unsupported_hash`         | The hash is neither Argon2id nor PBKDF2 in the formats above.                                                                                                                                                    |
+| `hash_out_of_limits`       | It is one of them, with a cost or a size outside the limits above. A PBKDF2 hash of fewer than 10000 iterations is one: that person resets the password at the source, or registers here.                        |
 | `invalid_json`             | The line is not JSON.                                                                                                                                                                                            |
 | `invalid_record`           | A member is missing or wrong; `members` names them.                                                                                                                                                              |
 | `unknown_member`           | The record has a member this release does not know.                                                                                                                                                              |
@@ -194,11 +292,14 @@ counts, and never an address or a hash.
   itself (Unicode NFC) and marks the hash. Nobody knows how the source treated
   one, so an imported hash has no mark. Someone whose password has accented
   letters may have to type it on the kind of keyboard they set it with, until
-  they set a new one.
-- **The hash keeps its own cost.** A hash weaker than QAuth's defaults stays as
-  it is until the person changes the password, and checking it takes another
-  time than checking one QAuth made. An attacker who measures that can tell
-  that an address has an imported account.
+  a sign-in [replaces the hash](#the-first-sign-in-replaces-a-weaker-hash) or
+  they set a new password.
+- **The hash keeps its own cost until then.** Checking a hash that was not
+  replaced yet takes another time than checking one QAuth made. An attacker who
+  measures that can tell that an address has an imported account. For PBKDF2,
+  [retiring the hashes](#retire-the-hashes-that-are-left) ends it. An Argon2id
+  hash that costs more than the server's own keeps its cost until the person
+  sets a new password.
 - **Nothing else comes along.** Names, roles, groups, second factors, linked
   providers and sessions are not imported. An imported account joins the realm's
   default groups, as every new account does, and holds their roles.

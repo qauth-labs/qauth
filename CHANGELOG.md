@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Import of PBKDF2 password hashes, replaced at the first sign-in** ([#1342],
+  ADR-017 F1d and question 5). `db:import-users` takes over `pbkdf2-sha1`,
+  `pbkdf2-sha256` and `pbkdf2-sha512` hashes of 10,000 to 2,000,000 iterations
+  beside Argon2id ones, as `$pbkdf2-sha256$i=<iterations>[,pad=<n>]$<salt>$<hash>`,
+  so the old provider need not stay up for everyone who has not signed in since
+  it changed its hash. A sign-in whose password was right replaces a hash weaker
+  than the server's own with Argon2id: every PBKDF2 one, and an Argon2id one with
+  less memory, fewer passes or fewer lanes than `PASSWORD_MEMORY_COST`,
+  `PASSWORD_TIME_COST` and `PASSWORD_PARALLELISM`. **Raising one of the three now
+  also moves every account to the new cost at its next sign-in.** The new hash is
+  of the password's NFC form and is written only while the old one is still
+  stored; the new event `user.password_rehashed` names the old format and holds
+  no hash. QAuth never writes a PBKDF2 hash. The admin API names an imported
+  format in a credential's new `importedHashFormat`. With
+  `db:import-users --retire-imported-hashes` an operator replaces the PBKDF2
+  hashes that are left with ones no password matches, so those people reset
+  their password; each is recorded as `user.imported_password_retired`. Until one
+  is replaced or retired, a wrong password for its account takes that hash's
+  time, which shows that the account exists. Migration 0122 adds a function the
+  admin role reads the format through.
 - **The realm's sign-in methods, passkey-first and step-up window are applied**
   ([#1504], ADR-020 §2 B, ADR-017 Decision 4). The sign-in reads the realm's
   whole `signIn` policy on every step, on the hosted pages, at
@@ -9586,6 +9606,7 @@ It adds migrations 0068 and 0069.
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
 [#1337]: https://github.com/qauth-labs/qauth/issues/1337
 [#1340]: https://github.com/qauth-labs/qauth/issues/1340
+[#1342]: https://github.com/qauth-labs/qauth/issues/1342
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
