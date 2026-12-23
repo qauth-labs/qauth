@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **DPoP at the first-party endpoint, on by default** ([#716], ADR-017
+  Decisions 10 and 14, phase F3). With `DPOP_ENABLED` on,
+  `POST /oauth/authorize-challenge` takes a `DPoP` proof instead of refusing the
+  header. The `auth_session`, the code and the access tokens of a
+  `native_backend` client are bound to the proof's key: another key can neither
+  go on with the sign-in nor redeem the code, the access token carries `cnf.jkt`
+  and `token_type` is `DPoP`. A proof of such a client carries a nonce of the
+  realm, there and at `/oauth/token`: without a current one the answer is the new
+  error `use_dpop_nonce`, with the nonce in `DPoP-Nonce`. A refresh token stays
+  bound to the client. The seed manifest, an import and the admin API mark a
+  `native_backend` client `dpop_bound_access_tokens` unless the operator says
+  `false`, a security operation recorded in `client.first_party_changed`
+  (`dpopBound`) with the written reason. Each boot names the `native_backend`
+  clients whose tokens are Bearer tokens, all of them while `DPOP_ENABLED` is
+  off. A client already stored keeps its setting, but a manifest that does not
+  name the member now switches it on: see
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#first-party-native-backends-use-dpop-by-default).
 - **`qauth migrate keycloak`** ([#1337], ADR-018 §5). Converts an export of a
   Keycloak 24, 25 or 26 realm into a realm file with its `policies` and
   `clients`, and a report, `report.md` and `report.json`, that says what
@@ -9320,6 +9337,7 @@ It adds migrations 0068 and 0069.
 [#711]: https://github.com/qauth-labs/qauth/issues/711
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#715]: https://github.com/qauth-labs/qauth/issues/715
+[#716]: https://github.com/qauth-labs/qauth/issues/716
 [#723]: https://github.com/qauth-labs/qauth/issues/723
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741

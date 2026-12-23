@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-22'
+lastVerified: '2026-12-23'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -3364,6 +3364,35 @@ time:
 A wallet is linked as before, at `/interaction/v1-rc.0/wallet/link`; the account console has no screen
 for that either. The environment policy's `t3SecurityEnforced` is gone with the consent page it
 relaxed: no client changes a page's security headers. There is no migration.
+
+### First-party native backends use DPoP by default
+
+With `DPOP_ENABLED=true`, the authorization challenge endpoint now takes a `DPoP`
+proof and binds the sign-in, the code and the access tokens to its key
+([#716](https://github.com/qauth-labs/qauth/issues/716),
+[DPoP, the default](/integrate/first-party-login/#dpop-the-default)). Until now it
+refused the header. With `DPOP_ENABLED` off, nothing changes but a boot warning
+that names every `native_backend` client, since none of them is DPoP-bound.
+
+- **A client already stored keeps its setting.** No migration changes a row, so a
+  `native_backend` client that holds `dpop_bound_access_tokens: false` keeps its
+  Bearer tokens, and each boot names it. Switch DPoP on for it once its backend
+  sends proofs.
+- **A manifest or a realm file that does not name `dpop_bound_access_tokens` now
+  means `true` for a `native_backend` client.** The next `--sync`, `--rotate` or
+  import of such a file switches DPoP on for the client, and with `DPOP_ENABLED`
+  on its token requests without a proof are then refused. Write
+  `"dpop_bound_access_tokens": false` in the file before that, for a backend that
+  sends none yet.
+- **A `native_backend` client that already sends proofs to `/oauth/token`** needs a
+  nonce in them from this release. It gets `400 use_dpop_nonce` with the nonce in
+  `DPoP-Nonce`, and must retry with a new proof and a new client assertion.
+- **Upgrade every node before a backend sends proofs.** A node of the previous
+  release refuses a `DPoP` header at the endpoint. When the signer runs as a
+  process of its own, upgrade it first: it derives the key of the nonces, and a
+  signer of the previous release refuses to.
+
+There is no migration.
 
 ## Upgrading within 1.x
 
