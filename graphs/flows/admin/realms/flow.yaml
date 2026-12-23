@@ -1,0 +1,378 @@
+# The deployment's realms in the admin console (#1505; ADR-019 Decision 1, ADR-020 §3): the realm list, /realms, and
+# the page that creates a realm, /realms/new, for an admin of the operator realm.
+#
+# - Written with the console's code, so every state cites it (`source:`): the realm list
+#   (apps/admin-console/src/routes/_signed-in/realms.tsx), the new-realm page
+#   (apps/admin-console/src/routes/_signed-in/realms_.new.tsx), the form and what a refusal says on it
+#   (apps/admin-console/src/components/realms.tsx), what the pages load (apps/admin-console/src/server/realms.ts) and
+#   ChangeReview, which shows a change's diff and runs it (apps/admin-console/src/components/administration.tsx).
+# - A realm's own page, which the list and the creation lead to, is flows/admin/realm-lifecycle.
+# - realms.create is a security operation (realms.security): it runs through the step-up dialog, a fresh passkey and an
+#   approval, drawn by flows/admin/settings-change and flows/admin/console-step-up, whose answers are the classes here.
+#   What the admin API checks is flows/admin/realm-create.
+# - The admin API reads the name and the issuer only once the approval is given, so the form checks first what the
+#   browser can tell: both are there, and the issuer is https and a host name alone, no wildcard and no IP address.
+#   What only the admin API can tell (a name, an issuer or a host a realm has) comes back to the field.
+# - realms.list shows the realms the admin's grants cover. The pages take the operator realm listed alone for simple
+#   mode, and leave the form one link away for an admin whose role does not show them every realm.
+schema: delurio-graph/0
+kind: flow
+id: admin.realms
+status: captured
+title: List the deployment's realms and create one from the admin console
+summary: >-
+  The realm list shows an operator-realm admin the deployment's realms, newest first, each with its kind, its state,
+  its issuer and its endpoint hosts, searched by name, id, issuer or host and narrowed by state, each linked to its
+  page. New realm opens the form: the name and the issuer, under what the admin cannot take back or must do
+  themselves: the issuer host is permanent, and its DNS and TLS are theirs to set up. The new realm goes through its
+  diff and the step-up, and a name, an issuer or a host the admin API refuses comes back to its field. In simple mode,
+  where the operator realm is the only realm, both pages explain the operator-realm split, which comes before a second
+  realm, and show its command. An admin of another realm is told that the realms are the operator realm's to manage.
+
+scope:
+  shows: 'the realm list, and one realm created on the new-realm page'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the admin's realm before the pages' own loaders run
+      (flows/admin/console-sign-in)"
+    - "the loaders' read (realms.list) and its failures: a refused read says the admin's role does not let them see the
+      realms, any other failure that the admin API could not answer, with its trace id"
+    - "the list's next page (?cursor=), and a search's: realms.list has no search, so a search reads five pages and says
+      so when there are more, with a link that goes on from there"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks of a creation (flows/admin/realm-create)"
+    - 'the operator-realm split itself, which the operator runs with the CLI (flows/admin/realm-split)'
+
+context:
+  admin:
+    values: [operatorRealm, realmLocal]
+    initial: any
+    say:
+      operatorRealm: 'the admin signed in at the operator realm'
+      realmLocal: 'the admin signed in at another realm, which they manage alone'
+  alone:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'realms.list shows a realm beside the operator realm'
+      'true': 'realms.list shows the operator realm alone, as in simple mode'
+  entry:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: "the form's name and issuer pass its checks"
+      invalid: 'one does not: it is missing, or the issuer is no https origin, a wildcard or an IP address'
+
+guards:
+  notTheirs: "admin == 'realmLocal'"
+  operatorAlone: 'alone'
+  entryInvalid: "entry == 'invalid'"
+
+effects:
+  fixEntry: { set: { entry: valid } }
+
+failures:
+  creatingRealm:
+    from: stepUpFunction
+    onField: [unprocessable_content, already_exists]
+    splitFirst: [conflict]
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        service_unavailable,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an operator-realm admin opens the new-realm page from the list, reviews the realm and approves it,
+# and the new realm's page says it was created and what is theirs to do next.
+main:
+  given:
+    admin: operatorRealm
+    alone: false
+    entry: valid
+  events: [NEW_REALM, REVIEW, SAVE, DONE]
+
+initial: openingList
+states:
+  openingList:
+    title: Open the realm list
+    description: >-
+      An admin of another realm than the operator realm is answered without asking the admin API. For an operator-realm
+      admin, realms.list on the operator realm: a page, or up to five while the list is searched.
+    source: apps/admin-console/src/server/realms.ts:214
+    always:
+      - guard: notTheirs
+        target: operatorRealmOnly
+        say: 'the console signs in to a realm that is not the operator realm'
+        source: apps/admin-console/src/routes/_signed-in/realms.tsx:70
+      - guard: operatorAlone
+        target: splitShown
+        say: 'the operator realm is the only realm listed'
+        source: apps/admin-console/src/routes/_signed-in/realms.tsx:96
+      - target: listShown
+        say: 'the admin API answers the realms'
+        source: apps/admin-console/src/routes/_signed-in/realms.tsx:98
+
+  listShown:
+    title: Show the realms of the deployment
+    description: >-
+      The realms, newest first, a page at a time: each its name, which links to its page, its kind (the operator realm,
+      a live realm, or the sandbox of one, linked), whether it is enabled, its issuer, its endpoint hosts and when it was
+      created. Above them New realm, and the search: part of a name, an id, an issuer or a host, and the state. A search
+      nothing matches says so.
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:164
+    on:
+      SEARCH:
+        target: listShown
+        say: 'the admin searches the realms or narrows them by state: a GET form, so the page loads again'
+        source: apps/admin-console/src/routes/_signed-in/realms.tsx:111
+      OPEN_REALM:
+        target: realmOpened
+        say: "the admin follows a realm's name: its page loads"
+        source: apps/admin-console/src/routes/_signed-in/realms.tsx:222
+      NEW_REALM:
+        target: creating
+        say: 'the admin follows New realm: the new-realm page loads'
+        source: apps/admin-console/src/routes/_signed-in/realms.tsx:90
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the list by the navigation'
+
+  splitShown:
+    title: Explain the operator-realm split over the list
+    description: >-
+      While the operator realm is the only realm of the deployment, no second realm can be created: over the list, the
+      page says so, what the split does (the operator realm becomes a realm of its own, on a host of its own; this one
+      keeps its host, issuer, accounts and clients, and the admin signs in at the new one from then on), and the
+      command, qauth realm split with this realm's id, to copy.
+    source: apps/admin-console/src/components/realms.tsx:45
+    on:
+      OPEN_REALM:
+        target: realmOpened
+        say: "the admin follows the operator realm's name: its page loads"
+        source: apps/admin-console/src/routes/_signed-in/realms.tsx:222
+      SEARCH:
+        target: splitShown
+        say: 'the admin searches the realms: the page loads again, with the guide'
+        source: apps/admin-console/src/routes/_signed-in/realms.tsx:111
+      NEW_REALM:
+        target: splitInPlaceOfForm
+        say: 'the admin follows New realm: the new-realm page loads'
+        source: apps/admin-console/src/routes/_signed-in/realms.tsx:90
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the list, to run the command or by the navigation'
+
+  splitInPlaceOfForm:
+    title: Explain the split in place of the new realm's form
+    description: >-
+      The new-realm page shows the same guide and command where its form would be. The list may hold less than the
+      deployment does, since it shows the realms the admin's role covers, so a link opens the form all the same.
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:74
+    on:
+      OPEN_FORM:
+        target: creating
+        say: 'the admin follows Create a realm anyway: the page loads with ?form=open'
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:77
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page'
+
+  creating:
+    title: Ask for the new realm's name and issuer
+    description: >-
+      Before the fields, what the admin is told before saving: the issuer host is permanent and cannot be changed after
+      the realm is created, and DNS and TLS are theirs to set up, since QAuth does neither. Then the name and the
+      issuer, each with its help. Back from a review, the form holds what the admin typed.
+    source: apps/admin-console/src/components/realms.tsx:302
+    on:
+      REVIEW:
+        - guard: entryInvalid
+          target: entryRefused
+          say: 'the admin presses Review the change with an entry the form refuses'
+          source: apps/admin-console/src/components/realms.tsx:341
+        - target: reviewing
+          say: 'the admin presses Review the change'
+          source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:147
+      NAVIGATE:
+        target: left
+        say: 'the admin goes back to the realms: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:64
+
+  entryRefused:
+    title: Say what is missing or wrong on its field
+    description: >-
+      Under each field that does not pass, why: no name; no issuer, or one that is no URL, not https, more than an
+      origin, a wildcard or an IP address. The first of them takes the focus. Nothing is sent, so no passkey is asked for
+      a realm the admin API would refuse.
+    source: apps/admin-console/src/components/realms.tsx:286
+    on:
+      TYPE:
+        target: creating
+        effect: [fixEntry]
+        say: 'the admin corrects the entry, and its error goes'
+        source: apps/admin-console/src/components/realms.tsx:328
+      REVIEW:
+        target: entryRefused
+        say: 'the admin presses Review the change again, with the same entry'
+        source: apps/admin-console/src/components/realms.tsx:341
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page: nothing is sent'
+
+  reviewing:
+    title: Review the new realm before saving it
+    description: >-
+      The new realm's diff: its name, its issuer and its issuer host, marked permanent, each from none, the last two
+      marked loosening. Above it, that the host is permanent once the realm is created and that its DNS and TLS are the
+      admin's. realms.create is a security operation, so the page says it needs the step-up.
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:173
+    on:
+      SAVE:
+        target: creatingRealm
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: creating
+        say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:176
+
+  creatingRealm:
+    title: Create the realm through the step-up
+    description: >-
+      The page posts realms.create, on the operator realm's path, with the name and the issuer, to the console's step-up
+      function, which files its approval; the admin approves it with a passkey on the approval page, and the realm is
+      created once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: created
+        say: 'the realm was created: the console loads its page with ?done=created'
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:129
+      FAIL.onField:
+        target: refusedOnField
+        say: >-
+          the admin API refuses the issuer (422, with its reason), or says that a realm has the name, the issuer or the
+          host already (409), so the review closes
+        source: apps/admin-console/src/components/realms.tsx:168
+      FAIL.splitFirst:
+        target: splitAsked
+        say: 'the operator realm is the only realm of the deployment (409), so the review closes'
+        source: apps/admin-console/src/components/realms.tsx:186
+      FAIL.notRun:
+        target: notCreated
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin's role does not allow it, the sign-in is older
+          than five minutes, the session ended, or the process that answered holds no signer (503)
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  refusedOnField:
+    title: Say the admin API's reason on the field
+    description: >-
+      The form again, with what the admin typed: under the issuer, the admin API's own reason, or that another realm has
+      this host or name; or under the name, that a realm the admin sees has it. The field is marked invalid and takes the
+      focus.
+    source: apps/admin-console/src/components/realms.tsx:286
+    on:
+      TYPE:
+        target: creating
+        say: 'the admin corrects the entry, and its error goes'
+        source: apps/admin-console/src/components/realms.tsx:328
+      REVIEW:
+        target: reviewing
+        say: 'the admin presses Review the change again, with the same entry'
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:147
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page: no realm was created'
+
+  splitAsked:
+    title: Say the operator realm must be split first
+    description: >-
+      The form again, with what the admin typed, under an error alert: while the operator realm is the deployment's only
+      realm no second one can be created, so split it first, with qauth realm split.
+    source: apps/admin-console/src/components/realms.tsx:363
+    on:
+      REVIEW:
+        target: reviewing
+        say: 'the admin presses Review the change again, once the split ran'
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:147
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page: no realm was created'
+
+  notCreated:
+    title: Say the realm was not created
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link to
+      sign in again, or that the session ended. The diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: creatingRealm
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: creating
+        say: 'the admin goes back to the form'
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:176
+
+  created:
+    type: final
+    title: Say the realm was created, on its page
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:524
+    response:
+      body:
+        outcome: >-
+          created: the new realm's page loads with ?done=created, says the realm was created, and names what is next: its
+          host's DNS and TLS, then its first admin, account or client. An answer that names no id loads the list instead,
+          with no notice
+
+  realmOpened:
+    type: final
+    title: Open a realm's page
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:120
+    response:
+      body: { outcome: "opened: the realm's page loads (flows/admin/realm-lifecycle)" }
+
+  operatorRealmOnly:
+    type: final
+    title: Say the realms are the operator realm's to manage
+    source: apps/admin-console/src/components/realms.tsx:67
+    response:
+      body:
+        outcome: >-
+          not theirs: each realm page says that only an admin of the operator realm manages realms, and shows no realm and
+          no form; the navigation of such an admin does not list the section
+
+  left:
+    type: final
+    title: Leave the realm list with nothing changed
+    response:
+      body: { outcome: 'left: the realms are as they were' }
+
+assertions:
+  - id: no-realm-list-for-a-realm-local-admin
+    never: "state not in ['openingList', 'operatorRealmOnly'] and admin == 'realmLocal'"
+    say: 'An admin of another realm than the operator realm gets no realm list and no page that creates one'
+    source: apps/admin-console/src/server/realms.ts:216
+  - id: nothing-sent-for-a-refused-entry
+    never: "state in ['reviewing', 'creatingRealm', 'refusedOnField', 'splitAsked', 'notCreated', 'created'] and entry == 'invalid'"
+    say: 'A realm is reviewed, and created, only from an entry that passes the form’s checks'
+    source: apps/admin-console/src/components/realms.tsx:343
+  - id: split-explained-before-a-second-realm
+    never: "state == 'listShown' and alone"
+    say: 'While the operator realm is the only realm listed, the list explains the split'
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:96

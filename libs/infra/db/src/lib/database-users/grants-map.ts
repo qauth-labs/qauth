@@ -559,6 +559,11 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"users_remove_credential"(uuid, uuid, uuid)': ['admin'],
   '"users_delete_recovery_codes"(uuid, uuid)': ['admin'],
   '"users_change_password_identifier"(uuid, uuid, varchar)': ['admin'],
+  // Which of the listed accounts' passwords still hold the PBKDF2 hash an
+  // import gave them (migration 0122, #1342): the user list and read show the
+  // format's name, and nothing else of the hash. `admin` reads no
+  // `credential_data`.
+  '"user_credentials_imported_hash_formats"(uuid, uuid[])': ['admin'],
   // A person's own change of the address their password signs in with,
   // through the account API (migration 0119, #690): the new address
   // verified, and the old one's verification tokens and the account's set-up

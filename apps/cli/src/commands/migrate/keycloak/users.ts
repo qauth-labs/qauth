@@ -193,10 +193,9 @@ function passwordFinding(algorithm: string, { maxPaddingLength }: UserOptions): 
   }
   return {
     ...inUsersFile,
-    status: 'unsupported',
-    issue: 1342,
+    status: 'mapped',
     detail: [
-      `They are in \`${USERS_FILE}\`, but \`db:import-users\` does not take PBKDF2 hashes yet: it refuses these records, and its report lists them.`,
+      'PBKDF2 hashes. The people sign in with the password they have, and the first sign-in replaces the hash with an Argon2id one.',
       maxPaddingLength > 0
         ? `Each says that Keycloak pads a password to ${maxPaddingLength} characters.`
         : 'If the PBKDF2 providers of this Keycloak have a `max-padding-length`, as in FIPS mode, convert again with `--keycloak-max-padding-length`: without it no password would match.',
@@ -241,9 +240,13 @@ const REFUSALS = Object.freeze({
     detail:
       'QAuth does not read this kind of password hash. Invite the person from the admin console, so they set a new password.',
   },
-  'out of limits': {
+  'Argon2id out of limits': {
     status: 'unsupported',
     detail: `The person’s Argon2id hash is past what QAuth takes, since every sign-in pays its cost: at most ${IMPORT_HASH_LIMITS.memoryCost} KiB of memory, ${IMPORT_HASH_LIMITS.timeCost} iterations and ${IMPORT_HASH_LIMITS.parallelism} lanes. Invite the person from the admin console, so they set a new password.`,
+  },
+  'PBKDF2 out of limits': {
+    status: 'unsupported',
+    detail: `The person’s PBKDF2 hash is outside what QAuth takes: at least ${IMPORT_HASH_LIMITS.pbkdf2Iterations.min} iterations, since fewer protect a password too little, and at most ${IMPORT_HASH_LIMITS.pbkdf2Iterations.max}, since every sign-in pays their cost. Invite the person from the admin console, so they set a new password.`,
   },
   unreadable: {
     status: 'needs-operator',

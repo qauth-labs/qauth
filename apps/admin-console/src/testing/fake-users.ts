@@ -781,7 +781,11 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
       lastSignInAt: user.lastSignInAt,
-      credentials: user.credentials,
+      // Nobody was imported into the fake realm, so no password holds an imported hash.
+      credentials: user.credentials.map((credential) => ({
+        ...credential,
+        importedHashFormat: null,
+      })),
       invitation: user.invitation,
     };
   }

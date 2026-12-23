@@ -855,6 +855,13 @@
       "when": 1798035878648,
       "tag": "0121_upstream_provider_mappers",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1798051193731,
+      "tag": "0122_user_credentials_imported_hash_formats",
+      "breakpoints": true
     }
   ]
 }

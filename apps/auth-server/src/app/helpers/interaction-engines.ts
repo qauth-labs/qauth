@@ -52,7 +52,7 @@ import { createServerAccountProfiles } from './profile-step';
 import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
-import { createServerPasswordUpdates } from './server-passwords';
+import { createServerPasswordRehash, createServerPasswordUpdates } from './server-passwords';
 import { signInPolicyReaderOf } from './sign-in-policy';
 import { createServerUnclaimedAccounts } from './unclaimed-accounts';
 import { upstreamProviderDirectory } from './upstream-providers';
@@ -355,6 +355,11 @@ export function createInteractionEngines(
   });
   // The one password policy (#634), as registration checks it.
   const passwordUpdates = createServerPasswordUpdates(fastify);
+  // An imported hash, or one of a lower cost, is replaced at the sign-in that
+  // verifies it (#1342).
+  const passwordRehash = createServerPasswordRehash(fastify, {
+    requestOf: () => roundRequests.getStore(),
+  });
   /**
    * Record a new account's `user.registered` event: it commits with the
    * account (ADR-019 Decision 8).
@@ -600,6 +605,7 @@ export function createInteractionEngines(
       ...(passkeys === undefined ? {} : { passkeys }),
       totp,
       passwordHardAction: ladder.hardAction,
+      passwordRehash,
       onUnavailable: (error) =>
         fastify.log.error({ err: error, port: error.port }, 'sign-in engine store unavailable'),
     });

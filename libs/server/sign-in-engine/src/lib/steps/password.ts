@@ -12,6 +12,7 @@ import type {
   BreachCheckVerdict,
   BreachedPasswordCheck,
   PasswordHardAction,
+  PasswordRehash,
   PasswordVerifier,
   SignInAccount,
 } from '../ports';
@@ -25,9 +26,11 @@ export interface PasswordStepDependencies {
   readonly ladder: LadderHook;
   /** The ladder's hard action (#615): at the hard ceiling, and for an ignored mark a success clears. */
   readonly hardAction: PasswordHardAction;
+  /** The replacement of a stored hash weaker than the server's own, once the password proved it (#1342). */
+  readonly rehash: PasswordRehash;
   /** `REQUIRE_VERIFIED_ACCOUNT`: an unverified account is refused like a wrong password. */
   readonly requireVerifiedAccount: boolean;
-  /** Told when settling a reservation or the hard action failed: reported, never answered. */
+  /** Told when settling a reservation, the hard action or a rehash failed: reported, never answered. */
   readonly onSettleFailure?: (error: SignInStoreUnavailableError) => void;
   /** The realm's breach list (#635), checked once a password proved its account. */
   readonly breachCheck?: BreachedPasswordCheck;
@@ -73,9 +76,12 @@ export async function checkBreachList(
  * 2. Read what the password needs of the account the identifier names: its
  *    user, its enabled flag, whether it is verified, its password. Nothing
  *    more, so an account that exists costs and risks one read more than none.
- * 3. One Argon2id verification, whatever the account: against its hash when
+ * 3. One password verification, whatever the account: against its hash when
  *    it has a usable password, else against the dummy hash (no account, a
- *    passkey-only account, a disabled or unreadable password).
+ *    passkey-only account, a disabled or unreadable password). Argon2id at
+ *    the server's cost, but for an account that still holds the hash an
+ *    import gave it: that one costs what its source chose, until step 6
+ *    replaces it or the operator retires it (#1342).
  * 4. Refuse, every time with `invalid_credentials`: a wrong password, no
  *    usable password, a disabled user (nothing about it changes), and an
  *    unverified account while `REQUIRE_VERIFIED_ACCOUNT` is on
@@ -92,16 +98,22 @@ export async function checkBreachList(
  *    account whose address is not proved yet (verified inline, #638) the
  *    end-user IP is not made known and the mark stays: whoever chose the
  *    password need not own the address.
- * 6. Check the right password against the realm's breach list (#635), as it
+ * 6. Hand the password to the rehash (#1342), which replaces the stored hash
+ *    when it is weaker than the server's own, a hash an import took over among
+ *    them. Whether the address is proved plays no part: the password is the
+ *    same. A refused attempt, a disabled user's right password included,
+ *    changes no hash.
+ * 7. Check the right password against the realm's breach list (#635), as it
  *    was verified: QAuth keeps only the hash, so this is the one moment it
  *    can. The verdict travels with the proof; a listed password asks for a
  *    new one in rule 8, and a check that fails changes nothing but the record.
  *    Only a right password is checked, so no refusal costs a lookup.
  *
- * Settling and the hard action never change the answer: the attempt is
- * already counted as a failure, so a settle that fails is reported and leaves
- * it so, whichever way the password went, and a hard action that fails is
- * reported and fires again at the run's next failure.
+ * Settling, the hard action and the rehash never change the answer: the
+ * attempt is already counted as a failure, so a settle that fails is reported
+ * and leaves it so, whichever way the password went, a hard action that fails
+ * is reported and fires again at the run's next failure, and a rehash that
+ * fails is reported and tried again at the account's next sign-in.
  */
 export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<'password'> {
   const report = (port: string, error: unknown) => {
@@ -126,11 +138,12 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
       return NOTHING_DUE;
     }
   };
-  const hardAction = async (call: () => Promise<void>) => {
+  /** Run what must not change the answer: a failure of it is reported. */
+  const aside = async (port: 'hardAction' | 'passwordRehash', call: () => Promise<void>) => {
     try {
       await call();
     } catch (error) {
-      report('hardAction', error);
+      report(port, error);
     }
   };
   const handler: StepHandler<'password'> = {
@@ -188,11 +201,12 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
         // password was usable: not already disabled, its data readable. A
         // disabled user is never changed.
         if (settled.ceilingReached && candidate !== null && candidate.enabled && hash !== null) {
-          await hardAction(() => deps.hardAction.ceilingReached(target(candidate.userId)));
+          await aside('hardAction', () => deps.hardAction.ceilingReached(target(candidate.userId)));
         }
         return { kind: 'refused', error: 'invalid_credentials', audit };
       };
-      if (candidate === null || !valid) return refuse({ reason: 'invalid_credentials' });
+      if (candidate === null || hash === null || !valid)
+        return refuse({ reason: 'invalid_credentials' });
       // Never a subject for a disabled user, and nothing about it changes.
       if (!candidate.enabled) return refuse({ reason: 'account_disabled' });
       if (!candidate.verified && deps.requireVerifiedAccount) {
@@ -207,8 +221,17 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
       // successful sign-in of the owner clears it, as a reset does (ADR-017
       // Decision 7); an unverified account's sign-in leaves it.
       if (password?.ignoredMark === true && candidate.verified) {
-        await hardAction(() => deps.hardAction.clearIgnoredMark(target(candidate.userId)));
+        await aside('hardAction', () => deps.hardAction.clearIgnoredMark(target(candidate.userId)));
       }
+      await aside('passwordRehash', () =>
+        deps.rehash.passwordProved({
+          realmId: round.realmId,
+          clientId: round.clientId,
+          userId: candidate.userId,
+          hash,
+          presented,
+        })
+      );
       const breachCheck = await checkBreachList(deps.breachCheck, round.realmId, asHashed);
       return {
         kind: 'proved',

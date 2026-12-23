@@ -3507,6 +3507,26 @@ If you write a plugin, see [The manifest](/extend/auth-method-contract/#the-mani
 `secretDestinationMembers` replaces the `secretDestination()` hook, and a preset whose client signs
 with the signer's key adds `clientAssertions`.
 
+### A weaker password hash is replaced at sign-in: migration 0122
+
+A sign-in with the right password now replaces a stored hash weaker than the
+server's own ([#1342](https://github.com/qauth-labs/qauth/issues/1342),
+[Importing users](/operate/importing-users/#the-first-sign-in-replaces-a-weaker-hash)).
+
+- **If you ever raised `PASSWORD_MEMORY_COST`, `PASSWORD_TIME_COST` or
+  `PASSWORD_PARALLELISM`**, or imported lighter Argon2id hashes, those accounts
+  move to today's cost at their next sign-in. That sign-in computes one more
+  hash, and the event store gets one `user.password_rehashed` event for it.
+  Lowering a setting replaces nothing.
+- **Import PBKDF2 hashes only once every node runs this release.** A node of the
+  previous one cannot check such a hash, so it does not sign these people in.
+- **Migration 0122** adds `user_credentials_imported_hash_formats`, a
+  `SECURITY DEFINER` function that tells the admin API which accounts still hold
+  an imported PBKDF2 hash, without giving the `admin` role's user the hashes.
+  `EXECUTE` on it is revoked from `PUBLIC`. In a deployment with one
+  [user per role](/operate/topology/#one-user-per-role), the migration runner
+  grants it to `admin` after its migrations. The migration changes no table.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

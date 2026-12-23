@@ -268,7 +268,7 @@ export interface AccountDirectory {
   findByUserId(realmId: string, userId: string): Promise<SignInAccount | null>;
 }
 
-/** Argon2id, for the password step. */
+/** Password verification, for the password step: Argon2id, or the format an import took over (#1342). */
 export interface PasswordVerifier {
   /**
    * Whether `presented` is the password `hash` was made from. A hash it
@@ -318,6 +318,41 @@ export interface PasswordHardAction {
 export const NO_HARD_ACTION: PasswordHardAction = Object.freeze({
   ceilingReached: async () => undefined,
   clearIgnoredMark: async () => undefined,
+});
+
+/** A password that just proved its account, and the hash it was verified against (#1342). */
+export interface ProvedPassword {
+  readonly realmId: string;
+  readonly userId: string;
+  readonly clientId: string;
+  /** The stored hash the password was verified against, as the directory read it. */
+  readonly hash: string;
+  /** The password as the person typed it, not normalised. */
+  readonly presented: string;
+}
+
+/**
+ * The replacement of a stored password hash weaker than the server's own
+ * (#1342; ADR-017 F1d and question 5): one an import took over from another
+ * provider, or one of a lower cost. QAuth keeps only hashes, so the moment a
+ * password proved its account is the one time it can write a stronger one.
+ * The engine calls it after the verdict is made, and a failure of it never
+ * changes the answer: it is reported through `onUnavailable`, and the next
+ * sign-in tries again.
+ */
+export interface PasswordRehash {
+  /**
+   * Replace `hash` when it is weaker than what the server writes, only while
+   * it still is the account's stored one: of two sign-ins at once one
+   * replaces it, and a password set in between is never overwritten. It does
+   * nothing for a hash that is strong enough.
+   */
+  passwordProved(input: ProvedPassword): Promise<void>;
+}
+
+/** No rehash: every stored hash stays as it is. The default, for tests. */
+export const NO_PASSWORD_REHASH: PasswordRehash = Object.freeze({
+  passwordProved: async () => undefined,
 });
 
 /**

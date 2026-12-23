@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * `@node-rs/argon2` is replaced by jobs the test finishes by hand, so a slot
  * stays busy for exactly as long as the test wants and every hash the hasher
  * starts is counted. The module is loaded fresh per test, with a 4-thread pool,
- * so its slot count (2) and its queue start empty.
+ * so its slot count (2) and its queue start empty. `node:crypto`'s `pbkdf2`,
+ * which verifies an imported hash (#1342), is finished by hand the same way.
  */
 
 /** One Argon2 job the hasher started and the test has not finished yet. */
@@ -26,6 +27,26 @@ vi.mock('@node-rs/argon2', () => ({
   ),
 }));
 
+/** A PBKDF2 hash as an import stores it, whose key is 32 bytes of 7. */
+const PBKDF2_KEY = Buffer.alloc(32, 7);
+const PBKDF2_STORED = `$pbkdf2-sha256$i=600000$BwcHBwcHBwcHBwcHBwcHBw$${PBKDF2_KEY.toString('base64').replace('=', '')}`;
+
+vi.mock('node:crypto', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:crypto')>()),
+  pbkdf2: vi.fn(
+    (
+      _password: string,
+      _salt: Buffer,
+      _iterations: number,
+      keyLength: number,
+      _digest: string,
+      done: (error: Error | null, key: Buffer) => void
+    ) => {
+      started.push({ finish: (valid) => done(null, valid ? PBKDF2_KEY : Buffer.alloc(keyLength)) });
+    }
+  ),
+}));
+
 type PasswordHashModule = typeof import('./password-hash');
 
 /** Let every settled promise run its continuations. */
@@ -38,6 +59,7 @@ describe('Argon2 queue limit', () => {
 
   beforeEach(async () => {
     started.length = 0;
+    vi.clearAllMocks();
     vi.stubEnv('UV_THREADPOOL_SIZE', '4');
     vi.resetModules();
     module = await import('./password-hash');
@@ -170,6 +192,44 @@ describe('Argon2 queue limit', () => {
 
     while (started.length > 0) await finishOldest(true);
     expect(await Promise.all(queued)).toEqual(Array(4).fill(true));
+  });
+
+  it('sheds a PBKDF2 verification as it sheds an Argon2 one, with no key derived (#1342)', async () => {
+    const hasher = module.createPasswordHasher({ queueLimit: 3 });
+    const { pbkdf2 } = await import('node:crypto');
+    const queued = await occupy(hasher, 3);
+
+    const shed = hasher.verifyPassword(PBKDF2_STORED, 'presented', { shedWhenQueueFull: true });
+
+    await expect(shed).rejects.toBeInstanceOf(module.Argon2QueueFullError);
+    await expect(shed).rejects.toMatchObject({ queued: 3, queueLimit: 3 });
+    expect(pbkdf2).not.toHaveBeenCalled();
+
+    while (started.length > 0) await finishOldest(true);
+    expect(await Promise.all(queued)).toEqual(Array(5).fill(true));
+    expect(pbkdf2).not.toHaveBeenCalled();
+  });
+
+  it('runs a PBKDF2 verification in the same slots and queue as Argon2 (#1342)', async () => {
+    const hasher = module.createPasswordHasher({ queueLimit: 1 });
+    const { pbkdf2 } = await import('node:crypto');
+    // Three of them: two take the slots, the third waits.
+    const running = Array.from({ length: 3 }, () =>
+      hasher.verifyPassword(PBKDF2_STORED, 'presented')
+    );
+    await flush();
+    expect(pbkdf2).toHaveBeenCalledTimes(2);
+
+    // Every slot is busy and one job waits: an Argon2 verification is shed too.
+    await expect(
+      hasher.verifyPassword('$argon2id$stored', 'presented', { shedWhenQueueFull: true })
+    ).rejects.toMatchObject({ queued: 1, queueLimit: 1 });
+
+    await finishOldest(true);
+    expect(pbkdf2).toHaveBeenCalledTimes(3);
+    await finishOldest(false);
+    await finishOldest(true);
+    expect(await Promise.all(running)).toEqual([true, false, true]);
   });
 
   it('still answers false, not a refusal, for a shed verification Argon2 rejects', async () => {

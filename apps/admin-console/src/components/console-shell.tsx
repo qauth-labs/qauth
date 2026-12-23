@@ -38,6 +38,7 @@ export type ConsoleSection =
   | 'settings-localization'
   | 'settings-user-profile'
   | 'settings-security-headers'
+  | 'realms'
   | 'service-accounts'
   | 'server-info';
 
@@ -89,6 +90,8 @@ const SECTIONS: ReadonlyArray<{
   // The realm's user profile schema (#697).
   { id: 'settings-user-profile', path: '/settings/user-profile', operatorOnly: false },
   { id: 'settings-security-headers', path: '/settings/security-headers', operatorOnly: false },
+  // The deployment's realms: create, hosts, the paired sandbox and delete (#1505).
+  { id: 'realms', path: '/realms', operatorOnly: true },
   // Service accounts live in the operator realm (#679).
   { id: 'service-accounts', path: '/service-accounts', operatorOnly: true },
   { id: 'server-info', path: '/server-info', operatorOnly: true },
@@ -155,6 +158,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.settings-user-profile');
     case 'settings-security-headers':
       return t('admin.nav.settings-security-headers');
+    case 'realms':
+      return t('admin.nav.realms');
     case 'service-accounts':
       return t('admin.nav.service-accounts');
     case 'server-info':
@@ -186,7 +191,10 @@ export function sectionHref(path: string, view: ConsoleView): string {
  *   paired with a sandbox, or on the sandbox (ADR-019 Decision 11): Live and
  *   Sandbox open the page for each realm of the pair, and "Promote to live"
  *   opens the review of the sandbox's promotion (#707);
- *   `environmentSwitch` puts another in its place;
+ *   `environmentSwitch` puts another in its place. A page that acts on the
+ *   realm its address names (`ownRealm`, a realm's page: #1505) shows neither
+ *   the selector nor the switch: they would name another realm than the page
+ *   changes;
  * - who is signed in, and the sign-out form, with the session's check value.
  *
  * Every control is a native link, button or select inside a form: the shell
@@ -197,11 +205,13 @@ export function ConsoleShell({
   view,
   current,
   environmentSwitch,
+  ownRealm = false,
 }: {
   readonly children: ReactNode;
   readonly view?: ConsoleView;
   readonly current?: ConsoleSection;
   readonly environmentSwitch?: ReactNode;
+  readonly ownRealm?: boolean;
 }) {
   const { t } = useTranslator();
   // The console's name, in its header and its page titles.
@@ -221,11 +231,15 @@ export function ConsoleShell({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {/* The search box (#607): a link to the search page without JavaScript. */}
             <ConsolePalette view={view} />
-            {view.operator && view.realms.length > 1 ? <RealmSelector view={view} /> : null}
+            {!ownRealm && view.operator && view.realms.length > 1 ? (
+              <RealmSelector view={view} />
+            ) : null}
             {/* The Sandbox/Live switch (ADM-06). */}
-            <div data-slot="environment-switch" className="contents">
-              {environmentSwitch ?? <EnvironmentSwitch view={view} current={current} />}
-            </div>
+            {ownRealm ? null : (
+              <div data-slot="environment-switch" className="contents">
+                {environmentSwitch ?? <EnvironmentSwitch view={view} current={current} />}
+              </div>
+            )}
             <SignOut view={view} />
           </div>
         )

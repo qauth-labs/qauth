@@ -425,7 +425,7 @@ and its person gets a new one too: the report has a line for them.
 | Hash in Keycloak                                                      | In QAuth                                                                                                                                                             |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `argon2`, of type `id` and version `1.3`: Keycloak's default since 25 | Imported, unless it costs more than [the import takes](/operate/importing-users/#the-file). The person signs in with the password they have.                         |
-| `pbkdf2-sha512`, `pbkdf2-sha256` and `pbkdf2`: the defaults before 25 | In the file, but `db:import-users` does not take these hashes yet ([#1342](https://github.com/qauth-labs/qauth/issues/1342)): it refuses the records and lists them. |
+| `pbkdf2-sha512`, `pbkdf2-sha256` and `pbkdf2`: the defaults before 25 | Imported, if it has 10000 to 2000000 iterations. [The person's first sign-in](/operate/importing-users/#the-first-sign-in-replaces-a-weaker-hash) replaces the hash. |
 | Any other                                                             | Not in the file.                                                                                                                                                     |
 
 In FIPS mode Keycloak may pad a password before PBKDF2 hashes it, up to the

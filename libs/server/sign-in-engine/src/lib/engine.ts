@@ -82,10 +82,12 @@ import {
   type MeetableRequiredAction,
   MFA_MODES,
   NO_HARD_ACTION,
+  NO_PASSWORD_REHASH,
   PASSKEY_REGISTRATION_MAX_LENGTH,
   type PasskeyCeremonies,
   type PasskeyRegistrationStart,
   type PasswordHardAction,
+  type PasswordRehash,
   type PasswordUpdates,
   type PasswordVerifier,
   type RecoveryCodes,
@@ -426,6 +428,11 @@ export interface SignInEngineDependencies {
    */
   readonly passwordHardAction?: PasswordHardAction;
   /**
+   * The replacement of a stored password hash weaker than the server's own
+   * (#1342): called once a password proved its account. None by default.
+   */
+  readonly passwordRehash?: PasswordRehash;
+  /**
    * The steps later issues add (passkeys, TOTP, the bot challenge), in the
    * order they are preferred. The identifier and password steps are the
    * engine's own.
@@ -440,8 +447,9 @@ export interface SignInEngineDependencies {
   readonly upstream?: UpstreamProviderDirectory;
   readonly clock?: Clock;
   /**
-   * Told when a store refused a round, or when settling a ladder reservation
-   * failed (which changes no answer), for the transport's log.
+   * Told when a store refused a round, or when settling a ladder reservation,
+   * the hard action or a rehash failed (which changes no answer), for the
+   * transport's log.
    */
   readonly onUnavailable?: (error: SignInStoreUnavailableError) => void;
 }
@@ -646,6 +654,7 @@ function buildHandlers(deps: SignInEngineDependencies) {
     passwords: deps.passwords,
     ladder: deps.hooks?.ladder ?? NO_LADDER,
     hardAction: deps.passwordHardAction ?? NO_HARD_ACTION,
+    rehash: deps.passwordRehash ?? NO_PASSWORD_REHASH,
     // With email codes, an unverified account's right password proves it,
     // and rule 8 verifies its address (#638, ADR-017 Decision 8).
     requireVerifiedAccount: deps.requireVerifiedAccount && deps.emailCodes === undefined,

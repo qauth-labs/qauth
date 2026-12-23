@@ -748,7 +748,7 @@ describe('qauth migrate keycloak, the command', () => {
     ]);
   });
 
-  it.each(['', '-1', '14.5', '1e3', 'fips', '10000'])(
+  it.each(['', '-1', '14.5', '1e3', 'fips', '1025'])(
     'refuses %j as a padding length',
     async (length) => {
       const out = join(newDirectory(), 'out');

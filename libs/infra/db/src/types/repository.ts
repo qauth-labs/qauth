@@ -349,6 +349,20 @@ export interface UserCredentialsRepository {
   ): Promise<CredentialSummaryRow[]>;
 
   /**
+   * Which password credentials of the realm's accounts `userIds` still hold a
+   * PBKDF2 hash an import took over (#1342), as credential id to the format's
+   * name (`pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`). Read through
+   * `user_credentials_imported_hash_formats` (migration 0122), so the admin
+   * role, which reads no `credential_data`, learns the name and nothing of the
+   * hash. Any other credential is absent. Ids that are not UUIDs hold none.
+   */
+  findImportedHashFormats(
+    realmId: string,
+    userIds: readonly string[],
+    tx?: DbClient
+  ): Promise<ReadonlyMap<string, string>>;
+
+  /**
    * The identifiers (`external_sub`) of the realm's account `userId`'s
    * credentials of `providerType`, disabled ones included, each with when it
    * was disabled: the columns the admin role may read, never
@@ -549,6 +563,41 @@ export interface UserCredentialsRepository {
     options?: { readonly expectedPasswordHash?: string }
   ): Promise<UserCredential | undefined>;
   /**
+   * Replace the stored hash of the password the realm's account `userId`
+   * keeps (#1342), only while it still is `expectedPasswordHash`: a
+   * compare-and-swap in one statement, so of two sign-ins that verified the
+   * same hash one replaces it, and a reset or a change in between is never
+   * overwritten.
+   *
+   * `replacement` is the hash's part of `credential_data`
+   * (`buildReplacedPasswordHash` of `@qauth-labs/server-federation`), merged
+   * over it. Everything else of the credential stays: whether its address is
+   * verified, when the password was set and a disabled mark, since the
+   * password itself is the same. A new password is
+   * {@link UserCredentialsRepository.updatePassword}'s.
+   *
+   * @returns whether this call replaced the hash
+   */
+  replacePasswordHash(
+    realmId: string,
+    userId: string,
+    expectedPasswordHash: string,
+    replacement: Readonly<Record<string, unknown>>,
+    tx?: DbClient
+  ): Promise<boolean>;
+  /**
+   * The password credentials of the realm that still hold a PBKDF2 hash an
+   * import took over (#1342), by credential id, at most `limit` of them after
+   * the credential `after`: what `db:import-users --retire-imported-hashes`
+   * walks. It reads the hash, for {@link UserCredentialsRepository.replacePasswordHash}
+   * to compare with, so only a role that reads `credential_data` runs it.
+   */
+  listImportedPasswordHashes(
+    realmId: string,
+    page: { readonly after?: string; readonly limit: number },
+    tx?: DbClient
+  ): Promise<ImportedPasswordHashRow[]>;
+  /**
    * Set the hard action's disabled mark on the credential `(realm,
    * provider type, external_sub)` names (ADR-017 Decision 7, #615), only
    * when it has none.
@@ -630,6 +679,16 @@ export interface UserCredentialsRepository {
     externalSubs: readonly string[],
     tx?: DbClient
   ): Promise<ReadonlyMap<string, string>>;
+}
+
+/**
+ * One password credential that still holds an imported PBKDF2 hash
+ * ({@link UserCredentialsRepository.listImportedPasswordHashes}, #1342).
+ */
+export interface ImportedPasswordHashRow {
+  readonly id: string;
+  readonly userId: string;
+  readonly passwordHash: string;
 }
 
 /**

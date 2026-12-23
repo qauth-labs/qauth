@@ -76,16 +76,16 @@ describe('convertPassword (#1341)', () => {
   it('carries the padding of FIPS mode into a PBKDF2 hash, which then verifies, and into no other', () => {
     // As Keycloak's `PaddingUtils.padding`: U+0000 up to the length.
     const padded = PASSWORD.padEnd(30, '\0');
-    const value = pbkdf2Sync(padded, SALT, 1000, 32, 'sha256').toString('base64');
+    const value = pbkdf2Sync(padded, SALT, 10_000, 32, 'sha256').toString('base64');
     const converted = convertPassword(
-      credential({ algorithm: 'pbkdf2-sha256', hashIterations: 1000 }, { value }),
+      credential({ algorithm: 'pbkdf2-sha256', hashIterations: 10_000 }, { value }),
       30
     );
     const { hash } = converted as { hash: string };
     const [, name, parameters, salt, tag] = hash.split('$');
-    expect([name, parameters]).toEqual(['pbkdf2-sha256', 'i=1000,pad=30']);
+    expect([name, parameters]).toEqual(['pbkdf2-sha256', 'i=10000,pad=30']);
     expect(
-      pbkdf2Sync(padded, Buffer.from(salt as string, 'base64'), 1000, 32, 'sha256')
+      pbkdf2Sync(padded, Buffer.from(salt as string, 'base64'), 10_000, 32, 'sha256')
         .toString('base64')
         .replace(/=+$/, '')
     ).toBe(tag);
@@ -109,6 +109,21 @@ describe('convertPassword (#1341)', () => {
     ['a name every object has', { algorithm: 'constructor', hashIterations: 1 }, 'constructor'],
   ])('says that %s is not supported, by its name', (_, data, algorithm) => {
     expect(convertPassword(credential(data), 0)).toEqual({ problem: 'unsupported', algorithm });
+  });
+
+  it.each([
+    ['too few iterations', 9_999, 0],
+    ['too many iterations', 2_000_001, 0],
+    ['padding past the most', 27_500, 1025],
+  ])('says that PBKDF2 with %s is outside what the import takes (#1342)', (_, work, pad) => {
+    const pbkdf2 = credential({ algorithm: 'pbkdf2-sha256', hashIterations: work });
+    expect(convertPassword(pbkdf2, pad)).toEqual({ problem: 'PBKDF2 out of limits' });
+  });
+
+  it('says that Argon2id at too high a cost is outside what the import takes', () => {
+    expect(convertPassword(credential({ ...ARGON2, hashIterations: 11 }), 0)).toEqual({
+      problem: 'Argon2id out of limits',
+    });
   });
 
   it('shows no algorithm that is no name', () => {

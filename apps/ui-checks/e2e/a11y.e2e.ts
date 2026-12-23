@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { checkPage, runAxe } from '../src/axe.js';
 import { HOSTED_HCAPTCHA, standInProviders } from '../src/hosted-challenge.js';
@@ -1228,6 +1228,121 @@ test('admin-console, a realm file’s plan and the step-up dialog over it', asyn
     },
   ]) {
     await checkPage(page, shown.url, { id: shown.id, prepare });
+  }
+});
+
+// #1505: the realm screens, each form, confirmation and review a press opens: the new realm's form
+// with both fields refused, and its review with the step-up dialog; an endpoint host's refusal on
+// its field, a removal's review and the disabling's; a sandbox's form refused, and its review; and
+// the deletion's confirmation. The admin API refuses the one change saved (a host another realm
+// has), so the fake realm is left as it was. The two screens in simple mode, which no address
+// opens for the admin every check is, are read as the admin whose grant names the operator realm
+// alone.
+const CONSOLE_NEW_REALM = TARGETS.find((target) => target.id === 'admin-console/new-realm');
+const CONSOLE_REALM = TARGETS.find((target) => target.id === 'admin-console/realm');
+const CONSOLE_REALM_SANDBOX = TARGETS.find((target) => target.id === 'admin-console/realm/sandbox');
+const CONSOLE_REALM_DISABLED = TARGETS.find(
+  (target) => target.id === 'admin-console/realm/disabled'
+);
+
+test('admin-console, the realm screens’ forms, confirmations and reviews', async ({ page }) => {
+  test.skip(CONSOLE_NEW_REALM === undefined, 'the admin console is not among the apps checked');
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const review = async (form: Locator) => {
+    await form.getByRole('button', { name: 'Review the change' }).click();
+  };
+  const checks: ReadonlyArray<{
+    readonly target: (typeof TARGETS)[number] | undefined;
+    readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
+  }> = [
+    {
+      target: CONSOLE_NEW_REALM,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Name and issuer' });
+          await form.getByLabel('Issuer', { exact: true }).fill('https://*.initech.example');
+          await review(form);
+          await expect(form.locator('[data-field-error]')).toHaveCount(2);
+        },
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Name and issuer' });
+          await form.getByLabel('Name', { exact: true }).fill('Initech');
+          await form.getByLabel('Issuer', { exact: true }).fill('https://initech.example');
+          await review(form);
+          await expect(diff(loaded)).toBeVisible();
+          await loaded.getByRole('button', { name: 'Save changes' }).click();
+          await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_REALM,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Add an endpoint host' });
+          await form.getByLabel('Endpoint host', { exact: true }).fill('globex.example');
+          await review(form);
+          await loaded.getByRole('button', { name: 'Save changes' }).click();
+          await expect(form.locator('[data-field-error]')).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Remove auth.acme.internal' }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Disable realm', exact: true }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_REALM_DISABLED,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Create the sandbox' });
+          await review(form);
+          await expect(form.locator('[data-field-error]')).toHaveCount(2);
+        },
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Create the sandbox' });
+          await form.getByLabel('Name', { exact: true }).fill('Umbrella sandbox');
+          await form.getByLabel('Issuer', { exact: true }).fill('https://sandbox.umbrella.example');
+          await review(form);
+          await expect(diff(loaded)).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_REALM_SANDBOX,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete realm', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete the realm Acme sandbox?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+  ];
+  for (const { target, steps } of checks) {
+    const shown = target as NonNullable<typeof target>;
+    for (const prepare of steps) {
+      await checkPage(page, shown.url, { id: shown.id, prepare });
+    }
+  }
+});
+
+test('admin-console, the realm screens in simple mode', async ({ page }) => {
+  test.skip(CONSOLE_NEW_REALM === undefined, 'the admin console is not among the apps checked');
+  const { origin } = new URL((CONSOLE_NEW_REALM as NonNullable<typeof CONSOLE_NEW_REALM>).url);
+  const signIn = `${origin}/__checks/sign-in?as=6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f`;
+  expect((await page.request.post(signIn)).status()).toBe(204);
+  for (const path of ['/realms', '/realms/new']) {
+    await checkPage(page, `${origin}${path}`, {
+      prepare: async (loaded) => {
+        await expect(loaded.locator('[data-split-first]')).toBeVisible();
+      },
+    });
   }
 });
 
