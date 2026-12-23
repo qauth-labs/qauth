@@ -1,5 +1,10 @@
 # core.registration-cimd bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the
-# binding schema, so it adds nothing to bindings-baseline.sarif. Nothing replays it yet, and two things come first:
+# binding schema, so it adds nothing to bindings-baseline.sarif.
+#
+# Never run it against a deployment that serves real users: it switches the realm's CIMD off and on, changes the hosts
+# it trusts, and puts back the defaults, not what was there before.
+#
+# Nothing replays it yet, and two things come first:
 #
 # - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
 #   issuer; and `databaseUrl` and `cacheUrl`, how a command reaches the server's stores. Commands run from the

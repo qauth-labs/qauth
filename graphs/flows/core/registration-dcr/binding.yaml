@@ -1,22 +1,27 @@
 # core.registration-dcr bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the
-# binding schema, so it adds nothing to bindings-baseline.sarif. Nothing replays it yet, and two things come first:
+# binding schema, so it adds nothing to bindings-baseline.sarif.
+#
+# Never run it against a deployment that serves real users: it closes and opens the realm's registration, changes an
+# account, and puts back the defaults, not what was there before.
+#
+# Nothing replays it yet, and two things come first:
 #
 # - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
 #   issuer; `issuer`, the same address, which the Interaction API takes answers from; and `databaseUrl` and `cacheUrl`,
 #   how a command reaches the server's stores.
 # - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and
-#   sets REGISTER_CLIENT_RATE_LIMIT to `registerRateLimit` below, and LOGIN_RATE_LIMIT and AUTHORIZE_RATE_LIMIT above
-#   the walks' sign-ins. MAX_CLIENTS_PER_DEVELOPER keeps its default, 100. The server, its database and its cache are
-#   throwaway ones: the walks register clients that nothing deletes, and change the realm master.
+#   sets REGISTER_CLIENT_RATE_LIMIT to `registerRateLimit` below, LOGIN_RATE_LIMIT and AUTHORIZE_RATE_LIMIT above the
+#   walks' sign-ins, and DPOP_ENABLED=true. MAX_CLIENTS_PER_DEVELOPER keeps its default, 100. The server, its
+#   database and its cache are throwaway ones: the walks register clients that nothing deletes, and change the realm
+#   master.
 #
 # What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
 # The SQL holds no JSON object as a text, whose braces could read as a placeholder.
 # An account, a client's row and the realm's switch are changed by SQL where no fixture has a member for it, and changed
 # back in the teardown. The token comes first in such a setup: the change is what happened to the account since.
 #
-# No scenario reaches the failures of the stores (server_error.*), which a replay cannot make fail, nor the four exits
-# whose scenario says `skip`: misdirected_request.realm_deleted, invalid_token.dpop_bound, invalid_token.delegated and
-# invalid_token.wrong_audience.
+# No scenario reaches the failures of the stores (server_error.*), which a replay cannot make fail, nor the two exits
+# whose scenario says `skip`: misdirected_request.realm_deleted and invalid_token.delegated.
 schema: delurio-graph/0
 kind: binding
 flow: core.registration-dcr
@@ -96,6 +101,17 @@ vars:
       FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master', generate_series(1, 100) AS n
       WHERE c.client_id = 'consent-web'
     noOwnedClients: DELETE FROM oauth_clients WHERE client_id LIKE 'registration-owned-%'
+
+  # a node script, with no brace in it, as a brace would start a placeholder; core.token's binding has the same
+  script:
+    # a DPoP proof of a new key, for a POST: <htu>
+    proof: >-
+      const c = require('node:crypto'), o = Object.fromEntries, pair = c.generateKeyPairSync('ec', o([['namedCurve',
+      'P-256']])), part = (v) => Buffer.from(JSON.stringify(o(v))).toString('base64url'), text = part([['typ',
+      'dpop+jwt'], ['alg', 'ES256'], ['jwk', pair.publicKey.export(o([['format', 'jwk']]))]]) + '.' + part([['htm',
+      'POST'], ['htu', process.argv[1]], ['iat', Math.floor(Date.now() / 1000)], ['jti', c.randomUUID()]]);
+      process.stdout.write(text + '.' + c.sign('sha256', Buffer.from(text), o([['key', pair.privateKey],
+      ['dsaEncoding', 'ieee-p1363']])).toString('base64url'))
 
 accounts:
   verified: { email: verified@sign-in.example } # enabled, address confirmed (graphs/fixtures/users.sql)
@@ -626,7 +642,7 @@ scenarios:
     walks: [[REGISTER]]
 
   dpopBoundToken:
-    # a token bound to a DPoP key
+    # a token bound to a DPoP key, sent as a Bearer token
     given:
       gate: open
       caller: dpopBoundToken
@@ -636,8 +652,58 @@ scenarios:
       primary: none
       operatorVerified: false
       clientCount: below
-    skip: >-
-      its token request needs a DPoP proof signed for that request, which no command of the repository makes
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: qauth:developer:read
+            resource: urn:qauth:aud:developer:v1-rc.0
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { proof: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { DPoP: '{proof}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
 
   otherClientToken:
     # a token of a client that may not use the management API
@@ -690,11 +756,11 @@ scenarios:
       operatorVerified: false
       clientCount: below
     skip: >-
-      the token exchange alone writes an act claim, and no client of the management API may use that grant: the
-      check is a second line of defence
+      the token exchange alone writes an act claim, and the database refuses that grant on a client of the
+      management API: the check is a second line of defence
 
   otherAudienceToken:
-    # a management client's token for another audience
+    # a management client's token for the client itself: its request named no resource
     given:
       gate: open
       caller: otherAudienceToken
@@ -704,9 +770,54 @@ scenarios:
       primary: none
       operatorVerified: false
       clientCount: below
-    skip: >-
-      the one management client of the fixtures lists the developer API's audience alone, so every token it gets
-      is for that
+    as: verified
+    signIn: true
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: registration-script
+            redirect_uri: https://registration-script.example/callback
+            scope: openid
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the consent page: a client of the management API always shows it
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:consent:v1-rc.0'
+            csrf: '{csrf}'
+            decision: allow
+            remember: false
+        keep: { page: body.location }
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
+            '{page}',
+          ]
+        keep: { code: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: https://registration-script.example/callback
+            client_id: registration-script
+            code_verifier: '{pkce.verifier}'
+        keep: { token: body.access_token }
+    request:
+      headers: { Authorization: 'Bearer {token}' }
+    walks: [[REGISTER]]
 
   inactiveClientToken:
     # a token of a management client that its operator switched off since
