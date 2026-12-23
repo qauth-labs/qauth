@@ -33,13 +33,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   any other hash is refused and listed in the report; that person signs in
   through upstream OpenID Connect. The address is verified only when the record
   says the source proved the account's identity; without it the account is
-  unclaimed. The report maps each source subject to the new `sub`, and never
-  names the account of an address registered here before. The accounts are
-  written in batches of one transaction each, each account with a new admin
-  event, `user.imported`, that holds the source subject and never the address
-  or the hash. `--dry-run` writes only the report. A rerun skips every record
-  whose account exists, changes no account, and reports a record that now says
-  otherwise about the identity's proof. The guide is "Migrating users".
+  unclaimed. The report maps the source subject of each imported account to its
+  new `sub`, and never names the account of an address registered here before.
+  The accounts are written in batches of one transaction each, each account with
+  a new admin event, `user.imported`, that holds the source subject and never
+  the address or the hash. `--dry-run` writes only the report. One import runs
+  in a realm at a time. A rerun changes no account, skips a record whose account still holds
+  its address, and reports a record that now says otherwise about the identity's
+  proof. An account that was deleted or changed its address is recognised only by
+  its source subject, for as long as the realm keeps its admin events. The guide
+  is "Migrating users".
 - **`qauth migrate keycloak`** ([#1337], ADR-018 §5). Converts an export of a
   Keycloak 24, 25 or 26 realm into a realm file with its `policies` and
   `clients`, and a report, `report.md` and `report.json`, that says what

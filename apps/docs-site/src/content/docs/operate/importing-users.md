@@ -99,8 +99,14 @@ in the realm's hash chain, with the operating-system user who ran the tool as
 the actor. The event holds the source subject and whether the identity was
 proved, never the address or the hash.
 
+One import runs in a realm at a time: a second one stops before it writes
+anything, and says so. A dry run may run beside it. The lock is a session-level
+PostgreSQL advisory lock, so connect to the database itself, not through a
+pooler in transaction mode.
+
 It exits `0` when every record is imported, `1` when some were refused or
-skipped, `2` on a usage error (nothing is written) and `3` when it stopped.
+skipped, `2` on a usage error or while another import runs in the realm (nothing
+is written) and `3` when it stopped.
 Under `pnpm nx` every failure is `1`: run
 `pnpm --dir apps/auth-server exec tsx src/import-users.ts` for the codes.
 
