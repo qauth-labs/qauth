@@ -618,6 +618,18 @@ export interface UserCredentialsRepository {
    * @returns the deleted credential, or `undefined` when there was none
    */
   deleteById(realmId: string, id: string, tx?: DbClient): Promise<UserCredential | undefined>;
+  /**
+   * Who holds each of `externalSubs` under one provider type in the realm,
+   * as `external_sub` to user id; one nobody holds is absent. One query for
+   * the batch, for the operator's import (#648), which asks about addresses
+   * by the hundred. Nothing of the credential itself is read.
+   */
+  findHoldersByProviderSubs(
+    realmId: string,
+    providerType: string,
+    externalSubs: readonly string[],
+    tx?: DbClient
+  ): Promise<ReadonlyMap<string, string>>;
 }
 
 /**
@@ -3523,4 +3535,15 @@ export interface EventsRepository {
     sid: string,
     tx: DbClient
   ): Promise<boolean>;
+  /**
+   * The accounts of the realm that `db:import-users` created (#648), as the
+   * account's id to the source subject its `user.imported` event records, or
+   * `null` when it records none. Only what the store still holds: an event
+   * past the realm's admin-event retention is gone. An account deleted since
+   * is still listed.
+   *
+   * It reads `events` itself, which only the owner of the tables may: it is
+   * for the import, which runs on the server host, never for a service role.
+   */
+  importedAccounts(realmId: string): Promise<ReadonlyMap<string, string | null>>;
 }

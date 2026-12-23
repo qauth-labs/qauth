@@ -71,6 +71,9 @@ const SESSION_REPORT_LOCK_PREFIX = 'qauth:security-log-report:';
  */
 export const EVENT_STREAM_WINDOW = 5000;
 
+/** The event of an account `db:import-users` created (#648). */
+const USER_IMPORTED_EVENT: EmitEvent['type'] = 'urn:qauth:event:user.imported:v1-rc.0';
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DEFAULT_VERIFY_BATCH_SIZE = 500;
@@ -1024,6 +1027,22 @@ export function createEventsRepository(
       const oldest = rows[0]?.oldest;
       if (oldest === null || oldest === undefined) return 0;
       return Math.max(0, now() - Number(oldest)) / 1000;
+    },
+
+    async importedAccounts(realmId) {
+      const realm = checkRealmId(realmId);
+      const rows = await defaultDb
+        .select({
+          userId: events.subjectId,
+          sourceSubject: sql<string | null>`${events.data} ->> 'sourceSubject'`,
+        })
+        .from(events)
+        .where(and(eq(events.realmId, realm), eq(events.type, USER_IMPORTED_EVENT)));
+      return new Map(
+        rows.flatMap(({ userId, sourceSubject }) =>
+          userId === null ? [] : [[userId, sourceSubject] as const]
+        )
+      );
     },
   };
 }
