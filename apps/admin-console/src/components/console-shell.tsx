@@ -38,6 +38,7 @@ export type ConsoleSection =
   | 'settings-localization'
   | 'settings-user-profile'
   | 'settings-security-headers'
+  | 'realms'
   | 'service-accounts'
   | 'server-info';
 
@@ -89,6 +90,8 @@ const SECTIONS: ReadonlyArray<{
   // The realm's user profile schema (#697).
   { id: 'settings-user-profile', path: '/settings/user-profile', operatorOnly: false },
   { id: 'settings-security-headers', path: '/settings/security-headers', operatorOnly: false },
+  // The deployment's realms: create, hosts, the paired sandbox and delete (#1505).
+  { id: 'realms', path: '/realms', operatorOnly: true },
   // Service accounts live in the operator realm (#679).
   { id: 'service-accounts', path: '/service-accounts', operatorOnly: true },
   { id: 'server-info', path: '/server-info', operatorOnly: true },
@@ -155,6 +158,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.settings-user-profile');
     case 'settings-security-headers':
       return t('admin.nav.settings-security-headers');
+    case 'realms':
+      return t('admin.nav.realms');
     case 'service-accounts':
       return t('admin.nav.service-accounts');
     case 'server-info':
