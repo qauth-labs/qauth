@@ -1022,7 +1022,7 @@ states:
     description: >-
       flows/core/passkey-sign-up goes on in this same round, after the bot challenge where one is owed, with no address
       step beside its passkey; an address the request or the round brings is ignored.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3736
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3745
     response:
       kind: continue
       body: { next: 'flows/core/passkey-sign-up, from firstOffer' }
@@ -1033,7 +1033,7 @@ states:
     description: >-
       The transaction holds an address, which only a password registers with. Audited as method_not_allowed; nothing is
       created. The Interaction API starts again, with what the realm allows now.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3460
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3469
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: method_not_allowed }
