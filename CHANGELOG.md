@@ -50,6 +50,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as `admin.change_applied`, whose `operation` now takes a camelCase id,
   as the permission catalog does. The providers' own operations, the
   console screens and the realm file's section come with [#714].
+- **People in `qauth migrate keycloak`, and accounts that keep their `sub`**
+  ([#1341], ADR-017 F1d). The converter writes `users.jsonl`, a file for
+  `db:import-users` that only its owner can read, with a record for each person
+  QAuth can import: the address and whether it was verified, the names, the
+  hash of the password and whether the account is disabled. Each keeps the id
+  they have in Keycloak as their `sub`, so an app changes the issuer alone;
+  `--new-ids` gives them new ones. Argon2id hashes are imported. PBKDF2 hashes
+  are written too, with the padding of `--keycloak-max-padding-length`, and
+  the import refuses them until [#1342]. The report has a line for everyone who
+  is not in the file: no address, a shared one, a directory's account, no
+  password, or another kind of hash. For any source, a record of
+  `db:import-users` may now carry `id`, `first_name`, `last_name` and
+  `enabled`. An `id` that an account of any realm has, that a deleted account of
+  the realm had, or that is an app's `client_id`, is refused as `id_in_use`.
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of
@@ -9609,6 +9623,8 @@ It adds migrations 0068 and 0069.
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
 [#1337]: https://github.com/qauth-labs/qauth/issues/1337
 [#1340]: https://github.com/qauth-labs/qauth/issues/1340
+[#1341]: https://github.com/qauth-labs/qauth/issues/1341
+[#1342]: https://github.com/qauth-labs/qauth/issues/1342
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
