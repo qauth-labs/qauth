@@ -51,10 +51,11 @@ In this order:
 1. **The request itself.** No browser headers, no `OAuth-Client-Attestation`
    header (the endpoint cannot bind it yet, so no client believes its code is
    bound when it is not), no `DPoP` header while `DPOP_ENABLED` is off, for the
-   same reason, and an `application/x-www-form-urlencoded` body, all checked before the body is
-   read; then no parameter repeated. A failure is `400 invalid_request`. The
-   body is at most 16 KiB, `413` beyond, and `client_assertion` at most 8192
-   characters; each of these refusals is recorded too.
+   same reason, and an `application/x-www-form-urlencoded` body, all checked
+   before the body is read; then no parameter repeated. A failure is
+   `400 invalid_request`. The body is at most 16 KiB, `413` beyond, and
+   `client_assertion` at most 8192 characters; each of these refusals is
+   recorded too.
 2. **Client authentication, on every request**, of a stored client, as at
    [`/oauth/token`](/integrate/oauth-flow/#3-exchange-the-code-for-tokens), with
    three stricter rules for the assertion: `aud` is the issuer as its sole value
@@ -72,10 +73,9 @@ In this order:
    operates. QAuth never reads a forwarded header for it.
 5. **The frozen request.** No request may carry `dpop_jkt`, `request` or
    `request_uri`: the `DPoP` proof names the key and proves it, and the endpoint
-   does not read a request object. A request that
-   presents an `auth_session` may not carry a parameter of the authorization
-   request (below) either. Both are `400 invalid_request`, and the sign-in
-   goes on with the same handle.
+   does not read a request object. A request that presents an `auth_session` may
+   not carry a parameter of the authorization request (below) either. Both are
+   `400 invalid_request`, and the sign-in goes on with the same handle.
 6. **The DPoP proof**, while `DPOP_ENABLED` is on: see
    [DPoP](#dpop-the-default) below. A refused proof is `400 invalid_dpop_proof`
    or `400 use_dpop_nonce`, and the sign-in goes on with the same handle.
@@ -117,7 +117,7 @@ HTTP/1.1 400 Bad Request
 Cache-Control: no-store
 DPoP-Nonce: 8Jm0xLwT3o1vXy6cQhRkZ2uNfE9sPaD4bGiKtWqHrMY
 
-{ "error": "use_dpop_nonce" }
+{ "error": "use_dpop_nonce", "iss": "https://auth.example.com" }
 ```
 
 **Switching it off.** The operator may set `dpop_bound_access_tokens: false` for
