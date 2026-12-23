@@ -1,7 +1,7 @@
 # The hand-written overlay of RefreshToken, the refresh_tokens table. The entity and its fields are generated from
 # the Drizzle schema (#563); an overlay only adds to them (#564). This one adds the examples and the internal actions
-# the flows invoke: core.sign-in-token creates a token, core.logout-token revokes them, and core.token rotates one and
-# revokes a family.
+# the flows invoke: core.sign-in-token creates a token, core.logout-token revokes a user's and core.registration-cimd a
+# client's, and core.token rotates one and revokes a family.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -101,6 +101,23 @@ actions:
       - >-
         it holds the user's token lock exclusive in its transaction, so a rotation in flight commits first and is
         swept, and one that starts after it fails
+
+  RefreshToken.revokeAllForClient:
+    # internal: invoked by core.registration-cimd, with no route and no actor policy
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:669
+    body:
+      type: object
+      required: [oauthClientId, reason]
+      properties:
+        oauthClientId: { type: string, format: uuid }
+        reason: { type: string, maxLength: 255 } # core.registration-cimd passes cimd_client_id_mismatch
+    sideEffects:
+      - >-
+        every RefreshToken of the client that is not revoked, of every user, gets revoked = true, revokedAt = now and
+        revokedReason = the reason, one that has expired included
+      - >-
+        it holds the client's token lock in its transaction, so a token issued at the same time is either revoked with
+        the others or issued after it
 
   RefreshToken.create:
     # internal: invoked by core.sign-in-token, with no route and no actor policy; core.token creates one inside

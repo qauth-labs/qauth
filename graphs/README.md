@@ -258,11 +258,18 @@ unreachable.
 
 ### Bindings
 
-The `binding.yaml` files of `flows/core/authorization`, `flows/core/token` and
-`flows/core/token-exchange` meet delurio's binding schema: their events are requests, and their
+Five bindings under `flows/core/` meet delurio's binding schema: `authorization`, `token`,
+`token-exchange`, `registration-dcr` and `registration-cimd`. Their events are requests, and their
 scenarios make the guards of the flow true. A guard no request can make true has a scenario that
-says why (`skip`). All three extend the shared server binding #565 writes, and their headers say
-what else the replay needs first.
+says why (`skip`), or the header names the exits it keeps from being reached. Each extends the
+shared server binding #565 writes, and its header says what else the replay needs first.
+
+`registration-cimd` also needs a host with Client ID Metadata Documents. Its scenarios start
+`apps/auth-server/src/testing/cimd-document-server.ts`, an HTTPS server whose document address
+chooses the answer. QAuth fetches a document from a public address over a verified certificate and in
+no other way, so the job that starts QAuth (#568) gives the machine a public address nobody else
+answers at, makes a CA for the run and trusts it with `NODE_EXTRA_CA_CERTS`. The binding's header
+has the commands.
 
 The other two `binding.yaml` files under `flows/` are #565's drafts of delurio's HTTP replay.
 delurio holds a binding to its binding schema since 0.12.0, and the drafts were written before that

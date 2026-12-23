@@ -4,6 +4,7 @@ import {
   sign as signBytes,
   X509Certificate,
 } from 'node:crypto';
+import { isIPv4 } from 'node:net';
 
 /**
  * TEST SUPPORT — a minimal X.509 certificate encoder for `apps/auth-server`'s
@@ -32,8 +33,8 @@ import {
  *
  * Only what those fixtures exercise: ECDSA P-256 keys, `ecdsa-with-SHA256`, a
  * single-CN name, a validity window, `basicConstraints`, `keyUsage`, and
- * `dNSName` and `uniformResourceIdentifier` SANs. It is a TEST helper and must not become a
- * certificate-issuing utility. The hostile certificate whose key is slow to
+ * `dNSName`, `uniformResourceIdentifier` and IPv4 `iPAddress` SANs. It is a
+ * TEST helper and must not become a certificate-issuing utility. The hostile certificate whose key is slow to
  * decode (ANT-2026-3OJSXV7G) lives with the egress library's tests, in
  * `libs/server/egress/src/testing/hostile-handshake.ts`.
  */
@@ -155,9 +156,14 @@ function basicConstraints(isCa: boolean): Buffer {
 /**
  * `subjectAltName` holding `dNSName` entries (`[2] IMPLICIT IA5String`), then
  * `uniformResourceIdentifier` entries (`[6] IMPLICIT IA5String`), such as a
- * SPIFFE ID.
+ * SPIFFE ID, then IPv4 `iPAddress` entries (`[7] IMPLICIT OCTET STRING`, the
+ * four bytes of the address).
  */
-function subjectAltName(dnsNames: readonly string[], uris: readonly string[] = []): Buffer {
+function subjectAltName(
+  dnsNames: readonly string[],
+  uris: readonly string[] = [],
+  ipAddresses: readonly string[] = []
+): Buffer {
   return extension(
     '2.5.29.17',
     false,
@@ -166,6 +172,10 @@ function subjectAltName(dnsNames: readonly string[], uris: readonly string[] = [
       Buffer.concat([
         ...dnsNames.map((name) => der(0x80 | 2, Buffer.from(name, 'ascii'))),
         ...uris.map((uri) => der(0x80 | 6, Buffer.from(uri, 'ascii'))),
+        ...ipAddresses.map((address) => {
+          if (!isIPv4(address)) throw new Error(`${address} is not an IPv4 address`);
+          return der(0x80 | 7, Buffer.from(address.split('.').map(Number)));
+        }),
       ])
     )
   );
@@ -236,6 +246,8 @@ export interface CreateTestCertificateOptions {
   readonly dnsNames?: readonly string[];
   /** `uniformResourceIdentifier` SAN entries, after the DNS names. */
   readonly uris?: readonly string[];
+  /** IPv4 `iPAddress` SAN entries, after the URIs. */
+  readonly ipAddresses?: readonly string[];
   /** The key to certify; a fresh EC P-256 key unless set. */
   readonly keyPair?: { readonly privateKey: KeyObject; readonly publicKey: KeyObject };
   readonly notBefore?: Date;
@@ -258,8 +270,9 @@ export function createTestCertificate(options: CreateTestCertificateOptions): Te
 
   const extensions: Buffer[] = [basicConstraints(options.ca === true)];
   if (options.keyUsage !== undefined) extensions.push(keyUsageExtension(options.keyUsage));
-  if ((options.dnsNames?.length ?? 0) > 0 || (options.uris?.length ?? 0) > 0) {
-    extensions.push(subjectAltName(options.dnsNames ?? [], options.uris ?? []));
+  const { dnsNames = [], uris = [], ipAddresses = [] } = options;
+  if (dnsNames.length + uris.length + ipAddresses.length > 0) {
+    extensions.push(subjectAltName(dnsNames, uris, ipAddresses));
   }
 
   const tbs = der(

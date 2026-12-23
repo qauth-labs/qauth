@@ -1,0 +1,818 @@
+# How a client that names itself by a URL is found, as the code works today (capture mode, #611): Client ID Metadata
+# Documents (CIMD, draft-ietf-oauth-client-id-metadata-document@03). It has no screens and no operation of its own. Its
+# event is a request to /oauth/authorize whose client_id is a URL, and it draws one step of core.authorization, the
+# state resolvingClient there, from the inside: the states run in the order resolveClient runs them.
+#
+# - A client that is found goes on through the rest of core.authorization. The exits sign_in_started.* are where that
+#   request ends when nothing else stops it and nobody is signed in: the 302 to the sign-in page. They answer alike, and
+#   each is another way the client was found.
+# - Each refusal is a final state named <error>.<cause>, one per distinct cause (graphs/README.md, "Protocol exits").
+#   Most answer the same 400 invalid_client, on purpose: the answer never says why a document was refused. Neither does
+#   the event authorization.failed: its reason is cimd_client_refused for every refusal of a host or a document. A test
+#   must still reach each of them.
+# - A failed fetch is terminal or transient (§6.1 of the draft). A terminal one, a document that breaks a rule included,
+#   forgets every cached copy of the document. A transient one forgets nothing: the last valid copy answers in its
+#   place, and without one the answer is a 503. A refusal that fetched nothing forgets no copy.
+# - What the server that holds the document answers is the variable `answer`, decided where the code reads it, and not a
+#   failure of the step that fetches: a replay chooses the answer by the address it names, on the fixture server of
+#   apps/auth-server/src/testing/cimd-document-server.ts.
+# - CIMD is on by default, for any https host. A realm can switch it off or trust listed hosts alone (registration.cimd,
+#   #534, #696). There is no setting that lets a document be fetched from a private address (ADR-019 Decision 8).
+# - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard is written on the
+#   transition it decides, and that transition's `source:` is the line of the check.
+schema: delurio-graph/0
+kind: flow
+id: core.registration-cimd
+status: captured
+domain: qauth
+title: Find a client by its metadata document
+summary: >-
+  An authorization request names its client by an https URL. A client an operator or a registration put in the realm
+  under that name comes first. Otherwise QAuth checks that the realm takes such clients, that the name is no party the
+  realm trusts already, and that it trusts the host; then it reads the document at the URL, from its cache or through
+  the egress client, which reaches public addresses alone. A document that names that same URL as its client_id and
+  passes the document rules becomes the client's row, and the sign-in starts. A document that now names another
+  client_id ends the refresh tokens of the client it stood for.
+
+scope:
+  shows: the step of GET /oauth/authorize that finds the client of a URL client_id, to the answer when it finds none
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'what /oauth/authorize checks before the client (the host, the rate limit, the parameters) and after it (its
+      redirect URI, whether it is enabled, its grants, its scopes, the session): core.authorization draws them'
+    - "a realm that names its error page (ceremonyApp.errorPage): the refusals answer 303 to that page there, all but
+      the 503 and the 500, as core.authorization's authorization_refused.error_page_client"
+    - 'the other callers of resolveClient, which answer in their own way: the token endpoint and the other endpoints a
+      client authenticates at, and the end-session route'
+    - 'a store failure while the client or the registered resources are read, stored realm policies that are no valid
+      policy document, and a failure to record authorization.failed: each answers 500 server_error'
+    - 'a cache that does not answer: every read of it finds nothing and every write is skipped, so the document is
+      fetched. A revocation that is owed can be lost with it: it is not noted when it fails, or not seen when the client
+      is served again, whose refresh tokens then live on'
+    - 'the back-channel logout URI and the post-logout redirect URIs of a document: one that is refused is left out of
+      the client, and the document passes'
+    - 'the client authentication keys behind a jwks_uri, which are fetched when the client authenticates, not here'
+
+context:
+  # The checks before the document run in a fixed order and each refuses on its own, so one variable says which of them
+  # the client_id fails, if any.
+  gate:
+    values: [open, notDocumentUrl, cimdOff, reservedId, hostDenied, hostNotTrusted]
+    initial: any
+    say:
+      open: 'the client_id is a document URL, and the realm takes it'
+      notDocumentUrl: 'the client_id is no https URL in normal form with a path, and without credentials or fragment'
+      cimdOff: 'the realm switched CIMD off'
+      reservedId: "the client_id is the realm's issuer, an issuer QAuth trusts for ID-JAG, or a resource of the realm"
+      hostDenied: "the realm's deny list names the host"
+      hostNotTrusted: 'the realm trusts listed hosts alone, and the host is not on the list'
+  stored:
+    values: [none, registered, document]
+    initial: any
+    say:
+      none: 'the realm has no client under this client_id'
+      registered: 'it has one that came from no document: an operator or a registration put it there'
+      document: 'it has the one an earlier request made from the document'
+  copy:
+    values: [none, fresh, lastValid]
+    initial: any
+    say:
+      none: 'the cache holds no copy of the document'
+      fresh: 'it holds a copy whose lifetime is not over'
+      lastValid: 'the lifetime is over, and the cache still holds that copy as the last valid one'
+  answer:
+    values:
+      - usable
+      - unreachable
+      - unavailable
+      - refusedAddress
+      - tooLarge
+      - otherStatus
+      - notJson
+      - otherClientId
+      - missingFields
+      - brokenRule
+    initial: any
+    say:
+      usable: 'the host answers 200 with a document of this client_id that passes every rule'
+      unreachable: 'the host cannot be reached now: a network error, a timeout, or an egress client too busy'
+      unavailable: 'the host answers 429, or a 5xx'
+      refusedAddress: 'the egress client refuses the fetch: an address that is not public, or a redirect'
+      tooLarge: 'the answer is over CIMD_MAX_DOCUMENT_BYTES'
+      otherStatus: 'the host answers another status than 200, such as 404'
+      notJson: 'the body is not JSON'
+      otherClientId: 'the document names another client_id than its own address'
+      missingFields: >-
+        the document does not have the form of one: client_id, client_name or redirect_uris is absent, or any field is
+        malformed, such as a jwks that publishes a private or a symmetric key
+      brokenRule: 'the document breaks a rule, such as a redirect URI no client may register'
+  row:
+    values: [same, differs]
+    initial: any
+    say:
+      same: "the stored client's fields are those of the document"
+      differs: 'the document changed since the client was stored'
+  owed:
+    values: [false, true]
+    initial: any
+    say:
+      'true': 'an earlier request saw the document name another client_id, and could not revoke the refresh tokens'
+      'false': 'no revocation is owed'
+  copyBreaksRule:
+    values: [false, true]
+    initial: any
+    say:
+      'true': "the cached copy breaks a rule of the client metadata today: the deployment's settings changed since"
+      'false': 'the cached copy passes every rule, as it did when it was cached'
+  fromCopy: { values: [false, true], initial: false }
+  fetched: { values: [false, true], initial: false }
+  revoked: { values: [false, true], initial: false }
+  written: { values: [false, true], initial: false }
+
+effects:
+  fetch: { set: { fetched: true } }
+  useCopy: { set: { fromCopy: true } }
+  revoke: { set: { revoked: true } }
+  write: { set: { written: true } }
+
+failures:
+  revokingTokens: { from: RefreshToken.revokeAllForClient, server: [5xx] }
+  settlingRevocation: { from: RefreshToken.revokeAllForClient, server: [5xx] }
+  storingClient: { from: Client.upsertFromMetadataDocument, server: [5xx] }
+
+# The main story: a client nobody registered names itself, and QAuth reads its document for the first time.
+main:
+  given:
+    gate: open
+    stored: none
+    copy: none
+    answer: usable
+    row: same
+    owed: false
+    copyBreaksRule: false
+  events: [AUTHORIZE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for an authorization request that names its client by a URL
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:140
+    on:
+      AUTHORIZE:
+        target: findingRegistered
+        say: 'GET /oauth/authorize, its parameters in order, with a URL as its client_id'
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:178
+
+  findingRegistered:
+    title: Look for the client in the realm first
+    description: >-
+      A client that is there and came from no document wins, whatever the URL answers, and nothing is fetched. One that
+      came from a document is only a copy of it, so the document is read again on every use (ADR-012 §3).
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:360
+    always:
+      - guard: "stored == 'registered'"
+        target: sign_in_started.registered_client
+        say: 'the realm has the client, and it came from no document'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:361
+      - guard: "gate == 'notDocumentUrl' and stored == 'none'"
+        target: invalid_request.unknown_client
+        say: 'the client_id is no document URL, and the realm has no client of that name'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:376
+      - target: checkingSwitch
+        say: 'the client_id is a document URL, or names a client an earlier request made from one'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:376
+
+  checkingSwitch:
+    title: See whether the realm takes such clients
+    description: >-
+      registration.cimd.enabled, from the realm row the resolver keeps for up to 30 seconds. A realm that switched CIMD
+      off knows no such client, those it stored before included.
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:380
+    always:
+      - guard: "gate == 'cimdOff'"
+        target: invalid_request.cimd_off
+        say: 'the realm switched CIMD off: the client is unknown'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:382
+      - target: checkingReservedNames
+        say: 'the realm takes them'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:385
+
+  checkingReservedNames:
+    title: Refuse the name of a party the realm trusts
+    description: >-
+      Tokens and assertions would name the client and that party alike (§10.1 of the draft): the realm's own issuer, an
+      issuer trusted for ID-JAG while that is on, or a protected resource registered in the realm.
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:449
+    always:
+      - guard: "gate == 'reservedId'"
+        target: invalid_client.reserved_client_id
+        say: 'the client_id is such a name'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:386
+      - target: checkingTrust
+        say: 'it is not'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:389
+
+  checkingTrust:
+    title: Check the URL and its host against the realm's trust policy
+    description: >-
+      Before the cache is read, so a document another realm took never passes in a realm that does not trust its host.
+      The URL is checked once more here, for a client an earlier release stored under a URL this one does not take.
+    source: apps/auth-server/src/app/helpers/cimd.ts:645
+    always:
+      - guard: "gate == 'notDocumentUrl'"
+        target: invalid_client.not_a_document_url
+        say: 'the realm has a client made from a document at this URL, and the URL is no document URL today'
+        source: apps/auth-server/src/app/helpers/cimd.ts:653
+      - guard: "gate == 'hostDenied'"
+        target: invalid_client.host_denied
+        say: 'the deny list names the host, whatever else the policy says (#696)'
+        source: apps/auth-server/src/app/helpers/cimd.ts:366
+      - guard: "gate == 'hostNotTrusted'"
+        target: invalid_client.host_not_trusted
+        say: 'the policy is allowlist, and the list does not name the host'
+        source: apps/auth-server/src/app/helpers/cimd.ts:369
+      - target: readingCopy
+        say: 'the realm trusts the host: any https host does, unless its policy is allowlist'
+        source: apps/auth-server/src/app/helpers/cimd.ts:661
+
+  readingCopy:
+    title: Look for a copy whose lifetime is not over
+    source: apps/auth-server/src/app/helpers/cimd.ts:661
+    always:
+      - guard: "copy == 'fresh'"
+        target: checkingOwedRevocation
+        effect: [useCopy]
+        say: 'the cache holds one: nothing is fetched'
+        source: apps/auth-server/src/app/helpers/cimd.ts:662
+      - target: fetchingDocument
+        say: 'it holds none'
+        source: apps/auth-server/src/app/helpers/cimd.ts:684
+
+  fetchingDocument:
+    title: Fetch the document
+    description: >-
+      A GET through the egress client (ADR-019 Decision 8): https with a verified certificate, to a public address
+      alone, the address that was checked and no other, no redirect followed, at most CIMD_MAX_DOCUMENT_BYTES and
+      CIMD_FETCH_TIMEOUT_MS.
+    source: apps/auth-server/src/app/helpers/cimd.ts:686
+    always:
+      - guard: "answer == 'unreachable'"
+        target: readingLastValid
+        effect: [fetch]
+        say: 'the host cannot be reached now, which may pass'
+        source: apps/auth-server/src/app/helpers/cimd.ts:694
+      - guard: "answer == 'refusedAddress'"
+        target: invalid_client.fetch_blocked
+        effect: [fetch]
+        say: 'the egress client refuses the address or the redirect'
+        source: apps/auth-server/src/app/helpers/cimd.ts:700
+      - guard: "answer == 'tooLarge'"
+        target: invalid_client.document_too_large
+        effect: [fetch]
+        say: 'the answer is longer than a document may be'
+        source: apps/auth-server/src/app/helpers/cimd.ts:702
+      - target: checkingStatus
+        effect: [fetch]
+        say: 'the host answers'
+        source: apps/auth-server/src/app/helpers/cimd.ts:707
+
+  checkingStatus:
+    title: Take a 200 alone
+    source: apps/auth-server/src/app/helpers/cimd.ts:707
+    always:
+      - guard: "answer == 'unavailable'"
+        target: readingLastValid
+        say: 'a 429 or a 5xx, which may pass'
+        source: apps/auth-server/src/app/helpers/cimd.ts:708
+      - guard: "answer == 'otherStatus'"
+        target: invalid_client.document_status
+        say: 'any other status'
+        source: apps/auth-server/src/app/helpers/cimd.ts:711
+      - target: checkingDocument
+        say: 'a 200'
+        source: apps/auth-server/src/app/helpers/cimd.ts:714
+
+  readingLastValid:
+    title: Fall back to the last valid copy
+    description: >-
+      A copy outlives its lifetime by CIMD_CACHE_MAX_TTL, for this alone (§6.1 of the draft). A document sent with
+      no-store leaves none.
+    source: apps/auth-server/src/app/helpers/cimd.ts:667
+    always:
+      - guard: "copy == 'lastValid'"
+        target: checkingOwedRevocation
+        effect: [useCopy]
+        say: 'the cache holds one, and it answers for the document'
+        source: apps/auth-server/src/app/helpers/cimd.ts:669
+      - guard: "answer == 'unreachable'"
+        target: temporarily_unavailable.document_unreachable
+        say: 'it holds none, and the host cannot be reached'
+        source: apps/auth-server/src/app/helpers/cimd.ts:676
+      - target: temporarily_unavailable.document_status
+        say: 'it holds none, and the host answers 429 or a 5xx'
+        source: apps/auth-server/src/app/helpers/cimd.ts:676
+
+  checkingDocument:
+    title: Check what the document says
+    description: >-
+      Its own client_id is compared first, as a string, whatever else is wrong with it: a document that names another
+      client must end the tokens of this one. Then its form, then the rules its client must pass: its
+      redirect URIs by the rule of the dynamic registration, its grant and response types, and its authentication
+      method.
+    source: apps/auth-server/src/app/helpers/cimd.ts:714
+    always:
+      - guard: "answer == 'notJson'"
+        target: invalid_client.document_not_json
+        say: 'the body does not parse'
+        source: apps/auth-server/src/app/helpers/cimd.ts:718
+      - guard: "answer == 'otherClientId' and stored == 'document'"
+        target: revokingTokens
+        say: 'it names another client_id, and the realm has a client made from it: that client has lost its document'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:420
+      - guard: "answer == 'otherClientId'"
+        target: invalid_client.client_id_mismatch
+        say: 'it names another client_id'
+        source: apps/auth-server/src/app/helpers/cimd.ts:729
+      - guard: "answer == 'missingFields'"
+        target: invalid_client.document_missing_fields
+        say: 'it does not have the form of a document'
+        source: apps/auth-server/src/app/helpers/cimd.ts:732
+      - guard: "answer == 'brokenRule'"
+        target: invalid_client.document_rule
+        say: 'it breaks a rule of the client metadata'
+        source: apps/auth-server/src/app/helpers/cimd.ts:744
+      - target: checkingOwedRevocation
+        say: 'it passes, and is kept in the cache for the lifetime its headers give'
+        source: apps/auth-server/src/app/helpers/cimd.ts:748
+
+  revokingTokens:
+    title: Revoke the refresh tokens of the client that lost its document
+    description: >-
+      Every one, with the reason cimd_client_id_mismatch (§6.1 of the draft). The revocation is noted as owed in the
+      cache first, so one that fails is made up for before the client is served again, while the cache answers. The row
+      stays, and its access tokens expire on their own.
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:493
+    invoke: { action: RefreshToken.revokeAllForClient }
+    on:
+      DONE:
+        target: invalid_client.client_id_mismatch
+        effect: [revoke]
+        say: 'the tokens are revoked'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+      FAIL.server:
+        target: server_error.revocation
+        say: 'the database fails: the revocation stays owed, where the cache could note it'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:658
+
+  checkingOwedRevocation:
+    title: See whether an earlier revocation is still owed
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:392
+    always:
+      - guard: "stored == 'document' and owed"
+        target: settlingRevocation
+        say: 'the document was wrong before, and the tokens could not be revoked then'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:527
+      - target: checkingRulesAgain
+        say: 'nothing is owed, or the client is new'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:401
+
+  settlingRevocation:
+    title: Revoke the refresh tokens that were owed
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:527
+    invoke: { action: RefreshToken.revokeAllForClient }
+    on:
+      DONE:
+        target: checkingRulesAgain
+        effect: [revoke]
+        say: 'the tokens are revoked, and the client may be served again'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:401
+      FAIL.server:
+        target: invalid_client.revocation_owed
+        say: 'the database fails again: the client is refused until it goes through'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+
+  checkingRulesAgain:
+    title: Check the rules of the client metadata on every use
+    description: >-
+      A copy passed them when it was cached, but they follow the deployment's settings, such as
+      REDIRECT_URI_CUSTOM_SCHEMES, which may have changed since. A document that was fetched now has just passed them.
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:401
+    always:
+      - guard: 'fromCopy and copyBreaksRule'
+        target: invalid_client.cached_document_rule
+        say: 'the copy breaks one today'
+        source: apps/auth-server/src/app/helpers/cimd.ts:474
+      - target: comparingRow
+        say: 'the document passes'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:411
+
+  comparingRow:
+    title: Compare the document with the stored client
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:411
+    always:
+      - guard: "stored == 'document' and row == 'same'"
+        target: sign_in_started.unchanged_client
+        say: 'nothing changed: nothing is written'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:412
+      - target: storingClient
+        say: 'the client is new, or its document changed'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:414
+
+  storingClient:
+    title: Store the client as the document has it
+    description: >-
+      A public client, or one that signs with the keys its document publishes. It has no owner and no scope: a
+      document's scope grants nothing (#770). A client an operator disabled stays disabled, whatever its document says.
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:414
+    invoke: { action: Client.upsertFromMetadataDocument }
+    on:
+      DONE:
+        - guard: "stored == 'document'"
+          target: sign_in_started.refreshed_client
+          effect: [write]
+          say: 'the stored client has the fields of the document as it now is'
+          source: apps/auth-server/src/app/helpers/client-resolution.ts:415
+        - target: sign_in_started.new_client
+          effect: [write]
+          say: 'the client has its row'
+          source: apps/auth-server/src/app/helpers/client-resolution.ts:415
+      FAIL.server:
+        target: invalid_client.store_failed
+        say: 'the database fails: the code answers it as a refused document, not as a server error'
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+
+  # Exits
+
+  sign_in_started.registered_client:
+    type: final
+    title: Start the sign-in of a client the realm had
+    description: >-
+      No document was read. What the request must still pass, and every other way it can end, is core.authorization's.
+    redirect: never
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
+    response:
+      status: 302
+      headers:
+        Location: '/ui/interaction/<the interaction id, 43 base64url characters>'
+        Set-Cookie: >-
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax, with
+          Secure when SESSION_COOKIE_SECURE is on
+      body: ''
+
+  sign_in_started.new_client:
+    type: final
+    title: Start the sign-in of a client that is new
+    description: >-
+      The client was stored from its document. It asks for the person's consent like every client.
+    redirect: never
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
+    response:
+      status: 302
+      headers:
+        Location: '/ui/interaction/<the interaction id, 43 base64url characters>'
+        Set-Cookie: >-
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax, with
+          Secure when SESSION_COOKIE_SECURE is on
+      body: ''
+
+  sign_in_started.refreshed_client:
+    type: final
+    title: Start the sign-in of a client whose document changed
+    description: >-
+      The stored client was given the document's new values, its redirect URIs included, before they were compared with
+      the request's.
+    redirect: never
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
+    response:
+      status: 302
+      headers:
+        Location: '/ui/interaction/<the interaction id, 43 base64url characters>'
+        Set-Cookie: >-
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax, with
+          Secure when SESSION_COOKIE_SECURE is on
+      body: ''
+
+  sign_in_started.unchanged_client:
+    type: final
+    title: Start the sign-in of a client whose document is the same
+    description: >-
+      The document came from the cache or from its host, and the client's row was not written.
+    redirect: never
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
+    response:
+      status: 302
+      headers:
+        Location: '/ui/interaction/<the interaction id, 43 base64url characters>'
+        Set-Cookie: >-
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax, with
+          Secure when SESSION_COOKIE_SECURE is on
+      body: ''
+
+  invalid_request.unknown_client:
+    type: final
+    title: Refuse a name that is neither a client nor a document URL
+    redirect: never
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:296
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_request
+        error_description: 'client_id does not name a client of this realm'
+
+  invalid_request.cimd_off:
+    type: final
+    title: Refuse a document URL in a realm that switched CIMD off
+    description: >-
+      The answer an unknown client gets, and not invalid_client: to such a realm the URL names nobody (#534).
+    redirect: never
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:296
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_request
+        error_description: 'client_id does not name a client of this realm'
+
+  invalid_client.reserved_client_id:
+    type: final
+    title: Refuse the name of a party the realm trusts
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:386
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.not_a_document_url:
+    type: final
+    title: Refuse a stored client whose URL is no document URL today
+    description: >-
+      Only a client that an earlier release stored gets here: for any other, such a URL is an unknown client.
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:654
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.host_denied:
+    type: final
+    title: Refuse a host the realm denies
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:367
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.host_not_trusted:
+    type: final
+    title: Refuse a host the realm does not trust
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:370
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.fetch_blocked:
+    type: final
+    title: Refuse a document the egress client may not fetch
+    description: >-
+      The refusal that keeps a client_id from reaching the server's own network. Every cached copy is forgotten.
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:698
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.document_too_large:
+    type: final
+    title: Refuse a document that is too large
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:698
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.document_status:
+    type: final
+    title: Refuse an answer that is no 200
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:711
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.document_not_json:
+    type: final
+    title: Refuse a document that is no JSON
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:718
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.client_id_mismatch:
+    type: final
+    title: Refuse a document of another client_id
+    description: >-
+      What stops the document at one address from standing for the client of another.
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:730
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.document_missing_fields:
+    type: final
+    title: Refuse a document that does not have the form of one
+    description: >-
+      A private or a symmetric key in its jwks is refused here too: a key set is published for all to read.
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:733
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.document_rule:
+    type: final
+    title: Refuse a document that breaks a rule
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/cimd.ts:744
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.cached_document_rule:
+    type: final
+    title: Refuse a cached copy that breaks a rule today
+    description: >-
+      So a redirect URI the deployment stopped taking is not used for as long as a copy lives. The copy stays in the
+      cache, and the client's row and refresh tokens stay as they are.
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.revocation_owed:
+    type: final
+    title: Refuse a client whose refresh tokens could not be revoked
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  invalid_client.store_failed:
+    type: final
+    title: Refuse a client that could not be stored
+    description: >-
+      A failed write is reported like a refused document: the catch around the whole step turns it into one.
+    redirect: never
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:434
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+        error_description: "the client's metadata document could not be used"
+
+  temporarily_unavailable.document_unreachable:
+    type: final
+    title: Ask to try again when the host cannot be reached
+    description: >-
+      The client keeps its row and its refresh tokens: nothing was refused.
+    redirect: never
+    code: temporarily_unavailable
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:295
+    response:
+      status: 503
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Retry-After: '10'
+      body:
+        error: temporarily_unavailable
+
+  temporarily_unavailable.document_status:
+    type: final
+    title: Ask to try again when the host is unavailable
+    description: >-
+      After a 429 or a 5xx. The client keeps its row and its refresh tokens: nothing was refused.
+    redirect: never
+    code: temporarily_unavailable
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:295
+    response:
+      status: 503
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Retry-After: '10'
+      body:
+        error: temporarily_unavailable
+
+  server_error.revocation:
+    type: final
+    title: Fail when the refresh tokens cannot be revoked
+    description: >-
+      Thrown out of the step's own catch, so it is a server error, where a write that fails elsewhere is a refused
+      client.
+    redirect: never
+    code: server_error
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:421
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
+
+assertions:
+  - id: nothing-is-fetched-past-a-refusal
+    never: "fetched and gate != 'open'"
+    say: 'No document is fetched for a name that is no document URL, is reserved, or whose host is not trusted'
+    source: apps/auth-server/src/app/helpers/cimd.ts:658
+  - id: a-registered-client-is-never-fetched
+    never: "stored == 'registered' and (fetched or written or revoked)"
+    say: 'A client the realm holds from no document is never fetched, written or revoked over'
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:361
+  - id: a-transient-failure-revokes-nothing
+    never: "revoked and not owed and answer != 'otherClientId'"
+    say: 'Only a document that names another client_id ends refresh tokens, never a host that does not answer'
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:417
+  - id: no-refused-document-is-stored
+    never: "written and fetched and answer != 'usable' and copy != 'lastValid'"
+    say: 'A client is stored only from a document that passed every check'
+    source: apps/auth-server/src/app/helpers/cimd.ts:742
+  - id: a-copy-is-held-to-the-rules-of-today
+    never: 'written and fromCopy and copyBreaksRule'
+    say: 'A cached copy that breaks a rule today never becomes or refreshes a client'
+    source: apps/auth-server/src/app/helpers/cimd.ts:474
