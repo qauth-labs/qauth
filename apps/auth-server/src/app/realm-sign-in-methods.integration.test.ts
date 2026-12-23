@@ -123,14 +123,14 @@ interface HostedSignIn {
  * `value` without what is new in every answer, whoever asks: the CSRF value,
  * the handle, the passkey challenge, the expiry and the trace id.
  */
-function sameEveryTime(value: unknown): unknown {
+function sameEveryTime<T>(value: T): T {
   return JSON.parse(
     JSON.stringify(value, (name, member: unknown) =>
       ['csrf', 'auth_session', 'challenge', 'expiresAt', 'expires_at', 'trace_id'].includes(name)
         ? '(new)'
         : member
     )
-  );
+  ) as T;
 }
 
 describe('the sign-in methods, passkey-first and the step-up window of a realm (#1504, real containers)', () => {
@@ -152,6 +152,9 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
       ...baseEnvironment(infra, await generateJwtPem()),
       WEBAUTHN_ENABLED: 'true',
       FIRST_PARTY_LOGIN_ENABLED: 'true',
+      // Every test calls from one address, and one compares each combination.
+      AUTHORIZE_RATE_LIMIT: '10000',
+      AUTHORIZE_RATE_LIMIT_LENIENT: '10000',
       TOKEN_RATE_LIMIT: '10000',
       TOKEN_RATE_LIMIT_LENIENT: '10000',
     });
@@ -160,6 +163,8 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
   afterAll(async () => {
     await booted?.close();
     await infra?.teardown();
+    delete process.env['AUTHORIZE_RATE_LIMIT'];
+    delete process.env['AUTHORIZE_RATE_LIMIT_LENIENT'];
     delete process.env['TOKEN_RATE_LIMIT'];
     delete process.env['TOKEN_RATE_LIMIT_LENIENT'];
   });
@@ -319,6 +324,15 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
     return response;
   }
 
+  /** A new sign-in on the hosted pages that has named `KNOWN`: at the password step. */
+  async function atPasswordStep(): Promise<HostedSignIn> {
+    const signIn = await hosted();
+    const named = await answer(signIn, IDENTIFIER, { login_hint: KNOWN });
+    expect(named.statusCode, named.body).toBe(303);
+    expect((await read(signIn)).step).toBe(PASSWORD);
+    return signIn;
+  }
+
   /** A sign-in session of the first-party backend, for an app that shows a password. */
   const native = () => backend.session({ endUserIp: '198.51.100.23', listing: [PASSWORD] });
 
@@ -388,8 +402,7 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
   });
 
   it('refuses a password on the round after it was turned off, on both transports', async () => {
-    const signIn = await hosted({ login_hint: KNOWN });
-    expect((await read(signIn)).step).toBe(PASSWORD);
+    const signIn = await atPasswordStep();
     const app = native();
     const asked = await app.start({ login_hint: KNOWN });
     expect(asked.body).toMatchObject({
@@ -410,7 +423,7 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
 
     // Allowed again, a new sign-in takes it, and goes on to the passkey offer.
     await setSignIn({ methods: ['password', 'passkey'] });
-    const retried = await hosted({ login_hint: KNOWN });
+    const retried = await atPasswordStep();
     const done = await answer(retried, PASSWORD, { password: E2E_PASSWORD });
     expect(done.statusCode, done.body).toBe(303);
     expect((await read(retried)).step).toBe(WEBAUTHN_CREATE);
@@ -521,10 +534,12 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
 
         const [known, unknown] = await Promise.all([answersTo(KNOWN), answersTo(UNKNOWN)]);
         expect(unknown, label).toEqual(known);
+        // Each sign-in started at a step the page can show, not at an error both addresses get.
+        expect([known.pages[0]?.status, known.pages[1]?.status], label).toEqual([200, 200]);
+        // A method is named exactly while the realm allows it; it has one upstream provider.
         const wire = JSON.stringify(known);
-        if (!methods.includes('password')) expect(wire, label).not.toContain(PASSWORD);
-        if (!methods.includes('passkey')) expect(wire, label).not.toContain(WEBAUTHN_GET);
-        // The realm has a provider: the pages list it exactly while upstream is allowed.
+        expect(wire.includes(PASSWORD), label).toBe(methods.includes('password'));
+        expect(wire.includes(WEBAUTHN_GET), label).toBe(methods.includes('passkey'));
         expect(wire.includes(UPSTREAM), label).toBe(methods.includes('upstream'));
       }
     }
