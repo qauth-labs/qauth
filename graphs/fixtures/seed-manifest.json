@@ -230,6 +230,100 @@
       "redirect_uris": ["https://token-suspended.example/callback"],
       "require_pkce": true,
       "token_endpoint_auth_method": "none"
+    },
+    {
+      "client_id": "token-exchange-app",
+      "name": "Token exchange replay app",
+      "description": "The token exchange graph's app (graphs/flows/core/token-exchange), whose users' tokens the agent exchanges: its audience holds the agent. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["authorization_code"],
+      "response_types": ["code"],
+      "scopes": [
+        "openid",
+        "read:notes",
+        "write:notes",
+        "qauth:account:read",
+        "qauth:account:write"
+      ],
+      "redirect_uris": ["https://token-exchange-app.example/callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "client_secret_basic",
+      "audience": [
+        "token-exchange-agent",
+        "https://token-exchange.example/notes",
+        "urn:qauth:aud:account:v1-rc.1"
+      ]
+    },
+    {
+      "client_id": "token-exchange-agent",
+      "name": "Token exchange replay agent",
+      "description": "The token exchange graph's agent, whose scope mode is readonly and which lists no audience. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["client_credentials", "urn:ietf:params:oauth:grant-type:token-exchange"],
+      "response_types": [],
+      "scopes": ["read:notes", "agent:readonly", "qauth:account:read"],
+      "redirect_uris": [],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "client_secret_basic",
+      "is_agent": true,
+      "max_agent_mode": "readonly"
+    },
+    {
+      "client_id": "token-exchange-key-agent",
+      "name": "Token exchange replay agent of the admin API",
+      "description": "The token exchange graph's agent whose audience is the admin API, with the example key of RFC 8037, whose private half is public. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+      "response_types": [],
+      "scopes": ["read:notes"],
+      "redirect_uris": [],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "private_key_jwt",
+      "jwks": {
+        "keys": [
+          {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+          }
+        ]
+      },
+      "audience": ["urn:qauth:aud:admin:v1-rc.0"],
+      "is_agent": true,
+      "max_agent_mode": "readonly"
+    },
+    {
+      "client_id": "token-exchange-public-agent",
+      "name": "Token exchange replay agent without a secret",
+      "description": "The token exchange graph's agent that is a public client, so it can exchange nothing. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+      "response_types": [],
+      "scopes": ["read:notes"],
+      "redirect_uris": [],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "none",
+      "is_agent": true,
+      "max_agent_mode": "readonly"
+    },
+    {
+      "client_id": "token-exchange-client",
+      "name": "Token exchange replay client that is no agent",
+      "description": "The token exchange graph's client that has the grant and is no agent. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+      "response_types": [],
+      "scopes": ["read:notes"],
+      "redirect_uris": [],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "client_secret_basic"
+    },
+    {
+      "client_id": "token-exchange-suspended",
+      "name": "Token exchange replay app that was suspended",
+      "description": "The token exchange graph's app that the replay suspends and restores, so nothing issued to it before is good. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["authorization_code", "client_credentials"],
+      "response_types": ["code"],
+      "scopes": ["read:notes"],
+      "redirect_uris": ["https://token-exchange-suspended.example/callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "client_secret_basic",
+      "audience": ["token-exchange-agent"]
     }
   ],
   "resources": [
