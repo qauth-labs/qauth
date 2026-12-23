@@ -259,8 +259,8 @@ unreachable.
 ### Bindings
 
 `flows/core/authorization/binding.yaml` meets delurio's binding schema: its events are requests, and
-its scenarios start the flow in every situation its guards tell apart. It extends the shared server
-binding #565 writes, and its header says what else the replay needs first.
+its scenarios make every guard of the flow true. It extends the shared server binding #565 writes,
+and its header says what else the replay needs first.
 
 The other two `binding.yaml` files under `flows/` are #565's drafts of delurio's HTTP replay.
 delurio holds a binding to its binding schema since 0.12.0, and the drafts were written before that
