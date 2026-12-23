@@ -282,6 +282,10 @@ and a field left empty keeps what the account has.
 A person who cancels gets no code, and the app gets `access_denied`. The account
 stays, and its next sign-in asks again while a required field has no value.
 
+A sign-in with a [wallet](/integrate/wallet-login/) does not ask for the details,
+as it asks for no other required action: a missing field and a `complete_profile`
+wait for the person's next sign-in another way.
+
 The [first-party login endpoint](/integrate/first-party-login/) does not serve this
 step: where the details are due, it answers `redirect_to_web`, and the person gives
 them on the hosted pages. A registration there gets the same answer from its first
