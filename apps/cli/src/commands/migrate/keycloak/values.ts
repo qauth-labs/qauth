@@ -48,6 +48,10 @@ export function filled(value: string | null | undefined): string | undefined {
   return value === null || value === undefined || value.trim() === '' ? undefined : value;
 }
 
+/** `text`, at most `max` UTF-16 units long, with no character cut in half. */
+export const cut = (text: string, max: number): string =>
+  text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
+
 /** What a member that holds a secret holds: nothing, Keycloak's mask, a reference to its vault, or the secret. */
 export type SecretState = 'absent' | 'masked' | 'vault' | 'clear';
 
@@ -67,3 +71,7 @@ export const SECRET_PLACE: Readonly<Record<SecretState, string>> = Object.freeze
   vault: 'It is in Keycloak’s vault.',
   clear: 'It stays in the export.',
 });
+
+/** The line's words for a text that is left out, since it holds a secret. */
+export const HOLDS_SECRET =
+  'It holds a secret, or a URL with a user name or a password, so it stays in the export.';

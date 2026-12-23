@@ -13,7 +13,9 @@ import { type ClientReport, elementOf, type Finding, type ReportLine } from './r
 import { isOff, Ledger, OFF } from './rules';
 import { registrableUri, resolvedUri } from './uris';
 import {
+  cut,
   filled,
+  HOLDS_SECRET,
   holdsCredentials,
   holdsSecret,
   SECRET_PLACE,
@@ -31,7 +33,7 @@ import {
  */
 
 /** The clients Keycloak makes in every realm for itself. */
-const BUILT_IN_CLIENTS: ReadonlySet<string> = new Set([
+export const BUILT_IN_CLIENTS: ReadonlySet<string> = new Set([
   'account',
   'account-console',
   'admin-cli',
@@ -52,8 +54,6 @@ const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 2000;
 
 const SAME = 'The same in QAuth.';
-const HOLDS_SECRET =
-  'It holds a secret, or a URL with a user name or a password, so it stays in the export.';
 
 /** A `clients` entry, before the realm file's parser reads it. */
 export type ClientEntry = Pick<
@@ -86,13 +86,11 @@ export interface ClientContext {
 
 /** A client of the export, converted. */
 export interface ConvertedClient {
+  /** Whether it is Keycloak's own: one line accounts for it whole, its roles and settings too. */
+  readonly builtIn: boolean;
   readonly report: ClientReport;
   readonly entry: ClientEntry | undefined;
 }
-
-/** `text`, at most `max` UTF-16 units long, with no character cut in half. */
-const cut = (text: string, max: number): string =>
-  text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 
 /** The secrets of `client`. */
 export const clientSecrets = (client: KeycloakClient): (string | null | undefined)[] => [
@@ -771,16 +769,13 @@ function notCarried(line: ReportLine): ReportLine {
 
 /**
  * Convert `client`. `raw` is the client as the export holds it, with every
- * member, `index` its place among the clients, and `more` the lines the rest
- * of the realm has for it: its roles, the roles in its scope and its service
- * account's.
+ * member, and `index` its place among the clients.
  */
 export function convertClient(
   client: KeycloakClient,
   raw: Readonly<Record<string, unknown>>,
   index: number,
-  context: ClientContext,
-  more: readonly ReportLine[]
+  context: ClientContext
 ): ConvertedClient {
   const { secrets } = context;
   // `refusalOf` keeps such a client out of realm.json, and the report must not name it.
@@ -788,19 +783,20 @@ export function convertClient(
   const builtIn = builtInFinding(client, context);
   if (builtIn !== undefined) {
     const lines = [{ element: 'clientId', ...builtIn }];
-    return { report: { client_id, converted: false, lines }, entry: undefined };
+    return { builtIn: true, report: { client_id, converted: false, lines }, entry: undefined };
   }
   const refusal = refusalOf(client);
   if (refusal !== undefined) {
-    const lines = [...refusedClient(client, refusal), ...more].map(withholding(secrets));
-    return { report: { client_id, converted: false, lines }, entry: undefined };
+    const lines = refusedClient(client, refusal).map(withholding(secrets));
+    return { builtIn: false, report: { client_id, converted: false, lines }, entry: undefined };
   }
   const { entry, lines } = new ClientConversion(client, secrets).convert(raw);
   return {
+    builtIn: false,
     report: {
       client_id,
       converted: entry !== undefined,
-      lines: [...lines, ...more].map(withholding(secrets)),
+      lines: lines.map(withholding(secrets)),
     },
     entry,
   };

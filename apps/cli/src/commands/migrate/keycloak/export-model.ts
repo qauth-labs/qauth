@@ -47,7 +47,16 @@ const executionModel = z.looseObject({
   requirement: text(),
 });
 
-const roleModel = z.looseObject({ name: z.string() });
+/** The roles of each client, by its `clientId`: `Map<String, List<String>>`. */
+const clientRoles = () => z.record(z.string(), z.array(z.string()).nullable()).nullish();
+
+/** `RoleRepresentation`. A composite names the roles within it. */
+const roleModel = z.looseObject({
+  name: z.string(),
+  description: text(),
+  composites: z.looseObject({ realm: texts(), client: clientRoles() }).nullish(),
+  attributes: multiMap(),
+});
 
 /** `ClientRepresentation`. */
 export const clientModel = z.looseObject({
@@ -79,18 +88,33 @@ export const clientModel = z.looseObject({
 /** `GroupRepresentation`: a tree. */
 export interface KeycloakGroup {
   readonly name: string;
-  readonly subGroups?: readonly KeycloakGroup[] | null;
+  readonly description?: string | null | undefined;
+  /** As the default groups and a user name it: a `/` within a name is not always escaped. */
+  readonly path?: string | null | undefined;
+  readonly attributes?: Readonly<Record<string, readonly (string | null)[] | null>> | null;
+  readonly realmRoles?: readonly string[] | null | undefined;
+  readonly clientRoles?: Readonly<Record<string, readonly string[] | null>> | null | undefined;
+  readonly subGroups?: readonly KeycloakGroup[] | null | undefined;
 }
 
 const groupModel: z.ZodType<KeycloakGroup> = z.lazy(() =>
-  z.looseObject({ name: z.string(), subGroups: z.array(groupModel).nullish() })
+  z.looseObject({
+    name: z.string(),
+    description: text(),
+    path: text(),
+    attributes: multiMap(),
+    realmRoles: texts(),
+    clientRoles: clientRoles(),
+    subGroups: z.array(groupModel).nullish(),
+  })
 );
 
-/** `UserRepresentation`, as far as the report counts users. */
+/** `UserRepresentation`, as far as the report counts users, and what a user's roles come from. */
 const userModel = z.looseObject({
   serviceAccountClientId: text(),
   realmRoles: texts(),
-  clientRoles: z.record(z.string(), z.array(z.string())).nullish(),
+  clientRoles: clientRoles(),
+  groups: texts(),
 });
 
 /** `ComponentExportRepresentation`: a key provider, a user federation provider and the like. */
@@ -127,7 +151,10 @@ export const realmModel = z.looseObject({
       client: z.record(z.string(), z.array(roleModel)).nullish(),
     })
     .nullish(),
+  /** The role that stands for the default ones: only its name, since `roles` holds the rest. */
+  defaultRole: z.looseObject({ name: text() }).nullish(),
   groups: z.array(groupModel).nullish(),
+  defaultGroups: texts(),
   users: z.array(userModel).nullish(),
   federatedUsers: z.array(z.looseObject({})).nullish(),
   scopeMappings: z.array(scopeMappingModel).nullish(),
@@ -172,3 +199,4 @@ export const usersFileModel = z.looseObject({
 export type KeycloakRealm = z.output<typeof realmModel>;
 export type KeycloakClient = z.output<typeof clientModel>;
 export type KeycloakUser = z.output<typeof userModel>;
+export type KeycloakRole = z.output<typeof roleModel>;
