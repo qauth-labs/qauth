@@ -1,0 +1,1762 @@
+# core.token-exchange bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the
+# binding schema, so it adds nothing to bindings-baseline.sarif.
+#
+# Never run it against a deployment that serves real users: its setups give clients a secret, and an account an admin
+# role, and the secret and the signing key of the clients are public.
+#
+# Nothing replays it yet. What must come first is what core.token's binding names (graphs/flows/core/token): #565's
+# shared server binding, which this file extends, with a path from `/` opened on the realm's issuer, `issuer` and
+# `databaseUrl`; and the job that starts a throwaway server (#568), loads graphs/fixtures/seed-manifest.json and
+# graphs/fixtures/users.sql, and sets DPOP_ENABLED=true and TOKEN_RATE_LIMIT to the `tokenRateLimit` of that binding.
+# Hybrid signing is on, its default. A walk that breaks off leaves its changes in the realm master.
+#
+# What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
+# The flow has one event, one request; a scenario changes it with `request`. Only QAuth can make a subject token, so
+# the setup gets a real one: it writes an authorization code into the store, as /oauth/authorize would leave it (the
+# `code…` vars), and redeems it. What is wrong with a token is then done to it: it is revoked, left to expire, or its
+# user, its client or a resource is changed in the database after it was issued. A teardown undoes each change
+# but one: the clients of `sql.secret` keep its secret, which is public. A scenario refused before any token is read
+# sends a text that is no token, and its `given` says `good` all the same.
+#
+# The scenarios need no order. One that disables a user makes the user first, as the database keeps when a user or a
+# client was cut off, for good; one that suspends the client token-exchange-suspended first waits until its last
+# suspension is past.
+#
+# No scenario reaches these exits:
+# - what fails in the server: the store of the signatures (temporarily_unavailable.signature_store), the denylist
+#   (server_error.denylist), the signer (FAIL.busy, FAIL.unreachable, FAIL.server of delegatingToken) and the database
+#   (server_error.store);
+# - those whose scenario says why it is skipped.
+# That the token names the agent as its actor is not seen here: a binding reads no claim of a token.
+schema: delurio-graph/0
+kind: binding
+flow: core.token-exchange
+extends: ../../../bindings/server.binding.yaml # written by #565
+
+vars:
+  # the secret of the clients of `sql.secret`, once a setup has written it: the password of the accounts of
+  # graphs/fixtures/users.sql, whose Argon2id hash is there too. A throwaway, for replays only. base64 of
+  # <client_id>:<secret>
+  basic:
+    app: dG9rZW4tZXhjaGFuZ2UtYXBwOnJlcGxheS1zaWduLWluLXRocm93YXdheS0yMDI2
+    agent: dG9rZW4tZXhjaGFuZ2UtYWdlbnQ6cmVwbGF5LXNpZ24taW4tdGhyb3dhd2F5LTIwMjY=
+    client: dG9rZW4tZXhjaGFuZ2UtY2xpZW50OnJlcGxheS1zaWduLWluLXRocm93YXdheS0yMDI2
+    suspended: dG9rZW4tZXhjaGFuZ2Utc3VzcGVuZGVkOnJlcGxheS1zaWduLWluLXRocm93YXdheS0yMDI2
+    tokenAgent: dG9rZW4tYWdlbnQ6cmVwbGF5LXNpZ24taW4tdGhyb3dhd2F5LTIwMjY=
+  pkce:
+    # a throwaway pair, for replays only: the challenge is S256 of the verifier
+    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
+    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
+  assertionType: urn:ietf:params:oauth:client-assertion-type:jwt-bearer
+  # the example key of RFC 8037, both halves published with it: the key of token-admin and token-exchange-key-agent, and
+  # the DPoP key of the scenarios that prove the same key twice
+  exampleKey:
+    x: 11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo
+    d: nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A
+  accessTokenType: urn:ietf:params:oauth:token-type:access_token
+  notes: https://token-exchange.example/notes
+  adminApi: urn:qauth:aud:admin:v1-rc.0
+  accountApi: urn:qauth:aud:account:v1-rc.1
+
+  # the code a setup writes and redeems for the subject token: of token-exchange-app, whose own audience is the agent
+  # and the notes resource, which the token gets when the code names no resource. Where a token must be for the agent
+  # and for something else too, the code names both: /oauth/authorize takes the id of an agent as a resource only when
+  # it is a URI
+  code: graphs-replay-throwaway-authorization-code
+  codeClient: token-exchange-app
+  codeUser: 0199fa20-5e1a-7000-8000-000000000001 # verified@sign-in.example
+  codeRedirectUri: https://token-exchange-app.example/callback
+  codeScopes: '["read:notes", "write:notes"]'
+  codeResources: '[]'
+  codeSignIn: 'NULL, NULL' # auth_time, amr
+  # a user of one walk, whom the setup makes and the teardown deletes
+  passingUser: 0199fa20-5e1a-7000-8000-000000000610
+  # the audience a setup gives token-exchange-agent, which has none
+  agentAudience: '["{adminApi}"]'
+  # the client whose own token lifetime a setup sets, in seconds
+  lifetimeOf: token-exchange-app
+  lifetime: 60
+
+  # what a setup and a teardown write, in the realm master, the fixtures' own
+  sql:
+    code: >-
+      DELETE FROM authorization_codes WHERE code = '{code}';
+      INSERT INTO authorization_codes (code, oauth_client_id, user_id, issued_via, redirect_uri, code_challenge,
+      code_challenge_method, scopes, resource, auth_time, amr, expires_at, used, created_at)
+      SELECT '{code}', c.id, '{codeUser}', 'authorize', '{codeRedirectUri}', '{pkce.challenge}', 'S256',
+      '{codeScopes}', '{codeResources}', {codeSignIn}, t.now + 300000, false, t.now
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
+      CROSS JOIN (SELECT (extract(epoch FROM now()) * 1000)::bigint AS now) t WHERE c.client_id = '{codeClient}'
+    secret: >-
+      INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
+      SELECT c.realm_id, c.id, 1, '$argon2id$v=19$m=65536,t=3,p=4$b/uZByz+llD+EJHaD4mzAw$oO14P12F5Ajc/KPHYG6KdOCPjkG3ss4XAcDFiXOE74E',
+      'replay' FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
+      WHERE c.client_id IN ('token-exchange-app', 'token-exchange-agent', 'token-exchange-client',
+      'token-exchange-suspended', 'token-agent')
+      ON CONFLICT (client_id, slot) DO UPDATE SET secret_hash = excluded.secret_hash
+    ownLifetime: UPDATE oauth_clients SET access_token_lifespan_seconds = {lifetime} WHERE client_id = '{lifetimeOf}'
+    realmLifetime: UPDATE oauth_clients SET access_token_lifespan_seconds = NULL WHERE client_id = '{lifetimeOf}'
+    user: >-
+      DELETE FROM users WHERE id = '{passingUser}';
+      INSERT INTO users (id, realm_id, enabled) SELECT '{passingUser}', r.id, true FROM realms r WHERE r.name = 'master'
+    userGone: DELETE FROM users WHERE id = '{passingUser}'
+    userDisabled: UPDATE users SET enabled = false WHERE id = '{passingUser}'
+    # disabled and enabled again, suspended and restored: the database keeps when, and only ever moves it on
+    userWasDisabled: >-
+      UPDATE users SET enabled = false WHERE id = '{passingUser}';
+      UPDATE users SET enabled = true WHERE id = '{passingUser}'
+    clientWasSuspended: >-
+      UPDATE oauth_clients SET suspended = true, suspended_at = (extract(epoch FROM now()) * 1000)::bigint
+      WHERE client_id = 'token-exchange-suspended';
+      UPDATE oauth_clients SET suspended = false, suspended_at = NULL WHERE client_id = 'token-exchange-suspended'
+    execMode: UPDATE oauth_clients SET max_agent_mode = 'exec' WHERE client_id = 'token-agent'
+    readonlyMode: UPDATE oauth_clients SET max_agent_mode = 'readonly' WHERE client_id = 'token-agent'
+    agentAudience: >-
+      UPDATE oauth_clients SET audience = '{agentAudience}' WHERE client_id = 'token-exchange-agent'
+    noAgentAudience: UPDATE oauth_clients SET audience = NULL WHERE client_id = 'token-exchange-agent'
+    # the fixture resources: one waits for its approval, two take tokens signed with an algorithm of their own
+    withheldApproved: >-
+      UPDATE protected_resources SET status = 'approved' WHERE resource = 'https://authorization-withheld.example/mcp'
+    withheldPending: >-
+      UPDATE protected_resources SET status = 'pending' WHERE resource = 'https://authorization-withheld.example/mcp'
+    realmAlgorithm: >-
+      UPDATE protected_resources SET access_token_signing_alg = NULL
+      WHERE resource IN ('https://authorization-rs256.example/mcp', 'https://authorization-ml-dsa.example/mcp')
+    ownAlgorithm: >-
+      UPDATE protected_resources SET access_token_signing_alg = 'RS256'
+      WHERE resource = 'https://authorization-rs256.example/mcp';
+      UPDATE protected_resources SET access_token_signing_alg = 'ML-DSA-65'
+      WHERE resource = 'https://authorization-ml-dsa.example/mcp'
+    # read:notes in the scope catalog of the realm, open to the app alone
+    scopeClosed: >-
+      INSERT INTO realm_scopes (realm_id, scope, text, any_client, client_ids)
+      SELECT r.id, 'read:notes', jsonb_build_object('en', 'Read your notes'), false, '["token-exchange-app"]'
+      FROM realms r WHERE r.name = 'master'
+      ON CONFLICT (realm_id, scope) DO UPDATE SET any_client = false, client_ids = excluded.client_ids
+    scopeUnlisted: >-
+      DELETE FROM realm_scopes s USING realms r
+      WHERE r.id = s.realm_id AND r.name = 'master' AND s.scope = 'read:notes'
+    adminGrant: >-
+      INSERT INTO admin_grants (user_id, built_in_role, target_realm_id)
+      SELECT u.id, 'security-admin', u.realm_id FROM users u WHERE u.id = '0199fa20-5e1a-7000-8000-000000000001'
+      ON CONFLICT DO NOTHING
+    noAdminGrant: DELETE FROM admin_grants WHERE user_id = '0199fa20-5e1a-7000-8000-000000000001'
+
+  # node scripts, with no brace in them, as a brace would start a placeholder
+  script:
+    # a client assertion signed with the example key: <client_id> <audience> <x> <d>
+    assertion: >-
+      const [id, aud, x, d] = process.argv.slice(1), c = require('node:crypto'), o = Object.fromEntries, now =
+      Math.floor(Date.now() / 1000), part = (v) => Buffer.from(JSON.stringify(o(v))).toString('base64url'), text =
+      part([['alg', 'EdDSA'], ['typ', 'JWT']]) + '.' + part([['iss', id], ['sub', id], ['aud', aud], ['iat', now],
+      ['exp', now + 60], ['jti', c.randomUUID()]]), key = c.createPrivateKey(o([['format', 'jwk'], ['key', o([['kty',
+      'OKP'], ['crv', 'Ed25519'], ['x', x], ['d', d]])]])); process.stdout.write(text + '.' + c.sign(null,
+      Buffer.from(text), key).toString('base64url'))
+    # a DPoP proof of a new key, for a POST: <htu>
+    proof: >-
+      const c = require('node:crypto'), o = Object.fromEntries, pair = c.generateKeyPairSync('ec', o([['namedCurve',
+      'P-256']])), part = (v) => Buffer.from(JSON.stringify(o(v))).toString('base64url'), text = part([['typ',
+      'dpop+jwt'], ['alg', 'ES256'], ['jwk', pair.publicKey.export(o([['format', 'jwk']]))]]) + '.' + part([['htm',
+      'POST'], ['htu', process.argv[1]], ['iat', Math.floor(Date.now() / 1000)], ['jti', c.randomUUID()]]);
+      process.stdout.write(text + '.' + c.sign('sha256', Buffer.from(text), o([['key', pair.privateKey],
+      ['dsaEncoding', 'ieee-p1363']])).toString('base64url'))
+    # a DPoP proof of the example key, for a POST: <htu> <x> <d>
+    keyProof: >-
+      const [htu, x, d] = process.argv.slice(1), c = require('node:crypto'), o = Object.fromEntries, part = (v) =>
+      Buffer.from(JSON.stringify(o(v))).toString('base64url'), jwk = [['kty', 'OKP'], ['crv', 'Ed25519'], ['x', x]],
+      text = part([['typ', 'dpop+jwt'], ['alg', 'EdDSA'], ['jwk', o(jwk)]]) + '.' + part([['htm', 'POST'], ['htu',
+      htu], ['iat', Math.floor(Date.now() / 1000)], ['jti', c.randomUUID()]]), key = c.createPrivateKey(o([['format',
+      'jwk'], ['key', o([...jwk, ['d', d]])]])); process.stdout.write(text + '.' + c.sign(null, Buffer.from(text),
+      key).toString('base64url'))
+
+events:
+  EXCHANGE_TOKEN:
+    - request:
+        method: POST
+        url: /oauth/token
+        headers: { Authorization: 'Basic {basic.agent}' }
+        form:
+          grant_type: urn:ietf:params:oauth:grant-type:token-exchange
+          subject_token: '{subjectToken}'
+          subject_token_type: '{accessTokenType}'
+          scope: read:notes
+
+states:
+  # what flow.yaml says in words, as a value the answer is held to
+  token_delegated:
+    response:
+      body:
+        access_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        access_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        expires_in: 60 # the agent's own lifetime, as `sql.ownLifetime` sets it
+        scope: read:notes
+  token_delegated.clamped:
+    response:
+      body:
+        access_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        access_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        expires_in: '/^([1-9]|[1-5][0-9]|60)$/' # a minute at most, where the agent's own would live longer
+        scope: read:notes write:notes
+  invalid_request.schema:
+    response:
+      body: { error_description: '/^\/subject_token: /' }
+  invalid_scope.wider_scope:
+    response:
+      body: { error_description: 'delete:notes not in subject_token scope' }
+  invalid_scope.agent_scope_mode:
+    response:
+      body: { error_description: "agent:exec exceeds the client's agent scope mode" }
+  invalid_scope.family_scope_not_allowed:
+    response:
+      body: { error_description: 'qauth:account:write not issued to this agent' }
+  invalid_scope.scope_not_open:
+    response:
+      body: { error_description: 'read:notes not issued to this agent' }
+  invalid_scope.admin_scope_withheld:
+    response:
+      body: { error_description: 'qauth:admin:read not issued to this account' }
+  invalid_scope.family_audience_not_listed:
+    response:
+      body: { error_description: 'qauth:account:read not issued to this account' }
+
+scenarios:
+  delegatedToken:
+    # the main story: an agent exchanges a user's token for one of its own, with one of its two scopes, and for the
+    # whole of its audience
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      lifetimeOf: token-exchange-agent
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+    walks: [[EXCHANGE_TOKEN]]
+
+  delegatedTokenForOneResource:
+    # the same for the notes resource alone, which leaves the agent itself out of the audience
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      lifetimeOf: token-exchange-agent
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+    request:
+      form:
+        resource: '{notes}'
+        requested_token_type: '{accessTokenType}'
+    walks: [[EXCHANGE_TOKEN]]
+
+  delegatedTokenWithActor:
+    # with an actor token: the agent's own token
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: good
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      lifetimeOf: token-exchange-agent
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.agent}' }
+          form:
+            grant_type: client_credentials
+            scope: read:notes
+        keep: { actorToken: body.access_token }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+    request:
+      form:
+        actor_token: '{actorToken}'
+        actor_token_type: '{accessTokenType}'
+    walks: [[EXCHANGE_TOKEN]]
+
+  shortLivedSubject:
+    # a subject token with a minute to live, exchanged for all its scopes
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: shorter
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+    request:
+      form:
+        scope: null
+    walks: [[EXCHANGE_TOKEN]]
+
+  noSubjectToken:
+    # a body with no subject token
+    given:
+      parameters: invalid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      subjectToken: graphs-replay-not-a-token
+    request:
+      form:
+        subject_token: null
+    walks: [[EXCHANGE_TOKEN]]
+
+  publicAgent:
+    # an agent that is a public client, which names itself and has nothing to authenticate with
+    given:
+      parameters: valid
+      credential: none
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      subjectToken: graphs-replay-not-a-token
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-exchange-public-agent
+    walks: [[EXCHANGE_TOKEN]]
+
+  agentWithoutItsSecret:
+    # an agent that has a secret, and does not send it
+    given:
+      parameters: valid
+      credential: none
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      subjectToken: graphs-replay-not-a-token
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-exchange-agent
+    walks: [[EXCHANGE_TOKEN]]
+
+  notAnAgent:
+    # a client that has the grant and is no agent
+    given:
+      parameters: valid
+      credential: accepted
+      client: notAgent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      subjectToken: graphs-replay-not-a-token
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      headers: { Authorization: 'Basic {basic.client}' }
+    walks: [[EXCHANGE_TOKEN]]
+
+  agentWithoutTheGrant:
+    # an agent whose grants do not list token exchange
+    given:
+      parameters: valid
+      credential: accepted
+      client: grantNotAllowed
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      subjectToken: graphs-replay-not-a-token
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      headers: { Authorization: 'Basic {basic.tokenAgent}' }
+    walks: [[EXCHANGE_TOKEN]]
+
+  subjectOfAnotherType:
+    # a subject token sent as an ID token, which is refused before it is read
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: subjectUnsupported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      subjectToken: graphs-replay-not-a-token
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        subject_token_type: urn:ietf:params:oauth:token-type:id_token
+    walks: [[EXCHANGE_TOKEN]]
+
+  refreshTokenAskedFor:
+    # a refresh token asked for
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: requestedUnsupported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      subjectToken: graphs-replay-not-a-token
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        requested_token_type: urn:ietf:params:oauth:token-type:refresh_token
+    walks: [[EXCHANGE_TOKEN]]
+
+  actorWithoutType:
+    # an actor token with no type
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: typeMissing
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      subjectToken: graphs-replay-not-a-token
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        actor_token: '{subjectToken}'
+    walks: [[EXCHANGE_TOKEN]]
+
+  actorOfAnotherType:
+    # an actor token sent as an ID token
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: typeUnsupported
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      subjectToken: graphs-replay-not-a-token
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        actor_token: '{subjectToken}'
+        actor_token_type: urn:ietf:params:oauth:token-type:id_token
+    walks: [[EXCHANGE_TOKEN]]
+
+  expiredSubject:
+    # a subject token that lived for a second
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: invalid
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      lifetime: 1
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [sleep, '3']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+    walks: [[EXCHANGE_TOKEN]]
+
+  idTokenAsSubject:
+    # an ID token sent as an access token
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: invalid
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      codeScopes: '["openid"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.id_token }
+    walks: [[EXCHANGE_TOKEN]]
+
+  subjectWithoutSub:
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: noSubject
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    skip: >-
+      QAuth signs no access token with an empty sub, and what another key signs does not verify
+
+  subjectForAnotherUse:
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: notAccessToken
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    skip: >-
+      QAuth signs no other token with the typ of an access token, and refuses an ID token by its typ
+
+  actorNotAToken:
+    # an actor token that is no token of the realm
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: invalid
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    request:
+      form:
+        actor_token: graphs-replay-not-a-token
+        actor_token_type: '{accessTokenType}'
+    walks: [[EXCHANGE_TOKEN]]
+
+  revokedSubject:
+    # a subject token its client has revoked
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: revoked
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - request:
+          method: POST
+          url: /oauth/revoke
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            token: '{subjectToken}'
+            token_type_hint: access_token
+    walks: [[EXCHANGE_TOKEN]]
+
+  revokedActor:
+    # an actor token the agent has revoked
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: revoked
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.agent}' }
+          form:
+            grant_type: client_credentials
+            scope: read:notes
+        keep: { actorToken: body.access_token }
+      - request:
+          method: POST
+          url: /oauth/revoke
+          headers: { Authorization: 'Basic {basic.agent}' }
+          form:
+            token: '{actorToken}'
+            token_type_hint: access_token
+    request:
+      form:
+        actor_token: '{actorToken}'
+        actor_token_type: '{accessTokenType}'
+    walks: [[EXCHANGE_TOKEN]]
+
+  subjectOfAnotherAgent:
+    # a token issued for another agent, token-agent, alone
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: otherAudience
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      codeClient: token-agent
+      codeRedirectUri: https://token-agent.example/callback
+      codeScopes: '["agent:readonly"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.tokenAgent}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    walks: [[EXCHANGE_TOKEN]]
+
+  boundSubjectWithDpopOff:
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: dpopOff
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    skip: >-
+      the server of the replay runs with DPOP_ENABLED=true
+
+  boundSubjectWithoutProof:
+    # a subject token bound to a DPoP key, sent with no proof
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: proofMissing
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { redeemProof: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}', DPoP: '{redeemProof}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    walks: [[EXCHANGE_TOKEN]]
+
+  boundSubjectWithAnotherKey:
+    # a subject token bound to a DPoP key, sent with a proof of another
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: keyMismatch
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { redeemProof: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}', DPoP: '{redeemProof}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { proof: stdout }
+    request:
+      headers: { DPoP: '{proof}' }
+    walks: [[EXCHANGE_TOKEN]]
+
+  clientTokenAsSubject:
+    # the agent's own token, from client_credentials: it names no user
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: notAUser
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.agent}' }
+          form:
+            grant_type: client_credentials
+            scope: read:notes
+        keep: { subjectToken: body.access_token }
+    walks: [[EXCHANGE_TOKEN]]
+
+  subjectOfDeletedUser:
+    # the token of a user deleted since
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: userMissing
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      codeUser: '{passingUser}'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.user}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userGone}']
+    walks: [[EXCHANGE_TOKEN]]
+
+  subjectOfDisabledUser:
+    # the token of a user disabled since
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: userDisabled
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      codeUser: '{passingUser}'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.user}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userDisabled}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userGone}']
+    walks: [[EXCHANGE_TOKEN]]
+
+  subjectFromBeforeDisablement:
+    # the token of a user disabled since, and enabled again
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: beforeDisablement
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      codeUser: '{passingUser}'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.user}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userWasDisabled}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userGone}']
+    walks: [[EXCHANGE_TOKEN]]
+
+  subjectFromBeforeSuspension:
+    # the token of a client suspended since, and restored
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: beforeSuspension
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    vars:
+      codeClient: token-exchange-suspended
+      codeRedirectUri: https://token-exchange-suspended.example/callback
+      codeScopes: '["read:notes"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [sleep, '3'] # what is issued within a second of the last suspension counts as from before it
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.suspended}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientWasSuspended}']
+    walks: [[EXCHANGE_TOKEN]]
+
+  subjectOfSuspendedClient:
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: clientSuspended
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    skip: >-
+      a suspended client is issued no token, so each token it has is from before its suspension
+
+  actorFromBeforeSuspension:
+    # an actor token whose client was suspended since, and restored: that client's own token
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: beforeSuspension
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [sleep, '3'] # what is issued within a second of the last suspension counts as from before it
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.suspended}' }
+          form:
+            grant_type: client_credentials
+            scope: read:notes
+        keep: { actorToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientWasSuspended}']
+    request:
+      form:
+        actor_token: '{actorToken}'
+        actor_token_type: '{accessTokenType}'
+    walks: [[EXCHANGE_TOKEN]]
+
+  actorOfSuspendedClient:
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: clientSuspended
+      delegation: within
+      issuance: issuable
+      lifetime: longer
+    skip: >-
+      a suspended client is issued no token, so each token it has is from before its suspension
+
+  widerScope:
+    # a scope the subject token does not have
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: widerScope
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    request:
+      form:
+        scope: delete:notes
+    walks: [[EXCHANGE_TOKEN]]
+
+  scopeAboveTheMode:
+    # a subject token with agent:exec, issued to an agent of that mode, exchanged without naming a scope by one whose
+    # mode is readonly
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: aboveAgentMode
+      issuance: issuable
+      lifetime: longer
+    vars:
+      codeClient: token-agent
+      codeRedirectUri: https://token-agent.example/callback
+      codeScopes: '["agent:exec"]'
+      codeResources: '["token-exchange-agent"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.execMode}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.tokenAgent}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.readonlyMode}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.readonlyMode}']
+    request:
+      form:
+        scope: null
+    walks: [[EXCHANGE_TOKEN]]
+
+  anotherTarget:
+    # an audience the subject token does not have
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: otherTarget
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    request:
+      form:
+        audience: https://token-exchange.example/calendar
+    walks: [[EXCHANGE_TOKEN]]
+
+  fifthActor:
+    # a token that names four actors, as four exchanges in a row leave it
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: tooDeep
+      issuance: issuable
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { userToken: body.access_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.agent}' }
+          form:
+            grant_type: urn:ietf:params:oauth:grant-type:token-exchange
+            subject_token: '{userToken}'
+            subject_token_type: '{accessTokenType}'
+        keep: { firstToken: body.access_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.agent}' }
+          form:
+            grant_type: urn:ietf:params:oauth:grant-type:token-exchange
+            subject_token: '{firstToken}'
+            subject_token_type: '{accessTokenType}'
+        keep: { secondToken: body.access_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.agent}' }
+          form:
+            grant_type: urn:ietf:params:oauth:grant-type:token-exchange
+            subject_token: '{secondToken}'
+            subject_token_type: '{accessTokenType}'
+        keep: { thirdToken: body.access_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.agent}' }
+          form:
+            grant_type: urn:ietf:params:oauth:grant-type:token-exchange
+            subject_token: '{thirdToken}'
+            subject_token_type: '{accessTokenType}'
+        keep: { subjectToken: body.access_token }
+    walks: [[EXCHANGE_TOKEN]]
+
+  adminApiWithoutKey:
+    # the admin API, for an agent that lists it and authenticates with a secret; the subject token is an admin's,
+    # bound to the key the exchange proves too
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: adminAudienceWithoutKey
+      lifetime: longer
+    vars:
+      codeClient: token-admin
+      codeRedirectUri: https://token-admin.example/callback
+      codeScopes: '["qauth:admin:read"]'
+      codeResources: '["token-exchange-agent", "{adminApi}"]'
+      codeSignIn: t.now - 60000, '["pop"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.agentAudience}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { appAssertion: stdout }
+      - run:
+          [
+            node,
+            --eval,
+            '{script.keyProof}',
+            '{issuer}/oauth/token',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { redeemProof: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { DPoP: '{redeemProof}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+            client_assertion: '{appAssertion}'
+            client_assertion_type: '{assertionType}'
+        keep: { subjectToken: body.access_token }
+      - run:
+          [
+            node,
+            --eval,
+            '{script.keyProof}',
+            '{issuer}/oauth/token',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { proof: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAgentAudience}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+    request:
+      headers: { DPoP: '{proof}' }
+      form:
+        scope: qauth:admin:read
+        audience: '{adminApi}'
+    walks: [[EXCHANGE_TOKEN]]
+
+  reservedAudience:
+    # the account API, for an agent that does not list it
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: reservedAudience
+      lifetime: longer
+    vars:
+      codeResources: '["token-exchange-agent", "{accountApi}"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    walks: [[EXCHANGE_TOKEN]]
+
+  resourceNotApproved:
+    # a resource that lost its approval after the subject token was issued
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: resourceNotApproved
+      lifetime: longer
+    vars:
+      codeResources: '["token-exchange-agent", "https://authorization-withheld.example/mcp"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.withheldApproved}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.withheldPending}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.withheldPending}']
+    walks: [[EXCHANGE_TOKEN]]
+
+  twoAlgorithms:
+    # the agent and a resource that has asked for RS256 since the subject token was issued, in one token
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: algorithmConflict
+      lifetime: longer
+    vars:
+      codeResources: '["token-exchange-agent", "https://authorization-rs256.example/mcp"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmAlgorithm}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+    walks: [[EXCHANGE_TOKEN]]
+
+  resourceNotListed:
+    # that resource alone, for an agent that does not list it
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: resourceNotListed
+      lifetime: longer
+    vars:
+      codeResources: '["token-exchange-agent", "https://authorization-rs256.example/mcp"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmAlgorithm}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+    request:
+      form:
+        resource: https://authorization-rs256.example/mcp
+    walks: [[EXCHANGE_TOKEN]]
+
+  resourceWithoutKey:
+    # a resource that has asked for ML-DSA-65 since, which the realm has no key of, for an agent that lists it
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: signingKeyMissing
+      lifetime: longer
+    vars:
+      codeResources: '["token-exchange-agent", "https://authorization-ml-dsa.example/mcp"]'
+      agentAudience: '["https://authorization-ml-dsa.example/mcp"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmAlgorithm}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.agentAudience}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAgentAudience}']
+    request:
+      form:
+        resource: https://authorization-ml-dsa.example/mcp
+    walks: [[EXCHANGE_TOKEN]]
+
+  accountScopeNotAllowed:
+    # a scope of the account API that is not in the agent's allowlist, for the agent itself
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: familyScopes
+      lifetime: longer
+    vars:
+      codeScopes: '["qauth:account:write"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    request:
+      form:
+        scope: qauth:account:write
+        audience: token-exchange-agent
+    walks: [[EXCHANGE_TOKEN]]
+
+  scopeNotOpen:
+    # a scope the catalog of the realm opens to the app and not to the agent
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: closedScopes
+      lifetime: longer
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scopeClosed}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scopeUnlisted}']
+    walks: [[EXCHANGE_TOKEN]]
+
+  adminApi:
+    # the admin API, for an agent that lists it and authenticates with its key, from the token of an admin
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: adminAudience
+      lifetime: longer
+    vars:
+      codeClient: token-admin
+      codeRedirectUri: https://token-admin.example/callback
+      codeScopes: '["qauth:admin:read"]'
+      codeResources: '["token-exchange-key-agent", "{adminApi}"]'
+      codeSignIn: t.now - 60000, '["pop"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { appAssertion: stdout }
+      - run:
+          [
+            node,
+            --eval,
+            '{script.keyProof}',
+            '{issuer}/oauth/token',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { redeemProof: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { DPoP: '{redeemProof}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+            client_assertion: '{appAssertion}'
+            client_assertion_type: '{assertionType}'
+        keep: { subjectToken: body.access_token }
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-exchange-key-agent,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { agentAssertion: stdout }
+      - run:
+          [
+            node,
+            --eval,
+            '{script.keyProof}',
+            '{issuer}/oauth/token',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { proof: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+    request:
+      headers: { Authorization: null, DPoP: '{proof}' }
+      form:
+        client_assertion: '{agentAssertion}'
+        client_assertion_type: '{assertionType}'
+        scope: qauth:admin:read
+        audience: '{adminApi}'
+    walks: [[EXCHANGE_TOKEN]]
+
+  adminScopeAlone:
+    # an admin scope and nothing else, for the agent itself, from the token of an admin
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: adminScopes
+      lifetime: longer
+    vars:
+      codeClient: token-admin
+      codeRedirectUri: https://token-admin.example/callback
+      codeScopes: '["qauth:admin:read"]'
+      codeResources: '["token-exchange-agent", "{adminApi}"]'
+      codeSignIn: t.now - 60000, '["pop"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { appAssertion: stdout }
+      - run:
+          [
+            node,
+            --eval,
+            '{script.keyProof}',
+            '{issuer}/oauth/token',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { redeemProof: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { DPoP: '{redeemProof}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+            client_assertion: '{appAssertion}'
+            client_assertion_type: '{assertionType}'
+        keep: { subjectToken: body.access_token }
+      - run:
+          [
+            node,
+            --eval,
+            '{script.keyProof}',
+            '{issuer}/oauth/token',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { proof: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+    request:
+      headers: { DPoP: '{proof}' }
+      form:
+        scope: qauth:admin:read
+        audience: token-exchange-agent
+    walks: [[EXCHANGE_TOKEN]]
+
+  accountApiNotListed:
+    # a scope of the account API that is in the agent's allowlist, for an agent that does not list that API
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: familyAudienceNotListed
+      lifetime: longer
+    vars:
+      codeScopes: '["qauth:account:read"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          headers: { Authorization: 'Basic {basic.app}' }
+          form:
+            grant_type: authorization_code
+            code: '{code}'
+            redirect_uri: '{codeRedirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { subjectToken: body.access_token }
+    request:
+      form:
+        scope: qauth:account:read
+        audience: token-exchange-agent
+    walks: [[EXCHANGE_TOKEN]]
+
+  subjectEndsWhileChecked:
+    given:
+      parameters: valid
+      credential: accepted
+      client: agent
+      types: supported
+      subject: good
+      actor: absent
+      delegation: within
+      issuance: issuable
+      lifetime: over
+    skip: >-
+      only a token whose last second ends between two reads of the clock in one request gets here

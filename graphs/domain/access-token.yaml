@@ -1,0 +1,114 @@
+# The hand-written domain entry of AccessToken: the claims of an access token (RFC 9068), a JWT. No table holds one: the
+# server signs it, hands it to the client and keeps no copy, so no generated entity stands behind this one (#563), and
+# its fields are written here, under the names the claims have in the token. The token itself is no field, and no example
+# carries one. This file also gives the internal action core.token-exchange invokes.
+schema: delurio-graph/0
+kind: domain
+id: qauth
+
+entities:
+  AccessToken:
+    key: [jti]
+    required: [iss, sub, client_id, aud, iat, exp, jti, token_use]
+    fields:
+      iss: { type: string, format: uri } # the issuer of the realm that signed it
+      sub: { type: string } # the user's id, or the client_id where the token names no user (client_credentials)
+      client_id: { type: string } # the client it was issued to: of a delegated token, the agent
+      aud: { type: [string, array], items: { type: string } } # one audience as a string, more as a list
+      scope: { type: string } # separated by spaces; left out when there is none
+      act: # RFC 8693 §4.1: who acts for the user, the newest actor outermost; left out when nobody does
+        type: object
+        required: [sub]
+        properties:
+          sub: { type: string } # the actor's client_id
+          act: { type: object } # the actor before it, in the same form; four in all at most
+      cnf: # RFC 9449 §6.1: the DPoP key the token is bound to; left out of a Bearer token
+        type: object
+        required: [jkt]
+        properties:
+          jkt: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+      iat: { type: integer } # in seconds, as every time of a JWT
+      exp: { type: integer }
+      jti: { type: string } # what the denylist holds of a revoked token
+      token_use: { const: access }
+    examples:
+      # a user's token, as the code grant issues it to an app whose audience lists an agent beside its own API
+      - iss: https://auth.example.com
+        sub: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
+        client_id: notes-app
+        aud: [notes-agent, 'https://api.notes.example/']
+        scope: read:notes write:notes
+        iat: 1792918860
+        exp: 1792919760
+        jti: 5d0c4b7e-1f2a-4c3b-9d8e-7f6a5b4c3d2e
+        token_use: access
+      # the token that agent gets for it: narrowed to one scope and one audience, the agent as its actor, and no later
+      # end
+      - iss: https://auth.example.com
+        sub: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
+        client_id: notes-agent
+        aud: 'https://api.notes.example/'
+        scope: read:notes
+        act: { sub: notes-agent }
+        iat: 1792918920
+        exp: 1792919760
+        jti: 9e8d7c6b-5a49-4838-a271-605f4e3d2c1b
+        token_use: access
+      # the token a second agent gets for one the first agent was given for it: both actors, the newest outermost
+      - iss: https://auth.example.com
+        sub: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
+        client_id: search-agent
+        aud: search-agent
+        scope: read:notes
+        act: { sub: search-agent, act: { sub: notes-agent } }
+        iat: 1792918980
+        exp: 1792919760
+        jti: 1a2b3c4d-5e6f-4708-91a2-b3c4d5e6f708
+        token_use: access
+
+actions:
+  AccessToken.delegate:
+    # internal: invoked by core.token-exchange, with no route and no actor policy
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3600
+    body:
+      type: object
+      required: [sub, client_id, aud, act, exp]
+      properties:
+        sub: { type: string, format: uuid } # the user of the subject token, as the realm holds them now
+        client_id: { type: string } # the agent
+        aud: { type: [string, array], items: { type: string } } # the subject token's, or fewer
+        scope: { type: string } # the subject token's, or fewer
+        act: # the agent, and beneath it the actors of the subject token
+          type: object
+          required: [sub]
+          properties:
+            sub: { type: string }
+            act: { type: object }
+        cnf: # the key of the request's DPoP proof, when it has one
+          type: object
+          properties:
+            jkt: { type: string }
+        exp: { type: integer } # never after the subject token's
+    result: { returns: AccessToken }
+    refusals:
+      signer_busy:
+        note: >-
+          The queue of the SLH-DSA signer is full. Nothing is signed or stored, and the client may try again.
+        source: libs/server/keys/src/lib/slh-dsa-signing-pool.ts:213
+      signer_unreachable:
+        note: >-
+          The signer service does not answer, where the keys are kept by one. Nothing is signed or stored, and the
+          client may try again.
+        source: libs/server/keys/src/lib/remote-signer.ts:358
+    sideEffects:
+      - >-
+        a new AccessToken, signed with the realm's key, or with that of the algorithm its audience takes; no table
+        holds it
+      - >-
+        while hybrid signing is on, its detached ML-DSA signature is stored until the token expires; without it no
+        check of QAuth's own accepts the token, so a store that fails fails the action
+    note: >-
+      It checks nothing: core.token-exchange has checked the agent, the subject token and what may be issued before. The
+      subject token stays as it was, so an agent may exchange it again. No refresh token comes with the new one, and it
+      is not recorded against the subject token or the grant behind it: revoking the one or ending the other leaves the
+      new token good until it expires.
