@@ -225,6 +225,7 @@ states:
         Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*code=[A-Za-z0-9_-]+)(?=.*state=replay-state)(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   code_issued.after_sign_in:
     response:
+      status: 200
       headers:
         Content-Type: application/json; charset=utf-8
         Set-Cookie: '/__Host-qauth_session=/'
@@ -233,6 +234,7 @@ states:
         location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*code=[A-Za-z0-9_-]+)(?=.*state=replay-state)(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   access_denied.cancelled:
     response:
+      status: 200
       headers:
         Content-Type: application/json; charset=utf-8
         Set-Cookie: '/__Host-qauth_flow=/'
@@ -241,6 +243,7 @@ states:
         location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=access_denied(&|$))(?=.*state=replay-state)(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_scope.agent_scope_mode_exceeded_after_sign_in:
     response:
+      status: 200
       headers:
         Content-Type: application/json; charset=utf-8
       body:

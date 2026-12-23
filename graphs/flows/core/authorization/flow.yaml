@@ -129,12 +129,15 @@ context:
         the host names no realm, a disabled realm or a realm with no issuer, or it is one of the realm's endpoint
         hosts, which serve no browser route
       rateLimited: 'the address has used up its AUTHORIZE_RATE_LIMIT requests for the window'
-      mediaUnsupported: 'the POST carries a body that is neither a form nor JSON, or names no media type for it'
+      mediaUnsupported: >-
+        the POST carries a body of a media type the server has no parser for (it has one for a form, for JSON and for
+        text/plain), or names no media type for it
       bodyTooLarge: 'the body of the POST is over 128 KiB (AUTHORIZE_BODY_LIMIT_BYTES)'
       bodyMalformed: 'the POST says its body is JSON, and it is empty or does not parse'
       invalidTarget: >-
         the query (GET) or the form (POST) does not pass authorizeQuerySchema, and client_id or redirect_uri is among
-        what it refuses: missing, repeated, malformed or over its bound (#1374)
+        what it refuses: missing, repeated, malformed or over its bound (#1374), as both are for a POST whose body is
+        no set of parameters: none at all, text/plain, or JSON that is not an object
       invalidInputUnknownClient: >-
         it does not pass authorizeQuerySchema for another parameter, and the route's checks, in their order, refuse its
         client first: the client_id the schema took names no client of the realm or a CIMD document that is refused,
@@ -479,14 +482,15 @@ states:
   readingBody:
     title: Read the body of a POST
     description: >-
-      Before the schema and the handler: a form, or JSON, of 128 KiB at most. A GET has no body to read. The endpoint's
-      own error handler sends none of these refusals to the realm's error page (#1374 covers the schema and the rate
-      limit alone), so each is answered with the RFC 6749 body in every realm.
+      Before the schema and the handler: a form, or JSON, of 128 KiB at most. A GET has no body to read. text/plain is
+      read too, by the parser Fastify brings, and the schema refuses the string it gives. The endpoint's own error
+      handler sends none of these refusals to the realm's error page (#1374 covers the schema and the rate limit
+      alone), so each is answered with the RFC 6749 body in every realm.
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:512
     always:
       - guard: mediaUnsupported
         target: invalid_request.unsupported_media_type
-        say: 'the body is neither a form nor JSON'
+        say: 'the server has no parser for the media type of the body'
         source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:148
       - guard: bodyTooLarge
         target: invalid_request.body_too_large
@@ -1378,7 +1382,7 @@ states:
     carries: [code, state, iss]
     source: apps/auth-server/src/app/routes/interaction-api.ts:1597
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -1397,7 +1401,7 @@ states:
     code: access_denied
     source: apps/auth-server/src/app/helpers/interaction-redirect.ts:24
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON cancel, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -1580,7 +1584,7 @@ states:
     code: invalid_scope
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:692
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -1596,7 +1600,7 @@ states:
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:692
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -1612,7 +1616,7 @@ states:
     code: invalid_scope
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:700
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -1628,7 +1632,7 @@ states:
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:700
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -1645,7 +1649,7 @@ states:
     code: invalid_request
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:665
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -1661,7 +1665,7 @@ states:
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:665
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -1677,7 +1681,7 @@ states:
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:665
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -1693,7 +1697,7 @@ states:
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:665
     response:
-      status: 200
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
         Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
@@ -2271,7 +2275,7 @@ states:
 
   invalid_request.unsupported_media_type:
     type: final
-    title: Refuse a body that is neither a form nor JSON
+    title: Refuse a body of a media type the server does not read
     redirect: never
     code: invalid_request
     source: apps/auth-server/src/app/plugins/error-handler.ts:414
