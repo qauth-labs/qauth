@@ -42,7 +42,10 @@ import { asJwks, type Jwks, verifyWithJwks } from '../helpers/jwt';
 
 const context = inject('distributedE2e');
 
-/** A scope that changes something: dangerous to the server's step-up gate. */
+/**
+ * A scope that changes something: dangerous to the server's step-up gate.
+ * `compose.e2e.yml` puts it on the realm's list of scopes a client may ask for.
+ */
 const DANGEROUS_SCOPE = 'write:notes';
 
 /**

@@ -7,7 +7,9 @@
 #   signer and web-1;
 # - the QAuth processes running as the user that ran the suite, who owns the
 #   key files the scripts wrote 0600 (an operator gives them to uid 1001);
-# - raised rate limits, since every request of the suite comes from one address.
+# - raised rate limits, since every request of the suite comes from one address;
+# - `write:notes` among the scopes the realm lets a developer's client ask for,
+#   a dangerous scope for the step-up tests: the shipped list has none.
 #
 # The suite (src/helpers/compose.ts) passes the rest through the env file:
 # images, mail relay settings, where the scripts wrote the secrets.
@@ -25,6 +27,8 @@ x-e2e-environment: &e2e-environment
   USERINFO_RATE_LIMIT: '1000'
   VERIFICATION_RATE_LIMIT: '100'
   REGISTER_CLIENT_RATE_LIMIT: '100'
+  # Seeds the new realm's list at the first boot, so it is the same on every node.
+  DEFAULT_DYNAMIC_REGISTRATION_SCOPES: openid profile email offline_access write:notes
 
 services:
   mailpit:

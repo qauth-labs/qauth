@@ -11,8 +11,8 @@ operators run it, checks it from outside and removes it:
 | `src/suites/sign-in.distributed.test.ts`    | The authorization code flow through the proxy and the ceremony app's pages, in a browser without JavaScript (#709): sign-in and consent to a code and tokens; no page for a returning person; an agent asked about every time; step-up by `max_age`, `prompt=login` and a dangerous scope; an MCP client that registers itself and names its resource; and every variant of a `/ui/` path answered 404 without reaching the auth server.                                                                                                                    |
 
 The suites use the deployment's own files and scripts unchanged. `compose.e2e.yml` adds what a
-test needs (Mailpit, published ports, raised rate limits), and `compose.rotation.yml` the short
-rotation windows.
+test needs (Mailpit, published ports, raised rate limits, a dangerous scope a client may ask for),
+and `compose.rotation.yml` the short rotation windows.
 
 ## Run it
 
