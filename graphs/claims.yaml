@@ -33,6 +33,7 @@ operations:
     {
       flow:
         [
+          authorization,
           consent,
           logout,
           upstream-link,
