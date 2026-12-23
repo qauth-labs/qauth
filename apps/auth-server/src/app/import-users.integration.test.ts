@@ -575,11 +575,14 @@ describe('db:import-users (#648)', () => {
       expect((await importedEvents([jane.id])).map(({ data }) => data)).toEqual([
         { sourceSubject: jane.id, identityProved: true },
       ]);
-      // Jane's hash is Argon2id, and Omar's PBKDF2 (#1342).
-      for (const [name, { id, email }] of Object.entries({ jane, omar })) {
-        const jar = await signInWithPassword(app(), email, `fixture-only-password-${name}`);
-        expect(await idTokenSubjectOf(jar, id), name).toBe(id);
-      }
+      const jar = await signInWithPassword(app(), jane.email, 'fixture-only-password-jane');
+      expect(await idTokenSubjectOf(jar, jane.id)).toBe(jane.id);
+      // Omar's hash is PBKDF2, and the password is right (#1342). The source
+      // never verified the address, so the sign-in goes on to a mailed code.
+      await expect(
+        signInWithPassword(app(), omar.email, 'fixture-only-password-omar')
+      ).rejects.toThrow('goes on at urn:qauth:ia:email_code:v1-rc.0');
+      expect(await hashOf(omar.email)).toMatch(SERVER_ARGON2ID);
 
       expect((await importRecords(users)).report).toEqual([
         { line: 1, status: 'already_imported', source_subject: jane.id, sub: jane.id },
