@@ -289,6 +289,9 @@ function parseResponse(text: string): unknown {
  * - An enrolment spent or expired since the start, or an account disabled
  *   or deleted since: the interaction finishes as `refused`, and the
  *   transaction that would have stored the passkey rolls back.
+ * - A realm that turned passkeys off since the start (#1504): the
+ *   interaction finishes as `refused` before the registration is checked, and
+ *   the enrolment stays unspent.
  * - Otherwise the interaction finishes as `enrolled`.
  */
 export async function decideAdminEnrolment(
@@ -306,6 +309,17 @@ export async function decideAdminEnrolment(
     const ceremony = await beginCeremony(fastify, provider, realm, held, 'invalid_credentials');
     return { kind: 'step', step: ceremony.step, personal: ceremony.personal };
   };
+
+  // The realm turned passkeys off since the start (#1504): nothing is stored,
+  // and the enrolment stays usable once they are on.
+  if (!(await passkeysAllowed(fastify, realm.id))) {
+    request.log.info(
+      { realmId: realm.id },
+      'an admin enrolment ended: the realm no longer allows passkey sign-in'
+    );
+    answered('refused');
+    return { kind: 'finished' };
+  }
 
   let verified: WebAuthnEnrolment;
   try {

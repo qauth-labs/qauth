@@ -469,6 +469,22 @@ describe('decideAdminEnrolment (#621)', () => {
     expect(repositories.events.emit).not.toHaveBeenCalled();
   });
 
+  it('stores nothing once the realm turned passkeys off, and leaves the enrolment unspent (#1504)', async () => {
+    const { fastify, request, repositories } = fakeServer();
+    fastify.signInPolicy = testSignInPolicy({ methods: ['password'] });
+    const provider = fakeProvider();
+    const answered = vi.fn();
+
+    expect(
+      await decideAdminEnrolment(fastify, request, stateOf(), '{}', answered, provider as never)
+    ).toEqual({ kind: 'finished' });
+
+    expect(answered).toHaveBeenCalledExactlyOnceWith('refused');
+    expect(provider.finishRegistration).not.toHaveBeenCalled();
+    expect(repositories.userCredentials.create).not.toHaveBeenCalled();
+    expect(repositories.adminEnrolments.redeemEnrolment).not.toHaveBeenCalled();
+  });
+
   it('fails on a database error of another constraint', async () => {
     const { fastify, request, repositories } = fakeServer();
     const refusal = Object.assign(new Error('another check'), {

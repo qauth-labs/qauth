@@ -466,14 +466,14 @@ states:
     description: >-
       The provider takes the ceremony's challenge once, whatever it finds, and verifies the response with user
       verification required.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:312
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:326
     invoke: { external: passkeyChallenges }
     on:
       DONE:
         - guard: ceremonyRefused
           target: askingAfterRefusal
           say: 'refused: the step again with invalid_credentials and a new ceremony; nothing is stored'
-          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:318
+          source: apps/auth-server/src/app/helpers/admin-enrolment.ts:332
         - target: storingPasskey
           effect: [verifyCeremony]
           say: 'a passkey created with user verification'
@@ -490,7 +490,7 @@ states:
       and admin.enrolment_completed are recorded in the same transaction; the first moves the admin grant's
       last_security_change_at, so the account cannot approve for 7 days. No password credential is written. A failure
       rolls all of it back.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:322
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:336
     invoke: { external: credentialStore }
     on:
       DONE:
@@ -502,15 +502,15 @@ states:
         say: >-
           the enrolment was spent or expired meanwhile, or its account disabled: nothing is stored, and the enrolment
           ends as refused
-        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:347
+        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:361
       FAIL.held:
         target: askingAfterHeldCredential
         say: 'the realm holds the credential id: the step again with a new ceremony'
-        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:379
+        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:393
       FAIL.rpIdChanged:
         target: askingUnderNewRpId
         say: "the realm's RP ID changed: the step again with a new ceremony under the new one"
-        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:380
+        source: apps/auth-server/src/app/helpers/admin-enrolment.ts:394
       FAIL.server:
         target: server_error.credential_store
         say: 'the database fails; the turn is given back'
@@ -567,7 +567,7 @@ states:
 
   askingAfterHeldCredential:
     title: Show the step again for a credential id the realm holds
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:379
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:393
     response:
       status: 303
       headers:
@@ -580,7 +580,7 @@ states:
 
   askingUnderNewRpId:
     title: Show the step again under the realm's new RP ID
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:380
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:394
     response:
       status: 303
       headers:
@@ -622,7 +622,7 @@ states:
     description: >-
       The page an enrolment ends on when the realm names no error page. It says what its result names; a value that is
       no result reads as refused, the page that claims nothing was stored, so a crafted URL can claim no enrolment.
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:484
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:498
     always:
       - guard: "errorPageNamed and result == 'enrolled'"
         target: status.error_page_enrolled
@@ -665,7 +665,7 @@ states:
   bad_request.passkeys_off:
     type: final
     title: Refuse every start while passkeys are off
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:463
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:477
     response:
       status: 400
       headers:
@@ -779,7 +779,7 @@ states:
   admin_enrolment_refused.at_start:
     type: final
     title: Send a refused start to the realm's error page
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:472
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:486
     response:
       status: 303
       headers:
@@ -792,7 +792,7 @@ states:
   enrolled:
     type: final
     title: Send the browser to the page that says the passkey is registered
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:407
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:421
     response:
       status: 303
       headers:
@@ -802,7 +802,7 @@ states:
   admin_enrolment_finished.enrolled:
     type: final
     title: Send the browser to the realm's error page, enrolled
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:403
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:417
     response:
       status: 303
       headers:
@@ -912,7 +912,7 @@ states:
   status.enrolled:
     type: final
     title: Say that the passkey is registered
-    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:427
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:441
     response:
       status: 200
       headers:
