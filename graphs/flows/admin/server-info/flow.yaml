@@ -430,7 +430,7 @@ assertions:
   - id: only-operator-realm-admins-read-it
     never: "state == 'server_info' and caller in ['realmLocalAdmin', 'noPermission', 'readScopeMissing']"
     say: 'Only an operator-realm admin with serverInfo.read and qauth:admin:read reads the server info'
-    source: apps/auth-server/src/app/helpers/admin-permissions.ts:524
+    source: apps/auth-server/src/app/helpers/admin-permissions.ts:539
   - id: no-read-without-a-valid-token
     never: "state == 'server_info' and token != 'valid'"
     say: 'Nothing is answered before the token and its proof are checked'
