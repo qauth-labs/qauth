@@ -45,7 +45,7 @@ const POLICY: CimdPolicy = {
   deniedDomains: [],
 };
 
-/** Why a document was refused: what the event records, and no answer says. */
+/** Why a document was refused: the detail of the error, which neither the answer nor the event says. */
 async function reasonOf(document: Promise<unknown>): Promise<string | undefined> {
   const error: unknown = await document.then(
     () => undefined,

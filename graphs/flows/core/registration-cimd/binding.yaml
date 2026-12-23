@@ -158,6 +158,7 @@ scenarios:
       answer: usable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/valid/{name}.json'
     setup:
@@ -186,6 +187,7 @@ scenarios:
       answer: unreachable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://registration-cimd.example/client.json'
       redirectUri: https://consent-web.example/callback
@@ -204,6 +206,7 @@ scenarios:
       answer: usable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'http://registration-cimd.example/client.json'
     walks: [[AUTHORIZE]]
@@ -217,6 +220,7 @@ scenarios:
       answer: usable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://registration-cimd.example/client.json'
     setup:
@@ -236,6 +240,7 @@ scenarios:
       answer: usable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://authorization-rs256.example/mcp'
     walks: [[AUTHORIZE]]
@@ -249,6 +254,7 @@ scenarios:
       answer: usable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       storedAs: 'https://{documents.address}:{documents.port}/valid/{name}.json'
       clientId: 'https://{documents.address}:{documents.port}/valid/{name}.json#earlier'
@@ -295,6 +301,7 @@ scenarios:
       answer: usable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://registration-cimd.example/client.json'
     setup:
@@ -314,6 +321,7 @@ scenarios:
       answer: usable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://registration-cimd.example/client.json'
     setup:
@@ -334,6 +342,7 @@ scenarios:
       answer: unreachable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/valid/{name}.json'
     setup:
@@ -382,6 +391,7 @@ scenarios:
       answer: usable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/uncached/{name}.json'
     setup:
@@ -419,6 +429,7 @@ scenarios:
       answer: usable
       row: differs
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/uncached/{name}.json'
     setup:
@@ -464,6 +475,7 @@ scenarios:
       answer: unavailable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/then/unavailable/{name}.json'
     setup:
@@ -502,6 +514,7 @@ scenarios:
       answer: unreachable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/then/unavailable/{name}.json'
     setup:
@@ -551,6 +564,7 @@ scenarios:
       answer: unreachable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.closedPort}/valid/client.json'
     walks: [[AUTHORIZE]]
@@ -564,6 +578,7 @@ scenarios:
       answer: unavailable
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/unavailable/{name}.json'
     setup:
@@ -591,6 +606,7 @@ scenarios:
       answer: refusedAddress
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://127.0.0.1:{documents.port}/valid/client.json'
     walks: [[AUTHORIZE]]
@@ -604,6 +620,7 @@ scenarios:
       answer: refusedAddress
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/moved/{name}.json'
     setup:
@@ -631,6 +648,7 @@ scenarios:
       answer: tooLarge
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/too-large/{name}.json'
     setup:
@@ -658,6 +676,7 @@ scenarios:
       answer: otherStatus
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/not-found/{name}.json'
     setup:
@@ -685,6 +704,7 @@ scenarios:
       answer: notJson
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/not-json/{name}.json'
     setup:
@@ -712,6 +732,7 @@ scenarios:
       answer: otherClientId
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/other-client-id/{name}.json'
     setup:
@@ -739,6 +760,7 @@ scenarios:
       answer: otherClientId
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/then/other-client-id/{name}.json'
     setup:
@@ -788,6 +810,7 @@ scenarios:
       answer: missingFields
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/missing-fields/{name}.json'
     setup:
@@ -815,6 +838,7 @@ scenarios:
       answer: brokenRule
       row: same
       owed: false
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/broken-rule/{name}.json'
     setup:
@@ -833,6 +857,39 @@ scenarios:
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
+  copyThatBreaksARule:
+    # a cached copy with a redirect URI no client may register, as one is whose rule the deployment changed since:
+    # the setup writes it
+    given:
+      gate: open
+      stored: none
+      copy: fresh
+      answer: unreachable
+      row: same
+      owed: false
+      copyBreaksRule: true
+    vars:
+      clientId: 'https://registration-cimd.example/client.json'
+    setup:
+      - run: # the key and the copy, as the server names and writes them
+          - node
+          - --eval
+          - process.stdout.write(require('node:crypto').createHash('sha256').update(process.argv[1]).digest('hex'))
+          - '{clientId}'
+        keep: { digest: stdout }
+      - run:
+          - node
+          - --eval
+          - >-
+            process.stdout.write(JSON.stringify(Object.fromEntries([['client_id', process.argv[1]],
+            ['client_name', 'CIMD replay client'], ['redirect_uris', ['http://not-loopback.example/callback']]])))
+          - '{clientId}'
+        keep: { document: stdout }
+      - run: [valkey-cli, -u, '{cacheUrl}', SET, 'cimd:doc:03:{digest}', '{document}']
+    teardown:
+      - run: [valkey-cli, -u, '{cacheUrl}', DEL, 'cimd:doc:03:{digest}']
+    walks: [[AUTHORIZE]]
+
   owedRevocation:
     # a client whose refresh token an earlier request could not revoke, as the cache notes: it is revoked first
     given:
@@ -842,6 +899,7 @@ scenarios:
       answer: usable
       row: same
       owed: true
+      copyBreaksRule: false
     vars:
       clientId: 'https://{documents.address}:{documents.port}/valid/{name}.json'
     setup:
