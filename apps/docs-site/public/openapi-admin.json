@@ -133,6 +133,8 @@
           "scopes.security",
           "mappers.read",
           "mappers.security",
+          "upstreamProviders.read",
+          "upstreamProviders.security",
           "upstreamProviders.mappers.read",
           "upstreamProviders.mappers.security",
           "roles.read",
@@ -1612,6 +1614,8 @@
           "scopes.security",
           "mappers.read",
           "mappers.security",
+          "upstreamProviders.read",
+          "upstreamProviders.security",
           "upstreamProviders.mappers.read",
           "upstreamProviders.mappers.security",
           "roles.read",
@@ -17138,6 +17142,1454 @@
         }
       }
     },
+    "/admin/v1-rc.0/realms/{realmId}/upstream-providers": {
+      "get": {
+        "operationId": "upstreamProviders.list",
+        "summary": "List the upstream identity providers of a realm",
+        "description": "The generic OpenID Connect providers of the realm and the installed plugins it has configured, on or off, hidden or not, in the order the sign-in page shows them. The ETag is the version of the whole order, which upstreamProviders.reorder names in If-Match.",
+        "parameters": [
+          {
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "upstreamProviders.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUpstreamProviderPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "upstreamProviders.create",
+        "summary": "Add an upstream OpenID Connect provider",
+        "description": "Adds a generic OpenID Connect provider: on and last in the list unless the body says otherwise. clientSecret is sealed with secrets.seal first, and is required by the two methods that send one (400). Each address must name a host that resolves only to public addresses, unless the deployment egress allowlist opens it for the realm (422); nothing is fetched, which upstreamProviders.test does. An icon is a built-in one or a PNG, which the server re-encodes; anything else is refused (400). A security operation: it needs upstreamProviders.security and an approval, filed with approvals.create for this body. An alias the realm holds is 409, and an alias accounts are still linked under, or a realm that holds 32 generic providers, 422. An AuthMethod plugin is no body here: plugins.update configures it, and it is then a provider of the realm.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpstreamProviderCreateRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "upstreamProviders.security",
+        "x-qauth-effects": [
+          "credential-path"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUpstreamProviderDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}": {
+      "get": {
+        "operationId": "upstreamProviders.get",
+        "summary": "Read an upstream identity provider",
+        "description": "The provider with its redirect URI, the one to register at the provider, and how many accounts are linked to it. The client secret is never shown, only whether one is set. The ETag is the version of the provider: a change of it names it in If-Match.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,62}$"
+            },
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "description": "The type of an upstream provider of the realm: oidc_ and its alias for a generic OpenID Connect provider (oidc_google), or the type of the AuthMethod of an installed plugin the realm has a state of. On or off, hidden or listed."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "upstreamProviders.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUpstreamProviderDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "upstreamProviders.update",
+        "summary": "Change an upstream identity provider",
+        "description": "A JSON Merge Patch (RFC 7396) of the provider: its name, icon, place, visibility and verified switch, and a generic provider’s oidc settings, whose members are patched one by one; endpoints null returns it to discovery. The alias never changes, and upstreamProviders.enable and .disable turn it on and off. While accounts are linked to the provider, a change of its issuer, of its key set or token endpoint set by hand, or between discovery and endpoints set by hand is refused (422) unless unlinkCredentials is true: the same change then ends every link. A new issuer, or a new token endpoint set by hand, needs clientSecret again (422): the stored secret is never sent to it. A new address is checked as at creation (422). A plugin’s config and secrets are plugins.update’s (422). A security operation: it needs upstreamProviders.security and an approval. If-Match names the ETag of the provider (428 without it, 412 when it moved).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/merge-patch+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpstreamProviderPatchInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,62}$"
+            },
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "description": "The type of an upstream provider of the realm: oidc_ and its alias for a generic OpenID Connect provider (oidc_google), or the type of the AuthMethod of an installed plugin the realm has a state of. On or off, hidden or listed."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "upstreamProviders.security",
+        "x-qauth-effects": [
+          "credential-path"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUpstreamProviderDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "upstreamProviders.delete",
+        "summary": "Remove an upstream identity provider",
+        "description": "Removes the provider with its settings, its client secret, its claim mappers and its icon, and ends the link of every account to it, so a later provider of the same alias signs none of them in. An account with no other way to sign in cannot sign in until an admin sends it a link. The values the provider stored on accounts and the sessions already open stay. A plugin stays installed: plugins.update configures it anew. A security operation: it needs upstreamProviders.security and an approval. If-Match names the ETag of the provider (428 without it, 412 when it moved).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpstreamProviderDeleteRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,62}$"
+            },
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "description": "The type of an upstream provider of the realm: oidc_ and its alias for a generic OpenID Connect provider (oidc_google), or the type of the AuthMethod of an installed plugin the realm has a state of. On or off, hidden or listed."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "upstreamProviders.security",
+        "x-qauth-effects": [
+          "credential-path"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "204": {
+            "description": "The provider is removed."
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/upstream-providers/order": {
+      "put": {
+        "operationId": "upstreamProviders.reorder",
+        "summary": "Set the order of the upstream identity providers",
+        "description": "Sets the place of every provider of the realm, as the sign-in page lists them: the body names each once, generic ones and plugins, hidden and turned off ones too (422 otherwise). A security operation: it needs upstreamProviders.security and an approval. If-Match names the ETag of the list (428 without it, 412 when the order moved).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpstreamProviderOrderInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "upstreamProviders.security",
+        "x-qauth-effects": [
+          "credential-path"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUpstreamProviderOrderResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/enable": {
+      "post": {
+        "operationId": "upstreamProviders.enable",
+        "summary": "Turn on an upstream identity provider",
+        "description": "People can sign in through the provider from now on, and the sign-in page lists it unless it is hidden. A generic provider that authenticates with a client secret and holds none is 422, and a plugin whose config its schema refuses 400. A security operation: it needs upstreamProviders.security and an approval. If-Match names the ETag of the provider (428 without it, 412 when it moved).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpstreamProviderEnableRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,62}$"
+            },
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "description": "The type of an upstream provider of the realm: oidc_ and its alias for a generic OpenID Connect provider (oidc_google), or the type of the AuthMethod of an installed plugin the realm has a state of. On or off, hidden or listed."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "upstreamProviders.security",
+        "x-qauth-effects": [
+          "credential-path"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUpstreamProviderDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/disable": {
+      "post": {
+        "operationId": "upstreamProviders.disable",
+        "summary": "Turn off an upstream identity provider",
+        "description": "Nobody signs in through the provider until it is turned on again, a sign-in in progress included. The accounts linked to it stay linked, and sessions already open stay open: end them with the account operations. A security operation: it needs upstreamProviders.security and an approval. If-Match names the ETag of the provider (428 without it, 412 when it moved).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpstreamProviderDisableRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,62}$"
+            },
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "description": "The type of an upstream provider of the realm: oidc_ and its alias for a generic OpenID Connect provider (oidc_google), or the type of the AuthMethod of an installed plugin the realm has a state of. On or off, hidden or listed."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "upstreamProviders.security",
+        "x-qauth-effects": [
+          "credential-path"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUpstreamProviderDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/test": {
+      "post": {
+        "operationId": "upstreamProviders.test",
+        "summary": "Test an upstream OpenID Connect provider",
+        "description": "Reads the stored provider’s discovery document through the egress client, checks it, and checks that the host of each endpoint is one the server may call. It answers the first finding, with the address it is about. It calls no endpoint of the provider but the document, sends no secret, signs nobody in and changes nothing, so it does not say whether the client id and secret are right: a sign-in does. A plugin is 422. It needs upstreamProviders.read. 503 while the server makes the most calls it makes at once.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpstreamProviderTestRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,62}$"
+            },
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "description": "The type of an upstream provider of the realm: oidc_ and its alias for a generic OpenID Connect provider (oidc_google), or the type of the AuthMethod of an installed plugin the realm has a state of. On or off, hidden or listed."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "upstreamProviders.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUpstreamProviderTest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers": {
       "get": {
         "operationId": "upstreamProviders.mappers.list",
@@ -20756,7 +22208,7 @@
       "post": {
         "operationId": "realms.imports.plan",
         "summary": "Plan the import of a realm file",
-        "description": "A dry run: answers every change importing the file would make to the realm's policies, to the clients the operator manages, to the resources the operator registers, to its scope catalog, to its roles and groups, and to its token mappers, without applying it. Each change names its section, its item (a client's client_id, a role's name, a client role's as <client_id>/<name>, a group's name, or a token mapper's attachment and name, as client:<client_id>/<name> or scope:<scope>/<name>) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, creating or deleting a client is a security change, as clients.create and clients.delete are, creating a role is a write, as roles.create is, and every other change of a role, every change of a group and every change of a token mapper is a security change, as mappers.create, mappers.update and mappers.delete are. A role whose client the file neither holds nor creates, or whose client the import deletes, a group carrying a role the realm will not hold, and a token mapper whose client or scope the realm will not hold, whose definition the mapper language refuses against the resources the realm registers and approves once the file is applied, or that leaves a client or a scope with more mappers than one holds, are refused (422). The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. A client, role, group or mapper the file leaves out stays unless prune is true; a client the import deletes takes its roles and mappers with it, and a scope its mappers. A realm file never names an account: the members of a group and the roles an account holds stay as they are. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, system_client), one naming a resource server a developer registered (#605), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read, clients.read, resourceServers.read, roles.read, groups.read and mappers.read, since the plan shows the realm's policies, clients, resources, roles, groups and mappers as they stand; a change of a resource is a security change, as resourceServers.create, update and delete are, and a resource the file registers is approved; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, and each redirect URI that uses http or a loopback host. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs realms.export on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.",
+        "description": "A dry run: answers every change importing the file would make to the realm's policies, to the clients the operator manages, to the resources the operator registers, to its scope catalog, to its roles and groups, to its token mappers, and to its generic OpenID Connect identity providers, without applying it. Each change names its section, its item (a client's client_id, a role's name, a client role's as <client_id>/<name>, a group's name, a token mapper's attachment and name, as client:<client_id>/<name> or scope:<scope>/<name>, or an identity provider's alias) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, creating or deleting a client is a security change, as clients.create and clients.delete are, creating a role is a write, as roles.create is, and every other change of a role, every change of a group, of a token mapper and of an identity provider is a security change, as mappers.create, mappers.update, mappers.delete and the upstreamProviders operations are. A role whose client the file neither holds nor creates, or whose client the import deletes, a group carrying a role the realm will not hold, and a token mapper whose client or scope the realm will not hold, whose definition the mapper language refuses against the resources the realm registers and approves once the file is applied, or that leaves a client or a scope with more mappers than one holds, are refused (422). The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. An identity provider the file creates has no client secret, and one it sends to another issuer or token endpoint loses the stored one: secretsToSet names it. While accounts are linked to a provider, a file that changes its issuer, its key set or token endpoint set by hand, or whether its endpoints are set by hand is refused (422): upstreamProviders.update unlinks them. A mapper of a provider that names no field of the user profile schema once the file is applied, and more providers than a realm holds, are refused too. A client, role, group, mapper or identity provider the file leaves out stays unless prune is true; a deleted provider ends the link of every account linked to it, and the plan warns how many; a client the import deletes takes its roles and mappers with it, and a scope its mappers. A realm file never names an account: the members of a group and the roles an account holds stay as they are. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, system_client), one naming a resource server a developer registered (#605), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read, since the plan shows the realm's policies, clients, resources, scopes, roles, groups, mappers and identity providers as they stand; a change of a resource is a security change, as resourceServers.create, update and delete are, and a resource the file registers is approved; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, each redirect URI that uses http or a loopback host, an identity provider created or deleted whole, and the issuer, client id and endpoints of one both realms hold. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs realms.export on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.",
         "requestBody": {
           "required": true,
           "content": {
@@ -20793,7 +22245,9 @@
           "scopes.read",
           "roles.read",
           "groups.read",
-          "mappers.read"
+          "mappers.read",
+          "upstreamProviders.read",
+          "upstreamProviders.mappers.read"
         ],
         "x-qauth-stability": "experimental",
         "responses": {
@@ -20914,7 +22368,7 @@
       "post": {
         "operationId": "realms.imports.apply",
         "summary": "Apply the import of a realm file",
-        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read, clients.read, resourceServers.read, roles.read, groups.read and mappers.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, then the resources the operator registers, then its roles, then its groups, then its token mappers, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.",
+        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, then the resources the operator registers, then its scope catalog, then its roles, then its groups, then its token mappers, then its identity providers, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. The addresses of an identity provider the import adds or changes are checked as upstreamProviders.create checks them (422), a provider is never given a client secret, and deleting one ends the link of every account linked to it. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -20961,6 +22415,8 @@
           "roles.read",
           "groups.read",
           "mappers.read",
+          "upstreamProviders.read",
+          "upstreamProviders.mappers.read",
           "realms.policies.write",
           "realms.policies.security",
           "clients.write",
@@ -20970,7 +22426,9 @@
           "roles.write",
           "roles.security",
           "groups.security",
-          "mappers.security"
+          "mappers.security",
+          "upstreamProviders.security",
+          "upstreamProviders.mappers.security"
         ],
         "x-qauth-effects": [
           "credential-path",
@@ -21129,7 +22587,7 @@
       "get": {
         "operationId": "realms.export",
         "summary": "Export a realm as a realm file",
-        "description": "Answers the realm's configuration as a realm file (urn:qauth:realm-file:v1-rc.0): format, realm (the realm's name), policies (every field, a secret field such as mail.smtp.password left out with no marker) and clients (the clients the operator manages, sorted by client_id, without a client secret or a private key member), resources (the resources the operator registers, sorted by resource indicator, each with its scopes, their consent texts and who may ask for them, its name when it has one and its status when it is not approved; never one a developer registered), roles (realm roles and client roles, sorted by role, a client role's as <client_id>/<role>) and groups (sorted by name, each with its default flag, attributes and roles; never its members, and no role an account holds) and mappers (the token mappers of the clients the operator manages and of the catalog's scopes, sorted by client:<client_id>/<name> or scope:<scope>/<name>, each with its definition). A client a developer owns, a self-registered or CIMD client, the system client and a service account's are left out. Fields that describe the realm's environment, such as a client's environment, stay. The text is canonical (members in a fixed order, every set sorted): two exports of the same state are byte-identical, and importing the file into the realm plans no change. Content-Disposition names the file <realm>.realm.json. It needs realms.export; it writes nothing and shows no secret. A realm holding a value no realm file can hold, such as a stored URL with a user name or password, is refused (422), naming each client and member, never a value; so is a realm with more than 10000 clients.",
+        "description": "Answers the realm's configuration as a realm file (urn:qauth:realm-file:v1-rc.0): format, realm (the realm's name), policies (every field, a secret field such as mail.smtp.password left out with no marker) and clients (the clients the operator manages, sorted by client_id, without a client secret or a private key member), resources (the resources the operator registers, sorted by resource indicator, each with its scopes, their consent texts and who may ask for them, its name when it has one and its status when it is not approved; never one a developer registered), roles (realm roles and client roles, sorted by role, a client role's as <client_id>/<role>) and groups (sorted by name, each with its default flag, attributes and roles; never its members, and no role an account holds) and mappers (the token mappers of the clients the operator manages and of the catalog's scopes, sorted by client:<client_id>/<name> or scope:<scope>/<name>, each with its definition) and identityProviders (the generic OpenID Connect providers, sorted by alias, each with its settings, its mappers in the order they apply and how its button looks; never its client secret, whether one is set or how many accounts are linked to it, and no icon an admin uploaded, only a built-in one's name). An AuthMethod plugin and its config are left out. A client a developer owns, a self-registered or CIMD client, the system client and a service account's are left out. Fields that describe the realm's environment, such as a client's environment, stay. The text is canonical (members in a fixed order, every set sorted): two exports of the same state are byte-identical, and importing the file into the realm plans no change. Content-Disposition names the file <realm>.realm.json. It needs realms.export; it writes nothing and shows no secret. A realm holding a value no realm file can hold, such as a stored URL with a user name or password, is refused (422), naming each client and member, never a value, and so is one with an identity provider whose stored settings this release cannot read; so is a realm with more than 10000 clients.",
         "parameters": [
           {
             "schema": {
@@ -25884,6 +27342,579 @@
         ],
         "description": "The mapper, a document of the mapper language, never code: attribute, role, group, constant or audience (the token mappers reference page)."
       },
+      "AdminUpstreamProviderMapperDefinitionInput": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"department\"] reads the claim department; [\"org\", \"unit\"] the member unit of the claim org."
+          },
+          "attribute": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -."
+          },
+          "transform": {
+            "description": "How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is.",
+            "type": "string",
+            "enum": [
+              "trim",
+              "lowercase",
+              "uppercase",
+              "first"
+            ]
+          }
+        },
+        "required": [
+          "claim",
+          "attribute"
+        ],
+        "additionalProperties": false,
+        "description": "The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one."
+      },
+      "AdminUpstreamProviderIconChangeInput": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "builtin": {
+                "type": "string",
+                "enum": [
+                  "briefcase",
+                  "building",
+                  "globe",
+                  "graduation-cap",
+                  "key",
+                  "landmark",
+                  "shield",
+                  "users"
+                ],
+                "description": "A built-in icon, by name."
+              }
+            },
+            "required": [
+              "builtin"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "image": {
+                "type": "string",
+                "maxLength": 87384,
+                "format": "base64",
+                "contentEncoding": "base64",
+                "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+                "description": "An icon to upload: a PNG of at most 65536 bytes and 512 by 512 pixels, as base64. The server re-encodes it and stores only the re-encoded image."
+              }
+            },
+            "required": [
+              "image"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "The icon of the provider’s button: a built-in one, or a PNG to upload."
+      },
+      "AdminUpstreamProviderOidcSettingsInput": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The provider’s issuer identifier: an absolute https URL with no query and no fragment, exactly as the provider writes it."
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "The client id QAuth is registered under at the provider."
+          },
+          "token_endpoint_auth_method": {
+            "type": "string",
+            "enum": [
+              "client_secret_basic",
+              "client_secret_post",
+              "private_key_jwt"
+            ],
+            "description": "How QAuth authenticates at the provider’s token endpoint: with a client secret (client_secret_basic, client_secret_post), or with an assertion the signer signs with the realm’s key for this provider (private_key_jwt)."
+          },
+          "token_endpoint_auth_signing_alg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RS256",
+                  "ES256",
+                  "EdDSA"
+                ],
+                "description": "The algorithm of the assertions of private_key_jwt, RS256 by default."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopes": {
+            "minItems": 1,
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "The scopes to ask for, openid among them; openid, email and profile by default."
+          },
+          "endpoints": {
+            "description": "The provider’s endpoints, set by hand, for a provider with no discovery document or on an address only the deployment’s egress allowlist opens. Left out, QAuth reads them from the issuer’s discovery document.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "authorization": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "jwks": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "userinfo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "issParameterSupported": {
+                    "type": "boolean",
+                    "description": "The provider sends iss in its authorization response (RFC 9207): a response without it is refused; false by default."
+                  }
+                },
+                "required": [
+                  "authorization",
+                  "token",
+                  "jwks"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "responseMode": {
+            "type": "string",
+            "enum": [
+              "query",
+              "form_post"
+            ],
+            "description": "How the provider sends its authorization response back; query by default."
+          },
+          "idTokenSigningAlgorithms": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "RS256",
+                "RS384",
+                "RS512",
+                "PS256",
+                "PS384",
+                "PS512",
+                "ES256",
+                "ES384",
+                "ES512",
+                "EdDSA"
+              ]
+            },
+            "description": "The algorithms an ID token may be signed with; RS256, PS256, ES256 and EdDSA by default."
+          },
+          "fetchUserinfo": {
+            "type": "boolean",
+            "description": "Whether to read the userinfo endpoint after the code exchange; false by default."
+          }
+        },
+        "required": [
+          "issuer",
+          "client_id",
+          "token_endpoint_auth_method"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderOidcPatchInput": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048,
+                "description": "The provider’s issuer identifier: an absolute https URL with no query and no fragment, exactly as the provider writes it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255,
+                "description": "The client id QAuth is registered under at the provider."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "token_endpoint_auth_method": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "client_secret_basic",
+                  "client_secret_post",
+                  "private_key_jwt"
+                ],
+                "description": "How QAuth authenticates at the provider’s token endpoint: with a client secret (client_secret_basic, client_secret_post), or with an assertion the signer signs with the realm’s key for this provider (private_key_jwt)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "token_endpoint_auth_signing_alg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RS256",
+                  "ES256",
+                  "EdDSA"
+                ],
+                "description": "The algorithm of the assertions of private_key_jwt, RS256 by default."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopes": {
+            "anyOf": [
+              {
+                "minItems": 1,
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "description": "The scopes to ask for, openid among them; openid, email and profile by default."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endpoints": {
+            "description": "The provider’s endpoints, set by hand, for a provider with no discovery document or on an address only the deployment’s egress allowlist opens. Left out, QAuth reads them from the issuer’s discovery document. null returns the provider to discovery.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "authorization": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "token": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "jwks": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "userinfo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "issParameterSupported": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "description": "The provider sends iss in its authorization response (RFC 9207): a response without it is refused; false by default."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "responseMode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "query",
+                  "form_post"
+                ],
+                "description": "How the provider sends its authorization response back; query by default."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "idTokenSigningAlgorithms": {
+            "anyOf": [
+              {
+                "minItems": 1,
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "RS256",
+                    "RS384",
+                    "RS512",
+                    "PS256",
+                    "PS384",
+                    "PS512",
+                    "ES256",
+                    "ES384",
+                    "ES512",
+                    "EdDSA"
+                  ]
+                },
+                "description": "The algorithms an ID token may be signed with; RS256, PS256, ES256 and EdDSA by default."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fetchUserinfo": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "description": "Whether to read the userinfo endpoint after the code exchange; false by default."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderCreateRequestInput": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_]{0,57}$",
+            "description": "The provider's alias, unique in the realm: 1 to 58 lower-case letters, digits and _. It is the routing id: an authorization request names the provider with qauth_upstream, and its type, oidc_ and the alias, is part of its redirect URI and the source of what it sends. It never changes."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The name on the provider's button, after \"Sign in with\": 1 to 64 characters of one line, with no white space around it."
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUpstreamProviderIconChangeInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "order": {
+            "description": "Its place among the realm’s providers, lowest first; last by default.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "hidden": {
+            "default": false,
+            "description": "Leave it out of the sign-in page. An authorization request still reaches it with qauth_upstream.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": true,
+            "description": "Whether anyone can sign in through it.",
+            "type": "boolean"
+          },
+          "marksVerified": {
+            "default": true,
+            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified.",
+            "type": "boolean"
+          },
+          "oidc": {
+            "$ref": "#/components/schemas/AdminUpstreamProviderOidcSettingsInput"
+          },
+          "clientSecret": {
+            "type": "object",
+            "properties": {
+              "sealed": {
+                "type": "string",
+                "maxLength": 49152,
+                "pattern": "^v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$",
+                "description": "The value, encrypted by secrets.seal for this member of this operation in the realm."
+              }
+            },
+            "required": [
+              "sealed"
+            ],
+            "additionalProperties": false,
+            "description": "A secret, sealed with secrets.seal for this member of this operation in the realm: never the value itself."
+          }
+        },
+        "required": [
+          "alias",
+          "displayName",
+          "oidc"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderPatchInput": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "description": "The name on its button. null returns a plugin’s to the plugin’s own name; a generic provider has none to return to (422).",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "The name on the provider's button, after \"Sign in with\": 1 to 64 characters of one line, with no white space around it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "description": "The icon on its button, replaced whole; null removes it.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUpstreamProviderIconChangeInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999,
+            "description": "The provider’s place among the realm’s, lowest first. Among equals the OpenID Connect ones come first, each kind by its type."
+          },
+          "hidden": {
+            "description": "Leave it out of the sign-in page. An authorization request still reaches it with qauth_upstream.",
+            "type": "boolean"
+          },
+          "marksVerified": {
+            "description": "The verified switch: an account created through the provider from now on counts as verified, or does not. An account that exists keeps its state.",
+            "type": "boolean"
+          },
+          "oidc": {
+            "$ref": "#/components/schemas/AdminUpstreamProviderOidcPatchInput"
+          },
+          "clientSecret": {
+            "type": "object",
+            "properties": {
+              "sealed": {
+                "type": "string",
+                "maxLength": 49152,
+                "pattern": "^v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$",
+                "description": "The value, encrypted by secrets.seal for this member of this operation in the realm."
+              }
+            },
+            "required": [
+              "sealed"
+            ],
+            "additionalProperties": false,
+            "description": "A secret, sealed with secrets.seal for this member of this operation in the realm: never the value itself."
+          },
+          "unlinkCredentials": {
+            "description": "Unlink every account linked to the provider with this change. Needed to change what a provider with linked accounts trusts: its issuer, its key set or token endpoint set by hand, or whether its endpoints are set by hand; refused with any other change.",
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminRealmRoleCreateRequestInput": {
         "type": "object",
         "properties": {
@@ -26008,44 +28039,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "AdminUpstreamProviderMapperDefinitionInput": {
-        "type": "object",
-        "properties": {
-          "claim": {
-            "minItems": 1,
-            "maxItems": 4,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            },
-            "description": "Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"department\"] reads the claim department; [\"org\", \"unit\"] the member unit of the claim org."
-          },
-          "attribute": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64,
-            "description": "The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -."
-          },
-          "transform": {
-            "description": "How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is.",
-            "type": "string",
-            "enum": [
-              "trim",
-              "lowercase",
-              "uppercase",
-              "first"
-            ]
-          }
-        },
-        "required": [
-          "claim",
-          "attribute"
-        ],
-        "additionalProperties": false,
-        "description": "The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one."
       },
       "AdminRoleReferenceInput": {
         "anyOf": [
@@ -27145,6 +29138,26 @@
         },
         "required": [
           "token"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderOrderInput": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "minItems": 1,
+            "maxItems": 128,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,62}$",
+              "description": "The type of an upstream provider of the realm: oidc_ and its alias for a generic OpenID Connect provider (oidc_google), or the type of the AuthMethod of an installed plugin the realm has a state of. On or off, hidden or listed."
+            },
+            "description": "Every provider of the realm once, by its type, in the new order."
+          }
+        },
+        "required": [
+          "providers"
         ],
         "additionalProperties": false
       },
@@ -28884,6 +30897,58 @@
           }
         ]
       },
+      "AdminUpstreamProviderEnableRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminUpstreamProviderDisableRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminUpstreamProviderTestRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminUpstreamProviderDeleteRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "AdminRealmRoleDeleteRequestInput": {
         "description": "No body, or an empty object.",
         "anyOf": [
@@ -29823,450 +31888,6 @@
         ],
         "additionalProperties": false
       },
-      "AdminResourceServerScope": {
-        "type": "object",
-        "properties": {
-          "scope": {
-            "type": "string",
-            "description": "The scope value a client asks for."
-          },
-          "text": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches."
-          },
-          "sensitive": {
-            "type": "boolean",
-            "description": "Whether the realm flags the scope as sensitive: the consent step marks it."
-          }
-        },
-        "required": [
-          "scope",
-          "text",
-          "sensitive"
-        ],
-        "additionalProperties": false
-      },
-      "AdminResourceServer": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The id the admin API names the resource server by."
-          },
-          "resource": {
-            "type": "string",
-            "description": "The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server."
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminResourceServerScope"
-            },
-            "description": "The scopes the resource defines. Each is granted only when the authorization request names this resource, to a client the resource is open to, and with the user’s consent."
-          },
-          "clients": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "any_client"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ],
-            "description": "Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed."
-          },
-          "accessTokenSigningAlg": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "RS256",
-                  "ML-DSA-44",
-                  "ML-DSA-65",
-                  "ML-DSA-87"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place."
-          },
-          "name": {
-            "description": "The name the developer portal and the admin console show for the resource server; null when none was given.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "owner": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The id of the account of the developer who registered the resource server through the developer API, which may read, change and delete it there; null for one an operator registered, or once that account is deleted."
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "approved",
-              "rejected",
-              "disabled"
-            ],
-            "description": "Where the registration stands: pending, waiting for an admin (a developer registered it while the realm asks for approval), approved, rejected or disabled. Only an approved resource server is in force: any other binds no scope, and a request that names it is refused (invalid_target). An admin approves, rejects or disables one with resourceServers.update; the developer is told by mail when it is approved or rejected."
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Raised by one with every change: the resource server’s ETag."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": [
-          "id",
-          "resource",
-          "scopes",
-          "clients",
-          "accessTokenSigningAlg",
-          "name",
-          "owner",
-          "status",
-          "version",
-          "createdAt",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminImportChange": {
-        "type": "object",
-        "properties": {
-          "section": {
-            "type": "string",
-            "description": "The section of the realm file: policies, clients, resources, scopes, roles, groups or mappers."
-          },
-          "key": {
-            "description": "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name or a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>); null for the policies, whose fields are matched by their path.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "path": {
-            "type": "string",
-            "description": "The dotted path of the field within the item, such as password.minScore or redirect_uris; empty when the change creates or deletes the whole item."
-          },
-          "op": {
-            "type": "string",
-            "enum": [
-              "create",
-              "update",
-              "delete"
-            ],
-            "description": "create for an item the realm lacks, update for a field of one it has, delete for an item it has and the file leaves out, which only a pruning import deletes."
-          },
-          "before": {
-            "description": "The value the realm holds, as stored; null for an item it lacks. A secret field shows set or not set, never a value."
-          },
-          "after": {
-            "description": "The value the import would store; null for an item it deletes. A secret field shows set or not set, never a value."
-          },
-          "direction": {
-            "type": "string",
-            "enum": [
-              "tightening",
-              "loosening",
-              "neutral"
-            ],
-            "description": "Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening."
-          },
-          "class": {
-            "type": "string",
-            "enum": [
-              "write",
-              "security"
-            ],
-            "description": "security when the single operation the change equals is a security operation (ADR-019 Decision 11)."
-          },
-          "effects": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "credential-path",
-                "token-content",
-                "issue-for-other",
-                "administration",
-                "import",
-                "federation-operator",
-                "key-custody",
-                "realm-lifecycle",
-                "authority-tree-power",
-                "posture-loosening",
-                "bulk-revocation"
-              ]
-            },
-            "description": "The effects that make the change a security change; empty for a write."
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The admin permissions the change needs."
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "qauth:admin:read",
-                "qauth:admin:write",
-                "qauth:admin:security"
-              ]
-            },
-            "description": "The admin scopes the change needs."
-          },
-          "secret": {
-            "type": "boolean",
-            "description": "Whether the field is a secret, shown only as set or not set."
-          },
-          "environmentBound": {
-            "type": "boolean",
-            "description": "Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11)."
-          },
-          "needsSecret": {
-            "type": "boolean",
-            "description": "Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one."
-          },
-          "selected": {
-            "type": "boolean",
-            "description": "Whether the change promotes an environment-bound value of the sandbox that the admin selected (source.select): it is promoted although it describes the sandbox's environment. Always false outside a promotion."
-          }
-        },
-        "required": [
-          "section",
-          "key",
-          "path",
-          "op",
-          "before",
-          "after",
-          "direction",
-          "class",
-          "effects",
-          "permissions",
-          "scopes",
-          "secret",
-          "environmentBound",
-          "needsSecret",
-          "selected"
-        ],
-        "additionalProperties": false
-      },
-      "AdminImportPlan": {
-        "type": "object",
-        "properties": {
-          "realmId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The realm the import targets."
-          },
-          "source": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "file",
-                  "sandbox"
-                ],
-                "description": "file: the request's realm file. sandbox: a promotion, the realm file of the live realm's paired sandbox, as realms.export answers it (ADR-019 Decision 11)."
-              },
-              "realmId": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The sandbox realm a promotion reads; null for a file."
-              },
-              "select": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file."
-              }
-            },
-            "required": [
-              "type",
-              "realmId",
-              "select"
-            ],
-            "additionalProperties": false,
-            "description": "Where the configuration the plan imports comes from."
-          },
-          "baseVersion": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "The realm's policies_version the plan was made against: the realm's ETag, without its quotes."
-          },
-          "prune": {
-            "type": "boolean",
-            "description": "Whether items the realm has and the file leaves out are deleted."
-          },
-          "digest": {
-            "type": "string",
-            "description": "The SHA-256 digest, base64url, of the RFC 8785 form of the realm id, the base version, the prune flag and the changes as the plan shows them, a URL credential masked: the approval of the import binds to it, and the apply refuses a plan whose digest differs."
-          },
-          "class": {
-            "type": "string",
-            "enum": [
-              "write",
-              "security"
-            ],
-            "description": "The strictest class of the changes: security when any change is; write when none is, or when there is no change."
-          },
-          "effects": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "credential-path",
-                "token-content",
-                "issue-for-other",
-                "administration",
-                "import",
-                "federation-operator",
-                "key-custody",
-                "realm-lifecycle",
-                "authority-tree-power",
-                "posture-loosening",
-                "bulk-revocation"
-              ]
-            },
-            "description": "Every effect of the security changes."
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Every admin permission the changes need; empty when there is no change."
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "qauth:admin:read",
-                "qauth:admin:write",
-                "qauth:admin:security"
-              ]
-            },
-            "description": "Every admin scope the changes need."
-          },
-          "approvalRequired": {
-            "type": "boolean",
-            "description": "Whether applying the plan needs an approval: exactly when it is security."
-          },
-          "secretsToSet": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password: set on the realm itself, never by an import."
-          },
-          "warnings": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "What the import does not stop on but says, such as a file written for a realm of another name."
-          },
-          "changes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminImportChange"
-            },
-            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm."
-          },
-          "withheld": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string",
-                  "description": "The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it."
-                },
-                "reason": {
-                  "type": "string",
-                  "description": "Why the value describes the environment."
-                }
-              },
-              "required": [
-                "path",
-                "reason"
-              ],
-              "additionalProperties": false
-            },
-            "description": "The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file."
-          }
-        },
-        "required": [
-          "realmId",
-          "source",
-          "baseVersion",
-          "prune",
-          "digest",
-          "class",
-          "effects",
-          "permissions",
-          "scopes",
-          "approvalRequired",
-          "secretsToSet",
-          "warnings",
-          "changes",
-          "withheld"
-        ],
-        "additionalProperties": false
-      },
       "AdminTokenMapperAttribute": {
         "type": "object",
         "properties": {
@@ -30598,6 +32219,962 @@
           "idToken",
           "userinfo",
           "audiences"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderMapperDefinition": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"department\"] reads the claim department; [\"org\", \"unit\"] the member unit of the claim org."
+          },
+          "attribute": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -."
+          },
+          "transform": {
+            "description": "How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is.",
+            "type": "string",
+            "enum": [
+              "trim",
+              "lowercase",
+              "uppercase",
+              "first"
+            ]
+          }
+        },
+        "required": [
+          "claim",
+          "attribute"
+        ],
+        "additionalProperties": false,
+        "description": "The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one."
+      },
+      "AdminUpstreamProviderMapper": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the mapper by."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The type of the provider the mapper belongs to, which is also the source its values are stored under. Never changes."
+          },
+          "name": {
+            "type": "string",
+            "description": "What an admin calls the mapper, unique among the mappers of its provider."
+          },
+          "definition": {
+            "$ref": "#/components/schemas/AdminUpstreamProviderMapperDefinition"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change: the mapper’s ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "name",
+          "definition",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderIcon": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "uploaded"
+            ],
+            "description": "builtin: one of the built-in icons. uploaded: a PNG an admin uploaded."
+          },
+          "name": {
+            "description": "The built-in icon’s name; null for an uploaded one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "description": "The lower-case hex SHA-256 of the PNG; null for a built-in icon this server does not know.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "Where the realm serves it, on its own origin; null while the realm has no issuer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "sha256",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderEndpoints": {
+        "type": "object",
+        "properties": {
+          "authorization": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "jwks": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "userinfo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issParameterSupported": {
+            "type": "boolean",
+            "description": "The provider sends iss in its authorization response (RFC 9207): a response without it is refused."
+          }
+        },
+        "required": [
+          "authorization",
+          "token",
+          "jwks",
+          "userinfo",
+          "issParameterSupported"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderOidc": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The provider’s issuer identifier, compared byte for byte."
+          },
+          "client_id": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "The client id QAuth is registered under at the provider."
+          },
+          "token_endpoint_auth_method": {
+            "type": "string",
+            "enum": [
+              "client_secret_basic",
+              "client_secret_post",
+              "private_key_jwt"
+            ],
+            "description": "How QAuth authenticates at the provider’s token endpoint."
+          },
+          "token_endpoint_auth_signing_alg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RS256",
+                  "ES256",
+                  "EdDSA"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The algorithm of the client assertions of private_key_jwt; null otherwise."
+          },
+          "clientSecretSet": {
+            "type": "boolean",
+            "description": "Whether a client secret is stored. Its value is never shown. A provider that authenticates with one and holds none signs nobody in and cannot be turned on."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The scopes QAuth asks the provider for."
+          },
+          "endpoints": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUpstreamProviderEndpoints"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The provider’s endpoints, set by hand; null when QAuth reads them from the issuer’s discovery document."
+          },
+          "responseMode": {
+            "type": "string",
+            "enum": [
+              "query",
+              "form_post"
+            ],
+            "description": "How the provider sends its authorization response back."
+          },
+          "idTokenSigningAlgorithms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "RS256",
+                "RS384",
+                "RS512",
+                "PS256",
+                "PS384",
+                "PS512",
+                "ES256",
+                "ES384",
+                "ES512",
+                "EdDSA"
+              ]
+            },
+            "description": "The algorithms an ID token may be signed with."
+          },
+          "fetchUserinfo": {
+            "type": "boolean",
+            "description": "Whether QAuth reads the provider’s userinfo endpoint after the code exchange."
+          }
+        },
+        "required": [
+          "issuer",
+          "client_id",
+          "token_endpoint_auth_method",
+          "token_endpoint_auth_signing_alg",
+          "clientSecretSet",
+          "scopes",
+          "endpoints",
+          "responseMode",
+          "idTokenSigningAlgorithms",
+          "fetchUserinfo"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProvider": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "The provider’s type, which names it in this API, in qauth_upstream and in its redirect URI: oidc_ and its alias, or the type of the plugin’s AuthMethod. Never changes."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "oidc",
+              "plugin"
+            ],
+            "description": "oidc: a generic OpenID Connect provider. plugin: an installed AuthMethod plugin the realm has configured."
+          },
+          "alias": {
+            "description": "The alias of a generic provider; null for a plugin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plugin": {
+            "description": "The plugin’s name, by which plugins.get and plugins.update read and set its config; null for a generic provider.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The name on its button. A plugin’s own name until an admin sets one."
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUpstreamProviderIcon"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The icon on its button, or null."
+          },
+          "order": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its place among the realm’s providers, lowest first. The sign-in page lists the first 16 that are on and not hidden."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Left out of the sign-in page. An authorization request still reaches it with qauth_upstream."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether anyone can sign in through it."
+          },
+          "marksVerified": {
+            "type": "boolean",
+            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified."
+          },
+          "oidc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUpstreamProviderOidc"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The settings of a generic provider. null for a plugin, and for a row whose stored settings this server cannot read: an update that sets every required one replaces them."
+          },
+          "redirectUri": {
+            "description": "The redirect URI to register at the provider. null for a plugin that is no OpenID Connect provider, whose own documentation names it, and while the realm has no issuer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change: the provider’s ETag. A plugin’s is the version of the realm’s state of it, which its config shares."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "provider",
+          "kind",
+          "alias",
+          "plugin",
+          "displayName",
+          "icon",
+          "order",
+          "hidden",
+          "enabled",
+          "marksVerified",
+          "oidc",
+          "redirectUri",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderDetail": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "The provider’s type, which names it in this API, in qauth_upstream and in its redirect URI: oidc_ and its alias, or the type of the plugin’s AuthMethod. Never changes."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "oidc",
+              "plugin"
+            ],
+            "description": "oidc: a generic OpenID Connect provider. plugin: an installed AuthMethod plugin the realm has configured."
+          },
+          "alias": {
+            "description": "The alias of a generic provider; null for a plugin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plugin": {
+            "description": "The plugin’s name, by which plugins.get and plugins.update read and set its config; null for a generic provider.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The name on its button. A plugin’s own name until an admin sets one."
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUpstreamProviderIcon"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The icon on its button, or null."
+          },
+          "order": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Its place among the realm’s providers, lowest first. The sign-in page lists the first 16 that are on and not hidden."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Left out of the sign-in page. An authorization request still reaches it with qauth_upstream."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether anyone can sign in through it."
+          },
+          "marksVerified": {
+            "type": "boolean",
+            "description": "The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified."
+          },
+          "oidc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUpstreamProviderOidc"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The settings of a generic provider. null for a plugin, and for a row whose stored settings this server cannot read: an update that sets every required one replaces them."
+          },
+          "redirectUri": {
+            "description": "The redirect URI to register at the provider. null for a plugin that is no OpenID Connect provider, whose own documentation names it, and while the realm has no issuer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change: the provider’s ETag. A plugin’s is the version of the realm’s state of it, which its config shares."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "linkedCredentials": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many accounts are linked to the provider. They sign in through it, and a change of what it trusts, or its deletion, ends each link."
+          }
+        },
+        "required": [
+          "provider",
+          "kind",
+          "alias",
+          "plugin",
+          "displayName",
+          "icon",
+          "order",
+          "hidden",
+          "enabled",
+          "marksVerified",
+          "oidc",
+          "redirectUri",
+          "version",
+          "createdAt",
+          "updatedAt",
+          "linkedCredentials"
+        ],
+        "additionalProperties": false
+      },
+      "AdminResourceServerScope": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "The scope value a client asks for."
+          },
+          "text": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches."
+          },
+          "sensitive": {
+            "type": "boolean",
+            "description": "Whether the realm flags the scope as sensitive: the consent step marks it."
+          }
+        },
+        "required": [
+          "scope",
+          "text",
+          "sensitive"
+        ],
+        "additionalProperties": false
+      },
+      "AdminResourceServer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the resource server by."
+          },
+          "resource": {
+            "type": "string",
+            "description": "The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminResourceServerScope"
+            },
+            "description": "The scopes the resource defines. Each is granted only when the authorization request names this resource, to a client the resource is open to, and with the user’s consent."
+          },
+          "clients": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "any_client"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed."
+          },
+          "accessTokenSigningAlg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RS256",
+                  "ML-DSA-44",
+                  "ML-DSA-65",
+                  "ML-DSA-87"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place."
+          },
+          "name": {
+            "description": "The name the developer portal and the admin console show for the resource server; null when none was given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of the account of the developer who registered the resource server through the developer API, which may read, change and delete it there; null for one an operator registered, or once that account is deleted."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "disabled"
+            ],
+            "description": "Where the registration stands: pending, waiting for an admin (a developer registered it while the realm asks for approval), approved, rejected or disabled. Only an approved resource server is in force: any other binds no scope, and a request that names it is refused (invalid_target). An admin approves, rejects or disables one with resourceServers.update; the developer is told by mail when it is approved or rejected."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change: the resource server’s ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "resource",
+          "scopes",
+          "clients",
+          "accessTokenSigningAlg",
+          "name",
+          "owner",
+          "status",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminImportChange": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "description": "The section of the realm file: policies, clients, resources, scopes, roles, groups, mappers or identityProviders."
+          },
+          "key": {
+            "description": "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name, a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>) or an identity provider's alias; null for the policies, whose fields are matched by their path.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "The dotted path of the field within the item, such as password.minScore, redirect_uris or, for a mapper of an identity provider, mappers.<name>; empty when the change creates or deletes the whole item."
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ],
+            "description": "create for an item the realm lacks, update for a field of one it has, delete for an item it has and the file leaves out, which only a pruning import deletes. A mapper of an identity provider is created and deleted with the list of its entry, whether or not the import prunes."
+          },
+          "before": {
+            "description": "The value the realm holds, as stored; null for an item it lacks. A secret field shows set or not set, never a value."
+          },
+          "after": {
+            "description": "The value the import would store; null for an item it deletes. A secret field shows set or not set, never a value."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "tightening",
+              "loosening",
+              "neutral"
+            ],
+            "description": "Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening."
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "write",
+              "security"
+            ],
+            "description": "security when the single operation the change equals is a security operation (ADR-019 Decision 11)."
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "credential-path",
+                "token-content",
+                "issue-for-other",
+                "administration",
+                "import",
+                "federation-operator",
+                "key-custody",
+                "realm-lifecycle",
+                "authority-tree-power",
+                "posture-loosening",
+                "bulk-revocation"
+              ]
+            },
+            "description": "The effects that make the change a security change; empty for a write."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The admin permissions the change needs."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "qauth:admin:read",
+                "qauth:admin:write",
+                "qauth:admin:security"
+              ]
+            },
+            "description": "The admin scopes the change needs."
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "Whether the field is a secret, shown only as set or not set."
+          },
+          "environmentBound": {
+            "type": "boolean",
+            "description": "Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11)."
+          },
+          "needsSecret": {
+            "type": "boolean",
+            "description": "Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one. An identity provider without its client secret signs nobody in until upstreamProviders.update sets it."
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "Whether the change promotes an environment-bound value of the sandbox that the admin selected (source.select): it is promoted although it describes the sandbox's environment. Always false outside a promotion."
+          }
+        },
+        "required": [
+          "section",
+          "key",
+          "path",
+          "op",
+          "before",
+          "after",
+          "direction",
+          "class",
+          "effects",
+          "permissions",
+          "scopes",
+          "secret",
+          "environmentBound",
+          "needsSecret",
+          "selected"
+        ],
+        "additionalProperties": false
+      },
+      "AdminImportPlan": {
+        "type": "object",
+        "properties": {
+          "realmId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The realm the import targets."
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "sandbox"
+                ],
+                "description": "file: the request's realm file. sandbox: a promotion, the realm file of the live realm's paired sandbox, as realms.export answers it (ADR-019 Decision 11)."
+              },
+              "realmId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The sandbox realm a promotion reads; null for a file."
+              },
+              "select": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file."
+              }
+            },
+            "required": [
+              "type",
+              "realmId",
+              "select"
+            ],
+            "additionalProperties": false,
+            "description": "Where the configuration the plan imports comes from."
+          },
+          "baseVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The realm's policies_version the plan was made against: the realm's ETag, without its quotes."
+          },
+          "prune": {
+            "type": "boolean",
+            "description": "Whether items the realm has and the file leaves out are deleted."
+          },
+          "digest": {
+            "type": "string",
+            "description": "The SHA-256 digest, base64url, of the RFC 8785 form of the realm id, the base version, the prune flag and the changes as the plan shows them, a URL credential masked: the approval of the import binds to it, and the apply refuses a plan whose digest differs."
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "write",
+              "security"
+            ],
+            "description": "The strictest class of the changes: security when any change is; write when none is, or when there is no change."
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "credential-path",
+                "token-content",
+                "issue-for-other",
+                "administration",
+                "import",
+                "federation-operator",
+                "key-custody",
+                "realm-lifecycle",
+                "authority-tree-power",
+                "posture-loosening",
+                "bulk-revocation"
+              ]
+            },
+            "description": "Every effect of the security changes."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every admin permission the changes need; empty when there is no change."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "qauth:admin:read",
+                "qauth:admin:write",
+                "qauth:admin:security"
+              ]
+            },
+            "description": "Every admin scope the changes need."
+          },
+          "approvalRequired": {
+            "type": "boolean",
+            "description": "Whether applying the plan needs an approval: exactly when it is security."
+          },
+          "secretsToSet": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password or identityProviders.<alias>.client_secret: set on the realm itself, never by an import."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminImportChange"
+            },
+            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm."
+          },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why the value describes the environment."
+                }
+              },
+              "required": [
+                "path",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file."
+          }
+        },
+        "required": [
+          "realmId",
+          "source",
+          "baseVersion",
+          "prune",
+          "digest",
+          "class",
+          "effects",
+          "permissions",
+          "scopes",
+          "approvalRequired",
+          "secretsToSet",
+          "warnings",
+          "changes",
+          "withheld"
         ],
         "additionalProperties": false
       },
@@ -30935,92 +33512,6 @@
           "sensitive",
           "clients",
           "system",
-          "version",
-          "createdAt",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUpstreamProviderMapperDefinition": {
-        "type": "object",
-        "properties": {
-          "claim": {
-            "minItems": 1,
-            "maxItems": 4,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            },
-            "description": "Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. [\"department\"] reads the claim department; [\"org\", \"unit\"] the member unit of the claim org."
-          },
-          "attribute": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64,
-            "description": "The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -."
-          },
-          "transform": {
-            "description": "How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is.",
-            "type": "string",
-            "enum": [
-              "trim",
-              "lowercase",
-              "uppercase",
-              "first"
-            ]
-          }
-        },
-        "required": [
-          "claim",
-          "attribute"
-        ],
-        "additionalProperties": false,
-        "description": "The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one."
-      },
-      "AdminUpstreamProviderMapper": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The id the admin API names the mapper by."
-          },
-          "provider": {
-            "type": "string",
-            "description": "The type of the provider the mapper belongs to, which is also the source its values are stored under. Never changes."
-          },
-          "name": {
-            "type": "string",
-            "description": "What an admin calls the mapper, unique among the mappers of its provider."
-          },
-          "definition": {
-            "$ref": "#/components/schemas/AdminUpstreamProviderMapperDefinition"
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Raised by one with every change: the mapper’s ETag."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": [
-          "id",
-          "provider",
-          "name",
-          "definition",
           "version",
           "createdAt",
           "updatedAt"
@@ -33052,7 +35543,7 @@
           "type": "string"
         },
         "additionalProperties": {},
-        "description": "The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, the realm's roles and groups, and its token mappers, in canonical order."
+        "description": "The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, the realm's roles and groups, its token mappers, and its generic identity providers, in canonical order."
       },
       "AdminImportApplyResult": {
         "type": "object",
@@ -33173,14 +35664,14 @@
             "items": {
               "type": "string"
             },
-            "description": "The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password: set on the realm itself, never by an import."
+            "description": "The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password or identityProviders.<alias>.client_secret: set on the realm itself, never by an import."
           },
           "warnings": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "What the import does not stop on but says, such as a file written for a realm of another name."
+            "description": "What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to."
           },
           "changes": {
             "type": "array",
@@ -37887,6 +40378,153 @@
         ],
         "additionalProperties": false,
         "description": "What describes the whole deployment: its release, its deployment switches and its experimental features."
+      },
+      "AdminUpstreamProviderPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUpstreamProvider"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderOrderResult": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUpstreamProvider"
+            }
+          }
+        },
+        "required": [
+          "providers"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUpstreamProviderTest": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether every check passed."
+          },
+          "finding": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "invalid_config",
+                  "address_refused",
+                  "host_unreachable",
+                  "discovery_failed",
+                  "issuer_mismatch",
+                  "invalid_document"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first check that failed, or null. invalid_config: the stored settings do not parse. address_refused: a host is or resolves to an address that is not public. host_unreachable: a host does not resolve or did not answer. discovery_failed: the issuer’s host answered with no discovery document. issuer_mismatch: the document names another issuer. invalid_document: the document lacks an endpoint, or does not support how the provider is set up."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "issuer",
+                  "authorization",
+                  "token",
+                  "jwks",
+                  "userinfo"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address the finding is about, or null."
+          },
+          "detail": {
+            "description": "The finding in a sentence, or null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpoints": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "discovery",
+                      "manual"
+                    ]
+                  },
+                  "authorization": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "jwks": {
+                    "type": "string"
+                  },
+                  "userinfo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "source",
+                  "authorization",
+                  "token",
+                  "jwks",
+                  "userinfo"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The endpoints a sign-in would use, when every check passed."
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "ok",
+          "finding",
+          "target",
+          "detail",
+          "endpoints",
+          "checkedAt"
+        ],
+        "additionalProperties": false
       },
       "AdminUpstreamProviderMapperPage": {
         "type": "object",

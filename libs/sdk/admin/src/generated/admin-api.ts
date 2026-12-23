@@ -124,11 +124,22 @@ import type {
   AdminTokenMapperDryRunRequestInput,
   AdminTokenMapperPage,
   AdminTokenMapperPatchInput,
+  AdminUpstreamProviderCreateRequestInput,
+  AdminUpstreamProviderDeleteRequestInput,
+  AdminUpstreamProviderDetail,
+  AdminUpstreamProviderDisableRequestInput,
+  AdminUpstreamProviderEnableRequestInput,
   AdminUpstreamProviderMapper,
   AdminUpstreamProviderMapperCreateRequestInput,
   AdminUpstreamProviderMapperDeleteRequestInput,
   AdminUpstreamProviderMapperPage,
   AdminUpstreamProviderMapperPatchInput,
+  AdminUpstreamProviderOrderInput,
+  AdminUpstreamProviderOrderResult,
+  AdminUpstreamProviderPage,
+  AdminUpstreamProviderPatchInput,
+  AdminUpstreamProviderTest,
+  AdminUpstreamProviderTestRequestInput,
   AdminUser,
   AdminUserConsent,
   AdminUserConsentDeleteRequestInput,
@@ -1583,6 +1594,83 @@ export interface AdminOperations {
   'mappers.dryRun': {
     request: { path: { realmId: string }; body: AdminTokenMapperDryRunRequestInput };
     data: AdminTokenMapperDryRun;
+    security: false;
+  };
+  /** List the upstream identity providers of a realm */
+  'upstreamProviders.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: AdminUpstreamProviderPage;
+    security: false;
+  };
+  /** Add an upstream OpenID Connect provider */
+  'upstreamProviders.create': {
+    request: { path: { realmId: string }; body: AdminUpstreamProviderCreateRequestInput };
+    data: AdminUpstreamProviderDetail;
+    security: true;
+  };
+  /** Read an upstream identity provider */
+  'upstreamProviders.get': {
+    request: { path: { realmId: string; provider: string } };
+    data: AdminUpstreamProviderDetail;
+    security: false;
+  };
+  /** Change an upstream identity provider */
+  'upstreamProviders.update': {
+    request: {
+      path: { realmId: string; provider: string };
+      headers: { 'if-match': string };
+      body: AdminUpstreamProviderPatchInput;
+    };
+    data: AdminUpstreamProviderDetail;
+    security: true;
+  };
+  /** Remove an upstream identity provider */
+  'upstreamProviders.delete': {
+    request: {
+      path: { realmId: string; provider: string };
+      headers: { 'if-match': string };
+      body?: AdminUpstreamProviderDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Set the order of the upstream identity providers */
+  'upstreamProviders.reorder': {
+    request: {
+      path: { realmId: string };
+      headers: { 'if-match': string };
+      body: AdminUpstreamProviderOrderInput;
+    };
+    data: AdminUpstreamProviderOrderResult;
+    security: true;
+  };
+  /** Turn on an upstream identity provider */
+  'upstreamProviders.enable': {
+    request: {
+      path: { realmId: string; provider: string };
+      headers: { 'if-match': string };
+      body?: AdminUpstreamProviderEnableRequestInput;
+    };
+    data: AdminUpstreamProviderDetail;
+    security: true;
+  };
+  /** Turn off an upstream identity provider */
+  'upstreamProviders.disable': {
+    request: {
+      path: { realmId: string; provider: string };
+      headers: { 'if-match': string };
+      body?: AdminUpstreamProviderDisableRequestInput;
+    };
+    data: AdminUpstreamProviderDetail;
+    security: true;
+  };
+  /** Test an upstream OpenID Connect provider */
+  'upstreamProviders.test': {
+    request: {
+      path: { realmId: string; provider: string };
+      body?: AdminUpstreamProviderTestRequestInput;
+    };
+    data: AdminUpstreamProviderTest;
     security: false;
   };
   /** List the mappers of an upstream provider */
@@ -3771,6 +3859,156 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'upstreamProviders.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'upstreamProviders.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'upstreamProviders.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}',
+    pathParameters: ['realmId', 'provider'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'upstreamProviders.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}',
+    pathParameters: ['realmId', 'provider'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'upstreamProviders.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}',
+    pathParameters: ['realmId', 'provider'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'upstreamProviders.reorder': {
+    method: 'PUT',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/order',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'upstreamProviders.enable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/enable',
+    pathParameters: ['realmId', 'provider'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'upstreamProviders.disable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/disable',
+    pathParameters: ['realmId', 'provider'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'upstreamProviders.test': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/test',
+    pathParameters: ['realmId', 'provider'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
   'upstreamProviders.mappers.list': {
     method: 'GET',
     path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers',
@@ -5569,6 +5807,75 @@ export function operationFunctions(call: OperationCaller) {
         call('mappers.dryRun', request, init),
     },
     upstreamProviders: {
+      /**
+       * List the upstream identity providers of a realm: `upstreamProviders.list`.
+       */
+      list: (request: AdminOperations['upstreamProviders.list']['request'], init?: CallInit) =>
+        call('upstreamProviders.list', request, init),
+      /**
+       * Add an upstream OpenID Connect provider: `upstreamProviders.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (
+        request: AdminOperations['upstreamProviders.create']['request'],
+        init?: SecurityCallInit
+      ) => call('upstreamProviders.create', request, init),
+      /**
+       * Read an upstream identity provider: `upstreamProviders.get`.
+       */
+      get: (request: AdminOperations['upstreamProviders.get']['request'], init?: CallInit) =>
+        call('upstreamProviders.get', request, init),
+      /**
+       * Change an upstream identity provider: `upstreamProviders.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (
+        request: AdminOperations['upstreamProviders.update']['request'],
+        init?: SecurityCallInit
+      ) => call('upstreamProviders.update', request, init),
+      /**
+       * Remove an upstream identity provider: `upstreamProviders.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (
+        request: AdminOperations['upstreamProviders.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('upstreamProviders.delete', request, init),
+      /**
+       * Set the order of the upstream identity providers: `upstreamProviders.reorder`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      reorder: (
+        request: AdminOperations['upstreamProviders.reorder']['request'],
+        init?: SecurityCallInit
+      ) => call('upstreamProviders.reorder', request, init),
+      /**
+       * Turn on an upstream identity provider: `upstreamProviders.enable`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      enable: (
+        request: AdminOperations['upstreamProviders.enable']['request'],
+        init?: SecurityCallInit
+      ) => call('upstreamProviders.enable', request, init),
+      /**
+       * Turn off an upstream identity provider: `upstreamProviders.disable`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      disable: (
+        request: AdminOperations['upstreamProviders.disable']['request'],
+        init?: SecurityCallInit
+      ) => call('upstreamProviders.disable', request, init),
+      /**
+       * Test an upstream OpenID Connect provider: `upstreamProviders.test`.
+       */
+      test: (request: AdminOperations['upstreamProviders.test']['request'], init?: CallInit) =>
+        call('upstreamProviders.test', request, init),
       mappers: {
         /**
          * List the mappers of an upstream provider: `upstreamProviders.mappers.list`.

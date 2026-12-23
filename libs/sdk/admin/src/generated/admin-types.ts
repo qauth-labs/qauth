@@ -64,6 +64,150 @@ export type AdminTokenMapperDefinitionInput =
   | AdminTokenMapperConstantInput
   | AdminTokenMapperAudienceInput;
 
+/** The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one. */
+export interface AdminUpstreamProviderMapperDefinitionInput {
+  /** Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["department"] reads the claim department; ["org", "unit"] the member unit of the claim org. */
+  claim: string[];
+  /** The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -. */
+  attribute: string;
+  /** How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is. */
+  transform?: 'trim' | 'lowercase' | 'uppercase' | 'first';
+}
+
+/** The icon of the provider’s button: a built-in one, or a PNG to upload. */
+export type AdminUpstreamProviderIconChangeInput =
+  | {
+      /** A built-in icon, by name. */
+      builtin:
+        | 'briefcase'
+        | 'building'
+        | 'globe'
+        | 'graduation-cap'
+        | 'key'
+        | 'landmark'
+        | 'shield'
+        | 'users';
+    }
+  | {
+      /** An icon to upload: a PNG of at most 65536 bytes and 512 by 512 pixels, as base64. The server re-encodes it and stores only the re-encoded image. */
+      image: string;
+    };
+
+export interface AdminUpstreamProviderOidcSettingsInput {
+  /** The provider’s issuer identifier: an absolute https URL with no query and no fragment, exactly as the provider writes it. */
+  issuer: string;
+  /** The client id QAuth is registered under at the provider. */
+  client_id: string;
+  /** How QAuth authenticates at the provider’s token endpoint: with a client secret (client_secret_basic, client_secret_post), or with an assertion the signer signs with the realm’s key for this provider (private_key_jwt). */
+  token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post' | 'private_key_jwt';
+  token_endpoint_auth_signing_alg?: 'RS256' | 'ES256' | 'EdDSA' | null;
+  /** The scopes to ask for, openid among them; openid, email and profile by default. */
+  scopes?: string[];
+  /** The provider’s endpoints, set by hand, for a provider with no discovery document or on an address only the deployment’s egress allowlist opens. Left out, QAuth reads them from the issuer’s discovery document. */
+  endpoints?: {
+    authorization: string;
+    token: string;
+    jwks: string;
+    userinfo?: string | null;
+    /** The provider sends iss in its authorization response (RFC 9207): a response without it is refused; false by default. */
+    issParameterSupported?: boolean;
+  } | null;
+  /** How the provider sends its authorization response back; query by default. */
+  responseMode?: 'query' | 'form_post';
+  /** The algorithms an ID token may be signed with; RS256, PS256, ES256 and EdDSA by default. */
+  idTokenSigningAlgorithms?: Array<
+    | 'RS256'
+    | 'RS384'
+    | 'RS512'
+    | 'PS256'
+    | 'PS384'
+    | 'PS512'
+    | 'ES256'
+    | 'ES384'
+    | 'ES512'
+    | 'EdDSA'
+  >;
+  /** Whether to read the userinfo endpoint after the code exchange; false by default. */
+  fetchUserinfo?: boolean;
+}
+
+export interface AdminUpstreamProviderOidcPatchInput {
+  issuer?: string | null;
+  client_id?: string | null;
+  token_endpoint_auth_method?:
+    | 'client_secret_basic'
+    | 'client_secret_post'
+    | 'private_key_jwt'
+    | null;
+  token_endpoint_auth_signing_alg?: 'RS256' | 'ES256' | 'EdDSA' | null;
+  scopes?: string[] | null;
+  /** The provider’s endpoints, set by hand, for a provider with no discovery document or on an address only the deployment’s egress allowlist opens. Left out, QAuth reads them from the issuer’s discovery document. null returns the provider to discovery. */
+  endpoints?: {
+    authorization?: string | null;
+    token?: string | null;
+    jwks?: string | null;
+    userinfo?: string | null;
+    issParameterSupported?: boolean | null;
+  } | null;
+  responseMode?: 'query' | 'form_post' | null;
+  idTokenSigningAlgorithms?: Array<
+    | 'RS256'
+    | 'RS384'
+    | 'RS512'
+    | 'PS256'
+    | 'PS384'
+    | 'PS512'
+    | 'ES256'
+    | 'ES384'
+    | 'ES512'
+    | 'EdDSA'
+  > | null;
+  fetchUserinfo?: boolean | null;
+}
+
+export interface AdminUpstreamProviderCreateRequestInput {
+  /** The provider's alias, unique in the realm: 1 to 58 lower-case letters, digits and _. It is the routing id: an authorization request names the provider with qauth_upstream, and its type, oidc_ and the alias, is part of its redirect URI and the source of what it sends. It never changes. */
+  alias: string;
+  /** The name on the provider's button, after "Sign in with": 1 to 64 characters of one line, with no white space around it. */
+  displayName: string;
+  icon?: AdminUpstreamProviderIconChangeInput | null;
+  /** Its place among the realm’s providers, lowest first; last by default. */
+  order?: number;
+  /** Leave it out of the sign-in page. An authorization request still reaches it with qauth_upstream. */
+  hidden?: boolean;
+  /** Whether anyone can sign in through it. */
+  enabled?: boolean;
+  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified. */
+  marksVerified?: boolean;
+  oidc: AdminUpstreamProviderOidcSettingsInput;
+  /** A secret, sealed with secrets.seal for this member of this operation in the realm: never the value itself. */
+  clientSecret?: {
+    /** The value, encrypted by secrets.seal for this member of this operation in the realm. */
+    sealed: string;
+  };
+}
+
+export interface AdminUpstreamProviderPatchInput {
+  /** The name on its button. null returns a plugin’s to the plugin’s own name; a generic provider has none to return to (422). */
+  displayName?: string | null;
+  /** The icon on its button, replaced whole; null removes it. */
+  icon?: AdminUpstreamProviderIconChangeInput | null;
+  /** The provider’s place among the realm’s, lowest first. Among equals the OpenID Connect ones come first, each kind by its type. */
+  order?: number;
+  /** Leave it out of the sign-in page. An authorization request still reaches it with qauth_upstream. */
+  hidden?: boolean;
+  /** The verified switch: an account created through the provider from now on counts as verified, or does not. An account that exists keeps its state. */
+  marksVerified?: boolean;
+  oidc?: AdminUpstreamProviderOidcPatchInput;
+  /** A secret, sealed with secrets.seal for this member of this operation in the realm: never the value itself. */
+  clientSecret?: {
+    /** The value, encrypted by secrets.seal for this member of this operation in the realm. */
+    sealed: string;
+  };
+  /** Unlink every account linked to the provider with this change. Needed to change what a provider with linked accounts trusts: its issuer, its key set or token endpoint set by hand, or whether its endpoints are set by hand; refused with any other change. */
+  unlinkCredentials?: true;
+}
+
 export interface AdminRealmRoleCreateRequestInput {
   name: string;
   description?: string;
@@ -92,16 +236,6 @@ export interface AdminGroupPatchInput {
     [key: string]: string;
   } | null;
   default?: boolean;
-}
-
-/** The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one. */
-export interface AdminUpstreamProviderMapperDefinitionInput {
-  /** Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["department"] reads the claim department; ["org", "unit"] the member unit of the claim org. */
-  claim: string[];
-  /** The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -. */
-  attribute: string;
-  /** How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is. */
-  transform?: 'trim' | 'lowercase' | 'uppercase' | 'first';
 }
 
 /** A built-in role by name, or a custom role of the realm by id. */
@@ -375,6 +509,11 @@ export type AdminScopeDeleteRequestInput = Record<string, never> | null;
 export interface InspectTokenRequestInput {
   /** The JWT to inspect, as it was issued. It is read and dropped: never logged, stored or answered. */
   token: string;
+}
+
+export interface AdminUpstreamProviderOrderInput {
+  /** Every provider of the realm once, by its type, in the new order. */
+  providers: string[];
 }
 
 export interface AdminUpstreamProviderMapperCreateRequestInput {
@@ -834,6 +973,18 @@ export type AdminClientSessionDeleteRequestInput = Record<string, never> | null;
 export type AdminClientSessionsRevokeAllRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
+export type AdminUpstreamProviderEnableRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUpstreamProviderDisableRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUpstreamProviderTestRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUpstreamProviderDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
 export type AdminRealmRoleDeleteRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
@@ -1115,140 +1266,6 @@ export interface AdminChangePreview {
   changes: AdminChange[];
 }
 
-export interface AdminResourceServerScope {
-  /** The scope value a client asks for. */
-  scope: string;
-  /** The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches. */
-  text: {
-    [key: string]: string;
-  };
-  /** Whether the realm flags the scope as sensitive: the consent step marks it. */
-  sensitive: boolean;
-}
-
-export interface AdminResourceServer {
-  /** The id the admin API names the resource server by. */
-  id: string;
-  /** The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server. */
-  resource: string;
-  /** The scopes the resource defines. Each is granted only when the authorization request names this resource, to a client the resource is open to, and with the user’s consent. */
-  scopes: AdminResourceServerScope[];
-  /** Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed. */
-  clients: 'any_client' | string[];
-  /** The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place. */
-  accessTokenSigningAlg: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
-  /** The name the developer portal and the admin console show for the resource server; null when none was given. */
-  name: string | null;
-  /** The id of the account of the developer who registered the resource server through the developer API, which may read, change and delete it there; null for one an operator registered, or once that account is deleted. */
-  owner: string | null;
-  /** Where the registration stands: pending, waiting for an admin (a developer registered it while the realm asks for approval), approved, rejected or disabled. Only an approved resource server is in force: any other binds no scope, and a request that names it is refused (invalid_target). An admin approves, rejects or disables one with resourceServers.update; the developer is told by mail when it is approved or rejected. */
-  status: 'pending' | 'approved' | 'rejected' | 'disabled';
-  /** Raised by one with every change: the resource server’s ETag. */
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AdminImportChange {
-  /** The section of the realm file: policies, clients, resources, scopes, roles, groups or mappers. */
-  section: string;
-  /** The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name or a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>); null for the policies, whose fields are matched by their path. */
-  key: string | null;
-  /** The dotted path of the field within the item, such as password.minScore or redirect_uris; empty when the change creates or deletes the whole item. */
-  path: string;
-  /** create for an item the realm lacks, update for a field of one it has, delete for an item it has and the file leaves out, which only a pruning import deletes. */
-  op: 'create' | 'update' | 'delete';
-  /** The value the realm holds, as stored; null for an item it lacks. A secret field shows set or not set, never a value. */
-  before: unknown;
-  /** The value the import would store; null for an item it deletes. A secret field shows set or not set, never a value. */
-  after: unknown;
-  /** Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening. */
-  direction: 'tightening' | 'loosening' | 'neutral';
-  /** security when the single operation the change equals is a security operation (ADR-019 Decision 11). */
-  class: 'write' | 'security';
-  /** The effects that make the change a security change; empty for a write. */
-  effects: Array<
-    | 'credential-path'
-    | 'token-content'
-    | 'issue-for-other'
-    | 'administration'
-    | 'import'
-    | 'federation-operator'
-    | 'key-custody'
-    | 'realm-lifecycle'
-    | 'authority-tree-power'
-    | 'posture-loosening'
-    | 'bulk-revocation'
-  >;
-  /** The admin permissions the change needs. */
-  permissions: string[];
-  /** The admin scopes the change needs. */
-  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
-  /** Whether the field is a secret, shown only as set or not set. */
-  secret: boolean;
-  /** Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11). */
-  environmentBound: boolean;
-  /** Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one. */
-  needsSecret: boolean;
-  /** Whether the change promotes an environment-bound value of the sandbox that the admin selected (source.select): it is promoted although it describes the sandbox's environment. Always false outside a promotion. */
-  selected: boolean;
-}
-
-export interface AdminImportPlan {
-  /** The realm the import targets. */
-  realmId: string;
-  /** Where the configuration the plan imports comes from. */
-  source: {
-    /** file: the request's realm file. sandbox: a promotion, the realm file of the live realm's paired sandbox, as realms.export answers it (ADR-019 Decision 11). */
-    type: 'file' | 'sandbox';
-    /** The sandbox realm a promotion reads; null for a file. */
-    realmId: string | null;
-    /** The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file. */
-    select: string[];
-  };
-  /** The realm's policies_version the plan was made against: the realm's ETag, without its quotes. */
-  baseVersion: number;
-  /** Whether items the realm has and the file leaves out are deleted. */
-  prune: boolean;
-  /** The SHA-256 digest, base64url, of the RFC 8785 form of the realm id, the base version, the prune flag and the changes as the plan shows them, a URL credential masked: the approval of the import binds to it, and the apply refuses a plan whose digest differs. */
-  digest: string;
-  /** The strictest class of the changes: security when any change is; write when none is, or when there is no change. */
-  class: 'write' | 'security';
-  /** Every effect of the security changes. */
-  effects: Array<
-    | 'credential-path'
-    | 'token-content'
-    | 'issue-for-other'
-    | 'administration'
-    | 'import'
-    | 'federation-operator'
-    | 'key-custody'
-    | 'realm-lifecycle'
-    | 'authority-tree-power'
-    | 'posture-loosening'
-    | 'bulk-revocation'
-  >;
-  /** Every admin permission the changes need; empty when there is no change. */
-  permissions: string[];
-  /** Every admin scope the changes need. */
-  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
-  /** Whether applying the plan needs an approval: exactly when it is security. */
-  approvalRequired: boolean;
-  /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password: set on the realm itself, never by an import. */
-  secretsToSet: string[];
-  /** What the import does not stop on but says, such as a file written for a realm of another name. */
-  warnings: string[];
-  /** Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm. */
-  changes: AdminImportChange[];
-  /** The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file. */
-  withheld: Array<{
-    /** The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it. */
-    path: string;
-    /** Why the value describes the environment. */
-    reason: string;
-  }>;
-}
-
 /** The value of the account's attribute, a field of the realm's user profile schema, as the claim. */
 export interface AdminTokenMapperAttribute {
   type: 'attribute';
@@ -1341,6 +1358,282 @@ export interface AdminTokenMapperDryRun {
   audiences: string[];
 }
 
+/** The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one. */
+export interface AdminUpstreamProviderMapperDefinition {
+  /** Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["department"] reads the claim department; ["org", "unit"] the member unit of the claim org. */
+  claim: string[];
+  /** The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -. */
+  attribute: string;
+  /** How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is. */
+  transform?: 'trim' | 'lowercase' | 'uppercase' | 'first';
+}
+
+export interface AdminUpstreamProviderMapper {
+  /** The id the admin API names the mapper by. */
+  id: string;
+  /** The type of the provider the mapper belongs to, which is also the source its values are stored under. Never changes. */
+  provider: string;
+  /** What an admin calls the mapper, unique among the mappers of its provider. */
+  name: string;
+  definition: AdminUpstreamProviderMapperDefinition;
+  /** Raised by one with every change: the mapper’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminUpstreamProviderIcon {
+  /** builtin: one of the built-in icons. uploaded: a PNG an admin uploaded. */
+  kind: 'builtin' | 'uploaded';
+  /** The built-in icon’s name; null for an uploaded one. */
+  name: string | null;
+  /** The lower-case hex SHA-256 of the PNG; null for a built-in icon this server does not know. */
+  sha256: string | null;
+  /** Where the realm serves it, on its own origin; null while the realm has no issuer. */
+  url: string | null;
+}
+
+export interface AdminUpstreamProviderEndpoints {
+  authorization: string;
+  token: string;
+  jwks: string;
+  userinfo: string | null;
+  /** The provider sends iss in its authorization response (RFC 9207): a response without it is refused. */
+  issParameterSupported: boolean;
+}
+
+export interface AdminUpstreamProviderOidc {
+  /** The provider’s issuer identifier, compared byte for byte. */
+  issuer: string;
+  /** The client id QAuth is registered under at the provider. */
+  client_id: string;
+  /** How QAuth authenticates at the provider’s token endpoint. */
+  token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post' | 'private_key_jwt';
+  /** The algorithm of the client assertions of private_key_jwt; null otherwise. */
+  token_endpoint_auth_signing_alg: 'RS256' | 'ES256' | 'EdDSA' | null;
+  /** Whether a client secret is stored. Its value is never shown. A provider that authenticates with one and holds none signs nobody in and cannot be turned on. */
+  clientSecretSet: boolean;
+  /** The scopes QAuth asks the provider for. */
+  scopes: string[];
+  /** The provider’s endpoints, set by hand; null when QAuth reads them from the issuer’s discovery document. */
+  endpoints: AdminUpstreamProviderEndpoints | null;
+  /** How the provider sends its authorization response back. */
+  responseMode: 'query' | 'form_post';
+  /** The algorithms an ID token may be signed with. */
+  idTokenSigningAlgorithms: Array<
+    | 'RS256'
+    | 'RS384'
+    | 'RS512'
+    | 'PS256'
+    | 'PS384'
+    | 'PS512'
+    | 'ES256'
+    | 'ES384'
+    | 'ES512'
+    | 'EdDSA'
+  >;
+  /** Whether QAuth reads the provider’s userinfo endpoint after the code exchange. */
+  fetchUserinfo: boolean;
+}
+
+export interface AdminUpstreamProvider {
+  /** The provider’s type, which names it in this API, in qauth_upstream and in its redirect URI: oidc_ and its alias, or the type of the plugin’s AuthMethod. Never changes. */
+  provider: string;
+  /** oidc: a generic OpenID Connect provider. plugin: an installed AuthMethod plugin the realm has configured. */
+  kind: 'oidc' | 'plugin';
+  /** The alias of a generic provider; null for a plugin. */
+  alias: string | null;
+  /** The plugin’s name, by which plugins.get and plugins.update read and set its config; null for a generic provider. */
+  plugin: string | null;
+  /** The name on its button. A plugin’s own name until an admin sets one. */
+  displayName: string;
+  /** The icon on its button, or null. */
+  icon: AdminUpstreamProviderIcon | null;
+  /** Its place among the realm’s providers, lowest first. The sign-in page lists the first 16 that are on and not hidden. */
+  order: number;
+  /** Left out of the sign-in page. An authorization request still reaches it with qauth_upstream. */
+  hidden: boolean;
+  /** Whether anyone can sign in through it. */
+  enabled: boolean;
+  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified. */
+  marksVerified: boolean;
+  /** The settings of a generic provider. null for a plugin, and for a row whose stored settings this server cannot read: an update that sets every required one replaces them. */
+  oidc: AdminUpstreamProviderOidc | null;
+  /** The redirect URI to register at the provider. null for a plugin that is no OpenID Connect provider, whose own documentation names it, and while the realm has no issuer. */
+  redirectUri: string | null;
+  /** Raised by one with every change: the provider’s ETag. A plugin’s is the version of the realm’s state of it, which its config shares. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminUpstreamProviderDetail {
+  /** The provider’s type, which names it in this API, in qauth_upstream and in its redirect URI: oidc_ and its alias, or the type of the plugin’s AuthMethod. Never changes. */
+  provider: string;
+  /** oidc: a generic OpenID Connect provider. plugin: an installed AuthMethod plugin the realm has configured. */
+  kind: 'oidc' | 'plugin';
+  /** The alias of a generic provider; null for a plugin. */
+  alias: string | null;
+  /** The plugin’s name, by which plugins.get and plugins.update read and set its config; null for a generic provider. */
+  plugin: string | null;
+  /** The name on its button. A plugin’s own name until an admin sets one. */
+  displayName: string;
+  /** The icon on its button, or null. */
+  icon: AdminUpstreamProviderIcon | null;
+  /** Its place among the realm’s providers, lowest first. The sign-in page lists the first 16 that are on and not hidden. */
+  order: number;
+  /** Left out of the sign-in page. An authorization request still reaches it with qauth_upstream. */
+  hidden: boolean;
+  /** Whether anyone can sign in through it. */
+  enabled: boolean;
+  /** The verified switch (ADR-020 §3): an account created through the provider counts as verified. It marks no email address or other attribute verified. */
+  marksVerified: boolean;
+  /** The settings of a generic provider. null for a plugin, and for a row whose stored settings this server cannot read: an update that sets every required one replaces them. */
+  oidc: AdminUpstreamProviderOidc | null;
+  /** The redirect URI to register at the provider. null for a plugin that is no OpenID Connect provider, whose own documentation names it, and while the realm has no issuer. */
+  redirectUri: string | null;
+  /** Raised by one with every change: the provider’s ETag. A plugin’s is the version of the realm’s state of it, which its config shares. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  /** How many accounts are linked to the provider. They sign in through it, and a change of what it trusts, or its deletion, ends each link. */
+  linkedCredentials: number;
+}
+
+export interface AdminResourceServerScope {
+  /** The scope value a client asks for. */
+  scope: string;
+  /** The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches. */
+  text: {
+    [key: string]: string;
+  };
+  /** Whether the realm flags the scope as sensitive: the consent step marks it. */
+  sensitive: boolean;
+}
+
+export interface AdminResourceServer {
+  /** The id the admin API names the resource server by. */
+  id: string;
+  /** The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server. */
+  resource: string;
+  /** The scopes the resource defines. Each is granted only when the authorization request names this resource, to a client the resource is open to, and with the user’s consent. */
+  scopes: AdminResourceServerScope[];
+  /** Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed. */
+  clients: 'any_client' | string[];
+  /** The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place. */
+  accessTokenSigningAlg: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+  /** The name the developer portal and the admin console show for the resource server; null when none was given. */
+  name: string | null;
+  /** The id of the account of the developer who registered the resource server through the developer API, which may read, change and delete it there; null for one an operator registered, or once that account is deleted. */
+  owner: string | null;
+  /** Where the registration stands: pending, waiting for an admin (a developer registered it while the realm asks for approval), approved, rejected or disabled. Only an approved resource server is in force: any other binds no scope, and a request that names it is refused (invalid_target). An admin approves, rejects or disables one with resourceServers.update; the developer is told by mail when it is approved or rejected. */
+  status: 'pending' | 'approved' | 'rejected' | 'disabled';
+  /** Raised by one with every change: the resource server’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminImportChange {
+  /** The section of the realm file: policies, clients, resources, scopes, roles, groups, mappers or identityProviders. */
+  section: string;
+  /** The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name, a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>) or an identity provider's alias; null for the policies, whose fields are matched by their path. */
+  key: string | null;
+  /** The dotted path of the field within the item, such as password.minScore, redirect_uris or, for a mapper of an identity provider, mappers.<name>; empty when the change creates or deletes the whole item. */
+  path: string;
+  /** create for an item the realm lacks, update for a field of one it has, delete for an item it has and the file leaves out, which only a pruning import deletes. A mapper of an identity provider is created and deleted with the list of its entry, whether or not the import prunes. */
+  op: 'create' | 'update' | 'delete';
+  /** The value the realm holds, as stored; null for an item it lacks. A secret field shows set or not set, never a value. */
+  before: unknown;
+  /** The value the import would store; null for an item it deletes. A secret field shows set or not set, never a value. */
+  after: unknown;
+  /** Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening. */
+  direction: 'tightening' | 'loosening' | 'neutral';
+  /** security when the single operation the change equals is a security operation (ADR-019 Decision 11). */
+  class: 'write' | 'security';
+  /** The effects that make the change a security change; empty for a write. */
+  effects: Array<
+    | 'credential-path'
+    | 'token-content'
+    | 'issue-for-other'
+    | 'administration'
+    | 'import'
+    | 'federation-operator'
+    | 'key-custody'
+    | 'realm-lifecycle'
+    | 'authority-tree-power'
+    | 'posture-loosening'
+    | 'bulk-revocation'
+  >;
+  /** The admin permissions the change needs. */
+  permissions: string[];
+  /** The admin scopes the change needs. */
+  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  /** Whether the field is a secret, shown only as set or not set. */
+  secret: boolean;
+  /** Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11). */
+  environmentBound: boolean;
+  /** Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one. An identity provider without its client secret signs nobody in until upstreamProviders.update sets it. */
+  needsSecret: boolean;
+  /** Whether the change promotes an environment-bound value of the sandbox that the admin selected (source.select): it is promoted although it describes the sandbox's environment. Always false outside a promotion. */
+  selected: boolean;
+}
+
+export interface AdminImportPlan {
+  /** The realm the import targets. */
+  realmId: string;
+  /** Where the configuration the plan imports comes from. */
+  source: {
+    /** file: the request's realm file. sandbox: a promotion, the realm file of the live realm's paired sandbox, as realms.export answers it (ADR-019 Decision 11). */
+    type: 'file' | 'sandbox';
+    /** The sandbox realm a promotion reads; null for a file. */
+    realmId: string | null;
+    /** The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file. */
+    select: string[];
+  };
+  /** The realm's policies_version the plan was made against: the realm's ETag, without its quotes. */
+  baseVersion: number;
+  /** Whether items the realm has and the file leaves out are deleted. */
+  prune: boolean;
+  /** The SHA-256 digest, base64url, of the RFC 8785 form of the realm id, the base version, the prune flag and the changes as the plan shows them, a URL credential masked: the approval of the import binds to it, and the apply refuses a plan whose digest differs. */
+  digest: string;
+  /** The strictest class of the changes: security when any change is; write when none is, or when there is no change. */
+  class: 'write' | 'security';
+  /** Every effect of the security changes. */
+  effects: Array<
+    | 'credential-path'
+    | 'token-content'
+    | 'issue-for-other'
+    | 'administration'
+    | 'import'
+    | 'federation-operator'
+    | 'key-custody'
+    | 'realm-lifecycle'
+    | 'authority-tree-power'
+    | 'posture-loosening'
+    | 'bulk-revocation'
+  >;
+  /** Every admin permission the changes need; empty when there is no change. */
+  permissions: string[];
+  /** Every admin scope the changes need. */
+  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  /** Whether applying the plan needs an approval: exactly when it is security. */
+  approvalRequired: boolean;
+  /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password or identityProviders.<alias>.client_secret: set on the realm itself, never by an import. */
+  secretsToSet: string[];
+  /** What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to. */
+  warnings: string[];
+  /** Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm. */
+  changes: AdminImportChange[];
+  /** The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file. */
+  withheld: Array<{
+    /** The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it. */
+    path: string;
+    /** Why the value describes the environment. */
+    reason: string;
+  }>;
+}
+
 export interface AdminRealmRole {
   /** The id the admin API names the role by. */
   id: string;
@@ -1431,30 +1724,6 @@ export interface AdminScope {
   /** Whether it is one of QAuth’s own scopes (openid, profile, email, offline_access, agent:readonly, agent:admin, agent:exec): every catalog holds them, none can be deleted, and only their consent text changes. */
   system: boolean;
   /** Raised by one with every change: the scope’s ETag. */
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/** The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one. */
-export interface AdminUpstreamProviderMapperDefinition {
-  /** Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["department"] reads the claim department; ["org", "unit"] the member unit of the claim org. */
-  claim: string[];
-  /** The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -. */
-  attribute: string;
-  /** How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is. */
-  transform?: 'trim' | 'lowercase' | 'uppercase' | 'first';
-}
-
-export interface AdminUpstreamProviderMapper {
-  /** The id the admin API names the mapper by. */
-  id: string;
-  /** The type of the provider the mapper belongs to, which is also the source its values are stored under. Never changes. */
-  provider: string;
-  /** What an admin calls the mapper, unique among the mappers of its provider. */
-  name: string;
-  definition: AdminUpstreamProviderMapperDefinition;
-  /** Raised by one with every change: the mapper’s ETag. */
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -1915,7 +2184,7 @@ export interface AdminEventRetention {
   };
 }
 
-/** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, the realm's roles and groups, and its token mappers, in canonical order. */
+/** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, the realm's roles and groups, its token mappers, and its generic identity providers, in canonical order. */
 export type AdminRealmFile = {
   [key: string]: unknown;
 };
@@ -1960,9 +2229,9 @@ export interface AdminImportApplyResult {
   scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
   /** Whether applying the plan needs an approval: exactly when it is security. */
   approvalRequired: boolean;
-  /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password: set on the realm itself, never by an import. */
+  /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password or identityProviders.<alias>.client_secret: set on the realm itself, never by an import. */
   secretsToSet: string[];
-  /** What the import does not stop on but says, such as a file written for a realm of another name. */
+  /** What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to. */
   warnings: string[];
   /** Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm. */
   changes: AdminImportChange[];
@@ -2921,6 +3190,42 @@ export interface AdminServerInfo {
   switches: AdminDeploymentSwitch[];
   /** The experimental features the deployment turns on, in the registry’s order. */
   experimental: AdminExperimentalFeature[];
+}
+
+export interface AdminUpstreamProviderPage {
+  items: AdminUpstreamProvider[];
+  nextCursor: string | null;
+}
+
+export interface AdminUpstreamProviderOrderResult {
+  providers: AdminUpstreamProvider[];
+}
+
+export interface AdminUpstreamProviderTest {
+  /** Whether every check passed. */
+  ok: boolean;
+  /** The first check that failed, or null. invalid_config: the stored settings do not parse. address_refused: a host is or resolves to an address that is not public. host_unreachable: a host does not resolve or did not answer. discovery_failed: the issuer’s host answered with no discovery document. issuer_mismatch: the document names another issuer. invalid_document: the document lacks an endpoint, or does not support how the provider is set up. */
+  finding:
+    | 'invalid_config'
+    | 'address_refused'
+    | 'host_unreachable'
+    | 'discovery_failed'
+    | 'issuer_mismatch'
+    | 'invalid_document'
+    | null;
+  /** The address the finding is about, or null. */
+  target: 'issuer' | 'authorization' | 'token' | 'jwks' | 'userinfo' | null;
+  /** The finding in a sentence, or null. */
+  detail: string | null;
+  /** The endpoints a sign-in would use, when every check passed. */
+  endpoints: {
+    source: 'discovery' | 'manual';
+    authorization: string;
+    token: string;
+    jwks: string;
+    userinfo: string | null;
+  } | null;
+  checkedAt: string;
 }
 
 export interface AdminUpstreamProviderMapperPage {

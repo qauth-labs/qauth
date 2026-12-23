@@ -566,7 +566,7 @@ export const userUpstreamUnlinked = defineEventType({
   rc: 0,
   title: 'Upstream account unlinked',
   description:
-    'A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin.',
+    'A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API, with an approval; the actor is then the admin. That is one account’s (`users.linkedAccounts.delete`), or every account’s at a provider: when the provider is deleted (`upstreamProviders.delete`, or an import that prunes it), or when a change of what it trusts unlinks its accounts (`upstreamProviders.update` with `unlinkCredentials`). Each account records its own event then, and no email is sent.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,
