@@ -1,7 +1,7 @@
 import { hasUrlCredentials } from '@qauth-labs/realm-file';
 
 import { SECRET_MASK } from './export-model';
-import type { ReportLine } from './report';
+import { elementOf, type ReportLine } from './report';
 
 /** Reading the values of an export (#1337): which are secrets, and which may be shown. */
 
@@ -24,6 +24,22 @@ export const holdsOneOf = (text: string, secrets: readonly string[]): boolean =>
 /** Whether `text` holds one of `secrets`, or a URL with a user name or a password: what no output shows. */
 export const holdsSecret = (text: string, secrets: readonly string[]): boolean =>
   holdsCredentials(text) || holdsOneOf(text, secrets);
+
+/** What a line says of a text that {@link holdsSecret}. */
+export const HOLDS_SECRET =
+  'It holds a secret, or a URL with a user name or a password, so it stays in the export.';
+
+/** The element `name` of the list `member`, or its place in the list, from 0, when no output may show its name. */
+export const elementNamed = (
+  member: string,
+  name: string,
+  index: number,
+  secrets: readonly string[]
+): string => (holdsSecret(name, secrets) ? `${member}[${index}]` : elementOf(member, name));
+
+/** `text`, at most `max` UTF-16 units long, with no character cut in half. */
+export const cut = (text: string, max: number): string =>
+  text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 
 /** Every text within `value`, at any depth. */
 export function textsOf(value: unknown): string[] {

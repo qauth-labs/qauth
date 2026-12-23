@@ -6,8 +6,9 @@ import {
 } from '@qauth-labs/realm-file';
 
 import { CliError } from '../../../errors';
-import { type ClientEntry, clientSecrets, convertClient } from './clients';
+import { clientSecrets, convertClient, type ConvertedClient } from './clients';
 import type { KeycloakRealm } from './export-model';
+import { convertMappers } from './mappers';
 import { convertPolicies } from './policies';
 import type { KeycloakExport } from './read-export';
 import {
@@ -18,8 +19,9 @@ import {
   realmSecrets,
 } from './realm-elements';
 import { realmAttributeRule, realmRule } from './realm-rules';
-import { type ClientReport, elementOf, type MigrationReport, reportOf } from './report';
+import { elementOf, type MigrationReport, reportOf } from './report';
 import { Ledger, type RuleLookup } from './rules';
+import { convertScopes } from './scopes';
 import { clearSecrets, withholding } from './values';
 
 /** What an export becomes: the realm file, and what became of each element of the export. */
@@ -77,8 +79,9 @@ function secretsOf(realm: KeycloakRealm): string[] {
 
 /**
  * Convert an export of a Keycloak realm (#1337): its settings to the realm
- * policies and its clients to `clients`, with a line for every member of the
- * realm and of each client. It calls neither Keycloak nor QAuth.
+ * policies, its clients to `clients`, and its client scopes and protocol
+ * mappers to `scopes` and `mappers` (#1340), with a line for every member of
+ * the realm and of each client. It calls neither Keycloak nor QAuth.
  */
 export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conversion> {
   const { realm, raw } = source;
@@ -107,8 +110,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     secrets,
   };
   const rawClients = Array.isArray(raw['clients']) ? (raw['clients'] as unknown[]) : [];
-  const entries: ClientEntry[] = [];
-  const reports: ClientReport[] = [];
+  const clients: ConvertedClient[] = [];
   const seen = new Set<string>();
   (realm.clients ?? []).forEach((client, index) => {
     if (seen.has(client.clientId)) {
@@ -118,16 +120,19 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     }
     seen.add(client.clientId);
     const rawClient = rawClients[index];
-    const { report, entry } = convertClient(
-      client,
-      isRecord(rawClient) ? rawClient : client,
-      index,
-      context,
-      clientLines.of(client.clientId)
+    clients.push(
+      convertClient(
+        client,
+        isRecord(rawClient) ? rawClient : client,
+        index,
+        context,
+        clientLines.of(client.clientId)
+      )
     );
-    reports.push(report);
-    if (entry !== undefined) entries.push(entry);
   });
+  // A scope is open to the clients in the file, and a mapper reads both.
+  const scopes = convertScopes(realm, clients, ledger, secrets);
+  const mappers = convertMappers(realm, clients, scopes.outcomes, ledger, secrets);
 
   ledger.addAll(
     'attributes',
@@ -136,7 +141,20 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     )
   );
 
-  const file = realmFileOf({ realm: realm.realm, policies, clients: entries });
+  const file = realmFileOf({
+    realm: realm.realm,
+    policies: {
+      ...policies,
+      ...(mappers.fields.length === 0 ? {} : { userProfile: { fields: mappers.fields } }),
+    },
+    ...(scopes.entries.length === 0 ? {} : { scopes: scopes.entries }),
+    clients: clients.flatMap(({ entry }) => {
+      if (entry === undefined) return [];
+      const names = scopes.ofClient.get(entry.client_id) ?? [];
+      return [names.length === 0 ? entry : { ...entry, scopes: names }];
+    }),
+    ...(mappers.entries.length === 0 ? {} : { mappers: mappers.entries }),
+  });
   return {
     file,
     text: serializeRealmFile(file),
@@ -147,7 +165,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
         export: partial ? 'partial' : 'full',
       },
       ledger.settle(raw, realmRule).map(withholding(secrets)),
-      reports
+      clients.map((client) => client.report())
     ),
   };
 }

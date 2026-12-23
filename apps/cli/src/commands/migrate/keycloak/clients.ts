@@ -13,7 +13,9 @@ import { type ClientReport, elementOf, type Finding, type ReportLine } from './r
 import { isOff, Ledger, OFF } from './rules';
 import { registrableUri, resolvedUri } from './uris';
 import {
+  cut,
   filled,
+  HOLDS_SECRET,
   holdsCredentials,
   holdsSecret,
   SECRET_PLACE,
@@ -52,8 +54,6 @@ const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 2000;
 
 const SAME = 'The same in QAuth.';
-const HOLDS_SECRET =
-  'It holds a secret, or a URL with a user name or a password, so it stays in the export.';
 
 /** A `clients` entry, before the realm file's parser reads it. */
 export type ClientEntry = Pick<
@@ -72,6 +72,7 @@ export type ClientEntry = Pick<
   | 'token_endpoint_auth_method'
   | 'jwks_uri'
   | 'dpop_bound_access_tokens'
+  | 'scopes'
 > & { jwks?: ClientJwkSet };
 
 /** What the rest of the realm says about its clients. */
@@ -84,15 +85,16 @@ export interface ClientContext {
   readonly secrets: readonly string[];
 }
 
-/** A client of the export, converted. */
+/** A client of the export, converted but for its scopes and mappers. */
 export interface ConvertedClient {
-  readonly report: ClientReport;
+  readonly client: KeycloakClient;
+  /** Its entry in `realm.json`; `undefined` when it has none. */
   readonly entry: ClientEntry | undefined;
+  /** The lines of its members: what converts its scopes and mappers adds those. */
+  readonly lines: Ledger;
+  /** Its part of the report, once every line is recorded. */
+  readonly report: () => ClientReport;
 }
-
-/** `text`, at most `max` UTF-16 units long, with no character cut in half. */
-const cut = (text: string, max: number): string =>
-  text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 
 /** The secrets of `client`. */
 export const clientSecrets = (client: KeycloakClient): (string | null | undefined)[] => [
@@ -485,11 +487,11 @@ class ClientConversion {
     if (client.serviceAccountsEnabled === true) {
       const confidential = client.publicClient !== true;
       this.#members.add('serviceAccountsEnabled', {
-        status: confidential ? 'mapped' : 'needs-operator',
+        status: confidential ? 'changed' : 'needs-operator',
         value: true,
         ...(confidential ? { target: 'grant_types' } : {}),
         detail: confidential
-          ? '`client_credentials`.'
+          ? '`client_credentials`. The app must name a scope in its request, and its token names the app alone: no mapper writes a claim to it.'
           : 'QAuth gives a client a token of its own only when it signs in, which a public client does not.',
       });
       if (confidential) grants.push('client_credentials');
@@ -664,25 +666,6 @@ class ClientConversion {
     };
   }
 
-  /** Each protocol mapper of the client. */
-  #mappers(): void {
-    const mappers = this.#client.protocolMappers;
-    if (mappers === null || mappers === undefined) return;
-    if (mappers.length === 0) this.#members.add('protocolMappers', OFF);
-    for (const mapper of mappers) {
-      this.#members.add(
-        'protocolMappers',
-        {
-          status: 'unsupported',
-          ...(typeof mapper.protocolMapper === 'string' ? { value: mapper.protocolMapper } : {}),
-          issue: 1340,
-          detail: 'Not converted yet: the claim it adds is not in the app’s tokens.',
-        },
-        elementOf('protocolMappers', mapper.name ?? '')
-      );
-    }
-  }
-
   /** Consent, which concerns only a client people sign in to. */
   #consent(grants: Pick<ClientEntry, 'grant_types'> | undefined): void {
     const people = grants?.grant_types.some((grant) => grant !== 'client_credentials') ?? true;
@@ -693,21 +676,17 @@ class ClientConversion {
     });
   }
 
-  /** The names of scopes and origins, which help the reader more than the rule's words alone. */
-  #lists(): void {
-    for (const member of ['webOrigins', 'defaultClientScopes', 'optionalClientScopes'] as const) {
-      const values = this.#client[member];
-      if (!Array.isArray(values) || values.every((value) => isOff(value))) continue;
-      const finding = clientRule(member)?.(values);
-      if (finding !== undefined) {
-        this.#members.add(member, { ...finding, value: (values as string[]).join(', ') });
-      }
+  /** The browser origins, which help the reader more than the rule's words alone. */
+  #webOrigins(): void {
+    const values = this.#client['webOrigins'];
+    if (!Array.isArray(values) || values.every((value) => isOff(value))) return;
+    const finding = clientRule('webOrigins')?.(values);
+    if (finding !== undefined) {
+      this.#members.add('webOrigins', { ...finding, value: (values as string[]).join(', ') });
     }
   }
 
-  convert(
-    raw: Readonly<Record<string, unknown>>
-  ): Pick<ConvertedClient, 'entry'> & { readonly lines: ReportLine[] } {
+  convert(): Pick<ConvertedClient, 'entry' | 'lines'> {
     const identity = this.#identity();
     const authentication = this.#authentication();
     const redirectUris = this.#redirectUris();
@@ -716,9 +695,8 @@ class ClientConversion {
     const postLogout = this.#postLogoutRedirectUris(redirectUris);
     const backchannel = this.#backchannelLogout();
     const tokens = this.#tokens();
-    this.#mappers();
     this.#consent(grants);
-    this.#lists();
+    this.#webOrigins();
 
     const entry: ClientEntry | undefined =
       authentication === undefined || grants === undefined
@@ -752,8 +730,7 @@ class ClientConversion {
         elementOf('attributes', name)
       )
     );
-    const lines = this.#members.settle(raw, clientRule);
-    return { entry, lines: entry === undefined ? lines.map(notCarried) : lines };
+    return { entry, lines: this.#members };
   }
 }
 
@@ -785,23 +762,35 @@ export function convertClient(
   const { secrets } = context;
   // `refusalOf` keeps such a client out of realm.json, and the report must not name it.
   const client_id = holdsCredentials(client.clientId) ? `clients[${index}]` : client.clientId;
+  /** One that is not in the file at all, for which `lines` say everything. */
+  const outside = (lines: readonly ReportLine[]): ConvertedClient => ({
+    client,
+    entry: undefined,
+    lines: new Ledger(),
+    report: () => ({ client_id, converted: false, lines: lines.map(withholding(secrets)) }),
+  });
   const builtIn = builtInFinding(client, context);
   if (builtIn !== undefined) {
-    const lines = [{ element: 'clientId', ...builtIn }];
-    return { report: { client_id, converted: false, lines }, entry: undefined };
+    return outside([{ element: 'clientId', ...builtIn }]);
   }
   const refusal = refusalOf(client);
   if (refusal !== undefined) {
-    const lines = [...refusedClient(client, refusal), ...more].map(withholding(secrets));
-    return { report: { client_id, converted: false, lines }, entry: undefined };
+    return outside([...refusedClient(client, refusal), ...more]);
   }
-  const { entry, lines } = new ClientConversion(client, secrets).convert(raw);
+  const { entry, lines } = new ClientConversion(client, secrets).convert();
   return {
-    report: {
-      client_id,
-      converted: entry !== undefined,
-      lines: [...lines, ...more].map(withholding(secrets)),
-    },
+    client,
     entry,
+    lines,
+    report: () => {
+      const settled = lines.settle(raw, clientRule);
+      return {
+        client_id,
+        converted: entry !== undefined,
+        lines: [...(entry === undefined ? settled.map(notCarried) : settled), ...more].map(
+          withholding(secrets)
+        ),
+      };
+    },
   };
 }

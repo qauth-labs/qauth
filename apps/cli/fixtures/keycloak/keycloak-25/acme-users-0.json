@@ -25,7 +25,14 @@
       "requiredActions": [],
       "realmRoles": ["default-roles-acme", "staff"],
       "notBefore": 0,
-      "groups": ["/staff"]
+      "groups": ["/staff"],
+      "attributes": {
+        "department": ["logistics"],
+        "cost_center": ["4711"]
+      },
+      "clientRoles": {
+        "orders": ["approve"]
+      }
     },
     {
       "id": "user-2",

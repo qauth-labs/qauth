@@ -7,6 +7,7 @@ import {
   MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
   MIN_FAILED_LOGIN_WINDOW_SECONDS,
 } from '@qauth-labs/server-config';
+import type { ProfileField } from '@qauth-labs/shared-user-profile';
 import {
   DEFAULT_PASSWORD_MIN_LENGTH,
   PASSWORD_MAX_LENGTH,
@@ -53,6 +54,8 @@ export interface PoliciesInput {
     fromName?: string;
     smtp?: { host?: string; port?: number; secure?: boolean; user?: string };
   };
+  /** The fields that the converted mappers read (`mappers.ts`). */
+  userProfile?: { fields: readonly ProfileField[] };
 }
 
 /** The settings of the realm {@link convertPolicies} takes a number from. */

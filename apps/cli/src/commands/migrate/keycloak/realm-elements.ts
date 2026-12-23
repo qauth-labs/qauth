@@ -5,10 +5,11 @@ import { isOff, type Ledger, OFF } from './rules';
 import { clearSecrets, SECRET_PLACE, secretState } from './values';
 
 /**
- * What the export lists (#1337): roles, groups, users, scopes, identity
- * providers, key providers, flows and the like. The converter carries none of
- * them over yet, or by design never, and the report has a line for each. What
- * belongs to one client goes to that client's lines.
+ * What the export lists (#1337): roles, groups, users, identity providers, key
+ * providers, flows and the like. The converter carries none of them over yet,
+ * or by design never, and the report has a line for each. What belongs to one
+ * client goes to that client's lines. `scopes.ts` and `mappers.ts` convert the
+ * client scopes and the mappers.
  */
 
 /** Records lines for the clients they belong to. */
@@ -198,26 +199,31 @@ function roles(context: Context): void {
     );
   }
 
-  // Which roles reach the tokens of a client, or of the clients with a scope.
+  // Which roles reach the tokens of a client, or which people get a client scope.
   const scopeMapping = (
     member: 'scopeMappings' | 'clientScopeMappings',
     mapping: { readonly client?: string | null; readonly clientScope?: string | null }
   ): void => {
-    const finding = unsupported(
-      1340,
-      'Which roles reach the tokens is not converted yet. In QAuth, mappers say it.'
-    );
     const client = mapping.client ?? undefined;
-    if (client === undefined && mapping.clientScope === 'offline_access') {
+    if (client === undefined) {
       ledger.add(
         member,
-        { status: 'dropped', detail: 'Keycloak’s own. QAuth has no offline sessions.' },
-        elementOf(member, mapping.clientScope)
+        {
+          status: 'dropped',
+          detail: 'It says which people get this client scope: see `clientScopes`.',
+        },
+        elementOf(member, mapping.clientScope ?? '')
       );
       return;
     }
-    if (client !== undefined && clients.add(client, { element: member, ...finding })) return;
-    ledger.add(member, finding, elementOf(member, client ?? mapping.clientScope ?? ''));
+    const finding: Finding = {
+      status: 'dropped',
+      detail:
+        'It says which roles may be in the app’s tokens while `fullScopeAllowed` is off. In QAuth a role is in a token only when a mapper puts it there: see `protocolMappers`, and `clientScopes` of the realm.',
+    };
+    if (!clients.add(client, { element: member, ...finding })) {
+      ledger.add(member, finding, elementOf(member, client));
+    }
   };
   for (const member of ['scopeMappings', 'clientScopeMappings'] as const) {
     const value = realm[member];
@@ -321,7 +327,7 @@ const COMPONENTS: Readonly<Record<string, Finding>> = Object.freeze({
   'org.keycloak.userprofile.UserProfileProvider': {
     status: 'needs-operator',
     detail:
-      'The fields of a person’s profile do not carry over. Write the ones you need in the realm policies’ `userProfile.fields`.',
+      'The profile of a person does not carry over, but for the fields that a mapper reads: realm.json adds those. Write the others you need in the realm policies’ `userProfile.fields`.',
   },
 });
 
@@ -532,16 +538,18 @@ export function accountForElements(
     (path) => [path, unsupported(1338, 'Groups are not converted yet.')]
   );
   users(context, count, partial);
-  eachOf(context, 'clientScopes', realm.clientScopes, ({ name }) => [
-    name,
-    unsupported(1340, 'Client scopes, with their mappers, are not converted yet.'),
-  ]);
   for (const member of ['defaultDefaultClientScopes', 'defaultOptionalClientScopes']) {
     const value = realm[member];
     if (value === undefined) continue;
     ledger.add(
       member,
-      isOff(value) ? OFF : unsupported(1340, 'The scopes of a new client are not converted yet.')
+      isOff(value)
+        ? OFF
+        : {
+            status: 'dropped',
+            detail:
+              'The scopes Keycloak gives a new client. In QAuth each client’s own entry lists its scopes.',
+          }
     );
   }
   identityProviders(context);

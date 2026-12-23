@@ -18,8 +18,9 @@ import {
 
 /**
  * `qauth migrate keycloak <export>` (#1337): a Keycloak realm's export as a
- * realm file for `policies` and `clients`, and a report of what became of
- * each element of the export. It works offline and writes no secret.
+ * realm file for `policies`, `scopes`, `clients` and `mappers` (#1340), and a
+ * report of what became of each element of the export. It works offline and
+ * writes no secret.
  */
 
 const FLAGS = Object.freeze({
@@ -94,7 +95,8 @@ export const keycloakCommand: Command = {
     '',
     'Reads the export of a Keycloak realm (Keycloak 24 to 26) and writes three files:',
     '',
-    '  realm.json   the realm file: the realm settings as policies, and the clients',
+    '  realm.json   the realm file: the realm settings as policies, the client scopes,',
+    '               the clients, and the protocol mappers as token mappers',
     '  report.json  what became of each element of the export, for a program',
     '  report.md    the same, for people, grouped by client',
     '',

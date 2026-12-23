@@ -38,7 +38,20 @@ const textMap = () =>
 /** A map of lists of strings (`MultivaluedHashMap`), such as a component's `config`. */
 const multiMap = () => z.record(z.string(), z.array(z.string().nullable()).nullable()).nullish();
 
-const protocolMapperModel = z.looseObject({ name: text(), protocolMapper: text() });
+/** `ProtocolMapperRepresentation`. */
+const protocolMapperModel = z.looseObject({
+  name: text(),
+  protocolMapper: text(),
+  config: textMap(),
+});
+
+/** `ClientScopeRepresentation`. */
+const clientScopeModel = z.looseObject({
+  name: z.string(),
+  protocol: text(),
+  attributes: textMap(),
+  protocolMappers: z.array(protocolMapperModel).nullish(),
+});
 
 /** `AuthenticationExecutionExportRepresentation`: a step of a flow, or a flow within it. */
 const executionModel = z.looseObject({
@@ -69,6 +82,7 @@ export const clientModel = z.looseObject({
   authorizationServicesEnabled: flag(),
   publicClient: flag(),
   frontchannelLogout: flag(),
+  fullScopeAllowed: flag(),
   protocol: text(),
   attributes: textMap(),
   protocolMappers: z.array(protocolMapperModel).nullish(),
@@ -118,6 +132,10 @@ export const realmModel = z.looseObject({
 
   clients: z.array(clientModel).nullish(),
 
+  // The languages of the consent texts.
+  internationalizationEnabled: flag(),
+  defaultLocale: text(),
+
   // What the report lists by name.
   attributes: textMap(),
   adminPermissionsClient: z.looseObject({ clientId: text() }).nullish(),
@@ -132,7 +150,7 @@ export const realmModel = z.looseObject({
   federatedUsers: z.array(z.looseObject({})).nullish(),
   scopeMappings: z.array(scopeMappingModel).nullish(),
   clientScopeMappings: z.record(z.string(), z.array(scopeMappingModel)).nullish(),
-  clientScopes: z.array(z.looseObject({ name: z.string() })).nullish(),
+  clientScopes: z.array(clientScopeModel).nullish(),
   identityProviders: z
     .array(z.looseObject({ alias: z.string(), providerId: text(), config: textMap() }))
     .nullish(),
@@ -172,3 +190,5 @@ export const usersFileModel = z.looseObject({
 export type KeycloakRealm = z.output<typeof realmModel>;
 export type KeycloakClient = z.output<typeof clientModel>;
 export type KeycloakUser = z.output<typeof userModel>;
+export type KeycloakClientScope = z.output<typeof clientScopeModel>;
+export type KeycloakProtocolMapper = z.output<typeof protocolMapperModel>;
