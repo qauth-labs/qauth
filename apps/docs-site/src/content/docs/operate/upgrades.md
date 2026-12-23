@@ -3405,6 +3405,16 @@ Before the upgrade:
   ([Alerting](/operate/observability/#alerting-optional)).
 - **A proxy that splits the auth server's roles sends everything under `/auth/` to the `web`
   nodes.**
+- **In a split deployment, the `web` role mails the codes**, so its database user reads the realm's
+  encrypted mail secret. A deployment whose migration runner grants the roles' database users
+  ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the
+  one user that owns the tables, needs nothing. One that applies the grants by hand adds this one
+  before the new version starts. Without it no code is sent, and nobody can sign up or reset a
+  password:
+
+  ```sql
+  GRANT SELECT ON TABLE "realm_secrets" TO <web_role>;
+  ```
 
 During the upgrade:
 

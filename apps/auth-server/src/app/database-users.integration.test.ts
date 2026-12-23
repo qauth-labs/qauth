@@ -412,6 +412,16 @@ describe('each service role on a database user of its own (#498)', () => {
     expectNoPermissionError();
   });
 
+  it("reads a realm's mail secret on web and on api, each on its own user (#711)", async () => {
+    // Both send mail: web the codes of the hosted sign-up, sign-in and reset.
+    const { id } = await defaultRealm();
+    // A user without the grant refuses the query, which fails the test.
+    for (const name of ['web', 'api']) {
+      await role(name).repositories.realmSecrets.find(id, 'mail.smtp.password');
+    }
+    expectNoPermissionError();
+  });
+
   it('refuses a wrong password, and registers a client on api alone, on its own user', async () => {
     // The failure ladder keys its counts with the realm's cookie key, which
     // a process without the signer cannot read yet (#497): web + signer.

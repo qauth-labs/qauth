@@ -230,8 +230,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // by the trigger `realms_seed_system_scopes`, as the table's owner.
   realm_scopes: { web: S, api: S, admin: SIUD },
   // The realms' secret policy values, as ciphertext (#529): the signer seeds
-  // them, admin writes them, `api`'s mail sender reads them.
-  realm_secrets: { api: S, admin: SIU, signer: SIU },
+  // them, admin writes them, and the mail senders of `web`, which mails the
+  // hosted pages' codes, and `api` read them (#711).
+  realm_secrets: { web: S, api: S, admin: SIU, signer: SIU },
   // Each realm's generic upstream OIDC providers (#639): `web` lists them on
   // the sign-in pages and loads one at the upstream callback; `admin` adds,
   // changes and removes them (#714). `api` serves no sign-in page and reads

@@ -37,9 +37,8 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
  *   so its policy update answers 503 there.
  * - Decrypting is for the mail sender; it calls as `api`. On a process
  *   without the signer the signer service holds the call to the role of the
- *   process's certificate instead: an `api` process decrypts, and the mail a
- *   `web` process sends for a realm with a stored transport secret is not
- *   sent.
+ *   process's certificate instead: an `api` process and a `web` process, which
+ *   mails the hosted pages' codes, both decrypt a mail transport secret.
  *
  * `fastify.signer` is read on each call: the signer plugin registers after the
  * policy store that holds this cipher.

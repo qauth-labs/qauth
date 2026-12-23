@@ -230,8 +230,9 @@ describe('what each role loads (the boot-time list)', () => {
       expect(web).not.toContain(name);
     }
     expect(web).toContain('sessions');
-    // It sends no mail, so it reads no realm secret (#529).
-    expect(web).not.toContain('realmSecrets');
+    // It mails the hosted pages' codes, so its sender reads the realm's mail
+    // secret (#529): without it, no split deployment can sign anyone up (#711).
+    expect(web).toContain('realmSecrets');
     // No web route reads an access token since the authorization endpoint's
     // Bearer path was retired (#524). The end-session endpoint verifies an
     // id_token_hint with the realm's token keys (#675), so web holds `jwt`.

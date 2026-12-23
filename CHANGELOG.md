@@ -978,6 +978,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through its `template()`; only commitlint, development tooling that does
   not call it, held an older copy.
 
+### Fixed
+
+- **A split deployment's `web` nodes mail their codes** ([#711], ADR-019
+  Decisions 8 and 9). The `web` role serves the hosted sign-up, sign-in and
+  password reset, but could not read a realm's SMTP password or Resend API
+  key: each code failed with "`mail.smtp.password` is not set", unless the
+  process held the `api` or `signer` role too. Its database user may now read
+  `realm_secrets`, which holds ciphertext, and the signer opens a mail secret
+  for it, as it already allowed. **Upgrading:** the migration runner gives the
+  grant to the roles' database users it is told of. A deployment that grants
+  by hand runs
+  `GRANT SELECT ON TABLE "realm_secrets" TO <web_role>;` before the new
+  version starts.
+
 ## [0.3.1] - 2026-12-17
 
 The admin console manages a realm's users, how they sign in and recover,
