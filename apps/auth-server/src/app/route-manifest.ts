@@ -143,14 +143,19 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'groups',
       'oauthClients',
       'protectedResources',
+      // The state of an identity-provider mapper change: the provider, a
+      // generic one or a plugin's, and its mappers (#713).
+      'realmAuthMethodPlugins',
       'realmBrandLogos',
       'realmScopes',
+      'realmUpstreamProviders',
       'realms',
       'roles',
       'serviceAccounts',
       // The state of a token mapper change and of a realm-file import that
       // reads the realm's mappers (#704).
       'tokenMappers',
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
