@@ -496,8 +496,8 @@ ADR-017 F2b, whichever comes first.
   Test: a node without the scope gets nothing; a node with it gets one vend,
   logged by `jti` without the token, and its commit is owner-authored with
   both trailers; a vend after the leg's end date is refused; a root that names
-  the leg's scope from a browser session older than two minutes is sent to a
-  fresh login in `staging`; storing the token without a passkey assertion is
+  the leg's scope from a browser session older than the realm's step-up window
+  (two minutes by default) is sent to a fresh login in `staging`; storing the token without a passkey assertion is
   refused. ADR-014's P0c authorship test then covers git-host bindings only.
 - **P0c — the display form (§5).** Test: the profile's JSON names the agent
   as `handle@issuer-host`, with the host taken from `JWT_ISSUER`.
