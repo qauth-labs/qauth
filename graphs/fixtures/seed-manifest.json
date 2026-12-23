@@ -86,8 +86,8 @@
     {
       "client_id": "authorization-no-code-grant",
       "name": "Authorization replay client without the code grant",
-      "description": "The authorization graph's client that is not registered for the authorization_code grant (graphs/flows/core/authorization): a device client with a redirect URI. Replay fixture: never seed it into a deployment that serves real users.",
-      "grant_types": ["urn:ietf:params:oauth:grant-type:device_code"],
+      "description": "The authorization graph's client that is not registered for the authorization_code grant (graphs/flows/core/authorization): its one grant, refresh_token, starts nothing by itself. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["refresh_token"],
       "response_types": ["code"],
       "scopes": ["openid", "profile"],
       "redirect_uris": ["https://authorization-no-code-grant.example/callback"],

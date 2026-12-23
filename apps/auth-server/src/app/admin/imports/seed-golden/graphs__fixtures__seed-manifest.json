@@ -215,7 +215,7 @@
     {
       "clientId": "authorization-no-code-grant",
       "name": "Authorization replay client without the code grant",
-      "description": "The authorization graph's client that is not registered for the authorization_code grant (graphs/flows/core/authorization): a device client with a redirect URI. Replay fixture: never seed it into a deployment that serves real users.",
+      "description": "The authorization graph's client that is not registered for the authorization_code grant (graphs/flows/core/authorization): its one grant, refresh_token, starts nothing by itself. Replay fixture: never seed it into a deployment that serves real users.",
       "redirectUris": ["https://authorization-no-code-grant.example/callback"],
       "postLogoutRedirectUris": [],
       "backchannelLogoutUri": null,
@@ -227,7 +227,7 @@
       "idJagTargets": [],
       "requirePkce": true,
       "tokenEndpointAuthMethod": "none",
-      "grantTypes": ["urn:ietf:params:oauth:grant-type:device_code"],
+      "grantTypes": ["refresh_token"],
       "responseTypes": ["code"],
       "isAgent": false,
       "maxAgentMode": null,
