@@ -3495,7 +3495,6 @@ process: "it ships no qauth-plugin.json", with the contract version to install a
 - **A configure may ask for a stored secret again where it did not before**: when it writes out a
   member that decides where the secret goes and was left to its default, or sets a secret the plugin
   routes by, even to the value it had.
-
 - **An `api` process that holds `admin` and not `web`** no longer loads the plugins, so it refuses
   with `403`, as an `api` process on its own does, to register an agent client for an account whose
   primary identity came from a plugin. Give `web` to a process that must take those registrations.
