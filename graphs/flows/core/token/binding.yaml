@@ -1,17 +1,25 @@
 # core.token bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the binding
-# schema, so it adds nothing to bindings-baseline.sarif. Nothing replays it yet, and two things come first:
+# schema, so it adds nothing to bindings-baseline.sarif.
+#
+# Never run it against a deployment that serves real users: its setups give clients a secret, and an account an admin
+# role, and the secret, that account's password and the clients' signing key are all public.
+#
+# Nothing replays it yet, and two things come first:
 #
 # - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
 #   issuer; `issuer`, the same address, which a client assertion names as its audience and a DPoP proof in its htu; and
 #   `databaseUrl` and `cacheUrl`, how a command reaches the server's stores.
 # - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and
 #   sets TOKEN_RATE_LIMIT to `tokenRateLimit` below and DPOP_ENABLED=true. Hybrid signing is on, its default. The
-#   server, its database and its cache are throwaway ones: the scenarios change the realm master.
+#   server, its database and its cache are throwaway ones: the scenarios change the realm master, and a walk that breaks
+#   off leaves its changes there.
 #
 # What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
 # Each event is one request, by the grant it is for; a scenario changes it with `request`. A code or a refresh token is
 # written straight into the store by the scenario's setup, as the endpoint that issues it would leave it, so a scenario
 # says what is wrong with it by the `code…` and `refresh…` vars; the setup first deletes the row an earlier walk left.
+# What a second use of either revokes is seen by sending the newest refresh token afterwards; that the access tokens are
+# refused too is not seen here, as this endpoint takes none.
 # A secret is written the same way, since the seed gives each client a random one. A change of a client is undone in
 # the teardown.
 #
@@ -77,7 +85,7 @@ vars:
   refreshBasis: user
   refreshSessionEnd: 'NULL'
   refreshMillisLeft: 604800000
-  refreshRevoked: false
+  refreshSignIn: 'NULL, NULL' # auth_time, amr
 
   # what a setup and a teardown write, in the realm master, the fixtures' own
   sql:
@@ -93,10 +101,10 @@ vars:
     refreshToken: >-
       DELETE FROM refresh_tokens WHERE token_hash = encode(sha256('{refreshToken}'), 'hex');
       INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_created_at, family_session_expires_at,
-      consent_basis, scopes, resource, expires_at, revoked, revoked_at, revoked_reason, cnf_jkt, created_at)
+      consent_basis, scopes, resource, expires_at, auth_time, amr, cnf_jkt, created_at)
       SELECT encode(sha256('{refreshToken}'), 'hex'), '{refreshUser}', c.id, t.now - 60000, {refreshSessionEnd},
-      '{refreshBasis}', '{refreshScopes}', '{refreshResources}', t.now + {refreshMillisLeft}, {refreshRevoked},
-      CASE WHEN {refreshRevoked} THEN t.now END, CASE WHEN {refreshRevoked} THEN 'rotated' END, {refreshKey},
+      '{refreshBasis}', '{refreshScopes}', '{refreshResources}', t.now + {refreshMillisLeft}, {refreshSignIn},
+      {refreshKey},
       t.now - 60000
       FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
       CROSS JOIN (SELECT (extract(epoch FROM now()) * 1000)::bigint AS now) t WHERE c.client_id = '{refreshClient}'
@@ -141,6 +149,8 @@ vars:
     adminAudience: >-
       UPDATE oauth_clients SET audience = '["urn:qauth:aud:admin:v1-rc.0"]' WHERE client_id = 'token-web'
     noAudience: UPDATE oauth_clients SET audience = NULL WHERE client_id = 'token-web'
+    mlDsaIdTokens: UPDATE oauth_clients SET id_token_signed_response_alg = 'ML-DSA-65' WHERE client_id = 'token-web'
+    realmIdTokens: UPDATE oauth_clients SET id_token_signed_response_alg = NULL WHERE client_id = 'token-web'
     adminGrant: >-
       INSERT INTO admin_grants (user_id, built_in_role, target_realm_id)
       SELECT u.id, 'security-admin', u.realm_id FROM users u WHERE u.id = '0199fa20-5e1a-7000-8000-000000000001'
@@ -1872,7 +1882,7 @@ scenarios:
     walks: [[REDEEM_CODE]]
 
   usedCode:
-    # a code used before
+    # a code the setup has redeemed
     given:
       gate: open
       method: none
@@ -1888,10 +1898,18 @@ scenarios:
       credentials: issuable
       refresh: active
       issuance: issuable
-    vars:
-      codeUsed: true
     setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            client_id: '{client}'
+            code: '{code}'
+            redirect_uri: '{redirectUri}'
+            code_verifier: '{pkce.verifier}'
     walks: [[REDEEM_CODE]]
 
   codeOfDisabledUser:
@@ -2252,7 +2270,7 @@ scenarios:
       refresh: unknown
       issuance: issuable
     vars:
-      refreshToken: 6e6f626f6479206973737565642074686973207265667265736820746f6b656e2e
+      refreshToken: 6e6f626f647920697373756564207468697320726566726573682d746f6b656e
     walks: [[REFRESH_TOKEN]]
 
   tokenOfAnotherClient:
@@ -2329,7 +2347,7 @@ scenarios:
     walks: [[REFRESH_TOKEN]]
 
   rotatedToken:
-    # a refresh token an earlier refresh rotated
+    # a refresh token the setup has refreshed with
     given:
       gate: open
       method: none
@@ -2345,10 +2363,98 @@ scenarios:
       credentials: issuable
       refresh: rotated
       issuance: issuable
-    vars:
-      refreshRevoked: true
     setup:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: refresh_token
+            client_id: '{client}'
+            refresh_token: '{refreshToken}'
+    walks: [[REFRESH_TOKEN]]
+
+  newestTokenOfReplayedFamily:
+    # the newest token of a family, once an older one of it was used twice: the replay ended the family
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: rotated
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: refresh_token
+            client_id: '{client}'
+            refresh_token: '{refreshToken}'
+        keep: { newestToken: body.refresh_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: refresh_token
+            client_id: '{client}'
+            refresh_token: '{refreshToken}'
+    request:
+      form:
+        refresh_token: '{newestToken}'
+    walks: [[REFRESH_TOKEN]]
+
+  tokenOfReplayedCode:
+    # the refresh token a code gave, once the code was used twice
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: rotated
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            client_id: '{client}'
+            code: '{code}'
+            redirect_uri: '{redirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { startedToken: body.refresh_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            client_id: '{client}'
+            code: '{code}'
+            redirect_uri: '{redirectUri}'
+            code_verifier: '{pkce.verifier}'
+    request:
+      form:
+        refresh_token: '{startedToken}'
     walks: [[REFRESH_TOKEN]]
 
   endedFamily:
@@ -2675,6 +2781,54 @@ scenarios:
         client_assertion_type: '{assertionType}'
     walks: [[REFRESH_TOKEN]]
 
+  adminScopesOfUnboundToken:
+    # an admin scope alone, with a proof, for a token that is bound to no DPoP key
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminScopesUnbindable
+    vars:
+      refreshClient: token-admin
+      refreshScopes: '["openid", "qauth:admin:read"]'
+      refreshSignIn: t.now - 60000, '["pop"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { proof: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+    request:
+      headers: { DPoP: '{proof}' }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+        scope: qauth:admin:read
+    walks: [[REFRESH_TOKEN]]
+
   adminAudienceWithoutKey:
     # the admin API, for a client that lists it and does not sign assertions
     given:
@@ -2993,6 +3147,55 @@ scenarios:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
     walks: [[REDEEM_CODE]]
 
+  resourceWithoutKey:
+    # a resource whose tokens are signed with ML-DSA-65: a realm has no such key until its operator makes one
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: signingKeyMissing
+    vars:
+      client: authorization-resources
+      codeClient: authorization-resources
+      codeResources: '["https://authorization-ml-dsa.example/mcp"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  idTokenWithoutKey:
+    # a client whose ID tokens are signed with ML-DSA-65, which the realm has no key of
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: idTokenKeyMissing
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mlDsaIdTokens}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmIdTokens}']
+    walks: [[REDEEM_CODE]]
+
   fullHashingQueue:
     given:
       gate: open
@@ -3148,44 +3351,6 @@ scenarios:
     skip: >-
       no fixture has an active service account: the admin API makes one, with an account of its own
 
-  resourceWithoutKey:
-    given:
-      gate: open
-      method: none
-      mechanisms: single
-      secret: matches
-      assertion: good
-      publicClient: known
-      proof: passes
-      environment: strict
-      code: redeemable
-      openid: true
-      family: started
-      credentials: issuable
-      refresh: active
-      issuance: signingKeyMissing
-    skip: >-
-      the keys of the realm are those the server makes when it starts, and a scenario writes none
-
-  idTokenWithoutKey:
-    given:
-      gate: open
-      method: none
-      mechanisms: single
-      secret: matches
-      assertion: good
-      publicClient: known
-      proof: passes
-      environment: strict
-      code: redeemable
-      openid: true
-      family: started
-      credentials: issuable
-      refresh: active
-      issuance: idTokenKeyMissing
-    skip: >-
-      the keys of the realm are those the server makes when it starts, and a scenario writes none
-
   adminSignedInWithoutPasskey:
     given:
       gate: open
@@ -3240,24 +3405,5 @@ scenarios:
       credentials: issuable
       refresh: active
       issuance: adminAudienceDpopOff
-    skip: >-
-      the server of the replay runs with DPOP_ENABLED=true
-
-  adminScopesWithDpopOff:
-    given:
-      gate: open
-      method: assertion
-      mechanisms: single
-      secret: matches
-      assertion: good
-      publicClient: known
-      proof: passes
-      environment: strict
-      code: redeemable
-      openid: false
-      family: started
-      credentials: issuable
-      refresh: active
-      issuance: adminScopesDpopOff
     skip: >-
       the server of the replay runs with DPOP_ENABLED=true

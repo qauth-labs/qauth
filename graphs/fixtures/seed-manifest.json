@@ -189,10 +189,10 @@
     {
       "client_id": "token-admin",
       "name": "Token replay client of the admin API",
-      "description": "The token graph's client whose audience is the admin API, with the same example key. Replay fixture: never seed it into a deployment that serves real users.",
+      "description": "The token graph's client whose audience is the admin API, with the same example key, whose private half is public. Replay fixture: never seed it into a deployment that serves real users.",
       "grant_types": ["authorization_code", "refresh_token"],
       "response_types": ["code"],
-      "scopes": ["openid"],
+      "scopes": ["openid", "qauth:admin:read"],
       "redirect_uris": ["https://token-admin.example/callback"],
       "require_pkce": true,
       "token_endpoint_auth_method": "private_key_jwt",
