@@ -124,10 +124,26 @@ const groupModel: z.ZodType<KeycloakGroup> = z.lazy(() =>
 );
 
 /**
- * `UserRepresentation`, as far as the report counts users, what a user's roles
- * come from, and the names of the attributes the mappers may read.
+ * `CredentialRepresentation`. Keycloak keeps what matters of it in two JSON
+ * texts, which `password-hash.ts` reads.
  */
+const credentialModel = z.looseObject({
+  type: text(),
+  credentialData: text(),
+  secretData: text(),
+});
+
+/** `UserRepresentation`, as far as `users.ts` reads it. */
 const userModel = z.looseObject({
+  id: text(),
+  email: text(),
+  emailVerified: flag(),
+  firstName: text(),
+  lastName: text(),
+  enabled: flag(),
+  /** The directory, or other user store, that holds the person. */
+  federationLink: text(),
+  credentials: z.array(credentialModel).nullish(),
   serviceAccountClientId: text(),
   realmRoles: texts(),
   clientRoles: clientRoles(),
@@ -229,6 +245,7 @@ export const usersFileModel = z.looseObject({
 export type KeycloakRealm = z.output<typeof realmModel>;
 export type KeycloakClient = z.output<typeof clientModel>;
 export type KeycloakUser = z.output<typeof userModel>;
+export type KeycloakCredential = z.output<typeof credentialModel>;
 export type KeycloakClientScope = z.output<typeof clientScopeModel>;
 export type KeycloakProtocolMapper = z.output<typeof protocolMapperModel>;
 export type KeycloakRole = z.output<typeof roleModel>;

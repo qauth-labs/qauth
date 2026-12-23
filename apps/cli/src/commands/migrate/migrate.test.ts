@@ -1,7 +1,16 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { pbkdf2Sync } from 'node:crypto';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { verify } from '@node-rs/argon2';
 import { safeParseRealmFile } from '@qauth-labs/realm-file';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -9,12 +18,15 @@ import { runCli } from '../../cli';
 import { EXIT } from '../../exit-codes';
 import { testRuntime } from '../../testing/fake-server';
 import type { ClientReport, MigrationReport, ReportLine } from './keycloak/report';
+import type { UserRecord } from './keycloak/users';
 
 /**
  * `qauth migrate keycloak` (#1337) on whole exports: the realm `acme` as
  * Keycloak 24, 25 and 26 export it, each in another layout, and as the admin
  * console of 26 does. Every secret in them is made up, and starts with
- * `fixture-only-`. The rules' edge cases are in the tests of `keycloak/`.
+ * `fixture-only-`, but for the password hashes: those are real ones, of
+ * `fixture-only-password-<name>`. The rules' edge cases are in the tests of
+ * `keycloak/`.
  */
 
 const FIXTURES = join(__dirname, '..', '..', '..', 'fixtures', 'keycloak');
@@ -42,15 +54,22 @@ interface Output {
   readonly file: Record<string, unknown> & { clients: Record<string, unknown>[] };
   readonly report: MigrationReport;
   readonly markdown: string;
-  /** Everything the command wrote, to the disk and to the terminal. */
+  readonly users: readonly UserRecord[];
+  /** Everything the command wrote, to the disk and to the terminal, but for the users file. */
   readonly everything: string;
 }
+
+/** The files the command writes for an export with people. */
+const FILES = ['realm.json', 'report.json', 'report.md', 'users.jsonl'];
 
 async function converted(fixture: string, ...flags: string[]): Promise<Output> {
   const out = join(newDirectory(), 'out');
   const run = await migrate([join(FIXTURES, fixture), '--realm', 'acme', '--out', out, ...flags]);
   expect(run.code, run.stderr).toBe(EXIT.ok);
-  expect(readdirSync(out).sort()).toEqual(['realm.json', 'report.json', 'report.md']);
+  // A partial export has no people, so no users file.
+  const usersPath = join(out, 'users.jsonl');
+  const people = fixture !== PARTIAL;
+  expect(readdirSync(out).sort()).toEqual(people ? FILES : FILES.slice(0, 3));
   const [realm, json, markdown] = ['realm.json', 'report.json', 'report.md'].map((name) =>
     readFileSync(join(out, name), 'utf8')
   );
@@ -58,6 +77,12 @@ async function converted(fixture: string, ...flags: string[]): Promise<Output> {
     file: JSON.parse(realm) as Output['file'],
     report: JSON.parse(json) as MigrationReport,
     markdown,
+    users: people
+      ? readFileSync(usersPath, 'utf8')
+          .trimEnd()
+          .split('\n')
+          .map((line) => JSON.parse(line) as UserRecord)
+      : [],
     everything: [realm, json, markdown, run.stdout, run.stderr].join('\n'),
   };
 }
@@ -133,6 +158,28 @@ function peopleOf(fixture: string): [name: string, person: Person, federated: bo
 const EFFECTIVE_ROLES = JSON.parse(
   readFileSync(join(FIXTURES, 'effective-roles.json'), 'utf8')
 ) as Record<string, string[]>;
+
+/** The kind of hash each person of a fixture has: jane, then omar. */
+const HASHES: Readonly<Record<string, readonly string[]>> = {
+  'keycloak-24.json': ['pbkdf2-sha512', 'pbkdf2-sha256'],
+  'keycloak-25': ['argon2id', 'pbkdf2-sha1'],
+  'keycloak-26.json': ['argon2id', 'pbkdf2-sha256'],
+};
+
+/** Whether `hash`, in the form of the users file, is of `password`. PBKDF2 as #1342 defines its form. */
+async function verifies(hash: string, password: string): Promise<boolean> {
+  const pbkdf2 = /^\$pbkdf2-(sha\d+)\$i=(\d+)\$([^$]+)\$([^$]+)$/.exec(hash);
+  if (pbkdf2 === null) return verify(hash, password);
+  const [digest, iterations, salt, tag] = pbkdf2.slice(1) as [string, string, string, string];
+  const expected = Buffer.from(tag, 'base64');
+  return pbkdf2Sync(
+    password,
+    Buffer.from(salt, 'base64'),
+    Number(iterations),
+    expected.length,
+    digest
+  ).equals(expected);
+}
 
 // The command loads the converter when it runs. Load it here, so that the first
 // test does not spend its own time on it.
@@ -373,11 +420,7 @@ describe.each(EXPORTS)(
       expect(status('billing', 'attributes["id.token.signed.response.alg"]')).toBe('changed');
       // What a later issue converts.
       expect(lineOf(report.realm, 'identityProviders["partner"]').issue).toBe(1339);
-      expect(lineOf(report.realm, 'users')).toMatchObject({
-        status: 'unsupported',
-        value: 2,
-        issue: 1341,
-      });
+      expect(lineOf(report.realm, 'users.realmRoles').issue).toBe(1343);
       // What the realm holds for one client is among the client's lines.
       expect(status('orders', 'serviceAccount.roles')).toBe('needs-operator');
       expect(status('web-app', 'clientScopeMappings')).toBe('dropped');
@@ -480,6 +523,43 @@ describe.each(EXPORTS)(
       }
     });
 
+    it('writes a record for each person, whose hash verifies their password (#1341)', async () => {
+      const { report, users } = await converted(fixture);
+      const people = textsOf(fixture)
+        .flatMap((text) => [JSON.parse(text)].flat() as Record<string, unknown>[])
+        .filter((document) => document['realm'] === 'acme')
+        .flatMap((document) => (document['users'] ?? []) as Record<string, unknown>[])
+        .filter((user) => user['serviceAccountClientId'] === undefined);
+      expect(users).toEqual(
+        people.map((user) => ({
+          email: user['email'],
+          identity_proved: user['emailVerified'],
+          password_hash: expect.stringMatching(/^\$/),
+          source_subject: user['id'],
+          id: user['id'],
+          first_name: user['firstName'],
+          last_name: user['lastName'],
+        }))
+      );
+      for (const [index, { username }] of (people as { username: string }[]).entries()) {
+        const hash = users[index]?.password_hash as string;
+        await expect(verifies(hash, `fixture-only-password-${username}`)).resolves.toBe(true);
+        await expect(verifies(hash, 'fixture-only-password')).resolves.toBe(false);
+      }
+      expect(
+        users.map(({ password_hash }) => /^\$([a-z0-9-]+)\$/.exec(password_hash)?.[1])
+      ).toEqual(HASHES[fixture]);
+      expect(lineOf(report.realm, 'users')).toMatchObject({
+        status: 'mapped',
+        value: 2,
+        target: 'users.jsonl',
+      });
+      expect(lineOf(report.realm, 'users.serviceAccountClientId')).toMatchObject({
+        status: 'dropped',
+        value: 2,
+      });
+    });
+
     it("skips Keycloak's own clients, with a line for each", async () => {
       const { file, report } = await converted(fixture);
       const own = [
@@ -501,7 +581,7 @@ describe.each(EXPORTS)(
     });
 
     it('copies no secret, and names each one an app or a server needs', async () => {
-      const { everything, report } = await converted(fixture);
+      const { everything, report, users } = await converted(fixture);
       const secrets = textsOf(fixture).flatMap((text) => secretsOf(JSON.parse(text)));
       // Five clients, the SMTP server, the identity provider and a key provider hold one.
       expect(secrets.length).toBeGreaterThanOrEqual(8);
@@ -509,6 +589,10 @@ describe.each(EXPORTS)(
       // Nor any other made-up secret: password hashes, private keys, LDAP and SMS credentials.
       expect(textsOf(fixture).join('')).toContain('fixture-only-realm-private-key');
       expect(everything).not.toContain('fixture-only-');
+      // The hashes, and their salts, are in the users file alone.
+      const hashed = users.flatMap(({ password_hash }) => password_hash.split('$').slice(-2));
+      expect(hashed).toHaveLength(4);
+      for (const text of hashed) expect(everything).not.toContain(text);
 
       for (const [client, element] of [
         ['orders', 'secret'],
@@ -592,7 +676,7 @@ describe('qauth migrate keycloak, the command', () => {
     const out = newDirectory();
     const run = await migrate([FULL, '--realm', 'acme', '--out', out, '--strict']);
     expect(run.code).toBe(EXIT.incomplete);
-    expect(readdirSync(out).sort()).toEqual(['realm.json', 'report.json', 'report.md']);
+    expect(readdirSync(out).sort()).toEqual(FILES);
   });
 
   it('exits 0 with --strict when nothing is', async () => {
@@ -616,16 +700,63 @@ describe('qauth migrate keycloak, the command', () => {
     expect(run.code, run.stderr).toBe(EXIT.ok);
   });
 
-  it.each(['realm.json', 'report.json', 'report.md'])(
-    'replaces no %s, and writes no file beside it',
-    async (name) => {
-      const out = newDirectory();
-      writeFileSync(join(out, name), 'edited by hand');
-      const run = await migrate([FULL, '--realm', 'acme', '--out', out]);
-      expect(run.code).toBe(EXIT.error);
-      expect(run.stderr).toContain('is there already');
-      expect(readFileSync(join(out, name), 'utf8')).toBe('edited by hand');
-      expect(readdirSync(out)).toEqual([name]);
+  it.each(FILES)('replaces no %s, and writes no file beside it', async (name) => {
+    const out = newDirectory();
+    writeFileSync(join(out, name), 'edited by hand');
+    const run = await migrate([FULL, '--realm', 'acme', '--out', out]);
+    expect(run.code).toBe(EXIT.error);
+    expect(run.stderr).toContain('is there already');
+    expect(readFileSync(join(out, name), 'utf8')).toBe('edited by hand');
+    expect(readdirSync(out)).toEqual([name]);
+  });
+
+  it('lets nobody else read the users file, and says that it holds hashes', async () => {
+    const out = join(newDirectory(), 'out');
+    const { stdout } = await migrate([FULL, '--realm', 'acme', '--out', out]);
+    expect(statSync(join(out, 'users.jsonl')).mode & 0o777).toBe(0o600);
+    expect(stdout).toContain('People in users.jsonl: 2 of 2.');
+    expect(stdout).toContain('holds the hashes of their passwords');
+  });
+
+  it('writes no users file when nobody can be imported, and says so', async () => {
+    const path = join(newDirectory(), 'export.json');
+    writeFileSync(
+      path,
+      JSON.stringify({ realm: 'small', clients: [], users: [{ username: 'jane' }] })
+    );
+    const out = join(newDirectory(), 'out');
+    const run = await migrate([path, '--realm', 'small', '--out', out]);
+    expect(run.code, run.stderr).toBe(EXIT.ok);
+    expect(existsSync(join(out, 'users.jsonl'))).toBe(false);
+    expect(run.stdout).toContain('People in users.jsonl: 0 of 1.');
+  });
+
+  it('writes no id with --new-ids, and keeps the one in Keycloak as the source subject', async () => {
+    const kept = await converted('keycloak-26.json');
+    const { users, report } = await converted('keycloak-26.json', '--new-ids');
+    expect(users).toEqual(kept.users.map((user) => ({ ...user, id: undefined })));
+    expect(users.filter((user) => 'id' in user)).toEqual([]);
+    expect(users.map((user) => user.source_subject)).toEqual(kept.users.map((user) => user.id));
+    expect(lineOf(report.realm, 'users')).toMatchObject({ status: 'changed', value: 2 });
+  });
+
+  it('writes the padding of --keycloak-max-padding-length into each PBKDF2 hash', async () => {
+    const { users } = await converted('keycloak-26.json', '--keycloak-max-padding-length', '14');
+    expect(users.map(({ password_hash }) => password_hash.split('$').slice(1, -2))).toEqual([
+      ['argon2id', 'v=19', 'm=7168,t=5,p=1'],
+      ['pbkdf2-sha256', 'i=27500,pad=14'],
+    ]);
+  });
+
+  it.each(['', '-1', '14.5', '1e3', 'fips', '10000'])(
+    'refuses %j as a padding length',
+    async (length) => {
+      const out = join(newDirectory(), 'out');
+      const flag = `--keycloak-max-padding-length=${length}`;
+      const run = await migrate([FULL, '--realm', 'acme', '--out', out, flag]);
+      expect(run.code).toBe(EXIT.usage);
+      expect(run.stderr).toContain('--keycloak-max-padding-length');
+      expect(existsSync(out)).toBe(false);
     }
   );
 

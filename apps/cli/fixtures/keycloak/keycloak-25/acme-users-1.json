@@ -2,7 +2,7 @@
   "realm": "acme",
   "users": [
     {
-      "id": "user-3",
+      "id": "0e9d8c7b-6a5f-4e3d-a2b1-c0d9e8f7a6b5",
       "username": "service-account-orders",
       "emailVerified": false,
       "createdTimestamp": 1700000000000,
@@ -20,7 +20,7 @@
       "groups": []
     },
     {
-      "id": "user-4",
+      "id": "d4a7f1e2-3b6c-4908-b5d1-7e8f9a0b1c2d",
       "username": "service-account-reports",
       "emailVerified": false,
       "createdTimestamp": 1700000000000,

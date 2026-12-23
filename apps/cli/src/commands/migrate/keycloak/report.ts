@@ -20,7 +20,7 @@ export const STATUSES = Object.freeze({
   unsupported: 'QAuth cannot do this yet, or this converter cannot carry it over yet.',
   'needs-secret': 'A secret. It stays in the export; set a new one, or this one, in QAuth.',
   changed: 'Carried over, but it works differently. The line says how.',
-  mapped: 'Carried over to realm.json.',
+  mapped: 'Carried over, to realm.json or to users.jsonl.',
   dropped: 'Not carried over, on purpose. The line says why.',
 } as const);
 
@@ -38,7 +38,7 @@ export interface Finding {
   readonly detail: string;
   /** The element's value in the export, when it helps the reader. Never a secret. */
   readonly value?: string | number | boolean;
-  /** Where it went in `realm.json`. */
+  /** Where it went in `realm.json`, or `users.jsonl` for the people. */
   readonly target?: string;
   /** The issue of qauth-labs/qauth that would carry it over. */
   readonly issue?: number;
@@ -166,6 +166,7 @@ export function renderReportMarkdown(report: MigrationReport): string {
       'Read `qauth realm diff` before you import it, since the import sets them all.',
       'Import it without `--prune`: that deletes what the realm has and the file leaves out, and the file leaves out what this report says is not in it.',
       'No client secret, password, hash or private key of the export is in `realm.json` or in this report.',
+      '`users.jsonl`, when the export has people QAuth can import, holds their addresses and the hashes of their passwords: guard it like a password, commit it nowhere, and delete it once `db:import-users` has read it.',
       'The converter cannot know a secret that somebody wrote in a text of their own, such as the description or an attribute of a group: read those before you commit `realm.json`.',
     ].join('\n'),
     [
