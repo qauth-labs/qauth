@@ -105,6 +105,7 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
             method: { ...fixturePluginMethod({ type }), start },
             hidden: true,
             marksVerified: true,
+            trust: 't'.repeat(43),
             mapperKey: { providerType: type },
             context: async () => ({}),
           }

@@ -224,7 +224,7 @@ export const upstream = defineStep({
         icon: uriMatching(
           2048,
           `^https://${URI_CHARACTERS}+$`,
-          'An absolute `https` URL on the realm origin of a PNG icon for the button. Nothing supplies one yet (#714).'
+          'An absolute `https` URL on the realm origin of the PNG icon an admin gave the provider, for the button; none when it has none (#714).'
         ).optional(),
       }),
       1,

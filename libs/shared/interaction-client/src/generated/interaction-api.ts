@@ -771,7 +771,7 @@ export interface UpstreamParams {
     provider: string;
     /** The provider’s name as the operator set it, for its button. */
     name: string;
-    /** An absolute `https` URL on the realm origin of a PNG icon for the button. Nothing supplies one yet (#714). */
+    /** An absolute `https` URL on the realm origin of the PNG icon an admin gave the provider, for the button; none when it has none (#714). */
     icon?: string;
   }>;
   /** With an `error`, the provider it is about (#1081): the one the person picked, which did not sign them in or could not be started. It may be one the list does not show, such as a provider the operator hides that the authorization request routed to. Absent without an `error`. */

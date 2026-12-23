@@ -271,6 +271,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/interaction-document'),
   },
   {
+    // The icon a provider's button shows (#714): an image, and no sign-in.
+    module: 'interaction-upstream-icon',
+    roles: ['web'],
+    plugins: [],
+    repositories: ['upstreamProviderIcons'],
+    load: () => import('./routes/interaction-upstream-icon'),
+  },
+  {
     // The start of an upstream provider an authorization request routes to
     // (#639, #709).
     module: 'interaction-upstream',

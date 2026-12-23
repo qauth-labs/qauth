@@ -197,6 +197,8 @@ describe('what each role loads (the boot-time list)', () => {
       'tokenMappers',
       // The identity-provider mapper operations (#713).
       'upstreamProviderMappers',
+      // The icons the upstream provider operations store (#714).
+      'upstreamProviderIcons',
       // Whether a caller, or a would-be approver, is a service account (#522).
       'serviceAccounts',
       // The webhook subscription operations (#537).

@@ -10,6 +10,7 @@ import {
   unlinkUpstreamIdentity,
   type UpstreamLinkServer,
 } from './upstream-links';
+import { upstreamProviderTrustOf } from './upstream-provider-trust';
 import { emitUserEvent } from './user-events';
 
 vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => undefined) }));
@@ -38,6 +39,12 @@ const OTHER = '0190f0e0-0000-7000-8000-000000000002';
 const EMAIL = 'ada@example.com';
 const IDENTITY = { provider: 'oidc_corp', externalSub: 'corp-user-1', iss: 'https://idp.example' };
 const TX = { transaction: 'tx' };
+/** The realm's row of the provider (#714): what an identity it proved stands on. */
+const PROVIDER_ROW = { id: 'provider-1', config: { issuer: 'https://idp.example' } };
+const HELD: Record<string, (...args: never[]) => unknown> = {
+  'realmUpstreamProviders.lockTrust': async () => undefined,
+  'realmUpstreamProviders.find': async () => PROVIDER_ROW,
+};
 
 /** One repository call: `<repository>.<method>` and its arguments. */
 interface Call {
@@ -50,7 +57,8 @@ interface Call {
  * `answers` names: any other read fails the test, so the calls a path makes
  * are exactly the ones listed.
  */
-function recordingServer(answers: Record<string, (...args: never[]) => unknown>) {
+function recordingServer(given: Record<string, (...args: never[]) => unknown>) {
+  const answers = { ...HELD, ...given };
   const calls: Call[] = [];
   const repositories = new Proxy(
     {},
@@ -136,6 +144,9 @@ describe('linkUpstreamIdentity (#670)', () => {
 
     expect(result).toEqual({ kind: 'linked', credentialId: 'cred-upstream', created: true });
     expect(calls).toEqual([
+      // What the provider trusts, held before any row is locked (#714).
+      { name: 'realmUpstreamProviders.lockTrust', args: [REALM_ID, 'oidc_corp', 'use', TX] },
+      { name: 'realmUpstreamProviders.find', args: [REALM_ID, 'oidc_corp', TX] },
       { name: 'userCredentials.lockUser', args: [REALM_ID, OWNER, TX] },
       { name: 'users.findById', args: [REALM_ID, OWNER, TX] },
       {
@@ -245,6 +256,38 @@ describe('linkUpstreamIdentity (#670)', () => {
       { provider: 'oidc_corp', reason },
       expect.objectContaining({ realmId: REALM_ID, userId: OWNER })
     );
+  });
+
+  it.each([
+    [
+      'the provider trusts another key set since it proved the identity (#714)',
+      {
+        id: 'provider-1',
+        config: {
+          issuer: 'https://idp.example',
+          endpoints: { jwks: 'https://a.example/jwks', token: 'https://a.example/token' },
+        },
+      },
+    ],
+    ['the provider was deleted and created again (#714)', { ...PROVIDER_ROW, id: 'provider-2' }],
+    ['the provider was deleted (#714)', undefined],
+  ])('attaches nothing once %s', async (_change, row) => {
+    const { server, calls } = recordingServer({ 'realmUpstreamProviders.find': async () => row });
+    const { mailer: notices, sendUncounted } = mailer();
+
+    expect(
+      await linkUpstreamIdentity(server, request, {
+        realm: REALM,
+        userId: OWNER,
+        identity: { ...IDENTITY, trust: upstreamProviderTrustOf(PROVIDER_ROW) },
+        providerName: 'Corp',
+        clientId: 'portal',
+        mailer: notices,
+      })
+    ).toEqual({ kind: 'refused', reason: 'account_unavailable' });
+
+    expect(calls.some((call) => call.name.startsWith('userCredentials.'))).toBe(false);
+    expect(sendUncounted).not.toHaveBeenCalled();
   });
 
   it('links an account that was disabled once and enabled again, since its sign-in just proved it', async () => {

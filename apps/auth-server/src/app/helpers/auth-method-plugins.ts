@@ -424,8 +424,19 @@ export async function authMethodPluginEnabledIn(
   realmId: string,
   plugin: AuthMethodPluginIdentity
 ): Promise<boolean> {
+  return (await enabledAuthMethodPluginState(fastify, realmId, plugin)) !== undefined;
+}
+
+/** The realm's state of the plugin while it has it on ({@link authMethodPluginEnabledIn}). */
+export async function enabledAuthMethodPluginState(
+  fastify: Pick<FastifyInstance, 'repositories'>,
+  realmId: string,
+  plugin: AuthMethodPluginIdentity
+): Promise<RealmAuthMethodPlugin | undefined> {
   const row = await fastify.repositories.realmAuthMethodPlugins.find(realmId, plugin.id);
-  return row?.enabled === true && authMethodPluginStateMismatch(plugin, row) === null;
+  return row?.enabled === true && authMethodPluginStateMismatch(plugin, row) === null
+    ? row
+    : undefined;
 }
 
 /**

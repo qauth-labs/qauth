@@ -95,7 +95,7 @@ const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * the optional `restartNotice` (#1081), and the optional `traceId` (#1106),
  * and the optional `locale` (#1365), and the optional `noticeRetryAfter`
  * (#1369), and the optional `walletFlow` (#620), and the optional `mapped` of
- * an upstream link (#713).
+ * an upstream link (#713), and its optional `trust` (#714).
  */
 export const INTERACTION_RECORD_VERSION = 2;
 
@@ -273,6 +273,16 @@ const linkedIdentityFields = {
   externalSub: z.string().min(1).max(255),
   /** The issuer that named the subject. */
   iss: z.string().min(1).max(2048),
+  /**
+   * What the provider trusted when it proved the identity (#714,
+   * `upstream-provider-trust.ts`): the identity joins no account once that
+   * changed. Joined version 2 without a new version: a record without it is
+   * taken while the provider exists.
+   */
+  trust: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
 };
 
 /**

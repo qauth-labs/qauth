@@ -78,6 +78,7 @@ import { finishHeldUpstreamLink, type UpstreamLinkRefusal } from './upstream-lin
 import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { mappedUpstreamAttributes } from './upstream-mappers';
 import { sendUpstreamPage, upstreamErrorPage, upstreamWaitingPage } from './upstream-pages';
+import { holdUpstreamProviderTrust } from './upstream-provider-trust';
 import {
   allowedUpstreamProvider,
   type RealmUpstreamProviderOf,
@@ -592,6 +593,9 @@ function newAccountRefusal(
  * still takes it, never verified; under the name of one of the provider's own
  * attributes, the mapped value is the one stored. What a mapper gave never
  * keeps the account from being created: a write of it that fails is logged.
+ *
+ * `trust` is what the provider trusted when it proved the identity (#714): no
+ * account is created once that changed.
  */
 export async function resolveUpstreamAccount(
   fastify: FastifyInstance,
@@ -600,6 +604,7 @@ export async function resolveUpstreamAccount(
   provider: RealmUpstreamProviderOf,
   subject: UpstreamSubject,
   attributes: readonly KeptUpstreamAttribute[],
+  trust: string | undefined,
   mapped: readonly KeptMappedAttribute[] = []
 ): Promise<ResolvedAccount> {
   const { repositories } = fastify;
@@ -613,6 +618,7 @@ export async function resolveUpstreamAccount(
     if (refusal !== null) return { kind: 'refused', reason: refusal };
     try {
       const userId = await fastify.db.transaction(async (tx) => {
+        if (!(await holdUpstreamProviderTrust(fastify, realm.id, type, trust, tx))) return null;
         // The provider's identity is the account's primary identity (#846).
         const user = await repositories.users.create(
           { realmId: realm.id },
@@ -659,6 +665,7 @@ export async function resolveUpstreamAccount(
         );
         return user.id;
       });
+      if (userId === null) return { kind: 'refused', reason: 'upstream_unavailable' };
       return {
         kind: 'account',
         userId,
@@ -740,6 +747,7 @@ export async function decideUpstreamLinkChoice(
     name: link.name,
     externalSub: link.externalSub,
     iss: link.iss,
+    ...(link.trust === undefined ? {} : { trust: link.trust }),
     ...(link.mapped === undefined ? {} : { mapped: link.mapped }),
   };
   try {
@@ -769,6 +777,7 @@ export async function decideUpstreamLinkChoice(
       provider,
       { externalSub: link.externalSub, iss: link.iss },
       link.attributes,
+      link.trust,
       link.mapped
     );
     if (account.kind === 'refused') {
@@ -888,6 +897,8 @@ export function upstreamRouteHost(
   const { catalog } = parts;
   /** The pending sign-in each request took, for its completion. */
   const takenBy = new WeakMap<FastifyRequest, PendingUpstreamSignIn>();
+  /** What the provider trusted in the context each request verified its response with (#714). */
+  const verifiedUnder = new WeakMap<FastifyRequest, string>();
 
   /**
    * The provider of `method`'s type in the request's realm, while it is on.
@@ -1050,6 +1061,9 @@ export function upstreamRouteHost(
       });
     }
     if (provider === undefined || !allowed) return refuse('upstream_unavailable');
+    // An admin changed what the provider trusts while this response was
+    // verified (#714): it proves nobody under the provider as it is now.
+    if (verifiedUnder.get(request) !== provider.trust) return refuse('upstream_unavailable');
 
     const subject = subjectOf(completion.identity);
     if (subject === undefined) return refuse('invalid_response');
@@ -1127,6 +1141,7 @@ export function upstreamRouteHost(
                 provider: type,
                 name: provider.entry.name,
                 ...subject,
+                trust: provider.trust,
                 ...(await keptMapped(provider, claims, [])),
               }
             );
@@ -1152,6 +1167,7 @@ export function upstreamRouteHost(
                 provider: type,
                 name: provider.entry.name,
                 ...subject,
+                trust: provider.trust,
                 create,
                 attributes: kept,
                 // For the account either choice leads to.
@@ -1298,6 +1314,7 @@ export function upstreamRouteHost(
       if (provider === undefined) {
         throw new Error(`The AuthMethod ${method.type} is not an enabled provider of the realm`);
       }
+      verifiedUnder.set(request, provider.trust);
       return provider.context(request);
     },
     async peekTransaction(method: AuthMethod, request: FastifyRequest, binding?: string) {

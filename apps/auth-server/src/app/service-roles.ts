@@ -204,6 +204,8 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       // The identity-provider mapper operations (#713): list, add, change and
       // remove a mapper of an upstream provider.
       'upstreamProviderMappers',
+      // The icons the upstream provider operations store (#714).
+      'upstreamProviderIcons',
     ],
   },
   signer: {
