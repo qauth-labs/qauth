@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Import of users from another identity provider** ([#648], ADR-017
+  Decision 12). `db:import-users` creates password accounts in a realm from a
+  file of JSON records, directly on the database, and takes over their Argon2id
+  hashes, so people sign in with the password they already have. A record with
+  any other hash is refused and listed in the report; that person signs in
+  through upstream OpenID Connect. The address is verified only when the record
+  says the source proved the account's identity; without it the account is
+  unclaimed. The report maps each source subject to the new `sub`, and never
+  names the account of an address registered here before. The accounts are
+  written in batches of one transaction each, each account with a new admin
+  event, `user.imported`, that holds the source subject and never the address
+  or the hash. `--dry-run` writes only the report, and a rerun creates no
+  second account. The guide is "Migrating users".
 - **The ceremony app's device code screens** ([#661], ADR-020 §3, ADR-019
   Decision 6). The bundled ceremony app can now approve a device
   authorization. "Enter the code from your device" takes the code in one
@@ -9252,6 +9265,7 @@ It adds migrations 0068 and 0069.
 [#645]: https://github.com/qauth-labs/qauth/issues/645
 [#646]: https://github.com/qauth-labs/qauth/issues/646
 [#647]: https://github.com/qauth-labs/qauth/issues/647
+[#648]: https://github.com/qauth-labs/qauth/issues/648
 [#649]: https://github.com/qauth-labs/qauth/issues/649
 [#650]: https://github.com/qauth-labs/qauth/issues/650
 [#651]: https://github.com/qauth-labs/qauth/issues/651

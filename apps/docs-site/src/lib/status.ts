@@ -449,6 +449,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
   },
   {
+    id: 'user-import',
+    feature: 'User import from another identity provider',
+    state: 'shipped',
+    summary:
+      "An operator moves password accounts in from another identity provider with `db:import-users` (#648, ADR-017 Decision 12), on a host that holds the database credentials. It takes over Argon2id hashes only, so people sign in with the password they already have; a record with any other hash is listed in the report, and that person signs in through upstream OpenID Connect. An address counts as verified only when the source proved the account's identity. The report maps each source subject to the new `sub`, each account is recorded as `user.imported`, `--dry-run` writes nothing to the database, and a rerun creates no second account.",
+  },
+  {
     id: 'admin-roles-groups',
     feature: 'Roles and groups',
     state: 'shipped',

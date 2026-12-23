@@ -646,7 +646,9 @@ created it, nobody ever proved its address with a mailed code or link, and no
 operator [verified](#verify-an-account) it. Anyone may have created it, the
 address's owner or someone else. Its address belongs to whoever proves the
 mailbox first ([ADR-017](/reference/records/adr/017-first-party-login/),
-Decision 8; [#641](https://github.com/qauth-labs/qauth/issues/641)).
+Decision 8; [#641](https://github.com/qauth-labs/qauth/issues/641)). An
+account [imported from another provider](/operate/importing-users/) that had
+not proved its identity is one too.
 
 The first proof of the address's mailbox on the hosted pages ends the account:
 the 8-digit code of a [registration](/integrate/oauth-flow/#registration-promptcreate)
