@@ -5,12 +5,16 @@ import { join } from 'node:path';
 import { type Conversion, convertKeycloakRealm } from '../commands/migrate/keycloak/convert';
 import { readKeycloakExport } from '../commands/migrate/keycloak/read-export';
 import type { ReportLine } from '../commands/migrate/keycloak/report';
+import type { UserOptions } from '../commands/migrate/keycloak/users';
 
 /** Convert the realm `acme` with `members`, as a file of a full export (#1337). */
-export async function convertRealm(members: Record<string, unknown>): Promise<Conversion> {
+export async function convertRealm(
+  members: Record<string, unknown>,
+  options?: UserOptions
+): Promise<Conversion> {
   const path = join(mkdtempSync(join(tmpdir(), 'qauth-convert-')), 'acme.json');
   writeFileSync(path, JSON.stringify({ realm: 'acme', keycloakVersion: '26.8.2', ...members }));
-  return convertKeycloakRealm(await readKeycloakExport(path, 'acme'));
+  return convertKeycloakRealm(await readKeycloakExport(path, 'acme'), options);
 }
 
 /** The realm's line for `element`. */

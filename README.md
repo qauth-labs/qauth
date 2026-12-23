@@ -104,7 +104,8 @@ the open work.
   attributes by its mappers, which the admin API manages. Providers are stored in
   `realm_upstream_providers`; the admin API to manage them is still to come.
 - User import from another identity provider: `db:import-users` takes over
-  Argon2id password hashes and reports each person's new `sub`
+  Argon2id password hashes, keeps a person's `sub` when it is a UUID, and
+  reports each new one
   ([guide](https://docs.qauth.dev/operate/importing-users/)).
 - Realms: separate tenants, each with its own issuer and hosts.
 - A developer portal for OAuth clients and API keys.

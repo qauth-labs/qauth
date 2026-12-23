@@ -81,6 +81,8 @@ export interface ClientContext {
   readonly adminPermissionsClient: string | undefined;
   /** Whether the realm is `master`, which holds a client for each other realm. */
   readonly isMaster: boolean;
+  /** The ids people keep as their `sub`, of those that are a `client_id` too. */
+  readonly keptSubs: ReadonlySet<string>;
   /** Every secret of the export, whichever client's it is: no text of a client may hold one. */
   readonly secrets: readonly string[];
 }
@@ -124,7 +126,7 @@ function builtInFinding(client: KeycloakClient, context: ClientContext): Finding
 }
 
 /** Why `client` cannot be a client of the realm file at all, if it cannot. */
-function refusalOf(client: KeycloakClient): ReportLine | undefined {
+function refusalOf(client: KeycloakClient, keptSubs: ReadonlySet<string>): ReportLine | undefined {
   const protocol = filled(client.protocol) ?? OIDC;
   if (protocol !== OIDC) {
     return {
@@ -172,6 +174,11 @@ function refusalOf(client: KeycloakClient): ReportLine | undefined {
   }
   if (client.clientId === SYSTEM_CLIENT_ID) {
     return refuseId('QAuth keeps this client_id for its own client. Give the app another one.');
+  }
+  if (keptSubs.has(client.clientId)) {
+    return refuseId(
+      'Somebody in the realm has this client_id as their id, and keeps it as their `sub`. The app’s own tokens have its client_id as their `sub`, so they would pass for that person’s. Give the app another client_id.'
+    );
   }
   if (cimdUrlFindings(client.clientId).length === 0) {
     return refuseId(
@@ -781,7 +788,7 @@ export function convertClient(
   if (builtIn !== undefined) {
     return outside([{ element: 'clientId', ...builtIn }], true);
   }
-  const refusal = refusalOf(client);
+  const refusal = refusalOf(client, context.keptSubs);
   if (refusal !== undefined) {
     return outside(refusedClient(client, refusal), false);
   }

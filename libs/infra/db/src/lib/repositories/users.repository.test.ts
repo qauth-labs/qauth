@@ -1,10 +1,10 @@
-import { NotFoundError } from '@qauth-labs/shared-errors';
+import { NotFoundError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
-import { createUsersRepository } from './users.repository';
+import { createUsersRepository, USER_ID_CONSTRAINT } from './users.repository';
 
 /**
  * A malformed id never reaches PostgreSQL (#754).
@@ -170,5 +170,48 @@ describe('createUsersRepository — malformed ids', () => {
     expect(queries[0]?.text).toContain('"users"."realm_id" = $');
     expect(queries[0]?.values).toContain(id);
     expect(queries[0]?.values).toContain(REALM_ID);
+  });
+});
+
+describe('createUsersRepository — an account that keeps its id (#1341)', () => {
+  const ID = '9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f';
+
+  it('asks for ids in every realm, and for the events and the clients of this one', async () => {
+    const { db, queries } = createRecordingDb();
+    await expect(
+      createUsersRepository(db).idsInUse(REALM_ID, [ID, ...MALFORMED_IDS])
+    ).resolves.toEqual(new Set());
+
+    const [holders, clients, former] = queries;
+    expect(queries).toHaveLength(3);
+    // `users.id` is one key for all realms.
+    expect(holders?.values).toEqual([ID]);
+    expect(holders?.text).toContain('from "users"');
+    expect(clients?.values).toEqual([REALM_ID, ID]);
+    expect(clients?.text).toContain('from "oauth_clients"');
+    expect(former?.values).toEqual([REALM_ID, 'user', ID]);
+    expect(former?.text).toContain('from "events"');
+  });
+
+  it('asks nothing for no id', async () => {
+    const { db, queries } = createRecordingDb();
+    await expect(createUsersRepository(db).idsInUse(REALM_ID, MALFORMED_IDS)).resolves.toEqual(
+      new Set()
+    );
+    expect(queries).toEqual([]);
+  });
+
+  it('says that the id is taken, by the constraint, when another account has it', async () => {
+    const client = {
+      query: () => Promise.reject(Object.assign(new Error('duplicate key'), { code: '23505' })),
+    };
+    const db = drizzle(client as unknown as Pool) as unknown as DbClient;
+    const created = createUsersRepository(db).create(
+      { id: ID, realmId: REALM_ID },
+      { providerType: 'password', externalSub: 'ada@example.com', credentialData: {} },
+      db
+    );
+    await expect(created).rejects.toBeInstanceOf(UniqueConstraintError);
+    await expect(created).rejects.toMatchObject({ constraint: USER_ID_CONSTRAINT });
   });
 });

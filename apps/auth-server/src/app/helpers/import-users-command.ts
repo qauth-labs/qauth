@@ -53,9 +53,14 @@ Only Argon2id hashes are taken over; a record with any other is listed in the re
                                        only then is the address verified here
                       password_hash    an Argon2id hash in the PHC string format
                       source_subject   optional: the account's identifier at the source
+                      id               optional: a UUID in lower case, which the account keeps as
+                                       its sub; without it the account gets a new one
+                      first_name       optional: the person's names
+                      last_name
+                      enabled          optional: false creates the account disabled
   --report=<path>   Where the report is written, one JSON object per record: what became of it,
-                    and the source subject with the account's new sub. A file that exists is
-                    never overwritten.
+                    and the source subject with the account's sub. A file that exists is never
+                    overwritten.
   --dry-run         Write the report of what a run would do, and nothing to the database.
 
 A record whose account exists is skipped, so the command can be run again. Each imported account

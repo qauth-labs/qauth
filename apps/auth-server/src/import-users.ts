@@ -1,7 +1,7 @@
 /**
  * The user import (`db:import-users`, issue #648): creates password accounts
  * from another identity provider in a realm, directly on the database, and
- * writes a report that maps each source subject to its new `sub`. Only
+ * writes a report that maps each source subject to its `sub`. Only
  * Argon2id hashes are taken over.
  *
  * Run it on a host that holds the database credentials, with `DATABASE_URL`:

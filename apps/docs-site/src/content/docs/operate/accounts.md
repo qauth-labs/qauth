@@ -494,6 +494,9 @@ asked while the same job runs, the call answers that job. A job that stopped
 with its node (a restart, a crash) is taken over by the next call from where
 it stopped, once no batch moved it for a minute. A group of another realm is
 `404`. Each call writes one admin audit row, naming its job and group.
+An account that joins the group while the job runs is asked too; one that joins
+once it has completed is not, so call it after an
+[import](/operate/importing-users/) has ended.
 
 During a rolling upgrade, a node of the previous release has none of these
 operations: replace the `admin` nodes before you use them.

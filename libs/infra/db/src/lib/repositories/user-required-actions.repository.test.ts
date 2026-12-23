@@ -146,6 +146,42 @@ describe('a bulk job (#700)', () => {
     expect(queries.some((query) => /^(insert|update) /i.test(query.text))).toBe(false);
   });
 
+  it('reads who joined since the job started behind its cursor, and not twice who is ahead of it (#1341)', async () => {
+    const { db, queries } = createRecordingDb();
+    const STARTED = 1_766_000_000_000;
+    const job: Record<string, unknown> = {
+      id: JOB_ID,
+      group_id: GROUP_ID,
+      action: 'setup_mfa',
+      created_at: STARTED,
+      cursor: USER_ID,
+    };
+    const client = (db as unknown as { $client: { query: (...args: unknown[]) => unknown } })
+      .$client;
+    const record = client.query;
+    client.query = async (...args) => {
+      const answer = (await record(...args)) as { rows: unknown[][] };
+      const text = queries.at(-1)?.text ?? '';
+      // The job's row, each value where the statement asks for its column.
+      if (/for update$/i.test(text)) {
+        const columns = [...text.slice(0, text.indexOf(' from ')).matchAll(/"([a-z_]+)"/g)];
+        answer.rows = [columns.map(([, name]) => job[name] ?? 0)];
+      }
+      return answer;
+    };
+
+    await createUserRequiredActionsRepository(db).runJobBatch(REALM_ID, JOB_ID, 500);
+
+    const [ahead, behind] = queries.filter(({ text }) => /from "group_members"/.test(text));
+    expect(ahead?.text).toMatch(/"group_members"\."user_id" > \$\d/);
+    expect(behind?.text).toMatch(/"group_members"\."user_id" <= \$\d/);
+    expect(behind?.text).toMatch(/"group_members"\."added_at" >= \$\d/);
+    expect(behind?.text).toMatch(/"user_required_actions"\."id" is null and not /);
+    expect(behind?.values).toEqual(
+      expect.arrayContaining([REALM_ID, GROUP_ID, USER_ID, 'setup_mfa', STARTED - 60_000, 500])
+    );
+  });
+
   it('refuses a batch of no member', async () => {
     const { db } = createRecordingDb();
 
