@@ -48,6 +48,7 @@ import {
   passwordFailureClearing,
 } from './password-attempts';
 import { resetAllowed, signInNotBefore } from './password-reset';
+import { createServerAccountProfiles } from './profile-step';
 import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
@@ -550,6 +551,7 @@ export function createInteractionEngines(
     if (checks === undefined) throw new Error('a FiPA round without its request checks');
     return checks(round);
   };
+  const profiles = createServerAccountProfiles(fastify);
   const build = (requireVerifiedAccount: boolean) =>
     createCheckedSignInEngine({
       accounts: createRepositoryAccountDirectory(
@@ -571,12 +573,15 @@ export function createInteractionEngines(
       breachCheck: fastify.breachedPasswords.engine,
       passwordUpdates,
       // A required action the account has met (#700): `setup_mfa` and
-      // `setup_passkey`, cleared once the sign-in bound or found what they ask.
+      // `setup_passkey`, cleared once the sign-in bound or found what they ask,
+      // and `complete_profile` once the person answered (#1506).
       requiredActions: {
         clear: async ({ realmId, userId, action }) => {
           await fastify.repositories.userRequiredActions.remove(realmId, userId, action);
         },
       },
+      // The person's profile details (#1506), asked for last.
+      profiles,
       // The realm's upstream identity providers (#639), offered beside the
       // identifier step on a round whose transport can start one.
       upstream: upstreamProviderDirectory(fastify),
@@ -615,7 +620,8 @@ export function createInteractionEngines(
 
 /**
  * The steps a mailed pass's registration serves (#637): a password
- * registration's, and the bot challenge. No passkey-only account, which
+ * registration's, the bot challenge and the new account's profile details
+ * (#1506). No passkey-only account, which
  * would register an account but not the pass's address, and no sign-in: when
  * an account holds the address by the time its mailbox is proved, the
  * registration finds no first factor it may offer and ends with the engine's
@@ -626,6 +632,7 @@ export const MAILED_PASS_REGISTRATION_STEPS: NonNullable<RoundContext['serves']>
   'email_code',
   'new_password',
   'captcha',
+  'profile',
 ]);
 
 /**

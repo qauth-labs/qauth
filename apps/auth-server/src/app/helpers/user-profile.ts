@@ -21,9 +21,9 @@ import { UnprocessableContentError, type UnprocessableField } from './api-reques
  * AN ACCOUNT'S PROFILE VALUES (ADR-020 fork E, issue #697): the values of the
  * fields the realm's user profile schema (`userProfile.fields`) names, read
  * and written for an admin's edit (`users.update`) and for the person's own
- * (the account API's profile, #698), through one check of a value
- * (`validateProfileChange` of `@qauth-labs/shared-user-profile`), which the
- * consoles and the ceremony app call too.
+ * (the `profile` step of a sign-in, #1506, and the account API's profile,
+ * #698), through one check of a value (`validateProfileChange` of
+ * `@qauth-labs/shared-user-profile`), which the consoles call too.
  *
  * A value is one `user_attributes` row under the field's name, unverified:
  * `self_reported` when the person last edited it, `admin_reported` when an
@@ -36,10 +36,9 @@ import { UnprocessableContentError, type UnprocessableField } from './api-reques
  * from the schema deletes nothing: its rows stay, unread, and a field added
  * again under the name reads them.
  *
- * Only `admin` holds EXECUTE on that function today: the person's path has
- * no route yet, and the role that serves it (the account API's, #698) gains
- * the grant with that route. Until then `editor: 'user'` runs only on a
- * connection that owns the function, as the integration tests' does.
+ * `admin` holds EXECUTE on that function for an admin's edit, and `web` for
+ * the person's own at a sign-in or a registration (the `profile` step, #1506,
+ * `profile-step.ts`). The account API's role (#698) gains it with its route.
  */
 
 type ProfileServer = Pick<FastifyInstance, 'repositories' | 'policyStore'>;
@@ -150,6 +149,42 @@ export async function changeProfile(
   const { values, errors } = validateProfileChange(fields, change, editor);
   if (errors.length > 0) throw profileChangeRefusal(errors);
   const rows = await server.repositories.userAttributes.listForAccount(realmId, userId, tx);
+  const changed = await writeProfileValues(server, {
+    realmId,
+    userId,
+    editor,
+    fields,
+    values,
+    rows,
+    tx,
+  });
+  if (changed === null) throw new NotFoundError('User', userId);
+  return changed;
+}
+
+/**
+ * Write profile values their caller checked ({@link changeProfile}, the
+ * `profile` step), in its transaction: each under the editor's source,
+ * unverified, `null` emptying the field. A value the field already holds is
+ * not written again.
+ *
+ * @returns the names of the fields whose value changed, or `null` when the
+ *   realm holds no such person's account
+ */
+export async function writeProfileValues(
+  server: Pick<FastifyInstance, 'repositories'>,
+  input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly editor: ProfileEditor;
+    readonly fields: readonly ProfileField[];
+    readonly values: Readonly<Record<string, string | null>>;
+    /** The account's attribute rows, read in the same transaction. */
+    readonly rows: readonly ProfileAttributeRow[];
+    readonly tx: Transaction;
+  }
+): Promise<readonly string[] | null> {
+  const { realmId, userId, editor, fields, values, rows, tx } = input;
   const byName = new Map(fields.map((field) => [field.name, field]));
   const source = profileSourceOf(editor);
   const changed: string[] = [];
@@ -164,7 +199,7 @@ export async function changeProfile(
       value,
       tx
     );
-    if (!written) throw new NotFoundError('User', userId);
+    if (!written) return null;
     changed.push(name);
   }
   return changed;

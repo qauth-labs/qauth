@@ -7,6 +7,7 @@ import {
   profileValueOf,
   profileValueProblem,
   validateProfileChange,
+  validateProfileForm,
 } from './validate';
 
 const text = (overrides: Partial<ProfileField> = {}): ProfileField => ({
@@ -206,5 +207,46 @@ describe('missingRequiredFields and profileSourceOf', () => {
   it('writes the person’s values as self_reported and an admin’s as admin_reported', () => {
     expect(profileSourceOf('user')).toBe('self_reported');
     expect(profileSourceOf('admin')).toBe('admin_reported');
+  });
+});
+
+describe('validateProfileForm (#1506)', () => {
+  const fields = [
+    text({ name: 'department', editor: 'user', required: true }),
+    text({ name: 'nickname', editor: 'user', required: false }),
+    text({ name: 'badge', editor: 'admin', required: true }),
+  ];
+  const check = (form: Record<string, string>, current: Record<string, string | null> = {}) =>
+    validateProfileForm(fields, current, form, 'user');
+
+  it('takes spaces off both ends, and empties a field sent blank', () => {
+    expect(check({ department: ' Ports ', nickname: '   ' })).toEqual({
+      values: { department: 'Ports', nickname: null },
+      errors: [],
+    });
+  });
+
+  it('refuses a required field left out with no value, and keeps one that has a value', () => {
+    expect(check({ nickname: 'Al' })).toEqual({
+      values: {},
+      errors: [{ field: 'department', reason: 'required' }],
+    });
+    expect(check({ nickname: 'Al' }, { department: 'Ports' })).toEqual({
+      values: { nickname: 'Al' },
+      errors: [],
+    });
+    // A value the account has does not stand in for one the form empties.
+    expect(check({ department: ' ' }, { department: 'Ports' }).errors).toEqual([
+      { field: 'department', reason: 'required' },
+    ]);
+  });
+
+  it('refuses the other editor’s field and one the schema does not hold, by name', () => {
+    expect(check({ department: 'Ports', badge: '7', role: 'admin' }).errors).toEqual([
+      { field: 'badge', reason: 'read_only' },
+      { field: 'role', reason: 'unknown' },
+    ]);
+    // The admin's required field is not the person's to fill.
+    expect(check({ department: 'Ports' }).errors).toEqual([]);
   });
 });

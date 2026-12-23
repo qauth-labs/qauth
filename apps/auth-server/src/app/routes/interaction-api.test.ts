@@ -2375,16 +2375,26 @@ describe('the parts (#616)', () => {
   it.each([
     ['a repeated member', 'a=1&a=2'],
     ['a repeated member, empty', 'a=&a='],
-    ['too many members', Array.from({ length: 33 }, (_, i) => `f${i}=1`).join('&')],
-    ['a name too long', `${'n'.repeat(65)}=1`],
+    ['too many members', Array.from({ length: 73 }, (_, i) => `f${i}=1`).join('&')],
+    ['a name too long', `${'n'.repeat(73)}=1`],
   ])('refuses %s', (_label, text) => {
     expect(() => parseAnswerForm(text)).toThrow(expect.objectContaining({ statusCode: 400 }));
   });
 
-  it('bounds a body at 16 KiB, and at 64 KiB only for the registrations, webauthn_create and admin_enrolment', () => {
+  it('takes a profile answer with a value for each of a schema’s 64 fields (#1506)', () => {
+    const name = (i: number) => `values.${'n'.repeat(62)}${String(i).padStart(2, '0')}`;
+    const text = [
+      'type=x',
+      'csrf=y',
+      ...Array.from({ length: 64 }, (_, i) => `${name(i)}=v${i}`),
+    ].join('&');
+    expect(Object.keys(parseAnswerForm(text))).toHaveLength(66);
+  });
+
+  it('bounds a body at 16 KiB, and at 64 KiB only for the registrations and the profile', () => {
     expect(() => checkAnswerBodySize({ type: IDENTIFIER }, ANSWER_BODY_LIMIT)).not.toThrow();
     expect(() => checkAnswerBodySize({ type: IDENTIFIER }, ANSWER_BODY_LIMIT + 1)).toThrow();
-    for (const step of ['webauthn_create', 'admin_enrolment'] as const) {
+    for (const step of ['webauthn_create', 'admin_enrolment', 'profile'] as const) {
       expect(() =>
         checkAnswerBodySize({ type: stepUrn(step) }, ANSWER_BODY_LIMIT + 1)
       ).not.toThrow();

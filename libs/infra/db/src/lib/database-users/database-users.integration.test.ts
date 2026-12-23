@@ -885,8 +885,24 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     ]) {
       expect(await sqlState(roleUser('admin').query(statement)), statement).toBe(DENIED);
     }
+    // The person's own value at a sign-in or a registration (#1506), on `web`.
+    const webDb = drizzle(roleUser('web')) as unknown as Database;
+    const ownAttributes = createUserAttributesRepository(webDb);
+    expect(
+      await webDb.transaction((tx) =>
+        ownAttributes.setProfileValue(
+          realmId,
+          person.id,
+          'department',
+          'self_reported',
+          'ports',
+          tx
+        )
+      )
+    ).toBe(true);
+    expect(await rows()).toContain('department self_reported ports false');
     // No other role runs the function.
-    for (const role of DATABASE_ROLES.filter((role) => role !== 'admin')) {
+    for (const role of DATABASE_ROLES.filter((role) => role !== 'admin' && role !== 'web')) {
       expect(
         await sqlState(
           roleUser(role).query(

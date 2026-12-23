@@ -229,3 +229,31 @@ export function missingRequiredFields(
         values[field.name] === undefined)
   );
 }
+
+/**
+ * Check a profile form an `editor` sent whole (ADR-020 Appendix, "Profile
+ * completion"): the text of each field it named, as
+ * {@link validateProfileChange} checks a change, spaces at either end removed
+ * first. A field the form left out keeps the value it has, so a required one
+ * of the editor's is refused (`required`) when it has none in `current`.
+ *
+ * Every refused member is named once: the form's own first, then the
+ * required fields it left out, in the schema's order.
+ */
+export function validateProfileForm(
+  fields: readonly ProfileField[],
+  current: Readonly<Record<string, string | null | undefined>>,
+  form: Readonly<Record<string, string>>,
+  editor: ProfileEditor
+): ProfileChange {
+  const change = Object.fromEntries(
+    Object.entries(form).map(([name, value]) => [name, value.trim()])
+  );
+  const { values, errors } = validateProfileChange(fields, change, editor);
+  const leftOut = missingRequiredFields(fields, current, editor)
+    .filter((field) => !Object.hasOwn(change, field.name))
+    .map((field): ProfileChangeError => ({ field: field.name, reason: 'required' }));
+  return leftOut.length === 0
+    ? { values, errors }
+    : { values: {}, errors: [...errors, ...leftOut] };
+}

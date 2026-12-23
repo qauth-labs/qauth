@@ -75,6 +75,7 @@ import {
   type LogoutRequest,
   type MailedPassRequest,
   mintInteractionId,
+  PROFILE_STEP,
   readInteractionRecord,
   RECOVERY_CODES_STEP,
   requestClientIdOf,
@@ -93,6 +94,7 @@ import {
   offeredSwitchSignals,
   withSwitchAlternatives,
 } from './interaction-switch';
+import { profileStepPersonal } from './profile-step';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
 import { readCookie, readSessionCookie, SESSION_COOKIE_NAME } from './session-cookie';
@@ -1651,6 +1653,15 @@ async function shownPersonalData(
   // The link that opens the wallet is kept with the presentation, never here (#620).
   if (record.step.name === WALLET_PRESENTATION_STEP) {
     return walletPresentationPersonal(request.server, record);
+  }
+  // The values are the account's, read now, or what a refused answer typed (#1506).
+  if (record.step.name === PROFILE_STEP) {
+    return profileStepPersonal(
+      request.server,
+      record.realmId,
+      record.signInTransaction?.subject,
+      record.personal
+    );
   }
   if (record.step.name !== TOTP_SETUP_STEP) return record.personal;
   const sealed = record.signInTransaction?.totpEnrolment?.sealed;
