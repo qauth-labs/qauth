@@ -122,9 +122,9 @@ export function describeServiceRoles(roles: readonly ServiceRole[]): string {
 
 /**
  * The roles whose routes read or set the browser session cookie: `web`, which
- * serves the sign-in and consent pages, and `api`, whose `/auth/logout` ends
- * the session. They sign and verify it with the realm's cookie keys, which
- * they get from the signer (`getCookieSecrets`, #493), not from a variable.
+ * serves the sign-in and consent pages, and `api`, which registers the session
+ * service for the account API's session operations. They sign and verify it
+ * with the realm's cookie keys, which they get from the signer (`getCookieSecrets`, #493), not from a variable.
  * The auth server's route manifest test holds this list to the routes and
  * plugins of each role.
  */

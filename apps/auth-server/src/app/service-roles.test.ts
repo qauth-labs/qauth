@@ -243,7 +243,6 @@ describe('what each role loads (the boot-time list)', () => {
       'email',
       'sessions',
       'egress',
-      'failureLadder',
       'breachedPasswords',
     ]);
   });
@@ -265,13 +264,14 @@ describe('what each role loads (the boot-time list)', () => {
     expect(pluginsFor(['api']).has('pkce')).toBe(true);
   });
 
-  it('loads the failure ladder where a login route counts on it, and nowhere else (#615)', () => {
+  it('loads the failure ladder plugin where a password is checked outside the engine, and nowhere else (#615)', () => {
+    // The account API's password change is the one place left (#711): the
+    // sign-in engine web runs has the ladder of its own.
     for (const role of SERVICE_ROLE_NAMES) {
-      expect(pluginsFor([role]).has('failureLadder'), role).toBe(role === 'web' || role === 'api');
+      expect(pluginsFor([role]).has('failureLadder'), role).toBe(role === 'api');
     }
     // Its hard action writes the password's disabled mark, in the repository
-    // the login routes it serves read anyway.
-    expect(repositoriesFor(['web'])).toContain('userCredentials');
+    // the route it serves reads anyway.
     expect(repositoriesFor(['api'])).toContain('userCredentials');
   });
 
