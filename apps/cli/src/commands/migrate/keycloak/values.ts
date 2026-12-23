@@ -11,13 +11,25 @@ const CREDENTIALS_IN_TEXT = /:\/\/[^/?#\s]*@/;
 /** A shorter secret is looked for as the whole text alone: too many names hold `web`. */
 const MIN_LENGTH_IN_TEXT = 8;
 
-/** Whether `text` holds one of `secrets`, or a URL with a user name or a password: what no output shows. */
-export const holdsSecret = (text: string, secrets: readonly string[]): boolean =>
-  hasUrlCredentials(text) ||
-  CREDENTIALS_IN_TEXT.test(text) ||
+/** Whether `text` is, or holds, a URL with a user name or a password. */
+export const holdsCredentials = (text: string): boolean =>
+  hasUrlCredentials(text) || CREDENTIALS_IN_TEXT.test(text);
+
+/** Whether `text` holds one of `secrets`. */
+export const holdsOneOf = (text: string, secrets: readonly string[]): boolean =>
   secrets.some(
     (secret) => text === secret || (secret.length >= MIN_LENGTH_IN_TEXT && text.includes(secret))
   );
+
+/** Whether `text` holds one of `secrets`, or a URL with a user name or a password: what no output shows. */
+export const holdsSecret = (text: string, secrets: readonly string[]): boolean =>
+  holdsCredentials(text) || holdsOneOf(text, secrets);
+
+/** Every text within `value`, at any depth. */
+export function textsOf(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsOf) : [];
+}
 
 /** `line` without its value when that holds one of `secrets`. */
 export const withholding =

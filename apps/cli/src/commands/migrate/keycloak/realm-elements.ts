@@ -76,10 +76,18 @@ const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';
 /** The settings of a key provider that hold its private key, or the way to it. */
 const KEY_MATERIAL = ['privateKey', 'secret', 'keystorePassword', 'keyPassword'];
 
-/** The secrets of the realm itself: its mail server's and its identity providers'. */
+/** The settings of a component that hold a secret: a key's, and the password of a directory's account. */
+const COMPONENT_SECRETS = [...KEY_MATERIAL, 'bindCredential'];
+
+/** The secrets of the realm itself: its mail server's, its identity providers' and its components'. */
 export const realmSecrets = (realm: KeycloakRealm): (string | null | undefined)[] => [
   realm.smtpServer?.['password'],
   ...(realm.identityProviders ?? []).map((provider) => provider.config?.['clientSecret']),
+  ...Object.values(realm.components ?? {}).flatMap((components) =>
+    components.flatMap((component) =>
+      COMPONENT_SECRETS.flatMap((name) => component.config?.[name] ?? [])
+    )
+  ),
 ];
 
 /**
@@ -97,11 +105,7 @@ export function isPartialExport(realm: KeycloakRealm, count: UserCount): boolean
   const configs = Object.values(realm.components ?? {}).flatMap((components) =>
     components.flatMap((component) => Object.values(component.config ?? {}).flat())
   );
-  const secrets = [
-    ...realmSecrets(realm),
-    ...(realm.clients ?? []).map((client) => client.secret),
-    ...keys,
-  ];
+  const secrets = [...realmSecrets(realm), ...(realm.clients ?? []).map((client) => client.secret)];
   if (clearSecrets(secrets).length > 0) return false;
   return (
     [...secrets, ...configs].some((secret) => secretState(secret) === 'masked') ||

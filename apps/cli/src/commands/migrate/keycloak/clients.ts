@@ -1,4 +1,4 @@
-import { hasUrlCredentials, type RealmFileClient } from '@qauth-labs/realm-file';
+import type { RealmFileClient } from '@qauth-labs/realm-file';
 import {
   backchannelLogoutUriProblem,
   cimdUrlFindings,
@@ -13,8 +13,8 @@ import { type ClientReport, elementOf, type Finding, type ReportLine } from './r
 import { isOff, Ledger, OFF } from './rules';
 import { registrableUri, resolvedUri } from './uris';
 import {
-  clearSecrets,
   filled,
+  holdsCredentials,
   holdsSecret,
   SECRET_PLACE,
   secretState,
@@ -80,7 +80,7 @@ export interface ClientContext {
   readonly adminPermissionsClient: string | undefined;
   /** Whether the realm is `master`, which holds a client for each other realm. */
   readonly isMaster: boolean;
-  /** The realm's own secrets, which no text of a client may show either. */
+  /** Every secret of the export, whichever client's it is: no text of a client may hold one. */
   readonly secrets: readonly string[];
 }
 
@@ -94,14 +94,13 @@ export interface ConvertedClient {
 const cut = (text: string, max: number): string =>
   text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 
-/** The secrets of `client`. One that is its `client_id` too is public. */
-const secretsOf = (client: KeycloakClient): string[] =>
-  clearSecrets([
-    client.secret,
-    client.attributes?.['client.secret.rotated'],
-    client.attributes?.['jwt.credential.private.key'],
-    client.registrationAccessToken,
-  ]).filter((secret) => secret !== client.clientId);
+/** The secrets of `client`. */
+export const clientSecrets = (client: KeycloakClient): (string | null | undefined)[] => [
+  client.secret,
+  client.attributes?.['client.secret.rotated'],
+  client.attributes?.['jwt.credential.private.key'],
+  client.registrationAccessToken,
+];
 
 /** Why `client` is Keycloak's own, if it is. */
 function builtInFinding(client: KeycloakClient, context: ClientContext): Finding | undefined {
@@ -158,9 +157,9 @@ function refusalOf(client: KeycloakClient): ReportLine | undefined {
       `QAuth takes a client_id of at most ${MAX_CLIENT_ID_LENGTH} characters. Give the app a shorter one.`
     );
   }
-  if (hasUrlCredentials(client.clientId)) {
+  if (holdsCredentials(client.clientId)) {
     return refuseId(
-      'It is a URL with a user name or a password, which a realm file never holds. Give the app another client_id.'
+      'Its client_id is a URL with a user name or a password, which goes in no file, so this report names the client by its place in the export, counted from 0. Give the app another client_id.'
     );
   }
   if (client.clientId === SYSTEM_CLIENT_ID) {
@@ -360,7 +359,7 @@ class ClientConversion {
     type: string
   ): Pick<ClientEntry, 'token_endpoint_auth_method' | 'jwks' | 'jwks_uri'> | undefined {
     this.#unusedSecret('The app signs in with its key.');
-    const key = clientKeyOf(this.#client);
+    const key = clientKeyOf(this.#client, this.#secrets);
     if (key === undefined) {
       this.#members.add('clientAuthenticatorType', {
         status: 'needs-operator',
@@ -414,7 +413,9 @@ class ClientConversion {
           detail: 'The client has no code flow, so it needs no redirect URI.',
         });
       }
-      const outcome = registrableUri(uri, this.#client.rootUrl, { authorizationResponse: true });
+      const outcome = registrableUri(uri, this.#client.rootUrl, this.#secrets, {
+        authorizationResponse: true,
+      });
       if ('problem' in outcome) {
         return add({ status: 'needs-operator', value: uri, detail: outcome.problem });
       }
@@ -553,7 +554,9 @@ class ClientConversion {
           detail: 'The redirect URIs that were carried over.',
         });
       }
-      const outcome = registrableUri(entry, this.#client.rootUrl, { authorizationResponse: false });
+      const outcome = registrableUri(entry, this.#client.rootUrl, this.#secrets, {
+        authorizationResponse: false,
+      });
       if ('problem' in outcome) {
         return add({ status: 'needs-operator', value: entry, detail: outcome.problem });
       }
@@ -582,7 +585,7 @@ class ClientConversion {
     if (url === undefined) {
       if (has(urlName)) this.#attributeLine(urlName, OFF);
     } else {
-      const outcome = resolvedUri(url, this.#client.rootUrl);
+      const outcome = resolvedUri(url, this.#client.rootUrl, this.#secrets);
       const problem =
         'problem' in outcome ? outcome.problem : backchannelLogoutUriProblem(outcome.uri);
       if ('uri' in outcome && problem === undefined) {
@@ -768,22 +771,25 @@ function notCarried(line: ReportLine): ReportLine {
 
 /**
  * Convert `client`. `raw` is the client as the export holds it, with every
- * member, and `more` the lines the rest of the realm has for it: its roles,
- * the roles in its scope and its service account's.
+ * member, `index` its place among the clients, and `more` the lines the rest
+ * of the realm has for it: its roles, the roles in its scope and its service
+ * account's.
  */
 export function convertClient(
   client: KeycloakClient,
   raw: Readonly<Record<string, unknown>>,
+  index: number,
   context: ClientContext,
   more: readonly ReportLine[]
 ): ConvertedClient {
-  const client_id = client.clientId;
+  const { secrets } = context;
+  // `refusalOf` keeps such a client out of realm.json, and the report must not name it.
+  const client_id = holdsCredentials(client.clientId) ? `clients[${index}]` : client.clientId;
   const builtIn = builtInFinding(client, context);
   if (builtIn !== undefined) {
     const lines = [{ element: 'clientId', ...builtIn }];
     return { report: { client_id, converted: false, lines }, entry: undefined };
   }
-  const secrets = [...secretsOf(client), ...context.secrets];
   const refusal = refusalOf(client);
   if (refusal !== undefined) {
     const lines = [...refusedClient(client, refusal), ...more].map(withholding(secrets));

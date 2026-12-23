@@ -52,6 +52,7 @@ export interface ReportLine extends Finding {
 
 /** A client's lines. */
 export interface ClientReport {
+  /** Its `client_id`, or its place in the export, `clients[3]`, when that holds a password. */
   readonly client_id: string;
   /** Whether `realm.json` holds the client. */
   readonly converted: boolean;

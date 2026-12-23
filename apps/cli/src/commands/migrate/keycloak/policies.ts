@@ -338,8 +338,8 @@ export const SMTP_RULES: RuleTable = Object.freeze({
   writeTimeout: mailTuning,
 });
 
-/** The port JavaMail, and so Keycloak, connects to when the export names none. */
-const DEFAULT_SMTP_PORT = 25;
+/** The port Jakarta Mail, and so Keycloak, connects to when the export names none. */
+const defaultSmtpPort = (tls: boolean): number => (tls ? 465 : 25);
 
 const hostSchema = z
   .string()
@@ -382,7 +382,8 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
     ledger.add('smtpServer', finding, `smtpServer.${member}`);
 
   const host = hostSchema.safeParse(read('host'));
-  const port = portSchema.safeParse(read('port') ?? String(DEFAULT_SMTP_PORT));
+  const secure = read('ssl') === 'true';
+  const port = portSchema.safeParse(read('port') ?? String(defaultSmtpPort(secure)));
   const from = addressSchema.safeParse(read('from'));
   const user = userSchema.safeParse(read('user'));
   const signsIn = read('auth') === 'true' && read('authType') !== 'token';
@@ -400,7 +401,6 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
   const passwordState = secretState(server['password']);
   let policies: PoliciesInput['mail'];
   if (host.success && port.success && from.success && user.success && missing.length === 0) {
-    const secure = read('ssl') === 'true';
     policies = {
       provider: 'smtp',
       fromAddress: from.data,
@@ -421,7 +421,7 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
       target: 'policies.mail.smtp.port',
       detail:
         read('port') === undefined
-          ? `The export names none, so this is the port Keycloak uses: ${DEFAULT_SMTP_PORT}.`
+          ? `The export names none, so this is the port Keycloak uses: ${port.data}.`
           : same,
     });
     add('from', {
