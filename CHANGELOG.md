@@ -1889,6 +1889,10 @@ to 0101. Read the
 
 ### Changed
 
+- **`graphs:check` runs delurio 0.28.0** (ADR-021). `@delurio/cli` moves from
+  0.24.0 to 0.28.0, and no graph changes for it. The binding schema takes more
+  of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
+  findings are gone from the two baselines, and each now fails if it returns.
 - **`graphs:check` enforces all five structural rules** ([#560], ADR-021).
   `@delurio/cli` moves from 0.11.0 to 0.24.0, which also fails, under
   `--strict`, a transition no situation takes (`transition-never-taken`), a

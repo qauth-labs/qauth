@@ -260,15 +260,16 @@ unreachable.
 
 The four `binding.yaml` files under `flows/` are #565's drafts of delurio's HTTP replay. delurio
 holds a binding to its binding schema since 0.12.0, and the drafts were written before that schema
-had a form for a flow with no screen (0.23.0), so they do not meet it. `graphs:check` reads their
+had a form for a flow with no screen (0.23.0). Its 0.26.0 takes much of what they ask for, such as a
+scenario's `walks` and `request`, and they still do not meet the rest. `graphs:check` reads their
 schema findings from `bindings-baseline.sarif` and fails every other finding; #565 rewrites the
 bindings and deletes the file.
 
-`delurio.baseline.sarif` holds the same 412 findings for delurio's panel. The panel checks a folder
+`delurio.baseline.sarif` holds the same 223 findings for delurio's panel. The panel checks a folder
 with `--strict` before it makes a draft from it, and it reads that file as the folder's baseline, as
-`delurio check --baseline` does. `@delurio/cli` 0.25.0 wrote it with
+`delurio check --baseline` does. `@delurio/cli` 0.28.0 wrote it with
 `delurio check graphs --strict --no-app --format sarif --output graphs/delurio.baseline.sarif`, so
-it also lists that version's 27 warnings. #565 deletes it too.
+it also lists that version's 3 warnings. #565 deletes it too.
 
 ## Writing a graph
 

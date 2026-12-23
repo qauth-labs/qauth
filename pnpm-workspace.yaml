@@ -19,17 +19,17 @@ verifyDepsBeforeRun: warn
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # The owner's own package and its six prebuilt platform packages,
-  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.24.0).
-  # 0.24.0 is the release that fails the last three structural rules of #560
-  # (`transition-never-taken`, `effect-needs-failure`, `duplicate-exit-response`).
-  # Published 2026-12-14T06:30:51Z: remove after 2026-12-21T06:31Z.
-  - '@delurio/cli@0.24.0'
-  - '@delurio/cli-darwin-arm64@0.24.0'
-  - '@delurio/cli-linux-arm64-gnu@0.24.0'
-  - '@delurio/cli-linux-arm64-musl@0.24.0'
-  - '@delurio/cli-linux-x64-gnu@0.24.0'
-  - '@delurio/cli-linux-x64-musl@0.24.0'
-  - '@delurio/cli-win32-x64-msvc@0.24.0'
+  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.28.0).
+  # The owner vouches for 0.28.0, so the graphs written next are held to the
+  # newest checker. Published 2026-12-21T04:36:08Z: remove after
+  # 2026-12-28T04:37Z.
+  - '@delurio/cli@0.28.0'
+  - '@delurio/cli-darwin-arm64@0.28.0'
+  - '@delurio/cli-linux-arm64-gnu@0.28.0'
+  - '@delurio/cli-linux-arm64-musl@0.28.0'
+  - '@delurio/cli-linux-x64-gnu@0.28.0'
+  - '@delurio/cli-linux-x64-musl@0.28.0'
+  - '@delurio/cli-win32-x64-msvc@0.28.0'
 # Advisories accepted rather than fixed (#795). CI's dependency audit runs
 # `pnpm audit --audit-level high` on every pull request, on main and once a day,
 # and fails on any high or critical advisory on any path, development tooling
@@ -643,10 +643,15 @@ catalog:
   # takes (`transition-never-taken`, unless the transition says why with
   # `neverTaken`), a step with no success or no failure path
   # (`effect-needs-failure`), and two exits that answer the caller alike
-  # (`duplicate-exit-response`).
+  # (`duplicate-exit-response`). 0.25.0 lets a domain name the actors outside the
+  # service and holds it to the OpenAPI documents it names; 0.26.0 takes in a
+  # binding what a replay over HTTP needs (#565) and fails a walk its events do
+  # not bind (`binding-walks`); 0.27.0 reads a `delurio.yaml` where there is one
+  # (there is none here: this pin is the pin); 0.28.0 adds `delurio lsp` and
+  # judges no graph differently.
   # Provenance-signed; no advisory names it, its six platform packages or elkjs
-  # 0.12.1, its one other dependency (checked 2026-12-14).
-  '@delurio/cli': '0.24.0'
+  # 0.12.1, its one other dependency (checked 2026-12-22).
+  '@delurio/cli': '0.28.0'
   drizzle-kit: '^0.31.11'
   esbuild: '^0.28.2'
   # Runs only `@nx/dependency-checks` on package.json files now (the
