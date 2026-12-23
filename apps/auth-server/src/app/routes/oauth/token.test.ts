@@ -4568,7 +4568,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       const JKT_A = 'A'.repeat(43);
       const JKT_B = 'B'.repeat(43);
 
-      it('redeems it with a proof of its key: cnf.jkt, token_type DPoP and the next nonce (RFC 9449 §8.2)', async () => {
+      it('redeems it with a proof of its key: cnf.jkt, token_type DPoP (RFC 9449 §5) and the next nonce (§8.2)', async () => {
         const { fastify, ctx } = challengeStub({ dpopJkt: JKT_A });
         const verifyRequest = dpopOn(fastify, () => JKT_A);
         await tokenRoute(fastify);

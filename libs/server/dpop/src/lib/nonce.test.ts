@@ -37,7 +37,7 @@ describe('createHmacDpopNonceSource', () => {
     expect(nonces.accepts(nonce)).toBe(false);
   });
 
-  it("refuses another secret's nonce, and values it never handed out", () => {
+  it("refuses another secret's nonce, and values it never handed out: nobody without the secret can predict one (RFC 9449 §8)", () => {
     const clock = { now: START };
     const other = source(clock, Buffer.alloc(32, 2)).current();
     const nonces = source(clock);
