@@ -360,19 +360,24 @@ the file has it.
 A protocol mapper becomes a [token mapper](/reference/token-mappers/) of the
 same client or scope:
 
-| In Keycloak                                      | In `realm.json`                                                                                                                                                                                             |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| User attribute, user property                    | An `attribute` mapper, and the profile field it reads in the policies' `userProfile.fields`, which only an admin edits. One for a user name, an address or another value QAuth keeps elsewhere is reported. |
-| Group membership                                 | A `group` mapper. It writes the group's name in QAuth, the path with `:` for each `/`: `/staff/admins` becomes `staff:admins`.                                                                              |
-| User realm role, user client role                | A `role` mapper. When `fullScopeAllowed` is off, Keycloak writes only some of the roles and QAuth would write them all, so the mapper is reported instead.                                                  |
-| Hardcoded claim                                  | A `constant` mapper.                                                                                                                                                                                        |
-| Audience                                         | None: QAuth adds only an API that the realm registers. Register it in `resources`, then add an `audience` mapper.                                                                                           |
-| Script, and any other type                       | None. QAuth runs no script where it signs tokens.                                                                                                                                                           |
-| Any mapper that writes a claim QAuth sets itself | None: `sub`, `name`, `email`, `email_verified` and the others keep QAuth's value.                                                                                                                           |
+| In Keycloak                                                                                                    | In `realm.json`                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| User attribute, user property                                                                                  | An `attribute` mapper, and the profile field it reads in the policies' `userProfile.fields`, which only an admin edits. One for a user name, an address or another value QAuth keeps elsewhere is reported.                                                        |
+| Group membership                                                                                               | A `group` mapper. It writes the group's name in QAuth, the path with `:` for each `/`: `/staff/admins` becomes `staff:admins`. A person in a group within another is in both in QAuth, and the claim has both, so what lets in `staff` lets in `staff:admins` too. |
+| User realm role, user client role                                                                              | A `role` mapper. When `fullScopeAllowed` is off, Keycloak writes only some of the roles and QAuth would write them all, so the mapper is reported instead.                                                                                                         |
+| Hardcoded claim                                                                                                | A `constant` mapper.                                                                                                                                                                                                                                               |
+| Audience                                                                                                       | None: QAuth adds only an API that the realm registers. Register it in `resources`, then add an `audience` mapper.                                                                                                                                                  |
+| Script, and any other type                                                                                     | None. QAuth runs no script where it signs tokens.                                                                                                                                                                                                                  |
+| Any mapper that writes a claim [QAuth keeps for itself](/reference/token-mappers/#the-claims-no-mapper-writes) | None: `sub`, `name`, `email`, `email_verified` and the others hold what QAuth gives, or are left out.                                                                                                                                                              |
+
+A client with lightweight access tokens gets in its access token only the claims
+that Keycloak put in the lightweight one. QAuth's answer about a token
+([introspection](/integrate/api-reference/)) holds no claim of a
+mapper, so an API that asks there does not get one.
 
 Before the import, run each mapper for a person you know with the
-[dry run](/reference/token-mappers/#managing-mappers), and compare the claims with a token of
-Keycloak.
+[dry run](/reference/token-mappers/#managing-mappers), and compare the claims
+with a token of Keycloak.
 
 ### After the conversion
 

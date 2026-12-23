@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Keycloak's internal ones are dropped, each with its reason. The attribute,
   property, group, role and hardcoded claim mappers become token mappers, with
   the profile fields they read. Script mappers, audience mappers and those that
-  write a claim QAuth sets itself are reported and not converted. The report
+  write a claim QAuth keeps for itself are reported and not converted. The report
   tells each client which scopes its app must now ask for: Keycloak gave its
   default client scopes without a request, and QAuth grants only what is
   requested.
