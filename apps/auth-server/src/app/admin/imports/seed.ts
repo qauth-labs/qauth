@@ -20,7 +20,7 @@ import {
   type ApplyPlanDependencies,
   type CreatedClientSecret,
   type ImportActor,
-  type ImportClientEvent,
+  type ImportEvent,
   type ImportTransaction,
 } from './apply';
 import { importRecordOf, policiesVersionAfter } from './audit';
@@ -533,8 +533,13 @@ function seedApplyDependencies(
     policyStore: {
       update: (id, patch, options) => updateRealmPolicies(server, id, patch, options),
     },
+    // The seed applies no identity provider (#714), whose mappers read them.
+    profileFields: () => Promise.resolve(new Set<string>()),
     hashSecret: (secret) => server.passwordHasher.hashPassword(secret),
-    emit: async (tx, event: ImportClientEvent, actor: ImportActor) => {
+    emit: async (tx, event: ImportEvent, actor: ImportActor) => {
+      if ('userId' in event) {
+        throw new Error('The seed applies no identity provider, so it unlinks no account');
+      }
       if (event.type === 'urn:qauth:event:client.first_party_changed:v1-rc.0') {
         firstPartyChanges.push({
           clientId: event.clientId,

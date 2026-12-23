@@ -12,6 +12,7 @@ import type { SecurityEffect } from '@qauth-labs/shared-validation';
 import type { z } from 'zod';
 
 import type { ChangeDirection } from '../change-preview';
+import type { ImportIdentityProvider } from './identity-providers-section';
 
 /**
  * THE SECTIONS AN IMPORT PLANS (ADR-019 Decision 11, issue #518): what a
@@ -110,6 +111,17 @@ export interface ImportState {
    * here, as its client is not.
    */
   readonly mappers: readonly RealmFileMapper[];
+  /**
+   * The realm's generic OpenID Connect providers (#714), each as a file lists
+   * it, with what no file says of it: whether its icon is uploaded, whether
+   * its client secret is stored, how many accounts are linked to it.
+   */
+  readonly identityProviders: readonly ImportIdentityProvider[];
+  /**
+   * The aliases of the realm's providers that no realm file describes, each
+   * with why: one whose stored settings this release cannot read.
+   */
+  readonly unmanagedIdentityProviders: ReadonlyMap<string, string>;
 }
 
 /**
@@ -215,6 +227,8 @@ export interface ImportSectionDiff {
   readonly changes: readonly ImportChangeDraft[];
   /** The secrets its value needs and the realm lacks, by path. */
   readonly secretsToSet?: readonly string[];
+  /** What its changes do beside what they write, a sentence each. */
+  readonly warnings?: readonly string[];
 }
 
 /** One reason a file cannot be planned against the realm: where in the file, and why. */

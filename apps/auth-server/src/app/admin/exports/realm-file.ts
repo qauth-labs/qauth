@@ -23,8 +23,8 @@ import type { ImportSection, ImportState } from '../imports/section';
  * function on the sandbox's state.
  *
  * - **What it holds.** `format`, `realm` (the realm's name), and each section
- *   of `IMPORT_SECTIONS` its `export` writes: today the policies and the
- *   clients the operator manages. A section is added to the export where it
+ *   of `IMPORT_SECTIONS` its `export` writes, from the policies to the
+ *   identity providers. A section is added to the export where it
  *   is added to the import (`../imports/section.ts`), so the file holds
  *   only what an import plans, and imports back with no change. A section
  *   always says the whole of what it describes: a realm with no operator
@@ -112,6 +112,17 @@ export function exportRealmFile(
   for (const section of sections) {
     const value = section.export(state);
     if (value !== undefined) built[section.name] = value;
+  }
+  // A provider whose stored settings cannot be read is in no state's
+  // `identityProviders`: a file without it would say the realm has none, and
+  // a pruning import of it elsewhere would delete the provider.
+  if ('identityProviders' in built && state.unmanagedIdentityProviders.size > 0) {
+    throw new RealmFileExportError(
+      [...state.unmanagedIdentityProviders].map(([alias, why]) => ({
+        pointer: '/identityProviders',
+        message: `the identityProviders entry of alias ${JSON.stringify(alias)} is ${why}: set its settings again with upstreamProviders.update, or delete it`,
+      }))
+    );
   }
   const parsed = safeParseRealmFile(built);
   if (!parsed.success) {

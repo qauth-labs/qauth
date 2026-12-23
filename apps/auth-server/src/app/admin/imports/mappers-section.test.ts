@@ -77,6 +77,8 @@ function stateOf(overrides: Partial<ImportState> = {}): ImportState {
     unmanagedResources: new Map(),
     approvedResources: new Set(),
     mappers: [],
+    identityProviders: [],
+    unmanagedIdentityProviders: new Map(),
     reservedClientId: () => undefined,
     ...overrides,
   };
@@ -494,6 +496,7 @@ class FakeRealm {
         },
       } as unknown as ApplyPlanDependencies['repositories'],
       policyStore: { update: async () => ({}) as never },
+      profileFields: async () => new Set<string>(),
       hashSecret: async (secret) => `hash:${secret}`,
       emit: async () => undefined,
     };

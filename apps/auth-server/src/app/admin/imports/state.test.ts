@@ -141,6 +141,8 @@ describe('a stored client as a realm file lists it (#518)', () => {
         unmanagedResources: new Map(),
         approvedResources: new Set<string>(),
         mappers: [],
+        identityProviders: [],
+        unmanagedIdentityProviders: new Map(),
         reservedClientId: () => undefined,
       };
       const file = parseRealmFile({ realm: 'acme', clients: [entry] });
@@ -176,6 +178,8 @@ describe('a stored value the format normalizes (#518)', () => {
       unmanagedResources: new Map(),
       approvedResources: new Set<string>(),
       mappers: [],
+      identityProviders: [],
+      unmanagedIdentityProviders: new Map(),
       reservedClientId: () => undefined,
     };
     const file = parseRealmFile({ realm: 'acme', clients: [realmFileClientOf(stored)] });
@@ -221,6 +225,7 @@ describe('the token mappers an import reads (#704)', () => {
   });
   const SCOPE_ID = '018f2d6e-8a8b-7c3d-9e0f-000000000005';
   const ROLES = { type: 'role', claim: ['roles'], tokens: ['access_token'] };
+  const SEALED = 'v1.kid.iv.ciphertext-of-the-client-secret';
   const mapper = (name: string, attachment: Record<string, string | null>) => ({
     id: `018f2d6e-8a8b-7c3d-9e0f-0000000001${name.length.toString().padStart(2, '0')}`,
     realmId: REALM,
@@ -281,6 +286,41 @@ describe('the token mappers an import reads (#704)', () => {
           mapper('Developer', { oauthClientId: developers.id }),
         ],
       },
+      realmUpstreamProviders: {
+        listByRealm: async () => [
+          {
+            type: 'oidc_corp',
+            displayName: 'Corp',
+            displayOrder: 2,
+            hidden: false,
+            enabled: true,
+            marksVerified: true,
+            iconName: null,
+            iconSha256: null,
+            version: 4,
+            config: {
+              issuer: 'https://id.corp.example.com',
+              clientId: 'qauth',
+              clientAuthentication: {
+                method: 'client_secret_basic',
+                clientSecretSealed: SEALED,
+                clientSecretDestination: '0'.repeat(64),
+              },
+              scopes: ['openid'],
+              responseMode: 'query',
+              idTokenSigningAlgorithms: ['RS256'],
+              fetchUserinfo: false,
+            },
+          },
+          { type: 'oidc_broken', config: { issuer: 'https://id.corp.example.com' } },
+        ],
+        countLinks: async (_realmId: string, type: string) => (type === 'oidc_corp' ? 3 : 0),
+      },
+      upstreamProviderMappers: {
+        listByProvider: async () => [
+          { name: 'Title', definition: { claim: ['title'], attribute: 'title' } },
+        ],
+      },
     },
   } as unknown as ImportStateServer;
 
@@ -299,7 +339,41 @@ describe('the token mappers an import reads (#704)', () => {
     expect([...state.approvedResources]).toEqual(['https://dev.example.com/api']);
   });
 
-  it('reads no mapper for the seed, which applies none', async () => {
+  it('reads each generic identity provider with its mappers and never its client secret (#714)', async () => {
+    const state = await readImportState(
+      server,
+      { id: REALM, name: 'acme' },
+      { systemClientId: 'system', isCimdClientId: () => false },
+      undefined
+    );
+    expect(state.identityProviders).toEqual([
+      {
+        entry: {
+          alias: 'corp',
+          display_name: 'Corp',
+          order: 2,
+          hidden: false,
+          enabled: true,
+          marks_verified: true,
+          issuer: 'https://id.corp.example.com',
+          client_id: 'qauth',
+          token_endpoint_auth_method: 'client_secret_basic',
+          scopes: ['openid'],
+          response_mode: 'query',
+          id_token_signing_algorithms: ['RS256'],
+          fetch_userinfo: false,
+          mappers: [{ name: 'Title', definition: { claim: ['title'], attribute: 'title' } }],
+        },
+        uploadedIcon: false,
+        clientSecretSet: true,
+        linkedCredentials: 3,
+      },
+    ]);
+    expect([...state.unmanagedIdentityProviders.keys()]).toEqual(['broken']);
+    expect(JSON.stringify(state)).not.toContain(SEALED);
+  });
+
+  it('reads no mapper and no identity provider for the seed, which applies none', async () => {
     const state = await readImportState(
       server,
       { id: REALM, name: 'acme' },
@@ -308,5 +382,6 @@ describe('the token mappers an import reads (#704)', () => {
       []
     );
     expect(state.mappers).toEqual([]);
+    expect(state.identityProviders).toEqual([]);
   });
 });

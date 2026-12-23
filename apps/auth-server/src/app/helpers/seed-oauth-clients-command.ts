@@ -175,11 +175,12 @@ export function parseSeedFile(
   if (!parsed.success) throw new SeedFileError(parsed.issues);
   const file = parsed.file;
   // The seed provisions clients and policies; a realm's scope catalog
-  // (#702), roles and groups (#1324) and token mappers (#704) are imported
-  // through the admin API, which plans and authorizes each change. A file
+  // (#702), roles and groups (#1324), token mappers (#704) and identity
+  // providers (#714) are imported through the admin API, which plans and
+  // authorizes each change. A file
   // that lists any is refused, never applied in part; an empty section, as
   // an export of a realm with none writes it, asks for nothing.
-  const unseeded = (['scopes', 'roles', 'groups', 'mappers'] as const).filter(
+  const unseeded = (['scopes', 'roles', 'groups', 'mappers', 'identityProviders'] as const).filter(
     (name) => (file[name]?.length ?? 0) > 0
   );
   if (unseeded.length > 0) {

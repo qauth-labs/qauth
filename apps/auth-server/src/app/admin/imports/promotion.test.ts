@@ -82,6 +82,8 @@ function liveState(edit: Partial<ImportState> = {}): ImportState {
     unmanagedResources: new Map(),
     approvedResources: new Set(),
     mappers: [],
+    identityProviders: [],
+    unmanagedIdentityProviders: new Map(),
     reservedClientId: () => undefined,
     ...edit,
   };

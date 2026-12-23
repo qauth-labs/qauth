@@ -68,6 +68,8 @@ function stateOf(
     unmanagedResources: new Map(),
     approvedResources: new Set(),
     mappers: [],
+    identityProviders: [],
+    unmanagedIdentityProviders: new Map(),
     reservedClientId: (clientId) =>
       clientId === 'system'
         ? 'the system client, which the system_client section describes'
@@ -434,6 +436,7 @@ async function seedRows(raw: unknown) {
         throw new Error('no fixture sets policies');
       },
     },
+    profileFields: async () => new Set<string>(),
     hashSecret: async (secret) => `hash:${secret}`,
     emit: async () => undefined,
   };

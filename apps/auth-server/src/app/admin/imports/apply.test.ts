@@ -165,6 +165,8 @@ class FakeRealm {
       unmanagedResources: new Map(),
       approvedResources: new Set(),
       mappers: [],
+      identityProviders: [],
+      unmanagedIdentityProviders: new Map(),
       reservedClientId: () => undefined,
     };
   }
@@ -264,9 +266,11 @@ class FakeRealm {
           return {} as never;
         },
       },
+      profileFields: async () => new Set<string>(),
       hashSecret: async (secret) => `hash:${secret}`,
       emit: async (tx, event, actor) => {
         expect([tx, actor]).toEqual([TX, ACTOR]);
+        if ('userId' in event) throw new Error('No provider is deleted here');
         this.events.push(event);
       },
     };

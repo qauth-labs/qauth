@@ -79,6 +79,8 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
     unmanagedResources: new Map(),
     approvedResources: new Set(),
     mappers: [],
+    identityProviders: [],
+    unmanagedIdentityProviders: new Map(),
     reservedClientId: () => undefined,
     ...edit,
   };
@@ -99,6 +101,7 @@ describe('exportRealmFile (#530)', () => {
       'roles',
       'groups',
       'mappers',
+      'identityProviders',
     ]);
     expect(file.format).toBe(REALM_FILE_FORMAT);
     expect(file.realm).toBe('acme');

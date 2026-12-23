@@ -52,6 +52,8 @@ function stateOf(
     unmanagedResources: new Map(Object.entries(unmanaged)),
     approvedResources: new Set(),
     mappers: [],
+    identityProviders: [],
+    unmanagedIdentityProviders: new Map(),
     reservedClientId: () => undefined,
   };
 }
@@ -389,6 +391,7 @@ class FakeRegistry {
         },
       } as unknown as ApplyPlanDependencies['repositories'],
       policyStore: { update: async () => ({}) as never },
+      profileFields: async () => new Set<string>(),
       hashSecret: async (secret) => `hash:${secret}`,
       emit: async () => undefined,
     };

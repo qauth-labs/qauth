@@ -1,3 +1,8 @@
+import {
+  upstreamClientSecretMissing,
+  UpstreamOidcConfigError,
+  upstreamOidcSettingsOf,
+} from '@qauth-labs/fastify-plugin-federation';
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
   mapperKeyOf,
@@ -20,6 +25,12 @@ import {
   PRIVATE_JWK_MEMBERS,
 } from '../clients/representation';
 import { readPolicyStateOf, setSecretsOf } from '../realms/operations';
+import {
+  canonicalProviderMapper,
+  type ImportIdentityProvider,
+  realmFileIdentityProviderOf,
+  settingsMembers,
+} from './identity-providers-section';
 import type { ImportState } from './section';
 
 /**
@@ -27,7 +38,8 @@ import type { ImportState } from './section';
  * secret policy fields are set, every client of the realm, split into those
  * a realm file describes and those it may not name, its scope catalog
  * (#702), its roles and groups (#1324), never who holds or belongs to
- * one, and its token mappers (#704). Read in the admin
+ * one, its token mappers (#704) and its generic identity providers (#714),
+ * never who is linked to one. Read in the admin
  * handler's transaction when there is one, at its READ COMMITTED level: each
  * read sees what was committed when it ran, so a write that commits between
  * two of them can show in one and not the other. The apply (#531) reads it
@@ -319,6 +331,100 @@ async function tokenMappers(
   return mappers.sort((a, b) => byCodeUnit(mapperKeyOf(a), mapperKeyOf(b)));
 }
 
+/** A stored identity provider and one of its mappers, as the repositories answer them. */
+type ProviderRow = Awaited<
+  ReturnType<FastifyInstance['repositories']['realmUpstreamProviders']['listByRealm']>
+>[number];
+type ProviderMapperRow = Awaited<
+  ReturnType<FastifyInstance['repositories']['upstreamProviderMappers']['listByProvider']>
+>[number];
+
+/**
+ * A stored generic provider as a realm file lists it (#714), with what no
+ * file says of it, or `undefined` for one whose settings this release cannot
+ * read. Its client secret is never read: only whether one is stored.
+ */
+export function identityProviderOfRow(
+  row: Pick<
+    ProviderRow,
+    | 'type'
+    | 'displayName'
+    | 'displayOrder'
+    | 'hidden'
+    | 'enabled'
+    | 'marksVerified'
+    | 'iconName'
+    | 'iconSha256'
+    | 'config'
+  >,
+  held: {
+    readonly linkedCredentials: number;
+    readonly mappers: readonly Pick<ProviderMapperRow, 'name' | 'definition'>[];
+  }
+): ImportIdentityProvider | undefined {
+  let settings: ReturnType<typeof upstreamOidcSettingsOf>;
+  try {
+    settings = upstreamOidcSettingsOf(row.config);
+  } catch (error) {
+    if (error instanceof UpstreamOidcConfigError) return undefined;
+    throw error;
+  }
+  const uploadedIcon = row.iconSha256 !== null;
+  const entry = realmFileIdentityProviderOf({
+    alias: row.type.slice('oidc_'.length),
+    display_name: row.displayName,
+    icon: uploadedIcon ? null : row.iconName,
+    order: row.displayOrder,
+    hidden: row.hidden,
+    enabled: row.enabled,
+    marks_verified: row.marksVerified,
+    ...settingsMembers(settings),
+  });
+  return {
+    entry: {
+      ...entry,
+      mappers: held.mappers.map(canonicalProviderMapper) as typeof entry.mappers,
+    },
+    uploadedIcon,
+    clientSecretSet:
+      settings.clientAuthentication.method !== 'private_key_jwt' &&
+      !upstreamClientSecretMissing(row.config),
+    linkedCredentials: held.linkedCredentials,
+  };
+}
+
+/**
+ * The realm's generic OpenID Connect providers (#714), read in `tx`: each as
+ * a file lists it, and the aliases of those whose settings cannot be read.
+ */
+async function identityProviders(
+  server: ImportStateServer,
+  realmId: string,
+  tx: ImportReadTransaction
+): Promise<Pick<ImportState, 'identityProviders' | 'unmanagedIdentityProviders'>> {
+  const { realmUpstreamProviders, upstreamProviderMappers } = server.repositories;
+  const providers: ImportIdentityProvider[] = [];
+  const unmanagedIdentityProviders = new Map<string, string>();
+  for (const row of await realmUpstreamProviders.listByRealm(realmId, tx)) {
+    const provider = identityProviderOfRow(row, {
+      linkedCredentials: await realmUpstreamProviders.countLinks(realmId, row.type, tx),
+      mappers: await upstreamProviderMappers.listByProvider(
+        realmId,
+        { providerType: row.type },
+        tx
+      ),
+    });
+    if (provider !== undefined) providers.push(provider);
+    else {
+      unmanagedIdentityProviders.set(
+        row.type.slice('oidc_'.length),
+        'one whose stored settings this release cannot read'
+      );
+    }
+  }
+  return { identityProviders: providers, unmanagedIdentityProviders };
+}
+
 /** How many clients one page reads. */
 const PAGE_SIZE = 200;
 
@@ -449,10 +555,10 @@ async function registeredResources(
  *
  * `only` narrows the clients read to those it names: the seed script plans
  * without pruning, so the plan reads no other client, and a realm of any
- * size is seeded (#533). It reads no role, group, scope or mapper then:
- * the seed applies none of them (#1324, #702, #704). Without it every
- * client is read, up to {@link MAX_IMPORT_CLIENTS}, and every role, group,
- * scope and mapper.
+ * size is seeded (#533). It reads no role, group, scope, mapper or identity
+ * provider then: the seed applies none of them (#1324, #702, #704, #714).
+ * Without it every client is read, up to {@link MAX_IMPORT_CLIENTS}, and
+ * every role, group, scope, mapper and identity provider.
  *
  * @throws NotFoundError when the realm is gone
  * @throws TooManyClientsError when the realm holds more clients than an import reads
@@ -508,6 +614,11 @@ export async function readImportState(
   // Nor the token mappers (#704), which it applies neither.
   const mappers =
     only === undefined ? await tokenMappers(server, realm.id, managed, scopeIds, tx) : [];
+  // Nor the identity providers (#714), which it applies neither.
+  const upstream =
+    only === undefined
+      ? await identityProviders(server, realm.id, tx)
+      : { identityProviders: [], unmanagedIdentityProviders: new Map<string, string>() };
   return {
     realmId: realm.id,
     realmName: realm.name,
@@ -534,5 +645,6 @@ export async function readImportState(
     unmanagedResources,
     approvedResources,
     mappers,
+    ...upstream,
   };
 }

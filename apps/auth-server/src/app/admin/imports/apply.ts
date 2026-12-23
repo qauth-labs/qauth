@@ -2,11 +2,18 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { RealmPolicyChange } from '@qauth-labs/fastify-plugin-realm-policy';
-import { mapperKeyOf, realmFileResourceSchema, urlCredentialPaths } from '@qauth-labs/realm-file';
+import { mapperKeyOf, realmFileResourceSchema } from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
 import type { ClientCheckContext } from '../clients/operations';
+import { assertNoCredentials, changesByKey, comparableChanges } from './apply-changes';
+import {
+  applyIdentityProviders,
+  type ImportUnlinkEvent,
+  lockProviderTrust,
+  type ProviderApplyContext,
+} from './apply-identity-providers';
 import { adminMembersOf, changedClientProblems } from './client-checks';
 import {
   authenticatesWithSecret,
@@ -42,7 +49,6 @@ import {
   type StoredScope,
   storedScopeOf,
 } from './scopes-section';
-import type { ImportChangeDraft } from './section';
 import {
   normalizedClientOf,
   realmFileGroupOf,
@@ -101,10 +107,14 @@ import {
  *   the plan replaces, and is written at the version read: one that moved
  *   meanwhile is not written. A client or a scope the plan deleted took its
  *   mappers with it.
+ * - **Then the identity providers** (#714), each with its mappers
+ *   (`./apply-identity-providers.ts`). What a provider trusts is locked
+ *   before the first step.
  * - **Events.** Each client created, changed or deleted gets the event the
  *   client operations of the admin API record, in the transaction; removing
- *   a client's first-party profile revokes its refresh tokens, as there. A
- *   role, group, scope or mapper change has no event of its own: the
+ *   a client's first-party profile revokes its refresh tokens, as there. Each
+ *   account a deleted identity provider unlinks gets its own. A role, group,
+ *   scope, mapper or identity provider change has no event of its own: the
  *   import's admin audit row names it, as it names every change.
  *
  * A failure anywhere throws, and the caller's transaction rolls back every
@@ -176,6 +186,9 @@ export type ImportClientEvent =
       readonly data: { readonly from: string | null; readonly to: string | null };
     };
 
+/** An event the import records. */
+export type ImportEvent = ImportClientEvent | ImportUnlinkEvent;
+
 /** What {@link applyPlan} writes with. */
 export interface ApplyPlanDependencies {
   readonly repositories: Pick<
@@ -187,12 +200,17 @@ export interface ApplyPlanDependencies {
     | 'groups'
     | 'protectedResources'
     | 'tokenMappers'
+    | 'realmUpstreamProviders'
+    | 'upstreamProviderMappers'
+    | 'upstreamProviderIcons'
   >;
   readonly policyStore: Pick<FastifyInstance['policyStore'], 'update'>;
+  /** The names of the realm's profile fields, read in `tx`: what a provider's mapper writes to. */
+  profileFields(tx: ImportTransaction, realmId: string): Promise<ReadonlySet<string>>;
   /** The stored hash of a client secret: Argon2id, as the server verifies it. */
   hashSecret(secret: string): Promise<string>;
   /** Record `event` in `tx`, as `actor`'s. */
-  emit(tx: ImportTransaction, event: ImportClientEvent, actor: ImportActor): Promise<void>;
+  emit(tx: ImportTransaction, event: ImportEvent, actor: ImportActor): Promise<void>;
   /**
    * The context of the checks `clients.update` makes, which each changed
    * client passes again as it will be stored, read under its lock: the admin
@@ -247,15 +265,6 @@ function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown
     node[segments[segments.length - 1]] = structuredClone(change.after);
   }
   return patch;
-}
-
-/** Throw unless `value` holds no URL with a user name or password, at any depth. */
-function assertNoCredentials(value: unknown, where: string): void {
-  if (urlCredentialPaths(value).length > 0) {
-    throw new ImportApplyError(
-      `${where} holds a URL with a user name or password, which an import never writes`
-    );
-  }
 }
 
 /**
@@ -374,48 +383,7 @@ function eventFieldOf(path: string): string {
   return field?.admin ?? path.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 }
 
-/** What decides a client change: what it writes and what it needs, by path. */
-function comparableChanges(
-  changes: readonly Pick<
-    ImportChangeDraft,
-    | 'path'
-    | 'op'
-    | 'before'
-    | 'after'
-    | 'direction'
-    | 'class'
-    | 'effects'
-    | 'environmentBound'
-    | 'needsSecret'
-  >[]
-): unknown[] {
-  return [...changes]
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
-    .map((change) => ({
-      path: change.path,
-      op: change.op,
-      before: change.before,
-      after: change.after,
-      direction: change.direction,
-      class: change.class,
-      effects: [...change.effects],
-      environmentBound: change.environmentBound,
-      needsSecret: change.needsSecret,
-    }));
-}
-
 const newSecret = (): string => randomBytes(32).toString('hex');
-
-/** The changes of `section`, by their item's key, each item's in the plan's order. */
-function changesByKey(plan: ImportPlan, section: string): Map<string, ImportChange[]> {
-  const byKey = new Map<string, ImportChange[]>();
-  for (const change of plan.changes) {
-    if (change.section !== section) continue;
-    if (change.key === null) throw new ImportApplyError(`A ${section} change names no item`);
-    byKey.set(change.key, [...(byKey.get(change.key) ?? []), change]);
-  }
-  return byKey;
-}
 
 /** A role row as the plan compares it. */
 type RoleRow = Awaited<
@@ -610,6 +578,27 @@ class PlanApplication {
 
   private get realmId(): string {
     return this.plan.realmId;
+  }
+
+  /** What the identity provider steps write with. */
+  private get providers(): ProviderApplyContext {
+    const { tx, plan, deps, actor } = this;
+    return {
+      tx,
+      plan,
+      repositories: deps.repositories,
+      profileFields: () => deps.profileFields(tx, plan.realmId),
+      emit: (event) => deps.emit(tx, event, actor),
+    };
+  }
+
+  /** Lock what each identity provider the plan deletes or changes trusts, before any row. */
+  async lockProviders(): Promise<void> {
+    await lockProviderTrust(this.providers);
+  }
+
+  async identityProviders(): Promise<void> {
+    await applyIdentityProviders(this.providers);
   }
 
   async policies(): Promise<void> {
@@ -1429,8 +1418,8 @@ class PlanApplication {
 /**
  * Apply `plan` in `tx`, as `actor`: the realm's policies, then its clients,
  * then the resources the operator registers, then its scope catalog, then
- * its roles and its groups, then its token mappers, each against the value
- * the plan replaces, and nothing when any of it no longer holds or fails.
+ * its roles and its groups, then its token mappers, then its identity
+ * providers, each against the value the plan replaces, and nothing when any of it no longer holds or fails.
  *
  * @throws PlanChangedError when the realm moved since the plan was made
  * @throws ImportApplyError when the plan cannot be applied as it stands
@@ -1442,6 +1431,7 @@ export async function applyPlan(
   dependencies: ApplyPlanDependencies
 ): Promise<AppliedImport> {
   const application = new PlanApplication(tx, plan, actor, dependencies);
+  await application.lockProviders();
   await application.policies();
   await application.clients();
   await application.resources();
@@ -1449,5 +1439,6 @@ export async function applyPlan(
   await application.roles();
   await application.groups();
   await application.mappers();
+  await application.identityProviders();
   return { createdClientSecrets: application.secrets };
 }
