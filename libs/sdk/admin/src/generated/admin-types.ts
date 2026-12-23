@@ -870,6 +870,7 @@ export interface Problem {
     | 'unsupported_grant_type'
     | 'invalid_client_metadata'
     | 'invalid_redirect_uri'
+    | 'use_dpop_nonce'
     | 'invalid_cursor'
     | 'invalid_verification_token'
     | 'invalid_csrf_token'

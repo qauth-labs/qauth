@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/client.first_party_changed.v1-rc.0.json",
   "title": "urn:qauth:event:client.first_party_changed:v1-rc.0",
-  "description": "The client.first_party_changed event, v1-rc.0. An operator set, changed or removed a client's first-party profile (ADR-017 Decision 2), its policy or its written reason. Removing the profile revoked every refresh token family of the client in the same transaction.",
+  "description": "The client.first_party_changed event, v1-rc.0. An operator set, changed or removed a client's first-party profile (ADR-017 Decision 2), its policy or its written reason, or switched a `native_backend` client's DPoP binding on or off (Decision 10). Removing the profile revoked every refresh token family of the client in the same transaction.",
   "type": "object",
   "properties": {
     "id": {
@@ -192,6 +192,10 @@
         },
         "pkceRequired": {
           "description": "Whether a `native_backend` client's policy requires PKCE at the authorization challenge endpoint after the change. `false` is a deviation the operator chose for this client. Absent for any other profile.",
+          "type": "boolean"
+        },
+        "dpopBound": {
+          "description": "Whether a `native_backend` client's access tokens are DPoP-bound after the change, while `DPOP_ENABLED` is on. `false` is a deviation from FiPA §9.5 the operator chose for this client. Absent for any other profile.",
           "type": "boolean"
         },
         "writtenReason": {

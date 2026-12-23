@@ -182,6 +182,7 @@
               "unsupported_grant_type",
               "invalid_client_metadata",
               "invalid_redirect_uri",
+              "use_dpop_nonce",
               "invalid_cursor",
               "invalid_verification_token",
               "invalid_csrf_token",
@@ -302,6 +303,7 @@
               "invalid_client_metadata",
               "invalid_redirect_uri",
               "invalid_dpop_proof",
+              "use_dpop_nonce",
               "authorization_pending",
               "slow_down",
               "expired_token"
@@ -14570,7 +14572,7 @@
           "OAuth",
           "First-party login"
         ],
-        "description": "Experimental (ADR-017): the authorization challenge endpoint of OAuth 2.0 for First-Party Applications, for an operator-flagged native_backend client, server to server. Every request carries client authentication; a private_key_jwt assertion lives at most 60 seconds, carries iat and names the end user's address in qauth_end_user_ip. Round 0 carries the authorization request and the steps the client can render (interaction_types_supported), and may answer the first step eagerly; each later round presents the auth_session of the round before and answers the step it offered. The answer is 200 with authorization_code, 403 insufficient_authorization with the next step and a new auth_session, 403 redirect_to_web for what only a browser can do, 429 with Retry-After for a throttle, or an OAuth error. Registered only while FIRST_PARTY_LOGIN_ENABLED is on.",
+        "description": "Experimental (ADR-017): the authorization challenge endpoint of OAuth 2.0 for First-Party Applications, for an operator-flagged native_backend client, server to server. Every request carries client authentication; a private_key_jwt assertion lives at most 60 seconds, carries iat and names the end user's address in qauth_end_user_ip. While DPOP_ENABLED is on, a DPoP-bound client, the default for native_backend, also sends a DPoP proof with a nonce of the realm in every request; the code and the auth_session are bound to its key, a refused proof is answered invalid_dpop_proof, and one without a current nonce use_dpop_nonce with the DPoP-Nonce header. Round 0 carries the authorization request and the steps the client can render (interaction_types_supported), and may answer the first step eagerly; each later round presents the auth_session of the round before and answers the step it offered. The answer is 200 with authorization_code, 403 insufficient_authorization with the next step and a new auth_session, 403 redirect_to_web for what only a browser can do, 429 with Retry-After for a throttle, or an OAuth error. Registered only while FIRST_PARTY_LOGIN_ENABLED is on.",
         "requestBody": {
           "required": true,
           "content": {
