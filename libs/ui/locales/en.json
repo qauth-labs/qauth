@@ -8908,12 +8908,8 @@
     "description": "The heading of the section of the sign-in methods page that holds the methods and passkey-first."
   },
   "admin.sign-in.methods-body": {
-    "message": "Allowing another method or dropping passkey-first is a security change: after the review, your passkey approves it. Narrowing them saves at once.",
+    "message": "Allowing another method or dropping passkey-first is a security change: after the review, your passkey approves it. Narrowing them saves at once. Every change applies from the next sign-in step, to sign-ins in progress too.",
     "description": "Under the heading of the methods section: what each kind of change needs."
-  },
-  "admin.sign-in.not-enforced": {
-    "message": "The realm stores the methods, passkey-first and the step-up window; the sign-in does not apply them yet. The MFA policy applies from the next sign-in step.",
-    "description": "On the sign-in methods page: which of its settings the server applies today."
   },
   "admin.sign-in.methods": {
     "message": "Allowed methods",
@@ -8934,6 +8930,30 @@
   "admin.sign-in.method.upstream": {
     "message": "Upstream provider",
     "description": "A sign-in method the realm may allow: an external identity provider."
+  },
+  "admin.sign-in.turned-off.title": {
+    "message": "Some accounts will not be able to sign in",
+    "description": "The title of the warning on the sign-in methods page while the change turns a method off, before it is saved."
+  },
+  "admin.sign-in.turned-off.password": {
+    "message": "Password: an account that has only a password cannot sign in, and nobody can reset one.",
+    "description": "In the warning on the sign-in methods page: what turning passwords off does to accounts."
+  },
+  "admin.sign-in.turned-off.passkey": {
+    "message": "Passkey: an account that has only a passkey cannot sign in. One that has a password too needs a recovery code beside it. An admin enrolled with a link has only a passkey.",
+    "description": "In the warning on the sign-in methods page: what turning passkeys off does to accounts, admins included."
+  },
+  "admin.sign-in.turned-off.wallet": {
+    "message": "Wallet: an account that signs in only with a wallet cannot sign in.",
+    "description": "In the warning on the sign-in methods page: what turning wallet sign-in off does to accounts."
+  },
+  "admin.sign-in.turned-off.upstream": {
+    "message": "Upstream provider: an account that signs in only with an external provider cannot sign in.",
+    "description": "In the warning on the sign-in methods page: what turning sign-in with external identity providers off does to accounts."
+  },
+  "admin.sign-in.turned-off.undo": {
+    "message": "Nothing is deleted: these accounts can sign in again once you allow the method again. Before you save, check that you and every other admin have another way in.",
+    "description": "The last lines of the warning on the sign-in methods page while the change turns a method off."
   },
   "admin.sign-in.passkey-first": {
     "message": "Passkey first",

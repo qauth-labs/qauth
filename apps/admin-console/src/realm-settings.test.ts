@@ -706,7 +706,8 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
       expect(signIn, fact).toContain(`data-fact="${fact}"`);
     }
     expect(signIn).toContain('SHA1');
-    expect(signIn).toContain(escaped(en.t('admin.sign-in.not-enforced')));
+    // Nothing is turned off yet, so the page warns of nothing (#1504).
+    expect(signIn).not.toContain('data-methods-turned-off');
     expect(signIn).toContain('href="https://docs.qauth.dev/reference/realm-policies/#passkeys"');
 
     const bruteForce = await page('/settings/brute-force');
