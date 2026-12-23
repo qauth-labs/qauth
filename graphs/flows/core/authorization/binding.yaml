@@ -6,7 +6,10 @@
 #   how a command reaches the server's stores.
 # - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, turns
 #   sign-up on in the realm (accounts.allowSignUp), and sets AUTHORIZE_RATE_LIMIT to `authorizeRateLimit` below,
-#   LOGIN_RATE_LIMIT above the walks' sign-ins, DPOP_ENABLED=true and WEBAUTHN_ENABLED=false, its default.
+#   LOGIN_RATE_LIMIT above the walks' sign-ins, DPOP_ENABLED=true and WEBAUTHN_ENABLED=false, its default. The realm
+#   starts with no error page (CEREMONY_APP_ERROR_PAGE unset). The server, its database and its cache are throwaway
+#   ones: the scenarios change the realm master. core.sign-in-token's replay locks lockout@sign-in.example, which
+#   silentTwoAccounts signs in, so the cache is emptied between the two flows.
 # - The flow has a ui.yaml: the four pages of the error page. delurio replays a flow over HTTP when it has no screen
 #   and refuses one with screens whose scenarios `open` no page, so the replay needs that rule lifted for a flow with
 #   both, or the pages moved to a flow of their own.
@@ -15,11 +18,19 @@
 # A scenario changes a request by `vars` where its walk goes on to the Interaction API, since `request` is merged over
 # every request of the walk. A client's row and the realm's policies are changed by SQL where the seed manifest has no
 # member for it, and changed back in the teardown; the server keeps a realm it read for 30 seconds, so such a scenario
-# waits. An answer is sent as JSON, so the exits a form post reaches by the leave page (#619) are held in
-# their JSON form.
+# waits. An answer is sent as JSON, so the exits a form post reaches by the leave page (#619) are held in their JSON
+# form.
 #
-# Not bound: the failures of the stores (FAIL.server), a request over the interaction's 16 KiB (FAIL.tooLarge), and the
-# two races at the mint (FAIL.sessionEnded, FAIL.consentWithdrawn). apps/auth-server's integration tests hold them.
+# No scenario reaches these exits:
+# - the errors shown in place of a redirect (`_shown`, RFC 9700 §4.11.2), but for login_required.no_session_shown, which
+#   holds the page they share;
+# - the errors found once the person signed in (`_after_sign_in`), but for the agent cap: most need another setting of
+#   the server by then, or a resource in the walk's first request alone, which a scenario cannot say;
+# - the failures of the stores (FAIL.server), a request over the interaction's 16 KiB (FAIL.tooLarge), an interaction
+#   the sweep or a sign-out ended first (interaction_expired.finished_late, .session_ended), and the two races at the
+#   mint (FAIL.sessionEnded, FAIL.consentWithdrawn), which no request from outside can time;
+# - the rate limit in a realm with an error page (too_many_requests.error_page), and the end of a registration, whose
+#   answers core.sign-up draws.
 schema: delurio-graph/0
 kind: binding
 flow: core.authorization
@@ -50,10 +61,8 @@ vars:
     provisioned: UPDATE oauth_clients SET provisioned_by_operator = true WHERE client_id = 'consent-web'
     unshowableScope: UPDATE oauth_clients SET scopes = scopes || '["notes<read"]' WHERE client_id = 'consent-web'
     showableScopes: UPDATE oauth_clients SET scopes = scopes - 'notes<read' WHERE client_id = 'consent-web'
-    longAudience: >-
-      UPDATE oauth_clients
-      SET audience = (SELECT jsonb_agg('https://api-' || n || '.example/') FROM generate_series(1, 21) AS n)
-      WHERE client_id = 'consent-web'
+    unshowableAudience: >-
+      UPDATE oauth_clients SET audience = '["https://api.example/<notes>"]' WHERE client_id = 'consent-web'
     noAudience: UPDATE oauth_clients SET audience = NULL WHERE client_id = 'consent-web'
     disabled: UPDATE oauth_clients SET enabled = false WHERE client_id = 'consent-disabled'
     enabled: UPDATE oauth_clients SET enabled = true WHERE client_id = 'consent-disabled'
@@ -177,8 +186,12 @@ events:
         headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
         json: { csrf: '{csrf}' }
   REPLAY:
-    # a read of the interaction the scenario's setup cancelled
-    - request: { url: '/interaction/v1-rc.0/{interaction}' }
+    # the answer the scenario's setup finished the interaction with, byte for byte
+    - request:
+        method: POST
+        url: '/interaction/v1-rc.0/{interaction}/answer'
+        headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+        json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
 
 states:
   # what flow.yaml says in words, as a value the answer is held to
@@ -209,7 +222,7 @@ states:
   code_issued:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*code=[A-Za-z0-9_-]+)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*code=[A-Za-z0-9_-]+)(?=.*state=replay-state)(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   code_issued.after_sign_in:
     response:
       headers:
@@ -217,7 +230,7 @@ states:
         Set-Cookie: '/__Host-qauth_session=/'
       body:
         result: redirect
-        location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*code=[A-Za-z0-9_-]+)(?=.*state=replay-state)(?=.*iss=)/'
+        location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*code=[A-Za-z0-9_-]+)(?=.*state=replay-state)(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   access_denied.cancelled:
     response:
       headers:
@@ -225,14 +238,14 @@ states:
         Set-Cookie: '/__Host-qauth_flow=/'
       body:
         result: redirect
-        location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=access_denied(&|$))(?=.*state=replay-state)(?=.*iss=)/'
+        location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=access_denied(&|$))(?=.*state=replay-state)(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_scope.agent_scope_mode_exceeded_after_sign_in:
     response:
       headers:
         Content-Type: application/json; charset=utf-8
       body:
         result: redirect
-        location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=requested\+scope\+exceeds\+the\+agent\+scope\+mode\+for\+this\+client(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   interaction_expired.finished:
     response:
       body: { trace_id: '/^.+$/' }
@@ -245,35 +258,35 @@ states:
   invalid_request.malformed_dpop_jkt:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=dpop_jkt\+must\+be\+the\+base64url\+SHA-256\+JWK\+thumbprint\+of\+a\+DPoP\+key(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_target.resource_not_approved:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=the\+requested\+resource\+is\+registered\+in\+this\+realm\+but\+not\+approved(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_target.resource_not_listed:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=requested\+resource\+is\+outside\+the\+client\+audience\+allowlist(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_target.algorithm_conflict:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=the\+requested\+audiences\+take\+access\+tokens\+signed\+with\+different\+algorithms%3A\+request\+a\+token\+for\+each(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_request.create_without_openid:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=prompt%3Dcreate\+requires\+the\+openid\+scope(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   unauthorized_client.registration_not_allowed:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=unauthorized_client(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=unauthorized_client(&|$))(?=.*error_description=the\+client\+may\+not\+register\+accounts(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_request.create_with_max_age:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=prompt%3Dcreate\+cannot\+be\+combined\+with\+max_age(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   login_required.no_session:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=authentication\+is\+required\+but\+prompt%3Dnone\+was\+requested(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
         Set-Cookie: '/__Host-qauth_session=;.*Max-Age=0/'
   login_required.no_session_shown:
     response:
@@ -281,39 +294,39 @@ states:
   login_required.hint_not_signed_in:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=prompt%3Dnone\+was\+requested\+and\+the\+account\+the\+hint\+names\+cannot\+be\+used\+without\+the\+end-user(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   login_required.hinted_account:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=prompt%3Dnone\+was\+requested\+and\+the\+account\+the\+hint\+names\+cannot\+be\+used\+without\+the\+end-user(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   account_selection_required.several_accounts:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=account_selection_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=account_selection_required(&|$))(?=.*error_description=the\+browser\+is\+signed\+in\+to\+several\+accounts\+and\+prompt%3Dnone\+was\+requested(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_scope.agent_scope_mode_exceeded:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=requested\+scope\+exceeds\+the\+agent\+scope\+mode\+for\+this\+client(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_target.unlisted_reserved_audience:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=a\+QAuth\+API\+audience\+is\+issued\+only\+to\+a\+client\+that\+lists\+it(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   login_required.fresh_login:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=user\+interaction\+is\+required\+but\+prompt%3Dnone\+was\+requested(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   consent_required.prompt_none:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=consent_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=consent_required(&|$))(?=.*error_description=user\+interaction\+is\+required\+but\+prompt%3Dnone\+was\+requested(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_scope.consent_not_shown:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=the\+requested\+scopes\+cannot\+be\+shown\+for\+consent(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_target.consent_not_shown:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=the\+client%27s\+audience\+cannot\+be\+shown\+for\+consent(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
   invalid_request.malformed_body:
     response:
       body: { error_description: '/^Body is not valid JSON/' }
@@ -339,7 +352,7 @@ states:
   invalid_request.registration_not_offered:
     response:
       headers:
-        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Location: '/^https:\/\/(consent|authorization)-[a-z-]+\.example\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=prompt%3Dcreate\+is\+not\+supported(&|$))(?=.*state=replay-state(&|$))(?=.*iss=https?%3A%2F%2F[^&]+(&|$))/'
 
 scenarios:
   signedOut:
@@ -367,7 +380,8 @@ scenarios:
       - [AUTHORIZE, CANCEL]
 
   finishedInteraction:
-    # an interaction of the request that is over: read again, it answers as one that never was
+    # the answer that finished the interaction, sent a second time: no second code, and the refusal an interaction
+    # that never was gets
     given:
       gate: open
       provisioning: operator
@@ -384,6 +398,7 @@ scenarios:
       finishSession: live
     as: verified
     setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
       - request:
           url: /oauth/authorize
           query:
@@ -401,9 +416,21 @@ scenarios:
         keep: { csrf: body.csrf }
       - request:
           method: POST
-          url: '/interaction/v1-rc.0/{interaction}/cancel'
+          url: '/interaction/v1-rc.0/{interaction}/answer'
           headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json: { csrf: '{csrf}' }
+          json:
+            {
+              type: 'urn:qauth:ia:identifier:v1-rc.0',
+              csrf: '{csrf}',
+              login_hint: '{account.email}',
+            }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
     walks: [[REPLAY]]
 
   signedIn:
@@ -728,7 +755,7 @@ scenarios:
 
   silentHintWithoutConsent:
     # a hint of the signed-in account under prompt=none, with no consent: the same login_required, not
-    # consent_required, so that a hint tells a client nothing of who is signed in
+    # consent_required, so that, short of a code, a hint tells a client nothing of who is signed in
     given:
       gate: open
       provisioning: operator
@@ -918,7 +945,7 @@ scenarios:
     walks: [[AUTHORIZE]]
 
   unshowableAudience:
-    # a request that names no resource, of a client whose audience is longer than the consent step's list
+    # a request that names no resource, of a client whose audience holds markup, which the consent step does not show
     given:
       gate: open
       provisioning: operator
@@ -937,7 +964,7 @@ scenarios:
     signIn: true
     setup:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noConsent}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.longAudience}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unshowableAudience}']
     teardown:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAudience}']
     walks: [[AUTHORIZE]]
@@ -963,7 +990,8 @@ scenarios:
     walks: [[AUTHORIZE]]
 
   overTheLimit:
-    # an address that has used up its requests; the cache is emptied after, so that the next walk starts with its own
+    # an address that has used up its requests; its counters are deleted after, so that the next walk starts with its
+    # own
     given:
       gate: rateLimited
       provisioning: operator
@@ -982,7 +1010,14 @@ scenarios:
       - request: { url: /oauth/authorize }
         repeat: '{authorizeRateLimit}'
     teardown:
-      - run: [valkey-cli, -u, '{cacheUrl}', FLUSHDB]
+      - run:
+          - valkey-cli
+          - -u
+          - '{cacheUrl}'
+          - EVAL
+          - for _, key in ipairs(redis.call('KEYS', ARGV[1])) do redis.call('DEL', key) end
+          - '0'
+          - fastify-rate-limit-GET/oauth/authorize-*
     walks: [[AUTHORIZE]]
 
   otherMediaType:
@@ -1549,6 +1584,7 @@ scenarios:
     teardown:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.enabled}']
     walks:
+      - [AUTHORIZE, FINISH]
       - [AUTHORIZE, CANCEL]
 
   developmentClient:
