@@ -381,8 +381,9 @@ states:
   checkingManagementToken:
     title: Accept only a management token of an active developer
     description: >-
-      The same token POST /api/clients takes, since attribution makes the caller a client's owner: the token /auth/login
-      mints for the portal, or one of a client the operator let use the management API (#656).
+      The same token POST /api/clients takes, since attribution makes the caller a client's owner: the system client's,
+      from /oauth/authorize (the portal, #710) or /auth/login, or one of a client the operator let use the management
+      API (#656).
     source: apps/auth-server/src/app/helpers/registration-attribution.ts:102
     always:
       - guard: "caller == 'otherClientToken'"
@@ -1327,7 +1328,7 @@ assertions:
     source: apps/auth-server/src/app/routes/oauth/register.ts:124
   - id: no-client-beyond-the-maximum
     never: 'created and limitReached'
-    say: 'A developer never owns more clients in the realm than MAX_CLIENTS_PER_DEVELOPER'
+    say: 'A registration that finds the developer at MAX_CLIENTS_PER_DEVELOPER stores no client'
     source: apps/auth-server/src/app/helpers/developer-client-limit.ts:28
   - id: a-bad-token-registers-nothing
     never: "created and caller != 'anonymous' and caller != 'developer'"

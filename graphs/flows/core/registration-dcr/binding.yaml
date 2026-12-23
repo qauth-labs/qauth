@@ -10,6 +10,7 @@
 #   throwaway ones: the walks register clients that nothing deletes, and change the realm master.
 #
 # What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
+# The SQL holds no JSON object as a text, whose braces could read as a placeholder.
 # An account, a client's row and the realm's switch are changed by SQL where no fixture has a member for it, and changed
 # back in the teardown. The token comes first in such a setup: the change is what happened to the account since.
 #
@@ -65,21 +66,22 @@ vars:
       UPDATE users SET operator_verified_at = NULL, operator_verified_by = NULL
       WHERE id = '0199fa20-5e1a-7000-8000-000000000001'
     unconfirmed: >-
-      UPDATE user_credentials SET credential_data = credential_data || '{"email_verified": false}'
+      UPDATE user_credentials SET credential_data = credential_data || jsonb_build_object('email_verified', false)
       WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
     confirmed: >-
-      UPDATE user_credentials SET credential_data = credential_data || '{"email_verified": true}'
+      UPDATE user_credentials SET credential_data = credential_data || jsonb_build_object('email_verified', true)
       WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
     # the primary credential as another kind left it, beside the password's own data, which `password` keeps
     upstream: >-
       UPDATE user_credentials SET provider_type = 'oidc_replay',
-      credential_data = credential_data || '{"kind": "upstream", "verified": true}'
+      credential_data = credential_data || jsonb_build_object('kind', 'upstream', 'verified', true)
       WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
     uncheckedPasskey: >-
-      UPDATE user_credentials SET provider_type = 'webauthn', credential_data = credential_data ||
-      '{"public_key": "cmVwbGF5", "algorithm": -7, "sign_count": 0, "transports": [], "backup_eligible": false,
-      "backed_up": false, "aaguid": "00000000-0000-0000-0000-000000000000", "user_verified": false,
-      "rp_id": "sign-in.example", "user_handle": "cmVwbGF5", "nickname": null}'
+      UPDATE user_credentials SET provider_type = 'webauthn', credential_data = credential_data || jsonb_build_object(
+      'public_key', 'cmVwbGF5', 'algorithm', -7, 'sign_count', 0, 'transports', '[]'::jsonb, 'backup_eligible', false,
+      'backed_up', false, 'aaguid', '00000000-0000-0000-0000-000000000000', 'user_verified', false, 'rp_id',
+      'sign-in.example', 'user_handle', 'cmVwbGF5', 'nickname', null, 'created_at', 1, 'last_used_at', null,
+      'sign_counter_regressed_at', null)
       WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
     unproved: >-
       UPDATE user_credentials SET provider_type = 'replay_unproved' WHERE id = '0199fa20-5e1a-7000-8000-000000000101'
@@ -438,7 +440,7 @@ scenarios:
     walks: [[REGISTER]]
 
   bodyTooLarge:
-    # a body over 1 MiB
+    # a body over 1 MiB: the name alone is that long
     given:
       gate: bodyTooLarge
       caller: anonymous
@@ -449,7 +451,7 @@ scenarios:
       operatorVerified: false
       clientCount: below
     setup:
-      - run: [node, --eval, "process.stdout.write('a'.repeat(1024 * 1024 + 1))"]
+      - run: [node, --eval, "process.stdout.write('a'.repeat(1024 * 1024))"]
         keep: { overTheBound: stdout }
     request:
       json: { client_name: '{overTheBound}' }
@@ -791,7 +793,7 @@ scenarios:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userOff}']
     teardown:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userOn}']
-      - run: [sleep, '1'] # a token says its second alone, and one of the second the account was disabled in is refused
+      - run: [sleep, '2'] # a token of the second after the disabling is refused too, in whole seconds
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
