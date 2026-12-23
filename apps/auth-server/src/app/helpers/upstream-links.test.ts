@@ -380,6 +380,8 @@ describe('finishHeldUpstreamLink, the mapped attributes (#713)', () => {
               provenance: null,
             },
           ],
+          // Outside a transaction: the link is committed.
+          undefined,
         ],
       },
     ]);

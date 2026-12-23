@@ -488,6 +488,10 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     transaction: {},
   };
 
+  /** The transaction a new account is created in, and a savepoint of it. */
+  const SAVEPOINT = { savepoint: true };
+  const TX = { transaction: async (run: (tx: unknown) => Promise<unknown>) => run(SAVEPOINT) };
+
   /** A server whose account `user-1` holds the identity when `known`. */
   function setUp(known: boolean, round: unknown = COMPLETE, upstreamLink?: unknown) {
     const upsertMany = vi.fn<(...args: unknown[]) => Promise<unknown[]>>(async () => []);
@@ -523,7 +527,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       },
       log: { error: vi.fn(), warn: vi.fn() },
       policyStore: { ofRealm: () => ({ policies }), get: async () => ({ policies }) },
-      db: { transaction: async (run: (tx: unknown) => Promise<unknown>) => run('tx') },
+      db: { transaction: async (run: (tx: unknown) => Promise<unknown>) => run(TX) },
       repositories: {
         userCredentials: {
           findByRealmProviderSub: async () =>
@@ -612,7 +616,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       providerType: 'oidc_corp',
     });
     // The mapped attribute alone: the provider's own ones keep their values.
-    expect(at.upsertMany.mock.calls).toEqual([['user-1', [DEPARTMENT_ROW]]]);
+    expect(at.upsertMany.mock.calls).toEqual([['user-1', [DEPARTMENT_ROW], undefined]]);
     expect(at.redirect).toHaveBeenCalledOnce();
   });
 
@@ -714,9 +718,9 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     expect(at.upsertMany).not.toHaveBeenCalled();
   });
 
-  it("writes a new account's mapped attributes with it, after the provider's own", async () => {
-    const at = setUp(false);
-    const account = await resolveUpstreamAccount(
+  /** The provider's identity as a new account, with a mapped department. */
+  const createdAccount = (at: ReturnType<typeof setUp>) =>
+    resolveUpstreamAccount(
       at.fastify,
       at.request,
       REALM,
@@ -729,23 +733,40 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
         { attribute: 'nickname', value: 'Ada' },
       ]
     );
-    expect(account).toMatchObject({ kind: 'account', userId: 'user-2', created: true });
+  const EMAIL_ROW = {
+    source: 'oidc_corp',
+    attrKey: 'email',
+    attrValue: 'ada@example.com',
+    verified: true,
+    expiresAt: null,
+    provenance: null,
+  };
+
+  it("writes a new account's mapped attributes in its transaction, after the provider's own", async () => {
+    const at = setUp(false);
+    expect(await createdAccount(at)).toMatchObject({
+      kind: 'account',
+      userId: 'user-2',
+      created: true,
+    });
     expect(at.upsertMany.mock.calls).toEqual([
-      [
-        'user-2',
-        [
-          {
-            source: 'oidc_corp',
-            attrKey: 'email',
-            attrValue: 'ada@example.com',
-            verified: true,
-            expiresAt: null,
-            provenance: null,
-          },
-          DEPARTMENT_ROW,
-        ],
-        'tx',
-      ],
+      ['user-2', [EMAIL_ROW], TX],
+      ['user-2', [DEPARTMENT_ROW], SAVEPOINT],
     ]);
+  });
+
+  it('creates the account though its mapped attributes cannot be written, or the profile schema read', async () => {
+    const unwritten = setUp(false);
+    unwritten.upsertMany.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('refused'));
+    expect(await createdAccount(unwritten)).toMatchObject({ userId: 'user-2', created: true });
+    expect(unwritten.error).toHaveBeenCalledOnce();
+
+    const unread = setUp(false);
+    unread.fastify.policyStore.get = async () => {
+      throw new Error('no policies');
+    };
+    expect(await createdAccount(unread)).toMatchObject({ userId: 'user-2', created: true });
+    expect(unread.upsertMany.mock.calls).toEqual([['user-2', [EMAIL_ROW], TX]]);
+    expect(unread.error).toHaveBeenCalledOnce();
   });
 });
