@@ -359,6 +359,42 @@ describe('user required actions repository integration (real Postgres, #635)', (
       expect(rows).toHaveLength(23);
     });
 
+    it('reads a member who joined behind its cursor, as an imported account that kept its id can (#1341)', async () => {
+      const { realmId, groupId } = await seedGroup('realm-bulk-kept', 4);
+      const job = await repository.startJob({
+        realmId,
+        groupId,
+        action: 'setup_mfa',
+        requestedBy: ADMIN,
+        total: 4,
+      });
+      await repository.runJobBatch(realmId, job.id, 2);
+
+      // Every UUIDv7 of today comes after these. The third is a service account's.
+      const kept = [
+        '00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000002',
+        '00000000-0000-4000-8000-000000000003',
+      ];
+      await db()
+        .insert(users)
+        .values(kept.map((id, index) => ({ id, realmId, isServiceAccount: index === 2 })));
+      await db()
+        .insert(groupMembers)
+        .values(kept.map((userId) => ({ realmId, groupId, userId })));
+
+      expect(await runToEnd(realmId, job.id, 2)).toMatchObject({
+        state: 'completed',
+        processed: 6,
+        added: 6,
+        alreadyPending: 0,
+        skipped: 0,
+      });
+      expect(await repository.listForUser(realmId, kept[0])).toHaveLength(1);
+      expect(await repository.listForUser(realmId, kept[1])).toHaveLength(1);
+      expect(await repository.listForUser(realmId, kept[2])).toEqual([]);
+    });
+
     it('runs one job per group and action, finds it only in its realm and group, and fails one', async () => {
       const { realmId, groupId } = await seedGroup('realm-bulk-one', 2);
       const other = await seedGroup('realm-bulk-other', 1);

@@ -1,5 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, asc, eq, gt, lte, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, isNull, lte, not, type SQL, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { adminGrants } from '../schema/admin-grants';
@@ -157,8 +157,10 @@ export interface UserRequiredActionsRepository {
    * Run one batch of a running job in one transaction of its own: lock the
    * job, read up to `batchSize` of its group's members after its cursor, by
    * user id, write the action for each who owes it not yet and is no service
-   * account's or admin's, and move the counts and the cursor; a batch that
-   * reads fewer than `batchSize` completes the job.
+   * account's or admin's, and move the counts and the cursor. Behind the
+   * cursor it reads the members who joined since the job started, whose ids
+   * may come before it (#1341); a batch that reads fewer than `batchSize` in
+   * all completes the job.
    *
    * @returns the job as the batch left it, or `undefined` when it no longer
    *   runs: completed, failed, or deleted with its group.
@@ -207,6 +209,13 @@ function jobOf(row: JobRow): RequiredActionJob {
  * not revoked, whose credentials change under the two-admin rule (#521).
  */
 const EXCLUDED_MEMBER: SQL<boolean> = sql<boolean>`(${users.isServiceAccount} or exists (select 1 from ${serviceAccounts} where ${serviceAccounts.userId} = ${users.id}) or exists (select 1 from ${adminGrants} where ${adminGrants.userId} = ${users.id} and ${adminGrants.revokedAt} is null))`;
+
+/**
+ * How long before a job started a member may have been added and still count
+ * as one who joined since: `added_at` is the start of the transaction that
+ * added them, and an import commits its accounts a batch at a time.
+ */
+const JOINED_MARGIN_MS = 60_000;
 
 /**
  * Factory for the required-actions repository (#635).
@@ -368,17 +377,16 @@ export function createUserRequiredActionsRepository(
           )
           .for('update');
         if (job === undefined) return undefined;
-        // By user id, the group's primary key order: a member who joins
-        // meanwhile is read if its id comes after the cursor (a new account's
-        // does, an imported one's that kept its id may not), and one who
-        // leaves before its batch is not.
-        const members = await tx
+        const isAccount = and(
+          eq(users.id, groupMembers.userId),
+          eq(users.realmId, groupMembers.realmId)
+        );
+        // By user id, the group's primary key order. One who leaves before
+        // their batch is not read.
+        const ahead = await tx
           .select({ userId: groupMembers.userId, excluded: EXCLUDED_MEMBER })
           .from(groupMembers)
-          .innerJoin(
-            users,
-            and(eq(users.id, groupMembers.userId), eq(users.realmId, groupMembers.realmId))
-          )
+          .innerJoin(users, isAccount)
           .where(
             and(
               eq(groupMembers.realmId, realmId),
@@ -388,6 +396,36 @@ export function createUserRequiredActionsRepository(
           )
           .orderBy(asc(groupMembers.userId))
           .limit(batchSize);
+        // Who joined since the job started may be behind the cursor: an id is
+        // no time, since an imported account may keep one of any version
+        // (#1341). Whoever owes the action already was read, or need not be.
+        const behind =
+          job.cursor === null || ahead.length === batchSize
+            ? []
+            : await tx
+                .select({ userId: groupMembers.userId, excluded: sql<boolean>`false` })
+                .from(groupMembers)
+                .innerJoin(users, isAccount)
+                .leftJoin(
+                  userRequiredActions,
+                  and(
+                    eq(userRequiredActions.userId, groupMembers.userId),
+                    eq(userRequiredActions.action, job.action)
+                  )
+                )
+                .where(
+                  and(
+                    eq(groupMembers.realmId, realmId),
+                    eq(groupMembers.groupId, job.groupId),
+                    lte(groupMembers.userId, job.cursor),
+                    gte(groupMembers.addedAt, job.createdAt - JOINED_MARGIN_MS),
+                    isNull(userRequiredActions.id),
+                    not(EXCLUDED_MEMBER)
+                  )
+                )
+                .orderBy(asc(groupMembers.userId))
+                .limit(batchSize - ahead.length);
+        const members = [...ahead, ...behind];
         const eligible = members.filter((member) => !member.excluded);
         const written =
           eligible.length === 0
@@ -408,7 +446,6 @@ export function createUserRequiredActionsRepository(
                   target: [userRequiredActions.userId, userRequiredActions.action],
                 })
                 .returning({ userId: userRequiredActions.userId });
-        const last = members.at(-1)?.userId ?? job.cursor;
         const done = members.length < batchSize;
         const processed = job.processed + members.length;
         const [row] = await tx
@@ -418,7 +455,7 @@ export function createUserRequiredActionsRepository(
             added: job.added + written.length,
             alreadyPending: job.alreadyPending + eligible.length - written.length,
             skipped: job.skipped + members.length - eligible.length,
-            cursor: last,
+            cursor: ahead.at(-1)?.userId ?? job.cursor,
             updatedAt: NOW_MS,
             ...(done ? { state: 'completed' as const, total: processed, finishedAt: NOW_MS } : {}),
           })
