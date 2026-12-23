@@ -247,6 +247,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.id_jag_subject_unlinked:v1-rc.0`](#userid_jag_subject_unlinked-v1-rc0)                       | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)                       | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
+| [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.3.2  |
 | [`urn:qauth:event:user.deleted:v1-rc.0`](#userdeleted-v1-rc0)                                                       | admin    | warning  | v0.2.8  |
 | [`urn:qauth:event:user.unclaimed_ended:v1-rc.0`](#userunclaimed_ended-v1-rc0)                                       | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:authorization.completed:v1-rc.0`](#authorizationcompleted-v1-rc0)                                 | user     | info     | v0.2.0  |
@@ -785,6 +786,21 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | Member   | Type                                                | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                            |
 | -------- | --------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `method` | one of `operator`, `operator_cli`, or a later value | yes      | `operator`: the admin security operation `users.verify`, run with its approval; the actor is the admin account that filed it. `operator_cli`: the `verify-account` command of the migration runner, run on the server host where no admin API is set up; the actor is `operator_cli`, with the operating-system user when the host names one. The set may grow in a minor release. |
+
+### user.imported v1-rc.0
+
+**Account imported.** An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created under a new `sub`, with its address and the Argon2id hash of the password the person already has. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.
+
+- Identifier: `urn:qauth:event:user.imported:v1-rc.0`
+- Category: `admin` · Severity: `info` · Since: v0.3.2
+- Subject: `user`, when known
+- Schema: [user.imported.v1-rc.0.json](/schemas/events/user.imported.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member           | Type    | Required | Meaning                                                                                                                                                                                                                                              |
+| ---------------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sourceSubject`  | string  | no       | The account’s identifier at the source, such as its `sub` there, as the record gave it. Absent when the record gave none.                                                                                                                            |
+| `identityProved` | boolean | yes      | Whether the source said it had proved the account’s primary identity. `true`: the address was imported as verified. `false`: it was not, and the account is unclaimed until its owner proves the mailbox, which may end it (`user.unclaimed_ended`). |
 
 ### user.deleted v1-rc.0
 

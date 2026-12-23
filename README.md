@@ -102,6 +102,9 @@ the open work.
   an existing account after a fresh sign-in to it, and the account API lists
   and unlinks linked accounts. Providers are stored in
   `realm_upstream_providers`; the admin API to manage them is still to come.
+- User import from another identity provider: `db:import-users` takes over
+  Argon2id password hashes and reports each person's new `sub`
+  ([guide](https://docs.qauth.dev/operate/importing-users/)).
 - Realms: separate tenants, each with its own issuer and hosts.
 - A developer portal for OAuth clients and API keys.
 - Security headers, CSRF protection and `__Host-` cookies.

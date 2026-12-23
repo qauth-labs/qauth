@@ -128,6 +128,13 @@ describe('PasswordProvider (ADR-003)', () => {
       expect(passwordSetAtOf(data)).toBe(data.password_set_at);
     });
 
+    it('records no set time for a password carried over from elsewhere (#648)', () => {
+      const data = buildPasswordCredentialData('$argon2id$h', true, null, null);
+
+      expect(data).toStrictEqual({ password_hash: '$argon2id$h', email_verified: true });
+      expect(passwordSetAtOf(data)).toBe(undefined);
+    });
+
     it('reads no set time from a credential written before #1107, or one that is no time', () => {
       expect(passwordSetAtOf({ password_hash: '$argon2id$h', email_verified: true })).toBe(
         undefined
