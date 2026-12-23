@@ -421,7 +421,8 @@ states:
     description: >-
       On every round, before anything is mailed or written (ADR-017 Decision 8): the realm's accounts.allowSignUp,
       served by the Interaction API, a method in its signIn.methods that this transport can register with (#1504), and
-      the client's operator-set hosted_flows naming register. The client is read again, so a client disabled meanwhile allows nothing. A store error refuses the round.
+      the client's operator-set hosted_flows naming register. The client is read again, so a client disabled meanwhile
+      allows nothing. A store error refuses the round.
     invoke: { external: accountRegistrations }
     on:
       DONE:

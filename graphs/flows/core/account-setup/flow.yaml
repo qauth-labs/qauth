@@ -383,7 +383,7 @@ states:
         - guard: mailedPass
           target: mailed_pass_started
           say: 'the send caps hold it'
-          source: apps/auth-server/src/app/routes/auth/mail-pass.ts:128
+          source: apps/auth-server/src/app/routes/auth/mail-pass.ts:136
         - target: readingLink
           say: 'they do not: the pass may be a set-up link'
           source: apps/auth-server/src/app/routes/auth/mail-pass.ts:121
@@ -733,7 +733,7 @@ states:
       - guard: resetAnswerUnoffered
         target: invalid_answer.not_offered
         say: 'a reset takes a new password alone'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:745
+        source: apps/auth-server/src/app/helpers/account-setup.ts:756
       - guard: resetOffered
         target: checkingMethod
         say: 'a new password for the reset'
@@ -758,14 +758,14 @@ states:
       - guard: resetOffered
         target: checkingResetPassword
         say: 'the new password of a reset'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:756
+        source: apps/auth-server/src/app/helpers/account-setup.ts:767
       - guard: passwordAnswer
         target: checkingNewPassword
         say: 'a password'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:591
+        source: apps/auth-server/src/app/helpers/account-setup.ts:602
       - target: verifyingRegistration
         say: 'a registration response'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:651
+        source: apps/auth-server/src/app/helpers/account-setup.ts:662
 
   # The password
 
@@ -777,23 +777,23 @@ states:
       context words, the score floor, then the realm's breach list when it names a source. A listed password is
       refused as blocklisted. A lookup that fails accepts the password, and user.password_breach_check_failed is
       recorded.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:593
+    source: apps/auth-server/src/app/helpers/account-setup.ts:604
     invoke: { external: passwordCheck }
     on:
       DONE:
         - guard: passwordRefused
           target: askingAfterPasswordRefusal
           say: 'the policy refuses it: the step again with password_rejected and its reasons'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:598
+          source: apps/auth-server/src/app/helpers/account-setup.ts:609
         - guard: passwordListed
           target: askingAfterPasswordRefusal
           say: 'the breach list holds it: the step again with password_rejected and the reason blocklisted'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:598
+          source: apps/auth-server/src/app/helpers/account-setup.ts:609
         - guard: breachCheckFailed
           target: storingPassword
           effect: [recordBreachFailure]
           say: 'the policy accepts it and the lookup fails: recorded, and the password is accepted'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:601
+          source: apps/auth-server/src/app/helpers/account-setup.ts:612
         - target: storingPassword
           effect: [acceptPassword]
           say: 'the password is accepted'
@@ -806,7 +806,7 @@ states:
     description: >-
       The same step, with password_rejected and the policy's reasons in `password`, and a new ceremony when a passkey
       is offered; the turn is given back and the link stays unspent. The password is not repeated.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:599
+    source: apps/auth-server/src/app/helpers/account-setup.ts:610
     response:
       status: 303
       headers:
@@ -826,7 +826,7 @@ states:
       mailed link, no other credential, and the link's address and delivery are what the start read), the address is
       recorded as the account's email attribute (verified as the password's is), and user.account_set_up is recorded with the
       method, the credential's id and the delivery, never the address. A failure rolls all of it back.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:611
+    source: apps/auth-server/src/app/helpers/account-setup.ts:622
     invoke: { external: credentialStore }
     on:
       DONE:
@@ -836,7 +836,7 @@ states:
           say: >-
             the password is the account's, the link is spent, and the address is recorded verified: the mailed link
             proved it, or a mailbox did before
-          source: apps/auth-server/src/app/helpers/account-setup.ts:622
+          source: apps/auth-server/src/app/helpers/account-setup.ts:633
         - target: endingInteraction
           effect: [storePassword]
           say: "the password is the account's, the link is spent, and the address is recorded unverified"
@@ -845,13 +845,13 @@ states:
         say: >-
           the link was spent or expired meanwhile, the account was disabled, deleted, given a credential or an admin grant,
           or the link's address changed: nothing is stored, and the set-up ends as refused
-        source: apps/auth-server/src/app/helpers/account-setup.ts:581
+        source: apps/auth-server/src/app/helpers/account-setup.ts:592
       FAIL.taken:
         target: endingInteraction
         say: >-
           another account took the address meanwhile: nothing is stored, the link stays as it is, and the set-up
           ends as refused
-        source: apps/auth-server/src/app/helpers/account-setup.ts:642
+        source: apps/auth-server/src/app/helpers/account-setup.ts:653
       FAIL.server:
         target: server_error.credential_store
         say: 'the database fails; the turn is given back'
@@ -864,23 +864,23 @@ states:
       The same one check of every new password (checkNewPassword), with the address the password signs in with as a
       context word. A refusal asks again and writes nothing; a failed breach-list lookup accepts the password and is
       recorded as user.password_breach_check_failed.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:759
+    source: apps/auth-server/src/app/helpers/account-setup.ts:770
     invoke: { external: passwordCheck }
     on:
       DONE:
         - guard: passwordRefused
           target: askingAfterResetRefusal
           say: 'the policy refuses it: the step again with password_rejected and its reasons'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:764
+          source: apps/auth-server/src/app/helpers/account-setup.ts:775
         - guard: passwordListed
           target: askingAfterResetRefusal
           say: 'the breach list holds it: the step again with password_rejected and the reason blocklisted'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:764
+          source: apps/auth-server/src/app/helpers/account-setup.ts:775
         - guard: breachCheckFailed
           target: checkingResetFactors
           effect: [recordBreachFailure]
           say: 'the policy accepts it and the lookup fails: recorded, and the password is accepted'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:772
+          source: apps/auth-server/src/app/helpers/account-setup.ts:783
         - target: checkingResetFactors
           effect: [acceptPassword]
           say: 'the password is accepted'
@@ -893,7 +893,7 @@ states:
     description: >-
       The same new_password step, with password_rejected and the policy's reasons; the turn is given back and the link
       stays unspent. The password is not repeated.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:765
+    source: apps/auth-server/src/app/helpers/account-setup.ts:776
     response:
       status: 303
       headers:
@@ -909,7 +909,7 @@ states:
     description: >-
       As the engine's reset reads the account again before it writes: a factor bound since the link was opened stops a
       mailed link. A copied link writes at once.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:783
+    source: apps/auth-server/src/app/helpers/account-setup.ts:794
     always:
       - guard: mailed
         target: readingFactorsAgain
@@ -919,7 +919,7 @@ states:
 
   readingFactorsAgain:
     title: Read the account's factors again
-    source: apps/auth-server/src/app/helpers/account-setup.ts:783
+    source: apps/auth-server/src/app/helpers/account-setup.ts:794
     invoke: { external: accountStore }
     on:
       DONE:
@@ -928,7 +928,7 @@ states:
           say: >-
             a passkey or an authenticator app that is not new was bound since: nothing is written, and the reset ends as
             refused
-          source: apps/auth-server/src/app/helpers/account-setup.ts:784
+          source: apps/auth-server/src/app/helpers/account-setup.ts:795
         - target: resettingPassword
           say: 'still none that is not new'
       FAIL.server:
@@ -947,7 +947,7 @@ states:
       ends every sign-in in progress; user.password_reset is recorded, for no client. After the commit the browser
       sessions end, the epoch is published, the password's failure ladder is cleared and the "password changed" notice
       goes to the address. A failure before the commit rolls all of it back.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:788
+    source: apps/auth-server/src/app/helpers/account-setup.ts:799
     invoke: { external: credentialStore }
     on:
       DONE:
@@ -963,7 +963,7 @@ states:
         say: >-
           the link was spent or expired meanwhile, the account was disabled or deleted, or the address its password
           signs in with changed: nothing is written, and the reset ends as refused
-        source: apps/auth-server/src/app/helpers/account-setup.ts:811
+        source: apps/auth-server/src/app/helpers/account-setup.ts:822
       FAIL.server:
         target: server_error.credential_store
         say: 'the database fails; the turn is given back'
@@ -975,14 +975,14 @@ states:
     description: >-
       The provider takes the ceremony's challenge once, whatever it finds, and verifies the response with user
       verification required.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:656
+    source: apps/auth-server/src/app/helpers/account-setup.ts:667
     invoke: { external: passkeyChallenges }
     on:
       DONE:
         - guard: ceremonyRefused
           target: askingAfterRefusal
           say: 'refused: the step again with invalid_credentials and a new ceremony; nothing is stored'
-          source: apps/auth-server/src/app/helpers/account-setup.ts:663
+          source: apps/auth-server/src/app/helpers/account-setup.ts:674
         - target: storingPasskey
           effect: [verifyCeremony]
           say: 'a passkey created with user verification'
@@ -995,7 +995,7 @@ states:
     description: >-
       The same account and user handle, a new challenge, invalid_credentials on the step; the turn is given back and
       the link stays unspent.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:663
+    source: apps/auth-server/src/app/helpers/account-setup.ts:674
     response:
       status: 303
       headers:
@@ -1014,7 +1014,7 @@ states:
       (verified when the link was mailed or a mailbox proved it before), and user.credential_added and
       user.account_set_up are recorded. No password
       is written. A failure rolls all of it back.
-    source: apps/auth-server/src/app/helpers/account-setup.ts:668
+    source: apps/auth-server/src/app/helpers/account-setup.ts:679
     invoke: { external: credentialStore }
     on:
       DONE:
@@ -1024,32 +1024,32 @@ states:
           say: >-
             the passkey is the account's, the link is spent, and the address is recorded verified: the mailed link proved
             it, or a mailbox did before
-          source: apps/auth-server/src/app/helpers/account-setup.ts:682
+          source: apps/auth-server/src/app/helpers/account-setup.ts:693
         - target: endingInteraction
           effect: [storePasskey]
           say: "the passkey is the account's and the link is spent"
-          source: apps/auth-server/src/app/helpers/account-setup.ts:680
+          source: apps/auth-server/src/app/helpers/account-setup.ts:691
       FAIL.spent:
         target: endingInteraction
         say: >-
           the link was spent or expired meanwhile, the account was disabled, deleted, given a credential or an admin grant,
           or the link's address changed: nothing is stored, and the set-up ends as refused
-        source: apps/auth-server/src/app/helpers/account-setup.ts:581
+        source: apps/auth-server/src/app/helpers/account-setup.ts:592
       FAIL.held:
         target: askingAfterHeldCredential
         say: 'the realm holds the credential id: the step again with invalid_credentials and a new ceremony'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:713
+        source: apps/auth-server/src/app/helpers/account-setup.ts:724
       FAIL.rpIdChanged:
         target: askingUnderNewRpId
         say: "the realm's RP ID changed under the ceremony: the step again with invalid_credentials and a new ceremony"
-        source: apps/auth-server/src/app/helpers/account-setup.ts:716
+        source: apps/auth-server/src/app/helpers/account-setup.ts:727
       FAIL.server:
         target: server_error.credential_store
         say: 'the database fails; the turn is given back'
 
   askingAfterHeldCredential:
     title: Show the step again for a credential id the realm holds
-    source: apps/auth-server/src/app/helpers/account-setup.ts:713
+    source: apps/auth-server/src/app/helpers/account-setup.ts:724
     response:
       status: 303
       headers:
@@ -1062,7 +1062,7 @@ states:
 
   askingUnderNewRpId:
     title: Show the step again under the realm's new RP ID
-    source: apps/auth-server/src/app/helpers/account-setup.ts:716
+    source: apps/auth-server/src/app/helpers/account-setup.ts:727
     response:
       status: 303
       headers:

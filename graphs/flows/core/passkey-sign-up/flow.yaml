@@ -227,8 +227,9 @@ states:
     title: Offer a passkey first, the address beside it
     description: >-
       webauthn_create with optional false, preferred (required false), and the identifier step as its alternative while
-      the realm allows the password (#1504): an address is taken for a password alone. A new registration ceremony under a new key: a new user handle, an account name made from it, nothing excluded.
-      The personal data is the user entity alone; no address.
+      the realm allows the password (#1504): an address is taken for a password alone. A new registration ceremony under
+      a new key: a new user handle, an account name made from it, nothing excluded. The personal data is the user entity
+      alone; no address.
     response:
       kind: step
       body:

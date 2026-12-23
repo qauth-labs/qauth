@@ -56,16 +56,15 @@ summary: >-
   A transport hands the engine a round: the transaction so far, an answer, and the realm, the client and the request
   the round is for. The engine reads the realm's and the client's sign-in policy, runs the hooks of the limiters, the
   request checks and the bot challenge, takes the identifier from the request's login_hint or from an answer, and asks
-  for the password while the realm allows one. Until a factor succeeds, every answer is the same for every account: an unknown identifier, a
-  password-only, passkey-only, disabled or locked account all get the password step again with invalid_credentials,
-  after one Argon2id verification and the 500 ms floor. A correct password fixes the subject; an account whose
-  address is not proved yet then verifies it with an emailed code under the realm's gate, where a code can arrive (with
-  the gate off it signs in unverified; under it, where no code can arrive, it is refused); the sign-in
+  for the password while the realm allows one. Until a factor succeeds, every answer is the same for every account: an
+  unknown identifier, a password-only, passkey-only, disabled or locked account all get the password step again with
+  invalid_credentials, after one Argon2id verification and the 500 ms floor. A correct password fixes the subject; an
+  account whose address is not proved yet then verifies it with an emailed code under the realm's gate, where a code can
+  arrive (with the gate off it signs in unverified; under it, where no code can arrive, it is refused); the sign-in
   completes when the account's strongest bound factor (a new one, #1064, is not) and the MFA policy are met, and the
-  transport then mints the
-  session or the code. A right password on the realm's breach list, or an update the account owes, first asks for a
-  new password, after a mailed code when the password is the account's only factor. A different identifier in a later
-  round ends the transaction.
+  transport then mints the session or the code. A right password on the realm's breach list, or an update the account
+  owes, first asks for a new password, after a mailed code when the password is the account's only factor. A different
+  identifier in a later round ends the transaction.
 
 scope:
   shows: >-

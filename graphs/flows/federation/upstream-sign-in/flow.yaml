@@ -530,9 +530,10 @@ states:
     title: Bring a proof that signs nobody in back to the ceremony page
     description: >-
       user.sign_in_failed is recorded with its reason: issuer_mismatch, credential_disabled, or the engine's own, such
-      as a disabled account or upstream sign-in the realm turned off in this very round (method_not_allowed, #1504). The upstream step's error is unknown_identity whatever the reason, the same for every
-      account (ADR-017 Decision 4): the person learns nothing of an account they have not proved. Nobody signs in,
-      nothing is created and nothing goes to the client.
+      as a disabled account or upstream sign-in the realm turned off in this very round (method_not_allowed, #1504). The
+      upstream step's error is unknown_identity whatever the reason, the same for every account (ADR-017 Decision 4):
+      the person learns nothing of an account they have not proved. Nobody signs in, nothing is created and nothing goes
+      to the client.
     redirect: never
     source: apps/auth-server/src/app/helpers/interaction-outcomes.ts:102
     response:

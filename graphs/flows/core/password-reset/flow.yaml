@@ -1068,7 +1068,8 @@ states:
     type: final
     title: Refuse a reset the client may not run
     description: >-
-      The same refusal while the realm does not allow the password (#1504). The transaction stays as the round found it. The Interaction API answers it as an interaction that has expired.
+      The same refusal while the realm does not allow the password (#1504). The transaction stays as the round found it.
+      The Interaction API answers it as an interaction that has expired.
     response:
       kind: refused
       body: { reason: request_refused, code: reset_not_allowed }

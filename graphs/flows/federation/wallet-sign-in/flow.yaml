@@ -191,7 +191,8 @@ states:
       The step stands beside the identifier step and the passkey-first one, before anyone is named, so the offer is the
       same for every account (ADR-017 Decision 4). In a realm that allows neither a password nor a passkey (#1504) it
       stands beside the upstream providers, or alone in the identifier step's place. Without wallet federation, a
-      profile, a credential type and the realm's signIn.methods holding wallet it is not in the alternatives, and an answer that names it is one the step does not take.
+      profile, a credential type and the realm's signIn.methods holding wallet it is not in the alternatives, and an
+      answer that names it is one the step does not take.
     source: apps/auth-server/src/app/helpers/interaction.ts:927
     always:
       - guard: notOffered

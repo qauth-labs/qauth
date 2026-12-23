@@ -271,8 +271,9 @@ context:
       freshLogin: >-
         prompt=login, a dangerous scope (write:*, agent:admin, agent:exec, qauth:admin:*) outside development, or a
         native_backend client asks for a sign-in within the realm's step-up window (signIn.stepUp.freshSignInSeconds,
-        #1504: two minutes by default, one minute to one hour) and it is older; or max_age asks for one within that many whole seconds and it is older; or a native_backend client sends prompt=none, which never
-        passes, however fresh the sign-in
+        #1504: two minutes by default, one minute to one hour) and it is older; or max_age asks for one within that many
+        whole seconds and it is older; or a native_backend client sends prompt=none, which never passes, however fresh
+        the sign-in
   consent:
     values: [covers, missing]
     initial: any

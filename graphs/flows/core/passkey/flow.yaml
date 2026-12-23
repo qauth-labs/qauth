@@ -34,14 +34,15 @@ summary: >-
   With no login_hint, the first response asks for a discoverable passkey and offers the password and the identifier;
   with one, it asks for the password and offers the passkey. A realm that turned passkey-first off starts at the
   identifier, and a method the realm does not allow is offered nowhere (#1504). Either way it is the same for every
-  account, and it reads none. An assertion is reserved on the limiters, its ceremony is taken, and it is verified with user verification; a
-  right one proves its account with ["pop","mfa"]. A password on a passkey-bound account proves nothing that completes
-  the sign-in: the next step is the passkey, a disabled one still counting as bound, and a transport that cannot serve
-  it is sent to the hosted pages. After a sign-in that proved only a password, the hosted pages offer a passkey, unless
-  the realm turned that offer off; a verified account's passkey is bound after the fresh factor with no emailed code (the account decides, never a
-  channel), an unclaimed account's never, the user is told, and the first set of recovery codes is shown. A passkey
-  bound after a sign-in that proved only the password is new for the realm's window (#1064): it signs in as usual,
-  the downgrade rule does not ask for it, and the user's Shared Signals streams hear of the binding.
+  account, and it reads none. An assertion is reserved on the limiters, its ceremony is taken, and it is verified with
+  user verification; a right one proves its account with ["pop","mfa"]. A password on a passkey-bound account proves
+  nothing that completes the sign-in: the next step is the passkey, a disabled one still counting as bound, and a
+  transport that cannot serve it is sent to the hosted pages. After a sign-in that proved only a password, the hosted
+  pages offer a passkey, unless the realm turned that offer off; a verified account's passkey is bound after the fresh
+  factor with no emailed code (the account decides, never a channel), an unclaimed account's never, the user is told,
+  and the first set of recovery codes is shown. A passkey bound after a sign-in that proved only the password is new for
+  the realm's window (#1064): it signs in as usual, the downgrade rule does not ask for it, and the user's Shared
+  Signals streams hear of the binding.
 
 scope:
   shows: >-
@@ -520,9 +521,9 @@ states:
       A sign-in completes only after the account's strongest bound factor: a passkey above a password, a disabled one
       still counting, a new one not (#1064), and so is one of a realm that does not allow passkeys (#1504): turning a
       method off never lowers what a sign-in must prove. An emailed code never stands in for it; on the hosted pages a
-      recovery code may (flows/core/recovery-code). After the rest of rule 8, a sign-in that proved a password on an account with no
-      passkey is offered one, on the hosted pages, while the password is at most 5 minutes old and the realm keeps the
-      offer (passkeys.offerAfterSignIn, #1083), read last.
+      recovery code may (flows/core/recovery-code). After the rest of rule 8, a sign-in that proved a password on an
+      account with no passkey is offered one, on the hosted pages, while the password is at most 5 minutes old and the
+      realm keeps the offer (passkeys.offerAfterSignIn, #1083), read last.
     always:
       - guard: passkeyOwed and passkeyAskable
         target: startingDowngrade
@@ -697,7 +698,7 @@ states:
       The uniform first response of a realm that turned passkey-first off, with no login_hint: the identifier step,
       and webauthn_get beside it with the same params, since an account with no address has no other way in. The
       password follows the identifier (flows/core/sign-in) while the realm allows it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3840
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3844
     response:
       kind: step
       body:
@@ -858,7 +859,7 @@ states:
     description: >-
       The realm allows no password, and the transport does not serve webauthn_get. The FiPA endpoint answers
       redirect_to_web, the same for every account; the transaction ends with it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3869
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3871
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }
@@ -906,8 +907,10 @@ states:
     type: final
     title: Ask for the passkey again
     description: >-
-      The same offer with a new ceremony and webauthn_get current with invalid_credentials; nothing says why. Before a
-      factor it is the same for every account.
+      The offer that leads with the passkey, with a new ceremony and webauthn_get current with invalid_credentials;
+      nothing says why. Before a factor it is the same for every account, and while the realm allows the password it
+      keeps the password and the identifier beside the passkey, also where the sign-in started at the identifier
+      (#1504).
     response:
       kind: step
       body: { current: { step: webauthn_get, error: invalid_credentials } }
@@ -959,7 +962,8 @@ assertions:
   - id: no-passkey-the-realm-does-not-allow
     never: >-
       realmMethods == 'passwordOnly' and (attemptReserved or ceremonyTaken or assertionChecked or state in
-      ['offeringPasskeyFirst', 'offeringIdentifierFirst', 'offeringPasswordFirst', 'offeringPasskey', 'offeringEnrolment'])
+      ['offeringPasskeyFirst', 'offeringIdentifierFirst', 'offeringPasswordFirst', 'offeringPasskey',
+      'offeringEnrolment'])
     say: >-
       While the realm does not allow passkeys (#1504), none is offered, checked or enrolled, also in a transaction that
       began before the realm turned them off
@@ -973,8 +977,8 @@ assertions:
     say: 'A realm that turned passkey-first off starts at the identifier step, for every account (#1504)'
   - id: the-first-response-reads-no-account
     never: >-
-      state in ['offeringPasskeyFirst', 'offeringIdentifierFirst', 'offeringPasswordFirst', 'stepNotAvailable'] and
-      accountRead
+      state in ['offeringPasskeyFirst', 'offeringIdentifierFirst', 'offeringPasswordFirst', 'passwordOnlyOffer',
+      'stepNotAvailable'] and accountRead
     say: 'The first response is built before any account is read: nothing in it says who holds a passkey'
   - id: reserve-before-verify
     never: 'assertionChecked and not attemptReserved'
@@ -1024,6 +1028,7 @@ assertions:
   - id: every-round-waits-the-floor
     never: >-
       state in ['offeringPasskeyFirst', 'offeringIdentifierFirst', 'offeringPasswordFirst', 'offeringPasskey',
-      'offeringEnrolment', 'completed', 'stepNotAvailable', 'passkeyUnavailable', 'passwordOnlyOffer', 'passwordRefused', 'assertionRefused', 'registrationRefused',
-      'throttled', 'ended', 'answerRefused', 'unavailable'] and not floorWaited
+      'offeringEnrolment', 'completed', 'stepNotAvailable', 'passkeyUnavailable', 'passwordOnlyOffer',
+      'passwordRefused', 'assertionRefused', 'registrationRefused', 'throttled', 'ended', 'answerRefused',
+      'unavailable'] and not floorWaited
     say: 'Every round that ends here answers no earlier than 500 ms after it arrived'
