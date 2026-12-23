@@ -1,6 +1,6 @@
 ---
 title: Token mappers
-description: How a realm turns an account's data into the claims of its tokens, the five mapper types, the claims no mapper writes, and when a mapper applies.
+description: How a realm turns an account's data into the claims of its tokens, the five mapper types, the claims no mapper writes, when a mapper applies, and how an upstream provider's claims become an account's attributes.
 sidebar:
   order: 8
 lastVerified: '2026-12-23'
@@ -145,4 +145,51 @@ dry run for an account. The realm file holds a realm's mappers in its `mappers` 
 
 The same language runs in the other direction for the identity-provider mappers (#713): an
 upstream provider's claim, read at a claim path and changed by the same transforms, written as
-an account's attribute.
+an attribute of the account that signs in through it.
+
+```json
+{ "claim": ["org", "unit"], "attribute": "department", "transform": "trim" }
+```
+
+A mapper belongs to one upstream provider of the realm: a generic OpenID Connect provider or an
+installed AuthMethod plugin. A provider holds at most 50, each with a name unique among them, and
+removing the provider removes them.
+
+**The default mappers.** Every provider starts with one for each standard OpenID Connect claim
+below. A default one applies while the realm's
+[user profile schema](/reference/realm-policies/#userprofile) holds its attribute as a field, and
+until a mapper of the provider names the same attribute, which then takes its place.
+
+| Claim         | Attribute    | Transform |
+| ------------- | ------------ | --------- |
+| `name`        | `name`       | `trim`    |
+| `given_name`  | `givenName`  | `trim`    |
+| `family_name` | `familyName` | `trim`    |
+| `picture`     | `picture`    | none      |
+| `locale`      | `locale`     | none      |
+
+**What a mapper may write.** Only a field of the realm's user profile schema, and only a value the
+field's type and validators take. Never `sub`, `email` or another name of
+[the claims no mapper writes](#the-claims-no-mapper-writes) except `name`; never a role or a
+group, which come only from QAuth's own records; never a name that says `verified`. The names are
+compared without case, `_` or `-`. The address keeps its own rule: it is stored when the account
+is created, and is verified only when the provider vouches for it and its verified switch is on.
+
+**When it is written.** At every sign-in through the provider: with the account when the sign-in
+creates it, and for an account that exists once the sign-in accepted the provider's answer. A claim the
+provider did not send, or a value the field refuses, writes nothing, so the attribute keeps the
+value of an earlier sign-in. A mapper never decides whether a person signs in: one that cannot be
+read or written is logged, and the sign-in goes on.
+
+**How it is stored.** Under the provider's type as its source (`oidc_google`), never verified. A
+value of one source never replaces another's, so a mapper changes neither what the person or an
+admin entered nor what another provider sent. An admin sees it with its source among the account's
+attributes. The token mappers and the profile pages read the value of the field's editor only, so
+a mapped value reaches no token.
+
+No mapper finds or matches an account: the account is found by the provider and its subject before
+a mapper runs.
+
+The admin API manages the mappers of a provider
+([Admin API](/reference/admin-api/#identity-provider-mappers)): each change is a security operation
+with an approval. The admin console and the realm file do not carry them yet (#714).
