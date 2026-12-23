@@ -70,6 +70,8 @@ import { createServerBreachedPasswords } from './helpers/breached-passwords';
 import { type DefaultRealmBootSettings, emailBaseUrlWarning } from './helpers/default-realm-boot';
 import { createDeploymentNodeList, type DeploymentNodeList } from './helpers/deployment-nodes';
 import { verifyResourceRequestProof } from './helpers/dpop';
+import { logBearerNativeBackendClients } from './helpers/dpop-binding-warning';
+import { realmDpopNonces } from './helpers/dpop-nonces';
 import { createEngineMailer } from './helpers/engine-mail';
 import type { EventLogQueueLimits } from './helpers/event-log-queue';
 import {
@@ -995,6 +997,16 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
         log: fastify.log,
       });
     });
+    // And the `native_backend` clients whose tokens are not DPoP-bound (ADR-017
+    // Decision 10, #716): those whose operator switched it off, or every one
+    // while DPOP_ENABLED is off.
+    fastify.addHook('onReady', async () => {
+      await logBearerNativeBackendClients({
+        clients: fastify.repositories.oauthClients,
+        dpopEnabled: env.DPOP_ENABLED,
+        log: fastify.log,
+      });
+    });
   }
 
   // The `kid` denylist (ADR-019 Decision 9, #551), before the signer: an
@@ -1227,11 +1239,13 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // included) of the request's realm and the request path, the endpoint URL
   // that realm's discovery publishes (ADR-019 Decision 1, #490), never the
   // `Host` header. A request to one of the realm's endpoint hosts must
-  // therefore name the published URL in `htu` too.
+  // therefore name the published URL in `htu` too. The nonces a
+  // `native_backend` client's proofs carry are its realm's (#716).
   if (plugins.has('dpop')) {
     await fastify.register(dpopPlugin, {
       enabled: env.DPOP_ENABLED,
       baseUrl: (request) => realmIssuer(requestRealm(request)),
+      nonces: (request) => realmDpopNonces(fastify, requestRealm(request).id),
     });
   }
 
