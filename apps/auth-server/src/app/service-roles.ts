@@ -115,12 +115,15 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'the browser-session endpoints: authorize, the ceremony pages, consents and wallet linking',
     // The session expiry and purge jobs (#550) run through the session service.
     plugins: ['sessions'],
-    repositories: [],
+    // Its mail sender (the codes and notices of the hosted pages) reads a
+    // realm transport's secret through the realm secret store (#529, #711),
+    // which the signer opens for it as it does for `api`.
+    repositories: ['realmSecrets'],
   },
   api: {
     summary:
-      'token, introspection, revocation, userinfo, registration, discovery, JWKS, the OID4VP endpoints, the account and developer APIs, SSF and the legacy /auth routes',
-    // Its mail sender (registration, a resent verification link) reads a
+      'token, introspection, revocation, userinfo, registration, discovery, JWKS, the OID4VP endpoints, the account and developer APIs and SSF',
+    // Its mail sender (the engine's codes and notices) reads a
     // realm transport's secret through the realm secret store (#529).
     plugins: [],
     repositories: ['realmSecrets'],

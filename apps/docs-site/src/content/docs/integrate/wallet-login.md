@@ -3,7 +3,7 @@ title: Wallet sign-in (OID4VP)
 description: The browser wallet-login flow — the asserted-identifier step, the same-device / cross-device choice and the Response Code return leg, fail-closed gating, account linking, and how to turn the flow on.
 sidebar:
   order: 7
-lastVerified: '2026-12-22'
+lastVerified: '2026-12-23'
 experimental: true
 ---
 
@@ -680,12 +680,12 @@ into the same uniform refusal — swallowing it here would turn a broken databas
 into "no such account".
 
 When the identifier resolves to several accounts and at least one carries a
-wallet binding, `asserted-lookup` sets aside the accounts that carry none
-before it looks for the sole account. An anonymous `POST /auth/register` can
-add an unbound password account on a wallet-only user's email. Counting that
-account would lock the wallet owner out. Two bound accounts, or several unbound
-ones, are still `ambiguous`, and the remaining account still has to pass the
-binding comparison.
+wallet binding, `asserted-lookup` sets aside the accounts that carry none before
+it looks for the sole account. A hosted sign-up, or an operator, can add an
+unbound password account on a wallet-only user's email. Counting that account
+would lock the wallet owner out. Two bound accounts, or several unbound ones,
+are still `ambiguous`, and the remaining account still has to pass the binding
+comparison.
 
 Under `issuer-scoped-claim` the asserted identifier still names the account
 (ADR-009 §2, amended 2026-11-07). The `(validated issuer, claim)` subject finds

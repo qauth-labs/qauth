@@ -3123,7 +3123,7 @@ states:
     type: final
     title: Fail when the tokens cannot be signed
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:658
+    source: apps/auth-server/src/app/plugins/error-handler.ts:654
     response:
       status: 500
       headers:
@@ -3137,7 +3137,7 @@ states:
     type: final
     title: Fail when the database fails
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:658
+    source: apps/auth-server/src/app/plugins/error-handler.ts:654
     response:
       status: 500
       headers:

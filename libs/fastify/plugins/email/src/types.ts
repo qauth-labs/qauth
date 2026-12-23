@@ -3,12 +3,6 @@ import type {
   MailTransportProvider,
   RealmMailSource,
 } from '@qauth-labs/server-email';
-import {
-  constantTimeCompare,
-  generateVerificationToken,
-  hashToken,
-  isValidTokenFormat,
-} from '@qauth-labs/server-email';
 import type { FastifyPluginOptions } from 'fastify';
 
 /** The mail transports a realm can select (`mail.provider`). */
@@ -37,15 +31,4 @@ export interface EmailPluginOptions extends FastifyPluginOptions {
     readonly allowPlaintext?: boolean;
     readonly allowedHosts?: readonly string[];
   };
-}
-
-/**
- * Email verification token utilities interface
- * Provides token generation and validation utilities for email verification
- */
-export interface EmailVerificationTokenUtils {
-  generateVerificationToken: typeof generateVerificationToken;
-  hashToken: typeof hashToken;
-  isValidTokenFormat: typeof isValidTokenFormat;
-  constantTimeCompare: typeof constantTimeCompare;
 }

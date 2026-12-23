@@ -15,11 +15,11 @@ function form(step: string, inner: string): string {
 }
 
 describe('answerPage', () => {
-  it('types the address in the identifier form, not in the path forms beside it', () => {
+  it('types the address in the identifier form, not in the path forms beside it', async () => {
     const html =
       form('register', '<button type="submit">Create account</button>') +
       form('identifier', '<input type="email" name="login_hint" value=""/>');
-    const answer = answerPage(html, user);
+    const answer = await answerPage(html, user);
     expect(answer?.page).toBe('identifier');
     expect(answer?.action).toBe(ACTION);
     expect(Object.fromEntries(answer?.body ?? [])).toEqual({
@@ -29,36 +29,53 @@ describe('answerPage', () => {
     });
   });
 
-  it('types the password, though a "Not you?" form names the identifier step', () => {
+  it('types the password, though a "Not you?" form names the identifier step', async () => {
     const html =
       form('identifier', '<button type="submit">Not you?</button>') +
       form('password', '<input type="password" name="password"/>');
-    const answer = answerPage(html, user);
+    const answer = await answerPage(html, user);
     expect(answer?.page).toBe('password');
     expect(answer?.body.get('password')).toBe(user.password);
   });
 
-  it('presses Allow and leaves "Remember this decision" as the page ticked it', () => {
+  it('presses Allow and leaves "Remember this decision" as the page ticked it', async () => {
     const buttons =
       '<button type="submit" name="decision" value="deny">Deny</button>' +
       '<button type="submit" name="decision" value="allow">Allow</button>';
-    const ticked = answerPage(
+    const ticked = await answerPage(
       form('consent', `<input type="checkbox" name="remember" value="true" checked=""/>${buttons}`),
       user
     );
     expect(ticked?.page).toBe('consent');
     expect(ticked?.body.getAll('decision')).toEqual(['allow']);
     expect(ticked?.body.get('remember')).toBe('true');
-    const unticked = answerPage(
+    const unticked = await answerPage(
       form('consent', `<input type="checkbox" name="remember" value="true"/>${buttons}`),
       user
     );
     expect(unticked?.body.has('remember')).toBe(false);
   });
 
-  it('answers no page that asks for something else', () => {
-    expect(answerPage(form('totp', '<input name="code"/>'), user)).toBeUndefined();
-    expect(answerPage('<h1>This sign-in has ended</h1>', user)).toBeUndefined();
+  it('types the mailed code and the new password of a sign-up, not in the "Resend code" form', async () => {
+    const newUser = { ...user, mailedCode: async () => '01234567' };
+    const codePage =
+      form('email_code', '<button type="submit">Resend code</button>') +
+      form('email_code', '<input type="text" name="otp"/>');
+    const code = await answerPage(codePage, newUser);
+    expect(code?.page).toBe('email_code');
+    expect(code?.body.get('otp')).toBe('01234567');
+    const passwordPage = form('new_password', '<input type="password" name="new_password"/>');
+    const password = await answerPage(passwordPage, newUser);
+    expect(password?.page).toBe('new_password');
+    expect(password?.body.get('new_password')).toBe(user.password);
+    // A user who only signs in is never signed up.
+    expect(await answerPage(codePage, user)).toBeUndefined();
+    expect(await answerPage(passwordPage, user)).toBeUndefined();
+  });
+
+  it('answers no page that asks for something else', async () => {
+    expect(await answerPage(form('totp', '<input name="code"/>'), user)).toBeUndefined();
+    expect(await answerPage('<h1>This sign-in has ended</h1>', user)).toBeUndefined();
   });
 });
 

@@ -3,7 +3,7 @@ title: API conventions
 description: The rules every route of the admin, account and developer APIs follows — paths, names, errors, paging, concurrency, OpenAPI extensions and versioning.
 sidebar:
   order: 3
-lastVerified: '2026-12-14'
+lastVerified: '2026-12-23'
 ---
 
 QAuth has three API families: admin, account and developer
@@ -485,8 +485,7 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
   names no account, an ID-JAG that QAuth mints for another authorization server, or a token of the
   jwt-bearer grant, whose authority comes from another identity provider, or a delegated token of
   token exchange: an admin acts as itself, never through an agent, so a token exchange that names
-  the admin audience is refused with `invalid_target` whatever grants the user holds. The token
-  `/auth/login` mints leaves the admin audience out, whatever the system client lists.
+  the admin audience is refused with `invalid_target` whatever grants the user holds.
 - `/oauth/authorize` takes the user from the browser session only. Its legacy Bearer path, where
   the developer portal's token stood in for a sign-in with no consent screen, was retired by #524:
   an `Authorization` header there signs no one in.
@@ -498,21 +497,20 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
   resolve the client with the rest; neither stores those members. The seed manifest refuses it in
   a `cimd_clients` entry, the one place it would be stored. The rule is `isReservedAudience` in
   `@qauth-labs/shared-validation`.
-- The system client's token, which the developer portal gets through `/oauth/authorize` since
-  #710 and `/auth/login` still mints, carries the developer audience since #524, and both developer scopes since #933. The system client lists the
-  audience from its creation, and one created before is given it the next time a node boots or
-  reads it. The deprecated `/api/clients`, and `/auth/logout`
-  (`assertManagementToken`), accept a system-client token with exactly that audience, and no longer
-  one whose audience is the system client's id. The deprecated routes also accept, with the same
-  audience, the token of a client the operator listed with the seed manifest's
-  `management_api_access`, the CLI client for scripts (#656); `/auth/logout` does not. Expand, then contract (ADR-018 §5): #509 made every
-  node accept the audience before #524 minted it.
+- The system client's token, which the developer portal gets through `/oauth/authorize` since #710,
+  carries the developer audience since #524, and both developer scopes since #933. The system client
+  lists the audience from its creation, and one created before is given it the next time a node
+  boots or reads it. The deprecated `/api/clients` routes (`assertManagementToken`) accept a
+  system-client token with exactly that audience, and no longer one whose audience is the system
+  client's id. The deprecated routes also accept, with the same audience, the token of a client the
+  operator listed with the seed manifest's `management_api_access`, the CLI client for scripts
+  (#656). Expand, then contract (ADR-018 §5): #509 made every node accept the audience before #524
+  minted it.
 - Each deprecated `/api/clients` route needs the developer scope of the
   operation it aliases, as that operation does (#933): `qauth:developer:read` to list or read,
   `qauth:developer:write` to create, change, delete, regenerate, add or retire a secret, or mint or
   revoke an API key. So does `POST /oauth/register` to attribute the client it registers to the
-  developer whose token it carries: `qauth:developer:write`, or 403 `access_denied`. `/auth/logout`,
-  which only ends access, needs none.
+  developer whose token it carries: `qauth:developer:write`, or 403 `access_denied`.
 - For the release of #933 only, the developer API, those routes and that attribution take a
   system-client token that names no scope at all, the portal token a node of the previous release
   mints, as carrying both developer scopes (`isPortalTokenBeforeScopes`). A developer whose portal

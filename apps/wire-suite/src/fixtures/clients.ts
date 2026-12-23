@@ -14,6 +14,16 @@ import { type SeededClient, wireConfig } from '../config';
  * `QAUTH_WIRE_CLIENT_SECRET`).
  */
 
+/**
+ * The public client of `seed/clients.json`: a command-line tool the operator
+ * listed for the developer API (`management_api_access`) and allowed to start
+ * a sign-up (`hosted_flows`). It has no secret, so its id is no setting.
+ */
+export const CLI_CLIENT_ID = 'wire-cli';
+
+/** The redirect URI the manifest registers for {@link CLI_CLIENT_ID}. Nothing listens on it. */
+export const CLI_REDIRECT_URI = 'http://127.0.0.1:9/wire-suite/cli-callback';
+
 /** The scope the seed manifest grants the confidential client. */
 export const SEEDED_CLIENT_SCOPE = 'wire:read';
 

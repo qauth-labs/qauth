@@ -123,8 +123,8 @@ export function createAssertedLookupStrategy(
 
       // An account with NO wallet binding can never be this strategy's answer
       // (it is refused below), so it gets no vote against an account that has
-      // one. Such a row is free to create — `POST /auth/register` is
-      // unauthenticated and the credential unique index is per provider type —
+      // one. Such a row is free to create — anyone may sign up with a
+      // mailbox of theirs, and the credential unique index is per provider type —
       // and counting it would let anyone who knows a wallet account's
       // identifier lock its owner out. Nothing is picked: two BOUND accounts
       // are still ambiguous, so are several unbound ones (never `no-match`),

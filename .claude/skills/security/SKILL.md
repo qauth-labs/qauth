@@ -34,7 +34,7 @@ Standards-aligned security for QAuth: authentication, authorization, rate limiti
 - **API3 Broken Object Property Level Authorization**: Don't over-expose or mass-assign; validate input and response shape.
 - **API4 Unrestricted Resource Consumption**: Rate limit (global + per-route); limit payload size; timeouts.
 - **API5 Broken Function Level Authorization**: Enforce admin vs user; validate scope and client type.
-- **API6 Unrestricted Access to Sensitive Business Flows**: Rate limit login, token, register, resend-verification; consider CAPTCHA/MFA for sensitive flows.
+- **API6 Unrestricted Access to Sensitive Business Flows**: Rate limit sign-in rounds, token, registration and mailed codes; consider CAPTCHA/MFA for sensitive flows.
 - **API7 SSRF**: Validate and allowlist URLs when fetching remote resources; no user-controlled URLs to internal services.
 - **API8 Security Misconfiguration**: Secure defaults; no debug in production; HTTPS; lock headers (CORS, etc.).
 - **API9 Improper Inventory Management**: Document endpoints; version APIs; remove or protect deprecated/debug routes.
@@ -77,7 +77,7 @@ Standards-aligned security for QAuth: authentication, authorization, rate limiti
 ## Rate Limiting and Abuse
 
 - **Global**: `@fastify/rate-limit` with Redis; env to enable/disable and set default max/timeWindow.
-- **Per-route**: Override via `config.rateLimit` (e.g. stricter for `/login`, `/oauth/token`, `/register`, `/resend-verification`).
+- **Per-route**: Override via `config.rateLimit` (e.g. stricter for `/oauth/token`, `/oauth/register`).
 - **429**: Return `Retry-After` when appropriate. Use `TooManyRequestsError` from shared errors.
 - **Sensitive flows**: Login, token exchange, registration, and email resend should have stricter limits than general API.
 
@@ -97,7 +97,7 @@ Standards-aligned security for QAuth: authentication, authorization, rate limiti
 
 ## Audit Logging
 
-- **Events**: Log auth and token events (e.g. `user.login.failure`, `user.login.success`, token exchange, refresh, logout). Include success/failure, IP, userAgent, and minimal metadata (no secrets).
+- **Events**: Log auth and token events (e.g. `user.sign_in_failed`, `user.signed_in`, token exchange, refresh, sign-out). Include success/failure, IP, userAgent, and minimal metadata (no secrets).
 - **Storage**: Use `audit_logs` (or equivalent); realm-scoped where applicable. Retain per compliance requirements.
 - **Integrity**: Prefer append-only; restrict write access to the app; use for forensics and abuse detection.
 
@@ -105,7 +105,7 @@ Standards-aligned security for QAuth: authentication, authorization, rate limiti
 
 - [ ] No user enumeration via error messages or timing
 - [ ] Timing-safe comparison for secrets/PKCE; minimum response time on auth endpoints
-- [ ] Rate limiting on login, token, register, resend-verification (and other sensitive flows)
+- [ ] Rate limiting on sign-in rounds, token, registration, mailed codes (and other sensitive flows)
 - [ ] Passwords hashed with Argon2id; strength validated; never logged
 - [ ] No secrets or tokens in logs or error payloads
 - [ ] Object/function level checks: validate user/realm/scope before acting on IDs

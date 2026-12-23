@@ -3,7 +3,7 @@ title: OAuth 2.1 Flow
 description: QAuth's OAuth 2.1 / OIDC endpoints with copy-paste curl for every step, to implement a client by hand.
 sidebar:
   order: 2
-lastVerified: '2026-12-15'
+lastVerified: '2026-12-23'
 ---
 
 This page documents QAuth's OAuth 2.1 / OIDC endpoints with copy-paste `curl`
@@ -498,14 +498,13 @@ Notes:
   end user and never carries one; `refresh_token` does **not** reissue one
   either (see [Refresh Token](#refresh-token-rotation)).
 - **`access_token_pqc_signature`** sits beside `access_token` when the server
-  signs hybrid (`HYBRID_SIGNING_ENABLED`, on by default since 0.2.11): the access token's
-  detached ML-DSA signature, base64url without padding (ADR-022 §3). Every
-  grant's response carries it for a hybrid token, and so does
-  `POST /auth/login`; a classical token gets no such member. The
-  `access_token` is the same compact JWS either way, and a client that does
-  not know the member ignores it (RFC 6749 §5.1). Keep it with the token: you
-  may send it to a resource server in the `PQC-Signature` header (next step).
-  The ID token is classical and carries no such member.
+  signs hybrid (`HYBRID_SIGNING_ENABLED`, on by default since 0.2.11): the
+  access token's detached ML-DSA signature, base64url without padding (ADR-022
+  §3). Every grant's response carries it for a hybrid token; a classical token
+  gets no such member. The `access_token` is the same compact JWS either way,
+  and a client that does not know the member ignores it (RFC 6749 §5.1). Keep it
+  with the token: you may send it to a resource server in the `PQC-Signature`
+  header (next step). The ID token is classical and carries no such member.
 
 ### ID token claims (OIDC)
 
@@ -523,19 +522,17 @@ Beyond the standard `iss` / `sub` / `aud` / `exp` / `iat`, `id_token` carries
 | `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                      |
 | `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                             |
 
-`sid` names the browser session the user signed in with on the auth server,
-and is what back-channel logout will name when that session ends (ADR-019
-Decisions 3 and 4). After a registration or a password reset nobody signed
-in, but the ID token still has a `sid`: it names a logout-only session that
-no browser holds and that signs nobody in (ADR-017, amended 2026-11-15).
-"Sign out everywhere", a later reset, disabling the account and RP-initiated
-logout with that ID token end it, and back-channel logout names it, so your
-app's session from the sign-up ends with the account's other sessions. A
-code from the headless Bearer hand-off of `/oauth/authorize` has no browser
-session, so its ID token has no `sid`. A sign-out spends the codes minted
-under the session that are not yet redeemed.
-The access token, the introspection response and the refresh token never
-carry `sid`, and discovery does not advertise it yet.
+`sid` names the browser session the user signed in with on the auth server, and
+is what back-channel logout will name when that session ends (ADR-019 Decisions
+3 and 4). After a registration or a password reset nobody signed in, but the ID
+token still has a `sid`: it names a logout-only session that no browser holds
+and that signs nobody in (ADR-017, amended 2026-11-15). "Sign out everywhere", a
+later reset, disabling the account and RP-initiated logout with that ID token
+end it, and back-channel logout names it, so your app's session from the sign-up
+ends with the account's other sessions. A sign-out spends the codes minted under
+the session that are not yet redeemed. The access token, the introspection
+response and the refresh token never carry `sid`, and discovery does not
+advertise it yet.
 
 `email`/`email_verified` share the same trust-ordered resolution the access
 token and [UserInfo](#userinfo-oidc) use, so all three never disagree within
@@ -548,7 +545,7 @@ carries `email`/`email_verified` only when its own `scope` includes `email`
 and a verified address exists. A resource server that needs the address has
 the client request `email`, which puts it on the consent screen. A refresh or
 an exchange that narrows `email` out of the scope drops the claims, and
-`client_credentials` and the first-party `/auth/login` token never carry them.
+`client_credentials` never carries them.
 
 The access token of the code flow also carries the ID token's `auth_time`,
 `amr` and `qauth_upstream`, and every refresh of its family keeps them as they
@@ -674,13 +671,13 @@ curl -s -X POST http://localhost:3000/oauth/token \
 - Each new refresh token is good for the realm's refresh token lifetime
   (`tokens.refreshTokenLifespanSeconds`, a week by default) from the refresh.
   When the realm sets `sso_max_lifespan`, the family also ends that long after
-  it starts. A family starts at the code exchange or at `POST /auth/login`. A
-  family started by a code exchange also ends no later than the user's browser
-  session that the authorization ran in. No token of the family expires later,
-  and a refresh at or after that point fails with `invalid_grant` and revokes
-  the whole family. Send the user through `/oauth/authorize` again. A silent
-  `prompt=none` authorization just before the session ends gives a family that
-  ends with the session.
+  it starts. A family starts at the code exchange, or at the redemption of a
+  device code. A family started by a code exchange also ends no later than the
+  user's browser session that the authorization ran in. No token of the family
+  expires later, and a refresh at or after that point fails with `invalid_grant`
+  and revokes the whole family. Send the user through `/oauth/authorize` again.
+  A silent `prompt=none` authorization just before the session ends gives a
+  family that ends with the session.
 - A family an operator's **first-party client** started without a consent
   screen, under the administrative consent of ADR-017 Decision 9, is bound
   tighter (#958): it ends no later than the browser session it came from even
@@ -1414,7 +1411,7 @@ resolves.
 When a browser session ends, QAuth POSTs a logout token to every app the
 session signed in to that registered a `backchannel_logout_uri`
 ([OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)).
-Whatever ended the session sends it: this endpoint, `POST /auth/logout`, a
+Whatever ended the session sends it: this endpoint, "sign out everywhere", a
 password reset, an admin, a retired key, the browser's session limit, or the
 session lapsing. Discovery says so with `backchannel_logout_supported` and
 `backchannel_logout_session_supported`.
@@ -1501,35 +1498,35 @@ descendant cannot be replayed.
 
 Every way of ending a grant stops new tokens being minted from it:
 
-| Revocation                                                          | Ends                                                                                                                                  |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                    |
-| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code (denylisted by `jti` until it would have expired)     |
-| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                                   |
-| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                          |
-| `POST /auth/logout`                                                 | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client, and the access token presented |
-| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                          |
+| Revocation                                                          | Ends                                                                                                                              |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                |
+| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code (denylisted by `jti` until it would have expired) |
+| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                               |
+| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                      |
+| "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)    | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token            |
+| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                      |
 
 **Otherwise, access tokens already issued under the grant are not reached.**
-They are stateless JWTs and stay valid until `exp` wherever they are accepted: at resource servers that verify
-them locally, at introspection, at `/oauth/userinfo`, and as a token-exchange
-`subject_token`. Only an access token revoked by value, at `/oauth/revoke` or
-as the token presented to `/auth/logout`, or by a replay of the grant it came
-from, is refused before then, and only where the denylist is consulted:
-introspection, userinfo, token exchange and QAuth's own bearer-protected
-routes, not a resource server that verifies the JWT locally. A replay revokes
-the access tokens QAuth recorded when it issued them, in Redis; one issued
-while Redis could not record it, or a replay while Redis is unavailable, leaves
-the token valid until it expires, and the server logs it. A short
-access-token lifetime is what bounds this window: the realm's
-`tokens.accessTokenLifespanSeconds` (900 s by default) for a staging or
-production client, its `tokens.developmentAccessTokenLifespanSeconds` (8 hours
-by default) for a development client, each at most a day, and at most its
+They are stateless JWTs and stay valid until `exp` wherever they are accepted:
+at resource servers that verify them locally, at introspection, at
+`/oauth/userinfo`, and as a token-exchange `subject_token`. Only an access token
+revoked by value, at `/oauth/revoke`, or by a replay of the grant it came from,
+is refused before then, and only where the denylist is consulted: introspection,
+userinfo, token exchange and QAuth's own bearer-protected routes, not a resource
+server that verifies the JWT locally. A replay revokes the access tokens QAuth
+recorded when it issued them, in Redis; one issued while Redis could not record
+it, or a replay while Redis is unavailable, leaves the token valid until it
+expires, and the server logs it. A short access-token lifetime is what bounds
+this window: the realm's `tokens.accessTokenLifespanSeconds` (900 s by default)
+for a staging or production client, its
+`tokens.developmentAccessTokenLifespanSeconds` (8 hours by default) for a
+development client, each at most a day, and at most its
 `tokens.adminAccessTokenLifespanSeconds` (600 s by default, at most 900 s) for a
-token whose audience is the admin API, which is also bound to a DPoP key
-([API conventions](/reference/api-conventions/#the-dpop-check-of-the-admin-listener)). A delegated token from token
-exchange, and an ID-JAG minted from one, never outlive the subject token they
-were derived from.
+token whose audience is the admin API, which is also bound to a DPoP key ([API
+conventions](/reference/api-conventions/#the-dpop-check-of-the-admin-listener)).
+A delegated token from token exchange, and an ID-JAG minted from one, never
+outlive the subject token they were derived from.
 
 ---
 

@@ -3,7 +3,7 @@ title: Token mappers
 description: How a realm turns an account's data into the claims of its tokens, the five mapper types, the claims no mapper writes, and when a mapper applies.
 sidebar:
   order: 8
-lastVerified: '2026-12-20'
+lastVerified: '2026-12-23'
 ---
 
 A realm turns an account's data into the claims of its tokens with **token mappers**
@@ -81,10 +81,10 @@ API's audience. A resource the realm removes, or no longer approves, stops being
 
 The authorization code, device code, refresh, token exchange and JWT bearer grants apply the
 mappers once their own claims are decided, and the userinfo endpoint applies them to every
-response. The client credentials grant, the workload token exchange (the admin API's CI tokens)
-and the developer portal's sign-in token (`/auth/login`) apply none, and userinfo adds none to
-that sign-in token either. A user's token for one of QAuth's own APIs, the admin API's included,
-gets the mappers' claims but never an added audience.
+response. The client credentials grant and the workload token exchange (the admin API's CI
+tokens) apply none, and userinfo adds none for the developer portal's token. A user's token for
+one of QAuth's own APIs, the admin API's included, gets the mappers' claims but never an added
+audience.
 
 - The mappers are read again each time, so a changed role, group or attribute reaches the next
   token, and the userinfo response at once.

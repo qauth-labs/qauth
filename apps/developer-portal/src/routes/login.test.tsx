@@ -22,9 +22,6 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   return {
     ...actual,
     redirect: mockRedirect,
-    Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
-      <a href={to}>{children}</a>
-    ),
   };
 });
 
@@ -68,7 +65,7 @@ describe('login validateSearch', () => {
 
 describe('the sign-in panel (#710)', () => {
   it('starts the sign-in at the realm through the server, with no password field', () => {
-    const html = renderToString(<SignInPanel setUp failed={false} />);
+    const html = renderToString(<SignInPanel setUp signUp={false} failed={false} />);
     expect(html).toContain('action="/auth/login"');
     expect(html).toContain('method="get"');
     expect(html).toContain('name="returnTo" value="/dashboard"');
@@ -78,21 +75,27 @@ describe('the sign-in panel (#710)', () => {
     expect(html).not.toContain('type="email"');
   });
 
-  it('keeps the Create account link until the realm hosts its own sign-up', () => {
-    const html = renderToString(<SignInPanel setUp failed={false} />);
-    expect(html).toContain('href="/register"');
-    expect(html).toContain('Create account');
+  it('links to the sign-up only while the realm offers it (#711)', () => {
+    const offered = renderToString(<SignInPanel setUp signUp failed={false} />);
+    expect(offered).toContain('href="/register"');
+    expect(offered).toContain('Create account');
+
+    const closed = renderToString(<SignInPanel setUp signUp={false} failed={false} />);
+    expect(closed).not.toContain('/register');
+    expect(closed).not.toContain('Create account');
   });
 
   it('says when a sign-in did not finish', () => {
-    expect(renderToString(<SignInPanel setUp failed />)).toContain('did not finish');
-    expect(renderToString(<SignInPanel setUp failed={false} />)).not.toContain('did not finish');
+    expect(renderToString(<SignInPanel setUp signUp={false} failed />)).toContain('did not finish');
+    expect(renderToString(<SignInPanel setUp signUp={false} failed={false} />)).not.toContain(
+      'did not finish'
+    );
   });
 
   it('offers no sign-in, and says why, when sign-in is not set up', () => {
-    const html = renderToString(<SignInPanel setUp={false} failed={false} />);
+    const html = renderToString(<SignInPanel setUp={false} signUp failed={false} />);
     expect(html).toContain('not set up');
     expect(html).not.toContain('action="/auth/login"');
-    expect(html).toContain('href="/register"');
+    expect(html).not.toContain('/register');
   });
 });

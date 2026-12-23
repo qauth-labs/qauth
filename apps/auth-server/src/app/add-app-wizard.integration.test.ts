@@ -10,7 +10,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
@@ -126,7 +126,6 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
     booted = await bootAuthServer({
       ...baseEnvironment(infra, jwt),
       JWT_ISSUER: origin,
-      REGISTRATION_RATE_LIMIT: '10000',
       REGISTER_CLIENT_RATE_LIMIT: '10000',
     });
     await booted.app.listen({ host: 'localhost', port });
@@ -157,17 +156,10 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
     return booted.app;
   }
 
-  /** A verified developer's token, as `/auth/login` gives it. */
+  /** The developer portal's token of a new, verified account. */
   async function developerToken(): Promise<string> {
     const email = `wizard-${++accounts}-${Date.now()}@example.com`;
-    await registerPasswordAccount(app(), email);
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    return login.json<{ access_token: string }>().access_token;
+    return developerPortalToken(app(), await registerPasswordAccount(app(), email));
   }
 
   it('creates the client each answer describes, through the developer API', async () => {

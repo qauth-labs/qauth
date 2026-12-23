@@ -191,8 +191,8 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
     });
 
     it('does not let an UNBOUND account on the same identifier veto the bound one', async () => {
-      // `POST /auth/register` is unauthenticated and the credential unique index
-      // is per provider type, so anyone can put a password row on the identifier
+      // Sign-up is open to anyone and the credential unique index is per
+      // provider type, so anyone can put a password row on the identifier
       // a wallet account enrolled under. That row must not lock the owner out.
       const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
       const lookup = lookupOf({

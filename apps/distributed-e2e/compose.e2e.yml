@@ -1,7 +1,7 @@
 # The end-to-end suite's overlay on deploy/reference/distributed/docker-compose.yml
 # (#543). It changes no rule of the deployment; it adds what a test needs:
 #
-# - Mailpit as the mail relay, so the suite verifies accounts from their mail;
+# - Mailpit as the mail relay, so the suite signs up with the code it is mailed;
 # - each port the suite calls, published on 127.0.0.1 at a port Docker picks:
 #   every node's public port, the proxy's, and the internal listeners of the
 #   signer and web-1;
@@ -25,7 +25,6 @@ x-e2e-environment: &e2e-environment
   AUTHORIZE_RATE_LIMIT: '1000'
   INTROSPECT_RATE_LIMIT: '1000'
   USERINFO_RATE_LIMIT: '1000'
-  VERIFICATION_RATE_LIMIT: '100'
   REGISTER_CLIENT_RATE_LIMIT: '100'
   # Seeds the new realm's list at the first boot, so it is the same on every node.
   DEFAULT_DYNAMIC_REGISTRATION_SCOPES: openid profile email offline_access write:notes

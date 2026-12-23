@@ -1,7 +1,6 @@
 import { decodeJwt } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { wireConfig } from '../../config';
 import {
   consentedBrowser,
   exchangeCode,
@@ -18,8 +17,6 @@ import {
 } from '../../fixtures/clients';
 import { expectOAuthError } from '../../helpers/error-shape';
 import { call } from '../../helpers/operations';
-
-const { mailUrl } = wireConfig();
 
 /** Read a userinfo answer that must be a 200 JSON object. */
 async function claimsOf(response: Response): Promise<Record<string, unknown>> {
@@ -81,7 +78,7 @@ describe('OIDC Core 1.0 §5.3 — the UserInfo endpoint', () => {
     expect(claims['sub']).toBe(subject);
   });
 
-  it('[GET /oauth/userinfo] releases the address only once verified, and never a claim as null (§5.3.2, §5.4)', async () => {
+  it('[GET /oauth/userinfo] releases the account’s verified address, and never a claim as null (§5.3.2, §5.4)', async () => {
     const claims = await claimsOf(
       await call('GET /oauth/userinfo', {
         headers: { authorization: `Bearer ${tokens.access_token}` },
@@ -92,14 +89,9 @@ describe('OIDC Core 1.0 §5.3 — the UserInfo endpoint', () => {
       expect(value, claim).not.toBeNull();
       expect(value, claim).not.toBe('');
     }
-    if (mailUrl === undefined) {
-      // The account was never verified: neither email claim is released.
-      expect(claims).not.toHaveProperty('email');
-      expect(claims).not.toHaveProperty('email_verified');
-    } else {
-      expect(claims['email']).toBe(session.credentials.email);
-      expect(claims['email_verified']).toBe(true);
-    }
+    // Sign-up creates an account only once its address is verified.
+    expect(claims['email']).toBe(session.credentials.email);
+    expect(claims['email_verified']).toBe(true);
   });
 
   it('[GET /oauth/userinfo] refuses a client_credentials token, whose subject is no user, with 401 invalid_token (§5.3.3; RFC 6750 §3.1)', async () => {

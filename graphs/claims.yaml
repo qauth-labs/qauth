@@ -11,16 +11,9 @@ operations:
   GET /oauth/authorize: { flow: [authorization] }
   POST /oauth/authorize: { flow: [authorization] }
   POST /oauth/token: { flow: [token, token-exchange] }
-  POST /auth/logout: { flow: [logout-token] }
   GET /oauth/end-session: { flow: [logout] }
   POST /oauth/end-session: { flow: [logout] }
   GET /oauth/end-session/status: { flow: [logout] }
-  POST /auth/login: { flow: [sign-in-token] }
-  # The form behind the link in a verification mail: one request that no flow draws, as POST /auth/verify, its JSON twin.
-  POST /auth/verify/form:
-    {
-      exempt: 'the emailed verification link, a single request of the auth server that no flow draws',
-    }
   POST /oauth/device_authorization: { flow: [device-grant] }
   GET /device: { flow: [device-grant] }
   GET /device/status: { flow: [device-grant] }
@@ -146,7 +139,7 @@ operations:
   GET /developer/v1-rc.0/realm: { flow: [flow-test] }
 
 # The routes of the admin console (apps/admin-console, #677), by app: the console answers on its own origin, so its
-# paths are kept apart from the auth server's operations above, some of which they repeat (POST /auth/logout).
+# paths are kept apart from the auth server's operations above.
 routes:
   admin-console:
     GET /auth/login: { flow: [console-sign-in] }
@@ -266,7 +259,7 @@ routes:
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept
-  # apart from the auth server's operations, some of which they repeat (POST /auth/logout).
+  # apart from the auth server's operations.
   account-console:
     GET /auth/login: { flow: [console-sign-in] }
     GET /auth/callback: { flow: [console-sign-in] }
@@ -299,12 +292,13 @@ routes:
           ],
       }
   # The routes of the developer portal (apps/developer-portal, #710), by app, as the consoles' above: its paths are kept
-  # apart from the auth server's operations, some of which they repeat (POST /auth/logout).
+  # apart from the auth server's operations.
   developer-portal:
     GET /auth/login: { flow: [portal-sign-in] }
     GET /auth/callback: { flow: [portal-sign-in] }
     POST /auth/logout: { flow: [portal-sign-in] }
     GET /login: { flow: [portal-sign-in] }
+    GET /register: { flow: [portal-sign-in] }
     GET /dashboard: { flow: [portal-sign-in] }
     GET /clients: { flow: [portal-sign-in] }
     GET /clients/new: { flow: [portal-sign-in, add-app] }

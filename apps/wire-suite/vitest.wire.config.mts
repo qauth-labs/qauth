@@ -17,7 +17,7 @@ const projectRoot = dirname(fileURLToPath(import.meta.url));
  * any test file is collected (see `src/global-setup.ts`).
  *
  * Two projects, run one after the other. `suites/rate-limit/**` spends a
- * per-address rate-limit budget on purpose, so it runs in a later group
+ * per-address budget on purpose, so it runs in a later group
  * (`sequence.groupOrder`) and cannot starve a test that needs that budget.
  */
 export default defineConfig({
@@ -29,15 +29,14 @@ export default defineConfig({
     // call recorded in beforeAll or at module scope still counts, as in v4.
     clearMocks: false,
     globalSetup: ['./src/global-setup.ts'],
-    // Every request crosses a real network and the registration path hashes
-    // a password with Argon2id.
+    // Every request crosses a real network and every sign-in hashes a
+    // password with Argon2id.
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    // Several files sign a user in at once, all from one address. The server
-    // counts every sign-in in flight against that address and locks it out
-    // for 15 minutes when the fifth arrives before the others are settled
-    // (`FAILED_LOGIN_MAX_ATTEMPTS`, default 5). Four workers keep the suite
-    // below that on a host with any number of cores.
+    // Several files sign the run's one account in at once. The failure ladder
+    // counts an attempt of an account until its password proves right, and
+    // makes the next one wait from the fifth on (ADR-017 Decision 7). Four
+    // workers keep the suite below that on a host with any number of cores.
     maxWorkers: 4,
     projects: [
       {

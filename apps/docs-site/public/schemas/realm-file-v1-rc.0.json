@@ -173,7 +173,7 @@
             "requireVerifiedAccount": {
               "default": true,
               "type": "boolean",
-              "description": "Whether the legacy login route (`POST /auth/login`) refuses an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says.",
+              "description": "Whether a sign-in verifies an unverified account before it completes: it mails a code after the password, and refuses the account with the answer a wrong password gets where no mail can reach it; with this off, the account signs in unverified.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
                 "seedEnv": "REQUIRE_VERIFIED_ACCOUNT",
@@ -189,7 +189,7 @@
             "allowSignUp": {
               "default": false,
               "type": "boolean",
-              "description": "Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`), or through the legacy `POST /auth/register` (since 0.2.1; it answers 403 while this is off).",
+              "description": "Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`).",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
                 "seedEnv": "ALLOW_SIGN_UP",
@@ -303,7 +303,7 @@
                 "required",
                 "required_for_admins"
               ],
-              "description": "Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` refuses the password of an account it asks one of.",
+              "description": "Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
                 "seedEnv": null,
@@ -450,7 +450,7 @@
             "enabled": {
               "default": true,
               "type": "boolean",
-              "description": "Whether repeated failed password checks for one identifier lock it out for a while at `POST /auth/login` and at the email verification; the browser sign-in is not under this lock, and always counts failures on the per-account failure ladder instead.",
+              "description": "Has no effect now, because the lockout it switched ran on the removed password routes alone; every sign-in counts failures on the per-account failure ladder, whatever this says.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
                 "seedEnv": "FAILED_LOGIN_TRACKING_ENABLED",
@@ -468,7 +468,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
-              "description": "How many failed sign-ins within the window lock an identifier out, at most 100 (the floor).",
+              "description": "Has no effect now, as `bruteForce.enabled` says: how many failed sign-ins within the window locked an identifier out, at most 100 (the floor).",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
                 "seedEnv": "FAILED_LOGIN_MAX_ATTEMPTS",
@@ -486,7 +486,7 @@
               "type": "integer",
               "minimum": 60,
               "maximum": 86400,
-              "description": "The window, in seconds, over which failed sign-ins are counted, from 60 (the floor) to 86400 (a day).",
+              "description": "Has no effect now, as `bruteForce.enabled` says: the window, in seconds, over which failed sign-ins were counted, from 60 (the floor) to 86400 (a day).",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
                 "seedEnv": "FAILED_LOGIN_WINDOW",
@@ -504,7 +504,7 @@
               "type": "integer",
               "minimum": 60,
               "maximum": 86400,
-              "description": "How long, in seconds, a locked-out identifier is refused before any password check, from 60 (the floor) to 86400 (a day).",
+              "description": "Has no effect now, as `bruteForce.enabled` says: how long, in seconds, a locked-out identifier was refused, from 60 (the floor) to 86400 (a day).",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
                 "seedEnv": "FAILED_LOGIN_LOCKOUT_DURATION",
@@ -527,7 +527,7 @@
             "requiredAtSignUp": {
               "default": false,
               "type": "boolean",
-              "description": "Whether every `prompt=create` registration passes the bot challenge before its address is asked for, whatever the client; it then needs JavaScript, a client that cannot serve the challenge cannot register, and the legacy `POST /auth/register` ignores it.",
+              "description": "Whether every `prompt=create` registration passes the bot challenge before its address is asked for, whatever the client; it then needs JavaScript, and a client that cannot serve the challenge cannot register.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#botchallenge",
                 "seedEnv": "BOT_CHALLENGE_REQUIRED_AT_SIGN_UP",
@@ -1000,7 +1000,7 @@
               "type": "integer",
               "minimum": 3600,
               "maximum": 9007199254740991,
-              "description": "How long a verification link is valid, in seconds, at least one hour.",
+              "description": "Has no effect now, because the server mails no verification link and a sign-in proves an address with an emailed code; it set how long a link was valid, in seconds, at least one hour.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#mail",
                 "seedEnv": "EMAIL_VERIFICATION_TOKEN_EXPIRY",
@@ -1016,7 +1016,7 @@
             "invalidateExistingTokensOnResend": {
               "default": true,
               "type": "boolean",
-              "description": "Whether sending a new verification link makes the earlier ones invalid, so only the latest works.",
+              "description": "Has no effect now, because the server mails no verification link; it set whether a new link made the earlier ones invalid.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#mail",
                 "seedEnv": "EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND",

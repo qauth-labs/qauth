@@ -9,7 +9,7 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   type CookieJar,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -213,16 +213,17 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
    * A signed-in user and an agent client with their consent, and the user's
    * access token from the code flow: its `aud` is the agent's client_id, so
    * userinfo, the agent's introspection and the agent's token exchange accept
-   * it. Also a first-party `/auth/login` token, which `/auth/logout` takes.
+   * it. Also the first-party token the developer portal holds, which the
+   * developer API takes.
    * The stored consent does not skip the screen for an agent (ADR-015
    * Decision 11, #845), so the code flow allows it there.
    */
   async function userTokens(
     app: FastifyInstance
-  ): Promise<{ userId: string; accessToken: string; loginToken: string }> {
+  ): Promise<{ userId: string; accessToken: string; portalToken: string }> {
     const email = 'rotation-user@example.test';
     const userId = await registerPasswordAccount(app, email);
-    const jar = await signInWithPassword(app, email, E2E_PASSWORD);
+    const jar = await signInWithPassword(app, email);
     const realm = await realmId(app);
     const client = await app.repositories.oauthClients.create({
       realmId: realm,
@@ -239,17 +240,10 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     });
     await app.repositories.oauthConsents.upsertGrant(realm, userId, client.id, AGENT_SCOPES);
 
-    const login = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-
     return {
       userId,
       accessToken: await codeFlowAccessToken(app, jar),
-      loginToken: login.json<{ access_token: string }>().access_token,
+      portalToken: await developerPortalToken(app, userId),
     };
   }
 
@@ -309,10 +303,10 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     const before = await boot(variables());
     await resetE2eState(before);
     await seedMachineClient(before);
-    const { userId, accessToken, loginToken } = await userTokens(before);
+    const { userId, accessToken, portalToken } = await userTokens(before);
     const machine = await machineToken(before);
     const oldKid = await activeKid(before, 'EdDSA');
-    for (const token of [accessToken, loginToken, machine]) {
+    for (const token of [accessToken, portalToken, machine]) {
       expect(decodeProtectedHeader(token)['kid']).toBe(oldKid);
     }
 
@@ -378,13 +372,13 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     expect(revoke.statusCode, revoke.body).toBe(200);
     expect(await introspect(after, machine)).toEqual({ active: false });
 
-    // /auth/logout takes the first-party token of the old key.
-    const logout = await after.inject({
-      method: 'POST',
-      url: '/auth/logout',
-      headers: { authorization: `Bearer ${loginToken}` },
+    // The developer API takes the first-party token of the old key.
+    const clients = await after.inject({
+      method: 'GET',
+      url: '/api/clients',
+      headers: { authorization: `Bearer ${portalToken}` },
     });
-    expect(logout.statusCode, logout.body).toBe(200);
+    expect(clients.statusCode, clients.body).toBe(200);
 
     // The JWKS lists both keys, each under its own kid.
     expect(await jwksKids(after)).toEqual(expect.arrayContaining([oldKid, newKid]));

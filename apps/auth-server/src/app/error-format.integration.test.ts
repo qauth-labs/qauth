@@ -6,7 +6,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   type E2eInfrastructure,
   generateJwtPem,
   registerPasswordAccount,
@@ -42,14 +42,6 @@ const PROBLEM_MEMBERS = ['type', 'title', 'status', 'trace_id'];
 const LEGACY_MEMBERS = ['error', 'statusCode', 'message', 'details', 'feedback'];
 
 type InjectResponse = Awaited<ReturnType<FastifyInstance['inject']>>;
-
-/** Headers that differ between any two requests: the id, the date, the rate-limit counters. */
-const PER_REQUEST_HEADERS = new Set([
-  'date',
-  'x-request-id',
-  'x-ratelimit-remaining',
-  'x-ratelimit-reset',
-]);
 
 describe('OAuth protocol endpoints keep their RFC error shape (real containers, #506)', () => {
   let infra: E2eInfrastructure | undefined;
@@ -109,34 +101,6 @@ describe('OAuth protocol endpoints keep their RFC error shape (real containers, 
     expect(body['trace_id']).toBe(response.headers['x-request-id']);
     for (const member of LEGACY_MEMBERS) expect(body).not.toHaveProperty(member);
     return body;
-  }
-
-  /** A problem document without its `trace_id`, the one member that differs per request. */
-  function withoutTraceId(response: InjectResponse): Record<string, unknown> {
-    const { trace_id: traceId, ...rest } = response.json() as Record<string, unknown>;
-    expect(typeof traceId).toBe('string');
-    return rest;
-  }
-
-  /**
-   * The headers that may not tell two refusals apart: all but the per-request
-   * ones (the rate-limit counters count every request), with the CSP's
-   * per-response nonces masked.
-   */
-  function stableHeaders(response: InjectResponse): Record<string, unknown> {
-    return Object.fromEntries(
-      Object.entries(response.headers)
-        .filter(([name]) => !PER_REQUEST_HEADERS.has(name))
-        .map(([name, value]) =>
-          name === 'content-security-policy' && typeof value === 'string'
-            ? [name, value.replace(/'nonce-[^']+'/g, "'nonce-*'")]
-            : [name, value]
-        )
-    );
-  }
-
-  function login(email: string, password: string): Promise<InjectResponse> {
-    return app().inject({ method: 'POST', url: '/auth/login', payload: { email, password } });
   }
 
   it('POST /oauth/token answers invalid_client for an unknown client (RFC 6749 §5.2)', async () => {
@@ -219,10 +183,8 @@ describe('OAuth protocol endpoints keep their RFC error shape (real containers, 
     expect(expectProblem(unknown, 404, 'not_found')['trace_id']).toBe('trace-from-the-caller');
 
     // ...and a resource a route does not find, for the portal's own token.
-    await registerPasswordAccount(app(), 'portal-dev@example.com');
-    const signedIn = await login('portal-dev@example.com', E2E_PASSWORD);
-    expect(signedIn.statusCode).toBe(200);
-    const { access_token: token } = signedIn.json() as { access_token: string };
+    const userId = await registerPasswordAccount(app(), 'portal-dev@example.com');
+    const token = await developerPortalToken(app(), userId);
     const missing = await app().inject({
       method: 'GET',
       url: '/api/clients/7f0d6a4e-2c1b-4e8f-9a3d-5b6c7d8e9f01',
@@ -245,45 +207,23 @@ describe('OAuth protocol endpoints keep their RFC error shape (real containers, 
   });
 
   it('answers a validation failure with errors[] that point at each field and carry no schema internals (RFC 9457 §3)', async () => {
+    const userId = await registerPasswordAccount(app(), 'portal-validation@example.com');
     const response = await app().inject({
       method: 'POST',
-      url: '/auth/login',
-      payload: { email: 'not-an-address' },
+      url: '/api/clients',
+      headers: { authorization: `Bearer ${await developerPortalToken(app(), userId)}` },
+      payload: { redirectUris: 'not-a-list' },
     });
 
     const body = expectProblem(response, 400, 'validation_error');
     const errors = body['errors'] as { pointer: string; message: string }[];
-    expect(errors.map(({ pointer }) => pointer).sort()).toEqual(['/email', '/password']);
+    expect(errors.map(({ pointer }) => pointer).sort()).toEqual(['/name', '/redirectUris']);
     for (const entry of errors) {
       expect(Object.keys(entry).sort()).toEqual(['message', 'pointer']);
       expect(typeof entry.message).toBe('string');
     }
     for (const internal of ['schemaPath', 'keyword', 'params', 'instancePath', 'FST_ERR']) {
       expect(response.body).not.toContain(internal);
-    }
-  });
-
-  it('answers an unknown address, a wrong password and an unverified account alike, apart from trace_id', async () => {
-    // A verified account, signed in with the wrong password.
-    await registerPasswordAccount(app(), 'known@example.com');
-    // An account that never verified its address, signed in with its own
-    // password: REQUIRE_VERIFIED_ACCOUNT is on by default.
-    const registered = await app().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email: 'unverified@example.com', password: E2E_PASSWORD },
-    });
-    expect(registered.statusCode).toBe(202);
-
-    const unknown = await login('nobody@example.com', E2E_PASSWORD);
-    const wrongPassword = await login('known@example.com', `${E2E_PASSWORD}-wrong`);
-    const unverified = await login('unverified@example.com', E2E_PASSWORD);
-
-    expectProblem(unknown, 401, 'invalid_credentials');
-    for (const response of [wrongPassword, unverified]) {
-      expect(response.statusCode).toBe(unknown.statusCode);
-      expect(withoutTraceId(response)).toEqual(withoutTraceId(unknown));
-      expect(stableHeaders(response)).toEqual(stableHeaders(unknown));
     }
   });
 });

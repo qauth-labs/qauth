@@ -226,14 +226,13 @@ describe('what each role loads (the boot-time list)', () => {
 
   it('keeps the API-only stores out of web', () => {
     const web = repositoriesFor(['web']);
-    // `emailVerificationTokens` is web's too: the verification page posts to
-    // `/auth/verify/form` (#885).
     for (const name of ['apiKeys', 'eventDeliveries', 'eventRetention', 'ssfStreams'] as const) {
       expect(web).not.toContain(name);
     }
     expect(web).toContain('sessions');
-    // It sends no mail, so it reads no realm secret (#529).
-    expect(web).not.toContain('realmSecrets');
+    // It mails the hosted pages' codes, so its sender reads the realm's mail
+    // secret (#529): without it, no split deployment can sign anyone up (#711).
+    expect(web).toContain('realmSecrets');
     // No web route reads an access token since the authorization endpoint's
     // Bearer path was retired (#524). The end-session endpoint verifies an
     // id_token_hint with the realm's token keys (#675), so web holds `jwt`.
@@ -245,7 +244,6 @@ describe('what each role loads (the boot-time list)', () => {
       'email',
       'sessions',
       'egress',
-      'failureLadder',
       'breachedPasswords',
     ]);
   });
@@ -267,13 +265,14 @@ describe('what each role loads (the boot-time list)', () => {
     expect(pluginsFor(['api']).has('pkce')).toBe(true);
   });
 
-  it('loads the failure ladder where a login route counts on it, and nowhere else (#615)', () => {
+  it('loads the failure ladder plugin where a password is checked outside the engine, and nowhere else (#615)', () => {
+    // The account API's password change is the one place left (#711): the
+    // sign-in engine web runs has the ladder of its own.
     for (const role of SERVICE_ROLE_NAMES) {
-      expect(pluginsFor([role]).has('failureLadder'), role).toBe(role === 'web' || role === 'api');
+      expect(pluginsFor([role]).has('failureLadder'), role).toBe(role === 'api');
     }
     // Its hard action writes the password's disabled mark, in the repository
-    // the login routes it serves read anyway.
-    expect(repositoriesFor(['web'])).toContain('userCredentials');
+    // the route it serves reads anyway.
     expect(repositoriesFor(['api'])).toContain('userCredentials');
   });
 

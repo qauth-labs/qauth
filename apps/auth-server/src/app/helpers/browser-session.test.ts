@@ -125,7 +125,7 @@ describe('createBrowserSession', () => {
   it('writes nothing to Redis for a sign-in without an identifier: no side record, no per-user index (#912)', async () => {
     await createBrowserSession(fastify, makeRequest(), { realmId: REALM.id, userId: USER_ID });
 
-    // `/auth/logout` finds the user's sessions in Postgres.
+    // Signing out everywhere finds the user's sessions in Postgres.
     expect(sessions.redis.multi).not.toHaveBeenCalled();
     expect(sessions.redis.hset).not.toHaveBeenCalled();
     expect(sessions.redis.hashes.size).toBe(0);

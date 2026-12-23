@@ -1,25 +1,15 @@
-import type {
-  RealmPolicies,
-  RealmPolicyStoreOfRealms,
-} from '@qauth-labs/fastify-plugin-realm-policy';
+import type { RealmPolicyStoreOfRealms } from '@qauth-labs/fastify-plugin-realm-policy';
 
 import type { RealmRow } from './request-realm';
 
 // The account policies' reader lives apart from `realm-policy-readers.ts`,
-// whose token reader reads `fastify.jwtUtils`: the sign-in, verification and
-// registration routes read only these, and need no JWT plugin in a process
-// that serves them (`route-manifest.ts`).
+// whose token reader reads `fastify.jwtUtils`: the sign-in and registration
+// routes read only these, and need no JWT plugin in a process that serves
+// them (`route-manifest.ts`).
 
 /**
- * A realm's failed sign-in throttling (`bruteForce`, #528): whether repeated
- * failures lock an identifier out, after how many within which window, and
- * for how long. What `helpers/failed-login.ts` counts with.
- */
-export type BruteForcePolicy = Readonly<RealmPolicies['bruteForce']>;
-
-/**
- * A realm's account policies (#528): what the password sign-ins, the email
- * verification and the registration read.
+ * A realm's account policies (#528): what the sign-in, the registration and
+ * the account API read.
  */
 export interface AccountPolicies {
   /**
@@ -31,8 +21,7 @@ export interface AccountPolicies {
    * `accounts.allowSignUp` (#639): whether a person may create a new account
    * through the hosted sign-in; an unknown upstream identity, and a
    * `prompt=create` registration (#640) of a client whose `hosted_flows` name
-   * `register`, create one only while this is on. `POST /auth/register` does
-   * not read it.
+   * `register`, create one only while this is on.
    */
   readonly allowSignUp: boolean;
   /**
@@ -60,21 +49,18 @@ export interface AccountPolicies {
    * name as its users see it, which a new password may not be (#634).
    */
   readonly serviceName: string;
-  /** `bruteForce`: the failed-login lockout of the realm's identifiers. */
-  readonly bruteForce: BruteForcePolicy;
 }
 
 /**
- * A realm's verified-account, password and brute-force policy (ADR-019
+ * A realm's verified-account, sign-up and password policy (ADR-019
  * Decision 10, #528), from the realm row the flow already loaded (the realm
  * resolver's): no query. So two realms of one deployment can differ: one may
- * let an unverified account sign in and another refuse it, ask new passwords
- * for different strengths, and lock an identifier out after a different
- * count, or never. A change of a realm's policies reaches its next request
+ * let an unverified account sign in and another refuse it, and ask new
+ * passwords for different strengths. A change of a realm's policies reaches its next request
  * once the row is read again (the resolver's cache time), without a restart.
  *
- * `REQUIRE_VERIFIED_ACCOUNT`, `PASSWORD_MIN_LENGTH`, `PASSWORD_MIN_SCORE` and
- * the `FAILED_LOGIN_*` keys only seed these policies. A realm with none yet (counter 0: created by
+ * `REQUIRE_VERIFIED_ACCOUNT`, `ALLOW_SIGN_UP`, `PASSWORD_MIN_LENGTH` and
+ * `PASSWORD_MIN_SCORE` only seed these policies. A realm with none yet (counter 0: created by
  * a node of the previous release during a rolling upgrade, until a boot fills
  * it) reads the environment's seeds, which are what the server read before
  * #528 and what its fill will store, so nothing changes when the fill lands.
@@ -90,7 +76,7 @@ export function accountPoliciesOf(
   sources: { readonly policyStore: Pick<RealmPolicyStoreOfRealms, 'ofRealm'> },
   realm: RealmRow
 ): AccountPolicies {
-  const { accounts, password, bruteForce, mail } = sources.policyStore.ofRealm(realm).policies;
+  const { accounts, password, mail } = sources.policyStore.ofRealm(realm).policies;
   return Object.freeze({
     requireVerifiedAccount: accounts.requireVerifiedAccount,
     allowSignUp: accounts.allowSignUp,
@@ -99,11 +85,5 @@ export function accountPoliciesOf(
     passwordMinScore: password.minScore,
     passwordMinLength: password.minLength,
     serviceName: mail.fromName,
-    bruteForce: Object.freeze({
-      enabled: bruteForce.enabled,
-      maxAttempts: bruteForce.maxAttempts,
-      windowSeconds: bruteForce.windowSeconds,
-      lockoutSeconds: bruteForce.lockoutSeconds,
-    }),
   });
 }

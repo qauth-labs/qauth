@@ -99,7 +99,7 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
   let dockerUp = false;
   let realmId = '';
   let clientRowId = '';
-  /** Every mail the server attempted, by method. */
+  /** Every mail the server attempted, by template. */
   const attempted: string[] = [];
   /** The codes the attempted mails carried, in order. */
   const mailedCodes: string[] = [];
@@ -116,20 +116,14 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
       // Each test starts a few registrations from one IP.
       REGISTRATION_RATE_LIMIT: '10000',
     });
-    // Every send the mail service offers is recorded, whatever its template.
-    const service = booted.app.emailService as unknown as Record<string, unknown>;
-    for (const name of ['sendEngineMail', 'sendVerificationEmail', 'sendAccountExistsEmail']) {
-      const original = service[name];
-      if (typeof original !== 'function') continue;
-      service[name] = async (...args: unknown[]) => {
-        attempted.push(name);
-        for (const arg of args) {
-          const code = (arg as { code?: unknown } | null)?.code;
-          if (typeof code === 'string') mailedCodes.push(code);
-        }
-        return (original as (...inner: unknown[]) => unknown).apply(service, args);
-      };
-    }
+    // Every engine mail is recorded, whatever its template.
+    const { emailService } = booted.app;
+    const original = emailService.sendEngineMail.bind(emailService);
+    emailService.sendEngineMail = async (realm, to, mail, context) => {
+      attempted.push(mail.template);
+      if ('code' in mail && typeof mail.code === 'string') mailedCodes.push(mail.code);
+      return original(realm, to, mail, context);
+    };
   }, 240_000);
 
   afterAll(async () => {

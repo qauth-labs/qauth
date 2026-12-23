@@ -15,10 +15,18 @@
 # /ui/interaction/<id>, and the auth server answers 404 there. Every decision of
 # a sign-in is made by the Interaction API, so drive that, as the page does:
 #
-#   - Start the stack so that an account needs no mail:
-#       ALLOW_SIGN_UP=true REQUIRE_VERIFIED_ACCOUNT=false tools/security-review/start-stack.sh
-#     Make an account with POST /auth/register, and a client with
-#     POST /oauth/register.
+#   - Start the stack with sign-up open:
+#       ALLOW_SIGN_UP=true tools/security-review/start-stack.sh
+#   - Seed a client that may start a sign-up: a manifest whose client has
+#     "hosted_flows": ["register"], such as wire-cli of
+#     apps/wire-suite/seed/clients.json, with the database this script made:
+#       DATABASE_URL=postgresql://qauth:qauth_review_only@127.0.0.1:5432/qauth \
+#         pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
+#         --manifest="$PWD/apps/wire-suite/seed/clients.json"
+#   - Make an account with that client and prompt=create, in the requests below:
+#     the steps take "login_hint", then "otp", the mailed code, then
+#     "new_password". The mock mail provider prints the start of each mail in
+#     $STATE_DIR/auth-server.log, the code included.
 #   - Open /oauth/authorize with a cookie jar, and take <id> from its Location:
 #       curl -si -c jar -b jar 'http://localhost:3000/oauth/authorize?...'
 #   - Read the step, and the csrf value its answer needs:

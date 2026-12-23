@@ -137,7 +137,6 @@ const SETTINGS: Readonly<Record<string, string>> = Object.freeze({
   EVENT_DELIVERY_RETRY_INITIAL_DELAY: '1',
   EVENT_DELIVERY_RETRY_MAX_DELAY: '2',
   AUTHORIZE_RATE_LIMIT: '10000',
-  REGISTRATION_RATE_LIMIT: '1000',
 });
 
 interface TestClient {

@@ -66,6 +66,29 @@ describe('the realm settings', () => {
     });
   });
 
+  it('says of every lockout setting it carries over that it has no effect (#711)', async () => {
+    const result = await convert({
+      bruteForceProtected: true,
+      failureFactor: 30,
+      maxDeltaTimeSeconds: 900,
+      maxFailureWaitSeconds: 900,
+    });
+    expect(result.file.policies).toMatchObject({
+      bruteForce: { enabled: true, maxAttempts: 30, windowSeconds: 900, lockoutSeconds: 900 },
+    });
+    for (const member of [
+      'bruteForceProtected',
+      'failureFactor',
+      'maxDeltaTimeSeconds',
+      'maxFailureWaitSeconds',
+    ]) {
+      expect(realmLine(result, member), member).toMatchObject({
+        status: 'changed',
+        detail: expect.stringContaining('no effect'),
+      });
+    }
+  });
+
   it('keeps the default, and asks the operator, for a number that is none', async () => {
     const result = await convert({ accessTokenLifespan: 0, ssoSessionMaxLifespan: -1 });
     expect(result.file.policies).toMatchObject({
@@ -75,7 +98,7 @@ describe('the realm settings', () => {
     expect(realmLine(result, 'ssoSessionMaxLifespan')?.status).toBe('needs-operator');
   });
 
-  it('keeps QAuth’s brute force protection on, with its defaults, when Keycloak’s is off', async () => {
+  it('leaves the lockout settings at their defaults when the export’s are off', async () => {
     const result = await convert({ bruteForceProtected: false, failureFactor: 30 });
     expect(result.file.policies).toMatchObject({
       bruteForce: { enabled: true, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 },

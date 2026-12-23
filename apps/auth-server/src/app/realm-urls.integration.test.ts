@@ -8,9 +8,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import {
   answerInteractionStep,
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  CookieJar,
   decodeJwtClaims,
   E2E_PASSWORD,
   E2E_REALM_NAME,
@@ -37,8 +39,8 @@ import type { RealmRow } from './helpers/request-realm';
  * `beta`, on `beta.example.com`. `TRUST_PROXY` names one proxy, 10.0.4.12, so
  * a request from any other peer is an untrusted one: its `X-Forwarded-*`
  * headers must count for nothing. Checked on the discovery documents, the
- * RFC 9207 `iss` of an authorization response, the verification mail link and
- * the DPoP `htu` a proof must name.
+ * RFC 9207 `iss` of an authorization response, the link base of a sign-in's
+ * mail and the DPoP `htu` a proof must name.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -232,41 +234,52 @@ describe('every absolute URL comes from the realm row (#490)', () => {
   }
 
   /**
-   * Register an account and return the link base of the verification mail it
-   * was sent. Each call comes from its own untrusted peer, since registration
-   * is limited per client address.
+   * Sign an account whose address nobody proved in at `headers.host`, and
+   * return the link base the mail of its code was sent with. Each call comes
+   * from an untrusted peer.
    */
-  async function registrationMailLink(
+  async function signInMailBase(
     app: FastifyInstance,
     email: string,
-    headers: Record<string, string>,
+    headers: Record<string, string> & { readonly host: string },
     remoteAddress: string
   ): Promise<string> {
+    await registerPasswordAccount(app, email, E2E_PASSWORD, {
+      host: headers.host,
+      emailVerified: false,
+    });
+    const send: NonNullable<Parameters<typeof answerPasswordSignIn>[4]> = async (jar, options) => {
+      const response = await app.inject({
+        ...options,
+        remoteAddress,
+        headers: { ...options.headers, ...headers, origin: `https://${headers.host}` },
+      });
+      jar.absorb(response.headers['set-cookie']);
+      return response;
+    };
     const emailService = app.emailService;
-    const original = emailService.sendVerificationEmail;
-    const links: string[] = [];
-    emailService.sendVerificationEmail = async (realmId, to, token, link, options) => {
-      if (to === email) links.push(link.baseUrl);
-      return original.call(emailService, realmId, to, token, link, options);
+    const original = emailService.sendEngineMail;
+    const bases: string[] = [];
+    emailService.sendEngineMail = async (realmId, to, mail, context) => {
+      if (to === email) bases.push(context.baseUrl);
+      return original.call(emailService, realmId, to, mail, context);
     };
     try {
-      const response = await app.inject({
-        method: 'POST',
-        url: '/auth/register',
-        headers,
-        remoteAddress,
-        payload: { email, password: E2E_PASSWORD },
-      });
-      expect(response.statusCode).toBe(202);
+      const jar = new CookieJar();
+      const opened = await send(jar, { method: 'GET', url: '/device' });
+      const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+      const response = await answerPasswordSignIn(app, browser, email, E2E_PASSWORD, send);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({ interaction: { step: stepUrn('email_code') } });
       const deadline = Date.now() + 5_000;
-      while (links.length === 0 && Date.now() < deadline) {
+      while (bases.length === 0 && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
     } finally {
-      emailService.sendVerificationEmail = original;
+      emailService.sendEngineMail = original;
     }
-    expect(links).toHaveLength(1);
-    return links[0] as string;
+    expect(bases).toHaveLength(1);
+    return bases[0] as string;
   }
 
   /** A plain (unbound) machine client in `realm`, for introspection. */
@@ -436,14 +449,9 @@ describe('every absolute URL comes from the realm row (#490)', () => {
         ISSUER_A
       );
 
-      // The verification mail links to realm A's auth server.
+      // The mail of a sign-in links to realm A's auth server.
       expect(
-        await registrationMailLink(
-          app,
-          `spoof-${index}@example.com`,
-          headers,
-          `192.0.2.${10 + index}`
-        )
+        await signInMailBase(app, `spoof-${index}@example.com`, headers, `192.0.2.${10 + index}`)
       ).toBe(ISSUER_A);
 
       // A DPoP proof must name realm A's token endpoint: a proof for the URL
@@ -498,9 +506,9 @@ describe('every absolute URL comes from the realm row (#490)', () => {
     expect(authorize.statusCode).toBe(302);
     expect(new URL(authorize.headers['location'] as string).searchParams.get('iss')).toBe(ISSUER_B);
 
-    expect(
-      await registrationMailLink(app, 'beta@example.com', { host: HOST_B }, UNTRUSTED_PEER)
-    ).toBe(ISSUER_B);
+    expect(await signInMailBase(app, 'beta@example.com', { host: HOST_B }, UNTRUSTED_PEER)).toBe(
+      ISSUER_B
+    );
 
     // A proof sent to realm B names realm B's token endpoint (#480 follow-up):
     // B's is accepted, and one for the default realm's endpoint is refused.
@@ -573,9 +581,9 @@ describe('every absolute URL comes from the realm row (#490)', () => {
         msg: expect.stringContaining('EMAIL_BASE_URL is not read since 0.2.0'),
       })
     );
-    expect(
-      await registrationMailLink(app, 'mail@example.com', { host: HOST_A }, UNTRUSTED_PEER)
-    ).toBe(ISSUER_A);
+    expect(await signInMailBase(app, 'mail@example.com', { host: HOST_A }, UNTRUSTED_PEER)).toBe(
+      ISSUER_A
+    );
 
     const quiet: Record<string, unknown>[] = [];
     await boot({}, quiet);
@@ -588,7 +596,7 @@ describe('every absolute URL comes from the realm row (#490)', () => {
     const { app: withoutBase } = await boot({ EMAIL_BASE_URL: '' }, unset);
     expect(unset.filter((line) => line['variable'] === 'EMAIL_BASE_URL')).toEqual([]);
     expect(
-      await registrationMailLink(withoutBase, 'unset@example.com', { host: HOST_A }, UNTRUSTED_PEER)
+      await signInMailBase(withoutBase, 'unset@example.com', { host: HOST_A }, UNTRUSTED_PEER)
     ).toBe(ISSUER_A);
   }, 180_000);
 
@@ -688,16 +696,6 @@ describe('every absolute URL comes from the realm row (#490)', () => {
       await proof(key, `${ISSUER_A}/oauth/token`)
     );
     expect(honest.statusCode).toBe(200);
-
-    // A registration through the endpoint host links its mail to the issuer.
-    expect(
-      await registrationMailLink(
-        app,
-        'endpoint@example.com',
-        { host: ENDPOINT_HOST },
-        UNTRUSTED_PEER
-      )
-    ).toBe(ISSUER_A);
 
     // The browser routes answer only on the primary host.
     const authorize = await silentAuthorize(app, { host: ENDPOINT_HOST });

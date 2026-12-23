@@ -69,9 +69,6 @@ const NEW_PASSWORD = stepUrn('new_password');
 /** A password the realm's policy accepts. */
 const NEW_PASSWORD_VALUE = 'Willow-Anvil-Meadow-Sextant-26#';
 
-/** The variables this suite sets beyond the harness's, removed when it ends. */
-const SUITE_KEYS = ['REGISTRATION_RATE_LIMIT', 'VERIFICATION_RATE_LIMIT'];
-
 const AUTHORIZE_REQUEST = {
   response_type: 'code' as const,
   client_id: 'required-actions-client',
@@ -246,9 +243,6 @@ describe('required actions, one account’s and a group’s (#700, real containe
       {
         ...baseEnvironment(infra, jwt),
         ...ADMIN_LISTENER_ENVIRONMENT,
-        // Sized for humans; a test registers several accounts from one address.
-        REGISTRATION_RATE_LIMIT: '1000',
-        VERIFICATION_RATE_LIMIT: '1000',
       },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}), routes: startRoute }
@@ -266,7 +260,6 @@ describe('required actions, one account’s and a group’s (#700, real containe
   afterAll(async () => {
     await booted?.close();
     await infra?.teardown();
-    for (const key of SUITE_KEYS) delete process.env[key];
   });
 
   beforeEach(async (ctx) => {

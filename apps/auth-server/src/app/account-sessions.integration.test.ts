@@ -20,7 +20,6 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -43,9 +42,7 @@ import { buildMmdb } from '../testing/mmdb-writer';
  * - signing out everywhere ends every session, revokes every refresh family
  *   and sends the back-channel logouts, keeping the token's own session only
  *   when asked;
- * - another user's session answers `not_found`, untouched;
- * - the developer portal's management call, `POST /auth/logout`, signs out
- *   everywhere the same way (#688).
+ * - another user's session answers `not_found`, untouched.
  *
  * Each listed session carries the approximate location the offline location
  * database holds for its address (#688): the suite's database knows
@@ -152,9 +149,6 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
       DEVICE_LOCATION_DB_PATH: locationDb,
-      // Each case registers its own accounts from one address.
-      REGISTRATION_RATE_LIMIT: '10000',
-      VERIFICATION_RATE_LIMIT: '10000',
     });
     // Imported after the boot, as the harness imports the app: the module
     // reads the environment the boot sets, and shares the app's instances.
@@ -197,9 +191,9 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     return rows;
   }
 
-  /** A verified password account, under `email`. */
-  function account(email = `sessions-${randomUUID()}@example.test`): Promise<string> {
-    return registerPasswordAccount(app(), email);
+  /** A verified password account. */
+  function account(): Promise<string> {
+    return registerPasswordAccount(app(), `sessions-${randomUUID()}@example.test`);
   }
 
   /**
@@ -623,65 +617,5 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     });
     expect(refused.statusCode, refused.body).toBe(400);
     expect(await liveSessionsOf(userId)).toEqual([own.sid]);
-  });
-  it('signs out everywhere through the developer portal’s management call the same way: every session ends, every refresh family is revoked, and the apps get back-channel logouts (#688)', async () => {
-    const rp = await relyingParty('https://rp.egress.test/backchannel/portal');
-    await backChannelLogoutReady();
-    const email = `sessions-${randomUUID()}@example.test`;
-    const userId = await account(email);
-    const own = await signedIn(userId);
-    const phone = await signedIn(userId, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS);
-    await served(own.sid, [rp]);
-    await served(phone.sid, [rp]);
-    const families = [
-      await refreshFamily(userId, rp, own.authTime),
-      await refreshFamily(userId, rp, phone.authTime),
-      await refreshFamily(userId, rp, Date.now() - 86_400_000),
-    ];
-    const otherId = await account();
-    const theirs = await signedIn(otherId);
-
-    // The portal's server signs in with the password, as the portal's
-    // management token is minted (`assertManagementToken`, the system client
-    // alone), and signs the developer out everywhere.
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    const portalToken = login.json<{ access_token: string }>().access_token;
-    const logout = await app().inject({
-      method: 'POST',
-      url: '/auth/logout',
-      headers: { authorization: `Bearer ${portalToken}` },
-    });
-
-    expect(logout.statusCode, logout.body).toBe(200);
-    expect(await liveSessionsOf(userId)).toEqual([]);
-    for (const browser of [own, phone]) {
-      expect(await cookieStatus(browser)).toBe(401);
-    }
-    for (const family of families) expect(await revokedReasonOf(family)).toBe('logout');
-    expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);
-    await vi.waitFor(() => expect(receiver.requests).toHaveLength(2), {
-      timeout: 20_000,
-      interval: 200,
-    });
-    expect(await logoutTokens()).toEqual(
-      [`${rp.clientId} ${own.sid}`, `${rp.clientId} ${phone.sid}`].sort()
-    );
-    // Recorded as the account API's sign-out everywhere records it: no `sid`.
-    expect(await signedOutEventsOf(userId)).toEqual([{}]);
-
-    // The account API's token is no management token: it cannot sign out
-    // everywhere at the portal's route.
-    const refused = await app().inject({
-      method: 'POST',
-      url: '/auth/logout',
-      headers: { authorization: `Bearer ${await token(otherId, theirs)}` },
-    });
-    expect(refused.statusCode, refused.body).toBe(401);
-    expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);
   });
 });

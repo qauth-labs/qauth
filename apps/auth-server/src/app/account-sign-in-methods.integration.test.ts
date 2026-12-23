@@ -55,12 +55,7 @@ const NEW_PASSWORD = 'Copper-Heron-Lattice-Orchard-81';
 /** A password the policy takes, which the deployment's breach list holds. */
 const LISTED_PASSWORD = 'Tangerine-Quartz-Lantern-Orbit-58!';
 /** The variables this suite sets beyond the harness's, removed when it ends. */
-const SUITE_KEYS = [
-  'REGISTRATION_RATE_LIMIT',
-  'VERIFICATION_RATE_LIMIT',
-  'BREACHED_PASSWORD_LIST_PATH',
-  'BREACHED_PASSWORD_RANGE_URL',
-];
+const SUITE_KEYS = ['BREACHED_PASSWORD_LIST_PATH', 'BREACHED_PASSWORD_RANGE_URL'];
 /** A TOTP time step, in milliseconds. */
 const STEP_MS = 30_000;
 
@@ -112,9 +107,6 @@ describe('the account API’s sign-in methods and password change (#1107, real c
     delete process.env['BREACHED_PASSWORD_RANGE_URL'];
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      // Each case registers its own accounts from one address.
-      REGISTRATION_RATE_LIMIT: '10000',
-      VERIFICATION_RATE_LIMIT: '10000',
       BREACHED_PASSWORD_LIST_PATH: listPath,
     });
     const { emailService } = booted.app;
@@ -378,7 +370,7 @@ describe('the account API’s sign-in methods and password change (#1107, real c
     it('answers no set time for a password set before the server recorded one', async () => {
       const { userId } = await passwordAccount();
       // A credential as a release before #1107 wrote it; a later write to it
-      // (here the address's verification) is no time the password was set.
+      // is no time the password was set.
       await query(
         "UPDATE user_credentials SET credential_data = credential_data - 'password_set_at', updated_at = $2 WHERE user_id = $1 AND provider_type = 'password'",
         [userId, Date.now()]

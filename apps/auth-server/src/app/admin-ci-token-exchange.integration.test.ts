@@ -22,11 +22,11 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   decodeJwtClaims,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
+  registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -359,19 +359,9 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
 
     // A person's account whose address is not confirmed: confirming it is a
     // security operation.
-    const registered = await app().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email: 'imported-by-ci@example.com', password: E2E_PASSWORD },
+    const target = await registerPasswordAccount(app(), 'imported-by-ci@example.com', undefined, {
+      emailVerified: false,
     });
-    expect(registered.statusCode, registered.body).toBe(202);
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      realm.id,
-      'password',
-      'imported-by-ci@example.com'
-    );
-    if (!credential) throw new Error('registration left no password credential');
-    const target = credential.userId;
     const verificationUrl = `/admin/v1-rc.0/realms/${realm.id}/users/${target}/verification`;
     const verify = (headers: Record<string, string> = {}) =>
       send('POST', verificationUrl, token, {}, { 'if-match': '*', ...headers });

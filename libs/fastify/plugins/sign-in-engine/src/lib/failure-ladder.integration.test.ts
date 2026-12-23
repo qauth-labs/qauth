@@ -423,7 +423,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
     expect(await counter('known-cleared@example.com')).toMatchObject({ n: String(bound) });
   });
 
-  it('counts the legacy login routes’ attempts on the same ladder as the engine’s', async (testCtx) => {
+  it('counts an attempt made outside the engine on the same ladder as the engine’s', async (testCtx) => {
     if (!dockerUp || redis === undefined) return testCtx.skip();
     await seed('shared@example.com');
     const gate = createPasswordAttempts({

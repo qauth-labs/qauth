@@ -3,7 +3,7 @@ title: Service roles
 description: Run the auth server as one process, or split it into web, api, admin, signer and delivery processes with SERVICE_ROLES, and keep keys on the signer only.
 sidebar:
   order: 12
-lastVerified: '2026-11-14'
+lastVerified: '2026-12-23'
 ---
 
 The auth server is one codebase that starts as one or more **service roles**
@@ -18,7 +18,7 @@ key.
 | Role       | What the process registers                                                                                                                                                                                                                                                                          | Jobs                                                                                                                                                                                            |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `web`      | The browser-session endpoints: authorize, the sign-in, consent and wallet pages, the consent list and wallet linking.                                                                                                                                                                               | `interaction-expiry`: audits sign-in interactions that expired; `session-expiry`: marks browser sessions past their end; `session-purge`: deletes ended sessions after `SESSION_RETENTION_DAYS` |
-| `api`      | Token, introspection, revocation, userinfo, dynamic registration, discovery, JWKS, the OID4VP endpoints a wallet calls, the account and developer APIs, the SSF transmitter and the legacy `/auth` routes.                                                                                          | `purge-expired`: expired codes, tokens and wallet state; `ssf-subject-sweep`: SSF user subjects whose relation ended                                                                            |
+| `api`      | Token, introspection, revocation, userinfo, dynamic registration, discovery, JWKS, the OID4VP endpoints a wallet calls, the account and developer APIs, and the SSF transmitter.                                                                                                                    | `purge-expired`: expired codes, tokens and wallet state; `ssf-subject-sweep`: SSF user subjects whose relation ended                                                                            |
 | `admin`    | The [admin listener](#the-admin-listener), the admin API's own, while `ADMIN_API_ENABLED` is on (off by default), on `ADMIN_API_HOST` and `ADMIN_API_PORT` (`127.0.0.1`, port `3002`, by default). No admin operation and no key operation has shipped yet, so it serves only its OpenAPI document. | `approval-expiry`: marks approvals for security operations that expired unused, and overwrites their nonce                                                                                      |
 | `signer`   | The KEK, every private key and the signer. It runs the default realm's key boot step. While the roles are split, it also runs the [internal listener](#the-internal-listener), with mutual TLS.                                                                                                     | `key-rotation`: rotates the realms' keys on schedule ([Keys](/operate/keys/#the-scheduled-rotation)); `webhook-secret-overlap`: ends a webhook secret rotation's overlap once its time has come |
 | `delivery` | The event delivery reader, which sends the SSF streams.                                                                                                                                                                                                                                             | `event-retention`                                                                                                                                                                               |
@@ -191,13 +191,11 @@ never calls it.
   unset. A `SIGNER_URL` that names an IP address needs `SIGNER_SAN`, or the
   process refuses to boot.
 - **The cookie key stays with `web`.** Whoever holds a realm's cookie key can
-  make a session cookie, so only `web` gets it. `api` needs two things of it,
-  and gets them without it: the keys the failure ladder and the emailed
-  code's digests are made with, which the signer derives from the cookie key
-  with HKDF for one use each and which make no cookie, and, at
-  `/auth/logout`, a session cookie's MAC, which the signer checks and answers
-  only whether it holds. A process keeps the derived keys in memory and
-  reads them again every minute, so a sign-in makes no signer call.
+  make a session cookie, so only `web` gets it. `api` gets, without it, the keys
+  the failure ladder and the emailed code's digests are made with, which the
+  signer derives from the cookie key with HKDF for one use each and which make
+  no cookie. A process keeps the derived keys in memory and reads them again
+  every minute, so a sign-in makes no signer call.
 - **Bounded.** A call carries at most 64 KiB of JSON, or 2 MiB for one that
   carries claims, a message or data: the caller refuses a larger one before it
   sends it, and the signer answers `413`. Each peer certificate has 2,000
@@ -266,13 +264,11 @@ INTERNAL_TLS_CA_PATH=/run/secrets/internal-ca.crt
 INTERNAL_PEER_ROLES={"spiffe://example.org/prometheus":"metrics"}
 ```
 
-Route browser paths (`/oauth/authorize`, `/ui/*`, `/consents`,
-`/auth/link/wallet`, and `GET /auth/verify`, the email verification page) to
-the `web` nodes and every other path to the others at the reverse proxy.
-`POST /auth/verify` is the API's and stays on `api`: route `/auth/verify` by
-method. The pages' stylesheet and fonts, under `/assets/ui/`, are `api`'s too,
-like the discovery documents: they are not browser paths, and the pages on the
-`web` nodes link them.
+Route browser paths (`/oauth/authorize`, `/ui/*`, the Interaction API,
+`/consents`, and everything under `/auth/`) to the `web` nodes and every other
+path to the others at the reverse proxy. The pages' stylesheet and fonts, under
+`/assets/ui/`, are `api`'s too, like the discovery documents: they are not
+browser paths, and the pages on the `web` nodes link them.
 
 ### Settings of a process without the signer
 
@@ -314,11 +310,8 @@ the node list during the last two minutes (the `deployment_nodes` table).
   holding `web`, `api` or `admin`, which serve the routes.
 - Each node's own settings, such as `SERVICE_ROLES`, `PORT`, its TLS files and
   its pool sizes, may differ, and so may a secret or a key that seeds a realm,
-  whose row owns its policies. Three seeds the server still reads at run time,
-  beside the realm's policy, are compared:
-  `EMAIL_VERIFICATION_TOKEN_EXPIRY`,
-  `EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND` and
-  `REDIRECT_URI_CUSTOM_SCHEMES`.
+  whose row owns its policies. One seed the server still reads at run time,
+  beside the realm's policy, is compared: `REDIRECT_URI_CUSTOM_SCHEMES`.
 
 The node compares read-only before any other boot step writes to the database,
 and again when it joins the list, once every boot step succeeded, under a lock

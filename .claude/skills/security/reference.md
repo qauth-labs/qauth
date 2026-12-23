@@ -13,7 +13,7 @@ Summary of OWASP API Security Top 10 (2023), OWASP Top 10:2025 (auth), CVE/depen
 | **API3**  | Broken Object Property Level Authorization      | Validate request/response; avoid mass assignment; don’t expose internal fields.                    |
 | **API4**  | Unrestricted Resource Consumption               | Rate limit (global + per-route); Redis store; limit body size; timeouts.                           |
 | **API5**  | Broken Function Level Authorization             | Enforce admin vs user; check scope and client type before sensitive actions.                       |
-| **API6**  | Unrestricted Access to Sensitive Business Flows | Rate limit login, token, register, resend-verification; consider MFA/CAPTCHA.                      |
+| **API6**  | Unrestricted Access to Sensitive Business Flows | Rate limit sign-in, token, registration, mailed codes; consider MFA/CAPTCHA.                       |
 | **API7**  | Server Side Request Forgery (SSRF)              | Validate/allowlist URLs when fetching remote resources; no user-controlled URLs to internal hosts. |
 | **API8**  | Security Misconfiguration                       | Secure defaults; no debug in prod; HTTPS; CORS and headers locked.                                 |
 | **API9**  | Improper Inventory Management                   | Document endpoints; version APIs; remove or protect deprecated/debug.                              |
@@ -30,7 +30,7 @@ Summary of OWASP API Security Top 10 (2023), OWASP Top 10:2025 (auth), CVE/depen
 - **Account enumeration**: Same error message and similar response time for “user not found” and “wrong password.”
 - **Password recovery**: Rate limit; time-limited tokens; no sensitive data in URLs.
 
-QAuth applies: rate limits on login/token/register/resend; minimum response time; generic InvalidCredentialsError; Argon2id + strength validation; audit logging.
+QAuth applies: rate limits on sign-in rounds, token, registration and mailed codes; minimum response time; generic InvalidCredentialsError; Argon2id + strength validation; audit logging.
 
 ---
 

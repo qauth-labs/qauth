@@ -43,12 +43,11 @@ type ManagementClient = Awaited<ReturnType<typeof getOrCreateSystemClient>>;
 async function managementClientOf(
   fastify: FastifyInstance,
   realm: Pick<RealmRow, 'id'>,
-  clientId: string | undefined,
-  systemClientOnly: boolean
+  clientId: string | undefined
 ): Promise<{ client: ManagementClient; isSystemClient: boolean } | undefined> {
   const systemClient = await getOrCreateSystemClient(realm.id, fastify);
   if (clientId === systemClient.clientId) return { client: systemClient, isSystemClient: true };
-  if (systemClientOnly || typeof clientId !== 'string' || clientId.length === 0) return undefined;
+  if (typeof clientId !== 'string' || clientId.length === 0) return undefined;
   // Looked up in the request's realm (#489): a client of another realm with
   // the same `client_id` lists nothing here.
   const client = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
@@ -57,12 +56,11 @@ async function managementClientOf(
 
 /**
  * Assert that a verified access token is a developer-management token: the
- * system client's, from `/oauth/authorize` (the portal, #710) or `/auth/login`,
- * or, unless the caller asks for the system client's alone, that of a client
- * the operator listed on the management API's allowlist (ADR-017 Decision 12
- * and question 8, #656): a public CLI client that signs the developer in with
- * the code flow, PKCE and a loopback redirect, so scripts get management
- * tokens once `/auth/login` is gone.
+ * system client's, from the portal's sign-in at `/oauth/authorize` (#710), or
+ * that of a client the operator listed on the management API's allowlist
+ * (ADR-017 Decision 12 and question 8, #656): a public CLI client that signs
+ * the developer in with the code flow, PKCE and a loopback redirect, which is
+ * how scripts get management tokens.
  *
  * `requireJwt` proves only that this server issued the token and that it is
  * not revoked. Every user access token passes that check — a token issued to
@@ -85,8 +83,7 @@ async function managementClientOf(
  *   release of #509 accepted it and minted the system client's `client_id`;
  *   this one mints it and no longer accepts the `client_id` (expand, then
  *   contract: ADR-018 §5). So a portal token minted before the upgrade is
- *   refused here, expired or not, and its developer signs in again. The one
- *   exception is `acceptPreDeveloperAudience`, below.
+ *   refused here, expired or not, and its developer signs in again.
  * - No `act` claim: a delegated token acts for an agent, never the developer.
  * - `sub` names a user that still exists and is enabled. The token outlives
  *   the login that minted it by up to its lifetime, and an account disabled
@@ -99,30 +96,10 @@ async function managementClientOf(
  *   subject's: `sub` must name a user of this realm. A management token from
  *   realm A is refused at realm B, as a token naming no user is (#489).
  *
- * `requireActiveUser: false` skips the user lookup, for a caller that only
- * ends access (`/auth/logout`): a disabled user may still sign out. In that
- * mode this function checks no realm at all, so the caller MUST look the
- * subject up itself with a realm-scoped read (`users.findById(realm.id, sub)`,
- * as `/auth/logout` does) and refuse a subject that names no user of that
- * realm, an unknown one or another realm's, before acting on it.
- *
- * `systemClientOnly: true` takes the system client's token alone, for a
- * caller that is the portal's own and not the management API's: `/auth/logout`
- * signs the user out everywhere, which no script's token does.
- *
- * `acceptPreDeveloperAudience: true` also accepts, as the whole audience, the
- * system client's `client_id` a portal token carried before #524, for a
- * caller that only ends access: `/auth/logout`, for a token that has not
- * expired. Without it, a developer whose portal session began on a node of
- * the previous release would sign out during the rolling upgrade and keep
- * their refresh tokens and sessions. REMOVE IN THE NEXT RELEASE: by then every
- * such token has expired (ADR-018 §5, expand then contract).
- *
  * It checks no scope: the caller that acts on the developer's clients or
  * consents checks the developer scope it needs after it (#933), the
  * `/api/*` routes through `createRequireManagementJwt` and a dynamic
- * registration's attribution itself. `/auth/logout`, which only ends access,
- * needs none.
+ * registration's attribution itself.
  *
  * Throws `JWTInvalidError` (401) on any mismatch, as RFC 6750 §3.1 prescribes
  * for a token that is not valid for the resource.
@@ -130,23 +107,13 @@ async function managementClientOf(
 export async function assertManagementToken(
   fastify: FastifyInstance,
   realm: Pick<RealmRow, 'id'>,
-  claims: ManagementTokenClaims | undefined,
-  options: {
-    requireActiveUser?: boolean;
-    acceptPreDeveloperAudience?: boolean;
-    systemClientOnly?: boolean;
-  } = {}
+  claims: ManagementTokenClaims | undefined
 ): Promise<void> {
   if (!claims) {
     throw new JWTInvalidError('Missing JWT payload');
   }
 
-  const management = await managementClientOf(
-    fastify,
-    realm,
-    claims.clientId,
-    options.systemClientOnly === true
-  );
+  const management = await managementClientOf(fastify, realm, claims.clientId);
   if (management === undefined) {
     throw new JWTInvalidError('Access token was not issued for the management API');
   }
@@ -157,28 +124,16 @@ export async function assertManagementToken(
   }
 
   // Exactly the developer API's audience, as the developer family's guard
-  // reads it (#524): one value. The system client's `client_id`, which a
-  // portal token carried before #524, is accepted only where the caller asks
-  // for it: sign-out during the rolling upgrade, on the system client's
-  // token alone. REMOVE that branch in the next release.
+  // reads it (#524): one value.
   const presented = claims.aud === undefined ? [] : [claims.aud].flat();
-  const accepted =
-    presented.length === 1 &&
-    (presented[0] === API_FAMILY_AUDIENCES.developer ||
-      (options.acceptPreDeveloperAudience === true &&
-        isSystemClient &&
-        presented[0] === client.clientId));
-  if (!accepted) {
+  if (presented.length !== 1 || presented[0] !== API_FAMILY_AUDIENCES.developer) {
     throw new JWTInvalidError('Access token audience does not match the management API');
   }
 
-  if (options.requireActiveUser === false) {
-    return;
-  }
   // A token the client was issued before it was last suspended is refused,
   // also once the suspension is lifted, and so is any while it lasts (#1111).
   // A listed client its operator switched off manages nothing while it is
-  // off (#656). Sign-out, above, only ends access, as a disabled account's may.
+  // off (#656).
   if (
     (!isSystemClient && !isClientUsable(client)) ||
     clientCredentialRefusal(client, accessTokenIssuedAt(claims)) !== null

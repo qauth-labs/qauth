@@ -1,7 +1,7 @@
 # The hand-written overlay of RefreshToken, the refresh_tokens table. The entity and its fields are generated from
-# the Drizzle schema (#563); an overlay only adds to them (#564). This one adds the examples and the internal actions
-# the flows invoke: core.sign-in-token creates a token, core.logout-token revokes a user's and core.registration-cimd a
-# client's, and core.token rotates one and revokes a family.
+# the Drizzle schema (#563); an overlay only adds to them (#564). This one adds the examples and the internal actions:
+# core.token rotates a token and revokes a family, core.registration-cimd revokes a client's, and the repository
+# performs a token's creation and the sweep of a user's tokens, which no flow draws as an action.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -10,40 +10,40 @@ entities:
   RefreshToken:
     # tokenHash and previousTokenHash hold secrets, and no example carries them.
     examples:
-      # an active token, as /auth/login issues it to the system client
+      # an active token, as the code exchange issues it to the system client, the developer portal's
       - id: 0199f9a1-2b3c-7d4e-8f50-6a7b8c9d0e1f
         userId: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
         oauthClientId: 0199f99f-0a0b-7c0d-8e0f-101112131415
-        familyId: 6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b # /auth/login starts a new family with a random (v4) UUID
-        familyCreatedAt: 1792918800000 # when that sign-in started the family; every rotation keeps it
-        familySessionExpiresAt: null # /auth/login has no browser session, so none caps the family
-        consentBasis: user # /auth/login is the user's own sign-in; every rotation keeps the family's basis
-        scopes: []
+        familyId: 6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b # a new family gets a random (v4) UUID
+        familyCreatedAt: 1792918800000 # when the code was redeemed; every rotation keeps it
+        familySessionExpiresAt: 1793523600000 # the end of the browser session behind the code
+        consentBasis: user # the person signed in; every rotation keeps the basis
+        scopes: [openid, email, 'qauth:developer:read', 'qauth:developer:write']
         resource: []
         expiresAt: 1793523600000
         revoked: false
         revokedAt: null
         revokedReason: null
         cnfJkt: null
-        authorizationCodeId: null # /auth/login redeems no authorization code
+        authorizationCodeId: 0199f9a1-1a2b-7c3d-8e4f-5a6b7c8d9e0f # the code that started the family
         createdAt: 1792918800000
         lastUsedAt: null
-      # the same token after POST /auth/logout (revokeAllForUser with the reason logout)
+      # the same token after the account signed out everywhere (revokeAllForUser with the reason logout)
       - id: 0199f9a1-2b3c-7d4e-8f50-6a7b8c9d0e1f
         userId: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
         oauthClientId: 0199f99f-0a0b-7c0d-8e0f-101112131415
         familyId: 6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b
         familyCreatedAt: 1792918800000
-        familySessionExpiresAt: null
+        familySessionExpiresAt: 1793523600000
         consentBasis: user
-        scopes: []
+        scopes: [openid, email, 'qauth:developer:read', 'qauth:developer:write']
         resource: []
         expiresAt: 1793523600000
         revoked: true
         revokedAt: 1792920600000
         revokedReason: logout
         cnfJkt: null
-        authorizationCodeId: null
+        authorizationCodeId: 0199f9a1-1a2b-7c3d-8e4f-5a6b7c8d9e0f
         createdAt: 1792918800000
         lastUsedAt: null
       # the first token of the family the used code of the AuthorizationCode examples started, after its first refresh:
@@ -86,14 +86,15 @@ entities:
 
 actions:
   RefreshToken.revokeAllForUser:
-    # internal: invoked by core.logout-token, with no route and no actor policy
+    # internal: called by the account API's sign-out everywhere (helpers/account-sessions.ts), the password and address
+    # changes, the password reset and the admin routes, which no flow draws as an action, with no route and no actor policy
     source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:494
     body:
       type: object
       required: [userId]
       properties:
         userId: { type: string, format: uuid }
-        reason: { type: [string, 'null'], maxLength: 255 } # core.logout-token passes logout
+        reason: { type: [string, 'null'], maxLength: 255 } # signing out everywhere passes logout
     sideEffects:
       - >-
         every RefreshToken of the user that is not revoked and has not expired, at every client, gets revoked = true,
@@ -120,30 +121,30 @@ actions:
         the others or issued after it
 
   RefreshToken.create:
-    # internal: invoked by core.sign-in-token, with no route and no actor policy; core.token creates one inside
-    # AuthorizationCode.consume and RefreshToken.rotate
+    # internal: core.token creates one inside AuthorizationCode.consume and RefreshToken.rotate, with no route and no
+    # actor policy
     source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:157
     body:
       type: object
       required: [userId, oauthClientId, tokenHash, familyCreatedAt, consentBasis, expiresAt]
       properties:
         userId: { type: string, format: uuid }
-        oauthClientId: { type: string, format: uuid } # core.sign-in-token passes the system client's
+        oauthClientId: { type: string, format: uuid }
         tokenHash: { type: string, pattern: '^[0-9a-f]{64}$' } # SHA-256 of the token, never the token itself
-        familyId: { type: string, format: uuid } # a new family (uuidv7) when absent; core.sign-in-token passes a v4
+        familyId: { type: string, format: uuid } # a new family (uuidv7) when absent; the token endpoint passes a v4
         familyCreatedAt: { type: integer }
-        familySessionExpiresAt: { type: [integer, 'null'] } # core.sign-in-token passes null: no browser session
-        # #958: what authorized the family; core.sign-in-token passes user. A family the code exchange starts for a
-        # code minted under administrative consent passes administrative, and is linked to the code's session
+        familySessionExpiresAt: { type: [integer, 'null'] } # null where no browser session caps the family
+        # #958: what authorized the family. A family the code exchange starts for a code minted under administrative
+        # consent passes administrative, and is linked to the code's session
         consentBasis: { enum: [user, administrative] }
         expiresAt: { type: integer }
-        scopes: { type: array, items: { type: string } } # core.sign-in-token passes none
-        # set by the code exchange on the first token of the family a code starts; core.sign-in-token passes none
+        scopes: { type: array, items: { type: string } }
+        # set by the code exchange on the first token of the family a code starts
         authorizationCodeId: { type: [string, 'null'], format: uuid }
     result: { returns: RefreshToken }
     sideEffects:
       - >-
-        a new active RefreshToken; core.sign-in-token gives it the refresh lifespan from now, capped at the end of its
+        a new active RefreshToken; the token endpoint gives it the refresh lifespan from now, capped at the end of its
         family when the realm sets sso_max_lifespan
 
   RefreshToken.rotate:

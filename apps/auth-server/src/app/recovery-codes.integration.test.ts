@@ -147,8 +147,6 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      // Each test registers its account through POST /auth/register.
-      REGISTRATION_RATE_LIMIT: '10000',
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);

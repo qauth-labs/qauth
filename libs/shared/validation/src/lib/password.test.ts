@@ -35,7 +35,7 @@ import {
  * combination of substitutions for the l33t characters present, whatever the
  * length: all 20 substitute characters of its table give 736 combinations, and
  * a 100-character password made of them held the event loop for ~7 s on an
- * unauthenticated POST /auth/register, inside the 100-character length cap.
+ * unauthenticated registration, inside the 100-character length cap.
  * The bound is asserted on the work done (substitution maps and dictionary
  * scans), not on time.
  */

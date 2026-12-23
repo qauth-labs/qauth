@@ -1,30 +1,30 @@
 ---
 title: Observability Guide
-description: QAuth's observability surface — structured logging, request-id tracking, auth-event logging, failed-login lockout, health and readiness, Prometheus metrics, events as OpenTelemetry logs, and alerting.
+description: QAuth's observability surface — structured logging, request-id tracking, auth events, failed sign-in throttling, health and readiness, Prometheus metrics, events as OpenTelemetry logs, and alerting.
 sidebar:
   order: 3
-lastVerified: '2026-12-03'
+lastVerified: '2026-12-23'
 ---
 
 This guide covers QAuth's observability surface: structured logging, request-id
-tracking, auth-event logging, failed-login tracking/lockout, health and
+tracking, auth events, the throttling of failed sign-ins, health and
 readiness, Prometheus metrics, events exported as OpenTelemetry logs, and
 recommended alerting.
 
 ## Overview
 
-| Capability                | Mechanism                                                         |
-| ------------------------- | ----------------------------------------------------------------- |
-| **Structured logging**    | pino (built into Fastify) with secret redaction                   |
-| **Request-id tracking**   | `genReqId` + `REQUEST_ID_HEADER`, echoed on responses             |
-| **Auth-event logging**    | Structured `authEvent` log lines for login/register/logout/token  |
-| **Failed-login tracking** | Redis-backed per-identifier counters with temporary lockout       |
-| **Health and readiness**  | `GET /health` (liveness) and `GET /ready` (per-role checks)       |
-| **Metrics**               | `GET /internal/metrics` on the internal listener, Prometheus text |
-| **Event export**          | Every event as an OpenTelemetry log record, off by default        |
-| **Background jobs**       | Periodic jobs, one node at a time under a Postgres advisory lock  |
-| **Event delivery**        | Each event to each delivery destination, at least once            |
-| **Alerting**              | Prometheus Alertmanager rules (see below)                         |
+| Capability               | Mechanism                                                         |
+| ------------------------ | ----------------------------------------------------------------- |
+| **Structured logging**   | pino (built into Fastify) with secret redaction                   |
+| **Request-id tracking**  | `genReqId` + `REQUEST_ID_HEADER`, echoed on responses             |
+| **Auth events**          | Every sign-in, sign-up and sign-out, in the event store           |
+| **Failed sign-ins**      | Per-account waits, send caps and round limits, counted in Redis   |
+| **Health and readiness** | `GET /health` (liveness) and `GET /ready` (per-role checks)       |
+| **Metrics**              | `GET /internal/metrics` on the internal listener, Prometheus text |
+| **Event export**         | Every event as an OpenTelemetry log record, off by default        |
+| **Background jobs**      | Periodic jobs, one node at a time under a Postgres advisory lock  |
+| **Event delivery**       | Each event to each delivery destination, at least once            |
+| **Alerting**             | Prometheus Alertmanager rules (see below)                         |
 
 ## Structured Logging
 
@@ -75,95 +75,47 @@ Every request gets a request id, surfaced as `reqId` on all of its log lines:
   request-id plugin (`apps/auth-server/src/app/plugins/request-id.ts`), so a
   caller can correlate a response — and its server logs — with the request.
 
-## Auth-Event Logging
+## Auth Events
 
-Login, logout and registration emit structured log lines via `logAuthEvent`
-(`apps/auth-server/src/app/helpers/auth-events.ts`) on both success and
-failure. A registration of an address that already has an account logs
-`user.register.failure` with `reason` `address_in_use`, or
-`address_in_use_mail_capped` when the per-address mail caps held back the
-notice. The caller got the same `202` either way; only this line tells them
-apart.
+Every sign-in, sign-up and sign-out is an **event** in the event store, not a
+log line: `user.signed_in`, `user.sign_in_failed`, `user.sign_in_step_passed`,
+`user.registered` and `user.signed_out` among them. The
+[event reference](/reference/events/) lists them all. A refused sign-in's
+`reason` says why (`invalid_credentials`, `locked_out`,
+`account_not_verified`), and `identifierHmac` lets you correlate attempts at one
+identifier without its address. Read them in the admin console's event viewer,
+through the admin API, or in your own log store through the
+[OpenTelemetry export](#events-as-opentelemetry-logs).
 
-> ⚠️ **Token-exchange events are not log lines.** `logAuthEvent` is called only
-> from `routes/auth/login.ts`, `routes/auth/logout.ts` and
-> `routes/auth/register.ts`. The `oauth.token.exchange.*` names exist as members
-> of the event type union, but the token endpoint records them **only as events**
-> (`token.issued`, `token.request_failed`) in the event store, never through the
-> logger. An alert built on an `oauth.token.exchange.success` log line will never
-> fire — read the event store for those instead. Since 0.2.0 nothing writes the
-> `audit_logs` table; it stays read-only until a later release drops it.
+The token endpoint records events too (`token.issued`, `token.request_failed`),
+and logs none of them. Since 0.2.0 nothing writes the `audit_logs` table; it
+stays read-only until a later release drops it.
 
-Each emitted line carries:
+The log carries the alerts that need an operator, such as a password the failure
+ladder disabled, an address at its send ceiling and a crossed round limit; the
+next section names each. The `authEvent` log lines (`user.login.failure` and the
+like) came from the password routes that this release
+[removed](/operate/upgrades/#the-password-routes-under-auth-are-gone), and went
+with them.
 
-- `authEvent` — e.g. `user.login.success`, `user.login.failure`.
-- `success`, `userId`/`clientId` (when known), `ip`, ISO `timestamp`, and
-  `reqId`.
-- On **failure** paths, the email is logged as a SHA-256 `emailHash` rather than
-  the raw address, to avoid account enumeration. Passwords/tokens are never
-  logged.
+## Failed Sign-Ins
 
-These structured logs complement the durable `audit_logs` database trail.
+Three counters in Redis slow whoever guesses. None is configurable:
 
-## Failed-Login Tracking & Lockout
+- the per-account failure ladder, for guesses at one account;
+- the per-address send caps, for mailed codes;
+- the round limits, for one client address or network.
 
-This lock covers the password checks of `POST /auth/login`, `POST /auth/verify`
-and `POST /auth/verify/form`. The browser sign-in is not under it: it counts
-failures on the [per-account failure ladder](#per-account-failure-ladder) only.
-
-Failed logins are tracked per realm and identifier (email **hash** and source IP)
-in Redis (`apps/auth-server/src/app/helpers/failed-login.ts`). Each realm counts
-its own: the same address in two realms is two accounts, and a source address
-locked out in one realm is not locked out in another. The rate limits keep a
-bucket per realm and address the same way. Each realm also sets its own
-thresholds, in its `bruteForce` policies on the realm row
-([Realm policies](/reference/realm-policies/)): after `maxAttempts` failures
-inside `windowSeconds`, the identifier is locked out for `lockoutSeconds`;
-further login attempts return `429 Too Many Requests` with a `Retry-After`
-header before any credential verification. A realm whose `bruteForce.enabled`
-is off counts nothing and never locks out.
-
-- An attempt is counted **before** its password is verified, so guesses sent
-  concurrently cannot outrun the counter. A login that ends in a server error
-  therefore stays counted too. While the attempt that reaches the limit is
-  being verified, other attempts for the same identifier are refused.
-- The attempt counter has a TTL equal to the window, so it **decays** naturally.
-- A **successful** login clears both the counter and any lockout of its email.
-  The source address's counter keeps the failures other attempts left on it
-  until they decay; the success gives back only its own count. Users behind
-  one shared address (an office NAT, or one IPv6 `/64`) therefore share its
-  `maxAttempts` failures per window, and signing in does not clear them.
-- All cache operations are **best-effort / fail-open**: if Redis is unavailable,
-  logins are never blocked by the tracker — though an instance-wide Redis outage
-  still fails the request earlier, at the app-wide rate-limiter's `onRequest`
-  hook, so "the tracker never blocks" is not the same as "a Redis outage is invisible
-  on `POST /auth/login`".
-
-### Configuration
-
-The four keys seed the `bruteForce` policies of a new realm, and of a realm that
-had no policies at the first boot after the upgrade that put them on the row.
-Once a realm has its policies, a change of a key leaves it as it is: change the
-realm's stored policy instead.
-
-| Variable                        | Seeds                       | Default | Description                            |
-| ------------------------------- | --------------------------- | ------- | -------------------------------------- |
-| `FAILED_LOGIN_TRACKING_ENABLED` | `bruteForce.enabled`        | `true`  | Master switch for throttling/lockout.  |
-| `FAILED_LOGIN_MAX_ATTEMPTS`     | `bruteForce.maxAttempts`    | `5`     | Failures in the window before lockout. |
-| `FAILED_LOGIN_WINDOW`           | `bruteForce.windowSeconds`  | `900`   | Sliding window in seconds (15 min).    |
-| `FAILED_LOGIN_LOCKOUT_DURATION` | `bruteForce.lockoutSeconds` | `900`   | Lockout duration in seconds (15 min).  |
-
-Under Docker Compose they reach the container only because they are listed — see
-the Compose caveat below.
+The `bruteForce` policies of a realm, and the `FAILED_LOGIN_*` keys that seed
+them, have no effect any more: they set the lockout of the removed password
+routes alone.
 
 ### Per-account failure ladder
 
-Beside that lock, every password attempt at `POST /auth/login`
-and every password the email verification checks (`POST /auth/verify`,
-`POST /auth/verify/form`) is reserved on the per-account
-failure ladder (ADR-017 Decision 7), the one the browser sign-in uses too. It is not configurable and
-does not depend on the realm's `bruteForce` policy: a realm whose lock is off
-(`bruteForce.enabled` false) still counts on the ladder.
+Every password attempt of a sign-in, on the hosted pages or at the
+[first-party login](/integrate/first-party-login/) endpoint, and every check of
+the current password when a person changes it through the account API, is
+reserved on the per-account failure ladder (ADR-017 Decision 7).
 
 - **Counted before the check.** One Redis script reads the account's wait,
   refuses an attempt inside it, and otherwise counts the attempt as a failure
@@ -171,9 +123,8 @@ does not depend on the realm's `bruteForce` policy: a realm whose lock is off
   sent one at a time. A correct password clears the count.
 - **The wait.** From 5 consecutive failures the next attempt waits
   2^(n−5) seconds, capped at 15 minutes. An attempt inside the wait gets
-  `429 Too Many Requests` with `Retry-After`, like a locked one, and is neither
-  verified nor counted; it counts as `reason="locked_out"` on
-  `qauth_login_attempts_total`.
+  `429 Too Many Requests` with `Retry-After`, and is neither verified nor
+  counted; its `user.sign_in_failed` event has the reason `locked_out`.
 - **Known IPs.** An end-user IP with a successful sign-in to the account in
   the last 30 days (the 16 most recent per account) skips the wait while
   fewer than 20 of the run's counted failures came from such known IPs.
@@ -211,7 +162,7 @@ does not depend on the realm's `bruteForce` policy: a realm whose lock is off
   which gives those accounts their free tries again. It would also drop the
   access-token revocation list and the client-assertion replay markers, which
   live in the same Redis.
-- **Fail closed.** Unlike the lock above, a Redis error, or a call slower than
+- **Fail closed.** A Redis error, or a call slower than
   2 s, refuses the attempt with `503` and `Retry-After: 5` before any
   credential is checked, and logs `sign-in failure ladder unavailable` at
   `error`.
@@ -410,7 +361,6 @@ handles and the Node.js version), plus QAuth counters and gauges:
 
 | Metric                                             | Type    | Labels                             | Meaning                                                                  |
 | -------------------------------------------------- | ------- | ---------------------------------- | ------------------------------------------------------------------------ |
-| `qauth_login_attempts_total`                       | counter | `result`, `reason`                 | Login outcomes (success/failure).                                        |
 | `qauth_tokens_issued_total`                        | counter | `type`, `grant_type`               | Tokens issued by type and grant.                                         |
 | `qauth_client_secret_checks_shed_total`            | counter | none                               | Client-secret checks refused with 503 because the Argon2 queue was full. |
 | `qauth_job_runs_total`                             | counter | `job`, `result`                    | Background job runs by outcome.                                          |
@@ -437,16 +387,10 @@ Label values, as emitted today. The plugin
 (`apps/auth-server/src/app/plugins/metrics.ts`) does not constrain them, so treat
 each list as **open** — a new call site can add a value without a schema change.
 
-- `result` is `success` or `failure`. `reason` is set on failures only, e.g.
-  `invalid_credentials`, `locked_out`, `error`. A login refused because the
-  account is not verified yet counts as `invalid_credentials`: a label of its
-  own would tell whoever reads the metrics whether an address someone just
-  registered was free. The `user.login.failure` log line and the
-  `user.sign_in_failed` event keep the reason `account_not_verified`.
-- `type` is e.g. `access`, `refresh`, or `id_jag` (the ID-JAG assertion minted by
-  the token-exchange grant). `grant_type` is e.g. `password`,
-  `authorization_code`, `refresh_token`, `client_credentials`, `token-exchange`,
-  or `jwt-bearer`.
+- `type` is e.g. `access`, `refresh`, or `id_jag` (the ID-JAG assertion minted
+  by the token-exchange grant). `grant_type` is e.g. `authorization_code`,
+  `device_code`, `refresh_token`, `client_credentials`, `token-exchange`, or
+  `jwt-bearer`.
 - `qauth_client_secret_checks_shed_total` counts the client-secret checks at
   `/oauth/token`, `/oauth/introspect` and `/oauth/revoke` that were answered
   `503` with `Retry-After` before any hash, because `PASSWORD_HASH_QUEUE_LIMIT`
@@ -561,27 +505,24 @@ before any route, and a scraper polls at its own interval.
 `METRICS_ENABLED=false` removes the route, and on a process that has no other
 use for the internal listener, the listener too.
 
-> ℹ️ **Under Docker Compose these reach the container, but only because they are
-> listed.** The `auth-server` service in `docker-compose.yml` declares an
+> ℹ️ **Under Docker Compose these reach the container, but only because they
+> are listed.** The `auth-server` service in `docker-compose.yml` declares an
 > explicit `environment:` map and no `env_file:`, so that map is an
-> **allowlist**: only the variables named in it are forwarded. Every variable on
-> this page but the internal listener's is on it — `METRICS_ENABLED`,
-> `LOG_PRETTY`, `LOG_REDACT_PATHS`, `REQUEST_ID_HEADER` and the four
-> `FAILED_LOGIN_*` settings are forwarded as bare `VAR:` entries, a null value
-> that Compose resolves from `.env` (or the shell) and omits entirely when
-> unset, so an unset variable still falls through to its schema default.
-> `METRICS_ENABLED=false` in `.env` therefore does unregister
-> `GET /internal/metrics`.
->
-> The internal listener's settings (`INTERNAL_HOST`, `INTERNAL_PORT`, the three
-> `INTERNAL_TLS_*` files and `INTERNAL_PEER_ROLES`) are not on it, so under
-> Compose the metrics answer on `http://127.0.0.1:3443/internal/metrics` inside
-> the container only. A scraper in another container needs an override file that
-> adds them to the map and mounts the TLS files.
->
-> The allowlist itself is the thing to remember: a variable you add to `.env`
-> later is **not** reachable from Compose until you also add it to that map.
-> See [Docker](/operate/docker/#environment-variables).
+> **allowlist**: only the variables named in it are forwarded. Every variable
+> on this page but the internal listener's is on it — `METRICS_ENABLED`,
+> `LOG_PRETTY`, `LOG_REDACT_PATHS` and `REQUEST_ID_HEADER` are forwarded as
+> bare `VAR:` entries, a null value that Compose resolves from `.env` (or the
+> shell) and omits entirely when unset, so an unset variable still falls
+> through to its schema default. `METRICS_ENABLED=false` in `.env` therefore
+> does unregister `GET /internal/metrics`. The internal listener's settings
+> (`INTERNAL_HOST`, `INTERNAL_PORT`, the three `INTERNAL_TLS_*` files and
+> `INTERNAL_PEER_ROLES`) are not on it, so under Compose the metrics answer on
+> `http://127.0.0.1:3443/internal/metrics` inside the container only. A
+> scraper in another container needs an override file that adds them to the
+> map and mounts the TLS files. The allowlist itself is the thing to
+> remember: a variable you add to `.env` later is **not** reachable from
+> Compose until you also add it to that map. See
+> [Docker](/operate/docker/#environment-variables).
 
 ### Event store lag
 
@@ -1008,26 +949,24 @@ is unreachable, counts as a `failure`.
 QAuth does not ship an alerting stack. The following Prometheus Alertmanager
 rules are recommended starting points; tune thresholds to your traffic. They
 assume the `auth-server` is also instrumented for HTTP status codes (e.g. via a
-proxy exporter or `http_requests_total`-style metric); the auth-failure rule uses
-the built-in `qauth_login_attempts_total` counter.
+proxy exporter or `http_requests_total`-style metric).
+
+No metric counts sign-ins. For a spike of refused ones, a possible
+credential-stuffing or brute-force attack, alert on:
+
+- the `error` log line `a sign-in round limit was crossed`, which QAuth writes
+  once per client address or network and window ([Round limits](#round-limits));
+- the `error` log line `password disabled by the failure ladder`
+  ([the failure ladder](#per-account-failure-ladder));
+- the rate of `urn:qauth:event:user.sign_in_failed:v1-rc.0` against
+  `urn:qauth:event:user.signed_in:v1-rc.0`, in the log store that receives the
+  [event export](#events-as-opentelemetry-logs), where each record carries its
+  type as `qauth.event.type`.
 
 ```yaml
 groups:
   - name: qauth-auth-server
     rules:
-      # Spike in authentication failures — possible credential-stuffing/brute force.
-      - alert: QAuthHighLoginFailureRate
-        expr: |
-          sum(rate(qauth_login_attempts_total{result="failure"}[5m]))
-            /
-          clamp_min(sum(rate(qauth_login_attempts_total[5m])), 1) > 0.5
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: 'High login-failure ratio on QAuth'
-          description: 'Over 50% of login attempts have failed for 10 minutes.'
-
       # Elevated server errors (requires an HTTP status metric at the proxy/app).
       - alert: QAuthHigh5xxRate
         expr: |

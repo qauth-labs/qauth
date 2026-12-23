@@ -95,13 +95,9 @@ function maximalEnvironment(): Record<string, string> {
 }
 
 /**
- * The routes that read or set a browser cookie: the session cookie, the
- * login-CSRF cookie of the emailed verification link's form, or the flow
+ * The routes that read or set a browser cookie: the session cookie or the flow
  * cookie of an interaction (the Interaction API, #616; its contract document
- * is a `meta` route). The page the verification mail links to,
- * `GET /auth/verify`, is one, with the form it posts to; `POST /auth/verify`
- * beside it is the JSON API.
- * So are the end-session endpoint and its status page (#675), which read and
+ * is a `meta` route). So are the end-session endpoint and its status page (#675), which read and
  * clear the session cookie, and the landing of a mailed pass link (#637),
  * which sets the flow cookie of the interaction it starts, as the start of
  * an admin enrolment does, beside the page it ends on (#621). So is an upstream
@@ -116,15 +112,11 @@ function maximalEnvironment(): Record<string, string> {
  */
 function isBrowserSessionRoute(route: RouteOptions): boolean {
   const { url } = route;
-  if (url === '/auth/verify') {
-    return [route.method].flat().every((method) => method === 'GET' || method === 'HEAD');
-  }
   return (
     url.startsWith('/interaction/v1-rc.0/:interactionId') ||
     url.startsWith('/interaction/v1-rc.0/wallet/') ||
     url.startsWith('/interaction/v1-rc.0/upstream/') ||
     url === '/interaction/v1-rc.0/account/status' ||
-    url === '/auth/verify/form' ||
     url === '/oauth/authorize' ||
     url === '/oauth/end-session' ||
     url.startsWith('/oauth/end-session/') ||

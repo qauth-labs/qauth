@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { buildBff } from '../bff/src/app.js';
 import { buildGuardedApi } from '../guarded-api/src/app.js';
-import { answerPage, type CeremonyPage, CookieJar, refreshTarget } from './browser.js';
+import { answerPage, type CeremonyPage, CookieJar, refreshTarget, type User } from './browser.js';
+import { waitForMailedCode } from './mail.js';
 
 /**
  * examples/bff against the stack, driven as a browser drives it: sign in
@@ -24,7 +25,7 @@ const atQAuth = new CookieJar();
 /** Every answer the BFF gave the browser, to search for a token afterwards. */
 const seen: string[] = [];
 
-const user = {
+const user: User = {
   email: `examples-${randomUUID()}@example.com`,
   password: `Examples-${randomBytes(12).toString('base64url')}-7`,
 };
@@ -57,14 +58,16 @@ async function toBff(
 }
 
 /**
- * QAuth's side of the sign-in, from the authorization request the BFF sent
+ * QAuth's side of the sign-in or sign-up, from the authorization request the BFF sent
  * the browser to, until QAuth sends it back to the BFF's callback: answer each
  * ceremony page with its own form, as a browser without JavaScript does.
  * Everything goes to the realm origin, which serves the pages under /ui/ from
  * the ceremony app and the rest from the auth server.
  */
-async function signInAtQAuth(
-  authorizationUrl: string
+async function answerAtQAuth(
+  authorizationUrl: string,
+  cookies: CookieJar,
+  person: User
 ): Promise<{ readonly callback: string; readonly pages: readonly CeremonyPage[] }> {
   let url = new URL(authorizationUrl);
   let body: URLSearchParams | undefined;
@@ -73,7 +76,7 @@ async function signInAtQAuth(
   for (let step = 0; step < 15; step++) {
     const method = body === undefined ? 'GET' : 'POST';
     trail.push(`${method} ${url.pathname}`);
-    const cookie = atQAuth.header();
+    const cookie = cookies.header();
     const response = await fetch(url, {
       method,
       redirect: 'manual',
@@ -87,7 +90,7 @@ async function signInAtQAuth(
       },
       ...(body === undefined ? {} : { body: body.toString() }),
     });
-    atQAuth.storeAll(response.headers.getSetCookie());
+    cookies.storeAll(response.headers.getSetCookie());
     const text = await response.text();
 
     const redirected = response.status >= 300 && response.status < 400;
@@ -104,7 +107,7 @@ async function signInAtQAuth(
       continue;
     }
 
-    const answer = answerPage(text, user);
+    const answer = await answerPage(text, person);
     if (answer === undefined) {
       throw new Error(
         `${trail.join(' → ')} showed no sign-in or consent form: ${text.slice(0, 500)}`
@@ -134,16 +137,18 @@ beforeAll(async () => {
   });
   await bff.listen({ host: '127.0.0.1', port: Number(new URL(stack.bffUrl).port) });
 
-  // A user of the realm. The stack takes sign-ups without a verified address.
-  const registered = await fetch(`${stack.issuer}/auth/register`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(user),
+  // A user of the realm, who makes an account from another browser: the BFF's
+  // own authorization request, asking for a sign-up (`prompt=create`). The
+  // code it ends with is not used; the first test signs in.
+  const login = await fetch(`${stack.bffUrl}/login`, { redirect: 'manual' });
+  const signUp = new URL(login.headers.get('location') ?? '');
+  signUp.searchParams.set('prompt', 'create');
+  const { callback, pages } = await answerAtQAuth(signUp.href, new CookieJar(), {
+    ...user,
+    mailedCode: () => waitForMailedCode(stack.mailUrl, user.email),
   });
-  if (registered.status >= 300) {
-    throw new Error(
-      `POST /auth/register answered ${registered.status}: ${await registered.text()}`
-    );
+  if (!new URL(callback).searchParams.has('code')) {
+    throw new Error(`the sign-up ended without a code, after ${pages.join(', ')}: ${callback}`);
   }
 });
 
@@ -164,7 +169,7 @@ describe('the BFF', () => {
     expect(authorizationUrl.startsWith(`${stack.issuer}/`)).toBe(true);
     expect(new URL(authorizationUrl).searchParams.get('code_challenge_method')).toBe('S256');
 
-    const { callback, pages } = await signInAtQAuth(authorizationUrl);
+    const { callback, pages } = await answerAtQAuth(authorizationUrl, atQAuth, user);
     expect(pages).toEqual(['identifier', 'password', 'consent']);
     const landed = await toBff(callback);
     expect(landed.status).toBe(302);
@@ -177,10 +182,9 @@ describe('the BFF', () => {
     expect(me.status).toBe(200);
     const body = (await me.json()) as Record<string, unknown>;
     expect(body['signedIn']).toBe(true);
-    // The account signed up without proving its address (the overlay turns
-    // REQUIRE_VERIFIED_ACCOUNT off), and QAuth puts only a verified address in
-    // the ID token's `email`.
-    expect(body['email']).toBeUndefined();
+    // QAuth puts only a verified address in the ID token's `email`; the mailed
+    // code proved this one.
+    expect(body['email']).toBe(user.email);
     sub = body['sub'];
     expect(typeof sub).toBe('string');
   });

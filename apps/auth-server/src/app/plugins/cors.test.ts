@@ -32,9 +32,9 @@ const ROUTES: readonly { method: 'GET' | 'POST'; url: string; surface: RouteSurf
   { method: 'GET', url: '/oauth/authorize', surface: 'browser' },
   { method: 'POST', url: '/oauth/authorize', surface: 'browser' },
   { method: 'POST', url: '/oauth/token', surface: 'api' },
-  // The verification page and the JSON API share a path.
-  { method: 'GET', url: '/auth/verify', surface: 'browser' },
-  { method: 'POST', url: '/auth/verify', surface: 'api' },
+  // A page and an API route that share a path.
+  { method: 'GET', url: '/spa/page', surface: 'browser' },
+  { method: 'POST', url: '/spa/page', surface: 'api' },
   { method: 'GET', url: '/.well-known/openid-configuration', surface: 'meta' },
 ];
 
@@ -134,7 +134,7 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
     await buildApp(options);
     expectRefusedPreflight(await preflight('/oauth/authorize', 'GET'), 'GET /oauth/authorize');
     expectRefusedPreflight(await preflight('/oauth/authorize', 'POST'), 'POST /oauth/authorize');
-    expectRefusedPreflight(await preflight('/auth/verify', 'GET'), 'GET /auth/verify');
+    expectRefusedPreflight(await preflight('/spa/page', 'GET'), 'GET /spa/page');
     expectRefusedPreflight(
       await preflight('/interaction/v1-rc.0/abc', 'GET'),
       'GET /interaction/v1-rc.0/:id'
@@ -148,8 +148,8 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
       ['/oauth/authorize', 'DELETE'],
       ['/oauth/authorize', 'GET, GET'],
       ['/interaction/v1-rc.0/abc', 'POST'],
-      // No route of another surface serves PUT beside the verification page.
-      ['/auth/verify', 'PUT'],
+      // No route of another surface serves PUT beside the page.
+      ['/spa/page', 'PUT'],
     ] as const) {
       expectRefusedPreflight(await preflight(url, method), `${method} ${url}`);
     }
@@ -180,7 +180,7 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
       ['POST', '/oauth/authorize'],
       ['GET', '/oauth/authorize/'],
       ['GET', '/oauth/%61uthorize'],
-      ['GET', '/auth/verify'],
+      ['GET', '/spa/page'],
       ['GET', '/interaction/v1-rc.0/abc'],
     ] as const) {
       const response = await call(method, url);
@@ -199,11 +199,11 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
     expect(tokenPreflight.headers['access-control-allow-origin']).toBe(SPA_ORIGIN);
     expect(tokenPreflight.headers['access-control-allow-methods']).toBe('GET,HEAD,POST');
 
-    // The JSON API beside the verification page keeps its preflight.
-    const verifyPreflight = await preflight('/auth/verify', 'POST');
-    expect(verifyPreflight.statusCode).toBe(204);
-    expect(verifyPreflight.headers['access-control-allow-origin']).toBe(SPA_ORIGIN);
-    const verify = await call('POST', '/auth/verify');
+    // The API route beside the page keeps its preflight.
+    const pagePreflight = await preflight('/spa/page', 'POST');
+    expect(pagePreflight.statusCode).toBe(204);
+    expect(pagePreflight.headers['access-control-allow-origin']).toBe(SPA_ORIGIN);
+    const verify = await call('POST', '/spa/page');
     expect(verify.headers['access-control-allow-origin']).toBe(SPA_ORIGIN);
 
     const discovery = await call('GET', '/.well-known/openid-configuration');

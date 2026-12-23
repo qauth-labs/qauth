@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.sign_in_reported.v1-rc.0.json",
   "title": "urn:qauth:event:user.sign_in_reported:v1-rc.0",
-  "description": "The user.sign_in_reported event, v1-rc.0. A person reported, from their account security log, a sign-in they do not recognise (\"this wasn’t me\"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action; `POST /auth/login` does not read it). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.",
+  "description": "The user.sign_in_reported event, v1-rc.0. A person reported, from their account security log, a sign-in they do not recognise (\"this wasn’t me\"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.",
   "type": "object",
   "properties": {
     "id": {

@@ -81,10 +81,10 @@ function routesOf(module: string, prefix: string): readonly string[] {
 /** A path a client would request for a route: each parameter filled in. */
 const sample = (path: string) => path.replace(/:[a-zA-Z]+/g, 'x1').replace(/(?<=.)\/$/, '');
 
-/** The upstream realms.conf sends `method path` to: its own locations, else the api nodes. */
-function upstreamOf(method: string, path: string): string {
+/** The upstream realms.conf sends `path` to: its own locations, else the api nodes. */
+function upstreamOf(path: string): string {
   const locations = [
-    ...site.matchAll(/^ {4}location (=|\^~) (\S+) \{[^}]*?proxy_pass http:\/\/(\$?[a-z_]+)/gm),
+    ...site.matchAll(/^ {4}location (=|\^~) (\S+) \{[^}]*?proxy_pass http:\/\/([a-z_]+)/gm),
   ].map(([, modifier, location = '', upstream = '']) => ({ modifier, location, upstream }));
   // nginx: an exact match first, then the longest `^~` prefix.
   const match =
@@ -92,51 +92,40 @@ function upstreamOf(method: string, path: string): string {
     locations
       .filter(({ modifier, location }) => modifier === '^~' && path.startsWith(location))
       .sort((a, b) => b.location.length - a.location.length)[0];
-  if (match === undefined) return 'qauth_auth_server';
-  if (!match.upstream.startsWith('$')) return match.upstream;
-  const map = new RegExp(`^map \\$request_method \\${match.upstream} \\{([^}]*)\\}`, 'm').exec(
-    site
-  )?.[1];
-  const values = Object.fromEntries(
-    [...(map ?? '').matchAll(/^\s+(\S+)\s+(\S+);$/gm)].map(([, key, value]) => [key, value])
-  );
-  return values[method] ?? values['default'] ?? 'no upstream';
+  return match === undefined ? 'qauth_auth_server' : match.upstream;
 }
 
 describe('the distributed deployment’s proxy site and the auth server’s routes', () => {
   const modules = routeModules();
   const webRoutes = modules.flatMap(({ routes }) => routes);
 
-  it('reads the manifest: the authorization endpoint, the Interaction API and the verification form are web routes', () => {
+  it('reads the manifest: the authorization endpoint, the Interaction API and a mailed pass’s page are web routes', () => {
     expect(webRoutes).toEqual(
       expect.arrayContaining([
         'GET /oauth/authorize',
         'POST /interaction/v1-rc.0/:interactionId/answer',
         'GET /interaction/v1-rc.0/account/status',
         'GET /interaction/v1-rc.0/upstream/:type/start',
-        'GET /auth/verify',
-        'POST /auth/verify/form',
+        'GET /auth/pass',
         'GET /approvals/:realmId/:approvalId',
       ])
     );
   });
 
   it.each(webRoutes)('sends %s to the web nodes', (route) => {
-    const [method = '', path = ''] = route.split(' ');
-    expect(upstreamOf(method, sample(path))).toBe('qauth_web');
+    const [, path = ''] = route.split(' ');
+    expect(upstreamOf(sample(path))).toBe('qauth_web');
   });
 
   it.each([
-    'POST /auth/verify',
-    'POST /auth/login',
     'POST /oauth/token',
     'POST /oauth/register',
     'GET /oauth/userinfo',
     'GET /interaction/v1-rc.0/openapi.json',
     'GET /.well-known/openid-configuration',
   ])('leaves %s to the api nodes', (route) => {
-    const [method = '', path = ''] = route.split(' ');
-    expect(upstreamOf(method, path)).toBe('qauth_auth_server');
+    const [, path = ''] = route.split(' ');
+    expect(upstreamOf(path)).toBe('qauth_auth_server');
   });
 
   it('names no location under /ui: the ceremony app’s paths follow the shared realm rules', () => {

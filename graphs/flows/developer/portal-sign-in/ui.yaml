@@ -9,7 +9,8 @@
 #   hidden field; Log out is a POST form to /auth/logout. A control that leaves the page sends NAVIGATE, unless the
 #   flow takes it up with an event of its own.
 # - The portal takes no password itself: the sign-in page's one sign-in control sends the browser to the realm. Its
-#   Create account link stays on every state of the page until the realm hosts its own sign-up (ADR-017 phase F2a).
+#   Create account link goes to GET /register, which starts the realm's hosted sign-up (#711), and is drawn only while
+#   the portal is set up and the realm offers sign-up.
 # - A portal whose sign-in is not set up says so and offers no sign-in; the ?failed alert is not drawn there.
 # - The header of the signed-in pages carries the portal's name, its links, the search box (#607), the developer's
 #   address (their subject when the realm's userinfo names no address) and Log out. The search box's trigger is a
@@ -35,7 +36,7 @@ nodes:
     script: optional
     frame: never
     in: [login_page, login_page.failed, login_page.not_set_up]
-    source: apps/developer-portal/src/routes/login.tsx:40
+    source: apps/developer-portal/src/routes/login.tsx:41
   shellPage:
     type: page
     component: Page
@@ -136,7 +137,7 @@ nodes:
     role: heading
     text: { key: PortalSignIn.heading }
     in: [login_page, login_page.failed, login_page.not_set_up]
-    source: apps/developer-portal/src/routes/login.tsx:44
+    source: apps/developer-portal/src/routes/login.tsx:53
 
   # An error alert: read at once.
   failedAlert:
@@ -146,13 +147,13 @@ nodes:
     tone: danger
     text: { key: PortalSignIn.failed }
     in: [login_page.failed]
-    source: apps/developer-portal/src/routes/login.tsx:53
+    source: apps/developer-portal/src/routes/login.tsx:62
   explanation:
     type: text
     component: Text
     text: { key: PortalSignIn.explanation }
     in: [login_page, login_page.failed]
-    source: apps/developer-portal/src/routes/login.tsx:58
+    source: apps/developer-portal/src/routes/login.tsx:67
   signInButton:
     type: action
     component: Button
@@ -162,7 +163,7 @@ nodes:
     text: { key: PortalSignIn.signIn }
     emits: SIGN_IN
     in: [login_page, login_page.failed]
-    source: apps/developer-portal/src/routes/login.tsx:64
+    source: apps/developer-portal/src/routes/login.tsx:73
   notSetUpStatus:
     type: status
     component: Status
@@ -170,25 +171,28 @@ nodes:
     tone: info
     text: { key: PortalSignIn.notSetUp }
     in: [login_page.not_set_up]
-    source: apps/developer-portal/src/routes/login.tsx:47
+    source: apps/developer-portal/src/routes/login.tsx:56
   noAccount:
     type: text
     component: Text
     text: { key: PortalSignIn.noAccount }
-    in: [login_page, login_page.failed, login_page.not_set_up]
-    source: apps/developer-portal/src/routes/login.tsx:71
+    in: [login_page, login_page.failed]
+    when: "signUp == 'offered'"
+    source: apps/developer-portal/src/routes/login.tsx:81
   createAccount:
     type: action
     component: LinkButton
     role: link
     name: { key: PortalSignIn.createAccount }
     text: { key: PortalSignIn.createAccount }
-    emits: NAVIGATE
-    in: [login_page, login_page.failed, login_page.not_set_up]
-    source: apps/developer-portal/src/routes/login.tsx:73
+    emits: SIGN_UP
+    in: [login_page, login_page.failed]
+    when: "signUp == 'offered'"
+    source: apps/developer-portal/src/routes/login.tsx:84
 
 edges:
   - { triggers: [signInButton, startingSignIn] }
+  - { triggers: [createAccount, startingSignUp] }
   - { triggers: [logOutButton, checkingSignOut] }
 
 rules:

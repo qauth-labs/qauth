@@ -3,7 +3,7 @@ title: API Reference
 description: Hand-written reference for every path in QAuth's committed OpenAPI spec.
 sidebar:
   order: 4
-lastVerified: '2026-12-21'
+lastVerified: '2026-12-23'
 ---
 
 Hand-written reference for QAuth's HTTP endpoints. The **authoritative, always-current**
@@ -18,7 +18,7 @@ login/consent/resume screens an end user sees, see [Hosted UI](/integrate/hosted
 **Conventions**
 
 - Base URL / issuer: `http://localhost:3000` (your `JWT_ISSUER`).
-- First-party auth, client-management, and hosted-UI bodies are **JSON**
+- Client-management, account and hosted-UI bodies are **JSON**
   (`application/json`) with **camelCase** fields. OAuth wire endpoints (the OAuth 2.1
   section below) use **`application/x-www-form-urlencoded`** with **snake_case** per the RFCs.
 - Access tokens are **EdDSA (Ed25519)** JWTs; verify against
@@ -31,8 +31,8 @@ login/consent/resume screens an end user sees, see [Hosted UI](/integrate/hosted
 QAuth answers an error in one of two formats (ADR-019 Decision 7). Branch on the machine-readable
 member and the HTTP status, never on the wording, which may change.
 
-**Problem documents.** Every route that is not an OAuth protocol endpoint (first-party auth,
-client management, consents, the hosted UI, the well-known documents and any path no route serves)
+**Problem documents.** Every route that is not an OAuth protocol endpoint (client
+management, the account and developer APIs, consents, the hosted UI, the well-known documents and any path no route serves)
 answers with an RFC 9457 problem details document, sent as `application/problem+json`:
 
 ```json
@@ -41,10 +41,12 @@ answers with an RFC 9457 problem details document, sent as `application/problem+
   "title": "Validation error",
   "status": 400,
   "detail": "The request is not valid.",
-  "instance": "/auth/login",
+  "instance": "/developer/v1-rc.0/clients",
   "code": "validation_error",
   "trace_id": "7d1c2e9a-5b8f-4f3e-9c6a-1e2d3f4a5b6c",
-  "errors": [{ "pointer": "/email", "message": "Invalid email address" }]
+  "errors": [
+    { "pointer": "/client_name", "message": "Invalid input: expected string, received undefined" }
+  ]
 }
 ```
 
@@ -147,227 +149,26 @@ this port: they are served on the internal listener (see
 
 ---
 
-## First-party authentication
+## Sign-up, sign-in and sign-out
 
-Email/password endpoints for **end users of your own application**. Third-party
-/ MCP clients use the [OAuth endpoints](#oauth-21) instead.
+QAuth has no route that takes a password and returns tokens, and none that
+registers an account from a JSON body
+([ADR-017](/reference/records/adr/017-first-party-login/) Decision 12). A
+person types a password on the hosted pages, and your app gets a code:
 
-### `POST /auth/register`
+| To                               | Do                                                                                                                                                                                                                                                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign a person in                 | Send the browser to [`/oauth/authorize`](/integrate/oauth-flow/), the code flow with PKCE, and redeem the code at `POST /oauth/token`.                                                                                                                                                                        |
+| Sign a person up                 | Send the same request with [`prompt=create`](/integrate/oauth-flow/#registration-promptcreate). It works while the realm's `accounts.allowSignUp` is on (off by default) and the client's operator-set [`hosted_flows`](/operate/docker/#clients-that-may-start-a-registration-hosted_flows) name `register`. |
+| Verify an email address          | Nothing to call. The hosted pages mail an 8-digit code during the sign-up, and during the sign-in of an account that still has to be verified. "Send a new code" on the page mails another.                                                                                                                   |
+| Get tokens for a script          | Use the operator's CLI client ([Tokens for scripts and CI](#tokens-for-scripts-and-ci)), or a service account for a job with no person.                                                                                                                                                                       |
+| Sign a person out of your app    | Send the browser to the end-session endpoint, [`/oauth/end-session`](/integrate/oauth-flow/#rp-initiated-logout), and revoke your refresh token at `POST /oauth/revoke`.                                                                                                                                      |
+| Sign a person out everywhere     | The person does it in the account console, or an app does it for them with [`POST /account/v1-rc.1/sessions/end-all`](#post-accountv1-rc1sessionsend-all).                                                                                                                                                    |
+| Sign in from a native app's form | The experimental authorization challenge endpoint, off by default ([First-party login](/integrate/first-party-login/)).                                                                                                                                                                                       |
 
-Register a password account. The answer is the same for every address, whether
-it was free or already has an account, so it reveals neither. What happens next
-arrives by email (the `mock` provider delivers nothing):
-
-- A free address gets an unverified account and a verification link.
-- An address that already has a verified account gets no new account. Its owner
-  gets a notice that someone tried to register it, with no link in it.
-- An address whose account is still unverified gets its verification link
-  again. The link verifies only with the password chosen when the account was
-  first registered (see [`POST /auth/verify`](#post-authverify)).
-
-A mail to an existing account counts toward the same per-address caps as
-[`POST /auth/resend-verification`](#post-authresend-verification), and every
-registration claims the minimum interval there, so a resend right after a
-registration answers `429` for any address. A new account's verification mail is
-always sent.
-
-**Request** (`application/json`)
-
-| Field      | Type           | Required | Notes                                        |
-| ---------- | -------------- | -------- | -------------------------------------------- |
-| `email`    | string (email) | yes      | At most 254 characters (RFC 5321).           |
-| `password` | string         | yes      | The realm's password policy applies (below). |
-| `realmId`  | string (uuid)  | no       | Must be the realm of the request's host.     |
-
-**`202 Accepted`** (`Cache-Control: no-store`)
-
-```json
-{ "message": "Registration received. Check your inbox for an email with the next step." }
-```
-
-The body carries no user id: anything that differed between a new account and an
-existing one would answer the question this endpoint must not. Show a "check your
-inbox" screen, never "account created" or "address taken". While the realm
-requires verified accounts (`accounts.requireVerifiedAccount`, the default), the
-account can sign in only after
-its owner has verified it; until then [`POST /auth/login`](#post-authlogin)
-answers it with the same `401` as a wrong password.
-
-The account is created in the realm of the host the request names. A `realmId`
-in the body picks no other realm: any value but that realm's id is refused.
-
-The password must meet the realm's password policy (ADR-017 Decision 8): at
-least `password.minLength` characters (15 by default), counted after Unicode
-NFC normalisation; at most 256 UTF-16 code units as typed; not, as a whole and
-ignoring case, a common word or password, the address, its local part or
-domain, or the service's or realm's name; and a zxcvbn score of at least
-`password.minScore` (2 by default). No mix of character types is required.
-Mark the fields for password managers: `autocomplete="username"` on the
-address and `autocomplete="new-password"` on the password.
-
-Errors: `400` (validation, a password over 256 UTF-16 code units among it, or
-a `realmId` that is not the host's realm), `422` (`weak_password`, whose
-`reasons` list why the password was refused: `too_short`, `blocklisted`,
-`too_weak`; `errors` carries a message for each, whose pointer names the
-password field), `429` (rate limited). None of them depends on
-whether the address is registered. Before 2026-10-19 this endpoint answered `201`
-with the new user and `409` for a registered address (breaking change, listed in
-`CHANGELOG.md`).
-
-### `POST /auth/login`
-
-Authenticate with email/password and receive tokens directly (first-party).
-
-:::caution[Legacy: removal planned before 1.0]
-`/auth/login` still answers, but it is legacy: phase F1c of
-[ADR-017](/reference/records/adr/017-first-party-login/) removes it before 1.0, with no
-freeze phase (Decision 12), and QAuth keeps no password-to-token route after it. Do not
-build on it. The developer portal signs in through `/oauth/authorize`, and a
-script gets its developer token from the operator's CLI client
-([Tokens for scripts and CI](#tokens-for-scripts-and-ci)).
-:::
-
-**Request** (`application/json`): `{ "email": "...", "password": "..." }`. The
-address is at most 254 characters.
-
-**`200 OK`**
-
-```json
-{
-  "access_token": "eyJ…",
-  "refresh_token": "a1b2…(64 hex)",
-  "expires_in": 900,
-  "token_type": "Bearer"
-}
-```
-
-With hybrid signing on, the body also carries `access_token_pqc_signature`,
-the access token's detached ML-DSA signature, as the
-[token response](#token-response-post-oauthtoken-200-ok) does.
-
-The access token is issued to the system client, its `aud` is the developer
-API's audience, `urn:qauth:aud:developer:v1-rc.0` (#524), and its `scope` is
-`qauth:developer:read qauth:developer:write` (#933): it reaches the
-[Developer API](#developer-api-developer-family-v1-rc0), the deprecated
-`/api/clients/`, userinfo and `POST /auth/logout`. A token
-minted before #524, whose `aud` was the system client's id, is refused there, so
-its developer signs in again (see
-[API conventions](/reference/api-conventions/#issuing-a-family-audience)). It
-is not a sign-in at `GET /oauth/authorize`, which takes only the browser session.
-
-Errors: `400` (validation), `401` (invalid credentials), `429` (rate limited,
-locked out, or inside the account's wait on the
-[per-account failure ladder](/operate/observability/#per-account-failure-ladder);
-with `Retry-After`), `503` (the failure ladder's store is unavailable; nothing
-was checked; `Retry-After: 5`).
-The `401` is the same for an unknown address, a wrong password, a disabled
-account and, while the realm requires verified accounts
-(`accounts.requireVerifiedAccount`, the default), an account whose
-address is not verified yet: registering an address and then logging in must not
-tell a free address from a registered one.
-Renew the access token with the [`refresh_token` grant](/integrate/oauth-flow/#refresh-token-rotation)
-at `POST /oauth/token` — there is no separate refresh endpoint.
-
-### `POST /auth/logout`
-
-Sign the user out everywhere. Ends the user's hosted browser sessions (so
-`/oauth/authorize` asks for a sign-in again),
-revokes every refresh token the user holds, at every client, invalidates the
-user's unredeemed authorization codes, and denylists the access token the
-request was made with. Access tokens already
-issued to other clients are not reached: they stay valid until they expire (see
-[what revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)).
-
-**Headers**: `Authorization: Bearer <access_token>` (required). Only a token of
-the system client is accepted, expired or not: the developer portal's, or the one
-[`POST /auth/login`](#post-authlogin) mints. A token issued to any other client
-or audience is refused, the token of the operator's CLI client for scripts
-included (#656): a script never signs its user out everywhere.
-
-**`200 OK`**: `{ "success": true, "message": "Successfully logged out" }`
-
-Errors: `401` (missing/invalid bearer, or a token whose user no longer exists).
-
-### `POST /auth/verify`
-
-Confirm an email address with the token from the verification email and the
-account's password. The token proves control of the mailbox. The password proves
-the person who registered. Both are required, so someone who registered with
-another person's address cannot get it verified by that person clicking a link.
-This is a POST, so no fetch or prefetch of the emailed link can verify an address
-by itself. The emailed link opens [`GET /auth/verify`](#get-authverify), a page
-that asks for the password; the developer portal's verification page calls this
-route the same way.
-
-**Body**: `{ "token": "<64-char hex string>", "password": "<the account's password>" }`
-
-**`200 OK`**: `{ "message": "...", "email": "dev@example.com" }`
-
-Errors: `400` (malformed token, or an unknown, expired or used token: one
-answer for all of them), `401` `INVALID_CREDENTIALS` (wrong password; the token
-is not consumed, so the request can be retried), `409` (the address is already
-verified), `429` (rate limited, or the account is locked out: wrong passwords
-here count toward the same failed-login lockout and per-account failure ladder
-as `POST /auth/login`, and the `429` carries `Retry-After`), `503` (the failure
-ladder's store is unavailable; the password was not checked; `Retry-After: 5`).
-
-### `GET /auth/verify`
-
-The page the verification email links to: `<issuer>/auth/verify?token=<64-char hex>`,
-where `<issuer>` is the issuer of the account's realm. The link verifies only at
-a host of that realm. The GET does not look the token up, so at another realm's
-host it still renders the form (`200`); submitting it there answers `400`, as for
-an unknown token, because `POST /auth/verify/form` looks the token up in the realm the
-request's host names.
-A mail client opens the link with GET, so this page is what a person sees. It
-holds the token in a hidden field and asks for the account's password; opening
-it verifies nothing and reads nothing from the database, so a mail gateway's
-link scanner or a browser prefetch cannot verify an address. The form posts to
-[`POST /auth/verify/form`](#post-authverifyform), which verifies through the same code as
-[`POST /auth/verify`](#post-authverify).
-
-**Query**: `token` — the 64-character hex token. A missing or malformed token
-gets a `400` page that says the link is incomplete, with no form.
-
-**`200 OK`**: `text/html` page with the form. It sets the signed
-`__Host-qauth_login_csrf` cookie the form's double-submit CSRF check needs.
-
-Every answer carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`,
-and the request log censors the `token` value. A `browser` route: it answers on
-the realm's primary host only (`421` on an endpoint host).
-
-### `POST /auth/verify/form`
-
-The form of [`GET /auth/verify`](#get-authverify)
-(`application/x-www-form-urlencoded`: `token`, `password`, `csrf_token`). It
-answers a page with the status `POST /auth/verify` answers for the
-same outcome:
-
-| Status | Outcome                                                                                        |
-| ------ | ---------------------------------------------------------------------------------------------- |
-| `200`  | Verified. The account can sign in.                                                             |
-| `400`  | Unknown, expired or used token (one page for all), or a malformed body.                        |
-| `401`  | Wrong password. The form stays; nothing is consumed.                                           |
-| `403`  | CSRF pair missing or mismatched. The form comes back with a fresh token.                       |
-| `409`  | The address is already verified.                                                               |
-| `429`  | Rate limited, or locked out by the failed-login lockout or the failure ladder (`Retry-After`). |
-| `503`  | The failure ladder's store is unavailable; nothing was checked (`Retry-After`).                |
-
-It has the rate limit of `POST /auth/verify`, and wrong passwords count toward
-the same failed-login lockout and failure ladder. This page is interim: the email-code step (#638)
-and the hosted account verification UI (#644) replace link verification.
-
-### `POST /auth/resend-verification`
-
-Re-send the verification email. Rate-limited per address (min-interval +
-per-window caps). [`POST /auth/register`](#post-authregister) counts toward the
-same caps.
-
-**Request** (`application/json`): `{ "email": "dev@example.com" }`
-
-**`200 OK`**: `{ "message": "..." }` — returned even for unknown addresses
-(no account enumeration). Errors: `400` (not an address, or longer than 254
-characters), `429` (too soon / over limit).
+The JSON routes that did this before are gone; the
+[upgrade guide](/operate/upgrades/#the-password-routes-under-auth-are-gone)
+names what replaces each one. `POST /auth/link/wallet`, below, stays.
 
 ### `POST /auth/link/wallet`
 
@@ -1079,8 +880,7 @@ audience is what the developer API reads: it takes the token of any client an op
 The flag is what the deprecated routes and the registration's attribution (`assertManagementToken`)
 read: without it they refuse the client's tokens. Every other check stays there: the token's only
 audience is the developer API's, it carries no `act` (a delegated token of token exchange is
-refused), its user is enabled, and the client is enabled and not suspended. `POST /auth/logout`
-takes none of its tokens.
+refused), its user is enabled, and the client is enabled and not suspended.
 
 **In CI.** The management API acts for a person, and this flow needs that person at a browser. A
 job with no one at a browser cannot run it, and QAuth has no password grant to stand in for it.
@@ -1742,18 +1542,17 @@ Needs a fresh sign-in with the account's strongest factor and refuses an act-cha
 
 Complete the started change with the mailed code: a JSON body of `code`. A new sign-in address
 replaces the old one, verified on the password and on the account's email attribute, in one
-transaction that also ends the old address's verification links, any set-up or reset link, the
-account's unredeemed authorization codes and its refresh tokens, and records
-`user.identifier_changed`; then the sign-ins in progress and every other browser session end, the
-session the token names in `sid` staying. A contact address is written verified and ends no session;
-the account's set-up or reset link, which went to the old address, stops with it.
-The old address, if any, gets the "address changed" notice, which no realm switches off. Answers the
-addresses after the change. A wrong code is `400` `invalid_code`, and the fifth ends the change;
-no started change, or one that lapsed or ended, or whose contact address an admin changed since the
-start, is `404`; a realm that blocked sign-in address
-changes since the start is `403` `disabled_by_realm`, and an address another account's password
-took since the start `409` `conflict`. Needs a fresh sign-in with the account's strongest factor
-and refuses an act-chain token. Errors: `400`, `401`, `403`, `404`, `409`, `503`.
+transaction that also ends any set-up or reset link, the account's unredeemed authorization codes
+and its refresh tokens, and records `user.identifier_changed`; then the sign-ins in progress and
+every other browser session end, the session the token names in `sid` staying. A contact address is
+written verified and ends no session; the account's set-up or reset link, which went to the old
+address, stops with it. The old address, if any, gets the "address changed" notice, which no realm
+switches off. Answers the addresses after the change. A wrong code is `400` `invalid_code`, and the
+fifth ends the change; no started change, or one that lapsed or ended, or whose contact address an
+admin changed since the start, is `404`; a realm that blocked sign-in address changes since the
+start is `403` `disabled_by_realm`, and an address another account's password took since the start
+`409` `conflict`. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain
+token. Errors: `400`, `401`, `403`, `404`, `409`, `503`.
 
 ### `GET /account/v1-rc.1/deletion`
 

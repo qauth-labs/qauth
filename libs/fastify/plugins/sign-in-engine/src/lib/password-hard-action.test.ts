@@ -236,7 +236,7 @@ describe('the password hard action', () => {
   });
 });
 
-describe('the legacy routes’ gate onto the ladder', () => {
+describe('the gate onto the ladder for a password checked outside the engine', () => {
   function gate(
     overrides: Partial<{
       hardAction: PasswordHardAction;

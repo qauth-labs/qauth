@@ -49,8 +49,8 @@ import { leavePageTarget } from '../testing/leave-page';
  *   and completes the sign-in, and the next sign-in asks for nothing;
  * - an `update_password` required action does the same for a password that is
  *   not listed, and the update removes the action;
- * - `POST /auth/register` refuses a listed password with a 422 before it
- *   creates anything;
+ * - a registration (`prompt=create`) refuses a listed password as
+ *   `blocklisted`, and creates no account with it;
  * - a check that cannot be made (`k_anonymity` with no range URL) never blocks
  *   a sign-in and is recorded as `user.password_breach_check_failed`.
  *
@@ -73,12 +73,7 @@ const LISTED_NEW_PASSWORD = 'Marble-Copper-Harbour-Violin-73?';
 const GOOD_NEW_PASSWORD = 'Willow-Anvil-Meadow-Sextant-26#';
 
 /** The variables this suite sets beyond the harness's, removed when it ends. */
-const SUITE_KEYS = [
-  'REGISTRATION_RATE_LIMIT',
-  'VERIFICATION_RATE_LIMIT',
-  'BREACHED_PASSWORD_LIST_PATH',
-  'BREACHED_PASSWORD_RANGE_URL',
-];
+const SUITE_KEYS = ['BREACHED_PASSWORD_LIST_PATH', 'BREACHED_PASSWORD_RANGE_URL'];
 
 const AUTHORIZE_REQUEST = {
   response_type: 'code' as const,
@@ -273,9 +268,6 @@ describe('the breach list and the forced password update (#635, real containers)
     server = await bootAuthServer(
       {
         ...baseEnvironment(infra, jwt),
-        // Sized for humans; a test registers several accounts from one address.
-        REGISTRATION_RATE_LIMIT: '1000',
-        VERIFICATION_RATE_LIMIT: '1000',
         BREACHED_PASSWORD_LIST_PATH: listPath,
       },
       { routes: startRoute }
@@ -318,30 +310,24 @@ describe('the breach list and the forced password update (#635, real containers)
     return realm.id;
   }
 
-  /** Set the realm's `password.breachListSource`, as an operator's policy patch does. */
-  async function setBreachListSource(source: 'off' | 'local' | 'k_anonymity'): Promise<void> {
+  /** Change the realm's policies, as an operator's policy patch does. */
+  async function updatePolicies(patch: Record<string, unknown>): Promise<void> {
     const id = await realmId();
     const current = await app().policyStore.get(id);
     if (current === undefined) throw new Error('no policies for the default realm');
-    await app().policyStore.update(
-      id,
-      { password: { breachListSource: source } },
-      { expectedVersion: current.version }
-    );
+    await app().policyStore.update(id, patch, { expectedVersion: current.version });
     app().realmHostCache.clear();
   }
 
-  /**
-   * A verified password account, and the client with the user's stored
-   * consent, so a completed sign-in redirects to the client at once.
-   *
-   * @returns the account's `users.id`
-   */
-  async function accountWithConsent(email: string, password: string): Promise<string> {
-    const userId = await registerPasswordAccount(app(), email, password);
-    const id = await realmId();
+  /** Set the realm's `password.breachListSource`. */
+  function setBreachListSource(source: 'off' | 'local' | 'k_anonymity'): Promise<void> {
+    return updatePolicies({ password: { breachListSource: source } });
+  }
+
+  /** The client the interactions sign in to. @returns its row id */
+  async function createClient(): Promise<string> {
     const client = await app().repositories.oauthClients.create({
-      realmId: id,
+      realmId: await realmId(),
       clientId: AUTHORIZE_REQUEST.client_id,
       clientSecretHash: 'unused-public-client',
       tokenEndpointAuthMethod: 'none',
@@ -353,7 +339,23 @@ describe('the breach list and the forced password update (#635, real containers)
       requirePkce: true,
       provisionedByOperator: true,
     });
-    await app().repositories.oauthConsents.upsertGrant(id, userId, client.id, ['openid', 'email']);
+    return client.id;
+  }
+
+  /**
+   * A verified password account, and the client with the user's stored
+   * consent, so a completed sign-in redirects to the client at once.
+   *
+   * @returns the account's `users.id`
+   */
+  async function accountWithConsent(email: string, password: string): Promise<string> {
+    const userId = await registerPasswordAccount(app(), email, password);
+    await app().repositories.oauthConsents.upsertGrant(
+      await realmId(),
+      userId,
+      await createClient(),
+      ['openid', 'email']
+    );
     return userId;
   }
 
@@ -502,21 +504,52 @@ describe('the breach list and the forced password update (#635, real containers)
     expect(codes.get(email)).toHaveLength(1);
   });
 
-  it('refuses the registration of a listed password with a 422, creating no account', async () => {
+  it('refuses a listed password at registration, creating no account', async () => {
     const email = 'register-listed@example.com';
-    await setBreachListSource('local');
-
-    const response = await app().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email, password: LISTED_PASSWORD },
+    await updatePolicies({
+      password: { breachListSource: 'local' },
+      accounts: { allowSignUp: true },
+      botChallenge: { requiredAtSignUp: false },
     });
+    // The operator lets this client register accounts (#640).
+    await app().dbPool.query('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
+      await createClient(),
+      JSON.stringify(['register']),
+    ]);
 
-    expect(response.statusCode, response.body).toBe(422);
-    expect(response.json<{ code: string; reasons: string[] }>()).toMatchObject({
-      code: 'weak_password',
-    });
-    expect(response.json<{ reasons: string[] }>().reasons).toContain('blocklisted');
+    // The registration: the address, its mailed code, then the new password.
+    const browser = new Browser(port);
+    const authorized = await browser.send(
+      'GET',
+      `/oauth/authorize?${new URLSearchParams({
+        response_type: AUTHORIZE_REQUEST.response_type,
+        client_id: AUTHORIZE_REQUEST.client_id,
+        redirect_uri: AUTHORIZE_REQUEST.redirect_uri,
+        code_challenge: AUTHORIZE_REQUEST.code_challenge,
+        code_challenge_method: AUTHORIZE_REQUEST.code_challenge_method,
+        state: AUTHORIZE_REQUEST.state,
+        scope: AUTHORIZE_REQUEST.scope,
+        prompt: 'create',
+      }).toString()}`
+    );
+    expect(authorized.status, authorized.body).toBe(302);
+    const { pathname } = new URL(String(authorized.headers.location), ORIGIN);
+    expect(pathname.startsWith(CEREMONY_PAGE_PREFIX), pathname).toBe(true);
+    const id = pathname.slice(CEREMONY_PAGE_PREFIX.length);
+    expectNotCompleted(await browser.answer(id, IDENTIFIER, { login_hint: email }), id);
+    const code = await mailedCode(email, 1);
+    expectNotCompleted(await browser.answer(id, EMAIL_CODE, { otp: code }), id);
+    const asked = await browser.read(id);
+    expect(asked.step).toBe(NEW_PASSWORD);
+    expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
+
+    const refused = await browser.answer(id, NEW_PASSWORD, { new_password: LISTED_PASSWORD });
+
+    expectNotCompleted(refused, id);
+    const again = await browser.read(id);
+    expect(again.step).toBe(NEW_PASSWORD);
+    expect(again.error).toBe('password_rejected');
+    expect(again.params?.[NEW_PASSWORD]).toMatchObject({ reasons: ['blocklisted'] });
     const credential = await app().repositories.userCredentials.findByRealmProviderSub(
       await realmId(),
       'password',

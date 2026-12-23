@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 
 import { env } from '../../config/env';
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from '../api-conventions/families';
+import { API_FAMILY_AUDIENCES } from '../api-conventions/families';
 
 /** The `client_id` of the system client, the same in every realm. */
 export function systemClientId(): string {
@@ -23,22 +23,6 @@ export function systemClientId(): string {
  * audience.
  */
 export const SYSTEM_CLIENT_AUDIENCE: readonly string[] = [API_FAMILY_AUDIENCES.developer];
-
-/**
- * The scopes of the developer portal's token (#933): both developer API
- * scopes, so the portal reads and changes its developer's clients, their API
- * keys and consents as before. `/auth/login` puts them on the access token it
- * mints for the system client, beside {@link SYSTEM_CLIENT_AUDIENCE}. They
- * are not stored on the system client's row or on the refresh token that
- * sign-in returns, which the portal never redeems: a token refreshed from it
- * carries no scope, so once {@link isPortalTokenBeforeScopes} is removed it
- * reaches no developer operation, and the developer signs in again, as when
- * the portal's token expires.
- */
-export const SYSTEM_CLIENT_SCOPES: readonly string[] = Object.freeze([
-  API_FAMILY_SCOPES.developer.read,
-  API_FAMILY_SCOPES.developer.write,
-]);
 
 /**
  * Whether `claims` are a developer-portal token of the release before #933:
@@ -87,8 +71,8 @@ function unusableSecretHash(): string {
 
 /**
  * Get or create the system client of a realm: the developer portal's client,
- * the one `/auth/login` issues its tokens under and `assertManagementToken`
- * pins.
+ * the one it signs in as at `/oauth/authorize` (#710) and
+ * `assertManagementToken` pins.
  *
  * The operator provisions it (ADR-017 phase F0, #631): the migration runner
  * (`SYSTEM_CLIENT_REDIRECT_URI` and the portal's keys) or the seed manifest's
@@ -110,8 +94,8 @@ function unusableSecretHash(): string {
  * authenticate nowhere: `private_key_jwt` with no key set, no redirect URI and
  * no first-party profile, which only an operator path sets. Until #631 this
  * created a secret-based row with a random secret nobody held. The placeholder
- * carries {@link SYSTEM_CLIENT_AUDIENCE}, so the token `/auth/login` mints
- * from it carries the developer API's audience (#524).
+ * carries {@link SYSTEM_CLIENT_AUDIENCE}, as the row the operator provisions
+ * does (#524).
  */
 export async function getOrCreateSystemClient(realmId: string, fastify: FastifyInstance) {
   const clientId = systemClientId();
@@ -133,7 +117,7 @@ export async function getOrCreateSystemClient(realmId: string, fastify: FastifyI
       developerId: null,
       audience: [...SYSTEM_CLIENT_AUDIENCE],
       // The server provisions this placeholder itself, for its own first-party
-      // login (ANT-2026-O8U3P920). It registers no redirect URI, so the marker
+      // front-end (ANT-2026-O8U3P920). It registers no redirect URI, so the marker
       // never sends an error response anywhere; it is set so that every
       // server-written client carries it consistently.
       provisionedByOperator: true,

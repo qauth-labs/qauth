@@ -129,8 +129,6 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      // Each test registers its accounts through POST /auth/register.
-      REGISTRATION_RATE_LIMIT: '10000',
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
@@ -872,14 +870,10 @@ describe('the password reset and the session epoch (#642, real containers)', () 
   });
 
   it('never resets an unclaimed account: its code ends it with the new password, and the address is registered anew (#641)', async () => {
-    const userId = await registerPasswordAccount(server(), UNCLAIMED_EMAIL);
-    // Its address never proved, as `/auth/register` leaves an account until
-    // its owner follows the mailed link.
-    await query(
-      `UPDATE user_credentials SET credential_data = credential_data || '{"email_verified": false}'::jsonb
-        WHERE user_id = $1 AND provider_type = 'password'`,
-      [userId]
-    );
+    // Its address never proved.
+    const userId = await registerPasswordAccount(server(), UNCLAIMED_EMAIL, undefined, {
+      emailVerified: false,
+    });
     mails.clear();
 
     const { jar, id } = await atPasswordStep(UNCLAIMED_EMAIL);

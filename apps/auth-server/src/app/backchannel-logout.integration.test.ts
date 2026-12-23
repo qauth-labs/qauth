@@ -104,7 +104,6 @@ const DELIVERY_USER = 'qauth_bclogout_delivery_signer';
  * configuration digest, #499).
  */
 const DEPLOYMENT_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
-  REGISTRATION_RATE_LIMIT: '100',
   EVENT_DELIVERY_RETRY_INITIAL_DELAY: '1',
   EVENT_DELIVERY_RETRY_MAX_DELAY: '2',
 });

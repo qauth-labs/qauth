@@ -117,6 +117,19 @@ describe('refuseRemovedKeys (PQC_TOKEN_DELIVERY)', () => {
   });
 });
 
+/** The rate limits only the routes #711 removed read. */
+const AUTH_ROUTE_LIMITS = [
+  'VERIFICATION_RATE_LIMIT',
+  'VERIFICATION_RATE_WINDOW',
+  'RESEND_VERIFICATION_RATE_LIMIT',
+  'RESEND_VERIFICATION_RATE_WINDOW',
+  'RESEND_VERIFICATION_EMAIL_LIMIT',
+  'RESEND_VERIFICATION_EMAIL_WINDOW',
+  'RESEND_VERIFICATION_MIN_INTERVAL',
+  'LOGOUT_RATE_LIMIT',
+  'LOGOUT_RATE_WINDOW',
+];
+
 describe('REMOVED_CONFIG_KEYS', () => {
   it('names no key the registry still reads, under its name or an old one', () => {
     const read = new Set(
@@ -127,7 +140,7 @@ describe('REMOVED_CONFIG_KEYS', () => {
     }
   });
 
-  it('holds the two private-address switches, the two PQC delivery settings, the two portal session settings, the account chooser switch and the two switches of the hosted pages', () => {
+  it('holds the two private-address switches, the two PQC delivery settings, the two portal session settings, the account chooser switch, the two switches of the hosted pages and the limits of the removed /auth routes', () => {
     expect(REMOVED_CONFIG_KEYS.map(({ name }) => name)).toEqual([
       ...SWITCHES,
       'PQC_SELF_CONTAINED_ACK',
@@ -137,7 +150,23 @@ describe('REMOVED_CONFIG_KEYS', () => {
       'ACCOUNT_CHOOSER_ENABLED',
       'INTERACTION_UI_ENABLED',
       'CEREMONY_APP_DEPLOYED',
+      ...AUTH_ROUTE_LIMITS,
     ]);
+  });
+});
+
+describe('the limits of the removed /auth routes (#711)', () => {
+  it.each(AUTH_ROUTE_LIMITS)('refuses %s, naming the route that is gone', (name) => {
+    const refuse = () => refuseRemovedKeys({ [name]: '10' });
+    expect(refuse).toThrow(`${name} was removed in 0.3.2 and is set.`);
+    expect(refuse).toThrow(/POST \/auth\/(verify|resend-verification|logout) is gone/);
+    expect(refuse).toThrow(`Unset ${name}.`);
+  });
+
+  it('lets a blank one through, as a compose file forwards an unset variable', () => {
+    expect(() =>
+      refuseRemovedKeys(Object.fromEntries(AUTH_ROUTE_LIMITS.map((name) => [name, ''])))
+    ).not.toThrow();
   });
 });
 

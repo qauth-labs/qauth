@@ -11,7 +11,7 @@
  * import { MIN_RESPONSE_TIME_MS } from '../constants';
  * const startTime = Date.now();
  * // ... perform operation ...
- * await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.LOGIN);
+ * await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
  * ```
  */
 export async function ensureMinimumResponseTime(

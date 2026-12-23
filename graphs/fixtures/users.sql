@@ -1,13 +1,12 @@
--- The accounts the replay of the password sign-in for tokens starts from (graphs/flows/core/sign-in-token; its
--- binding.yaml names each account), and one that the dynamic client registration asks for
--- (graphs/flows/core/registration-dcr). Replay fixture: never load it into a database that serves real users.
+-- The accounts the replays start from: the authorization flow (graphs/flows/core/authorization) and the dynamic client
+-- registration (graphs/flows/core/registration-dcr) sign them in, and the token flow (graphs/flows/core/token) writes
+-- codes and refresh tokens of them. Replay fixture: never load it into a database that serves real users.
 --
--- Written as SQL on the host because the server has no API that makes a verified account without reading a mailbox
--- (POST /auth/verify needs the token the verification mail carries), and none that disables one. Each account is the
--- rows POST /auth/register and POST /auth/verify would leave: a users row, a password credential and the email
--- attribute, its verified flag mirroring the credential's email_verified.
+-- Written as SQL on the host because the server has no API that makes a verified account without reading a mailbox:
+-- the hosted sign-up mails a code, and none that disables one. Each account is the rows that sign-up would leave: a
+-- users row, a password credential and the email attribute, its verified flag mirroring the credential's email_verified.
 --
--- Every password is the bindings' data.password, replay-sign-in-throwaway-2026. Its hash is Argon2id at the server's
+-- Every password is the bindings' vars.password, replay-sign-in-throwaway-2026. Its hash is Argon2id at the server's
 -- default cost (m=65536, t=3, p=4), computed once with @node-rs/argon2; a hash records its own parameters, so the
 -- server verifies it whatever cost it hashes new passwords with.
 --
@@ -25,7 +24,7 @@ CROSS JOIN (
     ('0199fa20-5e1a-7000-8000-000000000002'::uuid, true), -- unverified@sign-in.example
     ('0199fa20-5e1a-7000-8000-000000000003'::uuid, false), -- disabled@sign-in.example
     ('0199fa20-5e1a-7000-8000-000000000004'::uuid, false), -- disabled-unverified@sign-in.example
-    ('0199fa20-5e1a-7000-8000-000000000005'::uuid, true), -- lockout@sign-in.example
+    ('0199fa20-5e1a-7000-8000-000000000005'::uuid, true), -- second@sign-in.example
     ('0199fa20-5e1a-7000-8000-000000000006'::uuid, true) -- no-primary@sign-in.example
 ) AS a (id, enabled)
 WHERE r.name = 'master'
@@ -49,7 +48,7 @@ CROSS JOIN (
     ('0199fa20-5e1a-7000-8000-000000000104'::uuid, '0199fa20-5e1a-7000-8000-000000000004'::uuid,
       'disabled-unverified@sign-in.example', false),
     ('0199fa20-5e1a-7000-8000-000000000105'::uuid, '0199fa20-5e1a-7000-8000-000000000005'::uuid,
-      'lockout@sign-in.example', true)
+      'second@sign-in.example', true)
 ) AS a (id, user_id, email, email_verified)
 WHERE r.name = 'master'
 ON CONFLICT (id) DO NOTHING;

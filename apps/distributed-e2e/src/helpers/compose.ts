@@ -143,7 +143,8 @@ export class Deployment {
   /**
    * Make the secrets and certificates with the deployment's own scripts, and
    * start it. The Compose file starts each service after what it depends on
-   * is healthy, so once `up` returns every QAuth node answers `/ready`.
+   * is healthy, so once `up` returns every QAuth node answers `/ready`. Then
+   * seed the client the flows sign up and get developer tokens with.
    *
    * @throws with the services' logs when the deployment does not start
    */
@@ -222,6 +223,7 @@ export class Deployment {
         async () => (await deployment.proxyReachable()) === true,
         60_000
       );
+      await deployment.seedClients();
       return deployment;
     } catch (error) {
       // Nothing is left behind by a deployment that did not start.
@@ -400,6 +402,36 @@ export class Deployment {
       '--command',
       sql,
     ]);
+  }
+
+  /**
+   * Provision the clients of this project's `seed/clients.json`, as an
+   * operator does: the seed command of the auth-server image, with the
+   * database owner's credentials. The realm exists since the first boot.
+   */
+  private async seedClients(): Promise<void> {
+    const password = /^QAUTH_DB_OWNER_PASSWORD=(.+)$/m.exec(
+      await readFile(this.envFile, 'utf8')
+    )?.[1];
+    if (password === undefined) throw new Error(`No QAUTH_DB_OWNER_PASSWORD in ${this.envFile}`);
+    const manifest = '/tmp/distributed-e2e-clients.json';
+    mustSucceed(
+      'docker compose cp of the seed manifest',
+      await this.compose(['cp', join(PROJECT_DIR, 'seed/clients.json'), `api-1:${manifest}`])
+    );
+    mustSucceed(
+      'seed-oauth-clients',
+      await this.compose([
+        'exec',
+        '--no-TTY',
+        '--env',
+        `DATABASE_URL=postgresql://qauth:${password}@postgres:5432/qauth`,
+        'api-1',
+        'tsx',
+        'src/seed-oauth-clients.ts',
+        `--manifest=${manifest}`,
+      ])
+    );
   }
 
   /** Run a command in a running service's container, without a TTY. */

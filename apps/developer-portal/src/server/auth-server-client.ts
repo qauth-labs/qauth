@@ -11,27 +11,6 @@ export type Result<T> =
       error: { code: string; message: string; details?: string | string[]; status: number };
     };
 
-/**
- * The body of `POST /auth/register`'s `202 Accepted`.
- *
- * The auth-server answers every address with this same message, whether it
- * created an account or the address already had one, so it carries no user id
- * and nothing else that could tell the two apart. The next step (a
- * verification link, or a notice for an existing account) arrives by email.
- */
-export interface RegisterData {
-  message: string;
-}
-
-export interface VerifyEmailData {
-  message: string;
-  email: string;
-}
-
-export interface ResendVerificationData {
-  message: string;
-}
-
 export interface UserInfoData {
   sub: string;
   email?: string;
@@ -438,15 +417,8 @@ const PROBLEM_MEDIA_TYPE = 'application/problem+json';
  * minor release, and a client treats one it does not know by its status.
  */
 const PROBLEM_CODE_MAP: Readonly<Record<string, string>> = {
-  invalid_credentials: 'INVALID_CREDENTIALS',
-  weak_password: 'WEAK_PASSWORD',
-  // A generic conflict. Registration never answers with it: an address that
-  // already has an account gets the same 202 as a free one.
   already_exists: 'CONFLICT',
   conflict: 'CONFLICT',
-  // An email verification token, not an access token.
-  invalid_verification_token: 'INVALID_TOKEN',
-  email_already_verified: 'EMAIL_ALREADY_VERIFIED',
   validation_error: 'VALIDATION_ERROR',
   bad_request: 'VALIDATION_ERROR',
   invalid_request: 'VALIDATION_ERROR',
@@ -1026,38 +998,6 @@ function clientPath(id: string): string {
 }
 
 export const authServerClient = {
-  /**
-   * Register a password account. Success means only that the request was
-   * accepted: the same `202` comes back for an address that already has an
-   * account, so the caller must show a "check your inbox" state, never
-   * "account created" or "address taken".
-   */
-  register(email: string, password: string, realmId?: string): Promise<Result<RegisterData>> {
-    return apiRequest<RegisterData>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ email, password, ...(realmId ? { realmId } : {}) }),
-    });
-  },
-
-  /**
-   * POST, token and password in the body: verification is a state change (a
-   * link fetch must not verify), and it needs both the mailbox (token) and the
-   * registrant (password).
-   */
-  verifyEmail(token: string, password: string): Promise<Result<VerifyEmailData>> {
-    return apiRequest<VerifyEmailData>('/auth/verify', {
-      method: 'POST',
-      body: JSON.stringify({ token, password }),
-    });
-  },
-
-  resendVerification(email: string): Promise<Result<ResendVerificationData>> {
-    return apiRequest<ResendVerificationData>('/auth/resend-verification', {
-      method: 'POST',
-      body: JSON.stringify({ email }),
-    });
-  },
-
   userinfo(accessToken: string): Promise<Result<UserInfoData>> {
     // The OIDC userinfo endpoint is served under `/oauth` (its discovery
     // `userinfo_endpoint`); a bare `/userinfo` is a 404, which signed every

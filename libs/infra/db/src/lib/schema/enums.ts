@@ -141,7 +141,7 @@ export const firstPartyProfileEnum = pgEnum('first_party_profile', FIRST_PARTY_P
  *
  * - `user` — the user's own decision: the consent screen (or its Interaction
  *   API step), a stored consent that covers the request, or a sign-in that
- *   needs no consent (`POST /auth/login`). A family on it is started only
+ *   needed no consent (a password route #711 removed). A family on it is started only
  *   under a stored consent, which `/consents` lists and the user revokes.
  * - `administrative` — the operator's administrative consent: an
  *   operator-flagged first-party client asked for no dangerous scope, and no

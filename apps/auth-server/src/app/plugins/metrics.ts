@@ -17,13 +17,8 @@ export interface AppMetrics {
   /** The `@prometheus-io/client` registry backing `GET /internal/metrics`. */
   registry: Registry;
   /**
-   * Login outcomes (#123). Labelled by `result` = `success` | `failure`, and
-   * `reason` for failures (e.g. `invalid_credentials`, `locked_out`).
-   */
-  loginAttempts: Counter<'result' | 'reason'>;
-  /**
    * Tokens issued (#123, #126). Labelled by `type` = `access` | `refresh` and
-   * `grant_type` (e.g. `password`, `authorization_code`, `refresh_token`,
+   * `grant_type` (e.g. `authorization_code`, `refresh_token`,
    * `client_credentials`, `token-exchange`).
    */
   tokensIssued: Counter<'type' | 'grant_type'>;
@@ -112,13 +107,6 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
 
     // Default process/runtime metrics (CPU, memory, event-loop lag, GC, ...).
     collectDefaultMetrics({ register: registry });
-
-    const loginAttempts = new Counter({
-      name: 'qauth_login_attempts_total',
-      help: 'Total login attempts by outcome.',
-      labelNames: ['result', 'reason'] as const,
-      registers: [registry],
-    });
 
     const tokensIssued = new Counter({
       name: 'qauth_tokens_issued_total',
@@ -314,7 +302,6 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
 
     const metrics: AppMetrics = {
       registry,
-      loginAttempts,
       tokensIssued,
       clientSecretChecksShed,
       jobRuns,

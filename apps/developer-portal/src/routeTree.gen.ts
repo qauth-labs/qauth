@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
-import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as AuthedCimdRouteImport } from './routes/_authed/cimd'
 import { Route as AuthedConsentsRouteImport } from './routes/_authed/consents'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
@@ -48,11 +47,6 @@ const LoginRoute = LoginRouteImport.update({
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const VerifyRoute = VerifyRouteImport.update({
-  id: '/verify',
-  path: '/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthedCimdRoute = AuthedCimdRouteImport.update({
@@ -143,7 +137,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
-  '/verify': typeof VerifyRoute
   '/cimd': typeof AuthedCimdRoute
   '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
@@ -165,7 +158,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
-  '/verify': typeof VerifyRoute
   '/cimd': typeof AuthedCimdRoute
   '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
@@ -189,7 +181,6 @@ export interface FileRoutesById {
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
-  '/verify': typeof VerifyRoute
   '/_authed/cimd': typeof AuthedCimdRoute
   '/_authed/consents': typeof AuthedConsentsRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
@@ -213,7 +204,6 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/register'
-    | '/verify'
     | '/cimd'
     | '/consents'
     | '/dashboard'
@@ -235,7 +225,6 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/register'
-    | '/verify'
     | '/cimd'
     | '/consents'
     | '/dashboard'
@@ -258,7 +247,6 @@ export interface FileRouteTypes {
     | '/_authed'
     | '/login'
     | '/register'
-    | '/verify'
     | '/_authed/cimd'
     | '/_authed/consents'
     | '/_authed/dashboard'
@@ -282,7 +270,6 @@ export interface RootRouteChildren {
   AuthedRoute: typeof AuthedRouteWithChildren
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
-  VerifyRoute: typeof VerifyRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthLogoutRoute: typeof AuthLogoutRoute
@@ -317,13 +304,6 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof RegisterRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/verify': {
-      id: '/verify'
-      path: '/verify'
-      fullPath: '/verify'
-      preLoaderRoute: typeof VerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authed/cimd': {
@@ -480,7 +460,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthedRoute: AuthedRouteWithChildren,
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
-  VerifyRoute: VerifyRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthLogoutRoute: AuthLogoutRoute,

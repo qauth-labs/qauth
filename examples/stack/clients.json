@@ -23,7 +23,8 @@
       "post_logout_redirect_uris": ["http://localhost:4001/"],
       "require_pkce": true,
       "token_endpoint_auth_method": "client_secret_basic",
-      "is_agent": true
+      "is_agent": true,
+      "hosted_flows": ["register"]
     }
   ]
 }

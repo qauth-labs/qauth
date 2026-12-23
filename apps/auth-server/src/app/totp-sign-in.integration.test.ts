@@ -184,8 +184,6 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
-        // Each test registers its account through POST /auth/register.
-        REGISTRATION_RATE_LIMIT: '10000',
       },
       { mfaPolicy: { read: async () => policy } }
     );
@@ -273,21 +271,9 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     return userId;
   }
 
-  /** A password account whose address nobody verified: registered, never verified. */
+  /** A password account whose address nobody verified. */
   async function unclaimedAccount(email: string): Promise<string> {
-    const registered = await server().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(registered.statusCode, registered.body).toBe(202);
-    const credential = await server().repositories.userCredentials.findByRealmProviderSub(
-      realmId,
-      'password',
-      email
-    );
-    if (credential === undefined) throw new Error('no registered account');
-    return credential.userId;
+    return registerPasswordAccount(server(), email, E2E_PASSWORD, { emailVerified: false });
   }
 
   /**

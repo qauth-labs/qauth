@@ -680,7 +680,7 @@ states:
   invalid_token.no_token:
     type: final
     title: Refuse a call that carries no token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:612
+    source: apps/auth-server/src/app/plugins/error-handler.ts:608
     response:
       status: 401
       headers:
@@ -694,7 +694,7 @@ states:
   invalid_token.refused:
     type: final
     title: Refuse a token the admin API does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:618
+    source: apps/auth-server/src/app/plugins/error-handler.ts:614
     response:
       status: 401
       headers:
@@ -710,7 +710,7 @@ states:
   invalid_token.expired:
     type: final
     title: Refuse an expired token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:618
+    source: apps/auth-server/src/app/plugins/error-handler.ts:614
     response:
       status: 401
       headers:
@@ -726,7 +726,7 @@ states:
   invalid_dpop_proof.refused:
     type: final
     title: Refuse a call whose DPoP proof does not hold
-    source: apps/auth-server/src/app/plugins/error-handler.ts:634
+    source: apps/auth-server/src/app/plugins/error-handler.ts:630
     response:
       status: 401
       headers:

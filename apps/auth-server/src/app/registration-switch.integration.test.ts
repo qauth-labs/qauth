@@ -101,8 +101,7 @@ describe('the switch between a sign-in and a registration (#1079, real container
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      // Each test registers its accounts through POST /auth/register, and
-      // starts registrations from one IP; the caps are sized for people.
+      // Every test starts its registrations from one IP; the cap is sized for people.
       REGISTRATION_RATE_LIMIT: '10000',
     });
     const { emailService } = booted.app;

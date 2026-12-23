@@ -230,7 +230,7 @@ async function buildAssembledApp(): Promise<FastifyInstance> {
     // APPROACH: a throwaway route on the assembled app that throws a real
     // `UniqueConstraintError`, rather than a real duplicate registration.
     //
-    // WHY: the genuine path (POST /auth/register twice) needs a live Postgres
+    // WHY: a genuine path (two registrations of one address) needs a live Postgres
     // to raise the constraint violation, which would move this suite into the
     // Docker-backed `*.integration.test.ts` run and out of the fast unit suite
     // that guards the wiring. Faking it at the repository layer instead would
@@ -492,31 +492,6 @@ describe('assembled app — global error handler reachability (#365)', () => {
       ],
       ['GET /oauth/authorize', 'oauth', { method: 'GET', url: '/oauth/authorize' }],
       ['GET /oauth/userinfo', 'oauth', { method: 'GET', url: '/oauth/userinfo' }],
-      [
-        'POST /auth/login',
-        'problem',
-        { method: 'POST', url: '/auth/login', payload: { bad: true } },
-      ],
-      [
-        'POST /auth/register',
-        'problem',
-        { method: 'POST', url: '/auth/register', payload: { bad: true } },
-      ],
-      [
-        'POST /auth/logout',
-        'problem',
-        { method: 'POST', url: '/auth/logout', payload: { bad: true } },
-      ],
-      [
-        'POST /auth/verify',
-        'problem',
-        { method: 'POST', url: '/auth/verify', payload: { bad: true } },
-      ],
-      [
-        'POST /auth/resend-verification',
-        'problem',
-        { method: 'POST', url: '/auth/resend-verification', payload: { bad: true } },
-      ],
       ['GET /api/clients', 'problem', { method: 'GET', url: '/api/clients' }],
       ['GET /consents', 'problem', { method: 'GET', url: '/consents' }],
       ['GET /no-such-route', 'problem', { method: 'GET', url: '/no-such-route' }],
@@ -738,37 +713,6 @@ describe('assembled app — a repeated grant_type (RFC 6749 §3.2)', () => {
   });
 });
 
-/**
- * The password bound on the wire, in the UTF-16 code units `PASSWORD_MAX_LENGTH`
- * is defined in.
- *
- * Here rather than beside the schemas because this is the fast suite that runs
- * real routes through the production validator compiler and error handler; the
- * schema-level cases are in `schemas/auth.test.ts`. Zod 4.5+ `.max()` counts
- * code points, so a bare `z.string().max()` let 129 emoji (258 code units)
- * through: `/auth/register` answered 422 WEAK_PASSWORD from the strength check,
- * and `/auth/login` and `/auth/verify` went on to the user lookup. Each must
- * stop at the schema with a 400, as it did on Zod 4.4.
- */
-describe('assembled app — password bound in UTF-16 code units', () => {
-  /** 129 × U+1F600: 129 code points, 258 UTF-16 code units. */
-  const PASSWORD = '\u{1F600}'.repeat(129);
-
-  it.each([
-    ['/auth/register', { email: 'dev@example.com', password: PASSWORD }],
-    ['/auth/login', { email: 'dev@example.com', password: PASSWORD }],
-    ['/auth/verify', { token: 'a'.repeat(64), password: PASSWORD }],
-  ])('POST %s rejects a 258-unit password at the schema', async (url, payload) => {
-    const res = await server.inject({ method: 'POST', url, payload });
-
-    expect(res.statusCode).toBe(400);
-    expect(expectProblem(res)).toBe('validation_error');
-    expect((res.json() as { errors: unknown }).errors).toEqual([
-      { pointer: '/password', message: expect.any(String) },
-    ]);
-  });
-});
-
 describe('assembled app — an oversized request array is one issue, not one per element', () => {
   // Zod parses every element of an array before its `.max()`, so a 1 MB body of
   // invalid elements made one issue each: seconds of event-loop time, a 93 MB
@@ -805,26 +749,6 @@ describe('assembled app — an oversized request array is one issue, not one per
   });
 });
 
-describe('assembled app — an over-long email is refused before any handler stores it', () => {
-  // A refused sign-in wrote the address to `audit_logs`, and resend-verification
-  // made it a Redis key, both at the size the caller chose.
-  const longAddress = `${'a'.repeat(100_000)}@example.com`;
-
-  it.each([
-    ['/auth/resend-verification', { email: longAddress }],
-    ['/auth/login', { email: longAddress, password: 'correct horse battery staple' }],
-    ['/auth/register', { email: longAddress, password: 'correct horse battery staple' }],
-  ])('POST %s answers 400 at the schema', async (url, payload) => {
-    const res = await server.inject({ method: 'POST', url, payload });
-
-    expect(res.statusCode).toBe(400);
-    expect(expectProblem(res)).toBe('validation_error');
-    expect((res.json() as { errors: unknown }).errors).toEqual([
-      { pointer: '/email', message: expect.any(String) },
-    ]);
-  });
-});
-
 /**
  * The registration ORDER in `app.ts`, asserted on the source (#365).
  *
@@ -840,8 +764,8 @@ describe('assembled app — an over-long email is refused before any handler sto
  *    applies the global ceiling and every per-route `config.rateLimit` through
  *    an `onRoute` hook, and `onRoute` is NOT retroactive — Fastify fires it as
  *    each route is added, so routes already registered when the plugin loads
- *    are never seen. Moving it down would silently drop the brute-force ceiling
- *    on /auth/login and the `rateLimit: false` exemptions of /health and /ready.
+ *    are never seen. Moving it down would silently drop the ceiling on
+ *    /oauth/token and the `rateLimit: false` exemptions of /health and /ready.
  *    Unobservable in this suite by construction: the limiter is backed by
  *    `fastify.redis` and this suite runs with an unreachable Redis, so it is
  *    disabled here.

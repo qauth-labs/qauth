@@ -382,30 +382,30 @@ states:
     title: Accept only a management token of an active developer
     description: >-
       The same token POST /api/clients takes, since attribution makes the caller a client's owner: the system client's,
-      from /oauth/authorize (the portal, #710) or /auth/login, or one of a client the operator let use the management
-      API (#656).
+      from the portal's sign-in at /oauth/authorize (#710), or one of a client the operator let use the management API
+      (#656).
     source: apps/auth-server/src/app/helpers/registration-attribution.ts:102
     always:
       - guard: "caller == 'otherClientToken'"
         target: invalid_token.not_management_client
         say: "the token's client may not use the management API"
-        source: apps/auth-server/src/app/helpers/management-token.ts:150
+        source: apps/auth-server/src/app/helpers/management-token.ts:117
       - guard: "caller == 'delegatedToken'"
         target: invalid_token.delegated
         say: 'the token acts for an agent'
-        source: apps/auth-server/src/app/helpers/management-token.ts:155
+        source: apps/auth-server/src/app/helpers/management-token.ts:122
       - guard: "caller == 'otherAudienceToken'"
         target: invalid_token.wrong_audience
         say: "the token's audience is not exactly the developer API's (#524)"
-        source: apps/auth-server/src/app/helpers/management-token.ts:171
+        source: apps/auth-server/src/app/helpers/management-token.ts:129
       - guard: "caller == 'inactiveClientToken'"
         target: invalid_token.client_inactive
         say: "the token's client is off or suspended, or was suspended after the token was issued"
-        source: apps/auth-server/src/app/helpers/management-token.ts:182
+        source: apps/auth-server/src/app/helpers/management-token.ts:137
       - guard: "caller == 'inactiveSubjectToken'"
         target: invalid_token.subject_inactive
         say: 'the subject is no active user of this realm, or was disabled after the token was issued'
-        source: apps/auth-server/src/app/helpers/management-token.ts:195
+        source: apps/auth-server/src/app/helpers/management-token.ts:150
       - target: checkingWriteScope
         say: "the token is a developer's"
         source: apps/auth-server/src/app/helpers/registration-attribution.ts:104
@@ -584,7 +584,7 @@ states:
       FAIL.server:
         target: server_error.primary
         say: 'the database fails; nothing is written'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:658
+        source: apps/auth-server/src/app/plugins/error-handler.ts:654
 
   decidingOwner:
     title: Ask the proof of the primary identity's kind
@@ -632,7 +632,7 @@ states:
       FAIL.server:
         target: server_error.provider
         say: 'the database fails; nothing is written'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:658
+        source: apps/auth-server/src/app/plugins/error-handler.ts:654
 
   decidingProvider:
     title: Count an upstream identity only while its provider vouches for it
@@ -707,7 +707,7 @@ states:
       FAIL.server:
         target: server_error.client_store
         say: 'the database fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:658
+        source: apps/auth-server/src/app/plugins/error-handler.ts:654
 
   recordingCreated:
     title: Record the registration
@@ -728,7 +728,7 @@ states:
       FAIL.server:
         target: server_error.event
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:658
+        source: apps/auth-server/src/app/plugins/error-handler.ts:654
 
   # Exits
 
@@ -935,7 +935,7 @@ states:
   invalid_token.not_management_client:
     type: final
     title: Refuse a token of a client that may not use the management API
-    source: apps/auth-server/src/app/helpers/management-token.ts:151
+    source: apps/auth-server/src/app/helpers/management-token.ts:118
     response:
       status: 401
       headers:
@@ -948,7 +948,7 @@ states:
   invalid_token.delegated:
     type: final
     title: Refuse a token that acts for an agent
-    source: apps/auth-server/src/app/helpers/management-token.ts:156
+    source: apps/auth-server/src/app/helpers/management-token.ts:123
     response:
       status: 401
       headers:
@@ -961,7 +961,7 @@ states:
   invalid_token.wrong_audience:
     type: final
     title: Refuse a token of another audience
-    source: apps/auth-server/src/app/helpers/management-token.ts:172
+    source: apps/auth-server/src/app/helpers/management-token.ts:130
     response:
       status: 401
       headers:
@@ -974,7 +974,7 @@ states:
   invalid_token.client_inactive:
     type: final
     title: Refuse a token of a client that is off or suspended
-    source: apps/auth-server/src/app/helpers/management-token.ts:186
+    source: apps/auth-server/src/app/helpers/management-token.ts:141
     response:
       status: 401
       headers:
@@ -987,7 +987,7 @@ states:
   invalid_token.subject_inactive:
     type: final
     title: Refuse a token whose subject is no active user
-    source: apps/auth-server/src/app/helpers/management-token.ts:196
+    source: apps/auth-server/src/app/helpers/management-token.ts:151
     response:
       status: 401
       headers:

@@ -252,6 +252,72 @@
       },
       "ref": "#709",
       "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /auth/login",
+        "fingerprint": "9fcfaf50f531",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#711",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /auth/logout",
+        "fingerprint": "d2902b439baf",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#711",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /auth/register",
+        "fingerprint": "e32305617cfa",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#711",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /auth/resend-verification",
+        "fingerprint": "8fd360262607",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#711",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /auth/verify",
+        "fingerprint": "df5f498be095",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#711",
+      "release": "v0.4.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /auth/verify",
+        "fingerprint": "81487bd10011",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#711",
+      "release": "v0.4.0"
     }
   ]
 }

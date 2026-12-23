@@ -36,7 +36,8 @@ import { createSignInLimit, type SignInLimit } from './sign-in-limit';
  * cookie.
  *
  * This module answers the sign-in routes (`/auth/login`, `/auth/callback`,
- * `/auth/logout`, under `src/routes/auth/`), gives the server functions the
+ * `/auth/logout`, under `src/routes/auth/`) and `/register`, which starts the
+ * realm's hosted sign-up the same way with `prompt=create` (#711), gives the server functions the
  * access token of a request's session, and checks the system client's row
  * before the server listens (`node-entry.ts`).
  */
@@ -59,6 +60,26 @@ export const SIGNED_OUT_PATH = '/login';
 
 /** The sign-in page, saying the sign-in did not finish. */
 export const FAILED_SIGN_IN_PATH = `${SIGNED_OUT_PATH}?failed=true`;
+
+/**
+ * Where a sign-up starts (#711): the realm's hosted sign-up, while it offers
+ * one. It was the portal's own sign-up page, so old links to it still work.
+ */
+export const SIGN_UP_PATH = '/register';
+
+/**
+ * How long the realm's discovery document is used before it is read again:
+ * five minutes, not the SDK's hour, so the sign-up link follows the realm's
+ * `accounts.allowSignUp` switch soon after it is turned.
+ */
+export const DISCOVERY_CACHE_SECONDS = 300;
+
+/**
+ * How long the sign-in page waits for the discovery document to learn whether
+ * the realm offers sign-up. Past it the page shows no sign-up link; the read
+ * goes on, and fills the cache for the next page.
+ */
+export const SIGN_UP_OFFER_TIMEOUT_MS = 2_000;
 
 /** Where a sign-in that names no page of its own ends. */
 export const DEFAULT_RETURN_TO = '/dashboard';
@@ -129,6 +150,19 @@ export interface PortalAuth {
   readonly cookieName: string;
   /** `GET /auth/login`: the redirect to the realm's authorization endpoint, with the login cookie. */
   login(request: Request): Promise<Response>;
+  /**
+   * `GET /register` (#711): the same redirect as {@link login}, asking for the
+   * realm's hosted sign-up (`prompt=create`). While the realm offers none the
+   * browser goes to the sign-in page, and one already signed in to the portal
+   * goes to its first page.
+   */
+  signUp(request: Request): Promise<Response>;
+  /**
+   * Whether the realm offers sign-up: its discovery document's
+   * `prompt_values_supported` lists `create` only then. `false` when the
+   * document cannot be read in time; it never rejects.
+   */
+  signUpOffered(): Promise<boolean>;
   /** `GET /auth/callback`: the code redeemed, the session started, the browser sent on. */
   callback(request: Request): Promise<Response>;
   /**
@@ -170,6 +204,8 @@ export interface PortalAuthOptions {
   readonly store?: SessionStore;
   /** The limit on the sign-ins a browser starts; one of its own by default. */
   readonly signInLimit?: SignInLimit;
+  /** How long {@link PortalAuth.signUpOffered} waits; {@link SIGN_UP_OFFER_TIMEOUT_MS} by default. */
+  readonly signUpOfferTimeoutMs?: number;
   /** The address of a request's browser, as srvx reports it. */
   readonly clientAddress?: (request: Request) => string | undefined;
   readonly log?: Logger;
@@ -248,6 +284,7 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
     scopes: PORTAL_SCOPES,
     clientAuthentication: { method: 'private_key_jwt', privateKey: settings.clientKey },
     cookie: { secure },
+    discoveryCacheSeconds: DISCOVERY_CACHE_SECONDS,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   });
 
@@ -260,35 +297,70 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
     logger: { warn: (message, fields) => log('warn', message, plainFields(fields)) },
   });
 
+  /** The redirect to the realm that starts a sign-in, or with `prompt: 'create'` a sign-up. */
+  async function start(request: Request, options: { prompt?: 'create' } = {}): Promise<Response> {
+    // Each start keeps a pending login, of which the SDK's store holds a
+    // bounded number: a browser may start only so many, sign-ups included.
+    const decision = signInLimit(clientAddress(request));
+    if (!decision.allowed) {
+      if (decision.firstRefusal) log('warn', 'a browser started too many sign-ins');
+      return plain(429, 'Too many sign-ins started. Try again in a minute.', {
+        'retry-after': String(decision.retryAfterSeconds),
+      });
+    }
+    try {
+      // `returnTo` comes from the query; the SDK takes a path of this site
+      // only, and refuses anything a browser would read as another site.
+      const named = new URL(request.url).searchParams.has('returnTo');
+      const { response } = await client.login.start(request, {
+        ...options,
+        ...(named ? {} : { returnTo: DEFAULT_RETURN_TO }),
+      });
+      return response;
+    } catch (error) {
+      if (!(error instanceof LoginError)) throw error;
+      log('warn', 'a sign-in could not start', { code: error.code, status: error.status });
+      return seeOther(FAILED_SIGN_IN_PATH);
+    }
+  }
+
+  async function signUpOffered(): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((resolve) => {
+      timer = setTimeout(
+        () => resolve(false),
+        options.signUpOfferTimeoutMs ?? SIGN_UP_OFFER_TIMEOUT_MS
+      );
+    });
+    const offered = client.metadata().then(
+      (metadata) => {
+        const prompts = metadata['prompt_values_supported'];
+        return Array.isArray(prompts) && prompts.includes('create');
+      },
+      () => false
+    );
+    try {
+      return await Promise.race([offered, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   return {
     settings,
     cookieName,
 
-    async login(request) {
-      // Each start keeps a pending login, of which the SDK's store holds a
-      // bounded number: a browser may start only so many.
-      const decision = signInLimit(clientAddress(request));
-      if (!decision.allowed) {
-        if (decision.firstRefusal) log('warn', 'a browser started too many sign-ins');
-        return plain(429, 'Too many sign-ins started. Try again in a minute.', {
-          'retry-after': String(decision.retryAfterSeconds),
-        });
-      }
-      try {
-        // `returnTo` comes from the query; the SDK takes a path of this site
-        // only, and refuses anything a browser would read as another site.
-        const named = new URL(request.url).searchParams.has('returnTo');
-        const { response } = await client.login.start(
-          request,
-          named ? {} : { returnTo: DEFAULT_RETURN_TO }
-        );
-        return response;
-      } catch (error) {
-        if (!(error instanceof LoginError)) throw error;
-        log('warn', 'a sign-in could not start', { code: error.code, status: error.status });
-        return seeOther(FAILED_SIGN_IN_PATH);
-      }
+    login: (request) => start(request),
+
+    async signUp(request) {
+      if ((await sessions.get(request)) !== undefined) return seeOther(DEFAULT_RETURN_TO);
+      // The realm decides again at its authorization endpoint; this spares a
+      // browser with an old link an error it could do nothing about.
+      if (!(await signUpOffered())) return seeOther(SIGNED_OUT_PATH);
+      return start(request, { prompt: 'create' });
     },
+
+    signUpOffered,
 
     async callback(request) {
       let result;
