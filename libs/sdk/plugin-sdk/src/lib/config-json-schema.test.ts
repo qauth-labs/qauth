@@ -135,8 +135,29 @@ describe('configJsonSchemaIssues (#950)', () => {
     // A reference round and round on the same value takes nothing.
     const round = { type: 'object', properties: { a: { $ref: '#/$defs/a' } }, $defs: {} };
     Object.assign(round.$defs, { a: { $ref: '#/$defs/a' } });
-    expect(configJsonSchemaIssues(round, { a: 1 })).toEqual(['a: invalid_type']);
+    expect(configJsonSchemaIssues(round, { a: 1 })).toEqual(['(root): too_big']);
     expect(configJsonSchemaIssues(round, {})).toEqual([]);
+  });
+
+  // An unfinished check inside a oneOf or a not is no branch that does not fit.
+  it('refuses a config it cannot check to the end, whatever holds the unfinished part', () => {
+    const lengths = z.union(Array.from({ length: 64 }, (_, index) => z.string().max(index + 1)));
+    const schema = z.object({ m: z.xor([z.array(z.string()), z.array(lengths)]) });
+    const both = { m: Array<string>(1000).fill('x') };
+    expect(schema.safeParse(both).success).toBe(false);
+    expect(configJsonSchemaIssues(jsonSchema(schema), both)).toEqual(['(root): too_big']);
+    // Few enough to check whole: both branches fit, so neither is the one.
+    expect(configJsonSchemaIssues(jsonSchema(schema), { m: ['x'] })).toEqual(['m: invalid_union']);
+
+    const round = { $ref: '#/$defs/a' };
+    for (const part of [{ not: round }, { oneOf: [{ type: 'number' }, round] }]) {
+      expect(
+        configJsonSchemaIssues(
+          { type: 'object', properties: { a: part }, $defs: { a: round } },
+          { a: 1 }
+        )
+      ).toEqual(['(root): too_big']);
+    }
   });
 
   it('reads members by their own names only', () => {

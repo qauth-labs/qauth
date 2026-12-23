@@ -239,7 +239,14 @@ export function configJsonSchemaIssues(schema: SchemaNode, config: unknown): str
   return issuesOf(schema, schema, config);
 }
 
-/** The issues of `config` against `start`, a part of the document `root`. */
+/** A check that went past {@link MAX_DEPTH} or {@link MAX_VISITS}: it says nothing of the config. */
+class UnfinishedCheck extends Error {}
+
+/**
+ * The issues of `config` against `start`, a part of the document `root`. A
+ * check that cannot be finished refuses the config whole: were it one more
+ * branch that does not fit, a `oneOf` or a `not` around it would pass.
+ */
 function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
   let visits = 0;
 
@@ -253,11 +260,9 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
       `${at.join('.') || '(root)'}: ${code}`,
     ];
     if (node === true) return [];
-    // `false`, and a reference that names nothing, take no value; nor does a
-    // config that sends the check round without end.
-    if (!isNode(node) || depth > MAX_DEPTH || (visits += 1) > MAX_VISITS) {
-      return issue('invalid_type');
-    }
+    if (depth > MAX_DEPTH || (visits += 1) > MAX_VISITS) throw new UnfinishedCheck();
+    // `false`, and a reference that names nothing, take no value.
+    if (!isNode(node)) return issue('invalid_type');
     const passes = (part: unknown) => check(part, value, path, depth + 1).length === 0;
 
     const { type } = node;
@@ -360,7 +365,12 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
     return issues;
   };
 
-  return [...new Set(check(start, config, [], 0))];
+  try {
+    return [...new Set(check(start, config, [], 0))];
+  } catch (error) {
+    if (!(error instanceof UnfinishedCheck)) throw error;
+    return ['(root): too_big'];
+  }
 }
 
 /**
