@@ -1,6 +1,11 @@
-import { readPbkdf2Hash } from '@qauth-labs/fastify-plugin-password';
 import { scanValues } from '@qauth-labs/shared-events';
-import { normalizeEmail } from '@qauth-labs/shared-validation';
+import {
+  type ImportHashRefusal,
+  importHashRefusal,
+  isKeptAccountId,
+  normalizeEmail,
+  personNameSchema,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 /**
@@ -12,94 +17,14 @@ import { z } from 'zod';
  * {"email":"ada@example.com","identity_proved":true,"password_hash":"$argon2id$v=19$m=…","source_subject":"24400320"}
  * ```
  *
+ * It may also say which id the account keeps, what the person is called and
+ * that the account is disabled (#1341). The CLI's realm converter writes such
+ * records (`UserRecord` in `apps/cli`).
+ *
  * The object is strict: a member this release does not know is refused, never
  * dropped, so a file written for a later release cannot lose a field in
  * silence.
  */
-
-/**
- * The most a hash may cost to verify. Every sign-in to the account, a wrong
- * password's included, runs the hash's own parameters on the auth server, so
- * the file must not choose a cost that lets a few requests exhaust it.
- * Memory is four times QAuth's default (`PASSWORD_MEMORY_COST`, 64 MiB); time
- * and parallelism are the password hasher's own limits.
- *
- * A PBKDF2 hash (#1342) has a floor too: below it the hash was weak at its
- * source already, and the account is better off with a reset. The most a
- * password is padded to is far past what a provider pads to, and keeps the
- * file from choosing how much memory a sign-in takes.
- */
-export const IMPORT_HASH_LIMITS = Object.freeze({
-  /** KiB. */
-  memoryCost: 262_144,
-  timeCost: 10,
-  parallelism: 255,
-  pbkdf2Iterations: Object.freeze({ min: 10_000, max: 2_000_000 }),
-  /** Characters. */
-  pbkdf2Pad: 1024,
-});
-
-/** The salt and the tag, in bytes: a shorter tag is matched by a guess, a longer one buys nothing. */
-const SALT_BYTES = Object.freeze({ min: 8, max: 64 });
-const TAG_BYTES = Object.freeze({ min: 16, max: 64 });
-
-/**
- * An Argon2id hash in the PHC string format, of Argon2 version 1.3 (`v=19`),
- * as `@node-rs/argon2` writes and reads it: the parameters in this order, no
- * leading zero, and unpadded base64.
- */
-const ARGON2ID_PHC =
-  /^\$argon2id\$v=19\$m=([1-9]\d{0,9}),t=([1-9]\d{0,9}),p=([1-9]\d{0,9})\$([A-Za-z0-9+/]{1,88})\$([A-Za-z0-9+/]{1,88})$/;
-
-/** The bytes of unpadded base64, or `undefined` for text no encoder writes. */
-function base64Bytes(text: string): number | undefined {
-  const bytes = Buffer.from(text, 'base64');
-  return bytes.toString('base64').replace(/=+$/, '') === text ? bytes.length : undefined;
-}
-
-/** Why a hash is not taken over: another format, or a cost or size past the limits. */
-export type HashRefusal = 'unsupported_hash' | 'hash_out_of_limits';
-
-const sizesWithin = (salt: number, tag: number): boolean =>
-  salt >= SALT_BYTES.min && salt <= SALT_BYTES.max && tag >= TAG_BYTES.min && tag <= TAG_BYTES.max;
-
-/**
- * Whether `hash` can be taken over as it is; the reason when it cannot. An
- * Argon2id hash, or a PBKDF2 one in the notation the hasher reads
- * (`$pbkdf2-sha256$i=<iterations>[,pad=<n>]$<salt>$<hash>`, #1342), which the
- * account's first sign-in replaces with Argon2id.
- */
-export function hashRefusal(hash: string): HashRefusal | undefined {
-  const pbkdf2 = readPbkdf2Hash(hash);
-  if (pbkdf2 !== undefined) {
-    const { min, max } = IMPORT_HASH_LIMITS.pbkdf2Iterations;
-    const within =
-      pbkdf2.iterations >= min &&
-      pbkdf2.iterations <= max &&
-      (pbkdf2.pad ?? 0) <= IMPORT_HASH_LIMITS.pbkdf2Pad &&
-      sizesWithin(pbkdf2.salt.length, pbkdf2.hash.length);
-    return within ? undefined : 'hash_out_of_limits';
-  }
-  const match = ARGON2ID_PHC.exec(hash);
-  if (match === null) return 'unsupported_hash';
-  const [memoryCost, timeCost, parallelism] = match.slice(1, 4).map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  const salt = base64Bytes(match[4] as string);
-  const tag = base64Bytes(match[5] as string);
-  // Argon2 needs 8 KiB per lane; a hash that says less verifies nothing.
-  if (salt === undefined || tag === undefined || memoryCost < 8 * parallelism) {
-    return 'unsupported_hash';
-  }
-  const within =
-    memoryCost <= IMPORT_HASH_LIMITS.memoryCost &&
-    timeCost <= IMPORT_HASH_LIMITS.timeCost &&
-    parallelism <= IMPORT_HASH_LIMITS.parallelism &&
-    sizesWithin(salt, tag);
-  return within ? undefined : 'hash_out_of_limits';
-}
 
 /** Text with no control character and no lone surrogate, which the database refuses. */
 const PLAIN_TEXT = /^[^\p{Cc}\p{Cs}]+$/u;
@@ -138,6 +63,15 @@ const importRecordSchema = z
         (value) => !PASSWORD_HASH_SHAPE.test(value.trimStart()) && scanValues(value).length === 0
       )
       .optional(),
+    /**
+     * The id the account keeps: it becomes `users.id`, and so the `sub`
+     * (ADR-017 F1d). Without it the database allots a UUIDv7.
+     */
+    id: z.string().refine(isKeptAccountId).optional(),
+    first_name: personNameSchema.optional(),
+    last_name: personNameSchema.optional(),
+    /** `false` for an account that is disabled at the source: it is created disabled. */
+    enabled: z.boolean().optional(),
   })
   .refine(
     ({ email, source_subject }) =>
@@ -152,10 +86,19 @@ export interface ImportRecord {
   readonly identityProved: boolean;
   readonly passwordHash: string;
   readonly sourceSubject?: string;
+  /** The id the account is created under; a new one when absent. */
+  readonly id?: string;
+  readonly firstName?: string;
+  readonly lastName?: string;
+  readonly enabled: boolean;
 }
 
 /** Why a line is refused before the database is asked. */
-export type RecordRefusal = 'invalid_json' | 'unknown_member' | 'invalid_record' | HashRefusal;
+export type RecordRefusal =
+  | 'invalid_json'
+  | 'unknown_member'
+  | 'invalid_record'
+  | ImportHashRefusal;
 
 /** What identifies the record of a refused line, as far as it could be read. */
 export interface RefusedRecord {
@@ -197,8 +140,9 @@ export function parseImportRecord(line: string): ParsedRecord {
     };
   }
 
-  const { email, identity_proved, password_hash, source_subject } = parsed.data;
-  const refusal = hashRefusal(password_hash);
+  const { email, identity_proved, password_hash, source_subject, id, first_name, last_name } =
+    parsed.data;
+  const refusal = importHashRefusal(password_hash);
   if (refusal !== undefined) return { refused: { reason: refusal, ...identityOf(raw) } };
   return {
     record: {
@@ -206,6 +150,10 @@ export function parseImportRecord(line: string): ParsedRecord {
       identityProved: identity_proved,
       passwordHash: password_hash,
       ...(source_subject === undefined ? {} : { sourceSubject: source_subject }),
+      ...(id === undefined ? {} : { id }),
+      ...(first_name === undefined ? {} : { firstName: first_name }),
+      ...(last_name === undefined ? {} : { lastName: last_name }),
+      enabled: parsed.data.enabled ?? true,
     },
   };
 }

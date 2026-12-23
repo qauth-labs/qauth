@@ -2,7 +2,7 @@
   "realm": "acme",
   "users": [
     {
-      "id": "user-1",
+      "id": "6f1d3c52-8a0e-4b7d-9c34-2e5b7a90d1f3",
       "username": "jane",
       "firstName": "Jane",
       "lastName": "Doe",
@@ -17,8 +17,8 @@
           "type": "password",
           "userLabel": "My password",
           "createdDate": 1700000000000,
-          "secretData": "{\"value\": \"fixture-only-password-hash-jane\", \"salt\": \"fixture-only-password-salt-jane\", \"additionalParameters\": {}}",
-          "credentialData": "{\"hashIterations\": 210000, \"algorithm\": \"pbkdf2-sha512\", \"additionalParameters\": {}}"
+          "secretData": "{\"value\": \"wlegnEpUD6P9o9w0VGCHggD8dC98EYC+JKcPBzQn2h8=\", \"salt\": \"SCENRAXY6ZVxeNawrBj85w==\", \"additionalParameters\": {}}",
+          "credentialData": "{\"hashIterations\": 5, \"algorithm\": \"argon2\", \"additionalParameters\": {\"hashLength\": [\"32\"], \"memory\": [\"7168\"], \"type\": [\"id\"], \"version\": [\"1.3\"], \"parallelism\": [\"1\"]}}"
         }
       ],
       "disableableCredentialTypes": [],
@@ -32,7 +32,7 @@
       }
     },
     {
-      "id": "user-2",
+      "id": "b2c4e6f8-1a3b-4d5e-8f70-91a2b3c4d5e6",
       "username": "omar",
       "firstName": "Omar",
       "lastName": "Khan",
@@ -41,7 +41,15 @@
       "createdTimestamp": 1700000000000,
       "enabled": true,
       "totp": false,
-      "credentials": [],
+      "credentials": [
+        {
+          "id": "cred-2",
+          "type": "password",
+          "createdDate": 1700000000000,
+          "secretData": "{\"value\": \"0TCgWvJRUsEdl/CIEFWl5QgNnJv49+B04AE2QmgP9lsjT7Le48MEFC3ql+QKVwzewd7jr9ylOyQJ+hwgR7wgSg==\", \"salt\": \"tsHXk4wn1zzJ1qT8CyAfWA==\", \"additionalParameters\": {}}",
+          "credentialData": "{\"hashIterations\": 20000, \"algorithm\": \"pbkdf2\", \"additionalParameters\": {}}"
+        }
+      ],
       "disableableCredentialTypes": [],
       "requiredActions": ["VERIFY_EMAIL"],
       "realmRoles": ["default-roles-acme", "director"],

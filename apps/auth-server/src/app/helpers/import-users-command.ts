@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { passwordPlugin } from '@qauth-labs/fastify-plugin-password';
 import { passwordEnvSchema } from '@qauth-labs/server-config';
+import { IMPORT_HASH_LIMITS } from '@qauth-labs/shared-validation';
 import Fastify, { type FastifyInstance } from 'fastify';
 
 import { createAdvisoryJobLock } from '../jobs/advisory-lock';
@@ -14,7 +15,6 @@ import { ADMIN_ROLE_CATALOG } from './admin-roles';
 import type { BreakGlassOperator } from './break-glass';
 import { hostOperator } from './break-glass-host';
 import { type ImportCounts, importUsers, type ReportEntry } from './import-users';
-import { IMPORT_HASH_LIMITS } from './import-users-record';
 import { createImportStore } from './import-users-store';
 import { createRetirementStore, retireImportedHashes } from './retire-imported-hashes';
 
@@ -67,9 +67,14 @@ account's first sign-in replaces a PBKDF2 hash with Argon2id.
                                        (also pbkdf2-sha1 and pbkdf2-sha512), of
                                        ${IMPORT_HASH_LIMITS.pbkdf2Iterations.min.toLocaleString('en-US')} to ${IMPORT_HASH_LIMITS.pbkdf2Iterations.max.toLocaleString('en-US')} iterations
                       source_subject   optional: the account's identifier at the source
+                      id               optional: a UUID in lower case, which the account keeps as
+                                       its sub; without it the account gets a new one
+                      first_name       optional: the person's names
+                      last_name
+                      enabled          optional: false creates the account disabled
   --report=<path>   Where the report is written, one JSON object per record: what became of it,
-                    and the source subject with the account's new sub. A file that exists is
-                    never overwritten.
+                    and the source subject with the account's sub. A file that exists is never
+                    overwritten.
   --retire-imported-hashes
                     Import nothing. Replace every PBKDF2 hash that is left in the realm with one
                     no password matches: those people must reset their password. Each is recorded

@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url';
 /**
  * TEST SUPPORT — a Keycloak export and what `qauth migrate keycloak` makes of
  * it, for the suites that hold the result to what Keycloak gave: the roles of
- * each person (#1338) and the claims of their token (#1340).
+ * each person (#1338), the claims of their token (#1340) and their account
+ * (#1341).
  */
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
@@ -48,6 +49,8 @@ export interface KeycloakConversion {
       readonly lines: readonly ReportLine[];
     }[];
   };
+  /** The records for `db:import-users`. */
+  readonly users: readonly Readonly<Record<string, unknown>>[];
   assignmentsOf(
     person: KeycloakPerson,
     options: { readonly federated: boolean }
@@ -61,7 +64,10 @@ export interface KeycloakConversion {
 export const KEYCLOAK_EXPORTS = join(REPO_ROOT, 'apps', 'cli', 'fixtures', 'keycloak');
 
 /** The realm `acme` of the Keycloak export `source`, converted by the CLI's own code, loaded by its path. */
-export async function convertKeycloakExport(source: string): Promise<KeycloakConversion> {
+export async function convertKeycloakExport(
+  source: string,
+  options = { newIds: false, maxPaddingLength: 0 }
+): Promise<KeycloakConversion> {
   const directory = join(REPO_ROOT, 'apps', 'cli', 'src', 'commands', 'migrate', 'keycloak');
   const load = (name: string) =>
     import(/* @vite-ignore */ pathToFileURL(join(directory, name)).href) as Promise<unknown>;
@@ -69,9 +75,12 @@ export async function convertKeycloakExport(source: string): Promise<KeycloakCon
     readKeycloakExport: (path: string, realm: string) => Promise<unknown>;
   };
   const { convertKeycloakRealm } = (await load('convert.ts')) as {
-    convertKeycloakRealm: (source: unknown) => Promise<KeycloakConversion>;
+    convertKeycloakRealm: (source: unknown, options: unknown) => Promise<KeycloakConversion>;
   };
-  return convertKeycloakRealm(await readKeycloakExport(join(KEYCLOAK_EXPORTS, source), 'acme'));
+  return convertKeycloakRealm(
+    await readKeycloakExport(join(KEYCLOAK_EXPORTS, source), 'acme'),
+    options
+  );
 }
 
 /** The people of the realm `acme` in the export `source`, and whether each is one of a user storage provider. */

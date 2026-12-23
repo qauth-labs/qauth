@@ -34,7 +34,8 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  *    the API keys it owns, and through the schema's cascades its credentials
  *    of every kind, recovery codes, consents, refresh tokens, codes, sessions
  *    and session epoch. Audit rows and events keep its id. The function
- *    allots the successor's id, as the database allots every account's.
+ *    allots the successor's id, as the database allots every account's
+ *    but an imported one's that kept its own (#1341).
  * 4. One `client.deleted` per client deleted, then `user.unclaimed_ended`,
  *    which names the ended account and `successor`, the id the owner's new
  *    account takes: the one record of both, which are never linked.

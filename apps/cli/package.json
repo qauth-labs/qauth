@@ -11,6 +11,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@node-rs/argon2": "catalog:",
     "vitest": "catalog:"
   }
 }

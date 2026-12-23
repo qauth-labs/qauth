@@ -1,5 +1,5 @@
 import { PROFILE_FIELD_NAME_PATTERN, PROFILE_MAX_FIELDS } from '@qauth-labs/shared-user-profile';
-import { normalizeEmail } from '@qauth-labs/shared-validation';
+import { normalizeEmail, personNameSchema } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -133,17 +133,10 @@ export const adminUserListQuerySchema = pageQuerySchema
 
 const userPageSchema = pageSchema(adminUserSchema).meta({ id: 'AdminUserPage' });
 
-/** A first or last name: one line of plain text. */
-const personName = z
-  .string()
-  .min(1)
-  .max(255)
-  .refine((value) => !/\p{C}/u.test(value), { message: 'A name is one line of plain text' });
-
 const createBody = z
   .strictObject({
-    firstName: personName.optional(),
-    lastName: personName.optional(),
+    firstName: personNameSchema.optional(),
+    lastName: personNameSchema.optional(),
     email: z.email().max(320).optional().meta({
       description:
         "The account's contact address. The set-up link is mailed to it, and to no other address; it is stored lower case. No account is matched or merged by it. Absent for an account with no address, such as one that will sign in with a passkey alone: no mail is sent.",
@@ -172,8 +165,8 @@ const profilePatch = z
 
 const patchBody = z
   .strictObject({
-    firstName: personName.nullable().optional(),
-    lastName: personName.nullable().optional(),
+    firstName: personNameSchema.nullable().optional(),
+    lastName: personNameSchema.nullable().optional(),
     profile: profilePatch.optional(),
   })
   .meta({

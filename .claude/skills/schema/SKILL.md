@@ -20,7 +20,9 @@ identity data lives in `user_attributes`. The legacy monolithic columns
 
 Three tables (see `libs/infra/db/src/lib/schema/core.ts` + `identity.ts`):
 
-- **`users`** — identity anchor ONLY: `id` (uuidv7 PK — the stable OIDC `sub`),
+- **`users`** — identity anchor ONLY: `id` (UUID PK — the stable OIDC `sub`;
+  uuidv7, or the id an imported account kept, #1341, so never read a time or an
+  order from it),
   `realm_id`, `enabled`, `first_name`/`last_name` (→ OIDC `name` claim),
   `metadata`, timestamps, `last_login_at`. (The vestigial
   `email_verified`/`email_verified_at` columns were dropped in #261,
@@ -102,7 +104,7 @@ gone); only the purge job still reads it.
 
 ## OIDC Claims (shipped behaviour — #229, BREAKING)
 
-- `sub` — always `users.id` (UUIDv7). Never the email. Stable across the
+- `sub` — always `users.id` (a UUID, of any version). Never the email. Stable across the
   whole ADR-002 migration.
 - `email` — resolved from **verified** `user_attributes` rows
   (`attr_key='email' AND verified=true`, non-expired) via the ADR-002 trust
@@ -195,7 +197,8 @@ See `libs/infra/db/src/qauth-schema.dbml` for the full visual schema.
 
 ## Constraints
 
-- All primary keys use `uuidv7()` (PostgreSQL 18+ native). Plugins/extensionless.
+- All primary keys default to `uuidv7()` (PostgreSQL 18+ native); an imported
+  account may keep another UUID. Plugins/extensionless.
 - Use `bigint` epoch-ms timestamps (via the `EPOCH_MS_NOW` SQL helper), not `TIMESTAMP`.
 - `code_challenge_method` enum is `['S256']` only — `plain` is not supported.
 - `oauth_clients.audience`, `oauth_clients.id_jag_targets` and

@@ -121,7 +121,8 @@ describe('readImportLines', () => {
             importedAccounts: () =>
               new Promise((answer) => setTimeout(() => answer(new Map()), 1000)),
             holdersOf: async () => new Map(),
-            create: async (accounts) => accounts.map(({ email }) => email),
+            idsInUse: async () => new Set(),
+            create: async (accounts) => accounts.map(({ email }) => ({ sub: email })),
           },
           report: async (batch) => {
             entries.push(...batch);

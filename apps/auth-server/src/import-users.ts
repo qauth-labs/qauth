@@ -1,7 +1,7 @@
 /**
  * The user import (`db:import-users`, issue #648): creates password accounts
  * from another identity provider in a realm, directly on the database, and
- * writes a report that maps each source subject to its new `sub`. Argon2id and
+ * writes a report that maps each source subject to its `sub`. Argon2id and
  * PBKDF2 hashes are taken over, and a first sign-in replaces a PBKDF2 one
  * (#1342). With `--retire-imported-hashes` it replaces the PBKDF2 hashes that
  * are left with ones no password matches.

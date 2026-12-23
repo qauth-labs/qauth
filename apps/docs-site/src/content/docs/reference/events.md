@@ -791,7 +791,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.imported v1-rc.0
 
-**Account imported.** An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created under a new `sub`, with its address and the hash of the password the person already has, an Argon2id or a PBKDF2 one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.
+**Account imported.** An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the hash of the password the person already has, an Argon2id or a PBKDF2 one. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.
 
 - Identifier: `urn:qauth:event:user.imported:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.3.2

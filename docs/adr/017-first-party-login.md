@@ -446,6 +446,19 @@
 >
 > Decisions 8 and 12, the out-of-scope list, F1d and question 5 are edited in place.
 
+> **Amended 2026-12-23** with #1341: a record of `db:import-users` may carry the id the account
+> keeps. An app knows a person by `iss` and `sub`, so an app of an identity provider whose `sub` is a
+> UUID then changes the issuer alone.
+>
+> - The id is a UUID in lower case, of any version. It becomes `users.id`, and so the `sub`. Without
+>   it the account gets a new UUIDv7, as before.
+> - An id is never given twice. The record is refused, and listed in the report, when an account of
+>   any realm has the id, when an event the realm still keeps names a deleted account by it, or when
+>   it is the `client_id` of an app of the realm.
+> - A record may also carry the person's first and last name, and that the account is disabled.
+>
+> F1d and question 5 are edited in place.
+
 > **As implemented 2026-12-23 (#711).** F1c is built. `/auth/login`, `/auth/logout`, `/auth/register`,
 > `/auth/verify` and `/auth/resend-verification` are removed directly, with no freeze phase, and
 > answer `404`. The headless hand-off was already gone (#524). The emailed verification page
@@ -2239,7 +2252,8 @@ on. A phase whose target is the train ships no later than F1's release.
   the source IdP's subject identifier. The tool then writes a report that maps it to the new `sub`,
   and the `user.imported` row records it. An app that keys its data by the old issuer and subject
   re-keys from that report, not by address (OpenID Connect Core 1.0 §5.7 "Claim Stability and
-  Uniqueness"). Depends on F0. Target: the F1 release train, so the migration guide that ships with
+  Uniqueness"). A record may carry the id to keep, a UUID that becomes the account's `sub`, so such
+  an app changes the issuer alone (amended 2026-12-23, #1341). Depends on F0. Target: the F1 release train, so the migration guide that ships with
   F1 can name the tool.
 - F2a — hosted account pages with no WebAuthn dependency (question 6, decided 2026-10-09):
   registration, verification and reset pages on the F1 engine, and an account page. They live in the
@@ -2423,12 +2437,14 @@ The maintainer's decision follows in italics.
    _Decided by the maintainer, 2026-10-09: the import tool stays, for Argon2id hashes only. An
    imported account counts as verified only if the source proved its primary identity. Users whose
    hashes cannot be imported sign in through 1.0's upstream OIDC login, via their old provider._
+   Amended 2026-12-23 (#1341): a record may carry the id the account keeps as its `sub`.
    _Amended 2026-12-23 (#1342): the tool takes `pbkdf2-sha1`, `pbkdf2-sha256` and `pbkdf2-sha512`
    hashes too, of 10,000 to 2,000,000 iterations. A first sign-in replaces one with Argon2id, and the
    operator retires the ones that are left. Argon2id only kept the old provider running for everyone
    who had not signed in since it changed its default hash, which is the cost lazy migration was
    rejected for. The check of the dependency is moot, since `node:crypto` verifies PBKDF2; bcrypt
    stays out._
+
 6. Hosted account pages: timing and switch. Proposed default: the hosted registration and reset
    pages ship in the F1 release train, independent of WebAuthn, behind their own default-off switch,
    because opening hosted registration is an operator decision. _Decided by the maintainer,

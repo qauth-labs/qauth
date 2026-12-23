@@ -141,8 +141,7 @@ export const REALM_RULES: RuleTable = Object.freeze({
   duplicateEmailsAllowed: whenSet({
     status: 'needs-operator',
     detail:
-      'An email address is one account in QAuth. Give people who share an address one each before you import the users.',
-    issue: 1341,
+      'An email address is one account in QAuth. People who share one are not in the users file: `users` has a line for each.',
   }),
   resetPasswordAllowed: unless([true], 'QAuth offers a password reset too.', {
     status: 'changed',

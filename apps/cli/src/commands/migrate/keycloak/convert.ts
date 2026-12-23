@@ -23,13 +23,18 @@ import { elementOf, type MigrationReport, reportOf } from './report';
 import { type ConvertedAccess, convertRolesAndGroups } from './roles-groups';
 import { Ledger, type RuleLookup } from './rules';
 import { convertScopes } from './scopes';
+import { convertUsers, type UserOptions, type UserRecord } from './users';
 import { clearSecrets, withholding } from './values';
 
-/** What an export becomes: the realm file, and what became of each element of the export. */
+/** What an export becomes: the realm file, the people, and what became of each element of the export. */
 export interface Conversion {
   readonly file: RealmFile;
   /** The file as `realm.json` holds it, in the format's canonical order. */
   readonly text: string;
+  /** The people `db:import-users` can import, each with the hash of their password. */
+  readonly users: readonly UserRecord[];
+  /** How many people the export holds. */
+  readonly people: number;
   readonly report: MigrationReport;
   /** The roles and groups a user of the export gets in QAuth. */
   readonly assignmentsOf: ConvertedAccess['assignmentsOf'];
@@ -81,10 +86,15 @@ function secretsOf(realm: KeycloakRealm): string[] {
 }
 
 /** Convert the clients of the export, in its order. */
-function convertClients({ realm, raw }: KeycloakExport, secrets: readonly string[]) {
+function convertClients(
+  { realm, raw }: KeycloakExport,
+  secrets: readonly string[],
+  keptSubs: ReadonlySet<string>
+) {
   const context = {
     adminPermissionsClient: realm.adminPermissionsClient?.clientId ?? undefined,
     isMaster: realm.realm === 'master',
+    keptSubs,
     secrets,
   };
   const rawClients = Array.isArray(raw['clients']) ? (raw['clients'] as unknown[]) : [];
@@ -108,10 +118,14 @@ function convertClients({ realm, raw }: KeycloakExport, secrets: readonly string
  * Convert an export of a Keycloak realm (#1337): its settings to the realm
  * policies, its clients to `clients`, its roles and groups (#1338) to `roles`
  * and `groups`, and its client scopes and protocol mappers (#1340) to `scopes`
- * and `mappers`, with a line for every member of the realm and of each client.
- * It calls neither Keycloak nor QAuth.
+ * and `mappers`, and its people to records for `db:import-users` (#1341), with
+ * a line for every member of the realm and of each client. It calls neither
+ * Keycloak nor QAuth.
  */
-export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conversion> {
+export async function convertKeycloakRealm(
+  source: KeycloakExport,
+  options: UserOptions = { newIds: false, maxPaddingLength: 0 }
+): Promise<Conversion> {
   const { realm, raw } = source;
   const ledger = new Ledger();
   const count = await countUsers(source);
@@ -126,7 +140,11 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     detail: 'The name only advises: the import names the realm it goes to.',
   });
   const policies = convertPolicies(realm, ledger);
-  const converted = convertClients(source, secrets);
+  const converted = convertClients(
+    source,
+    secrets,
+    options.newIds ? new Set() : count.idsOfClients
+  );
   const clients = [...converted.values()];
   const idsOf = (is: (client: ConvertedClient) => boolean): string[] =>
     [...converted].filter(([, client]) => is(client)).map(([clientId]) => clientId);
@@ -140,6 +158,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     },
     secrets
   );
+  const users = await convertUsers(source, count, ledger, secrets, options);
   accountForElements(realm, ledger, clientLines, count, partial, secrets);
 
   // The clients' lines are in their own part of the report, and the version in its head.
@@ -179,6 +198,8 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
   return {
     file,
     text: serializeRealmFile(file),
+    users,
+    people: count.people,
     report: reportOf(
       {
         realm: realm.realm,

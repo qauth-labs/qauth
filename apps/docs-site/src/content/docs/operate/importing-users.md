@@ -1,6 +1,6 @@
 ---
 title: Migrating users
-description: How to move password accounts in from another identity provider with db:import-users — which password hashes are taken over and when they are replaced, the file it reads, when an address counts as verified, the report that maps each source subject to its new sub, running it again, retiring the hashes that are left, and what to do about everyone else.
+description: How to move password accounts in from another identity provider with db:import-users — which password hashes are taken over and when they are replaced, the file it reads, when an address counts as verified, how an account keeps the sub it had, the report that maps each source subject to its sub, running it again, retiring the hashes that are left, and what to do about everyone else.
 sidebar:
   order: 13
 lastVerified: '2026-12-23'
@@ -12,6 +12,9 @@ takes over its hash, **Argon2id** or **PBKDF2**, and the first sign-in replaces
 a PBKDF2 hash with Argon2id. It is an operator's command, run on a host
 that holds the database credentials, and it writes to the database directly
 ([ADR-017](/reference/records/adr/017-first-party-login/), Decision 12).
+
+From Keycloak, [`qauth migrate keycloak`](/operate/realm-file/#people) writes
+the file for you.
 
 ## Who can be imported
 
@@ -25,9 +28,10 @@ that holds the database credentials, and it writes to the database directly
 A hash in another format is never imported. The report lists the record, so
 you know who is left.
 
-Leave out of the file whoever must not sign in any more: a record has no word
-for an account that is disabled, locked or suspended at the source, and every
-imported account is enabled.
+Whoever must not sign in any more, because the account is disabled, locked or
+suspended at the source, gets `"enabled": false` in the record or is left out of
+the file. The account is then created disabled, and an admin can
+[enable it](/operate/accounts/#disable-or-enable-an-account).
 
 ## The file
 
@@ -39,16 +43,19 @@ One JSON object per line (JSON Lines), in UTF-8:
 {"email":"alan@example.com","identity_proved":true,"password_hash":"$pbkdf2-sha256$i=27500$dGhpcmRzYWx0MTIzNDU2$…"}
 ```
 
-| Member            | Required | Meaning                                                                                                                                                                                       |
-| ----------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `email`           | yes      | The person's address. It becomes the account's sign-in identifier, in lower case.                                                                                                             |
-| `identity_proved` | yes      | `true` only when the source proved the account's primary identity, for a password account that it confirmed the address. See [Verified or not](#verified-or-not).                             |
-| `password_hash`   | yes      | The hash in the PHC string format, exactly as above, with unpadded base64: Argon2id of version 19 with `m`, `t` and `p` in this order, or [PBKDF2](#pbkdf2-hashes).                           |
-| `source_subject`  | no       | The account's identifier at the source, its `sub` there, at most 255 characters. Give it: it is how the report maps the old identifier to the new one, and how a rerun recognises an account. |
+| Member                    | Required | Meaning                                                                                                                                                                                       |
+| ------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `email`                   | yes      | The person's address. It becomes the account's sign-in identifier, in lower case.                                                                                                             |
+| `identity_proved`         | yes      | `true` only when the source proved the account's primary identity, for a password account that it confirmed the address. See [Verified or not](#verified-or-not).                             |
+| `password_hash`           | yes      | The hash in the PHC string format, exactly as above, with unpadded base64: Argon2id of version 19 with `m`, `t` and `p` in this order, or [PBKDF2](#pbkdf2-hashes).                           |
+| `source_subject`          | no       | The account's identifier at the source, its `sub` there, at most 255 characters. Give it: it is how the report maps the old identifier to the new one, and how a rerun recognises an account. |
+| `id`                      | no       | The id the account keeps, a UUID in lower case. It becomes the account's `sub`. Without it the account gets a new one. See [Keep the `sub`](#keep-the-sub).                                   |
+| `first_name`, `last_name` | no       | The person's names, each one line of at most 255 characters.                                                                                                                                  |
+| `enabled`                 | no       | `false` creates the account disabled. Without it the account is enabled.                                                                                                                      |
 
 A member the release does not know fails its record, so nothing in the file is
-dropped in silence. An address or a source subject may appear once: the first
-well-formed record is taken, and later ones are refused.
+dropped in silence. An address, a source subject or an id may appear once: the
+first well-formed record is taken, and later ones are refused.
 
 The source subject is written into the account's event, which holds neither an
 address nor a secret. A record whose `source_subject` is its own `email`, or
@@ -77,13 +84,33 @@ $pbkdf2-sha256$i=<iterations>[,pad=<n>]$<salt>$<hash>
 | `<hash>`        | The derived key's bytes in the same base64. Its length is the key length.                                                                                                |
 
 Most providers store these parts one by one, so the file is a matter of putting
-them together. For example, a password credential of Keycloak holds
-`algorithm` and `hashIterations` in its `credentialData`, and `salt` and
-`value` in its `secretData`, both in base64: cut the `=` off, and write its
-algorithm `pbkdf2` as `pbkdf2-sha1`.
+them together. For example, `qauth migrate keycloak` does it for the
+[people of a Keycloak realm](/operate/realm-file/#people).
 
 QAuth checks the password against such a hash and never writes one. See
 [what happens at the first sign-in](#the-first-sign-in-replaces-a-weaker-hash).
+
+### Keep the `sub`
+
+An app knows a person by the issuer and the `sub`. When the source's `sub` is a
+UUID, give it as the record's `id`: the account keeps it, and an app that moves
+to QAuth changes the issuer alone. Give it as the `source_subject` too, so that
+a rerun and the account's event know it.
+
+An id is never given to a second person. The record is refused, as `id_in_use`,
+when:
+
+- an account has the id, in this realm or in any other. So two realms cannot
+  both keep the ids of the same people;
+- an account of this realm had it and was deleted, as long as the realm keeps an
+  event that names it (`retention.adminEventDays` and the other retention
+  periods);
+- it is the `client_id` of an app of the realm, whose own tokens name it as
+  their `sub`.
+
+Take the `id` out of such a record to give the person a new `sub`. When it is a
+`client_id`, give the app another `client_id` instead: its own tokens would
+still have the `sub` by which your other apps know the person.
 
 ### Verified or not
 
@@ -98,7 +125,7 @@ default), enters the code mailed to the address, which claims the account. If
 someone proves the mailbox through a registration or a password reset first,
 the owner included, the imported account ends, and that person gets a new
 account with another `sub`: the report's line for the old one then no longer
-applies.
+applies, and an `id` the record kept is lost.
 
 ## The first sign-in replaces a weaker hash
 
@@ -173,8 +200,10 @@ run imported from the same source subject is reported as `already_imported`,
 with its `sub`.
 
 **A rerun never changes an account.** A corrected `password_hash` has no effect
-on an account that exists. A corrected `identity_proved` has none either, and
-is reported as `identity_proof_differs`:
+on an account that exists, and neither has a corrected name or `enabled`: change
+those in the admin console. An `id` that is not the account's `sub` is reported
+as `id_differs`. A corrected `identity_proved` has no effect either, and is
+reported as `identity_proof_differs`:
 
 - it said `true` and should have said `false`: the address counts as verified,
   although nobody proved it. [Delete the account](/operate/accounts/#delete-an-account).
@@ -188,9 +217,9 @@ then knows it only by its source subject, from its `user.imported` event, which
 the realm keeps as long as its other admin events (`retention.adminEventDays`,
 365 days by default). A record with no `source_subject`, or one whose event is
 gone, is imported as a new account, with the password it had at the source and,
-if the record says so, a verified address. So run a file again only while the
-migration goes on, and keep the first report: once the event is gone, a rerun
-no longer reports the account's `sub` either.
+if the record says so, a verified address and its old `id`. So run a file again
+only while the migration goes on, and keep the first report: once the event is
+gone, a rerun no longer reports the account's `sub` either.
 
 ## Retire the hashes that are left
 
@@ -265,17 +294,21 @@ line there.
 | `unknown_member`           | The record has a member this release does not know.                                                                                                                                                              |
 | `duplicate_address`        | An earlier line has the address.                                                                                                                                                                                 |
 | `duplicate_source_subject` | An earlier line has the source subject.                                                                                                                                                                          |
+| `duplicate_id`             | An earlier line has the id.                                                                                                                                                                                      |
+| `id_in_use`                | The id is not free: see [Keep the `sub`](#keep-the-sub).                                                                                                                                                         |
 | `address_exists`           | An account of the realm holds the address, and no import made it from this source subject. The report does not name that account: anyone may have registered the address, so it need not be the source's person. |
 | `identity_proof_differs`   | An earlier run imported the account from this record, which said the opposite in `identity_proved` then. Nothing was changed; the line has the account's `sub`.                                                  |
+| `id_differs`               | An earlier run imported the account from this record, under another `sub` than the record's `id`. Nothing was changed; the line has the account's `sub`.                                                         |
 | `source_subject_exists`    | The source subject was imported before, and its account does not hold this address: it changed its address, it was deleted, or the subject is another source's.                                                  |
 
 ### Re-key your apps
 
-The person's `sub` is new, and so is the issuer. An app that keyed its data by
-the old issuer and `sub` replaces them from the report, `source_subject` to
-`sub`, for every line that has a `sub`. Never match
-people by address: OpenID Connect Core 1.0 §5.7 (`openid-connect-core-1_0@live`)
-allows only `sub` and `iss` together as a stable identifier.
+The issuer is new, and so is the `sub` of everyone whose record had no `id`. An
+app that keyed its data by the old issuer and `sub` replaces them from the
+report, `source_subject` to `sub`, for every line that has a `sub`. Where both
+are the same, only the issuer changes. Never match people by address: OpenID
+Connect Core 1.0 §5.7 (`openid-connect-core-1_0@live`) allows only `sub` and
+`iss` together as a stable identifier.
 
 To import from two providers whose identifiers can be the same, such as two
 databases that both count from 1, put a prefix of your own on the
@@ -302,7 +335,7 @@ counts, and never an address or a hash.
   [retiring the hashes](#retire-the-hashes-that-are-left) ends it. An imported
   Argon2id hash is never retired: a lighter one than the server's keeps its cost
   until the person signs in, and a costlier one until they set a new password.
-- **Nothing else comes along.** Names, roles, groups, second factors, linked
+- **Nothing else comes along.** Roles, groups, second factors, linked
   providers and sessions are not imported. An imported account joins the realm's
   default groups, as every new account does, and holds their roles.
 - **A second factor is gone until it is set up again.** An account that needed

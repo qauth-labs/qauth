@@ -3,14 +3,16 @@ import type { KeycloakExport } from './read-export';
 import { elementOf, type Finding, type ReportLine } from './report';
 import { defaultRoleOf, referencesOf, shownRole } from './role-graph';
 import { isOff, type Ledger, OFF } from './rules';
+import { addressOf, inUserStore, isServiceAccount, type People } from './users';
 import { clearSecrets, elementNamed, SECRET_PLACE, secretState } from './values';
 
 /**
- * What the export lists (#1337): users, identity providers, key providers,
- * flows and the like. The converter carries none of them over yet, or by design
+ * What the export lists (#1337): identity providers, key providers, flows and
+ * the like. The converter carries none of them over yet, or by design
  * never, and the report has a line for each. What belongs to one client goes to
- * that client's lines. Roles and groups are in `roles-groups.ts`, client scopes
- * in `scopes.ts` and the mappers in `mappers.ts`.
+ * that client's lines. People are in `users.ts`, roles and groups in
+ * `roles-groups.ts`, client scopes in `scopes.ts` and the mappers in
+ * `mappers.ts`.
  */
 
 /** Records lines for the clients they belong to. */
@@ -42,9 +44,10 @@ export class ClientLines {
 }
 
 /** What the users of an export come to. The report names no person. */
-export interface UserCount {
-  readonly people: number;
+export interface UserCount extends People {
   readonly federated: number;
+  /** The ids of people that are the `client_id` of a client too. */
+  readonly idsOfClients: ReadonlySet<string>;
   /** The names of the attributes the people have. */
   readonly attributes: ReadonlySet<string>;
   /** The roles each service account holds beside the realm's default ones, by its client. */
@@ -54,27 +57,35 @@ export interface UserCount {
 /** Count the users of `source`, one of its files at a time. */
 export async function countUsers(source: KeycloakExport): Promise<UserCount> {
   const defaultRole = defaultRoleOf(source.realm);
+  const clientIds = new Set((source.realm.clients ?? []).map(({ clientId }) => clientId));
+  const idsOfClients = new Set<string>();
   const serviceAccountRoles = new Map<string, readonly string[]>();
   const attributes = new Set<string>();
+  const addresses = new Set<string>();
+  const sharedAddresses = new Set<string>();
   let people = 0;
   let federated = 0;
   for await (const page of source.users()) {
     federated += page.federatedUsers;
     for (const user of page.users) {
-      const clientId = user.serviceAccountClientId;
-      if (clientId === null || clientId === undefined) {
+      if (!isServiceAccount(user)) {
         people += 1;
+        if (typeof user.id === 'string' && clientIds.has(user.id)) idsOfClients.add(user.id);
         for (const name of Object.keys(user.attributes ?? {})) attributes.add(name);
+        const address = addressOf(user);
+        if (address === undefined) continue;
+        if (addresses.has(address)) sharedAddresses.add(address);
+        addresses.add(address);
         continue;
       }
       const roles = referencesOf({
         realm: user.realmRoles?.filter((role) => role !== defaultRole),
         client: user.clientRoles,
       }).map(shownRole);
-      if (roles.length > 0) serviceAccountRoles.set(clientId, roles);
+      if (roles.length > 0) serviceAccountRoles.set(user.serviceAccountClientId as string, roles);
     }
   }
-  return { people, federated, attributes, serviceAccountRoles };
+  return { people, sharedAddresses, federated, idsOfClients, attributes, serviceAccountRoles };
 }
 
 const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';
@@ -193,11 +204,11 @@ function scopeMappings({ realm, ledger, clients, secrets }: Context): void {
 
 function users(context: Context, count: UserCount, partial: boolean): void {
   const { realm, ledger, clients } = context;
-  ledger.add(
-    'users',
-    count.people > 0
-      ? { ...unsupported(1341, 'People are not converted yet.'), value: count.people }
-      : partial
+  // `convertUsers` has the line for the people there are.
+  if (count.people === 0) {
+    ledger.add(
+      'users',
+      partial
         ? {
             status: 'needs-operator',
             detail:
@@ -208,12 +219,10 @@ function users(context: Context, count: UserCount, partial: boolean): void {
             detail:
               'The export holds no users. If the realm has some, `--users skip` left them out: export it again without that.',
           }
-  );
+    );
+  }
   if (count.federated > 0) {
-    ledger.add('federatedUsers', {
-      ...unsupported(1341, 'People of a user storage provider are not converted yet.'),
-      value: count.federated,
-    });
+    ledger.add('federatedUsers', inUserStore(count.federated));
   } else if (realm.federatedUsers !== undefined) {
     ledger.add('federatedUsers', OFF);
   }

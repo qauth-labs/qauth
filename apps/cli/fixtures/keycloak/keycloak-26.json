@@ -646,7 +646,7 @@
     "webAuthnPolicyPasswordlessPasskeysEnabled": false,
     "users": [
       {
-        "id": "user-1",
+        "id": "6f1d3c52-8a0e-4b7d-9c34-2e5b7a90d1f3",
         "username": "jane",
         "firstName": "Jane",
         "lastName": "Doe",
@@ -661,8 +661,8 @@
             "type": "password",
             "userLabel": "My password",
             "createdDate": 1700000000000,
-            "secretData": "{\"value\": \"fixture-only-password-hash-jane\", \"salt\": \"fixture-only-password-salt-jane\", \"additionalParameters\": {}}",
-            "credentialData": "{\"hashIterations\": 210000, \"algorithm\": \"pbkdf2-sha512\", \"additionalParameters\": {}}"
+            "secretData": "{\"value\": \"7ccQyYdvo6U6iNMXVTD3a4kajKSrjdedMs9cH3IaKfw=\", \"salt\": \"mOpjvFgpSD9qM+Dr6UnO4g==\", \"additionalParameters\": {}}",
+            "credentialData": "{\"hashIterations\": 5, \"algorithm\": \"argon2\", \"additionalParameters\": {\"hashLength\": [\"32\"], \"memory\": [\"7168\"], \"type\": [\"id\"], \"version\": [\"1.3\"], \"parallelism\": [\"1\"]}}"
           }
         ],
         "disableableCredentialTypes": [],
@@ -676,7 +676,7 @@
         }
       },
       {
-        "id": "user-2",
+        "id": "b2c4e6f8-1a3b-4d5e-8f70-91a2b3c4d5e6",
         "username": "omar",
         "firstName": "Omar",
         "lastName": "Khan",
@@ -685,7 +685,15 @@
         "createdTimestamp": 1700000000000,
         "enabled": true,
         "totp": false,
-        "credentials": [],
+        "credentials": [
+          {
+            "id": "cred-2",
+            "type": "password",
+            "createdDate": 1700000000000,
+            "secretData": "{\"value\": \"O7OELv9Jyw/NI6G8CePcyAF341eVqQVykyDlTAmv+Zg=\", \"salt\": \"QXrktS/hI9vtpR3mdE1YQQ==\", \"additionalParameters\": {}}",
+            "credentialData": "{\"hashIterations\": 27500, \"algorithm\": \"pbkdf2-sha256\", \"additionalParameters\": {}}"
+          }
+        ],
         "disableableCredentialTypes": [],
         "requiredActions": ["VERIFY_EMAIL"],
         "realmRoles": ["default-roles-acme", "director"],
@@ -696,7 +704,7 @@
         "groups": ["/customers"]
       },
       {
-        "id": "user-3",
+        "id": "0e9d8c7b-6a5f-4e3d-a2b1-c0d9e8f7a6b5",
         "username": "service-account-orders",
         "emailVerified": false,
         "createdTimestamp": 1700000000000,
@@ -714,7 +722,7 @@
         "groups": []
       },
       {
-        "id": "user-4",
+        "id": "d4a7f1e2-3b6c-4908-b5d1-7e8f9a0b1c2d",
         "username": "service-account-reports",
         "emailVerified": false,
         "createdTimestamp": 1700000000000,
