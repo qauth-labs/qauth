@@ -424,7 +424,7 @@ and its person gets a new one too: the report has a line for them.
 
 | Hash in Keycloak                                                      | In QAuth                                                                                                                                                             |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `argon2`, of type `id` and version `1.3`: Keycloak's default since 25 | Imported. The person signs in with the password they have.                                                                                                           |
+| `argon2`, of type `id` and version `1.3`: Keycloak's default since 25 | Imported, unless it costs more than [the import takes](/operate/importing-users/#the-file). The person signs in with the password they have.                         |
 | `pbkdf2-sha512`, `pbkdf2-sha256` and `pbkdf2`: the defaults before 25 | In the file, but `db:import-users` does not take these hashes yet ([#1342](https://github.com/qauth-labs/qauth/issues/1342)): it refuses the records and lists them. |
 | Any other                                                             | Not in the file.                                                                                                                                                     |
 
@@ -451,7 +451,11 @@ the people have that the file does not hold, such as roles, groups, attributes,
 second factors and links to identity providers
 ([#1343](https://github.com/qauth-labs/qauth/issues/1343)). **An account with a
 second factor in Keycloak signs in with its password alone** until the person
-sets one up again, so require `setup_mfa` of them after the import.
+sets one up again. The report has a line for each of them, and for whoever
+Keycloak would ask for a new password or another set-up at the next sign-in,
+with the [actions to require](/operate/accounts/#manage-accounts-through-the-admin-api)
+of them in QAuth. An imported account can sign in at once, so require them
+before the apps move.
 
 ### Client scopes and protocol mappers
 

@@ -84,7 +84,9 @@ when:
 - it is the `client_id` of an app of the realm, whose own tokens name it as
   their `sub`.
 
-Take the `id` out of such a record to give the person a new `sub`.
+Take the `id` out of such a record to give the person a new `sub`. When it is a
+`client_id`, give the app another `client_id` instead: its own tokens would
+still have the `sub` by which your other apps know the person.
 
 ### Verified or not
 

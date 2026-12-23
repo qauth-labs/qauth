@@ -60,10 +60,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are written too, with the padding of `--keycloak-max-padding-length`, and
   the import refuses them until [#1342]. The report has a line for everyone who
   is not in the file: no address, a shared one, a directory's account, no
-  password, or another kind of hash. For any source, a record of
+  password, or a hash QAuth does not take. It also names, by id, who had a second
+  factor in Keycloak and so signs in with the password alone until an admin
+  requires `setup_mfa`. A client whose `client_id` is a person's id is not
+  converted. For any source, a record of
   `db:import-users` may now carry `id`, `first_name`, `last_name` and
   `enabled`. An `id` that an account of any realm has, that a deleted account of
-  the realm had, or that is an app's `client_id`, is refused as `id_in_use`.
+  the realm had, or that is an app's `client_id`, is refused as `id_in_use`. A
+  job that requires an action of every member of a group now also reads the
+  accounts that join while it runs with an id that comes before the ones it
+  has read.
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of
