@@ -13,8 +13,13 @@ import { FIRST_RELEASE, recordId } from './fields';
  * chains a realm's admin events by hash, so a changed or removed one shows.
  */
 
-/** An admin operation's id in the permission catalog, such as `realms.policies.write`. */
-export const ADMIN_OPERATION_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/;
+/**
+ * An admin operation's id in the permission catalog, such as
+ * `realms.policies.write` or `upstreamProviders.mappers.create`: parts in
+ * lower camelCase, as the catalog's own pattern takes them. An underscore and
+ * an id of one part stay allowed, as they were before camelCase was (#713).
+ */
+export const ADMIN_OPERATION_PATTERN = /^[a-z][a-zA-Z0-9_]*(?:\.[a-z][a-zA-Z0-9_]*)*$/;
 
 /** What kind of thing an admin operation changed, as a `snake_case` code. */
 export const ADMIN_TARGET_TYPE_PATTERN = /^[a-z][a-z0-9_]*$/;

@@ -26,9 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removes the mappers of a provider (`upstreamProviders.mappers.*`):
   each change is a security operation with the effect `credential-path`,
   which needs `qauth:admin:security`, the new permission
-  `upstreamProviders.mappers.security` and an approval. The providers'
-  own operations, the console screens and the realm file's section come
-  with [#714].
+  `upstreamProviders.mappers.security` and an approval. Each is recorded
+  as `admin.change_applied`, whose `operation` now takes a camelCase id,
+  as the permission catalog does. The providers' own operations, the
+  console screens and the realm file's section come with [#714].
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of
