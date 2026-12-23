@@ -1,4 +1,4 @@
-import type { RealmUpstreamProvider } from '@qauth-labs/fastify-plugin-db';
+import type { RealmUpstreamProvider, UpstreamMapperProvider } from '@qauth-labs/fastify-plugin-db';
 import {
   type AuthMethod,
   type AuthMethodContext,
@@ -68,6 +68,11 @@ export interface RealmUpstreamProviderOf {
    * `email` attribute with it (the per-provider verified switch).
    */
   readonly marksVerified: boolean;
+  /**
+   * The provider as its claim mappers are stored with it (#713): a generic
+   * OpenID Connect provider by its type, a plugin by its id.
+   */
+  readonly mapperKey: UpstreamMapperProvider;
   /** Its context for the request's realm: config, egress, signer, logger. */
   context(request: FastifyRequest): Promise<AuthMethodContext>;
 }
@@ -207,6 +212,7 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
           method,
           hidden: row.hidden,
           marksVerified: row.marksVerified,
+          mapperKey: Object.freeze({ providerType: row.type }),
           context: (request: FastifyRequest) => oidcContext(fastify, request, method, row),
         });
       }
@@ -220,6 +226,7 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
         method: plugin.method,
         hidden: false,
         marksVerified: true,
+        mapperKey: Object.freeze({ pluginId: plugin.id }),
         context: (request: FastifyRequest) =>
           authMethodPluginContext(fastify, request, plugin.method),
       });

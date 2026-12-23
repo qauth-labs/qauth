@@ -18,6 +18,7 @@ import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
 import type { RealmRow } from './request-realm';
 import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
+import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { upstreamProviderCatalog } from './upstream-providers';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
@@ -60,9 +61,11 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  *
  * A link stores the credential alone, `verified: true`: the account was
  * proved by its own sign-in, so the identity neither adds nor removes its
- * verification, and none of the provider's claims becomes an attribute, so
- * no claim of the provider changes what the account's tokens say. An unlink
- * leaves the attributes the provider gave when it created the account.
+ * verification, and none of the provider's own attributes is stored, so no
+ * claim of the provider changes what the account's tokens say. What the
+ * provider's claim mappers gave (#713) is written once the identity attached,
+ * as at any sign-in through the provider: under its type and never verified,
+ * which no token reads. An unlink leaves the attributes the provider gave.
  */
 
 /** An upstream identity a provider proved: its provider's type, subject and issuer. */
@@ -234,7 +237,7 @@ export interface HeldUpstreamLinkInput {
  * sign-in is a record no server writes: thrown, before anything is linked.
  */
 export async function finishHeldUpstreamLink(
-  fastify: UpstreamLinkServer,
+  fastify: UpstreamLinkServer & Pick<FastifyInstance, 'policyStore'>,
   request: FastifyRequest,
   input: HeldUpstreamLinkInput
 ): Promise<HeldUpstreamLinkOutcome> {
@@ -255,7 +258,15 @@ export async function finishHeldUpstreamLink(
     clientId: input.clientId,
     mailer: input.mailer,
   });
-  if (linked.kind === 'linked') return { kind: 'linked' };
+  if (linked.kind === 'linked') {
+    await storeMappedAttributes(
+      fastify,
+      request.log,
+      { realmId: realm.id, userId: transaction.userId, type: link.provider },
+      link.mapped ?? []
+    );
+    return { kind: 'linked' };
+  }
   return {
     kind: 'refused',
     step: refusedLinkStep({ provider: link.provider, name: link.name }, linked.reason),

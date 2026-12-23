@@ -100,7 +100,8 @@ the open work.
   account is found by the provider's subject under its issuer, never matched by
   email. An upstream account links to
   an existing account after a fresh sign-in to it, and the account API lists
-  and unlinks linked accounts. Providers are stored in
+  and unlinks linked accounts. A provider's claims are copied into the account's
+  attributes by its mappers, which the admin API manages. Providers are stored in
   `realm_upstream_providers`; the admin API to manage them is still to come.
 - User import from another identity provider: `db:import-users` takes over
   Argon2id password hashes and reports each person's new `sub`

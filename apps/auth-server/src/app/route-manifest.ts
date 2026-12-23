@@ -143,14 +143,19 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'groups',
       'oauthClients',
       'protectedResources',
+      // The state of an identity-provider mapper change: the provider, a
+      // generic one or a plugin's, and its mappers (#713).
+      'realmAuthMethodPlugins',
       'realmBrandLogos',
       'realmScopes',
+      'realmUpstreamProviders',
       'realms',
       'roles',
       'serviceAccounts',
       // The state of a token mapper change and of a realm-file import that
       // reads the realm's mappers (#704).
       'tokenMappers',
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -244,6 +249,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The provider's claim mappers, at an upstream callback (#713).
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.
@@ -284,6 +291,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The provider's claim mappers, at an upstream callback (#713).
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.
@@ -358,6 +367,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The provider's claim mappers, at an upstream callback (#713).
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.
@@ -551,8 +562,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     prefix: '/oauth',
     roles: ['api'],
     // Its rounds run the sign-in engine (#665), so the module needs what the
-    // engines read, as the Interaction API does, and mints codes.
-    plugins: ['breachedPasswords', 'egress', 'email', 'password', 'sessions'],
+    // engines read, as the Interaction API does, and mints codes. `dpop` checks
+    // the proof that binds them (#716).
+    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
     repositories: [
       'adminGrants',
       'authorizationCodes',

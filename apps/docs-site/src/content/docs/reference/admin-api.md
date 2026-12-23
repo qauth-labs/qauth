@@ -391,6 +391,31 @@ in its [`mappers` section](/reference/realm-file/#mappers): the export writes th
 plans each mapper it adds, changes or removes as the security change of `mappers.create`,
 `mappers.update` or `mappers.delete`.
 
+## Identity-provider mappers
+
+| Operation                                                                                 | `operationId`                      | What it does                                                       |
+| ----------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------ |
+| `GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers`               | `upstreamProviders.mappers.list`   | List the mappers of an upstream provider, in the order they apply. |
+| `POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers`              | `upstreamProviders.mappers.create` | Add a mapper to an upstream provider.                              |
+| `GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}`    | `upstreamProviders.mappers.get`    | Read a mapper.                                                     |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}`  | `upstreamProviders.mappers.update` | Change a mapper's name or document.                                |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}` | `upstreamProviders.mappers.delete` | Remove a mapper. The values it stored stay on their accounts.      |
+
+An [identity-provider mapper](/reference/token-mappers/#identity-provider-mappers) (#713) copies a
+claim of an upstream provider into an attribute of the accounts that sign in through it.
+`{provider}` is the provider's type: `oidc_` and its alias for a generic OpenID Connect provider,
+or the type of an installed AuthMethod plugin the realm has configured, whether the provider is
+switched on or not. The list holds the mappers an admin added; the default ones, which every
+provider starts with, are not in it.
+
+Adding, changing and removing a mapper are security operations with the effect `credential-path`:
+they need `qauth:admin:security`, the permission `upstreamProviders.mappers.security` and an
+approval, and `qauth:admin:write` changes nothing. Reading needs `upstreamProviders.mappers.read`.
+A mapper that writes an identifier, a role, a group or a verified flag is refused before an
+approval is filed (400), and one whose attribute the realm's user profile schema does not hold with
+422, for a change before its approval is filed. A change and a deletion name the mapper's ETag in
+`If-Match`; a name its provider already holds is 409, and a provider or a mapper of another realm 404. The operations on the providers themselves are still to come (#714).
+
 ## Webhook subscriptions
 
 | Operation                                                                                          | `operationId`                   | What it does                                                                                                      |

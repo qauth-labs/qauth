@@ -201,6 +201,9 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       // The token mapper operations (#704): list, add, change and remove a
       // mapper of a client or a catalog scope, and dry-run one.
       'tokenMappers',
+      // The identity-provider mapper operations (#713): list, add, change and
+      // remove a mapper of an upstream provider.
+      'upstreamProviderMappers',
     ],
   },
   signer: {

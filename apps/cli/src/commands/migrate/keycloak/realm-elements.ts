@@ -1,14 +1,16 @@
-import type { KeycloakGroup, KeycloakRealm } from './export-model';
+import type { KeycloakRealm } from './export-model';
 import type { KeycloakExport } from './read-export';
 import { elementOf, type Finding, type ReportLine } from './report';
+import { defaultRoleOf, referencesOf, shownRole } from './role-graph';
 import { isOff, type Ledger, OFF } from './rules';
-import { clearSecrets, SECRET_PLACE, secretState } from './values';
+import { clearSecrets, elementNamed, SECRET_PLACE, secretState } from './values';
 
 /**
- * What the export lists (#1337): roles, groups, users, scopes, identity
- * providers, key providers, flows and the like. The converter carries none of
- * them over yet, or by design never, and the report has a line for each. What
- * belongs to one client goes to that client's lines.
+ * What the export lists (#1337): users, identity providers, key providers,
+ * flows and the like. The converter carries none of them over yet, or by design
+ * never, and the report has a line for each. What belongs to one client goes to
+ * that client's lines. Roles and groups are in `roles-groups.ts`, client scopes
+ * in `scopes.ts` and the mappers in `mappers.ts`.
  */
 
 /** Records lines for the clients they belong to. */
@@ -20,9 +22,14 @@ export class ClientLines {
     this.#known = new Set((realm.clients ?? []).map((client) => client.clientId));
   }
 
+  /** Whether the export has the client `clientId`. */
+  has(clientId: string): boolean {
+    return this.#known.has(clientId);
+  }
+
   /** Give `line` to the client `clientId`; `false` when the export has no such client. */
   add(clientId: string, line: ReportLine): boolean {
-    if (!this.#known.has(clientId)) return false;
+    if (!this.has(clientId)) return false;
     const lines = this.#lines.get(clientId);
     if (lines === undefined) this.#lines.set(clientId, [line]);
     else lines.push(line);
@@ -38,17 +45,17 @@ export class ClientLines {
 export interface UserCount {
   readonly people: number;
   readonly federated: number;
+  /** The names of the attributes the people have. */
+  readonly attributes: ReadonlySet<string>;
   /** The roles each service account holds beside the realm's default ones, by its client. */
   readonly serviceAccountRoles: ReadonlyMap<string, readonly string[]>;
 }
 
-/** The role every user of `realm` holds, which stands for the default ones. */
-const defaultRoleOf = (realm: string): string => `default-roles-${realm.toLowerCase()}`;
-
 /** Count the users of `source`, one of its files at a time. */
 export async function countUsers(source: KeycloakExport): Promise<UserCount> {
-  const defaultRole = defaultRoleOf(source.realm.realm);
+  const defaultRole = defaultRoleOf(source.realm);
   const serviceAccountRoles = new Map<string, readonly string[]>();
+  const attributes = new Set<string>();
   let people = 0;
   let federated = 0;
   for await (const page of source.users()) {
@@ -57,18 +64,17 @@ export async function countUsers(source: KeycloakExport): Promise<UserCount> {
       const clientId = user.serviceAccountClientId;
       if (clientId === null || clientId === undefined) {
         people += 1;
+        for (const name of Object.keys(user.attributes ?? {})) attributes.add(name);
         continue;
       }
-      const roles = [
-        ...(user.realmRoles ?? []).filter((role) => role !== defaultRole),
-        ...Object.entries(user.clientRoles ?? {}).flatMap(([client, names]) =>
-          names.map((name) => `${client}/${name}`)
-        ),
-      ];
+      const roles = referencesOf({
+        realm: user.realmRoles?.filter((role) => role !== defaultRole),
+        client: user.clientRoles,
+      }).map(shownRole);
       if (roles.length > 0) serviceAccountRoles.set(clientId, roles);
     }
   }
-  return { people, federated, serviceAccountRoles };
+  return { people, federated, attributes, serviceAccountRoles };
 }
 
 const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';
@@ -118,6 +124,8 @@ interface Context {
   readonly realm: KeycloakRealm;
   readonly ledger: Ledger;
   readonly clients: ClientLines;
+  /** The secrets of the export, which no element may name. */
+  readonly secrets: readonly string[];
 }
 
 /** One line for each entry of a list of the realm, or one that says it is empty. */
@@ -145,79 +153,33 @@ const unsupported = (issue: number, detail: string): Finding => ({
   detail,
 });
 
-const ROLE = 'Roles are not converted yet.';
-
-/** The realm roles Keycloak makes for itself. */
-function ownRole(name: string, realm: string): Finding | undefined {
-  if (name === 'offline_access') {
-    return { status: 'dropped', detail: 'Keycloak’s own. QAuth has no offline sessions.' };
-  }
-  if (name === 'uma_authorization') {
-    return { status: 'dropped', detail: 'Keycloak’s own. QAuth has no user-managed access (UMA).' };
-  }
-  return name === defaultRoleOf(realm)
-    ? { status: 'dropped', detail: 'It stands for the default roles: see `defaultRole`.' }
-    : undefined;
-}
-
-function roles(context: Context): void {
-  const { realm, ledger, clients } = context;
-  if (realm.roles !== undefined) {
-    if (isOff(realm.roles)) ledger.add('roles', OFF);
-    else ledger.claim('roles');
-  }
-  for (const { name } of realm.roles?.realm ?? []) {
-    ledger.add(
-      'roles',
-      ownRole(name, realm.realm) ?? unsupported(1338, ROLE),
-      elementOf('roles.realm', name)
-    );
-  }
-  for (const [clientId, list] of Object.entries(realm.roles?.client ?? {})) {
-    for (const { name } of list) {
-      const finding = unsupported(1338, ROLE);
-      if (!clients.add(clientId, { element: elementOf('roles', name), ...finding })) {
-        ledger.add('roles', finding, elementOf(elementOf('roles.client', clientId), name));
-      }
-    }
-  }
-  if (realm['defaultRole'] !== undefined) {
-    ledger.add(
-      'defaultRole',
-      isOff(realm['defaultRole'])
-        ? OFF
-        : unsupported(1338, 'The roles every new person gets are not converted yet.')
-    );
-  }
-  if (realm['defaultGroups'] !== undefined) {
-    ledger.add(
-      'defaultGroups',
-      isOff(realm['defaultGroups'])
-        ? OFF
-        : unsupported(1338, 'The groups every new person joins are not converted yet.')
-    );
-  }
-
-  // Which roles reach the tokens of a client, or of the clients with a scope.
+/** Which roles reach the tokens of a client, or which people get a client scope. */
+function scopeMappings({ realm, ledger, clients, secrets }: Context): void {
   const scopeMapping = (
     member: 'scopeMappings' | 'clientScopeMappings',
-    mapping: { readonly client?: string | null; readonly clientScope?: string | null }
+    mapping: { readonly client?: string | null; readonly clientScope?: string | null },
+    index: number
   ): void => {
-    const finding = unsupported(
-      1340,
-      'Which roles reach the tokens is not converted yet. In QAuth, mappers say it.'
-    );
     const client = mapping.client ?? undefined;
-    if (client === undefined && mapping.clientScope === 'offline_access') {
+    if (client === undefined) {
       ledger.add(
         member,
-        { status: 'dropped', detail: 'Keycloak’s own. QAuth has no offline sessions.' },
-        elementOf(member, mapping.clientScope)
+        {
+          status: 'dropped',
+          detail: 'It says which people get this client scope: see `clientScopes`.',
+        },
+        elementNamed(member, mapping.clientScope ?? '', index, secrets)
       );
       return;
     }
-    if (client !== undefined && clients.add(client, { element: member, ...finding })) return;
-    ledger.add(member, finding, elementOf(member, client ?? mapping.clientScope ?? ''));
+    const finding: Finding = {
+      status: 'dropped',
+      detail:
+        'It says which roles may be in the app’s tokens while `fullScopeAllowed` is off. In QAuth a role is in a token only when a mapper puts it there: see `protocolMappers`, and `clientScopes` of the realm.',
+    };
+    if (!clients.add(client, { element: member, ...finding })) {
+      ledger.add(member, finding, elementOf(member, client));
+    }
   };
   for (const member of ['scopeMappings', 'clientScopeMappings'] as const) {
     const value = realm[member];
@@ -225,16 +187,9 @@ function roles(context: Context): void {
     if (isOff(value)) ledger.add(member, OFF);
     else ledger.claim(member);
     const mappings = Array.isArray(value) ? value : Object.values(value ?? {}).flat();
-    for (const mapping of mappings) scopeMapping(member, mapping);
+    mappings.forEach((mapping, index) => scopeMapping(member, mapping, index));
   }
 }
-
-/** The path of every group of a tree, `/staff/admins`. */
-const pathsOf = (groups: readonly KeycloakGroup[], parent = ''): string[] =>
-  groups.flatMap((group) => {
-    const path = `${parent}/${group.name}`;
-    return [path, ...pathsOf(group.subGroups ?? [], path)];
-  });
 
 function users(context: Context, count: UserCount, partial: boolean): void {
   const { realm, ledger, clients } = context;
@@ -321,7 +276,7 @@ const COMPONENTS: Readonly<Record<string, Finding>> = Object.freeze({
   'org.keycloak.userprofile.UserProfileProvider': {
     status: 'needs-operator',
     detail:
-      'The fields of a person’s profile do not carry over. Write the ones you need in the realm policies’ `userProfile.fields`.',
+      'The profile of a person does not carry over, but for the fields that a mapper reads: realm.json adds those. Write the others you need in the realm policies’ `userProfile.fields`.',
   },
 });
 
@@ -521,27 +476,24 @@ export function accountForElements(
   ledger: Ledger,
   clients: ClientLines,
   count: UserCount,
-  partial: boolean
+  partial: boolean,
+  secrets: readonly string[]
 ): void {
-  const context: Context = { realm, ledger, clients };
-  roles(context);
-  eachOf(
-    context,
-    'groups',
-    realm.groups === undefined ? undefined : pathsOf(realm.groups ?? []),
-    (path) => [path, unsupported(1338, 'Groups are not converted yet.')]
-  );
+  const context: Context = { realm, ledger, clients, secrets };
+  scopeMappings(context);
   users(context, count, partial);
-  eachOf(context, 'clientScopes', realm.clientScopes, ({ name }) => [
-    name,
-    unsupported(1340, 'Client scopes, with their mappers, are not converted yet.'),
-  ]);
   for (const member of ['defaultDefaultClientScopes', 'defaultOptionalClientScopes']) {
     const value = realm[member];
     if (value === undefined) continue;
     ledger.add(
       member,
-      isOff(value) ? OFF : unsupported(1340, 'The scopes of a new client are not converted yet.')
+      isOff(value)
+        ? OFF
+        : {
+            status: 'dropped',
+            detail:
+              'The scopes Keycloak gives a new client. In QAuth each client’s own entry lists its scopes.',
+          }
     );
   }
   identityProviders(context);

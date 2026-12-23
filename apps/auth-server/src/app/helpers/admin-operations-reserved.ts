@@ -475,19 +475,19 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
   reserve(
     'upstreamProviders.mappers.create',
     ['credential-path'],
-    `${ADR_019}, #714`,
+    `${ADR_019}, #713`,
     "Add a mapper to an upstream provider's claims."
   ),
   reserve(
     'upstreamProviders.mappers.update',
     ['credential-path'],
-    `${ADR_019}, #714`,
+    `${ADR_019}, #713`,
     "Change a mapper of an upstream provider's claims."
   ),
   reserve(
     'upstreamProviders.mappers.delete',
     ['credential-path'],
-    `${ADR_019}, #714`,
+    `${ADR_019}, #713`,
     "Remove a mapper of an upstream provider's claims."
   ),
   reserve(

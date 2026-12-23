@@ -200,7 +200,8 @@ counts, and never an address or a hash.
   time than checking one QAuth made. An attacker who measures that can tell
   that an address has an imported account.
 - **Nothing else comes along.** Names, roles, groups, second factors, linked
-  providers and sessions are not imported.
+  providers and sessions are not imported. An imported account joins the realm's
+  default groups, as every new account does, and holds their roles.
 - **A second factor is gone until it is set up again.** An account that needed
   one at the source signs in with its password alone here, and whoever has that
   password can set up a factor of their own first. For these accounts, require

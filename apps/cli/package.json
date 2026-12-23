@@ -5,6 +5,8 @@
   "dependencies": {
     "@qauth-labs/realm-file": "workspace:*",
     "@qauth-labs/server-config": "workspace:*",
+    "@qauth-labs/shared-claim-mappers": "workspace:*",
+    "@qauth-labs/shared-user-profile": "workspace:*",
     "@qauth-labs/shared-validation": "workspace:*",
     "zod": "catalog:"
   },

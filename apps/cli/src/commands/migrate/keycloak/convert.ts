@@ -6,8 +6,9 @@ import {
 } from '@qauth-labs/realm-file';
 
 import { CliError } from '../../../errors';
-import { type ClientEntry, clientSecrets, convertClient } from './clients';
+import { BUILT_IN_CLIENTS, clientSecrets, convertClient, type ConvertedClient } from './clients';
 import type { KeycloakRealm } from './export-model';
+import { convertMappers } from './mappers';
 import { convertPolicies } from './policies';
 import type { KeycloakExport } from './read-export';
 import {
@@ -18,8 +19,10 @@ import {
   realmSecrets,
 } from './realm-elements';
 import { realmAttributeRule, realmRule } from './realm-rules';
-import { type ClientReport, elementOf, type MigrationReport, reportOf } from './report';
+import { elementOf, type MigrationReport, reportOf } from './report';
+import { type ConvertedAccess, convertRolesAndGroups } from './roles-groups';
 import { Ledger, type RuleLookup } from './rules';
+import { convertScopes } from './scopes';
 import { clearSecrets, withholding } from './values';
 
 /** What an export becomes: the realm file, and what became of each element of the export. */
@@ -28,6 +31,8 @@ export interface Conversion {
   /** The file as `realm.json` holds it, in the format's canonical order. */
   readonly text: string;
   readonly report: MigrationReport;
+  /** The roles and groups a user of the export gets in QAuth. */
+  readonly assignmentsOf: ConvertedAccess['assignmentsOf'];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -75,10 +80,36 @@ function secretsOf(realm: KeycloakRealm): string[] {
   return [...new Set(all)].filter((secret) => !ids.has(secret));
 }
 
+/** Convert the clients of the export, in its order. */
+function convertClients({ realm, raw }: KeycloakExport, secrets: readonly string[]) {
+  const context = {
+    adminPermissionsClient: realm.adminPermissionsClient?.clientId ?? undefined,
+    isMaster: realm.realm === 'master',
+    secrets,
+  };
+  const rawClients = Array.isArray(raw['clients']) ? (raw['clients'] as unknown[]) : [];
+  const converted = new Map<string, ConvertedClient>();
+  (realm.clients ?? []).forEach((client, index) => {
+    if (converted.has(client.clientId)) {
+      throw new CliError(
+        'The export lists a clientId twice, which Keycloak never writes: export the realm again.'
+      );
+    }
+    const rawClient = rawClients[index];
+    converted.set(
+      client.clientId,
+      convertClient(client, isRecord(rawClient) ? rawClient : client, index, context)
+    );
+  });
+  return converted;
+}
+
 /**
  * Convert an export of a Keycloak realm (#1337): its settings to the realm
- * policies and its clients to `clients`, with a line for every member of the
- * realm and of each client. It calls neither Keycloak nor QAuth.
+ * policies, its clients to `clients`, its roles and groups (#1338) to `roles`
+ * and `groups`, and its client scopes and protocol mappers (#1340) to `scopes`
+ * and `mappers`, with a line for every member of the realm and of each client.
+ * It calls neither Keycloak nor QAuth.
  */
 export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conversion> {
   const { realm, raw } = source;
@@ -95,38 +126,31 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     detail: 'The name only advises: the import names the realm it goes to.',
   });
   const policies = convertPolicies(realm, ledger);
-  accountForElements(realm, ledger, clientLines, count, partial);
+  const converted = convertClients(source, secrets);
+  const clients = [...converted.values()];
+  const idsOf = (is: (client: ConvertedClient) => boolean): string[] =>
+    [...converted].filter(([, client]) => is(client)).map(([clientId]) => clientId);
+  const { roles, groups, assignmentsOf } = convertRolesAndGroups(
+    realm,
+    ledger,
+    clientLines,
+    {
+      converted: new Set(idsOf((client) => client.entry !== undefined)),
+      own: new Set([...BUILT_IN_CLIENTS, ...idsOf((client) => client.builtIn)]),
+    },
+    secrets
+  );
+  accountForElements(realm, ledger, clientLines, count, partial, secrets);
 
   // The clients' lines are in their own part of the report, and the version in its head.
   ledger.claim('clients');
   ledger.claim('keycloakVersion');
 
-  const context = {
-    adminPermissionsClient: realm.adminPermissionsClient?.clientId ?? undefined,
-    isMaster: realm.realm === 'master',
+  // A scope is open to the clients in the file, and a mapper reads both.
+  const scopes = convertScopes(realm, clients, ledger, secrets);
+  const mappers = convertMappers(realm, clients, scopes.outcomes, groups ?? [], ledger, {
+    ofPeople: count.attributes,
     secrets,
-  };
-  const rawClients = Array.isArray(raw['clients']) ? (raw['clients'] as unknown[]) : [];
-  const entries: ClientEntry[] = [];
-  const reports: ClientReport[] = [];
-  const seen = new Set<string>();
-  (realm.clients ?? []).forEach((client, index) => {
-    if (seen.has(client.clientId)) {
-      throw new CliError(
-        'The export lists a clientId twice, which Keycloak never writes: export the realm again.'
-      );
-    }
-    seen.add(client.clientId);
-    const rawClient = rawClients[index];
-    const { report, entry } = convertClient(
-      client,
-      isRecord(rawClient) ? rawClient : client,
-      index,
-      context,
-      clientLines.of(client.clientId)
-    );
-    reports.push(report);
-    if (entry !== undefined) entries.push(entry);
   });
 
   ledger.addAll(
@@ -136,7 +160,22 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     )
   );
 
-  const file = realmFileOf({ realm: realm.realm, policies, clients: entries });
+  const file = realmFileOf({
+    realm: realm.realm,
+    policies: {
+      ...policies,
+      ...(mappers.fields.length === 0 ? {} : { userProfile: { fields: mappers.fields } }),
+    },
+    ...(scopes.entries.length === 0 ? {} : { scopes: scopes.entries }),
+    clients: clients.flatMap(({ entry }) => {
+      if (entry === undefined) return [];
+      const names = scopes.ofClient.get(entry.client_id) ?? [];
+      return [names.length === 0 ? entry : { ...entry, scopes: names }];
+    }),
+    ...(mappers.entries.length === 0 ? {} : { mappers: mappers.entries }),
+    roles,
+    groups,
+  });
   return {
     file,
     text: serializeRealmFile(file),
@@ -147,7 +186,8 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
         export: partial ? 'partial' : 'full',
       },
       ledger.settle(raw, realmRule).map(withholding(secrets)),
-      reports
+      [...converted].map(([clientId, { report }]) => report(clientLines.of(clientId)))
     ),
+    assignmentsOf,
   };
 }

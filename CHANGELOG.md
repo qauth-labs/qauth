@@ -29,6 +29,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `method_not_allowed`. The realm policy schema steps to `1-rc.5`: a stored
   `signIn.stepUp.freshSignInSeconds` under 60, which nothing read, becomes 60 at
   the first boot.
+- **Identity-provider mappers** ([#713], ADR-020 §2 E, ADR-019 Decision
+  7). A realm copies the claims an upstream provider sends into the
+  attributes of the accounts that sign in through it, with the language
+  of the token mappers in the other direction: a claim path, an
+  attribute and one transform of the fixed list
+  (`upstream_provider_mappers`, migration 0121). Every provider starts
+  with mappers for `name`, `given_name`, `family_name`, `picture` and
+  `locale`. They apply at each sign-in, a new account's, a known one's
+  and that of an account the identity joins: a mapped value is stored
+  under the provider's type as its source, never verified, and only
+  where the realm's user profile schema takes it, so it replaces no
+  value of the person, an admin or another provider. No mapper writes
+  `sub`, `email`, a role, a group or a verified flag, and no mapped
+  value finds an account. The admin API lists, reads, adds, changes and
+  removes the mappers of a provider (`upstreamProviders.mappers.*`):
+  each change is a security operation with the effect `credential-path`,
+  which needs `qauth:admin:security`, the new permission
+  `upstreamProviders.mappers.security` and an approval. The providers'
+  own operations, the console screens and the realm file's section come
+  with [#714].
+- **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
+  ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
+  and each client's `scopes`. The client scopes of the export become entries of
+  the catalog with their consent text, open to the clients that had them;
+  Keycloak's internal ones are dropped, each with its reason. The attribute,
+  property, group, role and hardcoded claim mappers become token mappers, with
+  the profile fields they read. Script mappers, audience mappers and those that
+  write a claim QAuth keeps for itself are reported and not converted. The report
+  tells each client which scopes its app must now ask for: Keycloak gave its
+  default client scopes without a request, and QAuth grants only what is
+  requested.
+- **Roles and groups in `qauth migrate keycloak`** ([#1338], ADR-020 §2 D).
+  The realm file it writes now has `roles` and `groups` sections. A composite
+  role becomes a plain role, and each group that carries it carries every role
+  within it. The default roles become the default group `default-roles`, and
+  Keycloak's default groups stay default ones. A group of Keycloak's tree
+  becomes a flat group named by its path with a `:` for each `/`, so
+  `/staff/admins` is `staff:admins`, with its single-valued attributes: an app
+  that checks a group's name must learn the new one. The report has a line for
+  each, and names what nobody gets: a name QAuth does not take, or a role of a
+  client that is not in the file. People are not converted yet.
 - **DPoP at the first-party endpoint, on by default** ([#716], ADR-017
   Decisions 10 and 14, phase F3). With `DPOP_ENABLED` on,
   `POST /oauth/authorize-challenge` takes a `DPoP` proof instead of refusing the
@@ -72,8 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   export of the admin console. No secret reaches a file: the report names
   each one. Wildcard redirect URIs are refused, since QAuth compares redirect
   URIs exactly. `--strict` exits with the new code 5 when something is
-  `unsupported` or `needs-operator`. Roles, groups, identity providers, client
-  scopes, mappers and users are reported, not converted yet.
+  `unsupported` or `needs-operator`. Identity providers and users are reported,
+  not converted yet.
 - **The ceremony app's device code screens** ([#661], ADR-020 §3, ADR-019
   Decision 6). The bundled ceremony app can now approve a device
   authorization. "Enter the code from your device" takes the code in one
@@ -9420,6 +9461,7 @@ It adds migrations 0068 and 0069.
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#710]: https://github.com/qauth-labs/qauth/issues/710
 [#711]: https://github.com/qauth-labs/qauth/issues/711
+[#713]: https://github.com/qauth-labs/qauth/issues/713
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#715]: https://github.com/qauth-labs/qauth/issues/715
 [#716]: https://github.com/qauth-labs/qauth/issues/716
@@ -9542,6 +9584,8 @@ It adds migrations 0068 and 0069.
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
 [#1337]: https://github.com/qauth-labs/qauth/issues/1337
+[#1340]: https://github.com/qauth-labs/qauth/issues/1340
+[#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 

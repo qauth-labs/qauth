@@ -919,6 +919,12 @@ importers:
       '@qauth-labs/server-config':
         specifier: workspace:*
         version: link:../../libs/server/config
+      '@qauth-labs/shared-claim-mappers':
+        specifier: workspace:*
+        version: link:../../libs/shared/claim-mappers
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../libs/shared/user-profile
       '@qauth-labs/shared-validation':
         specifier: workspace:*
         version: link:../../libs/shared/validation
