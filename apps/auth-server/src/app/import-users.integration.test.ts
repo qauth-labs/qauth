@@ -661,6 +661,10 @@ describe('db:import-users (#648)', () => {
       const dry = await retire('--dry-run');
       expect(dry.code).toBe(0);
       expect(dry.output).toContain(`${held} would be retired.`);
+      // The cost the new hashes get, so the operator can compare it with the server's.
+      expect(dry.output).toMatch(
+        /PASSWORD_MEMORY_COST=\d+, PASSWORD_TIME_COST=\d+, PASSWORD_PARALLELISM=\d+\./
+      );
       expect(await pbkdf2Hashes()).toBe(held);
 
       const { code, output } = await retire();

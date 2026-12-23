@@ -443,6 +443,15 @@ async function runRetirement(
     if (realm === undefined) return IMPORT_EXIT.usage;
     lease = realm.lease;
     const lockLost = lease?.lost;
+    // Another cost than the server's would tell these accounts apart by the
+    // time a wrong password takes, and no later run changes it: say it first.
+    io.out(
+      `The new hashes cost what these settings say, which must be the server's: ${Object.entries(
+        cost.data
+      )
+        .map(([name, value]) => `${name}=${value}`)
+        .join(', ')}.`
+    );
 
     const operator = (options.operator ?? (() => hostOperator(environ)))();
     const store = createRetirementStore(server, realm.id, operator.name);
