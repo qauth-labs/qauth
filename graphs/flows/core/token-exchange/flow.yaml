@@ -31,10 +31,10 @@ summary: >-
   An AI agent that holds a user's access token exchanges it at the token endpoint for a token of its own, which names
   the user as its subject and the agent as its actor. The agent must be registered as an agent, hold the grant and
   authenticate. The subject token must be an access token of the realm, live, not revoked and issued for this agent,
-  and its user and its client must still be in good standing; an actor token is held to much the same. The new token
-  never has a scope, an audience or a lifetime the subject token does not have, no agent scope above the agent's own
-  mode, never an admin scope or the admin API, and never more than four actors. Every delegated token is recorded in
-  the event store before it is answered.
+  and its user and its client must still be in good standing; an actor token, if one is sent, must be live, not revoked
+  and of a client in good standing. The new token never has a scope, an audience or a lifetime the subject token does
+  not have, no agent scope above the agent's own mode, never an admin scope or the admin API, and never more than four
+  actors. Every delegated token is recorded in the event store before it is answered.
 
 scope:
   shows: >-
@@ -53,8 +53,9 @@ scope:
       No flow draws it yet. At any other realm that type is unsupported, as drawn here'
     - 'a request whose DPoP proof is good, or that proves the key its subject token is bound to: it goes the same ways,
       and its token is answered with token_type DPoP and bound to that key (RFC 9449 §5)'
-    - 'with HYBRID_SIGNING_ENABLED=false, or for a resource whose tokens are signed with ML-DSA itself, a token has no
-      detached signature beside it, so the answer has no access_token_pqc_signature'
+    - 'with HYBRID_SIGNING_ENABLED=false, in a realm whose key has no hybrid set yet (#1195), or for a resource whose
+      tokens are signed with ML-DSA itself, a token has no detached signature beside it, so the answer has no
+      access_token_pqc_signature'
     - 'a failure of the database in a read (the user, the clients, the resources, the scope catalog), or while the
       event of a refusal is recorded, answers 500 with the body of server_error.store'
     - "the other claims of the token: the email claims, under the email scope alone, the name of the agent, and the
@@ -118,16 +119,20 @@ context:
         the subject token is a live access token of the realm, issued for this agent, of an enabled user and an active
         client
       invalid: >-
-        it does not verify as an access token of the realm: it is expired, malformed, altered, signed by another server
-        or realm, or with a key that was retired; it is an ID token, whose typ is not at+jwt; or no ML-DSA signature
-        is stored for it, while hybrid signing is on
+        it does not verify as an access token of the realm: it is expired, malformed, altered, or signed by another
+        server or realm; its key is past its retention, was retired in an emergency (#551), or cannot be checked for
+        that now; it is an ID token, whose typ is not at+jwt; it is signed with RS256, for a resource that asked for it
+        (#1177); or no ML-DSA signature is stored for it, though its key makes one. A key that was rotated out verifies
+        until its retention ends
       noSubject: >-
         its sub is empty. No request gets this far today: QAuth signs no such token. The check stands behind the
         signature
       notAccessToken: >-
         its token_use names another use. No request gets this far today: QAuth signs no other token with the typ of an
         access token. The check stands behind the verifier
-      revoked: 'its jti is on the denylist: its client revoked it (RFC 7009), or a replay ended the grant behind it'
+      revoked: >-
+        its jti is on the denylist: its client revoked it (RFC 7009), its user signed out with it (/auth/logout), or a
+        replay ended the grant behind it
       otherAudience: "its aud does not hold the agent's client_id: it was issued for another"
       dpopOff: 'it is bound to a DPoP key, and DPoP has been turned off since'
       proofMissing: 'it is bound to a DPoP key, and the request has no proof'
@@ -417,9 +422,9 @@ states:
   verifyingSubjectToken:
     title: Verify the subject token
     description: >-
-      verifyOwnAccessToken: the signature with the keys of the realm of the request, the typ at+jwt, the issuer and the
-      end of the token, to the second; with hybrid signing on, its stored ML-DSA signature too. A store that cannot be
-      read fails the exchange, and never passes the token.
+      verifyOwnAccessToken: the signature with the keys of the realm of the request, the issuer and the end of the
+      token, to the second; a typ other than at+jwt is refused, and a token with none passes. With hybrid signing on,
+      its stored ML-DSA signature too. A store that cannot be read fails the exchange, and never passes the token.
     source: apps/auth-server/src/app/routes/oauth/token.ts:3260
     invoke: { external: accessTokenVerifier }
     on:
@@ -455,8 +460,9 @@ states:
   verifyingActorToken:
     title: Verify the actor token
     description: >-
-      As the subject token. Its user, its audience and its DPoP key are not looked at, as nothing of it reaches the new
-      token: the act claim names the agent that authenticated, not what this token says.
+      As the subject token. Its user, its audience and its DPoP key are not looked at, and it need not be the agent's
+      own, as nothing of it reaches the new token: the act claim names the agent that authenticated, not what this token
+      says.
     source: apps/auth-server/src/app/routes/oauth/token.ts:3300
     invoke: { external: accessTokenVerifier }
     on:
@@ -480,8 +486,9 @@ states:
   readingDenylist:
     title: Look for the tokens on the denylist
     description: >-
-      The jti of the subject token and then that of the actor token. The verifier does not read the denylist, so
-      without this step a revoked token would give a new one that is not revoked.
+      The jti of the subject token and then that of the actor token. The verifier does not read the denylist, so without
+      this step a revoked token would give a new one that is not revoked. Withdrawing the user's consent or revoking the
+      refresh token puts no access token on it, so a subject token stays good for an exchange until it ends.
     source: apps/auth-server/src/app/routes/oauth/token.ts:3315
     invoke: { external: accessTokenDenylist }
     on:
@@ -631,8 +638,9 @@ states:
     description: >-
       As for every grant (core.token, checkingAudience): the APIs of QAuth itself are for the clients that list them
       (assertReservedAudiencesListed); a registered resource must be approved, and names the algorithm its tokens are
-      signed with (accessTokenSigningFor). It is the agent that must list them, whatever client the subject token was
-      issued to.
+      signed with (accessTokenSigningFor). It is the agent that must list an API of QAuth, or a resource with an
+      algorithm of its own, whatever client the subject token was issued to. It need not list any other resource, and
+      the clients a registered resource is open to (#1087) are not asked about: the subject token's audience decides.
     source: apps/auth-server/src/app/routes/oauth/token.ts:3523
     always:
       - guard: adminAudienceWithoutKey
@@ -668,7 +676,9 @@ states:
     description: >-
       A scope of the account or the developer API that the agent's own allowlist lacks, and one the scope catalog of the
       realm (#702) does not open to the agent, are left out of the token. When that leaves nothing, the exchange is
-      refused. The allowlist of the agent is asked about no other scope.
+      refused. The allowlist of the agent is asked about no other scope. A scope a registered resource defines (#1087)
+      stays too, even where the token no longer names that resource or the resource is not open to the agent: the code
+      and refresh token grants leave it out (withoutUngrantedResourceScopes), and this one does not.
     source: apps/auth-server/src/app/routes/oauth/token.ts:3547
     always:
       - guard: familyScopes

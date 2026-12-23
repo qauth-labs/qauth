@@ -14,8 +14,9 @@
 # The flow has one event, one request; a scenario changes it with `request`. Only QAuth can make a subject token, so
 # the setup gets a real one: it writes an authorization code into the store, as /oauth/authorize would leave it (the
 # `code…` vars), and redeems it. What is wrong with a token is then done to it: it is revoked, left to expire, or its
-# user, its client or a resource is changed in the database after it was issued. A teardown undoes each change. A
-# scenario refused before any token is read sends a text that is no token, and its `given` says `good` all the same.
+# user, its client or a resource is changed in the database after it was issued. A teardown undoes each change
+# but one: the clients of `sql.secret` keep its secret, which is public. A scenario refused before any token is read
+# sends a text that is no token, and its `given` says `good` all the same.
 #
 # The scenarios need no order. One that disables a user makes the user first, as the database keeps when a user or a
 # client was cut off, for good; one that suspends the client token-exchange-suspended first waits until its last

@@ -110,4 +110,5 @@ actions:
     note: >-
       It checks nothing: core.token-exchange has checked the agent, the subject token and what may be issued before. The
       subject token stays as it was, so an agent may exchange it again. No refresh token comes with the new one, and it
-      is not recorded against the grant behind the subject token: ending that grant leaves it good until it expires.
+      is not recorded against the subject token or the grant behind it: revoking the one or ending the other leaves the
+      new token good until it expires.
