@@ -37,6 +37,7 @@ export const OAUTH_ERROR_CODES = {
   invalid_client_metadata: 'RFC 7591 §3.2.2',
   invalid_redirect_uri: 'RFC 7591 §3.2.2',
   invalid_dpop_proof: 'RFC 9449 §12.2',
+  use_dpop_nonce: 'RFC 9449 §12.2',
   authorization_pending: 'RFC 8628 §3.5',
   slow_down: 'RFC 8628 §3.5',
   expired_token: 'RFC 8628 §3.5',

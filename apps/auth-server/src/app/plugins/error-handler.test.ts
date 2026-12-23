@@ -17,6 +17,7 @@ import {
   TemporarilyUnavailableError,
   UnauthorizedClientError,
   UniqueConstraintError,
+  UseDpopNonceError,
   WeakPasswordError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
@@ -953,6 +954,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       app.post('/token', OAUTH, async () => {
         throw new InvalidDpopProofError();
       });
+      app.post('/nonce', OAUTH, async () => {
+        throw new UseDpopNonceError('fresh-1');
+      });
       app.get('/resource-proof', OAUTH, async () => {
         throw new InvalidDpopProofError(undefined, { atResource: true });
       });
@@ -968,6 +972,15 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       expect(response.statusCode).toBe(400);
       expect(response.json()).toEqual({ error: 'invalid_dpop_proof' });
       expect(response.headers['www-authenticate']).toBeUndefined();
+      await app.close();
+    });
+
+    it('answers use_dpop_nonce with a 400 OAuth body and one DPoP-Nonce header (RFC 9449 §8)', async () => {
+      const app = await buildDpopApp(true);
+      const response = await app.inject({ method: 'POST', url: '/nonce' });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({ error: 'use_dpop_nonce' });
+      expect(response.headers['dpop-nonce']).toBe('fresh-1');
       await app.close();
     });
 

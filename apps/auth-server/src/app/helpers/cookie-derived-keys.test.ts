@@ -17,16 +17,21 @@ import {
   cookieDerivedKeyRing,
   createCookieDerivedKeyRing,
 } from './cookie-derived-keys';
+import { DPOP_NONCE_HMAC_LABEL } from './dpop-nonces';
 import { createServerDigests, createServerEmailCodeDigest } from './password-attempts';
 
 const REALM = '00000000-0000-4000-8000-000000000001';
 
 describe('the derived cookie keys (#497)', () => {
   it('names the labels the signer derives keys for, and no other', () => {
-    // The sign-in engine's digests ask for these; the signer refuses any other.
-    expect([IDENTIFIER_HMAC_LABEL, END_USER_IP_HMAC_LABEL, EMAIL_CODE_HMAC_LABEL]).toEqual([
-      ...COOKIE_DERIVED_KEY_LABELS,
-    ]);
+    // The sign-in engine's digests and the DPoP nonces ask for these; the
+    // signer refuses any other.
+    expect([
+      IDENTIFIER_HMAC_LABEL,
+      END_USER_IP_HMAC_LABEL,
+      EMAIL_CODE_HMAC_LABEL,
+      DPOP_NONCE_HMAC_LABEL,
+    ]).toEqual([...COOKIE_DERIVED_KEY_LABELS]);
   });
 
   it('reads a realm key once a minute per label, and shares a read in flight', async () => {

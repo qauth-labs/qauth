@@ -8,6 +8,7 @@ import {
   NotFoundError,
   TemporarilyUnavailableError,
   UniqueConstraintError,
+  UseDpopNonceError,
   WeakPasswordError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -635,6 +636,11 @@ export default fp(async function (fastify: FastifyInstance, options: ErrorHandle
           'WWW-Authenticate',
           `DPoP error="invalid_dpop_proof"${dpopAlgs === undefined ? '' : `, algs="${dpopAlgs}"`}`
         );
+      }
+
+      // RFC 9449 §8 (#716): the nonce the client's next proof must carry.
+      if (error instanceof UseDpopNonceError) {
+        reply.header('DPoP-Nonce', error.nonce);
       }
 
       // RFC 6749 §5.2: if the client attempted Basic auth, the 401 response

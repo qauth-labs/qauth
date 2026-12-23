@@ -7,10 +7,11 @@ import type { FastifyInstance } from 'fastify';
  * THE KEYS DERIVED FROM A REALM'S COOKIE KEY, AS THIS PROCESS HOLDS THEM
  * (ADR-017 Decision 7, ADR-019 Decision 9, issue #497).
  *
- * The failure ladder's identifier and end-user IP digests and the emailed
- * code's digest are HMACs under keys derived from the realm's current cookie
- * secret, one per label. The signer derives them (`getCookieDerivedKey`) and
- * hands them to every role that makes those digests, `api` among them, which
+ * The failure ladder's identifier and end-user IP digests, the emailed code's
+ * digest and the realm's DPoP nonces (`dpop-nonces.ts`) are HMACs under keys
+ * derived from the realm's current cookie secret, one per label. The signer
+ * derives them (`getCookieDerivedKey`) and hands them to every role that makes
+ * those digests, `api` among them, which
  * may not hold the cookie secret itself: the derived keys make no cookie.
  * Every process of a realm so keys an account the same way, whichever role
  * serves the route.
