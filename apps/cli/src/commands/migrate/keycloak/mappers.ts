@@ -3,19 +3,28 @@ import {
   type ClaimMapper,
   type ClaimPath,
   type ConstantValue,
+  foldClaimName,
   isReservedClaim,
   MAX_TOKEN_MAPPERS_PER_ATTACHMENT,
   type TokenMapper,
   type TokenTarget,
 } from '@qauth-labs/shared-claim-mappers';
 import type { ProfileField } from '@qauth-labs/shared-user-profile';
+import { systemScope } from '@qauth-labs/shared-validation';
 
 import type { ConvertedClient } from './clients';
 import type { KeycloakClient, KeycloakProtocolMapper, KeycloakRealm } from './export-model';
 import { attributesOf, ProfileFields } from './profile-fields';
 import { elementOf, type Finding, type ReportLine } from './report';
 import { type Ledger, OFF } from './rules';
-import { type CarriedClient, isCarried, type ScopeOutcome, signsPeopleIn } from './scopes';
+import {
+  type CarriedClient,
+  isCarried,
+  isStock,
+  noted,
+  type ScopeOutcome,
+  signsPeopleIn,
+} from './scopes';
 import { cut, elementNamed, filled, holdsSecret, textsOf } from './values';
 
 /**
@@ -84,6 +93,27 @@ const SETS_ITSELF: Finding = {
   detail:
     'QAuth sets this claim itself, and no mapper writes it. An app that reads another value there needs a change.',
 };
+const KEEPS_CLAIM: Finding = {
+  status: 'dropped',
+  detail:
+    'QAuth keeps this claim for itself: it sets it or leaves it out by rules of its own, and no mapper writes it. An app that reads another value there needs a change.',
+};
+/** The mapper of every stock realm that no rule of QAuth stands in for. */
+const NO_VERIFIED_PHONE: Finding = {
+  status: 'dropped',
+  detail:
+    'QAuth verifies no phone number, so no token of it says that one is, and no mapper writes this claim. An app that reads it needs a change.',
+};
+const SOME_ACCESS_TOKENS: Finding = {
+  status: 'needs-operator',
+  detail:
+    'Some of the clients that have this scope use lightweight access tokens, and Keycloak writes this claim to the access tokens of some of the clients and not of the others. A mapper of a scope in QAuth writes it for each of them. Put the mapper on the clients that need it in Keycloak, and convert again.',
+};
+const NOT_FOR_EVERYBODY: Finding = {
+  status: 'needs-operator',
+  detail:
+    'QAuth gives the scope `openid` to every client that people sign in to, and only some of them have it here, so more apps would get this claim. Put the mapper on the clients that need it in Keycloak, and convert again.',
+};
 const NO_ORGANIZATIONS: Finding = {
   status: 'unsupported',
   detail: 'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
@@ -101,7 +131,7 @@ const UNKNOWN_MAPPER: Finding = {
 const UNDECLARED: Finding = {
   status: 'dropped',
   detail:
-    'One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not have, so it writes nothing.',
+    'One of Keycloak’s own mappers, for an attribute that the realm’s user profile does not declare, and that no person and no group of the export has, so it writes nothing for them. An export without its people cannot show that one of them has it.',
 };
 const WRITES_NOTHING: Finding = {
   status: 'dropped',
@@ -229,18 +259,40 @@ export function claimPathOf(name: string): string[] {
   return path;
 }
 
-/** Where a mapper writes. Keycloak takes the ID token's setting for userinfo when it has none. */
-function tokensOf(config: Config): TokenTarget[] {
+/**
+ * The setting that says whether a mapper writes to the access tokens of a
+ * client: one that uses lightweight access tokens has another.
+ */
+const accessSettingOf = ({ client }: CarriedClient): string =>
+  client.attributes?.['client.use.lightweight.access.token.enabled'] === 'true'
+    ? 'lightweight.claim'
+    : 'access.token.claim';
+
+/**
+ * Where a mapper writes for `clients`; `undefined` when it writes to the
+ * access tokens of some of them alone. Keycloak takes the ID token's setting
+ * for userinfo when it has none.
+ */
+function tokensOf(
+  config: Config,
+  clients: readonly CarriedClient[]
+): readonly TokenTarget[] | undefined {
   const isOn = (name: string): boolean => config(name) === 'true';
+  const access = new Set(clients.map((client) => isOn(accessSettingOf(client))));
+  if (access.size > 1) return undefined;
   const id = isOn('id.token.claim');
   return [
-    ...(isOn('access.token.claim') ? (['access_token'] as const) : []),
+    ...(access.has(true) ? (['access_token'] as const) : []),
     ...(id ? (['id_token'] as const) : []),
     ...((config('userinfo.token.claim') === undefined ? id : isOn('userinfo.token.claim'))
       ? (['userinfo'] as const)
       : []),
   ];
 }
+
+/** Whether Keycloak writes the claim to its answer about a token too: as to the access token, by default. */
+const isIntrospected = (config: Config): boolean =>
+  (config('introspection.token.claim') ?? config('access.token.claim')) === 'true';
 
 /** Whether every role of a person may be in the client's tokens. Keycloak's default follows consent. */
 const hasFullScope = ({ fullScopeAllowed, consentRequired }: KeycloakClient): boolean =>
@@ -279,11 +331,16 @@ class MapperConversion {
   /** The names taken, by what the mapper is on. */
   readonly #names = new Map<string, Set<string>>();
 
-  constructor(realm: KeycloakRealm, clients: readonly CarriedClient[], secrets: readonly string[]) {
+  constructor(
+    realm: KeycloakRealm,
+    clients: readonly CarriedClient[],
+    ofPeople: ReadonlySet<string>,
+    secrets: readonly string[]
+  ) {
     this.#realm = realm;
     this.#secrets = secrets;
     this.#clients = new Map(clients.map((client) => [client.entry.client_id, client]));
-    this.#hasAttribute = attributesOf(realm);
+    this.#hasAttribute = attributesOf(realm, ofPeople);
   }
 
   get result(): ConvertedMappers {
@@ -318,12 +375,12 @@ class MapperConversion {
         return [];
       case 'own':
         return this.#each(
-          mappers.filter(({ name }) => !ownMappers.includes(name ?? '')),
+          mappers.filter((mapper) => !isStock(mapper, ownMappers)),
           parent,
           () => ({
             status: 'needs-operator',
             detail:
-              'A mapper of your own on a scope of Keycloak’s that does not carry over. Put it on a client or on another scope in Keycloak, and convert again.',
+              'A mapper of your own, or one of Keycloak’s that was changed, on a scope of Keycloak’s that does not carry over. If an app needs its claim, put it on a client or on another scope in Keycloak, and convert again.',
           })
         );
       case 'left-out':
@@ -331,12 +388,20 @@ class MapperConversion {
           status: 'dropped',
           detail: 'Its scope is not in realm.json.',
         }));
-      case 'carried':
-        return this.#each(mappers, parent, (mapper) =>
-          clients.length === 0
-            ? { status: 'dropped', detail: 'No client of realm.json has its scope.' }
-            : this.#convert(mapper, { to: { scope: scope.name }, clients })
-        );
+      case 'carried': {
+        const forSome =
+          scope.name === 'openid' &&
+          [...this.#clients.values()].some(
+            (client) => signsPeopleIn(client) && !clients.includes(client)
+          );
+        return this.#each(mappers, parent, (mapper) => {
+          if (clients.length === 0) {
+            return { status: 'dropped', detail: 'No client of realm.json has its scope.' };
+          }
+          if (forSome) return NOT_FOR_EVERYBODY;
+          return this.#convert(mapper, { to: { scope: scope.name }, clients });
+        });
+      }
     }
   }
 
@@ -398,7 +463,13 @@ class MapperConversion {
         this.#fields.add(outcome.attribute, definition.attribute);
       }
     }
-    return outcome.finding;
+    return noted(outcome.finding, [
+      'scope' in attachment.to &&
+        systemScope(attachment.to.scope) !== undefined &&
+        'Every client of the realm may ask for this scope, one that registers itself too.',
+      isIntrospected((name) => filled(mapper.config?.[name])) &&
+        'QAuth’s answer about a token (introspection) holds no claim of a mapper, so an API that asks there does not get it.',
+    ]);
   }
 
   /** A name QAuth takes for a mapper that Keycloak calls `name`: one line, and none of `taken`. */
@@ -420,13 +491,13 @@ class MapperConversion {
     const other = OTHER_MAPPERS.get(type);
     if (other !== undefined) return { finding: other };
 
-    const tokens = tokensOf(config);
+    const tokens = tokensOf(config, attachment.clients);
     if (type === 'oidc-address-mapper') return this.#address(config, tokens);
     const rule = this.#ruleFor(type);
     const isAudience = type === 'oidc-audience-mapper';
     if (rule === undefined && !isAudience) return { finding: UNKNOWN_MAPPER };
-    if (tokens.length === 0) {
-      return config('introspection.token.claim') === 'true'
+    if (tokens?.length === 0) {
+      return isIntrospected(config)
         ? left(
             'unsupported',
             'Keycloak writes it only in its answer about a token (introspection), and no mapper of QAuth writes there. No issue adds it.'
@@ -438,8 +509,12 @@ class MapperConversion {
     const claim = claimPathOf(config('claim.name') ?? '');
     const [top] = claim;
     if (top === undefined) return { finding: WRITES_NOTHING };
+    if (foldClaimName(top) === foldClaimName('phone_number_verified')) {
+      return { finding: NO_VERIFIED_PHONE };
+    }
     // Keycloak writes no `session_state` for a mapper either.
-    if (isReservedClaim(top) || top === 'session_state') return { finding: SETS_ITSELF };
+    if (isReservedClaim(top) || top === 'session_state') return { finding: KEEPS_CLAIM };
+    if (tokens === undefined) return { finding: SOME_ACCESS_TOKENS };
     return rule({ mapper, claim, tokens, config, attachment });
   }
 
@@ -537,9 +612,9 @@ class MapperConversion {
     };
   }
 
-  #address(config: Config, tokens: readonly TokenTarget[]): Outcome {
+  #address(config: Config, tokens: readonly TokenTarget[] | undefined): Outcome {
     const parts = ADDRESS_PARTS.map((part) => config(`user.attribute.${part}`) ?? part);
-    if (tokens.length === 0 || !parts.some((part) => this.#hasAttribute(part))) {
+    if (tokens?.length === 0 || !parts.some((part) => this.#hasAttribute(part))) {
       return { finding: UNDECLARED };
     }
     return left(
@@ -550,14 +625,28 @@ class MapperConversion {
 
   #group({ claim, tokens, config }: ClaimSource): Outcome {
     const isPath = config('full.path') === 'true';
+    // An export without the member does not say.
+    const groups = this.#realm.groups;
+    const isNested =
+      groups === undefined || (groups ?? []).some((group) => (group.subGroups ?? []).length > 0);
+    const finding: Pick<Finding, 'status' | 'detail'> = isNested
+      ? {
+          status: 'needs-operator',
+          detail: `A \`group\` mapper, which writes each group by its name in QAuth: its path, with \`:\` for each \`/\`. Keycloak writes \`${isPath ? '/staff/admins' : 'admins'}\` here where QAuth writes \`staff:admins\`, so what reads the claim must learn the new names. Keycloak writes only the groups a person was put in. In QAuth a person in \`staff:admins\` is in \`staff\` too, and the claim has both, so what lets in \`staff\` lets in everybody in a group within it. Check that before the import.`,
+        }
+      : isPath
+        ? {
+            status: 'changed',
+            detail:
+              'A `group` mapper, which writes each group by its name in QAuth. Keycloak writes `/staff` here where QAuth writes `staff`, so what reads the claim must learn the new names.',
+          }
+        : {
+            status: 'mapped',
+            detail: 'A `group` mapper, which writes each group by its name in QAuth.',
+          };
     return {
       definitions: [{ definition: { type: 'group', claim, tokens: [...tokens] } }],
-      finding: {
-        status: 'changed',
-        target: TARGET,
-        issue: 1338,
-        detail: `A \`group\` mapper, which writes each group by its name in QAuth: its path, with \`:\` for each \`/\`. Keycloak writes \`${isPath ? '/staff/admins' : 'admins'}\` here where QAuth writes \`staff:admins\`, so what reads the claim must learn the new names. A person in a group within another is in both, and both are in the claim.`,
-      },
+      finding: { ...finding, target: TARGET, issue: 1338 },
     };
   }
 
@@ -660,11 +749,11 @@ class MapperConversion {
     };
   }
 
-  #audience(config: Config, tokens: readonly TokenTarget[]): Outcome {
+  #audience(config: Config, tokens: readonly TokenTarget[] | undefined): Outcome {
     const client = config('included.client.audience');
     const audience = client ?? config('included.custom.audience');
     if (audience === undefined) return { finding: WRITES_NOTHING };
-    if (!tokens.includes('access_token')) {
+    if (tokens?.includes('access_token') === false) {
       return left(
         'dropped',
         'An ID token of QAuth is for the app alone, so it has no other `aud`.',
@@ -712,16 +801,20 @@ class MapperConversion {
   }
 }
 
-/** Convert the mappers of `clients` and of the client scopes, with their lines. */
+/**
+ * Convert the mappers of `clients` and of the client scopes, with their lines.
+ * `ofPeople` names the attributes that people of the export have.
+ */
 export function convertMappers(
   realm: KeycloakRealm,
   clients: readonly ConvertedClient[],
   scopes: readonly ScopeOutcome[],
   ledger: Ledger,
+  ofPeople: ReadonlySet<string>,
   secrets: readonly string[]
 ): ConvertedMappers {
   const carried = clients.filter(isCarried);
-  const conversion = new MapperConversion(realm, carried, secrets);
+  const conversion = new MapperConversion(realm, carried, ofPeople, secrets);
   for (const client of carried) client.lines.addAll('protocolMappers', conversion.client(client));
   for (const scope of scopes) ledger.addAll('clientScopes', conversion.scope(scope));
   return conversion.result;

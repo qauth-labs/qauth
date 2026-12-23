@@ -22,11 +22,12 @@ const TYPES = {
   constant: 'oidc-hardcoded-claim-mapper',
 } as const;
 
-/** The settings of a mapper that writes the claim `claim` to every token. */
+/** The settings of a mapper that writes the claim `claim` to every token, and not to the introspection answer. */
 const writes = (claim: string, more: Record<string, string> = {}): Record<string, string> => ({
   'access.token.claim': 'true',
   'id.token.claim': 'true',
   'userinfo.token.claim': 'true',
+  'introspection.token.claim': 'false',
   'claim.name': claim,
   'jsonType.label': 'String',
   ...more,
@@ -241,7 +242,7 @@ describe('a mapper that writes a claim QAuth sets itself', () => {
         expect(mappers, type).toBeUndefined();
         expect(line, type).toMatchObject({
           status: 'dropped',
-          detail: expect.stringContaining('sets this claim itself'),
+          detail: expect.stringContaining('keeps this claim for itself'),
         });
       }
     }
@@ -260,18 +261,126 @@ describe('a mapper that writes a claim QAuth sets itself', () => {
   );
 });
 
+it('says that QAuth verifies no phone number', async () => {
+  const { mappers, line } = await convertMapper(
+    TYPES.attribute,
+    writes('phone_number_verified', { 'user.attribute': 'phoneNumberVerified' })
+  );
+  expect(mappers).toBeUndefined();
+  expect(line).toMatchObject({
+    status: 'dropped',
+    detail: expect.stringContaining('verifies no phone number'),
+  });
+});
+
 describe('a group mapper', () => {
+  const nested = [{ name: 'staff', subGroups: [{ name: 'admins' }] }];
+
   it.each([
     ['true', 'Keycloak writes `/staff/admins` here'],
     ['false', 'Keycloak writes `admins` here'],
-  ])('becomes one, and says what differs with full.path %s', async (path, words) => {
-    const { definition, line } = await convertMapper(
+  ])(
+    'becomes one, and warns that a person is in the outer group too, with full.path %s',
+    async (path, words) => {
+      // An export without its groups does not say that none is within another.
+      for (const realm of [{ groups: nested }, {}]) {
+        const { definition, line } = await convertMapper(
+          TYPES.group,
+          writes('groups', { 'full.path': path }),
+          realm
+        );
+        expect(definition).toEqual({ type: 'group', claim: ['groups'], tokens: EVERY_TOKEN });
+        expect(line).toMatchObject({ status: 'needs-operator' });
+        expect(line?.detail).toContain(words);
+        expect(line?.detail).toContain(
+          'what lets in `staff` lets in everybody in a group within it'
+        );
+      }
+    }
+  );
+
+  it.each([
+    ['true', 'changed'],
+    ['false', 'mapped'],
+  ])('of groups with none within them is %s for full.path: %s', async (path, status) => {
+    const { mappers, line } = await convertMapper(
       TYPES.group,
-      writes('groups', { 'full.path': path })
+      writes('groups', { 'full.path': path }),
+      { groups: [{ name: 'staff', subGroups: [] }] }
     );
-    expect(definition).toEqual({ type: 'group', claim: ['groups'], tokens: EVERY_TOKEN });
-    expect(line).toMatchObject({ status: 'changed', detail: expect.stringContaining(words) });
+    expect(mappers).toHaveLength(1);
+    expect(line?.status).toBe(status);
   });
+});
+
+describe('a client with lightweight access tokens', () => {
+  const light = { attributes: { 'client.use.lightweight.access.token.enabled': 'true' } };
+  const team = (more: Record<string, string>) =>
+    writes('team', { 'user.attribute': 'team', ...more });
+
+  it('gets in its access token what Keycloak put in the lightweight one, and no more', async () => {
+    const out = await convertMapper(TYPES.attribute, team({}), { client: light });
+    expect(out.definition).toMatchObject({ tokens: ['id_token', 'userinfo'] });
+    const kept = await convertMapper(
+      TYPES.attribute,
+      team({ 'lightweight.claim': 'true', 'access.token.claim': 'false' }),
+      { client: light }
+    );
+    expect(kept.definition).toMatchObject({ tokens: EVERY_TOKEN });
+  });
+
+  it('gets no mapper whose claim is in no token of it', async () => {
+    const access = { 'id.token.claim': 'false', 'userinfo.token.claim': 'false' };
+    const { mappers, line } = await convertMapper(TYPES.attribute, team(access), { client: light });
+    expect(mappers).toBeUndefined();
+    expect(line?.status).toBe('dropped');
+    const asked = await convertMapper(
+      TYPES.attribute,
+      team({ ...access, 'introspection.token.claim': 'true' }),
+      { client: light }
+    );
+    expect(asked.mappers).toBeUndefined();
+    expect(asked.line?.status).toBe('unsupported');
+  });
+
+  it('keeps a mapper of a scope out when another client of the scope has full tokens', async () => {
+    const convert = (config: Record<string, string>) =>
+      convertRealm({
+        clientScopes: [{ name: 'api', protocolMappers: [mapper(TYPES.attribute, config)] }],
+        clients: [
+          { ...APP, defaultClientScopes: ['api'] },
+          { ...APP, ...light, clientId: 'light', defaultClientScopes: ['api'] },
+        ],
+      });
+    const mixed = await convert(team({}));
+    expect(mixed.file.mappers).toBeUndefined();
+    expect(realmLine(mixed, 'clientScopes["api"].protocolMappers["m"]')).toMatchObject({
+      status: 'needs-operator',
+      detail: expect.stringContaining('lightweight access tokens'),
+    });
+    const both = await convert(team({ 'lightweight.claim': 'true' }));
+    expect(both.file.mappers).toHaveLength(1);
+  });
+});
+
+it('says that no answer about a token holds the claim of a mapper, when Keycloak’s did', async () => {
+  const constant = (introspection: Record<string, string> = {}) =>
+    convertMapper(TYPES.constant, {
+      'claim.name': 'plan',
+      'claim.value': 'gold',
+      'access.token.claim': 'true',
+      ...introspection,
+    });
+  // On when it is not set, as for the access token.
+  for (const config of [undefined, { 'introspection.token.claim': 'true' }]) {
+    const { mappers, line } = await constant(config);
+    expect(mappers).toHaveLength(1);
+    expect(line).toMatchObject({
+      status: 'changed',
+      detail: expect.stringContaining('introspection'),
+    });
+  }
+  expect((await constant({ 'introspection.token.claim': 'false' })).line?.status).toBe('mapped');
 });
 
 describe('a mapper of realm roles', () => {
@@ -517,12 +626,55 @@ describe('the mappers of a client scope', () => {
   });
 
   it('go with a scope of Keycloak’s own, but for one the operator added', async () => {
-    const own = mapper(TYPES.realmRole, writes('realm_access.roles'), 'realm roles');
+    const own = mapper(
+      TYPES.realmRole,
+      { 'claim.name': 'realm_access.roles', 'access.token.claim': 'true', multivalued: 'true' },
+      'realm roles'
+    );
     const result = await convert({ name: 'roles', protocolMappers: [own, team] });
     expect(result.file.mappers).toBeUndefined();
     const parent = 'clientScopes["roles"].protocolMappers';
     expect(realmLine(result, `${parent}["realm roles"]`)).toBeUndefined();
     expect(realmLine(result, `${parent}["team"]`)?.status).toBe('needs-operator');
+  });
+
+  it.each([
+    ['another claim', { 'claim.name': 'roles' }],
+    ['another token', { 'id.token.claim': 'true' }],
+    ['another name for each role', { 'usermodel.realmRoleMapping.rolePrefix': 'acme_' }],
+  ])('have a line when Keycloak’s own was changed: %s', async (_, change) => {
+    const config = { 'claim.name': 'realm_access.roles', 'access.token.claim': 'true', ...change };
+    const changed = mapper(TYPES.realmRole, config, 'realm roles');
+    const result = await convert({ name: 'roles', protocolMappers: [changed] });
+    expect(realmLine(result, 'clientScopes["roles"].protocolMappers["realm roles"]')).toMatchObject(
+      { status: 'needs-operator', detail: expect.stringContaining('was changed') }
+    );
+  });
+
+  it('of openid stay out when an app that signs people in does not have the scope', async () => {
+    const other = { ...APP, clientId: 'other' };
+    const openid = { name: 'openid', protocolMappers: [team] };
+    const holder = { ...APP, defaultClientScopes: ['openid'] };
+    const some = await convert(openid, { clients: [holder, other] });
+    expect(some.file.mappers).toBeUndefined();
+    expect(realmLine(some, 'clientScopes["openid"].protocolMappers["team"]')?.status).toBe(
+      'needs-operator'
+    );
+    const all = await convert(openid, {
+      clients: [holder, { ...other, defaultClientScopes: ['openid'] }],
+    });
+    expect(all.file.mappers).toHaveLength(1);
+  });
+
+  it('say that any app may ask for a scope that every realm has', async () => {
+    const words = 'one that registers itself too';
+    const line = async (name: string) =>
+      realmLine(
+        await convert({ name, protocolMappers: [team] }),
+        `clientScopes["${name}"].protocolMappers["team"]`
+      );
+    expect((await line('profile'))?.detail).toContain(words);
+    expect((await line('api:read'))?.detail).not.toContain(words);
   });
 
   describe('that Keycloak made for an attribute', () => {
@@ -546,6 +698,43 @@ describe('the mappers of a client scope', () => {
         expect(result.file.mappers).toBeUndefined();
         expect(realmLine(result, element)?.status).toBe('dropped');
       }
+    });
+
+    it.each([
+      ['a person', { users: [{ username: 'jo', attributes: { nickname: ['J'] } }] }],
+      [
+        'a group',
+        { groups: [{ name: 'a', subGroups: [{ name: 'b', attributes: { nickname: ['J'] } }] }] },
+      ],
+      [
+        'a directory',
+        {
+          components: {
+            'org.keycloak.storage.UserStorageProvider': [
+              {
+                providerId: 'ldap',
+                subComponents: {
+                  'org.keycloak.storage.ldap.mappers.LDAPStorageMapper': [
+                    { config: { 'user.model.attribute': ['nickname'] } },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+      [
+        'a store of people this converter does not know',
+        {
+          components: {
+            'org.keycloak.storage.UserStorageProvider': [{ providerId: 'acme-store' }],
+          },
+        },
+      ],
+    ])('are carried over when it may come from %s', async (_, realm) => {
+      const result = await convert({ name: 'profile', protocolMappers: [nickname] }, realm);
+      expect(result.file.mappers).toHaveLength(1);
+      expect(realmLine(result, element)?.status).toBe('changed');
     });
 
     it.each([
@@ -612,7 +801,7 @@ describe('what a mapper is on', () => {
       }
     );
     expect(mappers?.map((entry) => entry.name)).toEqual(['mapper']);
-    expect(clientLine(result, 'app', 'protocolMappers[0]')?.status).toBe('changed');
+    expect(clientLine(result, 'app', 'protocolMappers[0]')?.status).toBe('needs-operator');
     expect(JSON.stringify(result)).not.toContain('pw-in-clear');
   });
 });

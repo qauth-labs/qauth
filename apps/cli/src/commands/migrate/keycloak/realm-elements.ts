@@ -2,7 +2,7 @@ import type { KeycloakGroup, KeycloakRealm } from './export-model';
 import type { KeycloakExport } from './read-export';
 import { elementOf, type Finding, type ReportLine } from './report';
 import { isOff, type Ledger, OFF } from './rules';
-import { clearSecrets, SECRET_PLACE, secretState } from './values';
+import { clearSecrets, elementNamed, SECRET_PLACE, secretState } from './values';
 
 /**
  * What the export lists (#1337): roles, groups, users, identity providers, key
@@ -39,6 +39,8 @@ export class ClientLines {
 export interface UserCount {
   readonly people: number;
   readonly federated: number;
+  /** The names of the attributes the people have. */
+  readonly attributes: ReadonlySet<string>;
   /** The roles each service account holds beside the realm's default ones, by its client. */
   readonly serviceAccountRoles: ReadonlyMap<string, readonly string[]>;
 }
@@ -50,6 +52,7 @@ const defaultRoleOf = (realm: string): string => `default-roles-${realm.toLowerC
 export async function countUsers(source: KeycloakExport): Promise<UserCount> {
   const defaultRole = defaultRoleOf(source.realm.realm);
   const serviceAccountRoles = new Map<string, readonly string[]>();
+  const attributes = new Set<string>();
   let people = 0;
   let federated = 0;
   for await (const page of source.users()) {
@@ -58,6 +61,7 @@ export async function countUsers(source: KeycloakExport): Promise<UserCount> {
       const clientId = user.serviceAccountClientId;
       if (clientId === null || clientId === undefined) {
         people += 1;
+        for (const name of Object.keys(user.attributes ?? {})) attributes.add(name);
         continue;
       }
       const roles = [
@@ -69,7 +73,7 @@ export async function countUsers(source: KeycloakExport): Promise<UserCount> {
       if (roles.length > 0) serviceAccountRoles.set(clientId, roles);
     }
   }
-  return { people, federated, serviceAccountRoles };
+  return { people, federated, attributes, serviceAccountRoles };
 }
 
 const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';
@@ -119,6 +123,8 @@ interface Context {
   readonly realm: KeycloakRealm;
   readonly ledger: Ledger;
   readonly clients: ClientLines;
+  /** The secrets of the export, which no element may name. */
+  readonly secrets: readonly string[];
 }
 
 /** One line for each entry of a list of the realm, or one that says it is empty. */
@@ -162,7 +168,7 @@ function ownRole(name: string, realm: string): Finding | undefined {
 }
 
 function roles(context: Context): void {
-  const { realm, ledger, clients } = context;
+  const { realm, ledger, clients, secrets } = context;
   if (realm.roles !== undefined) {
     if (isOff(realm.roles)) ledger.add('roles', OFF);
     else ledger.claim('roles');
@@ -202,7 +208,8 @@ function roles(context: Context): void {
   // Which roles reach the tokens of a client, or which people get a client scope.
   const scopeMapping = (
     member: 'scopeMappings' | 'clientScopeMappings',
-    mapping: { readonly client?: string | null; readonly clientScope?: string | null }
+    mapping: { readonly client?: string | null; readonly clientScope?: string | null },
+    index: number
   ): void => {
     const client = mapping.client ?? undefined;
     if (client === undefined) {
@@ -212,7 +219,7 @@ function roles(context: Context): void {
           status: 'dropped',
           detail: 'It says which people get this client scope: see `clientScopes`.',
         },
-        elementOf(member, mapping.clientScope ?? '')
+        elementNamed(member, mapping.clientScope ?? '', index, secrets)
       );
       return;
     }
@@ -231,7 +238,7 @@ function roles(context: Context): void {
     if (isOff(value)) ledger.add(member, OFF);
     else ledger.claim(member);
     const mappings = Array.isArray(value) ? value : Object.values(value ?? {}).flat();
-    for (const mapping of mappings) scopeMapping(member, mapping);
+    mappings.forEach((mapping, index) => scopeMapping(member, mapping, index));
   }
 }
 
@@ -527,9 +534,10 @@ export function accountForElements(
   ledger: Ledger,
   clients: ClientLines,
   count: UserCount,
-  partial: boolean
+  partial: boolean,
+  secrets: readonly string[]
 ): void {
-  const context: Context = { realm, ledger, clients };
+  const context: Context = { realm, ledger, clients, secrets };
   roles(context);
   eachOf(
     context,

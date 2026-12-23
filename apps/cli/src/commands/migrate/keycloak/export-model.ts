@@ -93,22 +93,36 @@ export const clientModel = z.looseObject({
 /** `GroupRepresentation`: a tree. */
 export interface KeycloakGroup {
   readonly name: string;
+  readonly attributes?: Readonly<Record<string, unknown>> | null;
   readonly subGroups?: readonly KeycloakGroup[] | null;
 }
 
 const groupModel: z.ZodType<KeycloakGroup> = z.lazy(() =>
-  z.looseObject({ name: z.string(), subGroups: z.array(groupModel).nullish() })
+  z.looseObject({
+    name: z.string(),
+    attributes: z.record(z.string(), z.unknown()).nullish(),
+    subGroups: z.array(groupModel).nullish(),
+  })
 );
 
-/** `UserRepresentation`, as far as the report counts users. */
+/** `UserRepresentation`, as far as the report counts users and the mappers read the names of attributes. */
 const userModel = z.looseObject({
   serviceAccountClientId: text(),
   realmRoles: texts(),
   clientRoles: z.record(z.string(), z.array(z.string())).nullish(),
+  attributes: z.record(z.string(), z.unknown()).nullish(),
 });
 
 /** `ComponentExportRepresentation`: a key provider, a user federation provider and the like. */
-const componentModel = z.looseObject({ name: text(), providerId: text(), config: multiMap() });
+const componentModel = z.looseObject({
+  name: text(),
+  providerId: text(),
+  config: multiMap(),
+  // The mappers of a directory, each a component of the same shape.
+  subComponents: z
+    .record(z.string(), z.array(z.looseObject({ config: multiMap() })).nullable())
+    .nullish(),
+});
 
 const scopeMappingModel = z.looseObject({ client: text(), clientScope: text(), roles: texts() });
 

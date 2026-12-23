@@ -9,7 +9,12 @@ import {
 } from '@qauth-labs/shared-validation';
 
 import type { ClientEntry, ConvertedClient } from './clients';
-import type { KeycloakClient, KeycloakClientScope, KeycloakRealm } from './export-model';
+import type {
+  KeycloakClient,
+  KeycloakClientScope,
+  KeycloakProtocolMapper,
+  KeycloakRealm,
+} from './export-model';
 import { elementOf, type Finding } from './report';
 import { type Ledger, OFF, UNKNOWN_MEMBER } from './rules';
 import { elementNamed, filled, holdsSecret } from './values';
@@ -37,6 +42,25 @@ export const signsPeopleIn = ({ entry }: CarriedClient): boolean =>
 /** A `scopes` entry, before the realm file's parser reads it. */
 export type ScopeEntry = Pick<RealmFileScope, 'scope' | 'text' | 'clients'>;
 
+/** A mapper as Keycloak makes it: its types, one per version, and the settings that say what it writes. */
+interface StockMapper {
+  readonly types: readonly string[];
+  /** A setting that is off, or that a new realm has not, is blank. */
+  readonly config: Readonly<Record<string, string>>;
+}
+type StockMappers = Readonly<Record<string, StockMapper>>;
+
+/** Whether `mapper` is one of `stock` as Keycloak made it, so that its scope's line speaks for it. */
+export function isStock(mapper: KeycloakProtocolMapper, stock: StockMappers): boolean {
+  const name = mapper.name ?? '';
+  const own = Object.hasOwn(stock, name) ? stock[name] : undefined;
+  if (own === undefined || !own.types.includes(mapper.protocolMapper ?? '')) return false;
+  return Object.entries(own.config).every(([setting, value]) => {
+    const set = filled(mapper.config?.[setting]) ?? '';
+    return (set === 'false' ? '' : set) === value;
+  });
+}
+
 /** A client scope of the export, and what its mappers may do. */
 export interface ScopeOutcome {
   readonly scope: KeycloakClientScope;
@@ -50,8 +74,8 @@ export interface ScopeOutcome {
   readonly fate: 'carried' | 'own' | 'left-out' | 'foreign';
   /** The clients of `realm.json` that have it. */
   readonly clients: readonly CarriedClient[];
-  /** The names of the mappers Keycloak makes with it. */
-  readonly ownMappers: readonly string[];
+  /** The mappers Keycloak makes with it, by name. */
+  readonly ownMappers: StockMappers;
 }
 
 export interface ConvertedScopes {
@@ -75,17 +99,41 @@ const PERSONAL: ReadonlySet<string> = new Set([...SYSTEM, ...STANDARD_TEXTS.keys
 
 interface OwnScope {
   readonly detail: string;
-  readonly mappers: readonly string[];
+  readonly mappers: StockMappers;
 }
 
+const REALM_ROLES = 'oidc-usermodel-realm-role-mapper';
+const SESSION_NOTE = 'oidc-usersessionmodel-note-mapper';
+/** The settings of a role mapper of Keycloak's own that writes to the access token alone. */
+const ACCESS_TOKEN_ALONE = { 'id.token.claim': '', 'userinfo.token.claim': '' };
+
 /** The scopes Keycloak makes for its own use, with the mappers it gives them. */
-const OWN_SCOPES: ReadonlyMap<string, OwnScope> = new Map([
+const OWN_SCOPES: ReadonlyMap<string, OwnScope> = new Map<string, OwnScope>([
   [
     'roles',
     {
       detail:
         'Keycloak’s own: it puts every role of a person in the claims `realm_access` and `resource_access`. In QAuth a role is in a token only when a mapper of the realm puts it there. If an app or an API reads the realm roles there, give the client a `role` mapper with the claim `["realm_access", "roles"]`, in `mappers`.',
-      mappers: ['realm roles', 'client roles', 'audience resolve'],
+      mappers: {
+        'realm roles': {
+          types: [REALM_ROLES],
+          config: {
+            ...ACCESS_TOKEN_ALONE,
+            'claim.name': 'realm_access.roles',
+            'usermodel.realmRoleMapping.rolePrefix': '',
+          },
+        },
+        'client roles': {
+          types: ['oidc-usermodel-client-role-mapper'],
+          config: {
+            ...ACCESS_TOKEN_ALONE,
+            'claim.name': 'resource_access.${client_id}.roles',
+            'usermodel.clientRoleMapping.clientId': '',
+            'usermodel.clientRoleMapping.rolePrefix': '',
+          },
+        },
+        'audience resolve': { types: ['oidc-audience-resolve-mapper'], config: {} },
+      },
     },
   ],
   [
@@ -93,21 +141,26 @@ const OWN_SCOPES: ReadonlyMap<string, OwnScope> = new Map([
     {
       detail:
         'Keycloak’s own: the claim `allowed-origins`, for its app adapters. QAuth takes browser origins in `CORS_ORIGIN`.',
-      mappers: ['allowed web origins'],
+      mappers: {
+        'allowed web origins': { types: ['oidc-allowed-origins-mapper'], config: {} },
+      },
     },
   ],
   [
     'acr',
     {
       detail: 'Keycloak’s own, for the claim `acr`, which QAuth sets itself.',
-      mappers: ['acr loa level'],
+      mappers: { 'acr loa level': { types: ['oidc-acr-mapper'], config: {} } },
     },
   ],
   [
     'basic',
     {
       detail: 'Keycloak’s own, for the claims `sub` and `auth_time`, which QAuth sets itself.',
-      mappers: ['sub', 'auth_time'],
+      mappers: {
+        sub: { types: ['oidc-sub-mapper'], config: {} },
+        auth_time: { types: [SESSION_NOTE], config: { 'claim.name': 'auth_time' } },
+      },
     },
   ],
   [
@@ -115,14 +168,28 @@ const OWN_SCOPES: ReadonlyMap<string, OwnScope> = new Map([
     {
       detail:
         'Keycloak’s own, for MicroProfile apps: the user name as `upn` and the realm roles as `groups`. QAuth has no user names. A `role` mapper with the claim `["groups"]` gives the roles.',
-      mappers: ['upn', 'groups'],
+      mappers: {
+        upn: {
+          types: ['oidc-usermodel-attribute-mapper', 'oidc-usermodel-property-mapper'],
+          config: { 'claim.name': 'upn', 'user.attribute': 'username' },
+        },
+        groups: {
+          types: [REALM_ROLES],
+          config: { 'claim.name': 'groups', 'usermodel.realmRoleMapping.rolePrefix': '' },
+        },
+      },
     },
   ],
   [
     'organization',
     {
       detail: 'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
-      mappers: ['organization'],
+      mappers: {
+        organization: {
+          types: ['oidc-organization-membership-mapper'],
+          config: { 'claim.name': 'organization' },
+        },
+      },
     },
   ],
   [
@@ -130,12 +197,19 @@ const OWN_SCOPES: ReadonlyMap<string, OwnScope> = new Map([
     {
       detail:
         'Keycloak’s own, for the tokens of an app itself: its `client_id`, which QAuth sets itself, and the address its request came from, which QAuth puts in no token.',
-      mappers: ['Client ID', 'Client Host', 'Client IP Address'],
+      mappers: {
+        'Client ID': { types: [SESSION_NOTE], config: { 'claim.name': 'client_id' } },
+        'Client Host': { types: [SESSION_NOTE], config: { 'claim.name': 'clientHost' } },
+        'Client IP Address': { types: [SESSION_NOTE], config: { 'claim.name': 'clientAddress' } },
+      },
     },
   ],
   [
     'kc-admin-api',
-    { detail: 'Keycloak’s own, for its admin API.', mappers: ['admin-api-audience'] },
+    {
+      detail: 'Keycloak’s own, for its admin API.',
+      mappers: { 'admin-api-audience': { types: ['oidc-audience-mapper'], config: {} } },
+    },
   ],
 ]);
 
@@ -234,7 +308,7 @@ function consentText(
 }
 
 /** `finding`, with each note that something works differently. */
-function noted(finding: Finding, notes: readonly (string | false)[]): Finding {
+export function noted(finding: Finding, notes: readonly (string | false)[]): Finding {
   const said = notes.filter((note): note is string => note !== false);
   if (said.length === 0) return finding;
   const status = finding.status === 'mapped' ? 'changed' : finding.status;
@@ -325,7 +399,7 @@ class ScopeConversion {
   #scope(
     scope: KeycloakClientScope
   ): Pick<ScopeOutcome, 'fate' | 'clients' | 'ownMappers'> & { readonly finding: Finding } {
-    const out = { clients: [], ownMappers: [] };
+    const out = { clients: [], ownMappers: {} };
     if ((filled(scope.protocol) ?? 'openid-connect') !== 'openid-connect') {
       const detail = 'A scope of another protocol than OpenID Connect, with its mappers.';
       return { ...out, fate: 'foreign', finding: { status: 'dropped', detail } };
@@ -366,7 +440,7 @@ class ScopeConversion {
         !isSystem &&
         'More clients have it than a scope can list, so it is open to `any_client`: a client gets it when its own `scopes` hold it.',
     ]);
-    return { fate: 'carried', clients, ownMappers: [], finding };
+    return { fate: 'carried', clients, ownMappers: {}, finding };
   }
 
   scopes(ledger: Ledger): ScopeOutcome[] {
@@ -378,10 +452,11 @@ class ScopeConversion {
       const { finding, ...outcome } = this.#scope(scope);
       ledger.add('clientScopes', finding, element);
       if (outcome.fate === 'carried') {
-        for (const name of Object.keys(scope.attributes ?? {})) {
-          if (isKnownAttribute(name)) continue;
-          ledger.add('clientScopes', UNKNOWN_MEMBER, `${element}.${elementOf('attributes', name)}`);
-        }
+        Object.keys(scope.attributes ?? {}).forEach((name, place) => {
+          if (isKnownAttribute(name)) return;
+          const member = elementNamed('attributes', name, place, this.#secrets);
+          ledger.add('clientScopes', UNKNOWN_MEMBER, `${element}.${member}`);
+        });
       }
       return { scope, element, ...outcome };
     });
@@ -392,12 +467,18 @@ class ScopeConversion {
   }
 }
 
-const NOT_IN_FILE =
-  'None of these is in realm.json: the realm’s part of the report says why, at `clientScopes`.';
-
 /** What an app that signs nobody in learns of its scopes. */
 const MACHINE_ONLY =
   'A scope that speaks of a person, such as `profile`, is not among its scopes: nobody signs in to this client.';
+
+/** Why the client gets none of the scopes `names`. */
+function whyNone(names: readonly string[], people: boolean): string {
+  const why = 'realm.json: the realm’s part of the report says why, at `clientScopes`.';
+  if (people || !names.some((name) => PERSONAL.has(name))) return `None of these is in ${why}`;
+  return names.every((name) => PERSONAL.has(name))
+    ? MACHINE_ONLY
+    : `${MACHINE_ONLY} The others are not in ${why}`;
+}
 
 /**
  * The `scopes` of a client's entry, with the client's lines. Keycloak puts
@@ -447,7 +528,9 @@ function scopesOfClient(
   } else if (client.defaultClientScopes !== undefined) {
     lines.add(
       'defaultClientScopes',
-      defaults.length === 0 ? OFF : { status: 'dropped', ...list, detail: NOT_IN_FILE }
+      defaults.length === 0
+        ? OFF
+        : { status: 'dropped', ...list, detail: whyNone(defaults, people) }
     );
   }
   if (client.optionalClientScopes !== undefined) {
@@ -463,7 +546,11 @@ function scopesOfClient(
           }
         : optionals.length === 0
           ? OFF
-          : { status: 'dropped', value: optionals.join(' '), detail: NOT_IN_FILE }
+          : {
+              status: 'dropped',
+              value: optionals.join(' '),
+              detail: whyNone(optionals, people),
+            }
     );
   }
   // A scope of the operator's own that the app loses is a line of its own.

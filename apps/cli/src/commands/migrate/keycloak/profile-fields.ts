@@ -6,7 +6,7 @@ import {
 } from '@qauth-labs/shared-user-profile';
 import { z } from 'zod';
 
-import type { KeycloakRealm } from './export-model';
+import type { KeycloakGroup, KeycloakRealm } from './export-model';
 
 /**
  * The attributes of a person that a mapper reads (#1340): in QAuth, a field of
@@ -23,16 +23,44 @@ const userProfileModel = z.looseObject({
   unmanagedAttributePolicy: z.string().nullish(),
 });
 
+/** The component of a directory, or of another store of people. */
+const USER_STORAGE_PROVIDER = 'org.keycloak.storage.UserStorageProvider';
+/** The setting of a directory's mapper that names the attribute it writes. */
+const DIRECTORY_ATTRIBUTE = 'user.model.attribute';
+/** The stores that write an attribute through such a mapper alone. */
+const KNOWN_STORES: ReadonlySet<string | null | undefined> = new Set(['ldap', 'kerberos']);
+
+/** The names of the attributes the groups of a tree have. */
+const groupAttributes = (groups: readonly KeycloakGroup[]): string[] =>
+  groups.flatMap((group) => [
+    ...Object.keys(group.attributes ?? {}),
+    ...groupAttributes(group.subGroups ?? []),
+  ]);
+
 /**
- * Whether people of `realm` may have the attribute `name`: its user profile
- * declares it, or takes any. An export that holds no profile has Keycloak's
- * default one, which declares none beside the name, the address and the user name.
+ * Whether a mapper of `realm` may find the attribute `name`. Keycloak reads
+ * what a person has, and then what their groups have, and asks no user
+ * profile. So it may when the profile declares it or takes any, when a person
+ * (`ofPeople`) or a group of the export has it, or when a directory writes it.
+ * An export that holds no profile has Keycloak's default one, which declares
+ * none beside the name, the address and the user name.
  */
-export function attributesOf(realm: KeycloakRealm): (name: string) => boolean {
+export function attributesOf(
+  realm: KeycloakRealm,
+  ofPeople: ReadonlySet<string>
+): (name: string) => boolean {
   const configs = (realm.components?.[USER_PROFILE_PROVIDER] ?? []).flatMap(
     ({ config }) => config?.[USER_PROFILE_CONFIG] ?? []
   );
-  const declared = new Set<string>();
+  const declared = new Set<string>([...ofPeople, ...groupAttributes(realm.groups ?? [])]);
+  for (const store of realm.components?.[USER_STORAGE_PROVIDER] ?? []) {
+    if (!KNOWN_STORES.has(store.providerId)) return () => true;
+    for (const { config } of Object.values(store.subComponents ?? {}).flatMap(
+      (list) => list ?? []
+    )) {
+      for (const name of config?.[DIRECTORY_ATTRIBUTE] ?? []) if (name !== null) declared.add(name);
+    }
+  }
   // Keycloak keeps the language a person chose as this attribute.
   if (realm.internationalizationEnabled === true) declared.add('locale');
   for (const config of configs) {

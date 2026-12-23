@@ -287,9 +287,10 @@ describe.each(EXPORTS)(
         department: 'changed',
         'orders-audience': 'needs-operator',
         'realm roles': 'changed',
-        'order roles': 'mapped',
-        tenant: 'mapped',
-        'approval limit': 'mapped',
+        // Carried over whole, but for the introspection answer.
+        'order roles': 'changed',
+        tenant: 'changed',
+        'approval limit': 'changed',
         // It writes `email`, which QAuth sets itself.
         login: 'dropped',
         // A script.

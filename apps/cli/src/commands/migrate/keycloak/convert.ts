@@ -98,7 +98,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     detail: 'The name only advises: the import names the realm it goes to.',
   });
   const policies = convertPolicies(realm, ledger);
-  accountForElements(realm, ledger, clientLines, count, partial);
+  accountForElements(realm, ledger, clientLines, count, partial, secrets);
 
   // The clients' lines are in their own part of the report, and the version in its head.
   ledger.claim('clients');
@@ -132,7 +132,14 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
   });
   // A scope is open to the clients in the file, and a mapper reads both.
   const scopes = convertScopes(realm, clients, ledger, secrets);
-  const mappers = convertMappers(realm, clients, scopes.outcomes, ledger, secrets);
+  const mappers = convertMappers(
+    realm,
+    clients,
+    scopes.outcomes,
+    ledger,
+    count.attributes,
+    secrets
+  );
 
   ledger.addAll(
     'attributes',

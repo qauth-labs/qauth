@@ -172,10 +172,15 @@ describe('a scope of the operator’s own', () => {
   );
 
   it('names an attribute the converter does not know, and not its value', async () => {
-    const { result } = await convertScope({ 'acme.plan': 'gold-in-clear', 'gui.order': '1' });
-    const element = 'clientScopes["api:read"].attributes["acme.plan"]';
-    expect(realmLine(result, element)?.status).toBe('needs-operator');
-    expect(JSON.stringify(result)).not.toContain('gold-in-clear');
+    const { result } = await convertScope({
+      'acme.plan': 'gold-in-clear',
+      'gui.order': '1',
+      'https://user:pw-in-clear@api.example': 'x',
+    });
+    const element = 'clientScopes["api:read"].attributes';
+    expect(realmLine(result, `${element}["acme.plan"]`)?.status).toBe('needs-operator');
+    expect(realmLine(result, `${element}[2]`)?.status).toBe('needs-operator');
+    expect(JSON.stringify(result)).not.toContain('in-clear');
   });
 
   it.each(['agent:readonly', 'qauth:admin:read', 'Profile', 'api:*', 'api:{id}', 'x'.repeat(256)])(
@@ -206,8 +211,12 @@ describe('a scope of the operator’s own', () => {
 
   it('stays out when its name holds a password, and no output names it', async () => {
     const name = 'https://user:pw-in-clear@api.example/read';
-    const { result, client } = await convertScope({}, { name });
+    const { result, client } = await convertScope(
+      { 'https://user:pw-in-clear@api.example/a': 'x' },
+      { name, scopeMappings: [{ clientScope: name, roles: ['staff'] }] }
+    );
     expect(client?.scopes).toEqual(['openid']);
+    expect(realmLine(result, 'scopeMappings[0]')?.status).toBe('dropped');
     expect(realmLine(result, 'clientScopes[0]')?.status).toBe('needs-operator');
     expect(clientLine(result, 'app', 'defaultClientScopes[0]')?.status).toBe('needs-operator');
     expect(JSON.stringify(result)).not.toContain('pw-in-clear');
@@ -311,6 +320,22 @@ describe('the scopes of a client', () => {
       status: 'changed',
       value: 'api:read',
     });
+  });
+
+  it.each([
+    [['profile', 'email'], false],
+    [['profile', 'roles'], true],
+  ])('say that, of the optional ones too: %j', async (optionalClientScopes, others) => {
+    const result = await convertRealm({
+      clientScopes,
+      clients: [{ ...MACHINE, defaultClientScopes: ['api:read'], optionalClientScopes }],
+    });
+    const line = clientLine(result, 'job', 'optionalClientScopes');
+    expect(line?.status).toBe('dropped');
+    expect(line?.detail).toContain('nobody signs in to this client');
+    // `profile` is in realm.json, so the line never says that none of them is.
+    expect(line?.detail).not.toContain('None of these');
+    expect(line?.detail.includes('The others are not in realm.json')).toBe(others);
   });
 
   it('ask the operator for one when an app of its own is left with none', async () => {

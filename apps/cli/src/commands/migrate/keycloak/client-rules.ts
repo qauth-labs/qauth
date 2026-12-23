@@ -195,7 +195,8 @@ const CLIENT_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   }),
   'client.use.lightweight.access.token.enabled': whenSet({
     status: 'dropped',
-    detail: 'QAuth has one kind of access token.',
+    detail:
+      'QAuth has one kind of access token. The mappers write to it what Keycloak wrote to the lightweight one: see `protocolMappers`, and `clientScopes` of the realm.',
   }),
   'tls.client.certificate.bound.access.tokens': whenSet({
     status: 'unsupported',
