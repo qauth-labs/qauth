@@ -142,7 +142,7 @@ states:
     description: >-
       The sign-in proved every factor it needs, verified the address, and replaced the password where an update was due
       (flows/core/sign-in, rule 8). The engine read the account again after the last of them.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4710
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4829
     on:
       FACTORS_DONE:
         target: checkingSetupMfa
@@ -154,7 +154,7 @@ states:
       setup_mfa is met by a usable authenticator app, or by a passkey where the engine signs in with passkeys: then it
       is cleared and asks nothing. Otherwise the TOTP set-up is asked for, on a transport that serves it; any other is
       redirected, as the MFA policy's set-up is.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4722
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4841
     always:
       - guard: mfaOwed and mfaMet
         target: clearingSetupMfa
@@ -174,7 +174,7 @@ states:
       The totp_setup step of flows/core/totp, with no alternative: the secret drawn and sealed, its first valid code,
       and, for the first second factor of a password-only account, its mailbox proved; the binding replaces any TOTP
       the account holds, a disabled one included, and the account's first set of recovery codes follows later.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4376
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4492
     invoke: { flow: core.totp }
     on:
       DONE:
@@ -197,7 +197,7 @@ states:
       Through the engine's RequiredActionStore port, which the server wires to the repository: the account's setup_mfa
       row is removed. An engine built without the port clears nothing, and the action stays listed until a sign-in
       with it clears it; the sign-in goes on either way.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4735
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4856
     invoke: { external: requiredActions }
     on:
       DONE:
@@ -215,7 +215,7 @@ states:
       registration with no skip is asked for: the realm's switch for the optional offer does not apply, as an admin
       asked for it. A transport that cannot serve the registration is redirected, and a factor too old to bind one ends
       the transaction, as the TOTP set-up's does.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4737
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4861
     always:
       - guard: passkeyOwed and passkeyMet
         target: clearingSetupPasskey
@@ -237,7 +237,7 @@ states:
     description: >-
       The webauthn_create step of flows/core/passkey with optional false: the page offers no way past it. The ceremony
       names the account by its password credential's address, or by none.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4116
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4229
     response:
       kind: step
       body:
@@ -264,7 +264,7 @@ states:
       A credential round on the limiters; the port verifies the registration with user verification and binds it,
       queueing the binding notice. A first passkey of a password-only account needs its address proved, as the
       optional offer's does (ADR-017 Decision 8).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4179
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4292
     invoke: { external: passkeys }
     on:
       DONE:
@@ -282,7 +282,7 @@ states:
     title: Clear setup_passkey
     description: >-
       Through the RequiredActionStore port, as setup_mfa is cleared: the account's setup_passkey row is removed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4748
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4872
     invoke: { external: requiredActions }
     on:
       DONE:
@@ -299,7 +299,7 @@ states:
     description: >-
       Nothing the admin required is owed any more: the sign-in goes on to the person's own enrolment, the optional
       passkey offer (made to no account that bound one here), the recovery codes and the completion (flows/core/sign-in).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4777
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4901
 
   redirected:
     type: final

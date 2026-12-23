@@ -1306,7 +1306,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:134
+    source: apps/admin-console/src/components/sign-in-settings.tsx:173
   signInNotEnforced:
     type: text
     component: Text
@@ -1344,7 +1344,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:154
+    source: apps/admin-console/src/components/sign-in-settings.tsx:188
   methodPasskeyBox:
     type: field
     component: Checkbox
@@ -1364,7 +1364,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:155
+    source: apps/admin-console/src/components/sign-in-settings.tsx:189
   methodWalletBox:
     type: field
     component: Checkbox
@@ -1384,7 +1384,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:156
+    source: apps/admin-console/src/components/sign-in-settings.tsx:190
   methodUpstreamBox:
     type: field
     component: Checkbox
@@ -1404,7 +1404,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:157
+    source: apps/admin-console/src/components/sign-in-settings.tsx:191
   passkeyFirstBox:
     type: field
     component: Checkbox
@@ -1424,7 +1424,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:163
+    source: apps/admin-console/src/components/sign-in-settings.tsx:201
   mfaSection:
     type: text
     component: Heading
@@ -1443,7 +1443,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:176
+    source: apps/admin-console/src/components/sign-in-settings.tsx:214
   mfaBody:
     type: text
     component: Text
@@ -1461,7 +1461,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:176
+    source: apps/admin-console/src/components/sign-in-settings.tsx:214
   mfaSelect:
     type: field
     component: Select
@@ -1481,7 +1481,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:178
+    source: apps/admin-console/src/components/sign-in-settings.tsx:216
   stepUpSection:
     type: text
     component: Heading
@@ -1500,7 +1500,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:200
+    source: apps/admin-console/src/components/sign-in-settings.tsx:238
   freshSignInField:
     type: field
     component: TextField
@@ -1520,7 +1520,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:204
+    source: apps/admin-console/src/components/sign-in-settings.tsx:242
   passkeysSection:
     type: text
     component: Heading
@@ -1539,7 +1539,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:220
+    source: apps/admin-console/src/components/sign-in-settings.tsx:258
   rpIdFact:
     type: text
     component: Text
@@ -1557,7 +1557,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:224
+    source: apps/admin-console/src/components/sign-in-settings.tsx:262
   rpIdLockFact:
     type: text
     component: Text
@@ -1575,7 +1575,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:237
+    source: apps/admin-console/src/components/sign-in-settings.tsx:275
   rpIdLockValue:
     type: text
     component: Text
@@ -1593,7 +1593,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:237
+    source: apps/admin-console/src/components/sign-in-settings.tsx:275
   userVerificationFact:
     type: text
     component: Text
@@ -1611,7 +1611,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:248
+    source: apps/admin-console/src/components/sign-in-settings.tsx:286
   totpSection:
     type: text
     component: Heading
@@ -1630,7 +1630,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:256
+    source: apps/admin-console/src/components/sign-in-settings.tsx:294
   totpAlgorithmFact:
     type: text
     component: Text
@@ -1648,7 +1648,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:260
+    source: apps/admin-console/src/components/sign-in-settings.tsx:298
   totpDigitsFact:
     type: text
     component: Text
@@ -1666,7 +1666,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:267
+    source: apps/admin-console/src/components/sign-in-settings.tsx:305
   totpPeriodFact:
     type: text
     component: Text
@@ -1684,7 +1684,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:274
+    source: apps/admin-console/src/components/sign-in-settings.tsx:312
   totpPeriodValue:
     type: text
     component: Text
@@ -1702,7 +1702,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:274
+    source: apps/admin-console/src/components/sign-in-settings.tsx:312
   fixedMark:
     type: text
     component: Text
@@ -1720,7 +1720,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:80
+    source: apps/admin-console/src/components/sign-in-settings.tsx:82
   factsBody:
     type: text
     component: Text
@@ -1738,7 +1738,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:220
+    source: apps/admin-console/src/components/sign-in-settings.tsx:258
 
   # The password policy screen (#696): no composition rule and no expiry, which the screen says.
   passwordSection:
@@ -1759,7 +1759,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:315
+    source: apps/admin-console/src/components/sign-in-settings.tsx:353
   passwordSectionBody:
     type: text
     component: Text
@@ -1777,7 +1777,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:318
+    source: apps/admin-console/src/components/sign-in-settings.tsx:356
   noComposition:
     type: text
     component: Text
@@ -1795,7 +1795,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:319
+    source: apps/admin-console/src/components/sign-in-settings.tsx:357
   noExpiry:
     type: text
     component: Text
@@ -1813,7 +1813,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:320
+    source: apps/admin-console/src/components/sign-in-settings.tsx:358
   minLengthField:
     type: field
     component: TextField
@@ -1833,7 +1833,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:325
+    source: apps/admin-console/src/components/sign-in-settings.tsx:363
   minScoreField:
     type: field
     component: TextField
@@ -1853,7 +1853,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:340
+    source: apps/admin-console/src/components/sign-in-settings.tsx:378
   breachListSelect:
     type: field
     component: Select
@@ -1873,7 +1873,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:355
+    source: apps/admin-console/src/components/sign-in-settings.tsx:393
 
   # The brute-force screen (#696): the thresholds within the floor, the bot challenge, and what the server fixes.
   bruteForceSection:
@@ -1894,7 +1894,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:413
+    source: apps/admin-console/src/components/sign-in-settings.tsx:451
   bruteForceSectionBody:
     type: text
     component: Text
@@ -1912,7 +1912,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:413
+    source: apps/admin-console/src/components/sign-in-settings.tsx:451
   lockoutEnabledBox:
     type: field
     component: Checkbox
@@ -1932,7 +1932,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:417
+    source: apps/admin-console/src/components/sign-in-settings.tsx:455
   maxAttemptsField:
     type: field
     component: TextField
@@ -1952,7 +1952,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:430
+    source: apps/admin-console/src/components/sign-in-settings.tsx:468
   windowField:
     type: field
     component: TextField
@@ -1972,7 +1972,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:445
+    source: apps/admin-console/src/components/sign-in-settings.tsx:483
   lockoutField:
     type: field
     component: TextField
@@ -1992,7 +1992,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:460
+    source: apps/admin-console/src/components/sign-in-settings.tsx:498
   challengeSection:
     type: text
     component: Heading
@@ -2011,7 +2011,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:476
+    source: apps/admin-console/src/components/sign-in-settings.tsx:514
   challengeAtSignUpBox:
     type: field
     component: Checkbox
@@ -2031,7 +2031,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:480
+    source: apps/admin-console/src/components/sign-in-settings.tsx:518
   difficultyField:
     type: field
     component: TextField
@@ -2051,7 +2051,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:493
+    source: apps/admin-console/src/components/sign-in-settings.tsx:531
   providerFact:
     type: text
     component: Text
@@ -2069,7 +2069,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:508
+    source: apps/admin-console/src/components/sign-in-settings.tsx:546
   providerValue:
     type: text
     component: Text
@@ -2087,7 +2087,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:508
+    source: apps/admin-console/src/components/sign-in-settings.tsx:546
   fixedSection:
     type: text
     component: Heading
@@ -2106,7 +2106,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:524
+    source: apps/admin-console/src/components/sign-in-settings.tsx:562
   floorFact:
     type: text
     component: Text
@@ -2124,7 +2124,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:528
+    source: apps/admin-console/src/components/sign-in-settings.tsx:566
   floorValue:
     type: text
     component: Text
@@ -2146,7 +2146,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:528
+    source: apps/admin-console/src/components/sign-in-settings.tsx:566
   ladderFact:
     type: text
     component: Text
@@ -2164,7 +2164,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:539
+    source: apps/admin-console/src/components/sign-in-settings.tsx:577
   ladderValue:
     type: text
     component: Text
@@ -2182,7 +2182,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:539
+    source: apps/admin-console/src/components/sign-in-settings.tsx:577
 
   # The environment posture screen (#696): tightening saves at once, loosening steps up.
   environmentSection:
@@ -2203,7 +2203,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:576
+    source: apps/admin-console/src/components/sign-in-settings.tsx:614
   environmentSectionBody:
     type: text
     component: Text
@@ -2221,7 +2221,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:576
+    source: apps/admin-console/src/components/sign-in-settings.tsx:614
   ceilingSelect:
     type: field
     component: Select
@@ -2241,7 +2241,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:580
+    source: apps/admin-console/src/components/sign-in-settings.tsx:618
 
   # The self-registration screen (#696): one scope or domain on each line of its lists.
   dcrSection:
@@ -2262,7 +2262,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:637
+    source: apps/admin-console/src/components/sign-in-settings.tsx:675
   dcrBody:
     type: text
     component: Text
@@ -2280,7 +2280,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:637
+    source: apps/admin-console/src/components/sign-in-settings.tsx:675
   dcrEnabledBox:
     type: field
     component: Checkbox
@@ -2300,7 +2300,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:641
+    source: apps/admin-console/src/components/sign-in-settings.tsx:679
   scopesField:
     type: field
     component: TextField
@@ -2320,7 +2320,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:654
+    source: apps/admin-console/src/components/sign-in-settings.tsx:692
   cimdSection:
     type: text
     component: Heading
@@ -2339,7 +2339,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:670
+    source: apps/admin-console/src/components/sign-in-settings.tsx:708
   cimdBody:
     type: text
     component: Text
@@ -2357,7 +2357,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:670
+    source: apps/admin-console/src/components/sign-in-settings.tsx:708
   cimdEnabledBox:
     type: field
     component: Checkbox
@@ -2377,7 +2377,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:674
+    source: apps/admin-console/src/components/sign-in-settings.tsx:712
   trustPolicySelect:
     type: field
     component: Select
@@ -2397,7 +2397,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:687
+    source: apps/admin-console/src/components/sign-in-settings.tsx:725
   trustedDomainsField:
     type: field
     component: TextField
@@ -2417,7 +2417,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:706
+    source: apps/admin-console/src/components/sign-in-settings.tsx:744
   deniedDomainsField:
     type: field
     component: TextField
@@ -2437,7 +2437,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:720
+    source: apps/admin-console/src/components/sign-in-settings.tsx:758
 
   # The resource server approval screen (#705): one setting, whether a developer's new resource server waits for an
   # admin (the queue of flows/admin/resource-servers).
@@ -2459,7 +2459,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:764
+    source: apps/admin-console/src/components/sign-in-settings.tsx:802
   approvalSectionBody:
     type: text
     component: Text
@@ -2477,7 +2477,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:765
+    source: apps/admin-console/src/components/sign-in-settings.tsx:803
   approvalRequiredBox:
     type: field
     component: Checkbox
@@ -2497,7 +2497,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:768
+    source: apps/admin-console/src/components/sign-in-settings.tsx:806
 
   # Under a list the screen refuses (#696).
   choicesError:
