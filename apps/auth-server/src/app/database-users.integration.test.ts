@@ -12,7 +12,7 @@ import {
   adminCallHeaders,
   signBoundAccessToken,
 } from '../testing/admin-dpop';
-import { fixturePluginImporter, fixturePluginMethod } from '../testing/auth-method-plugins';
+import { fixturePluginMethod, fixturePluginPackages } from '../testing/auth-method-plugins';
 import {
   createDatabaseUsers,
   databaseUrlAs,
@@ -115,7 +115,7 @@ const DEPLOYMENT_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
 /** The plugin package's stand-in, for every process that loads plugins. */
 function authMethodPlugins(): NonNullable<BootAuthServerOptions['authMethodPlugins']> {
   return {
-    importPackage: fixturePluginImporter({
+    ...fixturePluginPackages({
       [PLUGIN_PACKAGE]: {
         authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
       },

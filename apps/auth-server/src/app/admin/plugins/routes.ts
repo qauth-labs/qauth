@@ -1,13 +1,17 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type {
   RealmAuthMethodPlugin,
   RealmAuthMethodPluginAssertionClient,
   RealmAuthMethodPluginState,
 } from '@qauth-labs/fastify-plugin-db';
 import {
-  AuthMethodConfigError,
+  configJsonSchemaIssues,
+  configMemberAt,
   configSpellsMemberOf,
-  type InstalledAuthMethodPlugin,
-  parseAuthMethodConfig,
+  configWithSchemaDefaults,
+  declaredUpstreamAssertionClient,
+  type DescribedAuthMethodPlugin,
   withConfigMembers,
   withoutConfigMembers,
 } from '@qauth-labs/fastify-plugin-federation';
@@ -52,6 +56,15 @@ import { PLUGIN_OPERATION_IDS } from './operations';
  *
  * `{plugin}` is the plugin's name, its AuthMethod id.
  *
+ * THE MANIFEST, NEVER THE CODE (#950). What these routes know of a plugin is
+ * its manifest, `qauth-plugin.json`: its name, its type, the JSON Schema of
+ * its config and which members are secret. They run none of its code: they
+ * open the realm's secrets, in a process that also holds the KEK and every
+ * signing key when it runs the signer role. So a config is checked against
+ * the JSON Schema alone. A rule the plugin's code adds to its schema (a
+ * refinement) is no part of it: a config that breaks one is stored, and
+ * refused each time a sign-in reads it.
+ *
  * The three writes are security operations: each runs only with an approval
  * filed for exactly that request. Each names the version of the state it
  * acts on in its body (`version`), so the approval binds it and the approver
@@ -81,9 +94,9 @@ import { PLUGIN_OPERATION_IDS } from './operations';
  * installed plugin's secret member under `config`, however it is spelled. A configure that keeps a stored secret while a member that holds
  * a URL is added or changes origin is refused: the secret must be sealed
  * again, so it never follows a destination it was not set for. A plugin that
- * names where its secrets go (`secretDestination`, #1031) is held to that
- * too: a configure that keeps a stored secret while the plugin names
- * another destination for the new config than for the stored one is
+ * names the members that decide where its secrets go
+ * (`secretDestinationMembers`, #1031, #950) is held to that too: a
+ * configure that keeps a stored secret while one of them changes is
  * refused. No response, audit row or log line holds a value: the
  * representation says only which secret members hold one.
  *
@@ -137,7 +150,7 @@ const pluginParams = z.object({ realmId: z.uuid(), plugin: pluginNameSchema });
  * approval is never filed, with a body checked against no plugin's secret
  * members, for a plugin this node does not have (a rolling upgrade).
  */
-export function installedPluginParams(installed: readonly InstalledAuthMethodPlugin[]) {
+export function installedPluginParams(installed: readonly DescribedAuthMethodPlugin[]) {
   const names = new Set(installed.map((plugin) => plugin.id));
   return z.object({
     realmId: z.uuid(),
@@ -212,7 +225,7 @@ function versionOf(row: RealmAuthMethodPlugin | undefined): number {
  * another package or type wrote (#949), off and holding no secret of the
  * plugin, with why.
  */
-function stateOf(plugin: InstalledAuthMethodPlugin, row: RealmAuthMethodPlugin | undefined) {
+function stateOf(plugin: DescribedAuthMethodPlugin, row: RealmAuthMethodPlugin | undefined) {
   const mismatch = row === undefined ? null : authMethodPluginStateMismatch(plugin, row);
   return {
     mismatch,
@@ -232,7 +245,7 @@ const MISMATCH_TEXT: Readonly<Record<AuthMethodPluginStateMismatch, string>> = O
 
 /** The representation of `plugin` in a realm whose row is `row`. */
 export function pluginResource(
-  plugin: InstalledAuthMethodPlugin,
+  plugin: DescribedAuthMethodPlugin,
   row: RealmAuthMethodPlugin | undefined
 ): PluginResource {
   const state = stateOf(plugin, row);
@@ -241,8 +254,8 @@ export function pluginResource(
     type: plugin.type,
     package: plugin.package,
     firstParty: plugin.firstParty,
-    contract: plugin.method.contract,
-    displayName: plugin.method.display.name,
+    contract: plugin.contract,
+    displayName: plugin.displayName,
     enabled: state.enabled,
     // A member the plugin marks secret is never shown, even one an earlier
     // version of the plugin stored as plain.
@@ -304,7 +317,7 @@ export function pluginStateBodySchema(action: 'enable' | 'disable') {
  * so a secret is never sent where an approval or a renderer would read it as
  * a plain value.
  */
-export function pluginConfigBodySchema(installed: readonly InstalledAuthMethodPlugin[]) {
+export function pluginConfigBodySchema(installed: readonly DescribedAuthMethodPlugin[]) {
   const secretPaths = [...new Set(installed.flatMap((plugin) => plugin.secretPaths))];
   return z
     .strictObject({
@@ -385,7 +398,7 @@ export function newUrlDestinations(
  * package or type wrote holds none of this plugin's (#949).
  */
 function keptSecretPaths(
-  plugin: InstalledAuthMethodPlugin,
+  plugin: DescribedAuthMethodPlugin,
   row: RealmAuthMethodPlugin | undefined,
   changes: Readonly<Record<string, unknown>>
 ): string[] {
@@ -415,13 +428,13 @@ function keptSecretsMoved(kept: readonly string[], why: string): BadRequestError
  * `tokenEndpoint`.
  *
  * Every plugin is held to it. This rule reads no member that is not a URL,
- * and no URL's path, so a plugin that names its own destination
- * (`secretDestination`, #1031) is held to that too, once its config parses
- * ({@link requireKeptSecretsAtDestination}): the hook adds a refusal, and
- * never lifts this one.
+ * and no URL's path, so a plugin that names the members its destination
+ * hangs on (`secretDestinationMembers`, #1031) is held to those too
+ * ({@link requireKeptSecretsAtDestination}): naming them adds a refusal,
+ * and never lifts this one.
  */
 export function requireKeptSecretsStay(
-  plugin: InstalledAuthMethodPlugin,
+  plugin: DescribedAuthMethodPlugin,
   row: RealmAuthMethodPlugin | undefined,
   config: Readonly<Record<string, unknown>>,
   changes: Readonly<Record<string, unknown>>
@@ -433,101 +446,73 @@ export function requireKeptSecretsStay(
   throw keptSecretsMoved(kept, 'a member that holds a URL is new or names another origin');
 }
 
-/**
- * Where the plugin says its secrets go under the plain members `config`
- * and the secret values `secrets` (`secretDestination`, #1031), or
- * `undefined` when that cannot be told: the plugin has no hook, the config
- * does not parse, or the hook throws or answers anything but a string. The
- * result is compared, never logged, stored or answered.
- */
-function secretDestinationOf(
-  plugin: InstalledAuthMethodPlugin,
-  config: Readonly<Record<string, unknown>>,
-  secrets: ReadonlyMap<string, string>
-): string | undefined {
-  if (plugin.method.secretDestination === undefined) return undefined;
-  try {
-    const parsed = parseAuthMethodConfig(
-      plugin.method,
-      withConfigMembers(withoutConfigMembers(config, plugin.secretPaths), secrets)
-    );
-    const destination: unknown = plugin.method.secretDestination(parsed);
-    return typeof destination === 'string' ? destination : undefined;
-  } catch {
-    return undefined;
-  }
+/** Whether the request sets the secret member `path`, or clears one the state holds. */
+function changesSecret(
+  path: string,
+  stored: Readonly<Record<string, unknown>>,
+  changes: Readonly<Record<string, unknown>>
+): boolean {
+  return Object.hasOwn(changes, path) && (changes[path] !== null || Object.hasOwn(stored, path));
 }
 
 /**
- * Refuse, with 400, a configure that keeps a stored secret while the
- * plugin's own `secretDestination` (#1031) names another destination for the
- * new config than for the stored one: a member that shapes an issuer's path,
- * such as a tenant, or a token endpoint's path, moves the secret as surely
- * as another host does.
+ * Whether a configure changes a member that decides where the plugin sends
+ * its secrets, as its manifest names them (`secretDestinationMembers`,
+ * #1031, #950). A member is compared as it is stored and sent, defaults not
+ * filled in: one the new config writes out that the stored one left to its
+ * default counts as changed. A secret member counts as changed when the
+ * request sets it, or clears one the state holds.
  *
- * Each side is read with its own secret values: the stored config with the
- * secrets it was stored with, the new one with those the realm will hold. So
- * a secret member the plugin routes by, replaced or cleared while another is
- * kept, moves the kept one as surely as a plain member does (review of
- * #1056). Only then is a stored value the request replaces or clears opened
- * (`openStored`), for this comparison alone. A side whose destination cannot
- * be told (a stored value that does not open, a stored config the plugin's
- * schema no longer takes, a hook that throws) counts as a new destination:
- * the secret is sealed again, never kept on a guess.
+ * A plugin that names none leaves it to its kind. A plain AuthMethod has
+ * the URL rule alone ({@link requireKeptSecretsStay}). The server's client
+ * runs a preset, and sends its secret to the issuer and the token endpoint
+ * the preset's code makes of the config, which nothing here can tell from
+ * the config: any change counts.
  */
-export async function requireKeptSecretsAtDestination(
-  plugin: InstalledAuthMethodPlugin,
+function movesSecretDestination(
+  plugin: DescribedAuthMethodPlugin,
+  state: ReturnType<typeof stateOf>,
+  config: Readonly<Record<string, unknown>>,
+  changes: Readonly<Record<string, unknown>>
+): boolean {
+  const before = withoutConfigMembers(state.config, plugin.secretPaths);
+  const members = plugin.secretDestinationMembers;
+  if (members === undefined) {
+    return (
+      plugin.kind === 'upstream-oidc-preset' &&
+      (!isDeepStrictEqual(before, config) ||
+        plugin.secretPaths.some((path) => changesSecret(path, state.secrets, changes)))
+    );
+  }
+  return members.some(
+    (member) =>
+      !isDeepStrictEqual(configMemberAt(before, member), configMemberAt(config, member)) ||
+      plugin.secretPaths.some(
+        (path) =>
+          (path === member || path.startsWith(`${member}.`)) &&
+          changesSecret(path, state.secrets, changes)
+      )
+  );
+}
+
+/**
+ * Refuse, with 400, a configure that keeps a stored secret while it changes
+ * a member that decides where the plugin sends its secrets
+ * ({@link movesSecretDestination}): one that shapes an issuer's path, such as
+ * a tenant, or a token endpoint's path, moves the secret as surely as another
+ * host does. So does a secret member the plugin routes by, replaced or
+ * cleared while another is kept (review of #1056).
+ */
+export function requireKeptSecretsAtDestination(
+  plugin: DescribedAuthMethodPlugin,
   row: RealmAuthMethodPlugin | undefined,
   config: Readonly<Record<string, unknown>>,
-  changes: Readonly<Record<string, unknown>>,
-  secrets: {
-    /** The secret values the realm will hold: those kept, opened, and those set. */
-    readonly after: ReadonlyMap<string, string>;
-    /** Open the stored value of a secret member the request replaces or clears. */
-    readonly openStored: (path: string) => Promise<string>;
-  }
-): Promise<void> {
-  if (plugin.method.secretDestination === undefined) return;
+  changes: Readonly<Record<string, unknown>>
+): void {
   const kept = keptSecretPaths(plugin, row, changes);
   if (kept.length === 0) return;
-  const state = stateOf(plugin, row);
-  const stored = await storedSecretValues(plugin, state.secrets, kept, secrets);
-  const before =
-    stored === undefined ? undefined : secretDestinationOf(plugin, state.config, stored);
-  const after = secretDestinationOf(plugin, config, secrets.after);
-  if (before !== undefined && before === after) return;
-  throw keptSecretsMoved(kept, 'the plugin names another destination for its secrets');
-}
-
-/**
- * The plaintext of every secret the state holds: a kept one as the realm will
- * hold it (it is unchanged), any other opened from its stored value; or
- * `undefined` when one does not open.
- */
-async function storedSecretValues(
-  plugin: InstalledAuthMethodPlugin,
-  ciphertexts: Readonly<Record<string, string>>,
-  kept: readonly string[],
-  secrets: {
-    readonly after: ReadonlyMap<string, string>;
-    readonly openStored: (path: string) => Promise<string>;
-  }
-): Promise<Map<string, string> | undefined> {
-  const values = new Map<string, string>();
-  for (const path of plugin.secretPaths) {
-    if (!Object.hasOwn(ciphertexts, path)) continue;
-    const keptValue = kept.includes(path) ? secrets.after.get(path) : undefined;
-    if (keptValue !== undefined) {
-      values.set(path, keptValue);
-      continue;
-    }
-    try {
-      values.set(path, await secrets.openStored(path));
-    } catch {
-      return undefined;
-    }
-  }
-  return values;
+  if (!movesSecretDestination(plugin, stateOf(plugin, row), config, changes)) return;
+  throw keptSecretsMoved(kept, 'a member that decides where the plugin sends its secrets changes');
 }
 
 /**
@@ -540,7 +525,7 @@ async function storedSecretValues(
  */
 export function pluginSealScope(
   plugins: {
-    find(name: string): Pick<InstalledAuthMethodPlugin, 'package' | 'type'> | undefined;
+    find(name: string): Pick<DescribedAuthMethodPlugin, 'package' | 'type'> | undefined;
   },
   params: Readonly<Record<string, unknown>>
 ): string | undefined {
@@ -549,8 +534,8 @@ export function pluginSealScope(
 }
 
 /** The installed plugin of the path, or 404. */
-function installedPlugin(fastify: FastifyInstance, name: string): InstalledAuthMethodPlugin {
-  const plugin = fastify.authMethodPlugins.find(name);
+function installedPlugin(fastify: FastifyInstance, name: string): DescribedAuthMethodPlugin {
+  const plugin = fastify.authMethodPluginDescriptions.find(name);
   if (plugin === undefined) throw new NotFoundError('Plugin', name);
   return plugin;
 }
@@ -588,7 +573,7 @@ function requireCurrent(
  */
 async function storedSecrets(
   fastify: FastifyInstance,
-  plugin: InstalledAuthMethodPlugin,
+  plugin: DescribedAuthMethodPlugin,
   realmId: string,
   ciphertexts: Readonly<Record<string, string>>,
   skip: ReadonlySet<string> = new Set()
@@ -620,48 +605,54 @@ function openSealed(request: FastifyRequest, path: string, sealed: string): Prom
 }
 
 /**
- * Refuse a config the plugin's schema refuses, with 400, naming each failing
- * member and the schema's code, never a value. Answers the config as the
- * plugin's method parsed it, its secrets in it: never stored, logged or
+ * Refuse a config the JSON Schema of the plugin's manifest refuses (#950),
+ * with 400, naming each failing member and the schema's code, never a value.
+ * Answers the config with its secrets in it: never stored, logged or
  * answered.
  */
 function requireValidConfig(
-  plugin: InstalledAuthMethodPlugin,
+  plugin: DescribedAuthMethodPlugin,
   config: Readonly<Record<string, unknown>>,
   secrets: ReadonlyMap<string, string>
-): unknown {
-  // The context's own check (#639, from the review of #939): the schema, and
-  // a parsed form of plain data, which the context copies and freezes. A
-  // config it would refuse is refused here, before the state is written, so
-  // a configure never makes every sign-in through the plugin fail.
-  try {
-    return parseAuthMethodConfig(
-      plugin.method,
-      withConfigMembers(withoutConfigMembers(config, plugin.secretPaths), secrets)
-    );
-  } catch (error) {
-    if (!(error instanceof AuthMethodConfigError)) throw error;
-    const members = error.issues.slice(0, 16);
+): Record<string, unknown> {
+  const whole = withConfigMembers(withoutConfigMembers(config, plugin.secretPaths), secrets);
+  const issues = configJsonSchemaIssues(plugin.configSchema, whole);
+  if (issues.length > 0) {
     throw new BadRequestError(
-      `The configuration does not pass the plugin's config schema (${members.join('; ')})`
+      `The configuration does not pass the plugin's config schema (${issues.slice(0, 16).join('; ')})`
     );
   }
+  return whole;
 }
 
 /**
- * Whose client the plugin's client assertions speak for under a parsed
- * config (#1073), as the realm's state stores it for the signer: `null` for
- * a plugin whose provider config makes the signer sign nothing. Only the
- * client id, the assertion issuer and the algorithm: a preset's mapping
- * puts no secret member's value in either string (its method refuses such
- * a config), so no secret reaches the stored record.
+ * Whose client the plugin's client assertions speak for under `config`
+ * (#1073), as the realm's state stores it for the signer: `null` for a
+ * plugin the signer signs nothing for. It is read from the members the
+ * manifest names (`clientAssertions`, #950), and only the client id, the
+ * assertion issuer and the algorithm: neither member may be a secret one, so
+ * no secret reaches the stored record. A preset whose code makes another
+ * client of the config signs no one in: its method refuses the config.
+ *
+ * @throws BadRequestError when the config names no client the signer could
+ *   sign for
  */
 function assertionClientOf(
-  fastify: FastifyInstance,
-  plugin: InstalledAuthMethodPlugin,
-  parsed: unknown
+  plugin: DescribedAuthMethodPlugin,
+  config: Readonly<Record<string, unknown>>
 ): RealmAuthMethodPluginAssertionClient | null {
-  const client = fastify.authMethodPlugins.assertionClientOf(plugin, parsed);
+  let client: ReturnType<typeof declaredUpstreamAssertionClient>;
+  try {
+    client = declaredUpstreamAssertionClient(
+      plugin.clientAssertions ?? [],
+      configWithSchemaDefaults(plugin.configSchema, config)
+    );
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    throw new BadRequestError(
+      `The configuration names no client the signer can sign for: ${error.message}`
+    );
+  }
   if (client === undefined) return null;
   return {
     clientId: client.clientId,
@@ -673,7 +664,7 @@ function assertionClientOf(
 /** The plugin's row in the request's realm, in the handler's transaction. */
 async function rowOf(
   request: FastifyRequest,
-  plugin: InstalledAuthMethodPlugin
+  plugin: DescribedAuthMethodPlugin
 ): Promise<RealmAuthMethodPlugin | undefined> {
   return request.server.repositories.realmAuthMethodPlugins.find(
     requestAdminCaller(request).targetRealm.id,
@@ -691,7 +682,7 @@ async function rowOf(
 async function writeState(
   request: FastifyRequest,
   operationId: string,
-  plugin: InstalledAuthMethodPlugin,
+  plugin: DescribedAuthMethodPlugin,
   row: RealmAuthMethodPlugin | undefined,
   state: RealmAuthMethodPluginState
 ): Promise<RealmAuthMethodPlugin> {
@@ -710,7 +701,7 @@ async function writeState(
 function answer(
   request: FastifyRequest,
   reply: FastifyReply,
-  plugin: InstalledAuthMethodPlugin,
+  plugin: DescribedAuthMethodPlugin,
   before: RealmAuthMethodPlugin | undefined,
   after: RealmAuthMethodPlugin | undefined,
   secretsChanged?: readonly string[]
@@ -755,7 +746,7 @@ function pluginOperations(fastify: FastifyInstance): PluginOperations | undefine
 }
 
 /** The position after which a page of the installed list starts, from its cursor. */
-function pageStart(installed: readonly InstalledAuthMethodPlugin[], cursor: string | undefined) {
+function pageStart(installed: readonly DescribedAuthMethodPlugin[], cursor: string | undefined) {
   if (cursor === undefined) return 0;
   let after: unknown;
   try {
@@ -775,8 +766,8 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
   const operations = pluginOperations(fastify);
   if (operations === undefined) return;
-  const configBody = pluginConfigBodySchema(fastify.authMethodPlugins.installed);
-  const configParams = installedPluginParams(fastify.authMethodPlugins.installed);
+  const configBody = pluginConfigBodySchema(fastify.authMethodPluginDescriptions.installed);
+  const configParams = installedPluginParams(fastify.authMethodPluginDescriptions.installed);
   const common = {
     'x-qauth-stability': 'experimental' as const,
     // A DPoP-bound admin token (#520).
@@ -799,7 +790,7 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
-      const { installed } = fastify.authMethodPlugins;
+      const { installed } = fastify.authMethodPluginDescriptions;
       const start = pageStart(installed, request.query.cursor);
       const page = installed.slice(start, start + request.query.limit);
       const rows = new Map(
@@ -849,7 +840,7 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
     {
       config: {
         operation: operations.update.id,
-        sealScope: (params) => pluginSealScope(fastify.authMethodPlugins, params),
+        sealScope: (params) => pluginSealScope(fastify.authMethodPluginDescriptions, params),
       },
       schema: {
         ...operationSchemaExtensions(operations.update),
@@ -886,14 +877,13 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
           'config holds a secret member: seal it with secrets.seal and send it under secrets'
         );
       }
-      // A kept secret never follows a changed destination: here by the URL
-      // rule, for every plugin, and below, once the config parses, by the
-      // plugin's own secretDestination too when it has one (#1031).
+      // A kept secret never follows a changed destination: by the URL rule,
+      // for every plugin, and by the members the plugin names (#1031).
       requireKeptSecretsStay(plugin, row, config, changes);
+      requireKeptSecretsAtDestination(plugin, row, config, changes);
 
       // The secrets the realm will hold: those kept, and those set; a value
-      // this request replaces or clears is opened only to read where the
-      // stored config sent the secrets it keeps, below. A state another
+      // this request replaces or clears is never opened. A state another
       // package or type wrote keeps none (#949): its secrets were sealed for
       // that plugin, and are never opened for this one.
       const state = stateOf(plugin, row);
@@ -909,12 +899,9 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         opened.set(path, await openSealed(request, path, change.sealed));
       }
       for (const [path, plaintext] of opened) plaintexts.set(path, plaintext);
-      const parsed = requireValidConfig(plugin, config, plaintexts);
+      const whole = requireValidConfig(plugin, config, plaintexts);
+      const assertionClient = assertionClientOf(plugin, whole);
       const cipher = authMethodPluginSecretCipher(fastify);
-      await requireKeptSecretsAtDestination(plugin, row, config, changes, {
-        after: plaintexts,
-        openStored: (path) => cipher.open(realmId, plugin, path, stored[path]),
-      });
       // Each secret set is stored sealed again, under the plugin's own
       // context: the value sealed for the approval never opens as a stored
       // secret, nor a stored secret as a sealed value.
@@ -929,7 +916,7 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         config,
         secrets: ciphertexts,
         binding: { package: plugin.package, type: plugin.type },
-        assertionClient: assertionClientOf(fastify, plugin, parsed),
+        assertionClient,
       });
       return answer(request, reply, plugin, row, written, named);
     }
@@ -966,8 +953,8 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         );
       }
       if (state.enabled) return answer(request, reply, plugin, row, row);
-      // A plugin is enabled only with a config its own schema accepts.
-      const parsed = requireValidConfig(
+      // A plugin is enabled only with a config its manifest's schema accepts.
+      const whole = requireValidConfig(
         plugin,
         state.config,
         await storedSecrets(fastify, plugin, realmId, state.secrets)
@@ -978,9 +965,9 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         config: withoutConfigMembers(state.config, plugin.secretPaths),
         secrets: state.secrets,
         binding: { package: plugin.package, type: plugin.type },
-        // Derived again from the config it enables, by the installed
-        // plugin's own mapping (#1073).
-        assertionClient: assertionClientOf(fastify, plugin, parsed),
+        // Read again from the config it enables, by the installed plugin's
+        // manifest (#1073).
+        assertionClient: assertionClientOf(plugin, whole),
       });
       return answer(request, reply, plugin, row, written);
     }

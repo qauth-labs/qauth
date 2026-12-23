@@ -8,7 +8,7 @@ import {
   signBoundAccessToken,
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
-import { fixturePluginImporter, fixturePluginMethod } from '../testing/auth-method-plugins';
+import { fixturePluginMethod, fixturePluginPackages } from '../testing/auth-method-plugins';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -85,7 +85,7 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
         // The server's own operation registry and admin routes.
         adminListener: async () => ({}),
         authMethodPlugins: {
-          importPackage: fixturePluginImporter({
+          ...fixturePluginPackages({
             [PLUGIN_PACKAGE]: {
               authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
             },
@@ -380,7 +380,7 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
             type: 'corp_sso',
             package: PLUGIN_PACKAGE,
             firstParty: false,
-            contract: 'qauth-auth-method/1-rc.0',
+            contract: 'qauth-auth-method/1-rc.1',
             displayName: 'Fixture provider',
             enabled: false,
             config: {},

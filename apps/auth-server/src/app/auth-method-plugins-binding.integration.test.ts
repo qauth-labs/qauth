@@ -9,7 +9,7 @@ import {
   signBoundAccessToken,
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
-import { fixturePluginImporter, fixturePluginMethod } from '../testing/auth-method-plugins';
+import { fixturePluginMethod, fixturePluginPackages } from '../testing/auth-method-plugins';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -120,7 +120,7 @@ describe("a realm's plugin state is bound to the plugin that wrote it (#949, rea
         // The server's own operation registry and admin routes.
         adminListener: async () => ({}),
         authMethodPlugins: {
-          importPackage: fixturePluginImporter({ [packageName]: { authMethod: method } }),
+          ...fixturePluginPackages({ [packageName]: { authMethod: method } }),
         },
       }
     );

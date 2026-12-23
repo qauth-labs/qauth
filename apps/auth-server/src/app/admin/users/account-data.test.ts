@@ -362,7 +362,7 @@ function serverWith(options: {
       return Promise.resolve(answer(...args));
     };
   const server = {
-    authMethodPlugins: { installed: [] },
+    authMethodPluginDescriptions: { installed: [] },
     repositories: {
       users: {
         findById: record('users.findById', () =>

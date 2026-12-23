@@ -16,7 +16,7 @@ import {
   signBoundAccessToken,
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
-import { fixturePluginImporter } from '../testing/auth-method-plugins';
+import { fixturePluginPackages } from '../testing/auth-method-plugins';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -41,7 +41,7 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * list: the tenant preset, whose `tenant` member is no URL and shapes the
  * issuer's path (`https://idp.example.com/<tenant>`), and whose
  * `tokenEndpoint` member sets the token endpoint by hand on the provider's
- * one origin. The preset names where its secret goes (`secretDestination`),
+ * one origin. The preset names where its secret goes (`secretDestinationMembers`),
  * so a configure that keeps the stored secret while either changes is
  * refused, as the generic client asks for its secret again; the URL rule,
  * which compares only origins, would see neither.
@@ -96,7 +96,7 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
         // The server's own operation registry and admin routes.
         adminListener: async () => ({}),
         authMethodPlugins: {
-          importPackage: fixturePluginImporter({
+          ...fixturePluginPackages({
             [EXAMPLE_TENANT_PRESET_PACKAGE]: exampleTenantPresetPackage(),
           }),
           firstParty: [EXAMPLE_TENANT_PRESET_PACKAGE],
@@ -292,7 +292,7 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     expect(response.statusCode, response.body).toBe(400);
     expect(response.headers['content-type']).toContain('application/problem+json');
     const detail = response.json<{ detail?: string }>().detail;
-    expect(detail).toContain('the plugin names another destination for its secrets');
+    expect(detail).toContain('a member that decides where the plugin sends its secrets changes');
     expect(detail).toContain(
       `the stored secret "${EXAMPLE_TENANT_PRESET_SECRET_PATH}" was set for the old one: seal it again`
     );

@@ -156,7 +156,11 @@ describe('logExperimentalFeatures', () => {
   it.each<[string, readonly string[], number]>([
     ['the single deployment', ['web', 'api', 'admin', 'delivery', 'signer'], 2],
     ['a signer process that serves the sign-in pages', ['web', 'signer'], 2],
-    ['a signer process that serves the admin API', ['admin', 'signer'], 2],
+    [
+      'a signer process that serves the admin API, and reads manifests alone (#950)',
+      ['admin', 'signer'],
+      1,
+    ],
     ['a process without the signer', ['web', 'admin'], 1],
     ['a signer process that loads no plugin', ['api', 'signer'], 1],
   ])('warns once more that plugin code runs beside the keys in %s', async (_case, roles, lines) => {

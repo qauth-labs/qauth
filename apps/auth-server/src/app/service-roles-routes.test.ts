@@ -15,6 +15,8 @@
  *   `/ready`. @fastify/cors's `OPTIONS *` belongs to the two with routes,
  *   `web` and `api`: a process of neither registers no CORS (#498). No role
  *   serves `/metrics` here: it is on the internal listener (#500).
+ * - The code of an AuthMethod plugin runs on `web` alone (#950): a package on
+ *   disk whose import throws stops no other role's boot.
  * - A route under `/admin` refuses the boot, a plugin's as well as a route
  *   module's (#511): it registers only on the admin listener.
  */
@@ -25,6 +27,11 @@ import fp from 'fastify-plugin';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import {
+  INSTALLED_PLUGIN_CODE_RAN,
+  type InstalledFixturePlugin,
+  installFixturePluginPackage,
+} from '../testing/installed-auth-method-plugin';
 import { routeRolesProblem, SERVICE_ROLE_NAMES, type ServiceRole } from './service-roles';
 
 /**
@@ -276,7 +283,7 @@ const PINNED_OPERATIONS: ReadonlySet<string> = new Set(
 
 /** The keys a boot sets or clears, restored after the file. */
 const BOOT_KEYS =
-  /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|SSF_|JWT_|KEK|SERVICE_ROLES$|SIGNER_URL$|SIGNER_SAN$|INTERNAL_)/;
+  /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|SSF_|JWT_|KEK|SERVICE_ROLES$|SIGNER_URL$|SIGNER_SAN$|INTERNAL_|AUTH_METHOD_PLUGINS$|PLUGIN_API_ENABLED$)/;
 
 /** The environment of a deployment with every route-registering switch on. */
 function maximalEnvironment(serviceRoles: string): Record<string, string> {
@@ -617,5 +624,46 @@ describe('an admin route on the public listener (#511)', () => {
     } finally {
       vi.doUnmock('./plugins/security-headers');
     }
+  });
+});
+
+// Acceptance criterion (#950): an admin-only process with PLUGIN_API_ENABLED
+// on never imports plugin code. The package is installed as a deployment
+// installs one, and its code throws as it is imported; nothing stands in for
+// the server's own `import()`.
+describe('an AuthMethod plugin whose code throws as it is imported (#950)', () => {
+  let installed: InstalledFixturePlugin;
+
+  beforeAll(async () => {
+    installed = await installFixturePluginPackage({ throwsOnImport: true });
+  });
+
+  afterAll(async () => {
+    await installed.remove();
+  });
+
+  const bootWith = (roles: string, packages: string) =>
+    bootRoles(roles, { AUTH_METHOD_PLUGINS: packages, PLUGIN_API_ENABLED: 'true' });
+
+  it.each(['admin', 'admin,signer'])('boots with SERVICE_ROLES=%s', async (roles) => {
+    const { server } = await bootWith(roles, installed.packageName);
+    await server.close();
+  });
+
+  it.each(['web', 'web,admin,signer'])(
+    'stops the boot with SERVICE_ROLES=%s, which serves sign-in',
+    async (roles) => {
+      await expect(bootWith(roles, installed.packageName)).rejects.toThrow(
+        `importing it failed: ${INSTALLED_PLUGIN_CODE_RAN}`
+      );
+    }
+  );
+
+  // The admin process reads the manifest, so a package that is missing still
+  // stops its boot, as it does where the code is loaded.
+  it('stops the boot of an admin process for a package that is not installed', async () => {
+    await expect(bootWith('admin', '@example/not-installed-950')).rejects.toThrow(
+      '@example/not-installed-950 cannot be loaded:\n- it is not installed'
+    );
   });
 });

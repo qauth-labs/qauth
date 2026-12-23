@@ -6,7 +6,7 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { fixturePluginImporter, fixturePluginMethod } from '../testing/auth-method-plugins';
+import { fixturePluginMethod, fixturePluginPackages } from '../testing/auth-method-plugins';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -96,7 +96,7 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
   async function boot(
     overrides: Record<string, string>,
     authMethodPlugins: BootAuthServerOptions['authMethodPlugins'] | null = {
-      importPackage: fixturePluginImporter(MODULES),
+      ...fixturePluginPackages(MODULES),
     }
   ): Promise<Booted> {
     if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
@@ -186,7 +186,7 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
   it('loads a first-party plugin with the switch off, beside a third-party one it skips', async () => {
     const booted = await boot(
       { AUTH_METHOD_PLUGINS: `${FIRST_PARTY},${THIRD_PARTY}` },
-      { importPackage: fixturePluginImporter(MODULES), firstParty: [FIRST_PARTY] }
+      { ...fixturePluginPackages(MODULES), firstParty: [FIRST_PARTY] }
     );
 
     expect(booted.methods).toEqual(['fixture_sso']);
@@ -202,7 +202,7 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
     const booted = await boot(
       { AUTH_METHOD_PLUGINS: EXAMPLE_PRESET_PACKAGE },
       {
-        importPackage: fixturePluginImporter({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
+        ...fixturePluginPackages({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
         firstParty: [EXAMPLE_PRESET_PACKAGE],
       }
     );
@@ -264,7 +264,7 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
       boot(
         { AUTH_METHOD_PLUGINS: THIRD_PARTY, PLUGIN_API_ENABLED: 'true' },
         {
-          importPackage: fixturePluginImporter({
+          ...fixturePluginPackages({
             [THIRD_PARTY]: {
               authMethod: fixturePluginMethod({
                 type: 'corp_sso',
@@ -284,7 +284,7 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
       boot(
         { AUTH_METHOD_PLUGINS: `${FIRST_PARTY},${THIRD_PARTY}`, PLUGIN_API_ENABLED: 'true' },
         {
-          importPackage: fixturePluginImporter({
+          ...fixturePluginPackages({
             [FIRST_PARTY]: { authMethod: fixturePluginMethod({ type: 'fixture_sso', id: 'corp' }) },
             [THIRD_PARTY]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
           }),
@@ -295,7 +295,7 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
     await expect(
       boot(
         { AUTH_METHOD_PLUGINS: '@example/not-installed', PLUGIN_API_ENABLED: 'true' },
-        { importPackage: fixturePluginImporter({}) }
+        { ...fixturePluginPackages({}) }
       )
     ).rejects.toThrow(/@example\/not-installed cannot be loaded:\n- it is not installed/);
   });

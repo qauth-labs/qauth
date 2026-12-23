@@ -63,8 +63,8 @@ export const PLUGIN_CODE_BESIDE_SIGNER_WARNING =
  * item's id and its docs link. `app.ts` calls it once per boot.
  *
  * With the plugin API on, a process whose `roles` hold `signer` and load
- * plugins (`web` or `admin`, as `app.ts` loads them) logs one more line
- * ({@link PLUGIN_CODE_BESIDE_SIGNER_WARNING}).
+ * plugin code (`web`, as `app.ts` loads it; the admin API reads manifests
+ * alone, #950) logs one more line ({@link PLUGIN_CODE_BESIDE_SIGNER_WARNING}).
  */
 export function logExperimentalFeatures(
   log: { warn(object: object, message: string): void },
@@ -74,11 +74,7 @@ export function logExperimentalFeatures(
   for (const item of listEnabledExperimental(config)) {
     const warning = experimentalBootWarning(item);
     log.warn({ experimentalFeature: warning.id, docs: warning.docs }, warning.message);
-    if (
-      warning.id === 'plugin-api' &&
-      roles.includes('signer') &&
-      (roles.includes('web') || roles.includes('admin'))
-    ) {
+    if (warning.id === 'plugin-api' && roles.includes('signer') && roles.includes('web')) {
       log.warn(
         { experimentalFeature: warning.id, docs: warning.docs, besideSigner: true },
         PLUGIN_CODE_BESIDE_SIGNER_WARNING

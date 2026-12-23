@@ -60,6 +60,17 @@ export function signedSecretPreset() {
           : { method: 'client_secret_post', clientSecret: config.clientSecret },
       responseMode: 'form_post',
     }),
+    secretDestinationMembers: [],
+    // What the admin side stores for the signer (#950): a config with no
+    // client secret has the signer sign for the Services ID and the Team ID.
+    clientAssertions: [
+      {
+        when: { clientSecret: null },
+        clientIdMember: 'servicesId',
+        assertionIssuerMember: 'teamId',
+        algorithm: 'ES256',
+      },
+    ],
   });
 }
 

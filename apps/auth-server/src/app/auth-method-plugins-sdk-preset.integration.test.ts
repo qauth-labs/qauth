@@ -227,7 +227,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
           { ...baseEnvironment(infra, jwt), AUTH_METHOD_PLUGINS: SDK_PRESET_PACKAGE },
           {
             logStream: { write: (line) => log.push(JSON.parse(line) as LogLine) },
-            authMethodPlugins: { importPackage },
+            authMethodPlugins: { importPackage, readManifest: preset().readManifest },
           }
         );
         const app = booted.app;
@@ -281,7 +281,10 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
           egressClientFactory: fakeProviderEgress([tenant, multiTenant]),
           // The package, imported by its name as the server imports it; the
           // first-party list is the server's own, which names no provider.
-          authMethodPlugins: { importPackage: preset().importPackage },
+          authMethodPlugins: {
+            importPackage: preset().importPackage,
+            readManifest: preset().readManifest,
+          },
           logStream: { write: (line: string) => void serverLog.push(line) },
         }
       );
