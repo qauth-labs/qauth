@@ -23,6 +23,10 @@
 #   needs and before any session or code. The password alone never sets a new one: a factor beyond it comes first, or,
 #   on an account whose only factor is its password, a code mailed to its address, as a reset asks for one. A check
 #   that fails never blocks the sign-in.
+# - The replacement of a weaker hash (#1342; ADR-017 F1d and Decision 8): a right password whose stored hash is weaker
+#   than the server's own (a PBKDF2 hash an import took over, or an Argon2id one below the server's cost) is hashed
+#   again and stored, right after the attempt settles as a success and before the breach list is checked, since QAuth
+#   keeps only the hash. It changes no answer: a replacement that fails is reported, and the next sign-in tries again.
 # - The screens of the identifier and password steps are this flow's ui.yaml (CER-02, #619), and so is the forced
 #   update's new-password page, which says why the update is due (#645).
 # - A round that ends in a step keeps the transaction live: the next round's answer is a new event from that state. A
@@ -171,10 +175,13 @@ context:
         an enabled, verified account with a password and a second factor (TOTP, #653), which the MFA policy may or may
         not ask for; a new one (#1064) is asked for only by the MFA policy
   password:
-    values: [right, wrong]
+    values: [right, rightWeakHash, wrong]
     initial: any
     say:
-      right: "the answered password is the account's"
+      right: "the answered password is the account's, and its hash is Argon2id at the server's cost or above"
+      rightWeakHash: >-
+        the answered password is the account's, and its hash is weaker than the server's own (#1342): a PBKDF2 hash
+        an import took over, or an Argon2id one with less memory, fewer passes or fewer lanes
       wrong: 'it is another one'
   requireVerified:
     values: [true, false]
@@ -289,7 +296,7 @@ context:
   accountRead: { values: [false, true], initial: false }
   # this round read the whole account a factor proved (every factor, its admin role)
   provenAccountRead: { values: [false, true], initial: false }
-  # this round ran Argon2id against the account's hash
+  # this round verified the password against the account's hash: Argon2id, or the PBKDF2 of an imported one (#1342)
   hashVerified: { values: [false, true], initial: false }
   # this round ran Argon2id against the dummy hash
   decoyVerified: { values: [false, true], initial: false }
@@ -345,6 +352,7 @@ guards:
   passwordAnswered: "answer in ['password', 'passwordWithHint']"
   noUsablePassword: "account in ['unknown', 'passkeyOnly', 'passwordDisabled']"
   wrongPassword: "password == 'wrong'"
+  weakHash: "password == 'rightWeakHash'"
   userDisabled: "account == 'disabled'"
   unverified: "account == 'unverified'"
   passkeyBound: "account == 'passwordAndPasskey'"
@@ -401,6 +409,7 @@ failures:
   reservingAttempt: { from: ladder, store: [unavailable] }
   readingAccount: { from: accountDirectory, store: [unavailable] }
   readingProvenAccount: { from: accountDirectory, store: [unavailable] }
+  replacingWeakHash: { from: passwordRehash, store: [unavailable] }
   verifyingAccount:
     from: core.account-verification
     throttled: [sendCapped, lockedOut]
@@ -679,10 +688,12 @@ states:
         say: 'the database fails; the reservation stays counted'
 
   verifyingPassword:
-    title: Verify the password, at the cost of one Argon2id verification for every account
+    title: Verify the password, at the cost of one verification for every account
     description: >-
       With no usable password (no account, a passkey-only account, a disabled password) the answer is verified
-      against a dummy hash, so every outcome costs one verification. Every refusal is the same: the password step
+      against a dummy Argon2id hash, so every outcome costs one verification. An account that still holds an imported
+      hash costs that hash's own time instead, so timing tells that it exists until the hash is replaced or retired
+      (#1342, a known limit). Every refusal is the same: the password step
       again with invalid_credentials. A disabled user is refused after its password checked out, and nothing about it
       changes. An unverified account's right password proves it under the realm's gate, where a code can arrive: rule 8
       verifies its address. A right password is then checked against the realm's breach list, when it names one.
@@ -703,6 +714,12 @@ states:
         say: >-
           the password is right and the user is disabled: refused like a wrong password, audited as account_disabled
           under the identifier HMAC; no subject is fixed and the user is not changed
+      - guard: weakHash
+        target: replacingWeakHash
+        effect: [verifyHash]
+        say: >-
+          the password is right and its hash is weaker than the server's own: the attempt settles as a success, and
+          the hash is replaced first
       - guard: breachListChecked
         target: checkingBreachList
         effect: [verifyHash]
@@ -713,6 +730,36 @@ states:
           the password is right and the realm checks no breach list: the attempt settles as a success, the subject is
           fixed, auth_time is now, and the step is audited with the user as its subject; nothing is checked or sent
           anywhere
+
+  replacingWeakHash:
+    title: Replace a hash weaker than the server's own (#1342)
+    description: >-
+      Only now, once the password proved the account: QAuth keeps only its hash, so a stronger one can be written only
+      while the person's password is at hand. The password's NFC form is hashed with Argon2id at the server's cost and
+      stored with its normalisation marker, only while the stored hash is still the one just verified: of two
+      sign-ins at once one replaces it, and a password changed meanwhile stays. The replacement writes one
+      user.password_rehashed event in the same transaction, which names the old format and holds no hash. The answer
+      waits for it and never depends on it.
+    invoke: { external: passwordRehash }
+    on:
+      DONE:
+        - guard: breachListChecked
+          target: checkingBreachList
+          say: "the hash is replaced, or was already: the realm's breach list is checked"
+        - target: readingProvenAccount
+          effect: [fixSubject]
+          say: 'the hash is replaced, or was already, and the realm checks no breach list: the subject is fixed'
+      FAIL.store:
+        - guard: breachListChecked
+          target: checkingBreachList
+          say: >-
+            the hash cannot be computed or stored: the failure is reported, the old hash stays for the next sign-in to
+            replace, and the breach list is checked
+        - target: readingProvenAccount
+          effect: [fixSubject]
+          say: >-
+            the hash cannot be computed or stored: the failure is reported, the old hash stays for the next sign-in to
+            replace, and the subject is fixed all the same
 
   checkingBreachList:
     title: Check the right password against the realm's breach list
@@ -974,7 +1021,7 @@ states:
         guard: providersListed
         target: providerPicked
         say: "the person picks one of the realm's upstream identity providers (#639)"
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1773
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1782
 
   offeringPassword:
     title: Ask for the password
@@ -1156,7 +1203,7 @@ states:
       (signIn.passkeyFirst off). A transport that can serve none of them is answered a redirect
       (step_not_available); the hosted pages keep the identifier step, where the wallet's own sign-in is offered. A
       reset is refused, and a registration is offered a passkey alone (flows/core/password-reset, flows/core/sign-up).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3824
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3833
     response:
       kind: continue
       body: { next: "the first step of the realm's allowed methods, from rule 6; else a redirect" }
@@ -1168,7 +1215,7 @@ states:
       Before any other rule of the round, whatever the transaction still owes: nothing it proved with that method signs
       anyone in. Audited as method_not_allowed under the subject. The Interaction API starts the sign-in again at its
       first step, with the methods the realm allows now and the notice expired.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3346
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3355
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: method_not_allowed }
@@ -1191,7 +1238,7 @@ states:
       One subject per transaction: a different identifier, or a factor of another user once one is proven, ends it.
       The transport discards it; the FiPA endpoint answers invalid_session. The Interaction API starts the sign-in
       again at its first step, with the notice subject_mismatch (#1081).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:479
+    source: libs/server/sign-in-engine/src/lib/engine.ts:487
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: subject_mismatch }
@@ -1214,7 +1261,7 @@ states:
       again; the email-code ladder counts on across transactions. The first step's read carries the notice
       code_burned for the fifth wrong code, subject_mismatch for an address that now names another account, and
       expired for a disabled account (#1081): no notice says what became of an account.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:479
+    source: libs/server/sign-in-engine/src/lib/engine.ts:487
     response:
       kind: refused
       body:
@@ -1342,7 +1389,15 @@ assertions:
     say: 'A disabled user is answered as a wrong password: no subject is fixed, so no transport mints anything for it'
   - id: every-refused-password-costs-one-verification
     never: "state == 'passwordRefused' and not (hashVerified or decoyVerified)"
-    say: 'Every refused password costs one Argon2id verification, against the dummy hash when no usable password exists'
+    say: >-
+      Every refused password costs one verification: Argon2id, against the dummy hash when no usable password exists,
+      or PBKDF2 while the account still holds an imported hash (#1342)
+  - id: a-hash-is-replaced-only-after-its-password-proved-the-account
+    never: >-
+      state == 'replacingWeakHash' and (not hashVerified or not weakHash or noUsablePassword or userDisabled)
+    say: >-
+      A stored hash is replaced (#1342) only in the round whose right password was verified against it, for an enabled
+      account, and only when it is weaker than the server's own
   - id: unknown-identifier-verifies-the-dummy-hash
     never: "state == 'passwordRefused' and noUsablePassword and not decoyVerified"
     say: 'An identifier no account holds, or an account with no usable password, runs the dummy hash'

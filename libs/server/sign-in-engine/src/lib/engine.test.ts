@@ -38,6 +38,8 @@ import {
   type Clock,
   type MfaMode,
   type PasswordHardAction,
+  type PasswordRehash,
+  type ProvedPassword,
   type SignInAccount,
   SYSTEM_CLOCK,
 } from './ports';
@@ -1863,6 +1865,83 @@ function fakeFactorStep(
   };
   return handler as unknown as AnyStepHandler;
 }
+
+describe('the rehash of a weaker stored password (#1342)', () => {
+  const recordingRehash = () => {
+    const proved: ProvedPassword[] = [];
+    const rehash: PasswordRehash = {
+      passwordProved: async (input) => {
+        proved.push(input);
+      },
+    };
+    return { proved, rehash };
+  };
+
+  it('hands over the password as typed and the hash it was verified against, once it proved the account', async () => {
+    const { proved, rehash } = recordingRehash();
+    const typed = 'Zu\u0308rich-correct-horse';
+    const built = build({ [IDENTIFIER]: passwordAccount(USER, typed) }, { passwordRehash: rehash });
+    const { second } = await signIn(built, typed);
+    expect(second).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+    expect(proved).toEqual([
+      { realmId: REALM, clientId: CLIENT, userId: USER, hash: fakeHash(typed), presented: typed },
+    ]);
+  });
+
+  it('hands over nothing for a wrong password, and nothing for an account it refuses', async () => {
+    for (const [kind, password] of [
+      ['passwordOnly', WRONG],
+      ['unknown', PASSWORD],
+      ['passkeyOnly', PASSWORD],
+      ['disabled', PASSWORD],
+      ['locked', PASSWORD],
+      ['unverified', PASSWORD],
+      ['unreadable', PASSWORD],
+    ] as const) {
+      const { proved, rehash } = recordingRehash();
+      const built = build({ [IDENTIFIER]: accountKinds()[kind] }, { passwordRehash: rehash });
+      const { second } = await signIn(built, password);
+      expect(second, kind).toMatchObject({ offer: { current: { error: 'invalid_credentials' } } });
+      expect(proved, kind).toEqual([]);
+    }
+  });
+
+  it('runs after the attempt settled, and before the sign-in answers', async () => {
+    const order: string[] = [];
+    const ladder: LadderHook = {
+      reserve: async () => ({
+        kind: 'reserved',
+        settle: async (outcome) => {
+          order.push(`settle:${outcome}`);
+          return NOTHING_DUE;
+        },
+      }),
+    };
+    const built = build(undefined, {
+      hooks: { ladder },
+      passwordRehash: {
+        passwordProved: async () => {
+          await Promise.resolve();
+          order.push('rehash');
+        },
+      },
+    });
+    await signIn(built, PASSWORD);
+    expect(order).toEqual(['settle:success', 'rehash']);
+  });
+
+  it('keeps the answer when the rehash fails, and reports it', async () => {
+    const onUnavailable = vi.fn();
+    const built = build(undefined, {
+      passwordRehash: { passwordProved: async () => Promise.reject(new Error('database down')) },
+      onUnavailable,
+    });
+    const { second } = await signIn(built, PASSWORD);
+    expect(second).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+    expect(onUnavailable).toHaveBeenCalledWith(expect.objectContaining({ port: 'passwordRehash' }));
+  });
+});
 
 describe('the failure ladder (#615)', () => {
   /** A ladder whose every failure settles at the hard ceiling. */

@@ -1469,6 +1469,8 @@ export interface AdminUserCredential {
   disabled: boolean;
   /** A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type. */
   identifier: string | null;
+  /** The format of a password hash an import took over and no sign-in has replaced yet: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. null for any other credential. The first sign-in replaces the hash with Argon2id; `db:import-users --retire-imported-hashes` retires the ones that are left, and those people reset their password. The set may grow. */
+  importedHashFormat: string | null;
   createdAt: string;
 }
 

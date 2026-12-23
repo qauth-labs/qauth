@@ -172,7 +172,11 @@ puts its own wallet step, and any other transport a `redirect`.
   account is read before a credential is answered, and then only what the password needs (the
   whole account is read once a factor proved it). Every refused password costs one Argon2id
   verification (against a dummy hash when there is no usable password). `login_hint` changes no
-  offer.
+  offer. One known limit (#1342): an account that still holds the hash an import gave it (PBKDF2, or
+  Argon2id at another cost) costs that hash's own time, so a wrong password's timing shows the
+  account exists. It ends at the account's first sign-in, which replaces a weaker hash, or, for a
+  PBKDF2 one, when the operator retires them (`db:import-users --retire-imported-hashes`). A costlier
+  Argon2id hash than the server's keeps its time until its owner sets a new password.
 - **The timing floor.** Every round answers no earlier than 500 ms
   (`SIGN_IN_MIN_RESPONSE_TIME_MS`, `MIN_RESPONSE_TIME_MS.LOGIN`) after `receivedAt`, success,
   refusal or failure.
@@ -189,6 +193,9 @@ puts its own wallet step, and any other transport a `redirect`.
   counts nothing and it has no default limits, so the plugin of
   `@qauth-labs/fastify-plugin-sign-in-engine` refuses to build a production engine without a
   `ladder` and a `limits` hook.
+- **A weaker hash is replaced at a sign-in.** Once a password proved its account, `passwordRehash`
+  gets it with the hash it was verified against, and replaces that hash when it is weaker than the
+  server's own (#1342). A failure of it is reported through `onUnavailable` and changes no answer.
 - **A disabled user is never changed.** It gets the ordinary invalid-credentials answer, and no
   subject is fixed, so no transport can mint for it. The engine checks this for every factor step,
   not only the password: a step that proves a disabled account (or, in an engine built without

@@ -493,6 +493,58 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(mails.get(UNKNOWN_EMAIL) ?? []).toEqual([]);
   });
 
+  it('resets an account whose imported hash was retired, and stores Argon2id (#1342)', async () => {
+    const userId = await registerPasswordAccount(server(), OWNER_EMAIL);
+    // As an import stored it: another provider's hash, and no normalisation marker.
+    const imported =
+      '$pbkdf2-sha256$i=10000$BwcHBwcHBwcHBwcHBwcHBw$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g';
+    await query(
+      `UPDATE user_credentials
+          SET credential_data = jsonb_build_object('password_hash', $2::text, 'email_verified', true)
+        WHERE user_id = $1 AND provider_type = 'password'`,
+      [userId, imported]
+    );
+    const { runImportProcess } = await import('./helpers/import-users-command');
+    const output: string[] = [];
+    const print = (line: string) => output.push(line);
+    const retired = await runImportProcess(
+      [`--realm=${E2E_REALM_NAME}`, '--retire-imported-hashes'],
+      { DATABASE_URL: infra?.postgres.connectionString },
+      { out: print, err: print },
+      {
+        operator: () => ({
+          name: 'import-operator',
+          uid: 4343,
+          loginUid: 1000,
+          sudoUser: null,
+          host: 'db-host-1',
+        }),
+      }
+    );
+    expect(retired, output.join('\n')).toBe(0);
+    const unmatchable = (await passwordOf(OWNER_EMAIL)).credential_data['password_hash'];
+    expect(unmatchable).toMatch(/^\$argon2id\$/);
+    mails.clear();
+
+    // The address keeps its proof, so the mailbox resets the password.
+    const reset = await atPasswordStep(OWNER_EMAIL);
+    await answer(reset.jar, reset.id, PASSWORD_RESET);
+    const [codeMail] = await mailed(OWNER_EMAIL, 1);
+    await answer(reset.jar, reset.id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    expect((await read(reset.id)).step).toBe(NEW_PASSWORD);
+    const done = await answer(reset.jar, reset.id, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
+    expect([200, 303], done.body).toContain(done.statusCode);
+
+    const stored = (await passwordOf(OWNER_EMAIL)).credential_data['password_hash'] as string;
+    expect(stored).toMatch(/^\$argon2id\$/);
+    expect(stored).not.toBe(unmatchable);
+    expect(await server().passwordHasher.verifyPassword(stored, NEW_PASSWORD_VALUE)).toBe(true);
+    expect(await eventsOf('user.password_reset', userId)).toBe(1);
+    expect(await eventsOf('user.imported_password_retired', userId)).toBe(1);
+  });
+
   it('resets a password-only account and ends everything the old password opened', async () => {
     const userId = await registerPasswordAccount(server(), OWNER_EMAIL);
     await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);

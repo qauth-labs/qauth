@@ -1,5 +1,9 @@
+import { randomBytes } from 'node:crypto';
+
 import { hash, hashRaw, verify } from '@node-rs/argon2';
 import { z } from 'zod';
+
+import { type Pbkdf2HashFormat, readPbkdf2Hash, verifyPbkdf2 } from './pbkdf2-hash';
 
 /**
  * Password hashing configuration schema
@@ -29,7 +33,7 @@ export const passwordHashConfigSchema = z.object({
     .min(1, 'Parallelism must be at least 1')
     .max(255, 'Parallelism must not exceed 255'),
   /**
-   * How many Argon2 jobs may wait for a free slot before a verification that
+   * How many password-hash jobs may wait for a free slot before a verification that
    * asks to be shed (`shedWhenQueueFull`) is refused instead of queued
    * (default: 32). `0` refuses it whenever every slot is busy. Jobs that do not
    * ask to be shed always queue, and count toward the limit while they wait.
@@ -43,11 +47,17 @@ export const passwordHashConfigSchema = z.object({
 export type PasswordHashConfig = z.infer<typeof passwordHashConfigSchema>;
 
 /**
+ * The format of a stored password hash: QAuth's own, or one an import took
+ * over from another identity provider (#1342).
+ */
+export type PasswordHashFormat = 'argon2id' | Pbkdf2HashFormat;
+
+/**
  * Password hasher interface
  */
 export interface PasswordHasher {
   /**
-   * Hash a password using Argon2id
+   * Hash a password using Argon2id, the only format QAuth writes
    *
    * @param password - Plain text password to hash
    * @returns Hashed password string
@@ -56,7 +66,9 @@ export interface PasswordHasher {
   hashPassword(password: string): Promise<string>;
 
   /**
-   * Verify a password against a hash
+   * Verify a password against a hash: an Argon2id one, or a PBKDF2 one an
+   * import took over (`readPbkdf2Hash`). Both run in the same slots and wait
+   * in the same queue.
    *
    * @param hashedPassword - Previously hashed password string
    * @param plainPassword - Plain text password to verify
@@ -69,6 +81,26 @@ export interface PasswordHasher {
     plainPassword: string,
     options?: VerifyPasswordOptions
   ): Promise<boolean>;
+
+  /**
+   * Whether a stored hash is weaker than what {@link PasswordHasher.hashPassword}
+   * writes, so that the next successful verification should replace it (#1342):
+   * every PBKDF2 hash, and an Argon2id hash whose memory, time or parallelism is
+   * below this hasher's. A hash in no format the hasher reads is never verified,
+   * and so never replaced.
+   *
+   * @param storedHash - The stored hash string
+   */
+  needsRehash(storedHash: string): boolean;
+
+  /**
+   * A well-formed Argon2id string, with this hasher's parameters, that no
+   * password matches (#1342): a random salt, and a random digest that is the
+   * hash of nothing. It takes the place of a hash that must stop working, and
+   * verifying a password against it costs what a wrong password for any other
+   * account costs. No hash is computed to make one.
+   */
+  unmatchableHash(): string;
 }
 
 /**
@@ -117,7 +149,10 @@ export const DEFAULT_PASSWORD_CONFIG: PasswordHashConfig = {
 };
 
 /**
- * Upper bound on Argon2 jobs handed to `@node-rs/argon2` at once.
+ * Upper bound on password-hash jobs run at once: Argon2 through
+ * `@node-rs/argon2`, and the verification of an imported PBKDF2 hash through
+ * `node:crypto` (#1342), which holds a thread as long as its iterations take;
+ * the import limits them.
  *
  * Every job occupies one libuv thread-pool thread for the whole derivation
  * (~100 ms at the default cost). That pool, 4 threads unless
@@ -169,11 +204,28 @@ async function withArgon2Slot<T>(job: () => Promise<T>, queueLimit?: number): Pr
   }
 }
 
+/** An Argon2id hash as `@node-rs/argon2` writes it, up to its salt: memory, time, parallelism. */
+const ARGON2ID_PARAMETERS = /^\$argon2id\$v=\d+\$m=(\d+),t=(\d+),p=(\d+)\$/;
+
+/**
+ * The format of a stored password hash, or `undefined` for one QAuth does not
+ * read. It says nothing about whether a password matches it.
+ */
+export function passwordHashFormat(storedHash: string): PasswordHashFormat | undefined {
+  if (ARGON2ID_PARAMETERS.test(storedHash)) return 'argon2id';
+  return readPbkdf2Hash(storedHash)?.format;
+}
+
+/** Random bytes in the PHC string format's base64, which has no padding. */
+function randomBase64(bytes: number): string {
+  return randomBytes(bytes).toString('base64').replace(/=+$/, '');
+}
+
 /**
  * Create a password hasher with the given configuration
  *
  * @param config - Optional partial password hashing configuration. Missing values will use defaults.
- * @returns Password hasher object with hashPassword and verifyPassword methods
+ * @returns Password hasher object, see {@link PasswordHasher}
  * @throws {z.ZodError} If the configuration is invalid
  *
  * @example
@@ -225,8 +277,12 @@ export function createPasswordHasher(config?: Partial<PasswordHashConfig>): Pass
       options?: VerifyPasswordOptions
     ): Promise<boolean> {
       try {
+        const pbkdf2 = readPbkdf2Hash(hashedPassword);
         return await withArgon2Slot(
-          () => verify(hashedPassword, plainPassword),
+          () =>
+            pbkdf2 === undefined
+              ? verify(hashedPassword, plainPassword)
+              : verifyPbkdf2(pbkdf2, plainPassword),
           options?.shedWhenQueueFull ? validatedConfig.queueLimit : undefined
         );
       } catch (error) {
@@ -236,6 +292,27 @@ export function createPasswordHasher(config?: Partial<PasswordHashConfig>): Pass
         // Return false for all other errors (incorrect password, invalid hash format, etc.)
         return false;
       }
+    },
+
+    needsRehash(storedHash: string): boolean {
+      const argon2id = ARGON2ID_PARAMETERS.exec(storedHash);
+      if (argon2id === null) return readPbkdf2Hash(storedHash) !== undefined;
+      const [memoryCost, timeCost, parallelism] = argon2id.slice(1).map(Number) as [
+        number,
+        number,
+        number,
+      ];
+      return (
+        memoryCost < validatedConfig.memoryCost ||
+        timeCost < validatedConfig.timeCost ||
+        parallelism < validatedConfig.parallelism
+      );
+    },
+
+    unmatchableHash(): string {
+      const { memoryCost, timeCost, parallelism } = validatedConfig;
+      const parameters = `m=${memoryCost},t=${timeCost},p=${parallelism}`;
+      return `$argon2id$v=19$${parameters}$${randomBase64(16)}$${randomBase64(32)}`;
     },
   };
 }

@@ -204,7 +204,9 @@ Type: `PasswordHasher`
 The password hasher instance with methods:
 
 - `hashPassword(password: string): Promise<string>` - Hash a password using Argon2id
-- `verifyPassword(hashedPassword: string, plainPassword: string): Promise<boolean>` - Verify a password against a hash
+- `verifyPassword(hashedPassword: string, plainPassword: string): Promise<boolean>` - Verify a password against a hash: Argon2id, or a PBKDF2 one an import took over
+- `needsRehash(storedHash: string): boolean` - Whether a stored hash is weaker than what `hashPassword` writes now, so the caller replaces it while it holds the password
+- `unmatchableHash(): string` - A hash of this configuration's cost that no password matches
 
 **Example**:
 
