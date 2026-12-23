@@ -852,7 +852,7 @@ states:
     description: >-
       An interaction of purpose device for the session's account, at device_code ({ length: 8 }), with error
       invalid_user_code when the code the page brought named nothing.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1359
+    source: apps/auth-server/src/app/helpers/interaction.ts:1361
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -900,7 +900,7 @@ states:
         target: takingTurn
         effect: [moveOn, answerCode, fromAnswer]
         say: 'the person types the code the device shows: { user_code }, with the CSRF value of this view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:852
+        source: apps/auth-server/src/app/routes/interaction-api.ts:873
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of this view'
@@ -1048,7 +1048,7 @@ states:
       a labelled line each, what is unknown said to be unknown, and the network's name and the user agent marked as
       declared. When the request started is on the page itself. Only to the browser whose flow cookie binds the
       interaction. It changes nothing: the browser's Back leads to the step's page again.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1262
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1283
     response:
       status: 200
       headers:
@@ -1066,7 +1066,7 @@ states:
       As every answer (#616), once the origin, the flow cookie, the CSRF value and the step grammar pass: one answer of
       the step is decided, and any other waits or is refused. A failure before the interaction finishes gives the turn
       back.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1316
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1337
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1090,7 +1090,7 @@ states:
       Under the session the interaction holds, which must still be live (#963): the record is deleted, its secret
       leaves the flow cookie, and interaction.answered is recorded. What the answer asks for runs after it, in a new
       interaction or in the store: an interaction never changes what it shows.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2044
+    source: apps/auth-server/src/app/helpers/interaction.ts:2055
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1100,7 +1100,7 @@ states:
           source: apps/auth-server/src/app/helpers/device-entry.ts:622
         - target: rereadingAuthorization
           say: 'a device_confirm or consent interaction finished'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1425
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1446
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the interaction expired, the expiry sweep took it first, or its session ended: nothing is decided'
@@ -1319,7 +1319,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel, at any step of the entry or at its sign-in: the record is deleted, its
       secret leaves the flow cookie, and interaction.cancelled is recorded. Nothing is decided: the device
       authorization stays pending until it expires, and its user code may be entered again until then.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1605
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1626
     invoke: { external: interactionStore }
     on:
       DONE:

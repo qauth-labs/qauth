@@ -647,7 +647,7 @@ states:
       Without personal data. `password` is present when a password is offered, `options` when a passkey is, and at
       least one is. A reset's step is new_password instead, with { purpose: reset, min_length, max_length, reasons? }.
       The step has no alternative: it can be cancelled, and nothing else follows it.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1066
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1087
     response:
       status: 200
       headers:
@@ -681,7 +681,7 @@ states:
       Only to the browser whose flow cookie binds the interaction, and never from another origin. With a password: the
       address it signs in with, as `identifier`. With a passkey: the user entity (the user handle, and the address, or
       an account name made from the handle, as name and displayName).
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1088
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1109
     response:
       status: 200
       headers:
@@ -705,7 +705,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB, as webauthn_create's.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1661
+    source: apps/auth-server/src/app/helpers/interaction.ts:1672
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -724,12 +724,12 @@ states:
       The grammar allows a password or a registration response, each alone. An answer that sets neither, sets both,
       or sets what this step did not offer (a password with no address held, a passkey with no ceremony) is refused.
       Either refusal gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:819
+    source: apps/auth-server/src/app/routes/interaction-api.ts:840
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:663
+        source: apps/auth-server/src/app/routes/interaction-api.ts:684
       - guard: resetAnswerUnoffered
         target: invalid_answer.not_offered
         say: 'a reset takes a new password alone'
@@ -1081,7 +1081,7 @@ states:
       The record is deleted and its secret leaves the flow cookie; interaction.answered is recorded. The interaction
       signs nobody in: its transaction is empty, no session is opened and no code is minted. A stored credential or a
       reset password goes on to a sign-in; a set-up or reset whose link could no longer be used ends as refused.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1940
+    source: apps/auth-server/src/app/helpers/interaction.ts:1951
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1089,17 +1089,17 @@ states:
           target: startingSignIn
           effect: [closeInteraction]
           say: 'the credential is stored, or the password reset'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1465
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1486
         - target: refused.link_unusable
           effect: [closeInteraction]
           say: 'the link could no longer be used'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1460
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1481
       FAIL.expired:
         target: interaction_expired.finished_late
         say: >-
           the interaction's deadline passed while the answer was decided, or the expiry sweep took the record first:
           what the transaction committed stands, the credential included
-        source: apps/auth-server/src/app/helpers/interaction.ts:1943
+        source: apps/auth-server/src/app/helpers/interaction.ts:1954
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
@@ -1112,7 +1112,7 @@ states:
       passkey, it is the passkey-first round while passkey sign-in is on. Nobody is signed in: the person proves
       themselves with what they set up, and any sign-in rule applies as for any account. A realm that turned the
       password off meanwhile (#1504) starts at the methods it allows.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1466
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1487
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1133,7 +1133,7 @@ states:
     description: >-
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted, its secret leaves the flow cookie, and
       interaction.cancelled is recorded. Nothing is stored and the link stays unspent: it works until it expires.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2307
+    source: apps/auth-server/src/app/helpers/interaction.ts:2318
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1324,7 +1324,7 @@ states:
   set_up.password:
     type: final
     title: Send the browser to a sign-in with the address, after a password was set or reset
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1466
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1487
     response:
       status: 303
       headers:
@@ -1337,7 +1337,7 @@ states:
   set_up.passkey:
     type: final
     title: Send the browser to a sign-in at its passkey round, after a passkey was set up
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1466
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1487
     response:
       status: 303
       headers:
@@ -1354,7 +1354,7 @@ states:
       The link could no longer be used when the credential or the new password was to be written, another account
       took its address meanwhile, or a mailed reset's account bound a factor beyond its password since. The page
       is flows/core/account-end's, with the result refused.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1462
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1483
     response:
       status: 303
       headers:
@@ -1368,7 +1368,7 @@ states:
     type: final
     title: Send the browser to the page that says nothing was changed, after a cancel
     description: "The page is flows/core/account-end's, with the result cancelled. The link works until it expires."
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1654
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1675
     response:
       status: 303
       headers:
@@ -1382,7 +1382,7 @@ states:
     type: final
     title: Refuse an answer the step grammar does not accept
     description: The turn is given back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:663
+    source: apps/auth-server/src/app/routes/interaction-api.ts:684
     response:
       status: 400
       headers:
@@ -1430,7 +1430,7 @@ states:
     description: >-
       The browser is told the interaction expired, though the credential's transaction may have committed: the account
       then holds the credential and the link is spent, and the link is refused from then on.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1893
+    source: apps/auth-server/src/app/helpers/interaction.ts:1904
     response:
       status: 410
       headers:

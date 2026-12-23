@@ -99,6 +99,8 @@ scope:
       mailbox proof'
     - 'the sign-in that follows for an address an account holds, drawn by flows/core/sign-in from rule 7: its
       password, and at rule 8 the address verified when it was not, since this transaction proved the mailbox'
+    - "the new account's profile details, asked for once the account is created and before the registration completes,
+      where the realm's schema has a field the person edits: flows/core/profile-completion (#1506)"
     - "the Interaction API's finish of a registration: it sets no session, and the authorization code it mints
       carries no auth_time and no amr; it names a logout-only session that no browser holds (#1144), so the account's
       session endings reach the app by back-channel logout; the consent screen follows as for a sign-in"
@@ -135,8 +137,10 @@ context:
     values: [false, true]
     initial: any
     say:
-      'false': 'the transport cannot serve identifier, email_code or new_password, or the engine lacks the ports'
-      'true': 'the transport serves identifier, email_code and new_password'
+      'false': >-
+        the transport cannot serve identifier, email_code or new_password, or the profile step while the realm requires
+        a detail of its people (#1506), or the engine lacks the ports
+      'true': 'the transport serves identifier, email_code and new_password, and profile where the realm requires a detail'
   # The registration start cap of the limiters (ADR-017 Decision 7), when the first code is about to be mailed.
   startCap:
     values: [open, full]
@@ -1022,7 +1026,7 @@ states:
     description: >-
       flows/core/passkey-sign-up goes on in this same round, after the bot challenge where one is owed, with no address
       step beside its passkey; an address the request or the round brings is ignored.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3736
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3915
     response:
       kind: continue
       body: { next: 'flows/core/passkey-sign-up, from firstOffer' }
@@ -1033,7 +1037,7 @@ states:
     description: >-
       The transaction holds an address, which only a password registers with. Audited as method_not_allowed; nothing is
       created. The Interaction API starts again, with what the realm allows now.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3460
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3639
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: method_not_allowed }
