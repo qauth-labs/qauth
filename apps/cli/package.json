@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "dependencies": {
-    "@qauth-labs/shared-validation": "workspace:*"
+    "@qauth-labs/realm-file": "workspace:*",
+    "@qauth-labs/server-config": "workspace:*",
+    "@qauth-labs/shared-validation": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "vitest": "catalog:"
