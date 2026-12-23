@@ -1,0 +1,158 @@
+import { z } from 'zod';
+
+/**
+ * The Keycloak representations the converter uses (#1337), as `kc.sh export`
+ * and the admin console's partial export of Keycloak 24 to 26 write them
+ * (`org.keycloak.representations.idm`).
+ *
+ * Each model names only the members the converter reads. Every object is
+ * loose: a member it does not name is kept, and the report accounts for it. A
+ * member it names must have Keycloak's type, or the file is refused. An
+ * issue names the member and the type, never the value, which may be a secret.
+ */
+
+/** What Keycloak writes in place of a secret in a partial export (`ComponentRepresentation.SECRET_VALUE`). */
+export const SECRET_MASK = '**********';
+
+const text = () => z.string().nullish();
+const flag = () => z.boolean().nullish();
+const integer = () => z.number().int().nullish();
+const texts = () => z.array(z.string()).nullish();
+
+/**
+ * A map of strings (`Map<String, String>`), such as `smtpServer`. Keycloak
+ * writes strings; a file edited by hand may hold a number or a boolean, which
+ * Keycloak's own import reads as its text.
+ */
+const textMap = () =>
+  z
+    .record(
+      z.string(),
+      z
+        .union([z.string(), z.number(), z.boolean()])
+        .nullable()
+        .transform((value) => (value === null ? null : String(value)))
+    )
+    .nullish();
+
+/** A map of lists of strings (`MultivaluedHashMap`), such as a component's `config`. */
+const multiMap = () => z.record(z.string(), z.array(z.string().nullable()).nullable()).nullish();
+
+const protocolMapperModel = z.looseObject({ name: text(), protocolMapper: text() });
+
+const roleModel = z.looseObject({ name: z.string() });
+
+/** `ClientRepresentation`. */
+export const clientModel = z.looseObject({
+  clientId: z.string().min(1),
+  name: text(),
+  description: text(),
+  rootUrl: text(),
+  enabled: flag(),
+  clientAuthenticatorType: text(),
+  secret: text(),
+  redirectUris: texts(),
+  bearerOnly: flag(),
+  consentRequired: flag(),
+  standardFlowEnabled: flag(),
+  implicitFlowEnabled: flag(),
+  directAccessGrantsEnabled: flag(),
+  serviceAccountsEnabled: flag(),
+  authorizationServicesEnabled: flag(),
+  publicClient: flag(),
+  frontchannelLogout: flag(),
+  protocol: text(),
+  attributes: textMap(),
+  protocolMappers: z.array(protocolMapperModel).nullish(),
+  defaultClientScopes: texts(),
+  optionalClientScopes: texts(),
+});
+
+/** `GroupRepresentation`: a tree. */
+export interface KeycloakGroup {
+  readonly name: string;
+  readonly subGroups?: readonly KeycloakGroup[] | null;
+}
+
+const groupModel: z.ZodType<KeycloakGroup> = z.lazy(() =>
+  z.looseObject({ name: z.string(), subGroups: z.array(groupModel).nullish() })
+);
+
+/** `UserRepresentation`, as far as the report counts users. */
+const userModel = z.looseObject({
+  serviceAccountClientId: text(),
+  realmRoles: texts(),
+  clientRoles: z.record(z.string(), z.array(z.string())).nullish(),
+});
+
+/** `ComponentExportRepresentation`: a key provider, a user federation provider and the like. */
+const componentModel = z.looseObject({ name: text(), providerId: text(), config: multiMap() });
+
+const scopeMappingModel = z.looseObject({ client: text(), clientScope: text(), roles: texts() });
+
+/** `RealmRepresentation`. */
+export const realmModel = z.looseObject({
+  realm: z.string().min(1),
+  keycloakVersion: text(),
+
+  // The settings `policies` holds.
+  accessTokenLifespan: integer(),
+  ssoSessionMaxLifespan: integer(),
+  registrationAllowed: flag(),
+  verifyEmail: flag(),
+  bruteForceProtected: flag(),
+  failureFactor: integer(),
+  maxDeltaTimeSeconds: integer(),
+  maxFailureWaitSeconds: integer(),
+  passwordPolicy: text(),
+  smtpServer: textMap(),
+
+  clients: z.array(clientModel).nullish(),
+
+  // What the report lists by name.
+  attributes: textMap(),
+  adminPermissionsClient: z.looseObject({ clientId: text() }).nullish(),
+  roles: z
+    .looseObject({
+      realm: z.array(roleModel).nullish(),
+      client: z.record(z.string(), z.array(roleModel)).nullish(),
+    })
+    .nullish(),
+  groups: z.array(groupModel).nullish(),
+  users: z.array(userModel).nullish(),
+  federatedUsers: z.array(z.looseObject({})).nullish(),
+  scopeMappings: z.array(scopeMappingModel).nullish(),
+  clientScopeMappings: z.record(z.string(), z.array(scopeMappingModel)).nullish(),
+  clientScopes: z.array(z.looseObject({ name: z.string() })).nullish(),
+  identityProviders: z
+    .array(z.looseObject({ alias: z.string(), providerId: text(), config: textMap() }))
+    .nullish(),
+  identityProviderMappers: z
+    .array(z.looseObject({ name: text(), identityProviderAlias: text() }))
+    .nullish(),
+  components: z.record(z.string(), z.array(componentModel)).nullish(),
+  organizations: z.array(z.looseObject({ name: text(), alias: text() })).nullish(),
+  authenticationFlows: z
+    .array(z.looseObject({ alias: z.string(), builtIn: flag(), topLevel: flag() }))
+    .nullish(),
+  authenticatorConfig: z.array(z.looseObject({ alias: text() })).nullish(),
+  requiredActions: z
+    .array(z.looseObject({ alias: text(), enabled: flag(), defaultAction: flag() }))
+    .nullish(),
+  clientProfiles: z.looseObject({ profiles: z.array(z.unknown()).nullish() }).nullish(),
+  clientPolicies: z.looseObject({ policies: z.array(z.unknown()).nullish() }).nullish(),
+});
+
+/**
+ * A users file of a directory export (`<realm>-users-<n>.json` and
+ * `<realm>-federated-users-<n>.json`): the realm's name and one page of users.
+ */
+export const usersFileModel = z.looseObject({
+  realm: z.string(),
+  users: z.array(userModel).nullish(),
+  federatedUsers: z.array(z.looseObject({})).nullish(),
+});
+
+export type KeycloakRealm = z.output<typeof realmModel>;
+export type KeycloakClient = z.output<typeof clientModel>;
+export type KeycloakUser = z.output<typeof userModel>;

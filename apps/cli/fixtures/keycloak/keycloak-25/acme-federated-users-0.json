@@ -1,0 +1,9 @@
+{
+  "realm": "acme",
+  "federatedUsers": [
+    {
+      "id": "f:component-2:lena",
+      "realmRoles": ["staff"]
+    }
+  ]
+}
