@@ -8,6 +8,7 @@ import { type AdminOperation, operationSchemaExtensions } from '../../helpers/ad
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { ContentTooLargeError } from '../../helpers/interaction-errors';
 import { requestClassification } from '../../plugins/admin-operations';
+import { PngImageError, type ReencodedPng } from '../images/png-upload';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -18,9 +19,7 @@ import {
 import {
   BRAND_LOGO_MAX_DIMENSION,
   BRAND_LOGO_MAX_UPLOAD_BYTES,
-  BrandLogoImageError,
   decodeLogoUpload,
-  type ReencodedLogo,
   reencodeLogo,
 } from './brand-logo-image';
 import { BRAND_LOGO_OPERATION_IDS, NO_BRAND_LOGO_VERSION } from './brand-logo-operations';
@@ -186,7 +185,7 @@ export function auditedLogo(logo: StoredLogo): Record<string, unknown> {
 
 /** A refusal of the image check as the admin API answers it. */
 export function logoRefusal(error: unknown): unknown {
-  if (!(error instanceof BrandLogoImageError)) return error;
+  if (!(error instanceof PngImageError)) return error;
   if (error.reason === 'too_large') return new ContentTooLargeError(error.message);
   return new UnprocessableContentError(
     [{ pointer: '/image', message: error.message }],
@@ -195,7 +194,7 @@ export function logoRefusal(error: unknown): unknown {
 }
 
 /** The re-encoded upload of each request, which its preHandler made. */
-const reencoded = new WeakMap<FastifyRequest, ReencodedLogo>();
+const reencoded = new WeakMap<FastifyRequest, ReencodedPng>();
 
 /**
  * The preHandler of an upload: check and re-encode the image, after the
