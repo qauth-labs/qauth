@@ -68,9 +68,11 @@ scope:
       resources and before prompt=create, and its fresh sign-in, asked for whatever session the browser has. For a
       client no operator provisioned each refusal is shown on the issuer, as every error drawn here is'
     - 'the consent step past its start (core.consent, #629): its reads, its answer, the request checked again, and the
-      code for exactly the scope set the step showed, or the error the client gets. core.consent also draws two
-      refusals of the start this graph does not: a redirect URI the client display cannot describe (400, never
-      redirected) and a client audience the step cannot carry (invalid_target)'
+      code for exactly the scope set the step showed, or the error the client gets. core.consent also draws a refusal
+      of the start this graph does not: a redirect URI the client display cannot describe (400, never redirected)'
+    - 'a session that ends between the listing of the accounts of the browser and its use: the request goes on with
+      none, to the sign-in, or to login_required under prompt=none, in the words of a hinted account when a login_hint
+      named it'
     - 'the expiry of an interaction nobody finished, which the sweep reports (interaction.expired), and a cancel or a
       read for an interaction that has expired, which answer 410'
     - 'an answer that another answer to the same step beat (the turn was taken), which gets the step as it now is
@@ -217,9 +219,11 @@ context:
         the consent step cannot show the scopes: more than 64, or one outside its alphabet (RFC 6749 §3.3 without < and
         >) or over 128 characters; read only when the request asks for consent
       unshowableResources: >-
-        the consent step cannot show where the tokens may be used: a resource its form of a URI refuses or, when the
-        request names none, the client's own audience, of more than 20 values or with one over 256 characters; read
-        only when the request asks for consent
+        the consent step cannot show where the tokens may be used: a resource its form of a URI refuses, such as one
+        whose scheme is in capitals; or, when the request names none, the audience the token gets: a value of the
+        client's own that holds markup or a control character, or more than 20 once the realm's audience mappers added
+        theirs (#703). An audience of the client's own over 20 values or 256 characters a value counts as none, and the
+        token is for the client itself. Read only when the request asks for consent
   # The resource checks of checkAuthorizationRequest (#605, #1177), which run in this order before the session is read.
   resources:
     values: [inForce, withheld, unlisted, conflicting]
@@ -272,11 +276,13 @@ context:
     say:
       covers: >-
         a stored consent covers every requested scope at each requested resource, or the client's administrative
-        consent does (ADR-017 Decision 9; never for a scope only a registered resource grants it, #1087), and nothing
-        asks for the screen
+        consent does (ADR-017 Decision 9; never for a dangerous scope, nor for one only a registered resource grants
+        it, #1087), and nothing asks for the screen
       missing: >-
-        no stored consent covers the request, prompt=consent asks for the screen, the request widens a prior grant, or
-        the client is an AI agent, which never skips the screen (ADR-015 Decision 11)
+        no stored consent covers the request, prompt=consent asks for the screen, or the request widens a prior grant.
+        Whatever is stored, the screen is also shown for an AI agent (ADR-015 Decision 11), for a client the operator
+        listed for the management API (#656), for a dangerous scope of a first-party client (ADR-017 Decision 9), and
+        for a client registered dynamically in the last DYNAMIC_CLIENT_BADGE_DAYS days (#150)
   since:
     values:
       - unchanged
@@ -363,10 +369,12 @@ guards:
 effects:
   # the answer that finishes an interaction: the request is decided again, for the session a sign-in in it just created,
   # whose sign-in time satisfies every step-up the request asks for (max_age is counted in whole seconds)
-  finishInteraction: { set: { phase: finish, stepUp: satisfied, interactionOpen: false } }
+  finishInteraction: { set: { phase: finish, stepUp: satisfied } }
   # the answer that finishes a registration interaction: the request is decided again for the account it created, which
   # has no session and no sign-in time, so nothing it asks a fresh sign-in for is satisfied
-  finishRegistration: { set: { phase: finish, interactionOpen: false } }
+  finishRegistration: { set: { phase: finish } }
+  # its record is deleted: nothing can answer it any more
+  endInteraction: { set: { interactionOpen: false } }
   openInteraction: { set: { interactionOpen: true, interactionStarted: true } }
   # the request is for one account from here on: the one decideAccount picked, or the one the person signs in to
   settleAccount: { set: { account: settled } }
@@ -787,8 +795,9 @@ states:
           /ui/interaction/<the interaction id, 43 base64url characters>, from /oauth/authorize; the same path on the
           realm's issuer, when an interaction finished
         Set-Cookie: >-
-          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax, and
-          the session cookie cleared when the request carried an unusable one
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax, with
+          Secure when SESSION_COOKIE_SECURE is on, and the session cookie cleared when the request carried an unusable
+          one
       body: >-
         none from /oauth/authorize; from the Interaction API, a form post gets the redirect and a JSON answer
         { result: redirect, location }
@@ -1021,8 +1030,8 @@ states:
     title: Answer for a hinted account as for one the browser does not hold
     description: >-
       Under prompt=none, whatever refuses the account a login_hint names, the client gets the login_required an account
-      the browser is not signed in to gives (#548): a client that sends guesses learns nothing of which accounts the
-      browser holds. The event of the refusal says which it was. An id_token_hint names only an account that signed in
+      the browser is not signed in to gives (#548): short of a code, a client that sends guesses learns nothing of
+      which accounts the browser holds. The event of the refusal says which it was. An id_token_hint names only an account that signed in
       to this client before, so its request gets the refusal's own error.
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:223
     always:
@@ -1155,8 +1164,9 @@ states:
           /ui/interaction/<the interaction id, 43 base64url characters>, from /oauth/authorize; the same path on the
           realm's issuer, when an interaction finished
         Set-Cookie: >-
-          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax, and
-          the session cookie cleared when the request carried an unusable one
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax, with
+          Secure when SESSION_COOKIE_SECURE is on, and the session cookie cleared when the request carried an unusable
+          one
       body: >-
         none from /oauth/authorize; from the Interaction API, a form post gets the redirect and a JSON answer
         { result: redirect, location }
@@ -1182,7 +1192,9 @@ states:
       status: 'as atSignInCeremony'
       headers:
         Location: 'as atSignInCeremony'
-        Set-Cookie: "__Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax"
+        Set-Cookie: >-
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax, with
+          Secure when SESSION_COOKIE_SECURE is on
       body: 'as atSignInCeremony'
     on:
       ANSWER:
@@ -1233,6 +1245,7 @@ states:
     on:
       DONE:
         target: recheckingRequest
+        effect: [endInteraction]
         say: 'the interaction is over'
         source: apps/auth-server/src/app/routes/interaction-api.ts:1597
       FAIL.expired:
@@ -1621,8 +1634,9 @@ states:
         Cache-Control: no-store
       body: >-
         for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_target,
-        error_description=the requested resources cannot be shown for consent, state when the request had one, and iss;
-        for a JSON answer, { result: redirect, location: the same URL }
+        error_description=the requested resources cannot be shown for consent (the client's audience cannot be shown
+        for consent, when the request names no resource), state when the request had one, and iss; for a JSON answer,
+        { result: redirect, location: the same URL }
 
   invalid_request.malformed_dpop_jkt_after_sign_in:
     type: final
@@ -2235,7 +2249,8 @@ states:
       headers:
         Location: >-
           redirect_uri with error=invalid_target, error_description=the requested resources cannot be shown for
-          consent, state when the request had one, and iss
+          consent (the client's audience cannot be shown for consent, when the request names no resource), state when
+          the request had one, and iss
 
   invalid_target.consent_not_shown_shown:
     type: final
