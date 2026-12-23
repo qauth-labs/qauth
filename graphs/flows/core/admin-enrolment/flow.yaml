@@ -51,13 +51,21 @@ context:
     say:
       realm: 'Sec-Fetch-Site: same-origin, or without it an Origin of the realm'
       other: 'another site, a null Origin without Sec-Fetch-Site, or neither header'
-  # WEBAUTHN_ENABLED, which every passkey path of the deployment reads.
+  # WEBAUTHN_ENABLED, which every passkey path of the deployment reads, and the realm's signIn.methods (#1504). The
+  # operator realm always allows passkeys: its update refuses to drop them (422).
   passkeys:
     values: ['on', 'off']
     initial: any
     say:
-      'on': 'passkey sign-in is on'
-      'off': 'it is off: an account whose one credential is a passkey could not sign in'
+      'on': 'passkey sign-in is on, and the realm allows passkeys'
+      'off': 'it is off, or the realm does not allow them: an account whose one credential is a passkey could not sign in'
+  # Whether that still holds when the answer is decided (#1504).
+  passkeysSince:
+    values: [still, turnedOff]
+    initial: any
+    say:
+      still: 'the realm still allows passkeys'
+      turnedOff: 'the realm turned them off since the start'
   # What the post's token names.
   token:
     values: [redeemable, absent, damaged, unknown, used, expired]
@@ -147,6 +155,7 @@ guards:
   errorPageNamed: "errorPage == 'named'"
   malformedAnswer: "answer == 'malformed'"
   ceremonyRefused: "ceremony == 'refused'"
+  passkeysTurnedOff: "passkeysSince == 'turnedOff'"
 
 effects:
   openInteraction: { set: { interactionOpen: true } }
@@ -192,6 +201,7 @@ main:
   given:
     origin: realm
     passkeys: 'on'
+    passkeysSince: still
     token: redeemable
     account: usable
     realm: usable
@@ -234,8 +244,9 @@ states:
   checkingPasskeys:
     title: Check that passkeys can sign in
     description: >-
-      The account's one credential will be a passkey. While WEBAUTHN_ENABLED is off it could not sign in, so the token
-      is not read, and stays usable once passkeys are on; the log says why at warn.
+      The account's one credential will be a passkey. While WEBAUTHN_ENABLED is off, or the realm does not allow
+      passkeys (signIn.methods, #1504), it could not sign in, so the token is not read, and stays usable once passkeys
+      are on; the log says which at warn.
     source: apps/auth-server/src/app/helpers/admin-enrolment.ts:229
     always:
       - guard: 'passkeysOff and errorPageNamed'
@@ -458,8 +469,21 @@ states:
       - guard: malformedAnswer
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-      - target: verifyingRegistration
+      - target: checkingPasskeysAgain
         say: 'the answer passes the grammar'
+
+  checkingPasskeysAgain:
+    title: Ask whether passkeys can still sign in (#1504)
+    description: >-
+      The realm's signIn.methods, read again: an enrolment started before the realm turned passkeys off stores none. It
+      ends as refused before the registration is checked, and stays unspent.
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:315
+    always:
+      - guard: passkeysTurnedOff
+        target: endingInteraction
+        say: 'the realm turned passkeys off: nothing is checked or stored'
+      - target: verifyingRegistration
+        say: 'passkeys can sign in'
 
   verifyingRegistration:
     title: Verify the registration response
@@ -535,10 +559,12 @@ states:
         - guard: errorPageNamed
           target: admin_enrolment_refused.spent
           effect: [closeInteraction]
-          say: "the enrolment was spent meanwhile, and the realm names its ceremony app's error page"
+          say: >-
+            the enrolment was spent or passkeys were turned off meanwhile, and the realm names its ceremony app's error
+            page
         - target: refused.spent
           effect: [closeInteraction]
-          say: 'the enrolment was spent meanwhile'
+          say: 'the enrolment was spent, or passkeys were turned off, meanwhile'
       FAIL.expired:
         target: interaction_expired.finished_late
         say: >-
@@ -1152,6 +1178,9 @@ assertions:
       interactionOpen and (origin == 'other' or passkeys == 'off' or token != 'redeemable' or account == 'unusable' or
       realm == 'unusable')
     say: 'Only a post from the realm origin, with passkeys on and a token that may be redeemed, opens an interaction'
+  - id: no-passkey-the-realm-does-not-allow
+    never: "(passkeyStored or enrolmentSpent) and (passkeys == 'off' or passkeysSince == 'turnedOff')"
+    say: 'An enrolment stores no passkey the realm does not allow (#1504), at its start or at its answer, and stays unspent'
   - id: a-cancel-spends-nothing
     never: "state in ['cancelled', 'admin_enrolment_finished.cancelled'] and enrolmentSpent"
     say: 'A cancel stores nothing and leaves the enrolment unspent'

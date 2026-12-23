@@ -192,15 +192,15 @@ context:
       scopesNarrowed: 'the shown scopes, filtered by the scope rule as it is now, are not the shown set'
       resourcesDiffer: "the shown resources are not the request's (defensive: they cannot differ by construction)"
       promptLogin: >-
-        prompt=login, or the client's first-party profile is native_backend (forcesLoginPrompt), and the sign-in is more
-        than two minutes old (STEP_UP_FRESH_AUTH_WINDOW_MS)
+        prompt=login, or the client's first-party profile is native_backend (forcesLoginPrompt), and the sign-in is older
+        than the realm's step-up window (signIn.stepUp.freshSignInSeconds, #1504; two minutes by default)
       maxAgeExceeded: 'the request carries max_age, and the sign-in is older than that many whole seconds'
       dangerousScope: >-
-        a shown scope is dangerous, the client is not a development client, and the sign-in is more than two minutes
-        old
+        a shown scope is dangerous, the client is not a development client, and the sign-in is older than the realm's
+        step-up window
       dangerousScopeInDevelopment: >-
-        the only step-up reason is a dangerous scope on a sign-in more than two minutes old, and the client is a
-        development client, whose policy does not enforce the dangerous-scope rule (agentStepUpEnforced false)
+        the only step-up reason is a dangerous scope on a sign-in older than the realm's step-up window, and the client
+        is a development client, whose policy does not enforce the dangerous-scope rule (agentStepUpEnforced false)
   # what this walk has done
   interactionOpen: { values: [false, true], initial: false }
   finished: { values: [false, true], initial: false }
@@ -1246,8 +1246,8 @@ assertions:
     never: >-
       allowGate == 'dangerousScope' and state in ['mintingCode', 'savingConsent', 'recordingGrant', 'code_issued']
     say: >-
-      A dangerous scope on a sign-in more than two minutes old reaches no code: the person is sent to a fresh sign-in
-      first (outside development)
+      A dangerous scope on a sign-in older than the realm's step-up window reaches no code: the person is sent to a fresh
+      sign-in first (outside development)
   - id: no-code-above-the-agent-cap
     never: "(codeWritten or grantWritten or state == 'code_issued') and overAgentCap"
     say: 'A client over its agent scope cap gets invalid_scope, and no code is minted and no grant saved'

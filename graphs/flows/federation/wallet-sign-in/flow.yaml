@@ -47,14 +47,16 @@ context:
     values: ['on', 'off']
     initial: any
     say:
-      'on': 'wallet federation is on, a verifier profile is selected and a credential type is set'
+      'on': >-
+        wallet federation is on, a verifier profile is selected, a credential type is set and the realm's
+        signIn.methods holds wallet (#1504)
       'off': 'one of them is missing: no page offers the wallet'
   offerAtStart:
     values: [still, gone]
     initial: any
     say:
       still: 'the realm still takes a wallet credential when the person chooses the device'
-      gone: 'it stopped since the page was drawn'
+      gone: 'it stopped since the page was drawn, the realm having turned the wallet off (#1504) included'
   request:
     values: [fits, cannotShow]
     initial: any
@@ -187,8 +189,9 @@ states:
     title: Take the wallet step only where the sign-in offered it
     description: >-
       The step stands beside the identifier step and the passkey-first one, before anyone is named, so the offer is the
-      same for every account (ADR-017 Decision 4). Without wallet federation, a profile and a credential type it is not
-      in the alternatives, and an answer that names it is one the step does not take.
+      same for every account (ADR-017 Decision 4). In a realm that allows neither a password nor a passkey (#1504) it
+      stands beside the upstream providers, or alone in the identifier step's place. Without wallet federation, a
+      profile, a credential type and the realm's signIn.methods holding wallet it is not in the alternatives, and an answer that names it is one the step does not take.
     source: apps/auth-server/src/app/helpers/interaction.ts:927
     always:
       - guard: notOffered

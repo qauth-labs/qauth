@@ -12,6 +12,9 @@
 # - An action the account has met is cleared and asks nothing: setup_mfa by a usable authenticator app, or a passkey
 #   where the engine signs in with passkeys; setup_passkey by a passkey. A step the transport cannot serve (the FiPA
 #   endpoint serves no totp_setup) answers a redirect, so the sign-in never completes while an action is owed.
+# - A realm that does not allow passkeys (signIn.methods, #1504) asks for none: setup_passkey is skipped, never cleared,
+#   and stays on the account until the realm allows them again; nor does a passkey meet setup_mfa there. The admin API
+#   refuses to ask for setup_passkey meanwhile (409 passkey_sign_in_off, flows/admin/user-required-actions).
 # - Every step here runs after every factor: none stands in for a factor, and an account without a usable second
 #   factor gets the set-up, never a code (ADR-017 Decision 4). A required action adds a duty and takes no protection
 #   away.
@@ -27,7 +30,7 @@ summary: >-
   authenticator app or a passkey; setup_passkey asks for a passkey registration with no skip unless it holds a passkey.
   Each is cleared once met, whether this sign-in bound it or found it bound, and the sign-in goes on to the person's
   own enrolment, the optional passkey offer and the recovery codes. A transport that cannot serve a step is
-  redirected: the sign-in never completes while an action is owed.
+  redirected: the sign-in never completes while an action is owed that the realm lets the account meet.
 
 scope:
   shows:
@@ -72,6 +75,12 @@ context:
     say:
       'true': 'the engine signs in with passkeys (passkey sign-in is on)'
       'false': 'it does not: a passkey is no second factor here'
+  passkeyAllowed:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "the realm's signIn.methods holds passkey (#1504), the default"
+      'false': 'it does not: no passkey is asked for, bound or counted as a second factor'
   totpServed:
     values: [true, false]
     initial: any
@@ -100,7 +109,7 @@ context:
   passkeyCleared: { values: [false, true], initial: false }
 
 guards:
-  mfaMet: "secondFactor == 'totp' or (secondFactor == 'passkey' and passkeySignIn) or totpBound"
+  mfaMet: "secondFactor == 'totp' or (secondFactor == 'passkey' and passkeySignIn and passkeyAllowed) or totpBound"
   passkeyMet: "secondFactor == 'passkey' or passkeyBound"
 
 effects:
@@ -130,6 +139,7 @@ main:
     passkeyOwed: false
     secondFactor: none
     passkeySignIn: true
+    passkeyAllowed: true
     totpServed: true
     passkeyServed: true
     fresh: true
@@ -214,9 +224,13 @@ states:
       setup_passkey is met by a passkey the account holds: then it is cleared and asks nothing. Otherwise a passkey
       registration with no skip is asked for: the realm's switch for the optional offer does not apply, as an admin
       asked for it. A transport that cannot serve the registration is redirected, and a factor too old to bind one ends
-      the transaction, as the TOTP set-up's does.
+      the transaction, as the TOTP set-up's does. A realm that does not allow passkeys (#1504) skips the action: it
+      stays owed, and is asked for once the realm allows them again.
     source: libs/server/sign-in-engine/src/lib/engine.ts:4861
     always:
+      - guard: passkeyOwed and not passkeyAllowed
+        target: continued
+        say: 'the realm does not allow passkeys: nothing is asked for, and the action stays on the account'
       - guard: passkeyOwed and passkeyMet
         target: clearingSetupPasskey
         say: 'the account holds a passkey: the action is met'
@@ -342,17 +356,23 @@ states:
 
 assertions:
   - id: nothing-owed-past-this-stretch
-    never: "state == 'continued' and ((mfaOwed and not mfaCleared) or (passkeyOwed and not passkeyCleared))"
+    never: "state == 'continued' and ((mfaOwed and not mfaCleared) or (passkeyOwed and passkeyAllowed and not passkeyCleared))"
     say: >-
       The sign-in goes on past this stretch only once every action an admin required is met and cleared: it never
-      completes while one is owed
+      completes while one is owed, but for a passkey the realm does not allow (#1504), which nobody can set up
+  - id: a-skipped-action-stays-owed
+    never: 'passkeyCleared and not passkeyAllowed'
+    say: 'A setup_passkey the realm does not allow is never cleared: it is asked for once the realm allows passkeys'
+  - id: no-passkey-the-realm-does-not-allow
+    never: "state in ['offeringPasskey', 'bindingPasskey'] and not passkeyAllowed"
+    say: 'A realm that does not allow passkeys is asked for none, whatever an admin required (#1504)'
   - id: a-set-up-never-a-code
     never: "state == 'settingUpTotp' and mfaMet"
     say: >-
       An account that holds a usable second factor is not asked to set up another, and one without it gets the set-up,
       never a code in its place (ADR-017 Decision 4)
   - id: no-skip-for-a-required-passkey
-    never: "state == 'continued' and passkeyOwed and not passkeyMet"
+    never: "state == 'continued' and passkeyOwed and passkeyAllowed and not passkeyMet"
     say: 'A required passkey has no skip: an empty answer declines nothing'
   - id: a-cleared-action-was-met
     never: '(mfaCleared and not mfaMet) or (passkeyCleared and not passkeyMet)'

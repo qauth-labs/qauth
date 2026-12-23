@@ -47,14 +47,16 @@ context:
     initial: any
     say:
       'on': 'wallet federation is on, a verifier profile is selected and a credential type is set'
-      notConfigured: 'wallet federation is on, but the realm has no verifier profile or no credential type'
+      notConfigured: >-
+        wallet federation is on, but the realm has no verifier profile or no credential type, or its signIn.methods does
+        not hold wallet (#1504)
       'off': 'wallet federation is off (WALLET_FEDERATION_ENABLED)'
   offerAtStart:
     values: [still, gone]
     initial: any
     say:
       still: 'the realm still takes a wallet credential when the person confirms'
-      gone: 'it stopped since the page was drawn'
+      gone: 'it stopped since the page was drawn, the realm having turned the wallet off (#1504) included'
   session:
     values: [live, none]
     initial: any

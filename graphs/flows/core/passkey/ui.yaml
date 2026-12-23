@@ -18,6 +18,10 @@
 # - The passkey-first page is the same for every account: "Use a passkey", then the address form, whose field offers
 #   the browser's passkeys in its autofill (autocomplete "username webauthn", conditional mediation). The password
 #   follows the address. Without JavaScript the page is the identifier page of flows/core/sign-in.
+# - A realm that allows no password (#1504) gets the same page with no address form: "Use a passkey", then the other ways
+#   the read offers. Without JavaScript its note says that this browser cannot use a passkey here. A realm that allows
+#   no passkey, and one that turned passkey-first off (offeringIdentifierFirst), get the identifier page of
+#   flows/core/sign-in, the second with the passkey as the first entry of its "Try another way".
 # - The password-first offer (offeringPasswordFirst, passwordRefused) is the password page of flows/core/sign-in,
 #   drawn by its ui.yaml; the passkey is the first entry of its "Try another way", drawn hidden and shown by the script.
 # - After a password on a passkey-bound account, the page asks for the passkey with the account named (personal data,
@@ -96,7 +100,7 @@ nodes:
     text: { key: Passkey.first.address }
     value: { literal: '' }
     in: [offeringPasskeyFirst, assertionRefused]
-    when: not passwordProved
+    when: not passwordProved and passwordOffered
     source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
   continueButton:
     type: action
@@ -107,7 +111,7 @@ nodes:
     text: { key: Passkey.first.continue }
     emits: OTHER
     in: [offeringPasskeyFirst, assertionRefused]
-    when: not passwordProved
+    when: not passwordProved and passwordOffered
     source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
 
   # After a password on a passkey-bound account (the downgrade rule).

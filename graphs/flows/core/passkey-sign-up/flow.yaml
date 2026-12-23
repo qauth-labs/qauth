@@ -14,6 +14,9 @@
 #   verification and attestation none. Once the port verified it, one database transaction writes the users row, the
 #   webauthn credential and the user.registered event; no email attribute, no password. The account is verified from
 #   its first moment, and REQUIRE_VERIFIED_ACCOUNT treats it so.
+# - The realm's signIn.methods (#1504), read on every round: a realm that does not allow the passkey is offered none
+#   here, at a registration and beside a sign-in, and one that does not allow the password gets the passkey with no
+#   address step beside it. Passkeys turned off after this flow proved or bound one end the transaction.
 # - Recovery codes are mandatory for it (question 30): a set is issued in the same round and shown once, and the
 #   registration completes only once the person confirms they saved it. It completes as every registration does, with
 #   no amr and no auth_time (ADR-017 Decision 10).
@@ -46,8 +49,8 @@ scope:
   outOfView:
     - "what every round runs before rule 6, drawn by flows/core/sign-in and flows/core/sign-up: the transaction's
       checks, the MFA policy, the limiters, the transport's request checks, the registration's gate (the realm's
-      accounts.allowSignUp and the client's hosted_flows naming register, refused with registration_not_allowed) and
-      the bot challenge a registration may require"
+      accounts.allowSignUp, a method it could create the account with (#1504) and the client's hosted_flows naming
+      register, refused with registration_not_allowed) and the bot challenge a registration may require"
     - 'the address step beside the passkey, and everything after it: the password registration of flows/core/sign-up'
     - "the ceremony's own checks in the port (flows/core/passkey): the challenge taken once, the RP ID and the origins,
       user verification, a credential the realm holds already"
@@ -74,6 +77,15 @@ context:
     say:
       'false': 'the transport cannot serve webauthn_create and recovery_codes, or the engine has no passkeys'
       'true': 'the Interaction API, which serves webauthn_create, recovery_codes and recovery_code'
+  # Which of the two methods a registration can use the realm allows (signIn.methods, #1504), as the round reads it. A
+  # realm that allows neither closes the registration at its gate (flows/core/sign-up).
+  realmMethods:
+    values: [both, passkeyOnly, passwordOnly]
+    initial: any
+    say:
+      both: 'the realm allows the passkey and the password, the default'
+      passkeyOnly: 'the realm allows the passkey and not the password'
+      passwordOnly: 'the realm allows the password and not the passkey'
   # What the port found of a registration response.
   ceremony:
     values: [verified, refused]
@@ -142,6 +154,8 @@ context:
 guards:
   registering: "entry == 'register'"
   notHosted: 'not hostedPages'
+  passkeyOff: "realmMethods == 'passwordOnly'"
+  addressOffered: "realmMethods == 'both'"
   ceremonyRefused: "ceremony == 'refused'"
   credentialHeld: "credential == 'held'"
   nothingFound: "lookup == 'nothing'"
@@ -164,6 +178,8 @@ effects:
   bindPasskey: { set: { passkeyBound: true } }
   proveFactor: { set: { factorProved: true } }
   audit: { set: { audited: true } }
+  # an admin turned passkeys off between two rounds (#1504)
+  turnPasskeysOff: { set: { realmMethods: passwordOnly } }
   # what another transaction or the clock may have changed by the next answer
   moveOn: { havoc: [ceremony, credential, redemption, fresh, confirmation] }
 
@@ -179,6 +195,7 @@ main:
   given:
     entry: register
     hostedPages: true
+    realmMethods: both
     ceremony: verified
     credential: new
     lookup: found
@@ -197,6 +214,9 @@ states:
       - guard: notHosted
         target: addressOnly
         say: 'a transport that cannot serve this flow: the address step alone, or the sign-in offer without a code'
+      - guard: passkeyOff
+        target: addressOnly
+        say: 'the realm does not allow passkeys: the address step alone, or the sign-in offer without a code'
       - guard: registering
         target: offeringPasskey
         say: 'a registration on the hosted pages'
@@ -206,15 +226,15 @@ states:
   offeringPasskey:
     title: Offer a passkey first, the address beside it
     description: >-
-      webauthn_create with optional false, preferred (required false), and the identifier step as its alternative. A
-      new registration ceremony under a new key: a new user handle, an account name made from it, nothing excluded.
+      webauthn_create with optional false, preferred (required false), and the identifier step as its alternative while
+      the realm allows the password (#1504): an address is taken for a password alone. A new registration ceremony under a new key: a new user handle, an account name made from it, nothing excluded.
       The personal data is the user entity alone; no address.
     response:
       kind: step
       body:
         current:
           { step: webauthn_create, params: { optional: false, options: 'the creation options' } }
-        alternatives: [identifier]
+        alternatives: 'identifier, while the realm allows the password'
         required: false
         personal:
           { user: 'a new user handle, and the account name made from it', excludeCredentials: [] }
@@ -229,8 +249,15 @@ states:
         say: 'the browser created a passkey: a credential round on the limiters, then the port'
       ADDRESS:
         target: addressOnly
+        guard: addressOffered
         effect: [newRound]
         say: 'the person gives an address instead: the password registration'
+      PASSKEYS_TURNED_OFF:
+        target: addressOnly
+        effect: [newRound, turnPasskeysOff, audit]
+        say: >-
+          the realm turned passkeys off since: a passkey the next round brings is refused unread, audited as
+          method_not_allowed, and the address step is asked for
 
   verifyingRegistration:
     title: Verify the registration response
@@ -310,12 +337,17 @@ states:
         target: issuingSet
         effect: [newRound]
         say: 'no confirmation: the codes shown are gone, so a new set replaces them'
+      PASSKEYS_TURNED_OFF:
+        target: ended
+        effect: [newRound, turnPasskeysOff, audit]
+        say: 'the realm turned passkeys off since: the transaction that registered one ends (method_not_allowed)'
 
   offeringRecoveryCode:
     title: Offer a recovery code in the first offer
     description: >-
       The sign-in's first offer, the same for every account (ADR-017 Decision 4): a passkey, the password and the
-      identifier step, and recovery_code last on the hosted pages.
+      identifier step while the realm allows the password, and recovery_code last on the hosted pages. The code is
+      offered only while the realm allows passkeys (#1504), since it only binds a new one.
     response:
       kind: step
       body:
@@ -380,6 +412,10 @@ states:
         target: offeringNewPasskey
         effect: [newRound]
         say: 'the next round carries no answer: the same offer'
+      PASSKEYS_TURNED_OFF:
+        target: ended
+        effect: [newRound, turnPasskeysOff, audit]
+        say: 'the realm turned passkeys off since the code was taken: none is bound, and the transaction ends'
 
   bindingPasskey:
     title: Verify the new passkey and bind it
@@ -420,6 +456,10 @@ states:
         target: signedIn
         effect: [newRound, proveFactor, audit]
         say: 'an assertion of the account: webauthn_get joins the verified steps, and auth_time moves'
+      PASSKEYS_TURNED_OFF:
+        target: ended
+        effect: [newRound, turnPasskeysOff, audit]
+        say: 'the realm turned passkeys off since: the transaction that bound one ends (method_not_allowed)'
 
   # Exits
 
@@ -490,7 +530,9 @@ states:
   ended:
     type: final
     title: End the transaction
-    description: A credential another account holds, or a binding past its 5 minutes.
+    description: >-
+      A credential another account holds, a binding past its 5 minutes, or passkeys the realm turned off since this
+      transaction used one (#1504).
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null }
@@ -504,6 +546,14 @@ states:
       body: { reason: unavailable }
 
 assertions:
+  - id: no-passkey-the-realm-does-not-allow
+    never: >-
+      realmMethods == 'passwordOnly' and state in ['offeringPasskey', 'verifyingRegistration', 'creatingAccount',
+      'offeringSet', 'registered', 'offeringRecoveryCode', 'offeringNewPasskey', 'bindingPasskey', 'offeringAssertion',
+      'signedIn']
+    say: >-
+      While the realm does not allow passkeys (#1504), none is offered, registered or bound here, also in a transaction
+      that began before the realm turned them off
   - id: no-account-before-the-ceremony
     never: 'accountCreated and not ceremonyVerified'
     say: 'No account exists before the port verified its registration ceremony'

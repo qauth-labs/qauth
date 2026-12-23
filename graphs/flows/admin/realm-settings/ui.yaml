@@ -1286,8 +1286,9 @@ nodes:
       ]
     source: apps/admin-console/src/components/localization-settings.tsx:346
 
-  # The sign-in methods screen (#696). Methods, passkey-first and the step-up window are stored; the sign-in does
-  # not apply them yet, which the screen says. The MFA policy applies from the next sign-in step.
+  # The sign-in methods screen (#696). The sign-in reads every setting on it on each step (#1504), so a save reaches
+  # the sign-ins in progress. Unticking a method the realm allows today says whom it locks out, before the review:
+  # turning a method off tightens the policy, so Save asks for no passkey.
   signInMethodsSection:
     type: text
     component: Heading
@@ -1307,24 +1308,6 @@ nodes:
         saved,
       ]
     source: apps/admin-console/src/components/sign-in-settings.tsx:173
-  signInNotEnforced:
-    type: text
-    component: Text
-    text: { key: SignIn.notEnforced }
-    when: "screen == 'signIn'"
-    in:
-      [
-        editing,
-        sealingPassword,
-        previewing,
-        previewFailed,
-        reviewing,
-        saving,
-        steppingUp,
-        notMade,
-        saved,
-      ]
-    source: apps/admin-console/src/components/sign-in-settings.tsx:138
   methodPasswordBox:
     type: field
     component: Checkbox
@@ -1405,6 +1388,37 @@ nodes:
         saved,
       ]
     source: apps/admin-console/src/components/sign-in-settings.tsx:191
+  # What turning a method off does to the accounts that sign in with it (#1504): one line for each method turned off.
+  methodsTurnedOffAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: SignIn.turnedOffTitle }
+    when: "screen == 'signIn' and methodTurnedOff == 'yes' and edit == 'valid'"
+    in: [editing, previewing, previewFailed, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:124
+  methodsTurnedOffLine:
+    type: text
+    component: Text
+    text:
+      oneOf:
+        [
+          SignIn.turnedOffPassword,
+          SignIn.turnedOffPasskey,
+          SignIn.turnedOffWallet,
+          SignIn.turnedOffUpstream,
+        ]
+    when: "screen == 'signIn' and methodTurnedOff == 'yes' and edit == 'valid'"
+    in: [editing, previewing, previewFailed, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:131
+  methodsTurnedOffUndo:
+    type: text
+    component: Text
+    text: { key: SignIn.turnedOffUndo }
+    when: "screen == 'signIn' and methodTurnedOff == 'yes' and edit == 'valid'"
+    in: [editing, previewing, previewFailed, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:134
   passkeyFirstBox:
     type: field
     component: Checkbox

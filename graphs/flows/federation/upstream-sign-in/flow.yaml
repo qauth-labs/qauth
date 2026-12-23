@@ -57,8 +57,8 @@ context:
     values: [on, off]
     initial: any
     say:
-      on: 'the realm has the provider on, hidden or not'
-      off: 'the realm has no provider of that type, or has it off'
+      on: 'the realm has the provider on, hidden or not, and its signIn.methods holds upstream (#1504)'
+      off: 'the realm has no provider of that type, has it off, or does not allow upstream sign-in'
   start:
     values: [picked, routed]
     initial: picked
@@ -212,8 +212,8 @@ states:
     description: >-
       The realm's generic OpenID Connect providers (realm_upstream_providers, oidc_<alias>) and its enabled AuthMethod
       plugins. A routed request with a type the realm has not, or has off, is not routed: the routing parameter is
-      ignored and the first sign-in step shows. A provider switched off since is refused here: a start with the auth
-      server's error page, a pick with the step again.
+      ignored and the first sign-in step shows. A provider switched off since, or upstream sign-in the realm turned off
+      (signIn.methods, #1504), is refused here: a start with the auth server's error page, a pick with the step again.
     source: apps/auth-server/src/app/routes/interaction-upstream.ts:97
     always:
       - guard: providerOff and routedStart
@@ -222,7 +222,7 @@ states:
         source: apps/auth-server/src/app/routes/interaction-upstream.ts:98
       - guard: providerOff
         target: step_continues.provider_unavailable
-        say: 'the realm switched the picked provider off since the step was shown'
+        say: 'the realm switched the picked provider, or upstream sign-in, off since the step was shown'
         source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:222
       - target: starting
         say: 'the interaction starts the provider in its first round, recorded by the engine'
@@ -530,7 +530,7 @@ states:
     title: Bring a proof that signs nobody in back to the ceremony page
     description: >-
       user.sign_in_failed is recorded with its reason: issuer_mismatch, credential_disabled, or the engine's own, such
-      as a disabled account. The upstream step's error is unknown_identity whatever the reason, the same for every
+      as a disabled account or upstream sign-in the realm turned off in this very round (method_not_allowed, #1504). The upstream step's error is unknown_identity whatever the reason, the same for every
       account (ADR-017 Decision 4): the person learns nothing of an account they have not proved. Nobody signs in,
       nothing is created and nothing goes to the client.
     redirect: never

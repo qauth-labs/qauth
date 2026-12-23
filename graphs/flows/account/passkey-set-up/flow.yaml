@@ -66,8 +66,8 @@ context:
     values: [yes, no]
     initial: any
     say:
-      yes: 'passkey sign-in (WEBAUTHN_ENABLED) is on'
-      no: 'it is off'
+      yes: "passkey sign-in (WEBAUTHN_ENABLED) is on, and the realm's signIn.methods holds passkey (#1504)"
+      no: 'it is off, or the realm does not allow passkeys'
   signIn:
     values: [finished, cancelled]
     initial: any
@@ -182,8 +182,9 @@ states:
     description: >-
       Every round of the engine runs with freshSignIn and enrol set (helpers/authorization-actions.ts, actionRoundOf):
       no earlier session or sign-in stands in, a password reset does not either, and the downgrade rule asks for the
-      account's strongest bound factor. Passkey-first when the request has no login_hint; no upstream provider creates an
-      account here.
+      account's strongest bound factor. Passkey-first when the request has no login_hint and the realm keeps
+      signIn.passkeyFirst (#1504); no upstream provider creates an account here. A realm that turns passkeys off during
+      the sign-in is asked for none: the set-up ends without a passkey.
     source: apps/auth-server/src/app/helpers/interaction-engines.ts:534
     invoke: { flow: core.sign-in }
     on:

@@ -40,6 +40,11 @@
 #   hosted_flows name register and the request asks for no fresh sign-in, under the same rules as prompt=create, read
 #   on every round. No account is read for it. Answering it turns the transaction into a registration, which
 #   flows/core/sign-up draws, at its first round; the held request is the same, and so is the code it ends in.
+# - The realm's sign-in policy (#1504; ADR-017 Decision 4, ADR-020 §2 B) is read on every round, never kept in the
+#   transaction: the methods the realm allows (signIn.methods), whether a sign-in starts at the passkey
+#   (signIn.passkeyFirst, drawn by flows/core/passkey) and the MFA policy. A method the realm does not allow is not
+#   offered, an answer that uses it is refused unread, and a transaction that proved it before the realm turned it off
+#   ends. This flow draws the password's part of it; the first step stays the same for every account.
 schema: delurio-graph/0
 kind: flow
 id: core.sign-in
@@ -49,9 +54,9 @@ ui: core.sign-in
 title: Decide a sign-in, one round at a time
 summary: >-
   A transport hands the engine a round: the transaction so far, an answer, and the realm, the client and the request
-  the round is for. The engine reads the realm's and the client's MFA policy, runs the hooks of the limiters, the
+  the round is for. The engine reads the realm's and the client's sign-in policy, runs the hooks of the limiters, the
   request checks and the bot challenge, takes the identifier from the request's login_hint or from an answer, and asks
-  for the password. Until a factor succeeds, every answer is the same for every account: an unknown identifier, a
+  for the password while the realm allows one. Until a factor succeeds, every answer is the same for every account: an unknown identifier, a
   password-only, passkey-only, disabled or locked account all get the password step again with invalid_credentials,
   after one Argon2id verification and the 500 ms floor. A correct password fixes the subject; an account whose
   address is not proved yet then verifies it with an emailed code under the realm's gate, where a code can arrive (with
@@ -117,6 +122,10 @@ scope:
     - 'a factor that names its account by itself (a discoverable passkey, #651), answered while the transaction holds
       an identifier, must prove the account that identifier names; another account ends the transaction as
       subject_mismatch'
+    - 'the other methods the realm may turn off (#1504), each drawn by its own flow: the passkey (flows/core/passkey),
+      the upstream providers (flows/federation/upstream-sign-in) and the wallet (flows/federation/wallet-sign-in)'
+    - 'an update_password required action while the realm allows no password (#1504): no new password is asked for, and
+      the action stays on the account until the realm allows passwords again'
 
 context:
   # The transport's authorization request carries a login_hint. It is frozen at round 0, so every round sees the same.
@@ -174,14 +183,21 @@ context:
     say:
       'true': 'REQUIRE_VERIFIED_ACCOUNT is on, the default; an unverified account is verified inline'
       'false': 'REQUIRE_VERIFIED_ACCOUNT=false; an unverified account is verified inline all the same'
+  # The realm allows the password (signIn.methods holds password, #1504), as the engine reads it on this round, never
+  # from the transaction: an admin may turn it off or on between two rounds.
+  passwordAllowed:
+    values: [false, true]
+    initial: any
+    say:
+      'false': "the realm's signIn.methods does not hold password: it is offered nowhere and no password is verified"
+      'true': "the realm's signIn.methods holds password, the default"
   # The realm's and the client's MFA policy as the engine reads it on this round, never from the transaction.
   mfa:
     values: [notRequired, required]
     initial: any
     say:
       notRequired: >-
-        neither the realm nor the client requires a second factor for this account: the default until the policy has
-        its storage (Foundations, the admin console)
+        neither the realm (signIn.mfa) nor the client requires a second factor for this account: the default
       required: 'the realm or the client requires a second factor, or requires one for admins and the account is one'
   # The realm's breach-list source (password.breachListSource, #635), and what checking the right password found.
   breachList:
@@ -326,6 +342,7 @@ guards:
     differentIdentifier and ((identifierHeld and roundBringsIdentifier) or (loginHint == 'given' and
     answerBringsIdentifier))
   noIdentifier: 'not identifierHeld and not roundBringsIdentifier'
+  passwordOff: 'not passwordAllowed'
   passwordAnswered: "answer in ['password', 'passwordWithHint']"
   noUsablePassword: "account in ['unknown', 'passkeyOnly', 'passwordDisabled']"
   wrongPassword: "password == 'wrong'"
@@ -354,6 +371,9 @@ effects:
       floorWaited: false
       answerIgnored: false
       auditedByHmac: false
+  # the policy is the realm's as of this round: it may differ from what the round before it read
+  readMethods: { havoc: [passwordAllowed] }
+  turnPasswordOff: { set: { passwordAllowed: false } }
   answerNone: { set: { answer: none } }
   answerIdentifier: { set: { answer: identifier } }
   answerPassword: { set: { answer: password } }
@@ -413,6 +433,7 @@ main:
     account: passwordOnly
     password: right
     requireVerified: true
+    passwordAllowed: true
     mfa: notRequired
     gate: open
     differentIdentifier: false
@@ -455,15 +476,17 @@ states:
         say: "the first round answers the register marker the Interaction API's start offered (#1079)"
 
   readingPolicy:
-    title: Read the realm's and the client's MFA policy
+    title: Read the realm's and the client's sign-in policy
     description: >-
       On every round, through the policy interface, never from the transaction, so a change reaches a live
-      transaction. A policy that cannot be read refuses the round before anything else, as a store outage does.
+      transaction: the methods the realm allows, passkey-first, the MFA policy and the step-up window (#1504). A
+      policy that cannot be read refuses the round before anything else, as a store outage does.
     invoke: { external: mfaPolicy }
     on:
       DONE:
         target: checkingLimits
-        say: 'the policy is read'
+        effect: [readMethods]
+        say: 'the policy is read, as the realm holds it now'
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -552,12 +575,26 @@ states:
         effect: [waitFloor]
         say: 'a bot challenge is due; any other answer is ignored, and the floor is waited out'
       - guard: botChallengeDue
-        target: takingIdentifier
+        target: checkingMethods
         say: >-
           a bot challenge is due and the transport does not serve the captcha step: the round goes on, under the delay
           and the 429 of the limiters and the ladder alone, never a redirect
-      - target: takingIdentifier
+      - target: checkingMethods
         say: 'no bot challenge is due'
+
+  checkingMethods:
+    title: Ask whether the realm allows the password (#1504)
+    description: >-
+      The realm's signIn.methods, as this round read it. A password answered while the realm allows none, one the
+      transport sent unasked or one offered before the realm turned it off, is refused before anything of it is read:
+      neither reserved nor verified, and audited as method_not_allowed naming nobody. No account is read to decide it,
+      so the answer is the same for every identifier.
+    always:
+      - guard: passwordOff
+        target: allowedMethodsOffered
+        say: 'the realm allows no password: the round goes on with the methods it allows'
+      - target: takingIdentifier
+        say: 'the realm allows the password'
 
   takingIdentifier:
     title: Take the identifier (rule 6)
@@ -1035,6 +1072,10 @@ states:
         target: checkingNewPassword
         effect: [newRound]
         say: 'the person types a new password'
+      PASSWORD_TURNED_OFF:
+        target: methodTurnedOff
+        effect: [newRound, turnPasswordOff, waitFloor]
+        say: 'the realm turned the password off since: the next round, whatever it answers, ends the transaction'
 
   newPasswordRefused:
     title: Ask for a new password again
@@ -1063,6 +1104,10 @@ states:
         target: checkingNewPassword
         effect: [newRound]
         say: 'the person types another new password'
+      PASSWORD_TURNED_OFF:
+        target: methodTurnedOff
+        effect: [newRound, turnPasswordOff, waitFloor]
+        say: 'the realm turned the password off since: the next round, whatever it answers, ends the transaction'
 
   # Exits
 
@@ -1101,6 +1146,33 @@ states:
     response:
       kind: continue
       body: { next: 'flows/core/passkey, from afterFirstFactor' }
+
+  allowedMethodsOffered:
+    type: final
+    title: Go on with the methods the realm allows, without the password (#1504)
+    description: >-
+      The same for every account: the passkey (flows/core/passkey, from firstRound), then the realm's upstream
+      providers and the wallet's sign-in, each while the realm allows it. No identifier step is offered beside a
+      passkey alone, since no allowed method would use the address, unless the realm starts at the identifier
+      (signIn.passkeyFirst off). A transport that can serve none of them is answered a redirect
+      (step_not_available); the hosted pages keep the identifier step, where the wallet's own sign-in is offered. A
+      reset is refused, and a registration is offered a passkey alone (flows/core/password-reset, flows/core/sign-up).
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3824
+    response:
+      kind: continue
+      body: { next: "the first step of the realm's allowed methods, from rule 6; else a redirect" }
+
+  methodTurnedOff:
+    type: final
+    title: End the transaction that proved a method the realm turned off (#1504)
+    description: >-
+      Before any other rule of the round, whatever the transaction still owes: nothing it proved with that method signs
+      anyone in. Audited as method_not_allowed under the subject. The Interaction API starts the sign-in again at its
+      first step, with the methods the realm allows now and the notice expired.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3346
+    response:
+      kind: refused
+      body: { reason: transaction_ended, transaction: null, cause: method_not_allowed }
 
   redirected:
     type: final
@@ -1234,6 +1306,18 @@ states:
       body: { reason: unavailable }
 
 assertions:
+  - id: no-password-the-realm-does-not-allow
+    never: >-
+      not passwordAllowed and (attemptReserved or hashVerified or decoyVerified or state in ['offeringPassword',
+      'passwordRefused', 'offeringNewPassword', 'newPasswordRefused', 'writingPassword', 'completed'])
+    say: >-
+      While the realm does not allow the password (#1504), none is asked for, counted, verified or replaced, and none
+      completes a sign-in, also in a transaction that began before the realm turned it off
+  - id: a-method-turned-off-reads-no-account
+    never: "state == 'allowedMethodsOffered' and (accountRead or provenAccountRead)"
+    say: >-
+      What a realm without the password offers is decided before any account is read, so it is the same for a known and
+      an unknown identifier
   - id: the-switch-only-under-its-gate
     never: "state == 'switchedToRegistration' and (identifierHeld or subjectFixed or gate != 'open')"
     say: >-
@@ -1292,7 +1376,7 @@ assertions:
     never: >-
       state in ['offeringIdentifier', 'offeringPassword', 'passwordRefused', 'completed', 'redirected', 'ended', 'throttled', 'lockedOut',
       'requestRefused', 'botChallengeDue', 'answerRefused', 'unavailable', 'verificationThrottled',
-      'verificationEnded', 'offeringNewPassword', 'newPasswordRefused'] and not floorWaited
+      'verificationEnded', 'offeringNewPassword', 'newPasswordRefused', 'methodTurnedOff'] and not floorWaited
     say: >-
       Every round answers no earlier than 500 ms after it arrived: those that resolve an identifier or carry a
       credential, as ADR-017 Decision 7 asks, and every other one, so that no answer is timed apart

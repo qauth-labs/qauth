@@ -60,7 +60,9 @@ context:
     values: [allowed, ignored]
     initial: any
     say:
-      allowed: 'the client is operator-flagged first-party and the realm has the provider on'
+      allowed: >-
+        the client is operator-flagged first-party, and the realm has the provider on and allows upstream sign-in
+        (signIn.methods, #1504)
       ignored: 'either is not'
   arrival:
     values: [sameBrowser, otherBrowser]

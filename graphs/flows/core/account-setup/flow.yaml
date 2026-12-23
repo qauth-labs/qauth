@@ -20,6 +20,9 @@
 #   function user_invitations_redeem_reset) in its transaction and ends what the old password opened, as a reset does.
 #   A copied link resets in every case; a mailed one only while the account holds no passkey or authenticator app that
 #   is not new, as the engine's own reset reads it (ADR-017 Decision 8): otherwise it opens the refusal page.
+# - Only what the realm's signIn.methods allows is offered (#1504), read at the open and again at the answer: no
+#   password and no reset while it does not hold password, no passkey while it does not hold passkey. A link with
+#   nothing left to offer, or whose answer the realm turned off since, is refused and stays unspent.
 # - The token, the link and the address never leave the server in an event, a log line, a redirect or a response: the
 #   start's log says why a link opened nothing (accountSetupRefused), never which, the request log censors the `pass`
 #   query value, and every answer of the start carries Referrer-Policy: no-referrer and Cache-Control: no-store.
@@ -142,13 +145,27 @@ context:
         the link holds an address longer than the sign-in's identifier step takes (254 units): a password could never
         sign in with it, so only a passkey is offered
       none: 'the link holds no address: only a passkey can be offered'
-  # WEBAUTHN_ENABLED, which every passkey path of the deployment reads.
+  # WEBAUTHN_ENABLED, which every passkey path of the deployment reads, and the realm's signIn.methods (#1504).
   passkeys:
     values: ['on', 'off']
     initial: any
     say:
-      'on': 'passkey sign-in is on'
-      'off': 'it is off: an account whose one credential is a passkey could not sign in'
+      'on': 'passkey sign-in is on, and the realm allows passkeys'
+      'off': 'it is off, or the realm does not allow them: an account whose one credential is a passkey could not sign in'
+  # Whether the realm's signIn.methods holds password (#1504).
+  passwords:
+    values: ['on', 'off']
+    initial: any
+    say:
+      'on': 'the realm allows the password, the default'
+      'off': 'it does not: an account whose one credential is a password could not sign in'
+  # Whether the realm still allows the method the answer carries (#1504).
+  methodSince:
+    values: [still, turnedOff]
+    initial: any
+    say:
+      still: 'the realm still allows the method when the answer is decided'
+      turnedOff: 'the realm turned it off since the link was opened'
   # What the answer carries, as the step grammar and the step read it.
   answer:
     values: [password, passkey, malformed, unoffered]
@@ -220,6 +237,8 @@ guards:
   passwordSet: 'passwordStored or passwordReset'
   addressNone: "address == 'none'"
   passkeysOn: "passkeys == 'on'"
+  passwordsOff: "passwords == 'off'"
+  methodTurnedOff: "methodSince == 'turnedOff'"
   nothingOffered: "not passwordOffered and passkeys == 'off'"
   malformedAnswer: "answer == 'malformed'"
   unofferedAnswer: "answer == 'unoffered' or (answer == 'password' and not passwordOffered) or (answer == 'passkey' and not passkeyOffered)"
@@ -315,6 +334,8 @@ main:
     credentials: none
     address: free
     passkeys: 'on'
+    passwords: 'on'
+    methodSince: still
     answer: password
     newPassword: accepted
     ceremony: verified
@@ -353,6 +374,12 @@ states:
     invoke: { external: sendCaps }
     on:
       DONE:
+        - guard: mailedPass and passwordsOff
+          target: bad_request.password_not_allowed
+          say: >-
+            the send caps hold it, and the realm does not allow the password the reset or the registration it starts
+            would set (#1504): the pass opens nothing and stays unspent
+          source: apps/auth-server/src/app/routes/auth/mail-pass.ts:132
         - guard: mailedPass
           target: mailed_pass_started
           say: 'the send caps hold it'
@@ -438,6 +465,10 @@ states:
         - guard: addressNone
           target: checkingOffer
           say: 'the link holds no address: no password is offered'
+        - guard: passwordsOff
+          target: checkingOffer
+          say: 'the realm does not allow the password: none is offered, and the log says so (not_allowed)'
+          source: apps/auth-server/src/app/helpers/account-setup.ts:436
         - target: readingAddressHolder
           say: 'the link holds an address'
       FAIL.server:
@@ -485,7 +516,7 @@ states:
         target: readingFactors
         say: 'the link was mailed'
         source: apps/auth-server/src/app/helpers/account-setup.ts:413
-      - target: buildingResetStep
+      - target: checkingResetAllowed
         say: 'the link was copied'
         source: apps/auth-server/src/app/helpers/account-setup.ts:420
 
@@ -503,11 +534,22 @@ states:
           target: bad_request.stronger_factor
           say: 'a passkey or an authenticator app that is not new: a mailbox does not stand in for it'
           source: apps/auth-server/src/app/helpers/account-setup.ts:414
-        - target: buildingResetStep
+        - target: checkingResetAllowed
           say: 'none that is not new'
       FAIL.server:
         target: server_error.factor_store
         say: 'the database fails'
+
+  checkingResetAllowed:
+    title: Ask whether the realm allows the password a reset sets (#1504)
+    source: apps/auth-server/src/app/helpers/account-setup.ts:417
+    always:
+      - guard: passwordsOff
+        target: bad_request.nothing_offered
+        say: 'the realm does not allow the password: the link opens nothing and stays unspent'
+        source: apps/auth-server/src/app/helpers/account-setup.ts:418
+      - target: buildingResetStep
+        say: 'the realm allows it'
 
   buildingResetStep:
     title: Build the new_password step of a reset
@@ -529,13 +571,13 @@ states:
   checkingOffer:
     title: Check that the step has something to offer
     description: >-
-      A passkey is offered while WEBAUTHN_ENABLED is on. A link with no password to offer and no passkey to offer sets
-      nothing up, and is left unspent for when passkeys are on.
+      A passkey is offered while WEBAUTHN_ENABLED is on and the realm allows passkeys (#1504). A link with no password
+      to offer and no passkey to offer sets nothing up, and is left unspent for when one can be offered.
     source: apps/auth-server/src/app/helpers/account-setup.ts:465
     always:
       - guard: nothingOffered
         target: bad_request.nothing_offered
-        say: 'passkeys are off, and no password is offered'
+        say: 'passkeys are off or not allowed, and no password is offered'
         source: apps/auth-server/src/app/helpers/account-setup.ts:466
       - guard: passkeysOn
         target: buildingStep
@@ -693,13 +735,30 @@ states:
         say: 'a reset takes a new password alone'
         source: apps/auth-server/src/app/helpers/account-setup.ts:745
       - guard: resetOffered
-        target: checkingResetPassword
+        target: checkingMethod
         say: 'a new password for the reset'
         source: apps/auth-server/src/app/helpers/account-setup.ts:540
       - guard: unofferedAnswer
         target: invalid_answer.not_offered
         say: 'the answer sets nothing, sets both, or sets what the step does not offer'
         source: apps/auth-server/src/app/helpers/account-setup.ts:546
+      - target: checkingMethod
+        say: 'a password or a registration response the step offered'
+
+  checkingMethod:
+    title: Ask whether the realm still allows the method of the answer (#1504)
+    description: >-
+      The realm's signIn.methods, read again: a link opened before the realm turned the method off stores nothing. The
+      set-up ends as refused, and the link, still unspent, offers what is left when it is opened again.
+    source: apps/auth-server/src/app/helpers/account-setup.ts:560
+    always:
+      - guard: methodTurnedOff
+        target: endingInteraction
+        say: 'the realm turned the method off: nothing is checked or stored'
+      - guard: resetOffered
+        target: checkingResetPassword
+        say: 'the new password of a reset'
+        source: apps/auth-server/src/app/helpers/account-setup.ts:756
       - guard: passwordAnswer
         target: checkingNewPassword
         say: 'a password'
@@ -1051,7 +1110,8 @@ states:
       A new account interaction of intent sign_in, which takes over the finished one's flow secrets and names no
       path to go to: it ends on the page that says the browser is signed in (flows/core/account-end). After a password, its first step is the identifier, prefilled with the address (loginHint); after a
       passkey, it is the passkey-first round while passkey sign-in is on. Nobody is signed in: the person proves
-      themselves with what they set up, and any sign-in rule applies as for any account.
+      themselves with what they set up, and any sign-in rule applies as for any account. A realm that turned the
+      password off meanwhile (#1504) starts at the methods it allows.
     source: apps/auth-server/src/app/routes/interaction-api.ts:1466
     invoke: { external: interactionStore }
     on:
@@ -1222,12 +1282,32 @@ states:
         "This link is no longer valid": the link has expired, has already been used, or is incomplete; the sign-in page
         still offers a password reset and a new account. No cookie is set, and nothing of the request is repeated.
 
+  bad_request.password_not_allowed:
+    type: final
+    title: Refuse a mailed pass while the realm does not allow the password (#1504)
+    description: >-
+      The reset and the registration a mailed pass starts both set a password. The same page as for a link no longer
+      valid; the pass stays unspent, and works once the realm allows the password again.
+    source: apps/auth-server/src/app/routes/auth/mail-pass.ts:132
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This link is no longer valid": the link has expired, has already been used, or is incomplete; the sign-in page
+        still offers a password reset and a new account. No cookie is set, and nothing of the request is repeated.
+
+  # Exits: the answer and the cancel, as the Interaction API answers them
+
   bad_request.nothing_offered:
     type: final
     title: Refuse a link with nothing to offer
     description: >-
-      No password is offered (no address, or another account signs in with it) and passkey sign-in is off. The link
-      stays unspent: it works once passkeys are on.
+      No password is offered (no address, another account signs in with it, or the realm does not allow the password)
+      and passkey sign-in is off or not allowed by the realm (#1504); or the link is a reset's and the realm does not
+      allow the password. The link stays unspent: it works once one of them can be offered.
     source: apps/auth-server/src/app/helpers/account-setup.ts:466
     response:
       status: 400
@@ -1658,8 +1738,16 @@ assertions:
     never: >-
       interactionOpen and (pass != 'redeemable' or account == 'unusable' or (delivery == 'mail' and credentials ==
       'otherHeld') or (credentials == 'passwordHeld' and delivery == 'mail' and beyondPassword == 'settled') or
-      (credentials != 'passwordHeld' and address != 'free' and passkeys == 'off'))
+      (credentials != 'passwordHeld' and address != 'free' and passkeys == 'off') or (passwords == 'off' and
+      (credentials == 'passwordHeld' or passkeys == 'off')))
     say: 'Only a link that may be used, for an account that may be set up, with something to offer, opens an interaction'
+  - id: nothing-stored-by-a-method-the-realm-does-not-allow
+    never: >-
+      (credentialStored or passwordReset or linkSpent) and (methodSince == 'turnedOff' or (passkeyStored and passkeys ==
+      'off') or ((passwordStored or passwordReset) and passwords == 'off'))
+    say: >-
+      A link sets no password and binds no passkey the realm does not allow (#1504), at its open or at its answer, and
+      stays unspent
   - id: a-cancel-spends-nothing
     never: "state == 'cancelled' and linkSpent"
     say: 'A cancel stores nothing and leaves the link unspent'

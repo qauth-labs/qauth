@@ -105,7 +105,9 @@ context:
     values: [false, true]
     initial: any
     say:
-      'false': 'the client is gone, disabled or suspended, or its policy does not list the reset flow'
+      'false': >-
+        the client is gone, disabled or suspended, or its policy does not list the reset flow; or the realm does not
+        allow the password a reset sets (signIn.methods, #1504)
       'true': 'the client may run the reset flow'
   # Whether the transport serves every step a reset needs, and the engine holds what it needs.
   stepsServed:
@@ -397,14 +399,18 @@ states:
     title: Read whether the client may run the reset flow
     description: >-
       On every round, before anything is mailed or written (ADR-017 Decision 8): the client is read again, so a client
-      disabled or suspended meanwhile allows nothing. A store error refuses the round.
+      disabled or suspended meanwhile allows nothing. A realm that does not allow the password (signIn.methods, #1504)
+      runs no reset for any client, also one that began before the realm turned it off. A store error refuses the
+      round.
     invoke: { external: accountResets }
     on:
       DONE:
         - guard: closed
           target: resetClosed
           effect: [audit, waitFloor]
-          say: 'the client may not reset: refused, audited as reset_closed'
+          say: >-
+            the client may not reset, or the realm does not allow the password: refused, audited as reset_closed or as
+            method_not_allowed
         - target: dispatching
           say: 'the client may reset'
       FAIL.store:
@@ -1062,7 +1068,7 @@ states:
     type: final
     title: Refuse a reset the client may not run
     description: >-
-      The transaction stays as the round found it. The Interaction API answers it as an interaction that has expired.
+      The same refusal while the realm does not allow the password (#1504). The transaction stays as the round found it. The Interaction API answers it as an interaction that has expired.
     response:
       kind: refused
       body: { reason: request_refused, code: reset_not_allowed }
