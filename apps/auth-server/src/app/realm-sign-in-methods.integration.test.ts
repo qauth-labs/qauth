@@ -1,4 +1,8 @@
 import {
+  sealUpstreamOidcConfig,
+  type UpstreamOidcConfigInput,
+} from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
+import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
   stepUrn,
@@ -68,6 +72,18 @@ const PASSWORD = stepUrn('password');
 const PASSWORD_RESET = stepUrn('password_reset');
 const WEBAUTHN_GET = stepUrn('webauthn_get');
 const WEBAUTHN_CREATE = stepUrn('webauthn_create');
+const UPSTREAM = stepUrn('upstream');
+/** The realm's one upstream provider: listed on the pages, never called here. */
+const PROVIDER = 'oidc_corp';
+const PROVIDER_CONFIG: UpstreamOidcConfigInput = {
+  issuer: 'https://idp.example.com',
+  clientId: 'qauth-corp',
+  clientAuthentication: {
+    method: 'client_secret_basic',
+    clientSecret: 'an-upstream-client-secret-of-some-length-0042',
+  },
+};
+const SIGN_IN_FAILED = 'urn:qauth:event:user.sign_in_failed:v1-rc.0';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 /** A post from a page of the realm origin, as the ceremony page sends it. */
 const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
@@ -208,6 +224,20 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
       audience: realm.issuer,
       peer: IP,
     });
+    await app.repositories.realmUpstreamProviders.create({
+      realmId,
+      type: PROVIDER,
+      displayName: 'Corp',
+      displayOrder: 0,
+      hidden: false,
+      enabled: true,
+      marksVerified: true,
+      config: await sealUpstreamOidcConfig(
+        app.signer,
+        { realmId, providerId: PROVIDER, caller: 'api' },
+        PROVIDER_CONFIG
+      ),
+    });
     userId = await registerPasswordAccount(app, KNOWN);
     await app.repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
   }, 120_000);
@@ -299,6 +329,15 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
     return Number(rows[0]?.count ?? 0);
   }
 
+  /** Why each refused step was refused, as its event records it. */
+  async function refusalReasons(): Promise<string[]> {
+    const { rows } = await server().dbPool.query<{ reason: string }>(
+      `SELECT data->>'reason' AS reason FROM events WHERE type = $1 ORDER BY seq`,
+      [SIGN_IN_FAILED]
+    );
+    return rows.map(({ reason }) => reason);
+  }
+
   /** Nobody signed in: no code, no session, no cookie. */
   async function expectNobodySignedIn(jar?: CookieJar): Promise<void> {
     expect(await count('SELECT count(*) AS count FROM authorization_codes')).toBe(0);
@@ -366,6 +405,8 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
     expect(offeredBy(next)).not.toContain(PASSWORD);
     expectNoPassword(await app.answer(PASSWORD, { password: E2E_PASSWORD }));
     await expectNobodySignedIn(signIn.jar);
+    // Refused for its method, on each transport: neither was checked.
+    expect(await refusalReasons()).toEqual(['method_not_allowed', 'method_not_allowed']);
 
     // Allowed again, a new sign-in takes it, and goes on to the passkey offer.
     await setSignIn({ methods: ['password', 'passkey'] });
@@ -483,6 +524,8 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
         const wire = JSON.stringify(known);
         if (!methods.includes('password')) expect(wire, label).not.toContain(PASSWORD);
         if (!methods.includes('passkey')) expect(wire, label).not.toContain(WEBAUTHN_GET);
+        // The realm has a provider: the pages list it exactly while upstream is allowed.
+        expect(wire.includes(UPSTREAM), label).toBe(methods.includes('upstream'));
       }
     }
   }, 300_000);
