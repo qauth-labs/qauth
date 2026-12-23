@@ -57,7 +57,7 @@ export interface FakeRealm {
 }
 
 export interface FakeRealms {
-  /** The realms the sign-in `session` sees. */
+  /** The realms the sign-in `session` sees, newest first. */
   seenBy(session: string): readonly FakeRealm[];
   /**
    * The realm lifecycle request `method` `rest` is, on `realmId`, or `undefined`. The realm is one
@@ -101,7 +101,8 @@ export function realmsTitleOf(operation: string): string | undefined {
   return Object.hasOwn(TITLES, operation) ? TITLES[operation] : undefined;
 }
 
-const SEEDED = '2026-11-01T00:00:00.000Z';
+/** When a seeded realm was created: on `day` of November. */
+const seededOn = (day: number) => `2026-11-0${day}T00:00:00.000Z`;
 
 const problem = (
   status: number,
@@ -170,6 +171,7 @@ export function createFakeRealms(options: FakeRealmsOptions): FakeRealms {
     id: string,
     name: string,
     realmIssuer: string,
+    createdAt: string,
     more: Partial<FakeRealm> = {}
   ): FakeRealm {
     const { hostname } = new URL(realmIssuer);
@@ -181,8 +183,8 @@ export function createFakeRealms(options: FakeRealmsOptions): FakeRealms {
       issuer: realmIssuer,
       sandboxOf: null,
       sandbox: null,
-      createdAt: SEEDED,
-      updatedAt: SEEDED,
+      createdAt,
+      updatedAt: createdAt,
       passkeyRelyingParty: { domain: hostname, lockedAt: null, userVerification: 'required' },
       botChallenge: { provider: 'pow', hostedName: null },
       policySchemaVersion: '1',
@@ -192,11 +194,11 @@ export function createFakeRealms(options: FakeRealmsOptions): FakeRealms {
   }
 
   const seeded: FakeRealm[] = [
-    realm(operatorRealmId, 'Operator', operator ? issuer : 'https://operator.example'),
+    realm(operatorRealmId, 'Operator', operator ? issuer : 'https://operator.example', seededOn(6)),
     ...(options.simpleMode
       ? []
       : [
-          realm(tenantRealmId, 'Acme', operator ? 'https://acme.example' : issuer, {
+          realm(tenantRealmId, 'Acme', operator ? 'https://acme.example' : issuer, seededOn(1), {
             sandbox: ACME_SANDBOX_REALM_ID,
             hosts: [{ host: 'auth.acme.internal', kind: 'endpoint' }],
           }),
@@ -205,18 +207,32 @@ export function createFakeRealms(options: FakeRealmsOptions): FakeRealms {
       ? []
       : [
           // A realm with no account yet (#681): the users page's empty state.
-          realm(emptyRealmId, 'Globex', 'https://globex.example', {
+          realm(emptyRealmId, 'Globex', 'https://globex.example', seededOn(2), {
             sandbox: GLOBEX_SANDBOX_REALM_ID,
           }),
           // The paired sandboxes of Acme and Globex (#707): the Sandbox/Live switch and the
           // promotion read them.
-          realm(ACME_SANDBOX_REALM_ID, 'Acme sandbox', 'https://acme-sandbox.example', {
-            sandboxOf: tenantRealmId,
+          realm(
+            ACME_SANDBOX_REALM_ID,
+            'Acme sandbox',
+            'https://acme-sandbox.example',
+            seededOn(3),
+            {
+              sandboxOf: tenantRealmId,
+            }
+          ),
+          realm(
+            GLOBEX_SANDBOX_REALM_ID,
+            'Globex sandbox',
+            'https://globex-sandbox.example',
+            seededOn(4),
+            {
+              sandboxOf: emptyRealmId,
+            }
+          ),
+          realm(DISABLED_REALM_ID, 'Umbrella', 'https://umbrella.example', seededOn(5), {
+            enabled: false,
           }),
-          realm(GLOBEX_SANDBOX_REALM_ID, 'Globex sandbox', 'https://globex-sandbox.example', {
-            sandboxOf: emptyRealmId,
-          }),
-          realm(DISABLED_REALM_ID, 'Umbrella', 'https://umbrella.example', { enabled: false }),
         ]),
   ];
   const realms = new Map<string, FakeRealm>(seeded.map((entry) => [entry.id, entry]));
@@ -227,8 +243,11 @@ export function createFakeRealms(options: FakeRealmsOptions): FakeRealms {
     const creator = creators.get(realmId);
     return creator === undefined || creator === session;
   };
+  // Newest first, as `realms.list` answers.
   const seenBy = (session: string): readonly FakeRealm[] =>
-    [...realms.values()].filter((entry) => seen(entry.id, session));
+    [...realms.values()]
+      .filter((entry) => seen(entry.id, session))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
 
   function change(realmId: string, fields: Partial<FakeRealm>): void {
     const held = realms.get(realmId);
@@ -276,10 +295,8 @@ export function createFakeRealms(options: FakeRealmsOptions): FakeRealms {
       return taken();
     }
     const now = new Date().toISOString();
-    const next = realm(crypto.randomUUID(), wanted.name, wanted.issuer, {
+    const next = realm(crypto.randomUUID(), wanted.name, wanted.issuer, now, {
       sandboxOf: liveId,
-      createdAt: now,
-      updatedAt: now,
     });
     realms.set(next.id, next);
     if (options.privateToSession) creators.set(next.id, session);

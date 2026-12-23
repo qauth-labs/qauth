@@ -89,13 +89,14 @@ describe('the realm list', () => {
     const html = await page('/realms');
     expect(html).toContain('<title>Realms · Admin console</title>');
     expect(html).toContain('href="/realms" aria-current="page"');
+    // Newest first, as the admin API answers.
     expect(listedOn(html)).toEqual([
       OPERATOR_REALM_ID,
-      TENANT_REALM_ID,
-      EMPTY_REALM_ID,
-      ACME_SANDBOX_REALM_ID,
-      GLOBEX_SANDBOX_REALM_ID,
       DISABLED_REALM_ID,
+      GLOBEX_SANDBOX_REALM_ID,
+      ACME_SANDBOX_REALM_ID,
+      EMPTY_REALM_ID,
+      TENANT_REALM_ID,
     ]);
     for (const id of listedOn(html)) expect(html, id).toContain(`href="/realms/${String(id)}"`);
     expect(html).toContain('auth.acme.internal');
@@ -109,7 +110,7 @@ describe('the realm list', () => {
   it('is searched by name, id, issuer and host, in any case, and narrowed by state', async () => {
     const { page, atOnce } = await signedIn();
     const matches = async (query: string) => listedOn(await page(`/realms?${query}`));
-    expect(await matches('q=GLOBEX')).toEqual([EMPTY_REALM_ID, GLOBEX_SANDBOX_REALM_ID]);
+    expect(await matches('q=GLOBEX')).toEqual([GLOBEX_SANDBOX_REALM_ID, EMPTY_REALM_ID]);
     expect(await matches('q=auth.acme')).toEqual([TENANT_REALM_ID]);
     expect(await matches(`q=${ACME_SANDBOX_REALM_ID.slice(0, 13)}`)).toEqual([
       ACME_SANDBOX_REALM_ID,
@@ -122,19 +123,19 @@ describe('the realm list', () => {
     expect(await matches('state=gone')).toHaveLength(6);
 
     await atOnce('realms.disable', { path: { realmId: EMPTY_REALM_ID } });
-    expect(await matches('state=disabled')).toEqual([EMPTY_REALM_ID, DISABLED_REALM_ID]);
+    expect(await matches('state=disabled')).toEqual([DISABLED_REALM_ID, EMPTY_REALM_ID]);
     expect(await matches('state=enabled&q=globex')).toEqual([GLOBEX_SANDBOX_REALM_ID]);
   });
 
   it('shows a page at a time, and searches past the first', async () => {
     const { page, listCalls } = await signedIn({ realmPageSize: 2 });
     const first = await page('/realms');
-    expect(listedOn(first)).toEqual([OPERATOR_REALM_ID, TENANT_REALM_ID]);
+    expect(listedOn(first)).toEqual([OPERATOR_REALM_ID, DISABLED_REALM_ID]);
     expect(first).toContain('href="/realms?cursor=2"');
     // A first page that is not the last says nothing of simple mode.
     expect(first).not.toContain('data-split-first');
     const second = await page('/realms?cursor=2');
-    expect(listedOn(second)).toEqual([EMPTY_REALM_ID, ACME_SANDBOX_REALM_ID]);
+    expect(listedOn(second)).toEqual([GLOBEX_SANDBOX_REALM_ID, ACME_SANDBOX_REALM_ID]);
     expect(second).toContain(en.t('admin.realms.first-page'));
 
     const before = listCalls().length;
@@ -146,13 +147,13 @@ describe('the realm list', () => {
   });
 
   it('says a search did not read every realm, and goes on from where it stopped', async () => {
-    // One realm a page: a search reads five, and Umbrella is the sixth realm.
+    // One realm a page: a search reads five, and Acme is the sixth realm.
     const { page } = await signedIn({ realmPageSize: 1 });
-    const html = await page('/realms?q=umbrella');
+    const html = await page('/realms?q=auth.acme');
     expect(listedOn(html)).toEqual([]);
     expect(html).toContain(en.t('admin.realms.search.more'));
-    expect(html).toContain('href="/realms?q=umbrella&amp;cursor=5"');
-    expect(listedOn(await page('/realms?q=umbrella&cursor=5'))).toEqual([DISABLED_REALM_ID]);
+    expect(html).toContain('href="/realms?q=auth.acme&amp;cursor=5"');
+    expect(listedOn(await page('/realms?q=auth.acme&cursor=5'))).toEqual([TENANT_REALM_ID]);
   });
 
   it('says so when the admin API refuses the list', async () => {
@@ -428,6 +429,16 @@ describe('a realm’s page', () => {
     expect(await page(`/realms/${OPERATOR_REALM_ID}`)).toContain(
       `>${en.t('admin.realms.realm.open')}</a>`
     );
+  });
+
+  it('offers no other realm to pick in its header: the page changes the realm its address names', async () => {
+    const { page } = await signedIn();
+    const list = await page(`/realms?realm=${TENANT_REALM_ID}`);
+    expect(list).toContain('name="realm"');
+    expect(list).toContain('data-environment-switch="live"');
+    const realm = await page(`/realms/${EMPTY_REALM_ID}?realm=${TENANT_REALM_ID}`);
+    expect(realm).not.toContain('name="realm"');
+    expect(realm).not.toContain('data-environment-switch');
   });
 
   it('runs only scripts the answer’s nonce allows', async () => {
