@@ -1,3 +1,4 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -9,14 +10,18 @@ import {
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
 import {
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  CookieJar,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  type InteractionAnswerResult,
+  interactionIdOf,
   type PemKeyPair,
+  registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -30,17 +35,19 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * `verify-account` command writes (`operator_cli`), each read back by the
  * sign-in gate of #1051 and the verified-owner check of #846.
  *
- * Each account registers through the real `POST /auth/register` and never
- * enters its mailbox code, so its address stays unconfirmed. The default
- * realm requires verified accounts, so it cannot sign in until an operator
- * verifies it. The command itself runs against a database with no admin
- * listener in the migration runner's suite (`runner.integration.test.ts`).
+ * Each account is a password account whose address is unconfirmed. The
+ * default realm requires verified accounts, so its correct password leads to
+ * the mailed code, which nobody enters, until an operator verifies it. The
+ * command itself runs against a database with no admin listener in the
+ * migration runner's suite (`runner.integration.test.ts`).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
  */
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
+/** Where the gate holds a sign-in with an unconfirmed address: the mailed code. */
+const EMAIL_CODE = stepUrn('email_code');
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
 
 let infra: E2eInfrastructure | undefined;
@@ -140,25 +147,9 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     return { userId, token, approver: { realmId: realm.id, accountId: userId } };
   }
 
-  /**
-   * A password account registered through the real route, whose mailbox code
-   * is never entered: its address stays unconfirmed.
-   */
-  async function unconfirmedAccount(email: string): Promise<string> {
-    const registered = await app().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(registered.statusCode, registered.body).toBe(202);
-    const { id } = await defaultRealm();
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      id,
-      'password',
-      email
-    );
-    if (!credential) throw new Error(`registration of ${email} left no password credential`);
-    return credential.userId;
+  /** A password account whose address is unconfirmed. */
+  function unconfirmedAccount(email: string): Promise<string> {
+    return registerPasswordAccount(app(), email, undefined, { emailVerified: false });
   }
 
   /** Whether the account's address is confirmed, as its password credential records it. */
@@ -173,12 +164,20 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     return data?.email_verified === true;
   }
 
-  const signIn = (email: string) =>
-    app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
+  /**
+   * Where the hosted sign-in of `email` stands after its correct password:
+   * `signed_in`, or the step it goes on at.
+   */
+  async function signIn(email: string): Promise<string> {
+    const jar = new CookieJar();
+    const opened = await app().inject({ method: 'GET', url: '/device' });
+    jar.absorb(opened.headers['set-cookie']);
+    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+    const answered = await answerPasswordSignIn(app(), browser, email);
+    expect(answered.statusCode, answered.body).toBe(200);
+    const answer = answered.json<InteractionAnswerResult>();
+    return answer.result === 'redirect' ? 'signed_in' : answer.interaction.step;
+  }
 
   /** The verified-owner decision of #846 for the account. */
   async function ownerDecision(userId: string) {
@@ -281,8 +280,8 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     // never qauth:admin:write.
     const requester = await adminWith('security-admin', 'qauth:admin:read qauth:admin:security');
 
-    // Before: the gate refuses it as a wrong password, and it owns nothing.
-    expect((await signIn(email)).statusCode).toBe(401);
+    // Before: the gate asks for the mailed code, and it owns nothing.
+    expect(await signIn(email)).toBe(EMAIL_CODE);
     expect(await ownerDecision(userId)).toMatchObject({ verified: false, identity: 'password' });
 
     const approvalId = await fileAndApprove(realm.id, userId, requester);
@@ -349,8 +348,7 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     ]);
 
     // After: the gate of #1051 lets it sign in, and the check of #846 passes.
-    const signedIn = await signIn(email);
-    expect(signedIn.statusCode, signedIn.body).toBe(200);
+    expect(await signIn(email)).toBe('signed_in');
     expect(await ownerDecision(userId)).toEqual({
       verified: true,
       identity: 'password',
@@ -392,7 +390,7 @@ describe('users.verify and the host command (#1052, real containers)', () => {
       operator_verified_by: null,
     });
     expect(await verifiedEvents(realm.id)).toEqual([]);
-    expect((await signIn(email)).statusCode).toBe(401);
+    expect(await signIn(email)).toBe(EMAIL_CODE);
     const audited = await auditRows(realm.id);
     expect(audited.length).toBeGreaterThanOrEqual(2);
     expect(audited.every((row) => row.outcome === 'denied' && row.masked_diff === null)).toBe(true);
@@ -442,7 +440,7 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     const email = 'verify-cli@example.com';
     const userId = await unconfirmedAccount(email);
     const realm = await defaultRealm();
-    expect((await signIn(email)).statusCode).toBe(401);
+    expect(await signIn(email)).toBe(EMAIL_CODE);
 
     // What `verify-account` stores on the account, as the table's owner (the
     // migration runner's suite runs the command itself).
@@ -452,8 +450,7 @@ describe('users.verify and the host command (#1052, real containers)', () => {
       [Date.now(), realm.id, userId]
     );
 
-    const signedIn = await signIn(email);
-    expect(signedIn.statusCode, signedIn.body).toBe(200);
+    expect(await signIn(email)).toBe('signed_in');
     expect(await ownerDecision(userId)).toEqual({
       verified: true,
       identity: 'password',

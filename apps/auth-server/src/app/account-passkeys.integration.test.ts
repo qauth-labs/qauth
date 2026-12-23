@@ -230,9 +230,7 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       WEBAUTHN_ENABLED: 'true',
       // The realm turns the transmitter on only for the case with a receiver.
       SSF_TRANSMITTER_ENABLED: 'true',
-      // Each case registers its accounts and drives its pages from one address.
-      REGISTRATION_RATE_LIMIT: '10000',
-      VERIFICATION_RATE_LIMIT: '10000',
+      // Each case drives its pages from one address.
       AUTHORIZE_RATE_LIMIT: '10000',
       AUTHORIZE_RATE_LIMIT_LENIENT: '10000',
     });

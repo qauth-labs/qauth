@@ -18,11 +18,11 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   decodeJwtClaims,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
+  registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -245,22 +245,9 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     return rows;
   }
 
-  /** A password account registered through the real route, its address unconfirmed. */
-  async function unconfirmedAccount(email: string): Promise<string> {
-    const registered = await app().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(registered.statusCode, registered.body).toBe(202);
-    const { id } = await operatorRealm();
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      id,
-      'password',
-      email
-    );
-    if (!credential) throw new Error(`registration of ${email} left no password credential`);
-    return credential.userId;
+  /** A password account whose address is unconfirmed. */
+  function unconfirmedAccount(email: string): Promise<string> {
+    return registerPasswordAccount(app(), email, undefined, { emailVerified: false });
   }
 
   /** A person's admin account with security-admin on the operator realm, old enough to approve. */

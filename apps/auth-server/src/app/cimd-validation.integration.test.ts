@@ -12,7 +12,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
@@ -102,7 +102,6 @@ describe('the CIMD validator of the developer API (#604, real containers)', () =
     );
     booted = await bootAuthServer({
       ...baseEnvironment(infra, jwt),
-      REGISTRATION_RATE_LIMIT: '10000',
       CIMD_VALIDATE_RATE_LIMIT: '10000',
       CIMD_VALIDATE_USER_RATE_LIMIT: String(PER_DEVELOPER),
     });
@@ -151,17 +150,10 @@ describe('the CIMD validator of the developer API (#604, real containers)', () =
     return booted.app;
   }
 
-  /** A verified account's token, from `/auth/login` as the portal signs in. */
+  /** The developer portal's token of a new, verified account. */
   async function developerToken(): Promise<string> {
     const email = `cimd-${++accounts}-${Date.now()}@example.com`;
-    await registerPasswordAccount(app(), email);
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    return login.json<{ access_token: string }>().access_token;
+    return developerPortalToken(app(), await registerPasswordAccount(app(), email));
   }
 
   function validate(url: string, token?: string): Promise<LightMyRequestResponse> {
