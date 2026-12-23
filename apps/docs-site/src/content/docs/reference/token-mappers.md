@@ -176,16 +176,21 @@ compared without case, `_` or `-`. The address keeps its own rule: it is stored 
 is created, and is verified only when the provider vouches for it and its verified switch is on.
 
 **When it is written.** At every sign-in through the provider: with the account when the sign-in
-creates it, and for an account that exists once the sign-in accepted the provider's answer. A claim the
-provider did not send, or a value the field refuses, writes nothing, so the attribute keeps the
-value of an earlier sign-in. A mapper never decides whether a person signs in: one that cannot be
-read or written is logged, and the sign-in goes on.
+creates it; once the identity is linked when it joins an existing account; and for an account that
+already holds the identity once the sign-in accepted the provider's answer, also when the account is
+then asked for a further factor, such as a passkey. A claim the provider did not send, or a value
+the field refuses, writes nothing, so the attribute keeps the value of an earlier sign-in. A mapper
+never decides whether a person signs in: one that cannot be read or written is logged, and the
+sign-in goes on.
 
 **How it is stored.** Under the provider's type as its source (`oidc_google`), never verified. A
 value of one source never replaces another's, so a mapper changes neither what the person or an
-admin entered nor what another provider sent. An admin sees it with its source among the account's
-attributes. The token mappers and the profile pages read the value of the field's editor only, so
-a mapped value reaches no token.
+admin entered nor what another provider sent. Under its own source it takes the place of an
+attribute of the same name that the provider's sign-in method stored, and is not verified even where
+that one was. An admin sees it with its source among the account's attributes. The account filter of
+the admin API (`users.list` with `attribute`) matches a value of any source, a mapped one included:
+read the source before you give a role by it. The token mappers and the profile pages read the value
+of the field's editor only, so a mapped value reaches no token.
 
 No mapper finds or matches an account: the account is found by the provider and its subject before
 a mapper runs.

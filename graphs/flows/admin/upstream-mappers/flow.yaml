@@ -26,8 +26,9 @@ scope:
   shows: one admin adding, then changing, then removing one mapper of one upstream provider of a realm
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
-    - 'filing and giving the approval (approvals.create, the approval page, the factor): filing runs the same body and
-      state checks, so an approver is never asked about a mapper they refuse'
+    - 'filing and giving the approval (approvals.create, the approval page, the factor): filing runs the
+      same body check, and for a change and a removal the same state checks; an addition the handler refuses (its
+      provider, the profile schema, the name) is refused only once it is approved'
     - 'the token guard, the DPoP proof, the realm lookup and the fresh sign-in, which run before or beside every state
       drawn here; a request without If-Match (428)'
     - 'the reads (upstreamProviders.mappers.list and upstreamProviders.mappers.get, which need
