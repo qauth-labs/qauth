@@ -1,0 +1,472 @@
+import type { KeycloakGroup, KeycloakRealm } from './export-model';
+import type { KeycloakExport } from './read-export';
+import { elementOf, type Finding, type ReportLine } from './report';
+import { isOff, type Ledger, OFF } from './rules';
+import { SECRET_PLACE, secretState } from './values';
+
+/**
+ * What the export lists (#1337): roles, groups, users, scopes, identity
+ * providers, key providers, flows and the like. The converter carries none of
+ * them over yet, or by design never, and the report has a line for each. What
+ * belongs to one client goes to that client's lines.
+ */
+
+/** Records lines for the clients they belong to. */
+export class ClientLines {
+  readonly #known: ReadonlySet<string>;
+  readonly #lines = new Map<string, ReportLine[]>();
+
+  constructor(realm: KeycloakRealm) {
+    this.#known = new Set((realm.clients ?? []).map((client) => client.clientId));
+  }
+
+  /** Give `line` to the client `clientId`; `false` when the export has no such client. */
+  add(clientId: string, line: ReportLine): boolean {
+    if (!this.#known.has(clientId)) return false;
+    const lines = this.#lines.get(clientId);
+    if (lines === undefined) this.#lines.set(clientId, [line]);
+    else lines.push(line);
+    return true;
+  }
+
+  of(clientId: string): readonly ReportLine[] {
+    return this.#lines.get(clientId) ?? [];
+  }
+}
+
+/** What the users of an export come to. The report names no person. */
+export interface UserCount {
+  readonly people: number;
+  readonly federated: number;
+  /** The roles each service account holds beside the realm's default ones, by its client. */
+  readonly serviceAccountRoles: ReadonlyMap<string, readonly string[]>;
+}
+
+/** The role every user of `realm` holds, which stands for the default ones. */
+const defaultRoleOf = (realm: string): string => `default-roles-${realm.toLowerCase()}`;
+
+/** Count the users of `source`, one of its files at a time. */
+export async function countUsers(source: KeycloakExport): Promise<UserCount> {
+  const defaultRole = defaultRoleOf(source.realm.realm);
+  const serviceAccountRoles = new Map<string, readonly string[]>();
+  let people = 0;
+  let federated = 0;
+  for await (const page of source.users()) {
+    federated += page.federatedUsers;
+    for (const user of page.users) {
+      const clientId = user.serviceAccountClientId;
+      if (clientId === null || clientId === undefined) {
+        people += 1;
+        continue;
+      }
+      const roles = [
+        ...(user.realmRoles ?? []).filter((role) => role !== defaultRole),
+        ...Object.entries(user.clientRoles ?? {}).flatMap(([client, names]) =>
+          names.map((name) => `${client}/${name}`)
+        ),
+      ];
+      if (roles.length > 0) serviceAccountRoles.set(clientId, roles);
+    }
+  }
+  return { people, federated, serviceAccountRoles };
+}
+
+const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';
+
+/** The settings of a key provider that hold its private key, or the way to it. */
+const KEY_MATERIAL = ['privateKey', 'secret', 'keystorePassword', 'keyPassword'];
+
+/**
+ * Whether the export is the admin console's partial one, which masks every
+ * secret and takes the private keys out of the key providers. A full export
+ * holds them.
+ */
+export function isPartialExport(realm: KeycloakRealm): boolean {
+  const configs = Object.values(realm.components ?? {}).flatMap((components) =>
+    (components ?? []).flatMap((component) => Object.values(component.config ?? {}).flat())
+  );
+  const secrets = [
+    ...(realm.clients ?? []).map((client) => client.secret),
+    ...(realm.identityProviders ?? []).map((provider) => provider.config?.['clientSecret']),
+    realm.smtpServer?.['password'],
+    ...configs,
+  ];
+  if (secrets.some((secret) => secretState(secret) === 'masked')) return true;
+
+  const keyProviders = realm.components?.[KEY_PROVIDER] ?? [];
+  return (
+    keyProviders.length > 0 &&
+    keyProviders.every((provider) =>
+      KEY_MATERIAL.every((name) => (provider.config?.[name] ?? []).every(isOff))
+    )
+  );
+}
+
+/** The realm's lists, with the ledger of its lines. */
+interface Context {
+  readonly realm: KeycloakRealm;
+  readonly ledger: Ledger;
+  readonly clients: ClientLines;
+}
+
+/** One line for each entry of a list of the realm, or one that says it is empty. */
+function eachOf<T>(
+  { ledger }: Context,
+  member: string,
+  list: readonly T[] | null | undefined,
+  line: (entry: T) => readonly [name: string, finding: Finding] | undefined
+): void {
+  if (list === undefined) return;
+  if (list === null || list.length === 0) {
+    ledger.add(member, OFF);
+    return;
+  }
+  ledger.claim(member);
+  for (const entry of list) {
+    const named = line(entry);
+    if (named !== undefined) ledger.add(member, named[1], elementOf(member, named[0]));
+  }
+}
+
+const unsupported = (issue: number, detail: string): Finding => ({
+  status: 'unsupported',
+  issue,
+  detail,
+});
+
+const ROLE = 'Roles are not converted yet.';
+
+/** The realm roles Keycloak makes for itself. */
+function ownRole(name: string, realm: string): Finding | undefined {
+  if (name === 'offline_access') {
+    return { status: 'dropped', detail: 'Keycloak’s own. QAuth has no offline sessions.' };
+  }
+  if (name === 'uma_authorization') {
+    return { status: 'dropped', detail: 'Keycloak’s own. QAuth has no user-managed access (UMA).' };
+  }
+  return name === defaultRoleOf(realm)
+    ? { status: 'dropped', detail: 'It stands for the default roles: see `defaultRole`.' }
+    : undefined;
+}
+
+function roles(context: Context): void {
+  const { realm, ledger, clients } = context;
+  if (realm.roles !== undefined) {
+    if (isOff(realm.roles)) ledger.add('roles', OFF);
+    else ledger.claim('roles');
+  }
+  for (const { name } of realm.roles?.realm ?? []) {
+    ledger.add(
+      'roles',
+      ownRole(name, realm.realm) ?? unsupported(1338, ROLE),
+      elementOf('roles.realm', name)
+    );
+  }
+  for (const [clientId, list] of Object.entries(realm.roles?.client ?? {})) {
+    for (const { name } of list) {
+      const finding = unsupported(1338, ROLE);
+      if (!clients.add(clientId, { element: elementOf('roles', name), ...finding })) {
+        ledger.add('roles', finding, elementOf(elementOf('roles.client', clientId), name));
+      }
+    }
+  }
+  if (realm['defaultRole'] !== undefined) {
+    ledger.add(
+      'defaultRole',
+      isOff(realm['defaultRole'])
+        ? OFF
+        : unsupported(1338, 'The roles every new person gets are not converted yet.')
+    );
+  }
+  if (realm['defaultGroups'] !== undefined) {
+    ledger.add(
+      'defaultGroups',
+      isOff(realm['defaultGroups'])
+        ? OFF
+        : unsupported(1338, 'The groups every new person joins are not converted yet.')
+    );
+  }
+
+  // Which roles reach the tokens of a client, or of the clients with a scope.
+  const scopeMapping = (
+    member: 'scopeMappings' | 'clientScopeMappings',
+    mapping: { readonly client?: string | null; readonly clientScope?: string | null }
+  ): void => {
+    const finding = unsupported(
+      1340,
+      'Which roles reach the tokens is not converted yet. In QAuth, mappers say it.'
+    );
+    const client = mapping.client ?? undefined;
+    if (client === undefined && mapping.clientScope === 'offline_access') {
+      ledger.add(
+        member,
+        { status: 'dropped', detail: 'Keycloak’s own. QAuth has no offline sessions.' },
+        elementOf(member, mapping.clientScope)
+      );
+      return;
+    }
+    if (client !== undefined && clients.add(client, { element: member, ...finding })) return;
+    ledger.add(member, finding, elementOf(member, client ?? mapping.clientScope ?? ''));
+  };
+  for (const member of ['scopeMappings', 'clientScopeMappings'] as const) {
+    const value = realm[member];
+    if (value === undefined) continue;
+    if (isOff(value)) ledger.add(member, OFF);
+    else ledger.claim(member);
+    const mappings = Array.isArray(value) ? value : Object.values(value ?? {}).flat();
+    for (const mapping of mappings) scopeMapping(member, mapping);
+  }
+}
+
+/** The path of every group of a tree, `/staff/admins`. */
+const pathsOf = (groups: readonly KeycloakGroup[], parent = ''): string[] =>
+  groups.flatMap((group) => {
+    const path = `${parent}/${group.name}`;
+    return [path, ...pathsOf(group.subGroups ?? [], path)];
+  });
+
+function users(context: Context, count: UserCount, partial: boolean): void {
+  const { realm, ledger, clients } = context;
+  ledger.add(
+    'users',
+    count.people > 0
+      ? { ...unsupported(1341, 'People are not converted yet.'), value: count.people }
+      : partial
+        ? {
+            status: 'needs-operator',
+            detail:
+              'The export holds no users: one made in the admin console never does. To move them, export the realm with `kc.sh export`.',
+          }
+        : {
+            status: 'dropped',
+            detail:
+              'The export holds no users. If the realm has some, `--users skip` left them out: export it again without that.',
+          }
+  );
+  if (count.federated > 0) {
+    ledger.add('federatedUsers', {
+      ...unsupported(1341, 'People of a user storage provider are not converted yet.'),
+      value: count.federated,
+    });
+  } else if (realm.federatedUsers !== undefined) {
+    ledger.add('federatedUsers', OFF);
+  }
+  for (const [clientId, held] of count.serviceAccountRoles) {
+    const finding: Finding = {
+      status: 'needs-operator',
+      value: held.join(', '),
+      detail:
+        'The roles of the client’s service account. QAuth gives roles to people, not to a client: say what the app may do with scopes.',
+    };
+    if (!clients.add(clientId, { element: 'serviceAccount.roles', ...finding })) {
+      ledger.add('users', finding, elementOf('users', `service-account-${clientId}`));
+    }
+  }
+}
+
+function identityProviders(context: Context): void {
+  const { realm, ledger } = context;
+  eachOf(context, 'identityProviders', realm.identityProviders, ({ alias, providerId }) => [
+    alias,
+    {
+      ...unsupported(1339, 'Identity providers are not converted yet.'),
+      ...(typeof providerId === 'string' ? { value: providerId } : {}),
+    },
+  ]);
+  for (const { alias, config } of realm.identityProviders ?? []) {
+    const state = secretState(config?.['clientSecret']);
+    if (state === 'absent') continue;
+    ledger.add(
+      'identityProviders',
+      {
+        status: 'needs-secret',
+        detail: `The secret QAuth would sign in to this provider with. ${SECRET_PLACE[state]} Give it when you set the provider up.`,
+      },
+      `${elementOf('identityProviders', alias)}.config.clientSecret`
+    );
+  }
+  eachOf(
+    context,
+    'identityProviderMappers',
+    realm.identityProviderMappers,
+    ({ name, identityProviderAlias }) => [
+      `${identityProviderAlias ?? ''}/${name ?? ''}`,
+      unsupported(1339, 'Mappers of identity providers are not converted yet.'),
+    ]
+  );
+}
+
+const COMPONENTS: Readonly<Record<string, Finding>> = Object.freeze({
+  [KEY_PROVIDER]: {
+    status: 'dropped',
+    detail:
+      'A key of the realm. It stays in the export: the realm makes its own keys in QAuth, and every app reads them from the new issuer.',
+  },
+  'org.keycloak.storage.UserStorageProvider': {
+    status: 'unsupported',
+    detail:
+      'QAuth has no user federation (LDAP, Kerberos). No issue adds it yet: ADR-018 puts LDAP after 1.0. Its secrets stay in the export.',
+  },
+  'org.keycloak.userprofile.UserProfileProvider': {
+    status: 'needs-operator',
+    detail:
+      'The fields of a person’s profile do not carry over. Write the ones you need in the realm policies’ `userProfile.fields`.',
+  },
+});
+
+const REGISTRATION_POLICY =
+  'org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy';
+
+/**
+ * The rules for apps that register themselves, as one: Keycloak’s stock ones
+ * let no unknown host in, and QAuth’s defaults do, so the operator decides.
+ */
+const OPEN_REGISTRATION: Finding = {
+  status: 'needs-operator',
+  target: 'policies.registration',
+  detail:
+    'Keycloak’s rules for apps that register themselves do not carry over, and QAuth’s defaults are open: any app may register, or name itself by an https URL. If this realm should not take such apps, set `registration.dynamicRegistrationEnabled` and `registration.cimd.enabled` to `false` in realm.json.',
+};
+
+const UNKNOWN_COMPONENT: Finding = {
+  status: 'needs-operator',
+  detail:
+    'This converter does not know this kind of provider. Check in Keycloak what it does, and whether your apps need it.',
+};
+
+function components({ realm, ledger }: Context): void {
+  if (realm.components === undefined) return;
+  if (isOff(realm.components)) ledger.add('components', OFF);
+  else ledger.claim('components');
+  for (const [type, list] of Object.entries(realm.components ?? {})) {
+    if (type === REGISTRATION_POLICY) {
+      if ((list ?? []).length === 0) continue;
+      ledger.add('components', OPEN_REGISTRATION, elementOf('components', type));
+      continue;
+    }
+    for (const { name, providerId } of list) {
+      const finding = Object.hasOwn(COMPONENTS, type) ? COMPONENTS[type] : UNKNOWN_COMPONENT;
+      ledger.add(
+        'components',
+        { ...finding, ...(typeof providerId === 'string' ? { value: providerId } : {}) },
+        elementOf(elementOf('components', type), name ?? '')
+      );
+    }
+  }
+}
+
+/** The configurations Keycloak’s own flows come with. */
+const OWN_AUTHENTICATOR_CONFIGS: ReadonlySet<string> = new Set([
+  'create unique user config',
+  'review profile config',
+]);
+
+function authentication(context: Context): void {
+  const { realm } = context;
+  eachOf(context, 'authenticationFlows', realm.authenticationFlows, (flow) => {
+    // A flow within another comes with it.
+    if (flow.topLevel === false) return undefined;
+    return [
+      flow.alias,
+      flow.builtIn === true
+        ? {
+            status: 'dropped',
+            detail:
+              'Keycloak’s own flow. QAuth has its own sign-in: the realm policies’ `signIn` says which methods and second factors it takes.',
+          }
+        : {
+            status: 'needs-operator',
+            detail:
+              'A flow of your own, with the flows within it. QAuth has no flow editor: see which of its steps the realm policies’ `signIn` covers.',
+          },
+    ];
+  });
+  eachOf(context, 'authenticatorConfig', realm.authenticatorConfig, ({ alias }) => [
+    alias ?? '',
+    OWN_AUTHENTICATOR_CONFIGS.has(alias ?? '')
+      ? { status: 'dropped', detail: 'It belongs to one of Keycloak’s own flows.' }
+      : {
+          status: 'needs-operator',
+          detail:
+            'The settings of a step of a flow of your own. A secret among them stays in the export.',
+        },
+  ]);
+  eachOf(context, 'requiredActions', realm.requiredActions, (action) => [
+    action.alias ?? '',
+    action.enabled === true && action.defaultAction === true
+      ? {
+          status: 'needs-operator',
+          detail:
+            'Keycloak asks every new person for this. QAuth has no such list: see the realm policies’ `signIn.mfa` and `passkeys.offerAfterSignIn`.',
+        }
+      : {
+          status: 'dropped',
+          detail: 'Keycloak asks nobody new for this, and QAuth has no such list.',
+        },
+  ]);
+}
+
+function clientPolicies({ realm, ledger }: Context): void {
+  const finding: Finding = {
+    status: 'unsupported',
+    detail:
+      'QAuth has no policies that check clients. No issue adds them yet. The realm policies’ `registration` covers apps that register themselves.',
+  };
+  if (realm.clientProfiles !== undefined) {
+    ledger.add('clientProfiles', isOff(realm.clientProfiles?.profiles) ? OFF : finding);
+  }
+  if (realm.clientPolicies !== undefined) {
+    ledger.add('clientPolicies', isOff(realm.clientPolicies?.policies) ? OFF : finding);
+  }
+}
+
+/** Record a line for each entry of the realm's lists. */
+export function accountForElements(
+  realm: KeycloakRealm,
+  ledger: Ledger,
+  clients: ClientLines,
+  count: UserCount,
+  partial: boolean
+): void {
+  const context: Context = { realm, ledger, clients };
+  roles(context);
+  eachOf(
+    context,
+    'groups',
+    realm.groups === undefined ? undefined : pathsOf(realm.groups ?? []),
+    (path) => [path, unsupported(1338, 'Groups are not converted yet.')]
+  );
+  users(context, count, partial);
+  eachOf(context, 'clientScopes', realm.clientScopes, ({ name }) => [
+    name,
+    unsupported(1340, 'Client scopes, with their mappers, are not converted yet.'),
+  ]);
+  for (const member of ['defaultDefaultClientScopes', 'defaultOptionalClientScopes']) {
+    const value = realm[member];
+    if (value === undefined) continue;
+    ledger.add(
+      member,
+      isOff(value) ? OFF : unsupported(1340, 'The scopes of a new client are not converted yet.')
+    );
+  }
+  identityProviders(context);
+  components(context);
+  eachOf(context, 'organizations', realm.organizations, ({ name, alias }) => [
+    alias ?? name ?? '',
+    {
+      status: 'unsupported',
+      detail: 'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
+    },
+  ]);
+  authentication(context);
+  clientPolicies(context);
+
+  if ((realm.clients ?? []).length === 0) {
+    ledger.add('clients', {
+      status: 'needs-operator',
+      detail: partial
+        ? 'The export holds no clients. Export the realm again with its clients.'
+        : 'The export holds no clients, so realm.json has none.',
+    });
+  }
+}
