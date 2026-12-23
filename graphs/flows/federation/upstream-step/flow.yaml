@@ -174,7 +174,7 @@ states:
     description: >-
       The engine offers the step urn:qauth:ia:upstream:v1-rc.0 with the providers the realm lists, each with its
       display name, as an alternative of the first sign-in step; ADR-017's step table holds its params (#639).
-    source: libs/sdk/plugin-sdk/src/lib/contract.ts:79
+    source: libs/sdk/plugin-sdk/src/lib/contract.ts:85
     on:
       PICK:
         target: starting
@@ -286,7 +286,7 @@ states:
       verifier through the egress client and checks the provider's answer; it may compare state with its transaction
       again, at no cost. The contract test kit holds every method to these rules: PKCE with S256, and a decline is
       declined, not a failure.
-    source: libs/sdk/plugin-sdk/src/testing/contract-kit.ts:258
+    source: libs/sdk/plugin-sdk/src/testing/contract-kit.ts:264
     always:
       - guard: callbackFaults
         target: methodFault

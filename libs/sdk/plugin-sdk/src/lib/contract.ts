@@ -29,13 +29,19 @@ export const AUTH_METHOD_CONTRACT_NAME = 'qauth-auth-method';
  * (ADR-018 §5). A breaking change raises the release-candidate number, so one
  * identifier never names two contracts.
  *
+ * `1-rc.1` (#950): a plugin package ships a manifest, `qauth-plugin.json`,
+ * which the admin side reads in place of the plugin's code. So what the
+ * admin side needs of a plugin is data: `secretDestinationMembers` replaces
+ * the `secretDestination()` hook, and a preset whose client signs with the
+ * signer's key names whose client that is in `clientAssertions`.
+ *
  * @experimental
  */
-export const AUTH_METHOD_CONTRACT_VERSION = '1-rc.0';
+export const AUTH_METHOD_CONTRACT_VERSION = '1-rc.1';
 
 /**
  * The contract a method declares it is written against, as a format id:
- * `qauth-auth-method/1-rc.0`. The registry refuses a method that declares
+ * `qauth-auth-method/1-rc.1`. The registry refuses a method that declares
  * another one, so a method built for another version fails the boot instead of
  * running against a contract it does not know.
  *

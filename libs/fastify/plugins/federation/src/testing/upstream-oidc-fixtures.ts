@@ -12,8 +12,15 @@
  * - `examplePresetPackage`: a preset plugin on the generic client (#951), as
  *   a plugin package exports it, for the plugin runtime's suites, and
  *   `exampleTenantPresetPackage`, one whose issuer a tenant member shapes
- *   (#1031).
+ *   (#1031);
+ * - `pluginPackages`: plugin packages in memory, each with the manifest its
+ *   build would ship (#950); and what writes a manifest, for a suite that
+ *   puts a package on disk.
  */
+export {
+  AUTH_METHOD_PLUGIN_MANIFEST_FILE,
+  authMethodPluginManifest,
+} from '@qauth-labs/server-federation';
 export {
   sealUpstreamOidcConfig,
   type StoredUpstreamOidcConfig,
@@ -43,3 +50,4 @@ export {
   type FakeRequest,
   type FakeSignIn,
 } from '@qauth-labs/server-upstream-oidc/src/testing/fake-provider';
+export { pluginPackages } from '@qauth-labs/server-upstream-oidc/src/testing/plugin-packages';

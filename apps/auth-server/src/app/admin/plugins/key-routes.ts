@@ -154,7 +154,7 @@ function keyCustody(request: FastifyRequest, operationId: string): UpstreamClien
 
 /** The installed plugin of the path, or 404. */
 function installedPlugin(fastify: FastifyInstance, name: string) {
-  const plugin = fastify.authMethodPlugins.find(name);
+  const plugin = fastify.authMethodPluginDescriptions.find(name);
   if (plugin === undefined) throw new NotFoundError('Plugin', name);
   return plugin;
 }
@@ -192,7 +192,7 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
   const operations = pluginKeyOperations(fastify);
   if (operations === undefined) return;
-  const params = installedPluginParams(fastify.authMethodPlugins.installed);
+  const params = installedPluginParams(fastify.authMethodPluginDescriptions.installed);
   const common = {
     'x-qauth-stability': 'experimental' as const,
     // A DPoP-bound admin token (#520).
@@ -205,7 +205,7 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
       config: {
         operation: operations.import.id,
         // A sealed key opens only for the plugin's installed package and type.
-        sealScope: (values) => pluginSealScope(fastify.authMethodPlugins, values),
+        sealScope: (values) => pluginSealScope(fastify.authMethodPluginDescriptions, values),
       },
       schema: {
         ...operationSchemaExtensions(operations.import),

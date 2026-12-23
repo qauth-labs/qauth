@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
 
-import { upstreamAssertionClientOf, upstreamOidcPresetAssertionClient } from './assertion-client';
-
-const ISSUER = 'https://idp.example.com';
+import { declaredUpstreamAssertionClient, upstreamAssertionClientOf } from './assertion-client';
 
 describe('upstreamAssertionClientOf (#1073)', () => {
   it('names the client id, the algorithm and the assertion issuer of a signed client secret', () => {
@@ -48,23 +45,19 @@ describe('upstreamAssertionClientOf (#1073)', () => {
   });
 });
 
-describe('upstreamOidcPresetAssertionClient (#1073)', () => {
-  const schema = z.strictObject({ servicesId: z.string(), teamId: z.string().optional() });
-  const preset = {
-    type: 'example_idp',
-    upstreamConfig: (config: z.output<typeof schema>) => ({
-      issuer: ISSUER,
-      clientId: config.servicesId,
-      clientAuthentication: {
-        method: 'signed_client_secret' as const,
-        ...(config.teamId === undefined ? {} : { assertionIssuer: config.teamId }),
-      },
-    }),
-  };
+describe('declaredUpstreamAssertionClient (#950, #1073)', () => {
+  const assertions = [
+    {
+      when: { clientSecret: null },
+      clientIdMember: 'servicesId',
+      assertionIssuerMember: 'teamId',
+      algorithm: 'ES256',
+    },
+  ] as const;
 
-  it("reads the client id and the assertion issuer from the preset's provider config", () => {
+  it('reads the client id and the assertion issuer from the members the preset names', () => {
     expect(
-      upstreamOidcPresetAssertionClient(preset, {
+      declaredUpstreamAssertionClient(assertions, {
         servicesId: 'com.example.services',
         teamId: 'TEAM123456',
       })
@@ -73,29 +66,37 @@ describe('upstreamOidcPresetAssertionClient (#1073)', () => {
       assertionIssuer: 'TEAM123456',
       algorithm: 'ES256',
     });
-    expect(upstreamOidcPresetAssertionClient(preset, { servicesId: 'client' })).toEqual({
+    expect(declaredUpstreamAssertionClient(assertions, { servicesId: 'client' })).toEqual({
       clientId: 'client',
       algorithm: 'ES256',
     });
   });
 
-  it('throws for a mapping that throws or makes a config that does not parse', () => {
-    expect(() =>
-      upstreamOidcPresetAssertionClient(
-        {
-          type: 'broken',
-          upstreamConfig: () => {
-            throw new Error('no');
-          },
-        },
-        {}
-      )
-    ).toThrow(TypeError);
-    expect(() =>
-      upstreamOidcPresetAssertionClient(
-        { type: 'broken', upstreamConfig: () => ({ issuer: ISSUER }) as never },
-        {}
-      )
-    ).toThrow(TypeError);
+  it('is undefined for a config no entry is for: the signer signs nothing for it', () => {
+    expect(
+      declaredUpstreamAssertionClient(assertions, { servicesId: 'client', clientSecret: 's' })
+    ).toBeUndefined();
+    expect(declaredUpstreamAssertionClient([], { servicesId: 'client' })).toBeUndefined();
+  });
+
+  it('refuses a client the signer could not sign for, never naming its value', () => {
+    const problem = (config: unknown) => {
+      try {
+        declaredUpstreamAssertionClient(assertions, config);
+      } catch (error) {
+        expect(error).toBeInstanceOf(TypeError);
+        return (error as TypeError).message;
+      }
+      return undefined;
+    };
+    expect(problem({})).toBe('the client id is not set');
+    expect(problem({ servicesId: '' })).toBe('the client id is empty');
+    expect(problem({ servicesId: 'x'.repeat(256) })).toBe(
+      'the client id is longer than 255 characters'
+    );
+    expect(problem({ servicesId: 'client', teamId: 'TEAM\n1' })).toBe(
+      'the assertion issuer holds a control character'
+    );
+    expect(problem({ servicesId: 'client', teamId: '' })).toBe('the assertion issuer is empty');
   });
 });

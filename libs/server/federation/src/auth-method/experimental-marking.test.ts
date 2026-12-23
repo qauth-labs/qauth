@@ -55,7 +55,7 @@ describe('the AuthMethod contract is marked experimental', () => {
     expect(files.map((file) => file.slice(file.lastIndexOf('src'))).sort()).toEqual([
       'src/auth-method/contract.ts',
       'src/auth-method/plugin-loader.ts',
-      'src/auth-method/secret-members.ts',
+      'src/auth-method/plugin-manifest.ts',
     ]);
   });
 

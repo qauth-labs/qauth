@@ -1,24 +1,28 @@
 import {
   AUTH_METHOD_CONTRACT,
+  authMethodPluginManifest,
   defineUpstreamOidcPreset,
-  UPSTREAM_OIDC_METHOD_ID,
 } from '@qauth-labs/plugin-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { createSampleAuthMethod } from '../../testing/sample-auth-method.fixture';
 import {
-  AuthMethodPluginError,
   type BuildUpstreamOidcPreset,
   type ImportAuthMethodPlugin,
   loadAuthMethodPlugins,
-  skippedAuthMethodPluginMessage,
 } from './plugin-loader';
+import {
+  AuthMethodPluginError,
+  describeAuthMethodPlugins,
+  type DescribeAuthMethodPluginsOptions,
+} from './plugin-manifest';
 
 /**
- * The plugin loader (#600): which listed packages are imported, and what
- * fails the boot. Packages are served by a fake importer; the real `import()`
- * is exercised for a package that is not installed.
+ * The plugin loader (#600): what of a described package's code fails the
+ * boot. Packages are served by a fake importer, each with the manifest its
+ * build would ship; the real `import()` is exercised for a package that is
+ * not installed. Which packages count at all is `plugin-manifest.test.ts`'s.
  */
 
 const FIRST_PARTY = '@qauth-labs/plugin-first';
@@ -36,6 +40,46 @@ function importerOf(modules: Record<string, unknown>) {
 
 const sample = (type: string, id = type) => ({ ...createSampleAuthMethod({ type }), id });
 
+/**
+ * The plugins of `modules` as their manifests describe them, every package
+ * counted. A module that breaks the contract has no manifest of its own: it
+ * ships the one of a method that keeps it, `corp_sso`.
+ */
+async function describedOf(
+  modules: Record<string, unknown>,
+  options: Partial<DescribeAuthMethodPluginsOptions> = {}
+) {
+  const { described } = await describeAuthMethodPlugins({
+    packages: Object.keys(modules),
+    pluginApiEnabled: true,
+    firstParty: [FIRST_PARTY],
+    readManifest: async (name) => {
+      const module = modules[name] as Record<string, unknown>;
+      try {
+        return JSON.stringify(
+          authMethodPluginManifest((module['default'] ?? module) as Record<string, unknown>)
+        );
+      } catch {
+        return JSON.stringify(authMethodPluginManifest({ authMethod: sample('corp_sso') }));
+      }
+    },
+    ...options,
+  });
+  return described;
+}
+
+/** Describe the packages of `modules` and load their code. */
+async function loadModules(
+  modules: Record<string, unknown>,
+  buildUpstreamOidcPreset?: BuildUpstreamOidcPreset
+) {
+  return loadAuthMethodPlugins({
+    described: await describedOf(modules),
+    importPackage: importerOf(modules),
+    ...(buildUpstreamOidcPreset === undefined ? {} : { buildUpstreamOidcPreset }),
+  });
+}
+
 async function refusal(promise: Promise<unknown>): Promise<AuthMethodPluginError> {
   const error = await promise.then(
     () => undefined,
@@ -48,76 +92,19 @@ async function refusal(promise: Promise<unknown>): Promise<AuthMethodPluginError
 }
 
 describe('loadAuthMethodPlugins (#600)', () => {
-  it('loads nothing when no package is listed', async () => {
+  it('loads nothing when no plugin is described', async () => {
     const importPackage = importerOf({});
-    expect(
-      await loadAuthMethodPlugins({
-        packages: [],
-        pluginApiEnabled: false,
-        firstParty: [FIRST_PARTY],
-        importPackage,
-      })
-    ).toEqual({ installed: [], skipped: [] });
+    expect(await loadAuthMethodPlugins({ described: [], importPackage })).toEqual([]);
     expect(importPackage).not.toHaveBeenCalled();
   });
 
-  // Acceptance criterion: with the switch off, a third-party plugin does not
-  // load, and the boot can say why.
-  it('never imports a third-party package while the plugin API is off', async () => {
-    const importPackage = importerOf({ [THIRD_PARTY]: { authMethod: sample('corp_sso') } });
-    const loaded = await loadAuthMethodPlugins({
-      packages: [THIRD_PARTY],
-      pluginApiEnabled: false,
-      firstParty: [FIRST_PARTY],
-      importPackage,
-    });
-    expect(loaded).toEqual({
-      installed: [],
-      skipped: [{ package: THIRD_PARTY, reason: 'plugin-api-off' }],
-    });
-    expect(importPackage).not.toHaveBeenCalled();
-    expect(skippedAuthMethodPluginMessage(loaded.skipped[0])).toBe(
-      `The AuthMethod plugin ${THIRD_PARTY} is not loaded: it is not a first-party plugin, and the experimental plugin API is off. Set PLUGIN_API_ENABLED=true to load it, or remove it from AUTH_METHOD_PLUGINS`
-    );
-  });
-
-  it('reads the switch as on only when it is exactly true', async () => {
-    const importPackage = importerOf({ [THIRD_PARTY]: { authMethod: sample('corp_sso') } });
-    const loaded = await loadAuthMethodPlugins({
-      packages: [THIRD_PARTY],
-      pluginApiEnabled: 'true' as unknown as boolean,
-      firstParty: [],
-      importPackage,
-    });
-    expect(loaded.installed).toEqual([]);
-    expect(importPackage).not.toHaveBeenCalled();
-  });
-
-  // Acceptance criterion: first-party plugins load with the switch off.
-  it('loads a first-party package with the switch off, and a third-party one with it on', async () => {
-    const modules = {
+  it('loads each described package, in order', async () => {
+    const installed = await loadModules({
       [FIRST_PARTY]: { authMethod: sample('first_sso') },
       [THIRD_PARTY]: { authMethod: sample('corp_sso') },
-    };
-    const off = await loadAuthMethodPlugins({
-      packages: [FIRST_PARTY, THIRD_PARTY],
-      pluginApiEnabled: false,
-      firstParty: [FIRST_PARTY],
-      importPackage: importerOf(modules),
-    });
-    expect(off.installed.map((plugin) => [plugin.package, plugin.firstParty])).toEqual([
-      [FIRST_PARTY, true],
-    ]);
-    expect(off.skipped.map((skipped) => skipped.package)).toEqual([THIRD_PARTY]);
-
-    const on = await loadAuthMethodPlugins({
-      packages: [FIRST_PARTY, THIRD_PARTY],
-      pluginApiEnabled: true,
-      firstParty: [FIRST_PARTY],
-      importPackage: importerOf(modules),
     });
     expect(
-      on.installed.map(({ package: name, firstParty, id, type, secretPaths }) => ({
+      installed.map(({ package: name, firstParty, id, type, secretPaths }) => ({
         name,
         firstParty,
         id,
@@ -140,18 +127,11 @@ describe('loadAuthMethodPlugins (#600)', () => {
         secretPaths: ['clientSecret'],
       },
     ]);
-    expect(on.skipped).toEqual([]);
   });
 
   it('keeps a frozen snapshot of the method, not the object the package exported', async () => {
     const exported = sample('corp_sso');
-    const loaded = await loadAuthMethodPlugins({
-      packages: [THIRD_PARTY],
-      pluginApiEnabled: true,
-      firstParty: [],
-      importPackage: importerOf({ [THIRD_PARTY]: { authMethod: exported } }),
-    });
-    const [plugin] = loaded.installed;
+    const [plugin] = await loadModules({ [THIRD_PARTY]: { authMethod: exported } });
     expect(plugin.method).not.toBe(exported);
     expect(Object.isFrozen(plugin.method)).toBe(true);
     (exported as { type: string }).type = 'wallet';
@@ -159,28 +139,20 @@ describe('loadAuthMethodPlugins (#600)', () => {
   });
 
   it('reads the method of a CommonJS package under default', async () => {
-    const loaded = await loadAuthMethodPlugins({
-      packages: [THIRD_PARTY],
-      pluginApiEnabled: true,
-      firstParty: [],
-      importPackage: importerOf({ [THIRD_PARTY]: { default: { authMethod: sample('corp_sso') } } }),
+    const installed = await loadModules({
+      [THIRD_PARTY]: { default: { authMethod: sample('corp_sso') } },
     });
-    expect(loaded.installed.map((plugin) => plugin.type)).toEqual(['corp_sso']);
+    expect(installed.map((plugin) => plugin.type)).toEqual(['corp_sso']);
   });
 
   // Acceptance criterion (unit half): a wrong contract version fails the boot.
-  it('refuses a plugin written against another contract version, before any other check', async () => {
+  it('refuses code written against another contract version, before any other check', async () => {
     const error = await refusal(
-      loadAuthMethodPlugins({
-        packages: [THIRD_PARTY],
-        pluginApiEnabled: true,
-        firstParty: [],
-        importPackage: importerOf({
-          // It breaks other rules too: the version is what it is told.
-          [THIRD_PARTY]: {
-            authMethod: { ...sample('corp_sso'), contract: 'qauth-auth-method/0', routes: [] },
-          },
-        }),
+      loadModules({
+        // It breaks other rules too: the version is what it is told.
+        [THIRD_PARTY]: {
+          authMethod: { ...sample('corp_sso'), contract: 'qauth-auth-method/0', routes: [] },
+        },
       })
     );
     expect(error.packageName).toBe(THIRD_PARTY);
@@ -222,26 +194,15 @@ describe('loadAuthMethodPlugins (#600)', () => {
       /cannot be kept write-only/,
     ],
   ])('refuses a package that %s', async (_case, module, problem) => {
-    const error = await refusal(
-      loadAuthMethodPlugins({
-        packages: [THIRD_PARTY],
-        pluginApiEnabled: true,
-        firstParty: [],
-        importPackage: importerOf({ [THIRD_PARTY]: module }),
-      })
-    );
+    const error = await refusal(loadModules({ [THIRD_PARTY]: module }));
     expect(error.problems.join('\n')).toMatch(problem);
     expect(error.message).toContain(THIRD_PARTY);
   });
 
   it('refuses a package that is not installed, naming it', async () => {
+    const described = await describedOf({ [THIRD_PARTY]: { authMethod: sample('corp_sso') } });
     const error = await refusal(
-      loadAuthMethodPlugins({
-        packages: [THIRD_PARTY],
-        pluginApiEnabled: true,
-        firstParty: [],
-        importPackage: importerOf({}),
-      })
+      loadAuthMethodPlugins({ described, importPackage: importerOf({}) })
     );
     expect(error.problems).toEqual([
       'it is not installed: install it with the deployment, or remove it from AUTH_METHOD_PLUGINS',
@@ -249,23 +210,19 @@ describe('loadAuthMethodPlugins (#600)', () => {
   });
 
   it('refuses a package that is not installed through the real import()', async () => {
-    const error = await refusal(
-      loadAuthMethodPlugins({
-        packages: ['@qauth-labs/no-such-plugin-600'],
-        pluginApiEnabled: true,
-        firstParty: [],
-      })
-    );
+    const described = await describedOf({
+      '@qauth-labs/no-such-plugin-600': { authMethod: sample('corp_sso') },
+    });
+    const error = await refusal(loadAuthMethodPlugins({ described }));
     expect(error.packageName).toBe('@qauth-labs/no-such-plugin-600');
     expect(error.problems[0]).toMatch(/^it is not installed/);
   });
 
   it('refuses a package whose own code throws as it is imported, with its first line only', async () => {
+    const described = await describedOf({ [THIRD_PARTY]: { authMethod: sample('corp_sso') } });
     const error = await refusal(
       loadAuthMethodPlugins({
-        packages: [THIRD_PARTY],
-        pluginApiEnabled: true,
-        firstParty: [],
+        described,
         importPackage: async () => {
           throw new Error('boom at import\n    at secret stack line');
         },
@@ -274,97 +231,38 @@ describe('loadAuthMethodPlugins (#600)', () => {
     expect(error.problems).toEqual(['importing it failed: boom at import']);
   });
 
-  // Fail boot on a duplicate id.
-  it('refuses two plugins with the same id, or the same type', async () => {
-    const sameId = await refusal(
-      loadAuthMethodPlugins({
-        packages: [FIRST_PARTY, THIRD_PARTY],
-        pluginApiEnabled: true,
-        firstParty: [FIRST_PARTY],
-        importPackage: importerOf({
-          [FIRST_PARTY]: { authMethod: sample('first_sso', 'corp') },
-          [THIRD_PARTY]: { authMethod: sample('corp_sso', 'corp') },
-        }),
-      })
-    );
-    expect(sameId.packageName).toBe(THIRD_PARTY);
-    expect(sameId.problems).toEqual([
-      `its id corp is the id of ${FIRST_PARTY}: two plugins cannot share an id`,
-    ]);
-
-    const sameType = await refusal(
-      loadAuthMethodPlugins({
-        packages: [FIRST_PARTY, THIRD_PARTY],
-        pluginApiEnabled: true,
-        firstParty: [FIRST_PARTY],
-        importPackage: importerOf({
-          [FIRST_PARTY]: { authMethod: sample('corp_sso', 'first') },
-          [THIRD_PARTY]: { authMethod: sample('corp_sso', 'second') },
-        }),
-      })
-    );
-    expect(sameType.problems).toEqual([
-      `its type corp_sso is the type of ${FIRST_PARTY}: two plugins cannot share a type`,
-    ]);
-  });
-
-  it("refuses a plugin that takes the generic upstream OIDC client's id or a type in its namespace", async () => {
+  // The admin side reads the manifest and sign-in runs the code (#950): two
+  // that disagree would configure one plugin and run another.
+  it('refuses code its manifest does not describe, naming the members', async () => {
+    const described = await describedOf({ [THIRD_PARTY]: { authMethod: sample('corp_sso') } });
     const load = (authMethod: unknown) =>
       refusal(
         loadAuthMethodPlugins({
-          packages: [THIRD_PARTY],
-          pluginApiEnabled: true,
-          firstParty: [],
+          described,
           importPackage: importerOf({ [THIRD_PARTY]: { authMethod } }),
         })
       );
-
-    expect((await load(sample('corp_sso', UPSTREAM_OIDC_METHOD_ID))).problems).toEqual([
-      "its id oidc is the generic upstream OpenID Connect client's, which no plugin may take",
-    ]);
-    // The aliases' namespace, and the rest of the prefix the rank reads as
-    // the generic client's (#671), which no alias makes.
-    for (const type of ['oidc_corp', 'oidc_0', `oidc_${'a'.repeat(58)}`, 'oidc_', 'oidc__corp']) {
-      expect(type.startsWith('oidc_'), type).toBe(true);
-      const error = await load(sample(type, 'corp'));
-      expect(error.packageName).toBe(THIRD_PARTY);
-      expect(error.problems).toEqual([
-        `its type ${type} is in the generic upstream OpenID Connect client's namespace (oidc_<alias>), which no plugin may take`,
-      ]);
-    }
-    // A first-party package is held to it too.
-    const firstParty = await refusal(
-      loadAuthMethodPlugins({
-        packages: [FIRST_PARTY],
-        pluginApiEnabled: false,
-        firstParty: [FIRST_PARTY],
-        importPackage: importerOf({ [FIRST_PARTY]: { authMethod: sample('oidc_corp', 'oidc') } }),
-      })
-    );
-    expect(firstParty.problems).toHaveLength(2);
-
-    // A type outside the namespace, such as `oidcx` or `corp_oidc`, loads.
-    for (const type of ['oidcx', 'corp_oidc']) {
-      const loaded = await loadAuthMethodPlugins({
-        packages: [THIRD_PARTY],
-        pluginApiEnabled: true,
-        firstParty: [],
-        importPackage: importerOf({ [THIRD_PARTY]: { authMethod: sample(type, 'corp') } }),
-      });
-      expect(loaded.installed.map((plugin) => plugin.type)).toEqual([type]);
-    }
-  });
-
-  it('refuses a package listed twice', async () => {
-    const error = await refusal(
-      loadAuthMethodPlugins({
-        packages: [FIRST_PARTY, FIRST_PARTY],
-        pluginApiEnabled: false,
-        firstParty: [FIRST_PARTY],
-        importPackage: importerOf({ [FIRST_PARTY]: { authMethod: sample('first_sso') } }),
-      })
-    );
-    expect(error.problems).toEqual(['AUTH_METHOD_PLUGINS lists it twice']);
+    const drift = (members: string) => [
+      `its qauth-plugin.json does not describe its code (${members}): the admin API reads the manifest and sign-in runs the code, so build the package again and ship the manifest its build writes`,
+    ];
+    expect((await load(sample('corp_sso', 'other'))).problems).toEqual(drift('id'));
+    expect((await load(sample('other_sso', 'corp_sso'))).problems).toEqual(drift('type'));
+    expect(
+      (await load({ ...sample('corp_sso'), secretDestinationMembers: ['issuer'] })).problems
+    ).toEqual(drift('secretDestinationMembers'));
+    // A secret the manifest does not mark would be sent, and shown, as a
+    // plain member.
+    expect(
+      (
+        await load({
+          ...sample('corp_sso'),
+          configSchema: z.object({
+            clientSecret: z.string().meta({ writeOnly: true }),
+            signingSecret: z.string().meta({ writeOnly: true }),
+          }),
+        })
+      ).problems
+    ).toEqual(drift('secretPaths'));
   });
 });
 
@@ -388,23 +286,20 @@ describe('loadAuthMethodPlugins: a package that exports an upstream OpenID Conne
   });
 
   /** Stands in for the server's client: a sample method under the preset's id and type. */
-  const builder = () => vi.fn<BuildUpstreamOidcPreset>((given) => sample(given.type, given.id));
+  const builder = () =>
+    vi.fn<BuildUpstreamOidcPreset>((given) => ({
+      ...sample(given.type, given.id),
+      display: given.display,
+    }));
 
   const load = (module: unknown, build?: BuildUpstreamOidcPreset) =>
-    loadAuthMethodPlugins({
-      packages: [THIRD_PARTY],
-      pluginApiEnabled: true,
-      firstParty: [],
-      importPackage: importerOf({ [THIRD_PARTY]: module }),
-      ...(build === undefined ? {} : { buildUpstreamOidcPreset: build }),
-    });
+    loadModules({ [THIRD_PARTY]: module }, build);
 
   it("builds the method with the server's builder and records how it was built", async () => {
     const build = builder();
-    const loaded = await load({ upstreamOidcPreset: preset }, build);
+    const [plugin] = await load({ upstreamOidcPreset: preset }, build);
     expect(build).toHaveBeenCalledTimes(1);
     expect(build).toHaveBeenCalledWith(preset);
-    const [plugin] = loaded.installed;
     expect(plugin).toMatchObject({
       package: THIRD_PARTY,
       id: 'corp-idp',
@@ -416,31 +311,33 @@ describe('loadAuthMethodPlugins: a package that exports an upstream OpenID Conne
     expect(Object.isFrozen(plugin.method)).toBe(true);
 
     // A package that builds its own method is the other kind, with no members.
-    const plain = await load({ authMethod: sample('corp_sso') }, build);
-    expect(plain.installed[0]).toMatchObject({ kind: 'auth-method', responseMembers: [] });
+    const [plain] = await load({ authMethod: sample('corp_sso') }, build);
+    expect(plain).toMatchObject({ kind: 'auth-method', responseMembers: [] });
   });
 
   it('reads a CommonJS preset package under default too', async () => {
-    const loaded = await load({ default: { upstreamOidcPreset: preset } }, builder());
-    expect(loaded.installed.map((plugin) => plugin.kind)).toEqual(['upstream-oidc-preset']);
+    const installed = await load({ default: { upstreamOidcPreset: preset } }, builder());
+    expect(installed.map((plugin) => plugin.kind)).toEqual(['upstream-oidc-preset']);
   });
 
-  it('keeps a preset package out while the plugin API is off, as any package it does not list first-party', async () => {
-    const build = builder();
-    const importPackage = importerOf({ [THIRD_PARTY]: { upstreamOidcPreset: preset } });
-    const loaded = await loadAuthMethodPlugins({
-      packages: [THIRD_PARTY],
-      pluginApiEnabled: false,
-      firstParty: [],
-      importPackage,
-      buildUpstreamOidcPreset: build,
-    });
-    expect(loaded).toEqual({
-      installed: [],
-      skipped: [{ package: THIRD_PARTY, reason: 'plugin-api-off' }],
-    });
-    expect(importPackage).not.toHaveBeenCalled();
-    expect(build).not.toHaveBeenCalled();
+  // The signer signs for the client the manifest names (#1073).
+  it('refuses a preset whose manifest names other client assertions than its code', async () => {
+    const described = await describedOf({ [THIRD_PARTY]: { upstreamOidcPreset: preset } });
+    const error = await refusal(
+      loadAuthMethodPlugins({
+        described,
+        importPackage: importerOf({
+          [THIRD_PARTY]: {
+            upstreamOidcPreset: {
+              ...preset,
+              clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' }],
+            },
+          },
+        }),
+        buildUpstreamOidcPreset: builder(),
+      })
+    );
+    expect(error.problems[0]).toContain('does not describe its code (clientAssertions)');
   });
 
   it('refuses a package that exports both an authMethod and a preset', async () => {

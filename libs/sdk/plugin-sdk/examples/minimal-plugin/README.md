@@ -5,12 +5,13 @@ PKCE and a userinfo endpoint, written against `@qauth-labs/plugin-sdk` alone:
 the shape of a plugin in its own repository. It exports its method as
 `authMethod` and passes the contract test kit.
 
-| File                   | What it is                                                      |
-| ---------------------- | --------------------------------------------------------------- |
-| `src/index.ts`         | The plugin: its config schema and `authMethod`.                 |
-| `src/fake-provider.ts` | The provider, as the kit's scenario plays it. Test support.     |
-| `src/index.test.ts`    | `checkAuthMethod`, under Node's own test runner.                |
-| `tsconfig.json`        | The build: Node's ESM and declarations, from `src/` to `dist/`. |
+| File                    | What it is                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `src/index.ts`          | The plugin: its config schema and `authMethod`.                              |
+| `src/build-manifest.ts` | Writes `qauth-plugin.json`, the package's manifest, at the end of the build. |
+| `src/fake-provider.ts`  | The provider, as the kit's scenario plays it. Test support.                  |
+| `src/index.test.ts`     | `checkAuthMethod`, under Node's own test runner.                             |
+| `tsconfig.json`         | The build: Node's ESM and declarations, from `src/` to `dist/`.              |
 
 QAuth's release workflow builds and runs this example against the packed SDK in
 an empty project on every pull request (`scripts/sdk-release/smoke.mjs`), so it
@@ -28,9 +29,9 @@ Copy `src/` and `tsconfig.json`, and add a `package.json` like this one:
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
   },
-  "files": ["dist/index.js", "dist/index.d.ts"],
+  "files": ["dist/index.js", "dist/index.d.ts", "qauth-plugin.json"],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node dist/build-manifest.js",
     "test": "npm run build && node --test dist/index.test.js"
   },
   "dependencies": {
@@ -48,12 +49,13 @@ Copy `src/` and `tsconfig.json`, and add a `package.json` like this one:
 ```
 
 Pin the SDK to the QAuth release you build against: the contract version it
-carries (`AUTH_METHOD_CONTRACT`, `qauth-auth-method/1-rc.0`) is the one your
+carries (`AUTH_METHOD_CONTRACT`, `qauth-auth-method/1-rc.1`) is the one your
 plugin declares, and a server refuses a plugin written against another. `zod`
 is a peer dependency, so the method's schema is built with the server's Zod.
 
-Then `npm test` builds the plugin and runs the kit, and `npm publish` ships
-`dist/index.js` and its declarations.
+Then `npm test` builds the plugin with its manifest and runs the kit, and
+`npm publish` ships `dist/index.js`, its declarations and `qauth-plugin.json`. A
+server refuses a package without the manifest.
 
 ## Installing it in a deployment
 

@@ -72,6 +72,7 @@ describe('checkAuthMethod, the contract test kit', () => {
       'static',
       'config-schema',
       'context',
+      'manifest',
       'start',
       'transaction-binding',
       'callback',
@@ -113,7 +114,7 @@ describe('checkAuthMethod, the contract test kit', () => {
       expect(await kitProblems({ ...createSampleAuthMethod(), contract: 'qauth-auth-method/0' }))
         .toMatchInlineSnapshot(`
           [
-            "it is written against the contract qauth-auth-method/0, and this server implements qauth-auth-method/1-rc.0",
+            "it is written against the contract qauth-auth-method/0, and this server implements qauth-auth-method/1-rc.1",
           ]
         `);
     });
@@ -739,8 +740,41 @@ describe('checkAuthMethod, the contract test kit', () => {
             ...sampleScenario(),
             config,
           })
-        ).toEqual(['a log line carries the value of a writeOnly config member']);
+        ).toContain('a log line carries the value of a writeOnly config member');
       }
+    });
+
+    it('one whose config schema has no manifest form, or takes a config its manifest refuses (#950)', async () => {
+      const base = {
+        authorizationEndpoint: z.url(),
+        tokenEndpoint: z.url(),
+        clientId: z.string(),
+        clientSecret: z.string().meta({ writeOnly: true }),
+      };
+      const method = { ...createSampleAuthMethod() };
+      expect(
+        await kitProblems({
+          ...method,
+          configSchema: z.object({ ...base, hint: z.string().meta({ unit: 'px' }).optional() }),
+        } as unknown as AuthMethod)
+      ).toEqual([
+        'the package has no manifest: configSchema holds the keyword "unit" at #/properties/hint, which the server does not enforce: remove it, or start the name of a note of your own with x-',
+      ]);
+      // A preprocess takes what the JSON Schema of its input side does not say.
+      expect(
+        await kitProblems(
+          {
+            ...method,
+            configSchema: z.object({
+              ...base,
+              clientId: z.preprocess((value) => String(value), z.string().max(3)),
+            }),
+          } as unknown as AuthMethod,
+          { ...sampleScenario(), config: { ...SAMPLE_CONFIG, clientId: 123 } }
+        )
+      ).toContain(
+        'config 0 does not pass the JSON Schema of configSchema at clientId: invalid_type'
+      );
     });
   });
 

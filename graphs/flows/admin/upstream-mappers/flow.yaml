@@ -127,7 +127,7 @@ states:
       upstreamProviders.mappers.create is a security operation with the effect credential-path: it needs
       upstreamProviders.mappers.security, a permission of class security, which a token uses only with
       qauth:admin:security. The body is checked first, with the mapper language's own check.
-    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:394
+    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:395
     always:
       - guard: attributeReserved
         target: bad_request.reserved_attribute
@@ -192,7 +192,7 @@ states:
     description: >-
       The mapper is read before the approval is asked for: the approver is shown it as it stands beside what the patch
       makes it. The provider a mapper belongs to never changes.
-    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:403
+    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:404
     always:
       - guard: attributeReserved
         target: bad_request.reserved_attribute
@@ -213,11 +213,11 @@ states:
       - guard: mapperUnknown
         target: not_found.no_such_mapper
         say: 'the provider has no such mapper'
-        source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:151
+        source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:152
       - guard: attributeOutsideSchema
         target: unprocessable_content.outside_profile_schema
         say: "the realm's user profile schema does not hold the attribute: refused before an approval is filed too"
-        source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:206
+        source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:207
       - guard: mapperMoved
         target: precondition_failed.mapper_moved
         say: 'If-Match names another version'
@@ -246,7 +246,7 @@ states:
     description: >-
       A removal decides what the provider writes too, so it takes the same permission and an approval: a token with
       qauth:admin:write removes none either.
-    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:414
+    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:415
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
@@ -263,7 +263,7 @@ states:
       - guard: mapperUnknown
         target: not_found.no_such_mapper
         say: 'the provider has no such mapper'
-        source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:151
+        source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:152
       - guard: mapperMoved
         target: precondition_failed.mapper_moved
         say: 'If-Match names another version'
@@ -356,7 +356,7 @@ states:
   not_found.no_such_mapper:
     type: final
     title: Refuse a mapper the provider does not have
-    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:151
+    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:152
     response:
       status: 404
       body:
@@ -412,7 +412,7 @@ assertions:
   - id: write-scope-changes-no-mapper
     never: "state in ['adding', 'changing', 'removed'] and scopeLacksSecurity"
     say: 'A token that carries qauth:admin:write but not qauth:admin:security adds, changes and removes no mapper'
-    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:394
+    source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:395
   - id: no-change-without-approval
     never: "state in ['adding', 'changing', 'removed'] and noApproval"
     say: 'A mapper is added, changed or removed only by a request an approval was given for'

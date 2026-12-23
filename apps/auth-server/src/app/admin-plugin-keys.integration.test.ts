@@ -16,7 +16,7 @@ import {
   signBoundAccessToken,
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
-import { fixturePluginImporter } from '../testing/auth-method-plugins';
+import { fixturePluginPackages } from '../testing/auth-method-plugins';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -141,7 +141,7 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
         // The server's own operation registry and admin routes.
         adminListener: async () => ({}),
         authMethodPlugins: {
-          importPackage: fixturePluginImporter({
+          ...fixturePluginPackages({
             [SIGNED_SECRET_PRESET_PACKAGE]: signedSecretPresetPackage(),
           }),
           firstParty: [SIGNED_SECRET_PRESET_PACKAGE],

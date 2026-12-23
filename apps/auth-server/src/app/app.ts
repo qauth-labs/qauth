@@ -61,7 +61,6 @@ import { deriveCryptoCapabilities } from './crypto-capabilities';
 import { ADMIN_ROLE_CATALOG } from './helpers/admin-roles';
 import { assertSubjectResolutionProvisioned } from './helpers/assert-subject-resolution';
 import {
-  authMethodPluginRuntime,
   type AuthMethodPluginTestSupport,
   loadDeploymentAuthMethodPlugins,
 } from './helpers/auth-method-plugins';
@@ -317,9 +316,9 @@ export interface AppOptions {
    */
   remoteSigner?: { readonly tls: RemoteSignerTls };
   /**
-   * TEST SUPPORT — replaces the `import()` of an AuthMethod plugin package
-   * and the first-party list (#600), for a suite that boots with fixture
-   * plugins. Refused unless NODE_ENV is `test`; `main.ts` never sets it.
+   * TEST SUPPORT — replaces the `import()` of an AuthMethod plugin package,
+   * the reading of its manifest and the first-party list (#600, #950), for a
+   * suite that boots with fixture plugins. Refused unless NODE_ENV is `test`; `main.ts` never sets it.
    */
   authMethodPlugins?: AuthMethodPluginTestSupport;
   /**
@@ -1294,22 +1293,22 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
 
   // The AuthMethod plugins (ADR-019 Decision 12, #600), on a process that
   // serves the sign-in pages, where their routes mount, or the admin API,
-  // which enables and configures them. A package that cannot be loaded stops
-  // the boot; one the experimental switch keeps out is logged and skipped.
-  fastify.decorate(
-    'authMethodPlugins',
-    roles.includes('web') || roles.includes('admin')
-      ? await loadDeploymentAuthMethodPlugins(
-          fastify.log,
-          {
-            packages: env.AUTH_METHOD_PLUGINS,
-            pluginApiEnabled: env.PLUGIN_API_ENABLED,
-            nodeEnv: env.NODE_ENV,
-          },
-          authMethodPluginTestSupport
-        )
-      : authMethodPluginRuntime([])
+  // which enables and configures them. The admin API reads their manifests
+  // alone, so only a process that serves sign-in runs their code (#950). A
+  // package that cannot be used stops the boot; one the experimental switch
+  // keeps out is logged and skipped.
+  const authMethodPlugins = await loadDeploymentAuthMethodPlugins(
+    fastify.log,
+    {
+      packages: roles.includes('web') || roles.includes('admin') ? env.AUTH_METHOD_PLUGINS : [],
+      pluginApiEnabled: env.PLUGIN_API_ENABLED,
+      nodeEnv: env.NODE_ENV,
+      loadCode: roles.includes('web'),
+    },
+    authMethodPluginTestSupport
   );
+  fastify.decorate('authMethodPlugins', authMethodPlugins.runtime);
+  fastify.decorate('authMethodPluginDescriptions', authMethodPlugins.descriptions);
 
   // Passkey sign-in (#651, #655): WEBAUTHN_ENABLED. Read by the sign-in
   // engines when they are built.

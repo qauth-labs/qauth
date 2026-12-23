@@ -242,7 +242,7 @@ describe('AuthMethod entries (#599)', () => {
     );
     expect(error).toBeInstanceOf(AuthMethodContractError);
     expect((error as AuthMethodContractError).problems).toEqual([
-      'it is written against the contract qauth-auth-method/0, and this server implements qauth-auth-method/1-rc.0',
+      'it is written against the contract qauth-auth-method/0, and this server implements qauth-auth-method/1-rc.1',
       "routes[0].path must be one to four lower-case segments, such as /callback: a route cannot leave the method's prefix",
     ]);
   });

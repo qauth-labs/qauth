@@ -18,8 +18,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { redactLoggedUrl } from '../../config/logger';
-import { fixturePluginImporter, fixturePluginMethod } from '../../testing/auth-method-plugins';
+import { fixturePluginMethod, fixturePluginPackages } from '../../testing/auth-method-plugins';
 import {
+  INSTALLED_PLUGIN_CODE_RAN,
   INSTALLED_PLUGIN_ID,
   INSTALLED_PLUGIN_TYPE,
   type InstalledFixturePlugin,
@@ -39,7 +40,6 @@ import {
 import {
   SIGNED_SECRET_PRESET_ID,
   SIGNED_SECRET_PRESET_PACKAGE,
-  SIGNED_SECRET_PRESET_TYPE,
   signedSecretPresetPackage,
 } from '../../testing/signed-secret-preset';
 import { pluginConfigBodySchema, pluginResource } from '../admin/plugins/routes';
@@ -48,7 +48,6 @@ import {
   authMethodPluginContext,
   AuthMethodPluginDisabledError,
   authMethodPluginEnabledIn,
-  authMethodPluginRuntime,
   authMethodPluginSecretCipher,
   authMethodPluginSecretContext,
   authMethodPluginStateMismatch,
@@ -75,11 +74,11 @@ const CORP = { id: 'corp', package: PLUGIN_PACKAGE, type: 'corp_sso' } as const;
 const silent = () => ({ info: vi.fn(), warn: vi.fn() });
 
 async function corpPlugin() {
-  const runtime = await loadDeploymentAuthMethodPlugins(
+  const { runtime } = await loadDeploymentAuthMethodPlugins(
     silent(),
-    { packages: [PLUGIN_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test' },
+    { packages: [PLUGIN_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
     {
-      importPackage: fixturePluginImporter({
+      ...fixturePluginPackages({
         [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
       }),
     }
@@ -353,11 +352,11 @@ describe('the plugin context (#600)', () => {
   it('builds the context of a new version of the same package from the state the old one wrote', async () => {
     const { fastify, request, signer } = await server({});
     // The new version: another method object, the same package, id and type.
-    const upgraded = await loadDeploymentAuthMethodPlugins(
+    const { runtime: upgraded } = await loadDeploymentAuthMethodPlugins(
       silent(),
-      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test' },
+      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
       {
-        importPackage: fixturePluginImporter({
+        ...fixturePluginPackages({
           [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
         }),
       }
@@ -430,11 +429,16 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
   // first-party list with PLUGIN_API_ENABLED off.
   it('loads from the first-party list with the plugin API off, and logs it as first-party', async () => {
     const log = silent();
-    const runtime = await loadDeploymentAuthMethodPlugins(
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [EXAMPLE_PRESET_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test' },
       {
-        importPackage: fixturePluginImporter({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
+        packages: [EXAMPLE_PRESET_PACKAGE],
+        pluginApiEnabled: false,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
+      {
+        ...fixturePluginPackages({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
         firstParty: [EXAMPLE_PRESET_PACKAGE],
       }
     );
@@ -453,11 +457,16 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
 
   // Acceptance: its client secret is write-only end to end.
   it('keeps its client secret write-only from the seal to the context', async () => {
-    const runtime = await loadDeploymentAuthMethodPlugins(
+    const { descriptions, runtime } = await loadDeploymentAuthMethodPlugins(
       silent(),
-      { packages: [EXAMPLE_PRESET_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test' },
       {
-        importPackage: fixturePluginImporter({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
+        packages: [EXAMPLE_PRESET_PACKAGE],
+        pluginApiEnabled: false,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
+      {
+        ...fixturePluginPackages({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
         firstParty: [EXAMPLE_PRESET_PACKAGE],
       }
     );
@@ -470,7 +479,7 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
     };
 
     // The admin API refuses the secret among the plain members, nested or dotted.
-    const body = pluginConfigBodySchema(runtime.installed);
+    const body = pluginConfigBodySchema(descriptions.installed);
     for (const config of [
       {
         ...plainConfig,
@@ -514,7 +523,9 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
       createdAt: 0,
       updatedAt: 0,
     };
-    const resource = pluginResource(plugin, row);
+    const described = descriptions.find(EXAMPLE_PRESET_ID);
+    if (described === undefined) throw new Error('the preset was not described');
+    const resource = pluginResource(described, row);
     expect(resource).toMatchObject({
       name: EXAMPLE_PRESET_ID,
       type: EXAMPLE_PRESET_TYPE,
@@ -571,6 +582,60 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
   });
 });
 
+// #1073, #950: the admin API stored the client from the config as it was sent,
+// and the signer signs for that one.
+describe("a preset's stored assertion client", () => {
+  const CONFIG = { servicesId: 'com.example.signin', teamId: 'TEAM123456' };
+  const STORED = {
+    assertionClientId: CONFIG.servicesId,
+    assertionIssuer: CONFIG.teamId,
+    assertionAlgorithm: 'ES256',
+  } as const;
+
+  /** The context of the signed-secret preset for a realm whose row is `row`. */
+  async function contextOf(row: Partial<RealmAuthMethodPlugin>) {
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
+      silent(),
+      {
+        packages: [SIGNED_SECRET_PRESET_PACKAGE],
+        pluginApiEnabled: true,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
+      fixturePluginPackages({ [SIGNED_SECRET_PRESET_PACKAGE]: signedSecretPresetPackage() })
+    );
+    const plugin = runtime.find(SIGNED_SECRET_PRESET_ID);
+    if (plugin === undefined) throw new Error('the preset did not load');
+    const { fastify, request } = await server({
+      pluginId: plugin.id,
+      pluginPackage: plugin.package,
+      pluginType: plugin.type,
+      config: CONFIG,
+      secrets: {},
+      ...row,
+    });
+    Object.assign(fastify, { authMethodPlugins: runtime });
+    return authMethodPluginContext(fastify, request, plugin.method);
+  }
+
+  it('is the one its parsed config names', async () => {
+    await expect(contextOf(STORED)).resolves.toMatchObject({ config: CONFIG });
+  });
+
+  it.each([
+    ['another client id', { ...STORED, assertionClientId: ` ${CONFIG.servicesId}` }],
+    ['another assertion issuer', { ...STORED, assertionIssuer: null }],
+    ['another algorithm', { ...STORED, assertionAlgorithm: 'RS256' as const }],
+    ['none', { assertionClientId: null, assertionIssuer: null, assertionAlgorithm: null }],
+  ])('refuses the config when the row holds %s', async (_case, row) => {
+    const error = await contextOf(row).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(AuthMethodConfigError);
+    expect((error as AuthMethodConfigError).issues).toEqual([
+      'the client stored for the signer is not the one the parsed config names: configure the plugin again, with a client id its schema does not change',
+    ]);
+  });
+});
+
 describe('loadDeploymentAuthMethodPlugins (#600)', () => {
   it('ships an empty first-party list: every provider plugin lives in its own repository (#671)', () => {
     expect(FIRST_PARTY_AUTH_METHOD_PLUGINS).toEqual([]);
@@ -579,15 +644,17 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
 
   it('logs why a third-party plugin is not loaded while the plugin API is off', async () => {
     const log = silent();
-    const importPackage = vi.fn(fixturePluginImporter({}));
-    const runtime = await loadDeploymentAuthMethodPlugins(
+    const readManifest = vi.fn(fixturePluginPackages({}).readManifest);
+    const importPackage = vi.fn(fixturePluginPackages({}).importPackage);
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test' },
-      { importPackage }
+      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test', loadCode: true },
+      { importPackage, readManifest }
     );
 
     expect(runtime.installed).toEqual([]);
     expect(importPackage).not.toHaveBeenCalled();
+    expect(readManifest).not.toHaveBeenCalled();
     expect(log.warn).toHaveBeenCalledWith(
       { authMethodPlugin: PLUGIN_PACKAGE, reason: 'plugin-api-off' },
       expect.stringContaining('the experimental plugin API is off. Set PLUGIN_API_ENABLED=true')
@@ -597,12 +664,12 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
 
   it('logs each plugin it loads, with its id, type and contract', async () => {
     const log = silent();
-    const runtime = await loadDeploymentAuthMethodPlugins(
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test' },
+      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test', loadCode: true },
       {
         firstParty: [PLUGIN_PACKAGE],
-        importPackage: fixturePluginImporter({
+        ...fixturePluginPackages({
           [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
         }),
       }
@@ -617,9 +684,42 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
         type: 'corp_sso',
         kind: 'auth-method',
         firstParty: true,
-        contract: 'qauth-auth-method/1-rc.0',
+        contract: 'qauth-auth-method/1-rc.1',
+        codeLoaded: true,
       },
       `AuthMethod plugin ${PLUGIN_PACKAGE} loaded: corp (corp_sso)`
+    );
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  // The admin API's process (#950): it describes a plugin and runs none of it.
+  it('reads the manifests alone when the process does not serve sign-in, and says so', async () => {
+    const log = silent();
+    const packages = fixturePluginPackages({
+      [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+    });
+    const importPackage = vi.fn(packages.importPackage);
+    const { descriptions, runtime } = await loadDeploymentAuthMethodPlugins(
+      log,
+      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: false },
+      { ...packages, importPackage }
+    );
+
+    expect(importPackage).not.toHaveBeenCalled();
+    expect(runtime.installed).toEqual([]);
+    expect(descriptions.installed.map((plugin) => plugin.package)).toEqual([PLUGIN_PACKAGE]);
+    const plugin = descriptions.find('corp');
+    expect(plugin).toMatchObject({
+      type: 'corp_sso',
+      displayName: 'Fixture provider',
+      secretPaths: ['clientSecret'],
+    });
+    // Data at every depth: nothing of the plugin's code is reachable from it.
+    expect(JSON.parse(JSON.stringify(plugin))).toEqual(plugin);
+    expect(descriptions.find('other')).toBeUndefined();
+    expect(log.info).toHaveBeenCalledWith(
+      expect.objectContaining({ authMethodPlugin: PLUGIN_PACKAGE, codeLoaded: false }),
+      `AuthMethod plugin ${PLUGIN_PACKAGE} read from its manifest: corp (corp_sso). Its code is not loaded in this process`
     );
     expect(log.warn).not.toHaveBeenCalled();
   });
@@ -628,7 +728,7 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
     await expect(
       loadDeploymentAuthMethodPlugins(
         silent(),
-        { packages: [], pluginApiEnabled: false, nodeEnv: 'production' },
+        { packages: [], pluginApiEnabled: false, nodeEnv: 'production', loadCode: true },
         { firstParty: [PLUGIN_PACKAGE] }
       )
     ).rejects.toThrow(/refused unless NODE_ENV is test/);
@@ -650,10 +750,11 @@ describe('a plugin installed as a package (#1009)', () => {
 
   it('loads with the plugin API on', async () => {
     const log = silent();
-    const runtime = await loadDeploymentAuthMethodPlugins(log, {
+    const { runtime } = await loadDeploymentAuthMethodPlugins(log, {
       packages: [installed.packageName],
       pluginApiEnabled: true,
       nodeEnv: 'test',
+      loadCode: true,
     });
 
     expect(runtime.installed.map((plugin) => [plugin.package, plugin.id, plugin.type])).toEqual([
@@ -670,10 +771,11 @@ describe('a plugin installed as a package (#1009)', () => {
 
   it('is skipped with the plugin API off, and the boot says why', async () => {
     const log = silent();
-    const runtime = await loadDeploymentAuthMethodPlugins(log, {
+    const { runtime } = await loadDeploymentAuthMethodPlugins(log, {
       packages: [installed.packageName],
       pluginApiEnabled: false,
       nodeEnv: 'test',
+      loadCode: true,
     });
 
     expect(runtime.installed).toEqual([]);
@@ -682,6 +784,41 @@ describe('a plugin installed as a package (#1009)', () => {
       `The AuthMethod plugin ${installed.packageName} is not loaded: it is not a first-party plugin, and the experimental plugin API is off. Set PLUGIN_API_ENABLED=true to load it, or remove it from AUTH_METHOD_PLUGINS`
     );
     expect(log.info).not.toHaveBeenCalled();
+  });
+});
+
+// Acceptance criterion (#950): a process that serves the admin API alone
+// never imports plugin code. No importer stands in: the package is on disk,
+// and its code throws as it is imported.
+describe('an installed package whose import throws (#950)', () => {
+  let installed: InstalledFixturePlugin;
+
+  beforeAll(async () => {
+    installed = await installFixturePluginPackage({ throwsOnImport: true });
+  });
+
+  afterAll(async () => {
+    await installed.remove();
+  });
+
+  const load = (loadCode: boolean) =>
+    loadDeploymentAuthMethodPlugins(silent(), {
+      packages: [installed.packageName],
+      pluginApiEnabled: true,
+      nodeEnv: 'production',
+      loadCode,
+    });
+
+  it('is described to the admin API, and refused where sign-in runs its code', async () => {
+    const { descriptions, runtime } = await load(false);
+    expect(descriptions.find(INSTALLED_PLUGIN_ID)).toMatchObject({
+      package: installed.packageName,
+      type: INSTALLED_PLUGIN_TYPE,
+      secretPaths: ['clientSecret'],
+    });
+    expect(runtime.installed).toEqual([]);
+
+    await expect(load(true)).rejects.toThrow(`importing it failed: ${INSTALLED_PLUGIN_CODE_RAN}`);
   });
 });
 
@@ -704,10 +841,10 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
 
   it("loads with the plugin API on, its method built on the server's client, and says how it was built", async () => {
     const log = silent();
-    const runtime = await loadDeploymentAuthMethodPlugins(
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [SDK_PRESET_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test' },
-      { importPackage: written.importPackage }
+      { packages: [SDK_PRESET_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
+      { importPackage: written.importPackage, readManifest: written.readManifest }
     );
 
     const plugin = runtime.ofType(SDK_PRESET_TYPE);
@@ -738,10 +875,10 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
   it('is skipped with the plugin API off, and the boot says why', async () => {
     const log = silent();
     const importPackage = vi.fn(written.importPackage);
-    const runtime = await loadDeploymentAuthMethodPlugins(
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [SDK_PRESET_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test' },
-      { importPackage }
+      { packages: [SDK_PRESET_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test', loadCode: true },
+      { importPackage, readManifest: written.readManifest }
     );
 
     expect(runtime.installed).toEqual([]);
@@ -757,8 +894,8 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
     const url = `/upstream/${SDK_PRESET_TYPE}/callback?state=s&${SDK_PRESET_MEMBER}=${encodeURIComponent(JSON.stringify({ name: 'Ada' }))}`;
     await loadDeploymentAuthMethodPlugins(
       silent(),
-      { packages: [SDK_PRESET_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test' },
-      { importPackage: written.importPackage }
+      { packages: [SDK_PRESET_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
+      { importPackage: written.importPackage, readManifest: written.readManifest }
     );
 
     const logged = redactLoggedUrl(url);
@@ -767,14 +904,22 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
   });
 
   it("records on the preset-built method's attributes how it was built, and nothing on a plain plugin's", async () => {
-    const runtime = await loadDeploymentAuthMethodPlugins(
+    const corp = fixturePluginPackages({
+      [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+    });
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
       silent(),
-      { packages: [SDK_PRESET_PACKAGE, PLUGIN_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test' },
       {
-        importPackage: async (name) =>
-          name === PLUGIN_PACKAGE
-            ? { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) }
-            : written.importPackage(name),
+        packages: [SDK_PRESET_PACKAGE, PLUGIN_PACKAGE],
+        pluginApiEnabled: true,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
+      {
+        importPackage: (name) =>
+          name === PLUGIN_PACKAGE ? corp.importPackage(name) : written.importPackage(name),
+        readManifest: (name) =>
+          name === PLUGIN_PACKAGE ? corp.readManifest(name) : written.readManifest(name),
       }
     );
 
@@ -789,83 +934,5 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
       rankAttributeSource('oidc_corp')
     );
     expect(rankAttributeSource('corp_sso', null)).toBe(0);
-  });
-});
-
-describe("whose client a preset plugin's client assertions speak for (#1073)", () => {
-  async function runtime() {
-    return loadDeploymentAuthMethodPlugins(
-      silent(),
-      {
-        packages: [SIGNED_SECRET_PRESET_PACKAGE, PLUGIN_PACKAGE],
-        pluginApiEnabled: true,
-        nodeEnv: 'test',
-      },
-      {
-        importPackage: fixturePluginImporter({
-          [SIGNED_SECRET_PRESET_PACKAGE]: signedSecretPresetPackage(),
-          [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
-        }),
-      }
-    );
-  }
-
-  it("answers a preset's client id, assertion issuer and algorithm for a realm's config", async () => {
-    const plugins = await runtime();
-    const preset = plugins.find(SIGNED_SECRET_PRESET_ID);
-    if (preset === undefined) throw new Error('the preset did not load');
-    expect(preset.kind).toBe('upstream-oidc-preset');
-
-    expect(
-      plugins.assertionClientOf(preset, { servicesId: 'com.example.signin', teamId: 'TEAM123456' })
-    ).toEqual({
-      clientId: 'com.example.signin',
-      assertionIssuer: 'TEAM123456',
-      algorithm: 'ES256',
-    });
-    // No assertion issuer: the signer then signs with the client id as iss.
-    expect(plugins.assertionClientOf(preset, { servicesId: 'com.example.signin' })).toEqual({
-      clientId: 'com.example.signin',
-      algorithm: 'ES256',
-    });
-  });
-
-  it('answers none for a provider config that authenticates with a client secret, and never echoes it', async () => {
-    const plugins = await runtime();
-    const preset = plugins.find(SIGNED_SECRET_PRESET_ID);
-    if (preset === undefined) throw new Error('the preset did not load');
-
-    expect(
-      plugins.assertionClientOf(preset, {
-        servicesId: 'com.example.signin',
-        clientSecret: 'a-client-secret-value',
-      })
-    ).toBeUndefined();
-  });
-
-  it('answers none for a plugin that exports its own AuthMethod, or one this runtime did not load', async () => {
-    const plugins = await runtime();
-    const corp = plugins.find('corp');
-    const preset = plugins.find(SIGNED_SECRET_PRESET_ID);
-    if (corp === undefined || preset === undefined) throw new Error('the plugins did not load');
-
-    expect(plugins.assertionClientOf(corp, { issuer: 'https://idp.example' })).toBeUndefined();
-    // A runtime without the preset's mapping, as a test builds one.
-    expect(
-      authMethodPluginRuntime([preset]).assertionClientOf(preset, { servicesId: 'x' })
-    ).toBeUndefined();
-    // Another plugin object under the preset's type is not the installed one.
-    expect(
-      plugins.assertionClientOf({ ...preset }, { servicesId: 'com.example.signin' })
-    ).toBeUndefined();
-  });
-
-  it("throws when the preset's mapping fails on a config its schema never took", async () => {
-    const plugins = await runtime();
-    const preset = plugins.find(SIGNED_SECRET_PRESET_ID);
-    if (preset === undefined) throw new Error('the preset did not load');
-
-    expect(() => plugins.assertionClientOf(preset, { servicesId: '' })).toThrow(TypeError);
-    expect(SIGNED_SECRET_PRESET_TYPE).toBe(preset.type);
   });
 });

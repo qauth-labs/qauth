@@ -63,6 +63,14 @@ export function examplePresetMethod() {
           : config.clientAuthentication,
       responseMode: config.formPost ? 'form_post' : 'query',
     }),
+    secretDestinationMembers: [],
+    clientAssertions: [
+      {
+        when: { 'clientAuthentication.method': 'private_key_jwt' },
+        clientIdMember: 'clientId',
+        algorithm: 'RS256',
+      },
+    ],
   });
 }
 
@@ -137,6 +145,7 @@ export function exampleTenantPresetMethod() {
             }),
       };
     },
+    secretDestinationMembers: ['tenant', 'tokenEndpoint'],
   });
 }
 

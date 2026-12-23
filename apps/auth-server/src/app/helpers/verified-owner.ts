@@ -51,8 +51,8 @@ export type AgentOwnershipAction = 'client_registration';
 /**
  * Whether `account` is a verified owner, and if not, why. An AuthMethod
  * plugin's identity is vouched for only by a process that loaded the plugin
- * (one with the `web` or `admin` role): elsewhere the catalog has no
- * provider of its type, and the identity proves nothing.
+ * (one with the `web` role): elsewhere the catalog has no provider of its
+ * type, and the identity proves nothing.
  */
 export async function checkVerifiedOwner(
   fastify: VerifiedOwnerServer,

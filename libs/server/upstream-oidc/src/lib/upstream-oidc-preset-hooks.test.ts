@@ -110,6 +110,7 @@ describe('a signed client secret (#671)', () => {
         clientAuthentication: { method: 'signed_client_secret' },
         responseMode: 'form_post',
       }),
+      clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'ES256' }],
     });
 
   async function signedHost(tokenEndpointAuthMethods = ['client_secret_post']) {

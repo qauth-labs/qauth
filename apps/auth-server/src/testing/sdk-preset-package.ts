@@ -1,7 +1,12 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+import {
+  AUTH_METHOD_PLUGIN_MANIFEST_FILE,
+  authMethodPluginManifest,
+} from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
 
 /**
  * TEST SUPPORT — an upstream OpenID Connect preset package written as a
@@ -17,7 +22,8 @@ import { pathToFileURL } from 'node:url';
  * schema is built with the server's Zod, the peer a deployment installs
  * once. The test's importer imports it from there, through the test runner,
  * which compiles the SDK's TypeScript source as a published build would
- * ship it compiled.
+ * ship it compiled. Its manifest is written from what the package exports, as
+ * its build would (#950).
  *
  * The preset is a multi-tenant provider on one origin, as the plugins of
  * #1074–#1076 are: `tenant` shapes the issuer's path, and the multi-tenant
@@ -99,6 +105,8 @@ export const upstreamOidcPreset = defineUpstreamOidcPreset({
     ...(config.formPost ? { responseMode: 'form_post' } : {}),
     idTokenSigningAlgorithms: ['RS256'],
   }),
+  // The tenant shapes the issuer's path: a new one is a new destination.
+  secretDestinationMembers: ['tenant'],
   // Keeps the name and drops the rest, such as an address: what the bounce
   // carries on in the callback's URL. Given its own output, it gives it back.
   responseMembers: {
@@ -138,6 +146,8 @@ export interface WrittenSdkPresetPackage {
   readonly packageName: string;
   /** An importer for the loader's test support: the package, by its name. */
   readonly importPackage: (name: string) => Promise<unknown>;
+  /** A manifest reader for the loader's test support: the package's file, by its name. */
+  readonly readManifest: (name: string) => Promise<string>;
   /** Deletes the package. */
   remove(): Promise<void>;
 }
@@ -176,15 +186,25 @@ export async function writeSdkPresetPackage(): Promise<WrittenSdkPresetPackage> 
   await writeFile(entry, SDK_PRESET_SOURCE);
   const url = pathToFileURL(entry).href;
 
+  const requirePackage = (name: string): void => {
+    if (name === SDK_PRESET_PACKAGE) return;
+    const error = new Error(`Cannot find package '${name}' imported from the test`);
+    (error as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
+    throw error;
+  };
+  const importEntry = () => import(/* @vite-ignore */ url) as Promise<Record<string, unknown>>;
+  const manifest = join(directory, AUTH_METHOD_PLUGIN_MANIFEST_FILE);
+  await writeFile(manifest, JSON.stringify(authMethodPluginManifest(await importEntry())));
+
   return {
     packageName: SDK_PRESET_PACKAGE,
     async importPackage(name: string) {
-      if (name !== SDK_PRESET_PACKAGE) {
-        const error = new Error(`Cannot find package '${name}' imported from the test`);
-        (error as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
-        throw error;
-      }
-      return import(/* @vite-ignore */ url);
+      requirePackage(name);
+      return importEntry();
+    },
+    async readManifest(name: string) {
+      requirePackage(name);
+      return readFile(manifest, 'utf8');
     },
     remove: () => rm(directory, { recursive: true, force: true }),
   };

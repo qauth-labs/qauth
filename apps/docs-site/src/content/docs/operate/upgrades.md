@@ -3473,6 +3473,40 @@ that names every `native_backend` client, since none of them is DPoP-bound.
 
 There is no migration.
 
+### Provider plugins ship a manifest
+
+_Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
+
+The admin API no longer runs a plugin's code. It reads the plugin's manifest, `qauth-plugin.json`,
+which the package ships beside its code
+([#950](https://github.com/qauth-labs/qauth/issues/950)). So the plugin contract is
+`qauth-auth-method/1-rc.1`, and a plugin built for `1-rc.0` stops the boot of every `web` and `admin`
+process: "it ships no qauth-plugin.json", with the contract version to install a plugin for.
+
+- **Install the plugin version built for this release** in your image before you upgrade, for each
+  package you list ([Published images](/operate/images/#add-a-plugin-to-the-image)). Where none is out
+  yet, wait with the upgrade, or take the package out of `AUTH_METHOD_PLUGINS`: nobody signs in
+  through it meanwhile, and each realm keeps its state of it.
+- **A realm keeps its configuration and its secrets** as long as the plugin's `id`, package and `type`
+  stay the same. A plugin whose client signs with an imported key is configured again only when its
+  new version takes the client id or the assertion issuer from another member: sign-in through it then
+  fails, and the log says to configure it. So test a sign-in after the upgrade.
+- **A configure can accept a config the plugin then refuses.** It is checked against the JSON Schema
+  in the manifest. A rule the plugin has only in its code is applied at sign-in, which fails until the
+  config is right, so test a sign-in after each configure.
+- **A configure may ask for a stored secret again where it did not before**: when it writes out a
+  member that decides where the secret goes and was left to its default, or sets a secret the plugin
+  routes by, even to the value it had.
+- **An `api` process that holds `admin` and not `web`** no longer loads the plugins, so it refuses
+  with `403`, as an `api` process on its own does, to register an agent client for an account whose
+  primary identity came from a plugin. Its account API names such an identity by its type, and does
+  not count it as a way to sign in when a person removes another. Give `web` to a process that must
+  know the plugins there.
+
+If you write a plugin, see [The manifest](/extend/auth-method-contract/#the-manifest):
+`secretDestinationMembers` replaces the `secretDestination()` hook, and a preset whose client signs
+with the signer's key adds `clientAssertions`.
+
 ### A weaker password hash is replaced at sign-in: migration 0122
 
 A sign-in with the right password now replaces a stored hash weaker than the

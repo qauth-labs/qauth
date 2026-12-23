@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { fixturePluginImporter, fixturePluginMethod } from '../../testing/auth-method-plugins';
+import { fixturePluginMethod, fixturePluginPackages } from '../../testing/auth-method-plugins';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { loadDeploymentAuthMethodPlugins } from '../helpers/auth-method-plugins';
 import upstreamRoutes from './upstream';
@@ -23,11 +23,11 @@ const NO_PROVIDERS = {
  */
 describe('the plugin route mount (#600)', () => {
   it("mounts the installed plugins' routes, and no built-in AuthMethod's", async () => {
-    const runtime = await loadDeploymentAuthMethodPlugins(
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
       { info: () => undefined, warn: () => undefined },
-      { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test' },
+      { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
       {
-        importPackage: fixturePluginImporter({
+        ...fixturePluginPackages({
           '@example/corp': { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
         }),
       }

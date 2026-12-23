@@ -1,7 +1,7 @@
 {
   "name": "@qauth-labs/plugin-sdk",
   "version": "0.0.0",
-  "description": "SDK for QAuth sign-in method plugins: the experimental AuthMethod contract (qauth-auth-method/1-rc.0), its types, constants and errors, and the contract test kit, so a plugin can be written, tested and released in its own repository.",
+  "description": "SDK for QAuth sign-in method plugins: the experimental AuthMethod contract (qauth-auth-method/1-rc.1), its types, constants and errors, and the contract test kit, so a plugin can be written, tested and released in its own repository.",
   "keywords": [
     "qauth",
     "plugin",

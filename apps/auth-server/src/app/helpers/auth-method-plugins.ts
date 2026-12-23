@@ -4,16 +4,18 @@ import type {
 } from '@qauth-labs/fastify-plugin-db';
 import {
   type AuthMethod,
+  AuthMethodConfigError,
   type AuthMethodContext,
-  type BuildUpstreamOidcPreset,
   createAuthMethodContext,
   createUpstreamOidcPresetMethod,
+  declaredUpstreamAssertionClient,
+  describeAuthMethodPlugins,
+  type DescribedAuthMethodPlugin,
   type ImportAuthMethodPlugin,
   type InstalledAuthMethodPlugin,
   loadAuthMethodPlugins,
+  type ReadAuthMethodPluginManifest,
   skippedAuthMethodPluginMessage,
-  type UpstreamAssertionClient,
-  upstreamOidcPresetAssertionClient,
   withConfigMembers,
   withoutConfigMembers,
 } from '@qauth-labs/fastify-plugin-federation';
@@ -27,11 +29,17 @@ import { requestRealm } from './request-realm';
 /**
  * THE PLUGIN RUNTIME (ADR-019 Decision 12, ADR-018 §4, issue #600).
  *
- * - At boot, `app.ts` loads the packages `AUTH_METHOD_PLUGINS` lists
- *   ({@link loadDeploymentAuthMethodPlugins}): a first-party one always, any
- *   other only while `PLUGIN_API_ENABLED` is on. Each loaded plugin's method
+ * - At boot, `app.ts` reads the manifest of each package
+ *   `AUTH_METHOD_PLUGINS` lists ({@link loadDeploymentAuthMethodPlugins},
+ *   #950): a first-party one always, any other only while
+ *   `PLUGIN_API_ENABLED` is on. The admin API works from the manifests alone
+ *   ({@link AuthMethodPluginDescriptions}), on every process that serves it.
+ * - A process that serves sign-in (`web`), and no other, then imports the
+ *   packages ({@link AuthMethodPluginRuntime}). Each loaded plugin's method
  *   joins the provider registry, and its routes mount under
- *   `/upstream/<type>` (`routes/upstream.ts`).
+ *   `/upstream/<type>` (`routes/upstream.ts`). So an admin process, which
+ *   holds the signer's keys to seal and open a config's secrets, runs no
+ *   plugin code, unless it serves sign-in too.
  * - A package exports its own `authMethod`, or an `upstreamOidcPreset` of
  *   the plugin SDK (#671), whose method the server builds on its own
  *   OpenID Connect client (`createUpstreamOidcPresetMethod`). The upstream
@@ -180,17 +188,7 @@ export function authMethodPluginSecretCipher(
   });
 }
 
-/**
- * What the runtime keeps of an upstream OpenID Connect preset the loader
- * built a method from (#671): its type and its mapping to a provider config,
- * as they were when the method was built.
- */
-export type LoadedUpstreamOidcPreset = Pick<
-  Parameters<BuildUpstreamOidcPreset>[0],
-  'type' | 'upstreamConfig'
->;
-
-/** The plugins this process loaded, by id and by type. */
+/** The plugins whose code this process loaded, by id and by type. */
 export interface AuthMethodPluginRuntime {
   /** In the order `AUTH_METHOD_PLUGINS` lists them. */
   readonly installed: readonly InstalledAuthMethodPlugin[];
@@ -198,45 +196,48 @@ export interface AuthMethodPluginRuntime {
   find(pluginId: string): InstalledAuthMethodPlugin | undefined;
   /** The plugin whose AuthMethod `type` is `type`, or `undefined`. */
   ofType(type: string): InstalledAuthMethodPlugin | undefined;
-  /**
-   * Whose client the plugin's client assertions speak for in a realm
-   * (#1073), for `config` as the plugin's method parsed it: the client id at
-   * the provider, the assertion issuer the preset's signed client secret
-   * names, and the algorithm of its key. `undefined` for a plugin that is
-   * no upstream OpenID Connect preset, or one whose provider config
-   * authenticates with a client secret: the signer signs nothing for it.
-   *
-   * The admin API stores it beside the realm's config of the plugin, where
-   * the signer reads it (`findUpstreamClient`): the signer's process loads
-   * no plugin code, so it cannot run the preset's `upstreamConfig` itself.
-   *
-   * @throws TypeError when the preset's `upstreamConfig` throws or makes a
-   *   provider config that does not parse for a config its own schema took
-   */
-  assertionClientOf(
-    plugin: InstalledAuthMethodPlugin,
-    config: unknown
-  ): UpstreamAssertionClient | undefined;
+}
+
+/**
+ * The deployment's plugins as their manifests describe them (#950), by id:
+ * what the admin API lists, configures and enables. It holds no function of
+ * a plugin, so no plugin code can be reached through it.
+ */
+export interface AuthMethodPluginDescriptions {
+  /** In the order `AUTH_METHOD_PLUGINS` lists them. */
+  readonly installed: readonly DescribedAuthMethodPlugin[];
+  /** The plugin whose AuthMethod `id` is `pluginId`, or `undefined`. */
+  find(pluginId: string): DescribedAuthMethodPlugin | undefined;
+}
+
+/** What {@link loadDeploymentAuthMethodPlugins} answers. */
+export interface DeploymentAuthMethodPlugins {
+  /** The plugins as their manifests describe them. */
+  readonly descriptions: AuthMethodPluginDescriptions;
+  /** The plugins' code; empty when the settings do not ask to load it. */
+  readonly runtime: AuthMethodPluginRuntime;
 }
 
 declare module 'fastify' {
   interface FastifyInstance {
     /**
-     * The AuthMethod plugins this process loaded (#600). Empty on a process
-     * whose roles neither serve the sign-in pages (`web`) nor the admin API
-     * (`admin`).
+     * The AuthMethod plugins whose code this process loaded (#600). Empty on
+     * a process that does not serve the sign-in pages (`web`). The admin
+     * listener does not have it.
      */
     authMethodPlugins: AuthMethodPluginRuntime;
+    /**
+     * The AuthMethod plugins as their manifests describe them (#950), for the
+     * admin API. Empty on a process whose roles serve neither the sign-in
+     * pages (`web`) nor the admin API (`admin`).
+     */
+    authMethodPluginDescriptions: AuthMethodPluginDescriptions;
   }
 }
 
-/**
- * A runtime over `installed`, and the presets the loader built the preset
- * plugins' methods from, by type.
- */
+/** A runtime over `installed`. */
 export function authMethodPluginRuntime(
-  installed: readonly InstalledAuthMethodPlugin[],
-  presets: ReadonlyMap<string, LoadedUpstreamOidcPreset> = new Map()
+  installed: readonly InstalledAuthMethodPlugin[]
 ): AuthMethodPluginRuntime {
   const byId = new Map(installed.map((plugin) => [plugin.id, plugin]));
   const byType = new Map(installed.map((plugin) => [plugin.type, plugin]));
@@ -244,29 +245,29 @@ export function authMethodPluginRuntime(
     installed: Object.freeze([...installed]),
     find: (pluginId: string) => byId.get(pluginId),
     ofType: (type: string) => byType.get(type),
-    assertionClientOf(plugin: InstalledAuthMethodPlugin, config: unknown) {
-      // Only the installed plugin of the type, built from a preset: a plain
-      // AuthMethod's config has no shape the server knows.
-      const preset = presets.get(plugin.type);
-      if (
-        preset === undefined ||
-        plugin.kind !== 'upstream-oidc-preset' ||
-        byType.get(plugin.type) !== plugin
-      ) {
-        return undefined;
-      }
-      return upstreamOidcPresetAssertionClient(preset, config);
-    },
+  });
+}
+
+/** The descriptions `installed`, by id. */
+export function authMethodPluginDescriptions(
+  installed: readonly DescribedAuthMethodPlugin[]
+): AuthMethodPluginDescriptions {
+  const byId = new Map(installed.map((plugin) => [plugin.id, plugin]));
+  return Object.freeze({
+    installed: Object.freeze([...installed]),
+    find: (pluginId: string) => byId.get(pluginId),
   });
 }
 
 /**
  * TEST SUPPORT — what a test boot may replace in the loader: the `import()`
- * of a package, and the first-party list. Refused unless NODE_ENV is `test`,
- * so a deployment can never widen the list.
+ * of a package, the reading of its manifest, and the first-party list.
+ * Refused unless NODE_ENV is `test`, so a deployment can never widen the
+ * list.
  */
 export interface AuthMethodPluginTestSupport {
   readonly importPackage?: ImportAuthMethodPlugin;
+  readonly readManifest?: ReadAuthMethodPluginManifest;
   readonly firstParty?: readonly string[];
 }
 
@@ -278,13 +279,18 @@ export interface AuthMethodPluginSettings {
   readonly pluginApiEnabled: boolean;
   /** `NODE_ENV`, which the test support needs to be `test`. */
   readonly nodeEnv: string;
+  /**
+   * Whether to import the plugins' code: this process serves the sign-in
+   * pages (`web`). Without it only their manifests are read (#950).
+   */
+  readonly loadCode: boolean;
 }
 
 /**
- * Load this deployment's plugins (#600) and log what happened: one `warn`
+ * Read the manifests of this deployment's plugins (#950), load their code on
+ * a process that serves sign-in (#600), and log what happened: one `warn`
  * line per listed package the switch kept out, saying why, and one `info`
- * line per plugin loaded. A package that cannot be loaded throws, and the
- * boot fails.
+ * line per plugin. A package that cannot be used throws, and the boot fails.
  *
  * A package that exports an upstream OpenID Connect preset (#671) gets its
  * method built by `createUpstreamOidcPresetMethod`, and the response members
@@ -292,48 +298,45 @@ export interface AuthMethodPluginSettings {
  * (`censorLoggedQueryParameters`): its `form_post` bounce carries them in
  * the callback's URL.
  *
- * @throws AuthMethodPluginError as `loadAuthMethodPlugins` does
+ * @throws AuthMethodPluginError as `describeAuthMethodPlugins` and
+ *   `loadAuthMethodPlugins` do
  * @throws Error when test support is passed outside NODE_ENV=test
  */
 export async function loadDeploymentAuthMethodPlugins(
   log: Pick<FastifyBaseLogger, 'info' | 'warn'>,
   settings: AuthMethodPluginSettings,
   testSupport?: AuthMethodPluginTestSupport
-): Promise<AuthMethodPluginRuntime> {
+): Promise<DeploymentAuthMethodPlugins> {
   if (testSupport !== undefined && settings.nodeEnv !== 'test') {
     throw new Error(
-      'The AuthMethod plugin test support (an importer or a first-party list) is refused unless NODE_ENV is test'
+      'The AuthMethod plugin test support (an importer, a manifest reader or a first-party list) is refused unless NODE_ENV is test'
     );
   }
-  // The presets the loader builds methods from, by type: the admin API
-  // derives each realm's assertion client from one (#1073).
-  const presets = new Map<string, LoadedUpstreamOidcPreset>();
-  const loaded = await loadAuthMethodPlugins({
+  const { described, skipped } = await describeAuthMethodPlugins({
     packages: settings.packages,
     pluginApiEnabled: settings.pluginApiEnabled,
     firstParty: testSupport?.firstParty ?? FIRST_PARTY_AUTH_METHOD_PLUGINS,
-    ...(testSupport?.importPackage === undefined
-      ? {}
-      : { importPackage: testSupport.importPackage }),
-    buildUpstreamOidcPreset: (preset) => {
-      const method = createUpstreamOidcPresetMethod(preset);
-      // The mapping the method was built with, not a later edit of the
-      // package's export.
-      presets.set(
-        preset.type,
-        Object.freeze({ type: preset.type, upstreamConfig: preset.upstreamConfig })
-      );
-      return method;
-    },
+    ...(testSupport?.readManifest === undefined ? {} : { readManifest: testSupport.readManifest }),
   });
-  censorLoggedQueryParameters(loaded.installed.flatMap((plugin) => plugin.responseMembers));
-  for (const skipped of loaded.skipped) {
+  for (const plugin of skipped) {
     log.warn(
-      { authMethodPlugin: skipped.package, reason: skipped.reason },
-      skippedAuthMethodPluginMessage(skipped)
+      { authMethodPlugin: plugin.package, reason: plugin.reason },
+      skippedAuthMethodPluginMessage(plugin)
     );
   }
-  for (const plugin of loaded.installed) {
+  // Strict `=== true`: this decides whether plugin code runs at all.
+  const installed =
+    settings.loadCode === true
+      ? await loadAuthMethodPlugins({
+          described,
+          ...(testSupport?.importPackage === undefined
+            ? {}
+            : { importPackage: testSupport.importPackage }),
+          buildUpstreamOidcPreset: createUpstreamOidcPresetMethod,
+        })
+      : [];
+  censorLoggedQueryParameters(installed.flatMap((plugin) => plugin.responseMembers));
+  for (const plugin of described) {
     log.info(
       {
         authMethodPlugin: plugin.package,
@@ -341,12 +344,18 @@ export async function loadDeploymentAuthMethodPlugins(
         type: plugin.type,
         kind: plugin.kind,
         firstParty: plugin.firstParty,
-        contract: plugin.method.contract,
+        contract: plugin.contract,
+        codeLoaded: settings.loadCode === true,
       },
-      `AuthMethod plugin ${plugin.package} loaded: ${plugin.id} (${plugin.type})`
+      settings.loadCode === true
+        ? `AuthMethod plugin ${plugin.package} loaded: ${plugin.id} (${plugin.type})`
+        : `AuthMethod plugin ${plugin.package} read from its manifest: ${plugin.id} (${plugin.type}). Its code is not loaded in this process`
     );
   }
-  return authMethodPluginRuntime(loaded.installed, presets);
+  return Object.freeze({
+    descriptions: authMethodPluginDescriptions(described),
+    runtime: authMethodPluginRuntime(installed),
+  });
 }
 
 /** What the plugin runtime reads of the server. */
@@ -462,7 +471,9 @@ export class AuthMethodPluginDisabledError extends Error {
  * @throws AuthMethodPluginDisabledError when the method is no loaded plugin's,
  *   the realm has not enabled it, or its state was written by another
  *   package or under another type (#949)
- * @throws AuthMethodConfigError when the stored config fails the schema
+ * @throws AuthMethodConfigError when the stored config fails the schema, or
+ *   names another client for the signer's assertions once it is parsed than
+ *   the one stored beside it
  */
 export async function authMethodPluginContext(
   fastify: AuthMethodPluginServer & Pick<FastifyInstance, 'egress'>,
@@ -485,7 +496,7 @@ export async function authMethodPluginContext(
     );
   }
   const { config, secrets } = await authMethodPluginConfig(fastify, plugin, row);
-  return createAuthMethodContext(plugin.method, {
+  const context = createAuthMethodContext(plugin.method, {
     config,
     secrets,
     // The routes answer on the realm's host, at its root.
@@ -498,4 +509,32 @@ export async function authMethodPluginContext(
     signer: fastify.signer,
     log: request.log.child({ authMethodPlugin: plugin.id }),
   });
+  requireStoredAssertionClient(plugin, row, context.config);
+  return context;
+}
+
+/**
+ * Refuse a config whose client the signer would not sign for (#950). The
+ * admin API stored that client from the config as the admin sent it, and runs
+ * none of the plugin's code, so a schema that transforms the client id gives
+ * another one here. The provider would refuse the assertion with no word of
+ * why.
+ */
+function requireStoredAssertionClient(
+  plugin: InstalledAuthMethodPlugin,
+  row: RealmAuthMethodPlugin,
+  config: unknown
+): void {
+  const named = declaredUpstreamAssertionClient(plugin.clientAssertions ?? [], config);
+  if (
+    named === undefined ||
+    (named.clientId === row.assertionClientId &&
+      (named.assertionIssuer ?? null) === row.assertionIssuer &&
+      named.algorithm === row.assertionAlgorithm)
+  ) {
+    return;
+  }
+  throw new AuthMethodConfigError(plugin.type, [
+    'the client stored for the signer is not the one the parsed config names: configure the plugin again, with a client id its schema does not change',
+  ]);
 }

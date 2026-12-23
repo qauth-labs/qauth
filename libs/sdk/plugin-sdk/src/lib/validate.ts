@@ -57,6 +57,7 @@ export function authMethodSnapshot(method: object): unknown {
   const display = member['display'];
   const steps = member['steps'];
   const routes = member['routes'];
+  const secretDestinationMembers = member['secretDestinationMembers'];
   const secretDestination = member['secretDestination'];
   return Object.freeze({
     contract: member['contract'],
@@ -90,9 +91,15 @@ export function authMethodSnapshot(method: object): unknown {
     verify: bound(member['verify'], method),
     extractAttributes: bound(member['extractAttributes'], method),
     // Optional: a method without it gets no member, so `in` tells them apart.
-    ...(secretDestination === undefined
+    ...(secretDestinationMembers === undefined
       ? {}
-      : { secretDestination: bound(secretDestination, method) }),
+      : {
+          secretDestinationMembers: Array.isArray(secretDestinationMembers)
+            ? Object.freeze([...secretDestinationMembers])
+            : secretDestinationMembers,
+        }),
+    // The hook of 1-rc.0: kept for the validation to refuse, and never called.
+    ...(secretDestination === undefined ? {} : { secretDestination }),
   });
 }
 
@@ -154,11 +161,13 @@ export function authMethodProblems(value: unknown): string[] {
   for (const member of ['verify', 'extractAttributes', 'start']) {
     if (typeof method[member] !== 'function') problems.push(`${member} must be a function`);
   }
-  if (
-    method['secretDestination'] !== undefined &&
-    typeof method['secretDestination'] !== 'function'
-  ) {
-    problems.push('secretDestination must be a function when the method has one');
+  problems.push(...secretDestinationMemberProblems(method['secretDestinationMembers']));
+  if (method['secretDestination'] !== undefined) {
+    // The hook of 1-rc.0, which the host no longer calls: a method that kept
+    // it would lose its rule without a word.
+    problems.push(
+      'secretDestination() is not part of this contract: name the members it reads in secretDestinationMembers'
+    );
   }
 
   problems.push(...displayProblems(method['display']));
@@ -175,6 +184,29 @@ export function authMethodProblems(value: unknown): string[] {
   problems.push(...stepProblems(method['steps']));
   problems.push(...routeProblems(method['routes']));
   return problems;
+}
+
+/** The most members a method or a preset may name in `secretDestinationMembers`. */
+const MAX_SECRET_DESTINATION_MEMBERS = 64;
+
+/**
+ * The problems of `members` as the `secretDestinationMembers` of a method or
+ * a preset: none when it has none, or a list of member paths, each once. That
+ * each names a member of the config schema is checked where the plugin's
+ * manifest is made.
+ *
+ * @experimental
+ */
+export function secretDestinationMemberProblems(members: unknown): string[] {
+  if (members === undefined) return [];
+  return Array.isArray(members) &&
+    members.length <= MAX_SECRET_DESTINATION_MEMBERS &&
+    members.every((path) => typeof path === 'string' && path.length > 0) &&
+    new Set(members).size === members.length
+    ? []
+    : [
+        `secretDestinationMembers must list the paths of config members, at most ${MAX_SECRET_DESTINATION_MEMBERS}, each once`,
+      ];
 }
 
 /**

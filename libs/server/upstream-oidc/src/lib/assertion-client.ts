@@ -1,6 +1,10 @@
-import type { UpstreamAssertionAlgorithm, UpstreamOidcPreset } from '@qauth-labs/server-federation';
+import {
+  type UpstreamAssertionAlgorithm,
+  type UpstreamClientAssertion,
+  upstreamClientAssertionOf,
+} from '@qauth-labs/server-federation';
 
-import { upstreamOidcClientConfigSchema } from './config';
+import { upstreamAssertionIssuerProblem, upstreamClientIdProblem } from './config';
 
 /**
  * WHOSE CLIENT A PROVIDER'S CLIENT ASSERTIONS SPEAK FOR (#1073): the client
@@ -12,10 +16,12 @@ import { upstreamOidcClientConfigSchema } from './config';
  * client secret with the realm's `upstream_client_assertion` key for the
  * provider, and sets `iss` and `sub` itself, from the realm's stored record
  * of the provider, never from the signing request. A preset makes its
- * provider config with its own code, which the signer's process never loads,
- * so the admin API derives the record with {@link upstreamOidcPresetAssertionClient}
- * when it writes the realm's configuration of the preset, and stores it
- * beside it, where the signer reads it.
+ * provider config with its own code, which neither the signer's process nor
+ * the admin API runs, so the preset says in its manifest which members of its
+ * config name the client (#950). The admin API reads the record from them
+ * with {@link declaredUpstreamAssertionClient} when it writes the realm's
+ * configuration of the preset, and stores it beside it, where the signer
+ * reads it.
  */
 export interface UpstreamAssertionClient {
   /** The client id at the provider: the assertion's `sub`, and its `iss` unless {@link assertionIssuer} is set. */
@@ -63,28 +69,32 @@ export function upstreamAssertionClientOf(config: {
 }
 
 /**
- * The assertion client of a preset for one realm's `config`, parsed by the
- * preset's method (`createUpstreamOidcPresetMethod`): the provider config the
- * preset's `upstreamConfig` makes for it, parsed as the client parses it.
- * `undefined` when the provider config authenticates with a client secret.
+ * The assertion client that the `clientAssertions` of a preset's manifest
+ * name for one realm's `config` (#950), or `undefined` when none is for it: a
+ * config whose client authenticates with a client secret. The config is the
+ * one the admin sends, with the defaults of its schema filled in.
  *
- * @throws TypeError when `upstreamConfig` throws or makes a provider config
- *   that does not parse: the method's config schema refuses such a config
- *   first, so reaching this is a preset whose mapping is not pure
+ * @throws TypeError when a member it names holds no value the signer could
+ *   sign for: the message names the entry's member and the problem, never the
+ *   value
  */
-export function upstreamOidcPresetAssertionClient<TConfig>(
-  preset: Pick<UpstreamOidcPreset<TConfig>, 'type' | 'upstreamConfig'>,
-  config: TConfig
+export function declaredUpstreamAssertionClient(
+  assertions: readonly UpstreamClientAssertion[],
+  config: unknown
 ): UpstreamAssertionClient | undefined {
-  let made: unknown;
-  try {
-    made = preset.upstreamConfig(config);
-  } catch {
-    throw new TypeError(`The preset ${preset.type} could not make its provider config`);
+  const declared = upstreamClientAssertionOf(assertions, config);
+  if (declared === undefined) return undefined;
+  const { clientId, assertionIssuer, algorithm } = declared;
+  if (clientId === undefined) throw new TypeError('the client id is not set');
+  const clientIdProblem = upstreamClientIdProblem(clientId);
+  if (clientIdProblem !== undefined) throw new TypeError(`the client id ${clientIdProblem}`);
+  if (assertionIssuer !== undefined) {
+    const problem = upstreamAssertionIssuerProblem(assertionIssuer);
+    if (problem !== undefined) throw new TypeError(`the assertion issuer ${problem}`);
   }
-  const parsed = upstreamOidcClientConfigSchema.safeParse(made);
-  if (!parsed.success) {
-    throw new TypeError(`The preset ${preset.type} made a provider config that does not parse`);
-  }
-  return upstreamAssertionClientOf(parsed.data);
+  return Object.freeze({
+    clientId,
+    ...(assertionIssuer === undefined ? {} : { assertionIssuer }),
+    algorithm,
+  });
 }
