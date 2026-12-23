@@ -42,6 +42,7 @@ import { RESOURCE_SERVERS_POLICY_GROUP } from './resource-servers';
 import { RETENTION_POLICY_GROUP } from './retention';
 import { SESSIONS_POLICY_GROUP } from './sessions';
 import {
+  operatorRealmPasskeyIssues,
   SIGN_IN_METHODS,
   SIGN_IN_MFA_MODES,
   SIGN_IN_POLICY_GROUP,
@@ -74,6 +75,7 @@ export {
   mailTransportGaps,
   mailTransportIssues,
   normalizeSmtpHost,
+  operatorRealmPasskeyIssues,
   OVERRIDE_KEY_MAX_LENGTH,
   OVERRIDE_KEY_PATTERN,
   OVERRIDE_MAX_LOCALES,

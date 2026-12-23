@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { groupDocsLink } from '../docs';
 import { ordered, policyField } from '../field';
+import type { PolicyRule } from '../rules';
 
 const link = groupDocsLink('signIn');
 
@@ -50,6 +51,33 @@ export const STEP_UP_FRESH_SIGN_IN_DEFAULT_SECONDS = 120;
 const distinct = (values: readonly string[]) => new Set(values).size === values.length;
 
 /**
+ * The operator realm keeps `passkey` among its methods (#1504). Its admins
+ * sign in with a passkey and approve with one (ADR-019 Decision 7), so an
+ * update that takes it away locks every admin of the deployment out, the one
+ * who saves it included. Nothing would let them back in: allowing the method
+ * again needs a passkey's approval, and the break-glass CLI enrols an admin
+ * with a passkey too. Any other realm may drop it, as the operator realm's
+ * admins can allow it again.
+ *
+ * Only an update that takes it away is refused: a realm without it is not
+ * kept from its other settings.
+ */
+export const operatorRealmPasskeyIssues: PolicyRule = (policies, { operatorRealm, previous }) => {
+  const allowsPasskey = (document: Readonly<Record<string, unknown>>) =>
+    (document['signIn'] as { methods?: readonly unknown[] } | undefined)?.methods?.includes(
+      'passkey'
+    ) === true;
+  if (!operatorRealm || allowsPasskey(policies) || !allowsPasskey(previous)) return [];
+  return [
+    {
+      path: 'signIn.methods',
+      message:
+        'must keep passkey in the operator realm, whose admins sign in and approve with one; give the people of another realm other methods',
+    },
+  ];
+};
+
+/**
  * The sign-in policy (`signIn`, ADR-020 §2 B, issue #696): who can sign in
  * to the realm and how. The engine reads it on every round, never from the
  * transaction, so a change reaches live transactions (ADR-017 Decision 4).
@@ -63,7 +91,8 @@ const distinct = (values: readonly string[]) => new Set(values).size === values.
  * The auth server reads all of it (`helpers/sign-in-policy.ts`, #1504). A
  * method the realm does not allow is neither offered nor accepted, on any
  * transport, and an account with no other method cannot sign in until the
- * realm allows it again: nothing is deleted. The step-up window is read at
+ * realm allows it again: nothing is deleted. The operator realm cannot drop
+ * `passkey` ({@link operatorRealmPasskeyIssues}). The step-up window is read at
  * the authorization endpoint, the consent and the device flow.
  *
  * A client's own sign-in policy, which can only be stricter, lives on the

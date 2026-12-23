@@ -38,6 +38,7 @@ import { REALM_POLICY_SCHEMA_VERSION } from './version';
 interface MemoryRealm {
   id: string;
   name: string;
+  isOperator?: boolean;
   version: number;
   schemaVersion: string | null;
   document: Record<string, unknown>;
@@ -63,6 +64,7 @@ function memoryStorage(realms: MemoryRealm[]) {
     structuredClone({
       realmId: realm.id,
       realmName: realm.name,
+      isOperator: realm.isOperator === true,
       version: realm.version,
       schemaVersion: realm.schemaVersion,
       document: realm.document,
@@ -135,6 +137,16 @@ function memorySecrets() {
 
 const SEEDS = defaultsFromEnv({ ACCESS_TOKEN_LIFESPAN: '600', PASSWORD_MIN_SCORE: '3' });
 const SECRET = 'smtp-password-that-must-never-be-stored';
+
+/** The issues a refused update or check gives. */
+async function refusedIssues(update: Promise<unknown>) {
+  const refused = await update.then(
+    () => undefined,
+    (error: unknown) => error
+  );
+  expect(refused).toBeInstanceOf(PolicyValidationError);
+  return (refused as PolicyValidationError).issues;
+}
 
 /** A realm that has its policies: the seeds, as a fill or a creation stores them. */
 function realmWithPolicies(overrides: Partial<MemoryRealm> = {}): MemoryRealm {
@@ -1353,6 +1365,7 @@ describe('createPolicyStore — a document of an older schema version (#908)', (
         recordOf: (row: MemoryRealm) => ({
           realmId: row.id,
           realmName: row.name,
+          isOperator: false,
           version: row.version,
           schemaVersion: row.schemaVersion,
           document: row.document,
@@ -1445,15 +1458,6 @@ const SMTP_TRANSPORT = {
 
 describe('createPolicyStore — the mail transport rule on every update (#529)', () => {
   /** The issues of a refused update, or a failure when it was not refused. */
-  async function refusedIssues(update: Promise<unknown>) {
-    const refused = await update.then(
-      () => undefined,
-      (error: unknown) => error
-    );
-    expect(refused).toBeInstanceOf(PolicyValidationError);
-    return (refused as PolicyValidationError).issues;
-  }
-
   it('refuses smtp without a password, writing nothing', async () => {
     const { secrets } = workingSecrets();
     const { store, writes } = storeOver([realmWithPolicies()], secrets);
@@ -2213,5 +2217,49 @@ describe('createPolicyStore — check, the update without its write (#589)', () 
     await store.check('realm-a', {}, { tx: outer });
 
     expect(transactions).toEqual([outer]);
+  });
+});
+
+describe('the passkeys of the operator realm (#1504)', () => {
+  const without = { signIn: { methods: ['password', 'upstream'] } };
+  const lockedOut = [
+    { path: 'signIn.methods', message: expect.stringMatching(/^must keep passkey/) },
+  ];
+
+  it('are not taken away: its admins sign in and approve with nothing else', async () => {
+    const { store, writes } = storeOver([realmWithPolicies({ isOperator: true })]);
+
+    expect(await refusedIssues(store.update('realm-a', without, { expectedVersion: 3 }))).toEqual(
+      lockedOut
+    );
+    // The admin API's preview refuses what the save would.
+    expect(await refusedIssues(store.check('realm-a', without))).toEqual(lockedOut);
+    expect(writes).toEqual([]);
+
+    // Any other method may go.
+    const updated = await store.update(
+      'realm-a',
+      { signIn: { methods: ['passkey'] } },
+      { expectedVersion: 3 }
+    );
+    expect(updated.policies.signIn.methods).toEqual(['passkey']);
+  });
+
+  it('are another realm’s to turn off: the operator realm’s admins can turn them on again', async () => {
+    const { store } = storeOver([realmWithPolicies()]);
+    const updated = await store.update('realm-a', without, { expectedVersion: 3 });
+    expect(updated.policies.signIn.methods).toEqual(['password', 'upstream']);
+  });
+
+  it('do not keep a realm that lacks them from its other settings', async () => {
+    const document = structuredClone(SEEDS) as unknown as Record<string, unknown>;
+    document['signIn'] = { ...structuredClone(SEEDS.signIn), methods: ['password'] };
+    const { store } = storeOver([realmWithPolicies({ isOperator: true, document })]);
+    const updated = await store.update(
+      'realm-a',
+      { signIn: { passkeyFirst: false } },
+      { expectedVersion: 3 }
+    );
+    expect(updated.policies.signIn).toMatchObject({ methods: ['password'], passkeyFirst: false });
   });
 });

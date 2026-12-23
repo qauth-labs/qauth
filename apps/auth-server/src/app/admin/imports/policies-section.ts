@@ -75,9 +75,11 @@ export function secretsNeeded(
   const set = new Set(state.setSecrets);
   const isSet = (path: string): boolean => set.has(path);
   const written = (): undefined => undefined;
+  // No rule about a secret asks which realm it is.
+  const beside = { operatorRealm: false, isSet, wasSet: isSet, written };
   const contexts = [
-    { previous: state.policies, isSet, wasSet: isSet, written },
-    { previous: {}, isSet, wasSet: isSet, written },
+    { ...beside, previous: state.policies },
+    { ...beside, previous: {} },
   ];
   const needed = new Set<string>();
   for (const rule of rules) {
