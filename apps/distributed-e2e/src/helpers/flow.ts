@@ -1,10 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { type CookieJar, formBody, type HtmlForm, parseForms, refreshTarget } from './browser';
+import { CookieJar, formBody, type HtmlForm, parseForms, refreshTarget } from './browser';
 import { ISSUER } from './compose';
 import { call, type Endpoint, excerpt, header, jsonObject, type Reply } from './http';
-import { waitForVerificationToken } from './mail';
+import { waitForMailedCode } from './mail';
 
 /**
  * The OAuth flows of the suites, as a developer, a person in a browser and a
@@ -24,7 +24,10 @@ export interface Account {
   readonly password: string;
 }
 
-/** A client: one the developer created (`POST /api/clients`), or a registered one. */
+/**
+ * A client: one the developer created (`POST /api/clients`), one that
+ * registered itself, or the seeded one.
+ */
 export interface Client {
   readonly clientId: string;
   /** Absent for a public client, which sends its `client_id` alone. */
@@ -68,32 +71,60 @@ function postJson(endpoint: Endpoint, path: string, body: unknown, token?: strin
 }
 
 /**
- * A new password account, verified with the token of its verification mail:
- * `POST /auth/register`, then `POST /auth/verify`, both at `api`.
+ * The public client of `seed/clients.json`, seeded as the deployment starts
+ * (`Deployment.start`): the operator lets it start a sign-up and get a
+ * developer API token.
  */
-export async function newVerifiedAccount(api: Endpoint, mailUrl: string): Promise<Account> {
+const CLI_CLIENT: Client = { clientId: 'distributed-e2e-cli' };
+
+/** The audience of the developer API. */
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
+
+/**
+ * A new password account, made as a person makes one in a browser: a request
+ * with `prompt=create`, then the address, the code mailed to it and the new
+ * password, on the ceremony app's pages through `proxy`.
+ *
+ * The server mails at most ten codes an hour for one address the browser
+ * comes from, so a suite makes one account and shares it.
+ */
+export async function newVerifiedAccount(proxy: Endpoint, mailUrl: string): Promise<Account> {
   const account = {
     email: `distributed-e2e-${randomUUID()}@example.com`,
     password: `Distributed-${randomBytes(12).toString('base64url')}-7`,
   };
-  expectStatus(
-    `POST /auth/register at ${api.name}`,
-    await postJson(api, '/auth/register', account),
-    202
-  );
-  const token = await waitForVerificationToken(mailUrl, account.email);
-  expectStatus(
-    `POST /auth/verify at ${api.name}`,
-    await postJson(api, '/auth/verify', { token, password: account.password }),
-    200
-  );
+  await authorize({
+    web: proxy,
+    proxy,
+    jar: new CookieJar(),
+    client: CLI_CLIENT,
+    account,
+    parameters: { scope: 'openid', prompt: 'create' },
+    mailedCode: () => waitForMailedCode(mailUrl, account.email),
+  });
   return account;
 }
 
-/** `POST /auth/login`: the developer's management token. */
-export async function managementToken(api: Endpoint, account: Account): Promise<string> {
-  const label = `POST /auth/login at ${api.name}`;
-  const reply = await postJson(api, '/auth/login', account);
+/**
+ * The developer's management token: the code flow of the seeded client, with
+ * the developer API as the `resource` (RFC 8707), through `proxy`.
+ */
+export async function managementToken(proxy: Endpoint, account: Account): Promise<string> {
+  const authorization = await authorize({
+    web: proxy,
+    proxy,
+    jar: new CookieJar(),
+    client: CLI_CLIENT,
+    account,
+    parameters: {
+      scope: 'openid qauth:developer:read qauth:developer:write',
+      resource: DEVELOPER_AUDIENCE,
+    },
+  });
+  const label = `POST /oauth/token (${CLI_CLIENT.clientId}) at ${proxy.name}`;
+  const reply = await exchangeCode(proxy, CLI_CLIENT, authorization, {
+    resource: DEVELOPER_AUDIENCE,
+  });
   expectStatus(label, reply, 200);
   return stringField(label, jsonObject(label, reply), 'access_token');
 }
@@ -151,7 +182,7 @@ export async function registerClient(
 }
 
 /** A ceremony page the browser was shown, by the step it asks for. */
-export type Page = 'identifier' | 'password' | 'consent';
+export type Page = 'identifier' | 'password' | 'email_code' | 'new_password' | 'consent';
 
 /** What the authorization endpoint sent the client, and what the browser saw on the way. */
 export interface Authorization {
@@ -182,6 +213,12 @@ export interface AuthorizeOptions {
   readonly jar: CookieJar;
   readonly client: Client;
   readonly account?: Account;
+  /**
+   * The code mailed to `account`'s address, for a sign-up (`prompt=create`),
+   * whose new password is `account`'s. Without it, a page that asks for either
+   * fails the flow.
+   */
+  readonly mailedCode?: () => Promise<string>;
   /** More parameters of the authorization request, or others in place of the usual ones. */
   readonly parameters?: Readonly<Record<string, string>>;
   /** Whether "Remember this decision" stays ticked on the consent page. Default true. */
@@ -215,20 +252,40 @@ function pageOf(html: string): { readonly page: Page; readonly form: HtmlForm } 
   if (identifier) return { page: 'identifier', form: identifier };
   const password = stepForm(forms, 'password', hasField('password'));
   if (password) return { page: 'password', form: password };
+  // The code page has a second form of the step, "Resend code", without the field.
+  const code = stepForm(forms, 'email_code', hasField('otp'));
+  if (code) return { page: 'email_code', form: code };
+  const newPassword = stepForm(forms, 'new_password', hasField('new_password'));
+  if (newPassword) return { page: 'new_password', form: newPassword };
   const consent = stepForm(forms, 'consent', (form) =>
     form.buttons.some((button) => button.name === 'decision' && button.value === 'allow')
   );
   return consent && { page: 'consent', form: consent };
 }
 
-/** The most pages one authorization may show: the identifier, the password, the consent. */
-const MAX_PAGES = 3;
+/**
+ * The most pages one authorization may show: the identifier, the mailed code,
+ * the new password and the consent of a sign-up; one fewer for a sign-in.
+ */
+const MAX_PAGES = 4;
+
+/** What `account` types on a page that asks who the person is or signs them up. */
+async function answerOf(
+  page: Exclude<Page, 'consent'>,
+  account: Account,
+  mailedCode: AuthorizeOptions['mailedCode']
+): Promise<Record<string, string>> {
+  if (page === 'identifier') return { login_hint: account.email };
+  if (page === 'password') return { password: account.password };
+  if (mailedCode === undefined) throw new Error(`A sign-in was asked for the ${page} page`);
+  return page === 'email_code' ? { otp: await mailedCode() } : { new_password: account.password };
+}
 
 /**
  * The authorization code flow with PKCE, in the browser `jar`, as a browser
  * without JavaScript runs it: open the authorization endpoint, follow each
  * redirect, answer the ceremony app's pages with their own forms (sign in as
- * `account`, allow the consent), follow the page the last answer leaves the
+ * `account`, or sign it up, and allow the consent), follow the page the last answer leaves the
  * realm from, and stop at the client's redirect URI.
  *
  * The pages come through the proxy. The auth server's paths, which the forms
@@ -354,12 +411,7 @@ export async function authorize(options: AuthorizeOptions): Promise<Authorizatio
           `The browser was asked to sign in, though its session at ${web.name} should carry it, after ${seen()}`
         );
       }
-      body = formBody(
-        form,
-        page === 'identifier'
-          ? { login_hint: options.account.email }
-          : { password: options.account.password }
-      );
+      body = formBody(form, await answerOf(page, options.account, options.mailedCode));
     }
     url = new URL(form.action || url.href, url);
     if (url.origin !== ISSUER) {

@@ -52,13 +52,12 @@ const CLASSICAL_HOMES = ['libs/server/jwt/src/', 'libs/fastify/plugins/jwt/src/'
 
 /**
  * The places that check a token the server issued, each of which must make
- * the own-token check (#1187): introspection, revocation, logout, token
+ * the own-token check (#1187): introspection, revocation, token
  * exchange (`subject_token` and `actor_token`) and the admin authority check.
  */
 const OWN_TOKEN_CHECKS: Readonly<Record<string, number>> = {
   'apps/auth-server/src/app/routes/oauth/introspect.ts': 1,
   'apps/auth-server/src/app/routes/oauth/revoke.ts': 1,
-  'apps/auth-server/src/app/routes/auth/logout.ts': 1,
   'apps/auth-server/src/app/routes/oauth/token.ts': 2,
   'apps/auth-server/src/app/helpers/admin-authority.ts': 1,
 };

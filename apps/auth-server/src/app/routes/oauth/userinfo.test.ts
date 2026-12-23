@@ -1234,13 +1234,13 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
     });
   });
 
-  it('accepts the developer portal token from /auth/login before #509 (`aud` = `client_id` = system)', async () => {
+  it('accepts a token whose `aud` is its `client_id`, for the system client too', async () => {
     const { run } = await callWith({ clientId: 'system', aud: 'system', scope: undefined });
 
     await expect(run()).resolves.toEqual({ sub: 'user-1' });
   });
 
-  it('accepts the developer portal token from /auth/login, with the developer audience (#509)', async () => {
+  it('accepts the token of the developer portal, with the developer audience (#509)', async () => {
     const { run } = await callWith({
       clientId: 'system',
       aud: 'urn:qauth:aud:developer:v1-rc.0',

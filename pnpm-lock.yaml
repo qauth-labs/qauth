@@ -913,9 +913,18 @@ importers:
 
   apps/cli:
     dependencies:
+      '@qauth-labs/realm-file':
+        specifier: workspace:*
+        version: link:../../libs/fastify/realm-file
+      '@qauth-labs/server-config':
+        specifier: workspace:*
+        version: link:../../libs/server/config
       '@qauth-labs/shared-validation':
         specifier: workspace:*
         version: link:../../libs/shared/validation
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       vitest:
         specifier: 'catalog:'

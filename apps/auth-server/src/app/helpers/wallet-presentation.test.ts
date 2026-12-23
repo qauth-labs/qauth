@@ -940,7 +940,7 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
 
 describe('#238 AC3 — after linking, both credentials name the same users.id', () => {
   it('links, then authenticates the SAME account the password credential belongs to', async () => {
-    // The password row is what `verifyPasswordCredential` resolves: keyed on
+    // The password row is what the engine's password step resolves: keyed on
     // (realm, 'password', normalized email) → user-1. Linking writes a wallet
     // row on the SAME identifier, and the wallet login below resolves through
     // the real account-store adapter to the same `users.id` — which is the value

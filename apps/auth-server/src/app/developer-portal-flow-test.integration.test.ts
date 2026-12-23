@@ -10,6 +10,7 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
+  developerPortalToken,
   E2E_PASSWORD,
   type E2eInfrastructure,
   generateJwtPem,
@@ -249,9 +250,8 @@ describe("the developer portal's flow test console (#715, real containers)", () 
   const developers = new Map<string, Promise<Developer>>();
 
   /**
-   * The developer of the realm at `host`, one per realm for the whole file:
-   * `/auth/register` is limited per address, and every request here comes
-   * from the same one. Each test makes clients of its own.
+   * The developer of the realm at `host`, one per realm for the whole file.
+   * Each test makes clients of its own.
    */
   function developer(host: string): Promise<Developer> {
     let dev = developers.get(host);
@@ -266,13 +266,6 @@ describe("the developer portal's flow test console (#715, real containers)", () 
   async function signUp(host: string): Promise<Developer> {
     const email = `flow-test-${++accounts}@example.com`;
     const userId = await registerPasswordAccount(app(), email, E2E_PASSWORD, { host });
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      headers: { host },
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
 
     // The browser's session, as a password sign-in of the realm starts it.
     const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
@@ -288,7 +281,7 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     });
     const jar = new CookieJar();
     jar.absorb(`${SESSION_COOKIE_NAME}=${await signSessionCookie(app(), { sid, realmId })}`);
-    return { userId, token: login.json<{ access_token: string }>().access_token, jar };
+    return { userId, token: await developerPortalToken(app(), userId, { host }), jar };
   }
 
   interface Client {

@@ -3,11 +3,11 @@ title: Portal guide
 description: The developer portal's session model, required environment variables, and every flow it implements, each traced to its route and server action.
 sidebar:
   order: 1
-lastVerified: '2026-12-20'
+lastVerified: '2026-12-23'
 ---
 
 `apps/developer-portal` (Nx project `developer-portal`) is a TanStack Start + React 19
-application. It is where a developer registers an account, verifies their email, signs in, and
+application. It is where a developer signs in, or starts a sign-up on the realm's hosted pages, and
 manages the OAuth clients they use against the auth-server. This page describes what is in the
 tree today; there is no prior prose on this app to lean on, so every claim below is traced to a
 file.
@@ -22,39 +22,39 @@ browser**. They stay in the portal server's session store, and the browser holds
 cookie with a session id. The ID token passes through the browser once, as the `id_token_hint` of
 the sign-out redirect to the realm's end-session endpoint, in a `Location` header no page script
 reads. The flow is
-`@qauth-labs/node`'s (`apps/developer-portal/src/server/portal-auth.ts:218`,
+`@qauth-labs/node`'s (`apps/developer-portal/src/server/portal-auth.ts:269`,
 `createPortalAuth`):
 
 - **Start** (`GET /auth/login`, `apps/developer-portal/src/routes/auth/login.ts`): the server
   sends the browser to the `authorization_endpoint` of the realm's discovery document, with PKCE
-  (S256), `state` and `nonce` (`apps/developer-portal/src/server/portal-auth.ts:266`). It asks
+  (S256), `state` and `nonce` (`apps/developer-portal/src/server/portal-auth.ts:301`). It asks
   for `openid`, `email` and both developer scopes, and no `resource`, so the token's audience is
   the system client's own: the developer API's. A short-lived login cookie, `__Host-qauth-login`,
   carries what the callback needs. One address may start twenty sign-ins a minute; more get `429`.
 - **Callback** (`GET /auth/callback`): the server checks `state` and the `iss` of the response,
   redeems the code at `/oauth/token` with a client assertion signed by the portal's client key,
   and checks the ID token and its `nonce`
-  (`apps/developer-portal/src/server/portal-auth.ts:281`). It then starts a session
-  (`apps/developer-portal/src/server/portal-auth.ts:297`), ending the one the browser held
+  (`apps/developer-portal/src/server/portal-auth.ts:365`). It then starts a session
+  (`apps/developer-portal/src/server/portal-auth.ts:385`), ending the one the browser held
   before, and sends the browser to where the sign-in started (`/dashboard` by default; only a
   path of the portal is followed). A callback that fails sends the browser to
   `/login?failed=true`.
 - **The cookie**: `__Host-qauth_portal_session`
-  (`apps/developer-portal/src/server/portal-auth.ts:65`), `Path=/`, `HttpOnly`, `Secure`,
+  (`apps/developer-portal/src/server/portal-auth.ts:88`), `Path=/`, `HttpOnly`, `Secure`,
   `SameSite=Lax`. Its value is the session id, 32 random bytes in base64url, and nothing else.
   On a loopback URL over plain `http` (development), the cookie is `qauth_portal_session`,
   without `Secure`. The session lasts 8 hours at most
-  (`apps/developer-portal/src/server/portal-auth.ts:75`).
+  (`apps/developer-portal/src/server/portal-auth.ts:98`).
 - **The access token**: a server function takes it from the session
   (`apps/developer-portal/src/server/actions/session.server.ts:14`). When it is due, the server
   refreshes it with a client assertion; one refresh runs at a time per session. When the realm
   refuses the refresh (the refresh token was revoked, the browser session behind it ended), the
   session ends, and the next page goes to `/login`.
 - **Sign-out** (`POST /auth/logout`, a form in the signed-in header): only a same-origin post is
-  taken (`apps/developer-portal/src/server/portal-auth.ts:304`); any other gets `403`. The
+  taken (`apps/developer-portal/src/server/portal-auth.ts:392`); any other gets `403`. The
   server revokes the refresh token at `/oauth/revoke` with a client assertion, drops the session,
   clears the cookie, and sends the browser to the realm's end-session endpoint with the ID token
-  as `id_token_hint` (`apps/developer-portal/src/server/portal-auth.ts:325`). The realm ends its
+  as `id_token_hint` (`apps/developer-portal/src/server/portal-auth.ts:414`). The realm ends its
   own session there at once and sends the browser back to `/login`, so the next sign-in asks for
   the password again. A sign-out with no session left in the portal (it lapsed, or the portal
   restarted) still sends the browser to the end-session endpoint, without a hint: the realm asks
@@ -67,13 +67,13 @@ one instance needs sticky sessions.
 Every route under `_authed` (`apps/developer-portal/src/routes/_authed.tsx`) gates on this
 session: `beforeLoad` calls `currentUserFn`, which asks the realm's userinfo with the session's
 access token, and redirects to `/login` when it returns `null`
-(`apps/developer-portal/src/routes/_authed.tsx:9`).
+(`apps/developer-portal/src/routes/_authed.tsx:12`).
 
 ### The start-up check
 
 With sign-in set up, the portal checks the system client's row before it listens
 (`apps/developer-portal/src/node-entry.ts:77`; `checkClientRow` at
-`apps/developer-portal/src/server/portal-auth.ts:346`). It reads the realm's discovery document,
+`apps/developer-portal/src/server/portal-auth.ts:443`). It reads the realm's discovery document,
 which must name a revocation and an end-session endpoint, and then revokes a random token with a
 client assertion. The realm answers `200` for a token it does not know, and `invalid_client` when
 the row does not take the portal's key: another key, another authentication method, or no such
@@ -111,42 +111,35 @@ chunk via the server actions, where `process.env` is always empty, so the check 
 avoid a false failure in the browser.
 
 The three sign-in variables go together, all or none
-(`apps/developer-portal/src/server/settings.ts:161`). With none, the portal starts with sign-in
+(`apps/developer-portal/src/server/settings.ts:174`). With none, the portal starts with sign-in
 not set up: its sign-in page says so, and `/auth/login` answers `404`. Some but not all, or a key
 file that holds no private key or no `alg`, stops the server at startup. The migration runner
 provisions the system client the portal signs in as (`SYSTEM_CLIENT_REDIRECT_URI` with
 `SYSTEM_CLIENT_JWKS` or `SYSTEM_CLIENT_JWKS_URI`): the callback, the sign-out page of each
-callback's origin, the developer API's audience and the portal's scopes.
+callback's origin, the developer API's audience, the portal's scopes, and the hosted flow
+`register`, without which the realm refuses the portal's sign-up.
 
 ## Flows
 
-### Register → verify → sign in → sign out
+### Sign up → sign in → sign out
 
-- **Register** (`/register`, `apps/developer-portal/src/routes/register.tsx`) submits email and
-  password through `registerFn` → `registerHandler`
-  (`apps/developer-portal/src/server/actions/register.ts:5`), which calls the auth-server's
-  `/auth/register`. The auth-server answers every address with the same `202`, whether it was free
-  or already had an account, so the page shows the same "check your inbox" screen for both, with
-  the address as typed and a resend option, and never says "address already registered". The
-  mail says what comes next: a verification link, or a notice that the address already has an
-  account. The page does not log the developer in.
-- **Verify** (`/verify?token=...`, `apps/developer-portal/src/routes/verify.tsx`) validates the
-  token shape client-side (64 hex characters) and opens on a confirmation step that asks for the
-  account's password. Submitting calls `verifyFn`
-  (`apps/developer-portal/src/server/actions/verify.ts`), which sends the token and the password
-  to the auth-server's `POST /auth/verify`. The token proves the mailbox and the password proves
-  the registrant, so the owner of an address cannot verify an account someone else registered
-  with it by following the link. The page does not verify on load, so a link scanner or a
-  prefetch cannot either. A wrong password keeps the form open, and the token is not consumed.
+- **Sign up** (`GET /register`, `apps/developer-portal/src/routes/register.ts`) is a route of the
+  server, not a page. It starts a sign-in as `/auth/login` does, under the same per-address limit,
+  with `prompt=create` (`apps/developer-portal/src/server/portal-auth.ts:355`): the realm's hosted
+  pages take the address, mail it a code and ask for a password, and the browser comes back to
+  `/auth/callback` with a code like any other. A developer who is signed in goes to `/dashboard`.
+  While the realm offers no sign-up, or its discovery document cannot be read, the browser goes to
+  `/login`. The portal has no form for a registration, and no email verification page.
 - **Sign in** (`/login`, `apps/developer-portal/src/routes/login.tsx`) — see the session model
   above. The page has one button, a form that starts the sign-in at `/auth/login`
-  (`apps/developer-portal/src/routes/login.tsx:62`); the realm's own sign-in page takes the
-  password. After a sign-in that did not finish, the page says so without saying why. While the
-  realm requires verified accounts (`accounts.requireVerifiedAccount`, the default), it refuses an
-  unverified account at its own sign-in page. The "Create account" link to `/register` stays until
-  the realm hosts sign-up (`apps/developer-portal/src/routes/login.tsx:74`).
+  (`apps/developer-portal/src/routes/login.tsx:71`); the realm's own sign-in page takes the
+  password. After a sign-in that did not finish, the page says so without saying why. The "Create
+  account" link to `/register` shows only while the realm allows sign-up
+  (`apps/developer-portal/src/routes/login.tsx:84`): the portal reads `prompt_values_supported` in
+  the realm's discovery document, which lists `create` only then, and keeps the answer for five
+  minutes.
 - **Sign out** is a form in the authed layout's header
-  (`apps/developer-portal/src/routes/_authed.tsx:55`) that posts to `/auth/logout`.
+  (`apps/developer-portal/src/routes/_authed.tsx:74`) that posts to `/auth/logout`.
 
 ### OAuth client management
 

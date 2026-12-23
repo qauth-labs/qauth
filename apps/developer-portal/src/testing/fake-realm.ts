@@ -76,6 +76,13 @@ export interface FakeRealmOptions {
    * {@link FakeRealm.issuedTestTokens}, apart from the system client's.
    */
   readonly testClients?: readonly string[];
+  /**
+   * Whether the realm offers sign-up (#711): discovery's
+   * `prompt_values_supported` lists `create` only then, and the authorization
+   * endpoint refuses `prompt=create` otherwise. Default false, as QAuth's
+   * `accounts.allowSignUp`.
+   */
+  readonly signUp?: boolean;
 }
 
 export interface FakeRealm {
@@ -136,6 +143,13 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     code_challenge_methods_supported: ['S256'],
     id_token_signing_alg_values_supported: ['ES256'],
     token_endpoint_auth_methods_supported: ['private_key_jwt'],
+    prompt_values_supported: [
+      'none',
+      'login',
+      'consent',
+      'select_account',
+      ...(options.signUp === true ? ['create'] : []),
+    ],
   };
   for (const member of options.withoutMetadata ?? []) delete metadata[member];
 
@@ -335,6 +349,13 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
         // would show no page is answered login_required on the callback.
         const callback = new URL(redirectUri);
         callback.searchParams.set('error', 'login_required');
+        callback.searchParams.set('state', url.searchParams.get('state') ?? '');
+        callback.searchParams.set('iss', issuer);
+        return new Response(null, { status: 302, headers: { location: callback.href } });
+      }
+      if (url.searchParams.get('prompt') === 'create' && options.signUp !== true) {
+        const callback = new URL(redirectUri);
+        callback.searchParams.set('error', 'invalid_request');
         callback.searchParams.set('state', url.searchParams.get('state') ?? '');
         callback.searchParams.set('iss', issuer);
         return new Response(null, { status: 302, headers: { location: callback.href } });

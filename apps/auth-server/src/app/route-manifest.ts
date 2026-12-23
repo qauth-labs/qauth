@@ -11,16 +11,16 @@ import type { FastifyPluginAsync } from 'fastify';
  * registered, and a module without a role cannot be listed.
  *
  * - `web` registers the browser-session endpoints, the `browser` routes of
- *   #486: authorize, the Interaction API and its browser legs, the email
- *   verification page and its form, `/consents` and wallet linking. No module
+ *   #486: authorize, the Interaction API and its browser legs, the page a
+ *   mailed pass opens, `/consents` and wallet linking. No module
  *   is under `/ui/`: the ceremony app serves those paths (ADR-019 Decision 5,
  *   #709), and the auth server answers `404` there.
  * - `api` registers the routes a client or a server calls with its own
  *   credentials, and the documents about the realm: token, introspection,
  *   revocation, userinfo, registration, discovery, JWKS, the stylesheet and
  *   fonts of the server-rendered pages (`/assets/ui/*`), the OID4VP endpoints
- *   a wallet calls, the account and developer APIs, the SSF transmitter and
- *   the legacy `/auth/*` routes (the `api` and `meta` surfaces).
+ *   a wallet calls, the account and developer APIs and the SSF transmitter
+ *   (the `api` and `meta` surfaces).
  * - Every role registers `/health` and `/ready` (#500): each process answers
  *   for itself, whatever else it serves. Its metrics are on the internal
  *   listener (`internal/route-manifest.ts`).
@@ -52,7 +52,7 @@ import type { FastifyPluginAsync } from 'fastify';
  * - `pkce`: `fastify.pkceUtils`.
  * - `federation`: `fastify.providerRegistry`, with the wallet configuration's
  *   boot checks.
- * - `email`: `fastify.emailService` and `fastify.emailVerificationTokenUtils`.
+ * - `email`: `fastify.emailService`.
  * - `sessions`: `fastify.sessionService`.
  * - `ssf`: `fastify.ssf`, the SSF transmitter.
  * - `eventDelivery`: the delivery role's reader.
@@ -60,8 +60,8 @@ import type { FastifyPluginAsync } from 'fastify';
  *   route makes for a configuration value or a request (CIMD documents,
  *   client and issuer JWKS, ID-JAG discovery; ADR-019 Decision 8, #481).
  * - `failureLadder`: `fastify.passwordAttempts`, the per-account failure
- *   ladder the legacy login routes reserve on before a password is read
- *   (#615, ADR-017 Decision 7).
+ *   ladder the account API's password change reserves on before the current
+ *   password is read (#615, #1107, ADR-017 Decision 7).
  * - `breachedPasswords`: `fastify.breachedPasswords`, the breach list new and
  *   presented passwords are checked against (#635): the local list, loaded
  *   once per process, and the range lookup through the egress client.
@@ -460,37 +460,6 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/auth/link-wallet'),
   },
   {
-    module: 'auth/login',
-    prefix: '/auth',
-    roles: ['api'],
-    plugins: ['egress', 'failureLadder', 'federation', 'jwt', 'password'],
-    repositories: [
-      'adminGrants',
-      'events',
-      'oauthClients',
-      'protectedResources',
-      'refreshTokens',
-      'userCredentials',
-      'users',
-    ],
-    load: () => import('./routes/auth/login'),
-  },
-  {
-    module: 'auth/logout',
-    prefix: '/auth',
-    roles: ['api'],
-    plugins: ['jwt', 'sessions'],
-    repositories: [
-      'adminGrants',
-      'authorizationCodes',
-      'events',
-      'oauthClients',
-      'refreshTokens',
-      'users',
-    ],
-    load: () => import('./routes/auth/logout'),
-  },
-  {
     module: 'auth/mail-pass',
     prefix: '/auth',
     roles: ['web'],
@@ -506,53 +475,6 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'users',
     ],
     load: () => import('./routes/auth/mail-pass'),
-  },
-  {
-    module: 'auth/register',
-    prefix: '/auth',
-    roles: ['api'],
-    plugins: ['breachedPasswords', 'email', 'federation', 'password'],
-    repositories: [
-      'adminGrants',
-      'emailVerificationTokens',
-      'events',
-      'userAttributes',
-      'userCredentials',
-      'users',
-    ],
-    load: () => import('./routes/auth/register'),
-  },
-  {
-    module: 'auth/resend-verification',
-    prefix: '/auth',
-    roles: ['api'],
-    plugins: ['email'],
-    repositories: ['emailVerificationTokens', 'userCredentials', 'users'],
-    load: () => import('./routes/auth/resend-verification'),
-  },
-  {
-    module: 'auth/verify-form',
-    prefix: '/auth',
-    roles: ['web'],
-    plugins: ['email', 'failureLadder', 'password'],
-    repositories: ['emailVerificationTokens', 'userAttributes', 'userCredentials', 'users'],
-    load: () => import('./routes/auth/verify-form'),
-  },
-  {
-    module: 'auth/verify-page',
-    prefix: '/auth',
-    roles: ['web'],
-    plugins: [],
-    repositories: [],
-    load: () => import('./routes/auth/verify-page'),
-  },
-  {
-    module: 'auth/verify',
-    prefix: '/auth',
-    roles: ['api'],
-    plugins: ['email', 'failureLadder', 'password'],
-    repositories: ['emailVerificationTokens', 'userAttributes', 'userCredentials', 'users'],
-    load: () => import('./routes/auth/verify'),
   },
   {
     module: 'clients',

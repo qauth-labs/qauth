@@ -31,7 +31,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
-import { loginResponseSchema } from '../schemas/auth';
 import { tokenEndpointResponseSchema } from '../schemas/oauth';
 import {
   getPqcSignature,
@@ -996,11 +995,10 @@ describe('#1233 — the signature beside the token in the body that hands it out
     });
 
     /**
-     * The token endpoint's and `/auth/login`'s answers for a token of a
-     * server with `hybrid`, serialized through the routes' own response
-     * schemas.
+     * The token endpoint's answer for a token of a server with `hybrid`,
+     * serialized through the route's own response schema.
      */
-    async function answers(hybrid: boolean) {
+    async function answer(hybrid: boolean) {
       const { app: issuer, realm } = await buildApp({ hybrid });
       const issued = await issueAccessTokenWithSignature(issuer, realm, PAYLOAD);
       const jwks = await issuer.jwtUtils.getJwks(realm);
@@ -1019,66 +1017,53 @@ describe('#1233 — the signature beside the token in the body that hands it out
           scope: 'read',
         })
       );
-      app.post('/auth/login', { schema: { response: { 200: loginResponseSchema } } }, () => ({
-        ...tokenMembers('access_token', issued),
-        refresh_token: 'a1b2c3',
-        expires_in: 900,
-        token_type: 'Bearer' as const,
-      }));
-      const served = {
-        token: await app.inject({ method: 'POST', url: '/oauth/token' }),
-        login: await app.inject({ method: 'POST', url: '/auth/login' }),
-      };
+      const served = await app.inject({ method: 'POST', url: '/oauth/token' });
       await app.close();
       return { issued, jwks, served };
     }
 
-    it.each(['token', 'login'] as const)(
-      'reads the same members from the %s response of a hybrid token as of a classical one',
-      async (route) => {
-        const classical = await answers(false);
-        const hybrid = await answers(true);
-        const classicalResponse = classical.served[route];
-        const hybridResponse = hybrid.served[route];
-        expect(hybridResponse.statusCode, hybridResponse.body).toBe(200);
-        expect(String(hybridResponse.headers['content-type'])).toMatch(/^application\/json/);
+    it('reads the same members from the token response of a hybrid token as of a classical one', async () => {
+      const classical = await answer(false);
+      const hybrid = await answer(true);
+      const classicalResponse = classical.served;
+      const hybridResponse = hybrid.served;
+      expect(hybridResponse.statusCode, hybridResponse.body).toBe(200);
+      expect(String(hybridResponse.headers['content-type'])).toMatch(/^application\/json/);
 
-        // The schema keeps the member for a hybrid token, and has none for a
-        // classical one.
-        const hybridBody = hybridResponse.json<Record<string, unknown>>();
-        const classicalBody = classicalResponse.json<Record<string, unknown>>();
-        expect(hybridBody['access_token_pqc_signature']).toBe(hybrid.issued.pqcSignature);
-        expect(classicalBody).not.toHaveProperty('access_token_pqc_signature');
-        expect(Object.keys(hybridBody).filter((name) => !name.endsWith('_pqc_signature'))).toEqual(
-          Object.keys(classicalBody)
-        );
+      // The schema keeps the member for a hybrid token, and has none for a
+      // classical one.
+      const hybridBody = hybridResponse.json<Record<string, unknown>>();
+      const classicalBody = classicalResponse.json<Record<string, unknown>>();
+      expect(hybridBody['access_token_pqc_signature']).toBe(hybrid.issued.pqcSignature);
+      expect(classicalBody).not.toHaveProperty('access_token_pqc_signature');
+      expect(Object.keys(hybridBody).filter((name) => !name.endsWith('_pqc_signature'))).toEqual(
+        Object.keys(classicalBody)
+      );
 
-        // The client reads the same members, the token aside.
-        const read = rfc6749Client.parse(hybridBody);
-        const { access_token: classicalToken, ...classicalRest } =
-          rfc6749Client.parse(classicalBody);
-        const { access_token: token, ...rest } = read;
-        expect(rest).toEqual(classicalRest);
-        expect(read).not.toHaveProperty('access_token_pqc_signature');
+      // The client reads the same members, the token aside.
+      const read = rfc6749Client.parse(hybridBody);
+      const { access_token: classicalToken, ...classicalRest } = rfc6749Client.parse(classicalBody);
+      const { access_token: token, ...rest } = read;
+      expect(rest).toEqual(classicalRest);
+      expect(read).not.toHaveProperty('access_token_pqc_signature');
 
-        // And the token is the compact JWS alone, verified with the Ed25519
-        // key and nothing else, as the classical one is.
-        expect(token).toBe(hybrid.issued.token);
-        for (const [compact, jwks] of [
-          [token, hybrid.jwks],
-          [classicalToken, classical.jwks],
-        ] as const) {
-          const kid = decodeHeader(compact)['kid'];
-          const okp = jwks.keys.find((key) => (key as { kid?: string }).kid === kid) as JWK;
-          expect(okp.kty).toBe('OKP');
-          const { payload } = await jwtVerify(compact, await importJWK(okp, 'EdDSA'), {
-            algorithms: ['EdDSA'],
-            issuer: ISSUER,
-          });
-          expect(payload.sub).toBe(PAYLOAD.sub);
-        }
+      // And the token is the compact JWS alone, verified with the Ed25519
+      // key and nothing else, as the classical one is.
+      expect(token).toBe(hybrid.issued.token);
+      for (const [compact, jwks] of [
+        [token, hybrid.jwks],
+        [classicalToken, classical.jwks],
+      ] as const) {
+        const kid = decodeHeader(compact)['kid'];
+        const okp = jwks.keys.find((key) => (key as { kid?: string }).kid === kid) as JWK;
+        expect(okp.kty).toBe('OKP');
+        const { payload } = await jwtVerify(compact, await importJWK(okp, 'EdDSA'), {
+          algorithms: ['EdDSA'],
+          issuer: ISSUER,
+        });
+        expect(payload.sub).toBe(PAYLOAD.sub);
       }
-    );
+    });
   });
 });
 

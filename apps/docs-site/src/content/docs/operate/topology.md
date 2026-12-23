@@ -3,7 +3,7 @@ title: Topology
 description: How a QAuth deployment is laid out — one host and one issuer per realm on a dedicated host, DNS and TLS per realm, endpoint hosts for server-side callers, service roles and mutual TLS between them, database users, and the reverse proxy in front.
 sidebar:
   order: 1
-lastVerified: '2026-12-06'
+lastVerified: '2026-12-23'
 ---
 
 This page describes the layout of a QAuth deployment, as
@@ -110,11 +110,10 @@ DEFAULT_REALM_ENDPOINT_HOSTS=auth-server
   wildcard refuses the boot.
 
 An endpoint host answers the API endpoints: token, introspection, revocation,
-userinfo, registration, discovery, JWKS, the `/auth/*` API routes, and the
-account and developer APIs. It refuses the browser-session endpoints with
-`421`: `/oauth/authorize`, `/ui/*`, the Interaction API, `/consents`,
-`/auth/link/wallet` and the email verification page. A browser session lives
-only on the realm's primary host.
+userinfo, registration, discovery, JWKS, and the account and developer APIs. It
+refuses the browser-session endpoints with `421`: `/oauth/authorize`, `/ui/*`,
+the Interaction API, `/consents`, and everything under `/auth/`. A browser
+session lives only on the realm's primary host.
 
 Keep endpoint hosts on the internal network: the reference proxy configuration
 answers `421` for them.

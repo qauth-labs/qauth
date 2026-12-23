@@ -156,7 +156,7 @@ initial: idle
 states:
   idle:
     title: Wait for an authorization request that names its client by a URL
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:140
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:139
     on:
       AUTHORIZE:
         target: findingRegistered
@@ -362,7 +362,7 @@ states:
       FAIL.server:
         target: server_error.revocation
         say: 'the database fails: the revocation stays owed, where the cache could note it'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:658
+        source: apps/auth-server/src/app/plugins/error-handler.ts:654
 
   checkingOwedRevocation:
     title: See whether an earlier revocation is still owed
@@ -449,7 +449,7 @@ states:
     description: >-
       No document was read. What the request must still pass, and every other way it can end, is core.authorization's.
     redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:401
     response:
       status: 302
       headers:
@@ -465,7 +465,7 @@ states:
     description: >-
       The client was stored from its document. It asks for the person's consent like every client.
     redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:401
     response:
       status: 302
       headers:
@@ -482,7 +482,7 @@ states:
       The stored client was given the document's new values, its redirect URIs included, before they were compared with
       the request's.
     redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:401
     response:
       status: 302
       headers:
@@ -498,7 +498,7 @@ states:
     description: >-
       The document came from the cache or from its host, and the client's row was not written.
     redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:401
     response:
       status: 302
       headers:

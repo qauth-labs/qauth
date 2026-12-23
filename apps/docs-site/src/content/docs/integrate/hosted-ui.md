@@ -3,7 +3,7 @@ title: Hosted UI
 description: How a browser sign-in runs on the Interaction API and the ceremony app, which screens a person meets, and what your own ceremony app must do.
 sidebar:
   order: 3
-lastVerified: '2026-12-22'
+lastVerified: '2026-12-23'
 ---
 
 `authorization_code` + PKCE ([OAuth 2.1 Flow, step 2](/integrate/oauth-flow/#2-redirect-the-user-to-oauthauthorize))
@@ -122,8 +122,9 @@ The sign-in sets the session cookie `__Host-qauth_session` with a new session
 id. The session lives until its absolute end: `SESSION_COOKIE_TTL` from the
 sign-in, or the realm's `sso_max_lifespan` when it sets one. Use does not
 extend it, and `sso_idle_timeout` can end it sooner.
-[`POST /auth/logout`](/integrate/api-reference/#post-authlogout) ends every
-browser session of the user.
+"Sign out everywhere", in the account console or through
+[`POST /account/v1-rc.1/sessions/end-all`](/integrate/api-reference/#post-accountv1-rc1sessionsend-all),
+ends every browser session of the user.
 
 ### Step-up
 
@@ -185,13 +186,16 @@ a new set.
 
 ## Creating an account from the sign-in
 
-The sign-in offers "Create account" beside its first step (#1079), so a person
-without an account need not go back to the client for a
-[`prompt=create`](/integrate/oauth-flow/#registration-promptcreate) request. It
-is offered while the realm allows sign-up (`accounts.allowSignUp`), the client's
-operator-set `hosted_flows` name `register`, and the request carries no
-`max_age` and no `prompt=login`. It is offered before anyone is named and reads
-no account, so it is the same for every person.
+A person creates an account on the hosted pages; no route takes a registration
+from an app's own form, but for the experimental [first-party
+login](/integrate/first-party-login/). An app starts one with `prompt=create`,
+or the person picks it here. The sign-in offers "Create account" beside its
+first step (#1079), so a person without an account need not go back to the
+client for a [`prompt=create`](/integrate/oauth-flow/#registration-promptcreate)
+request. It is offered while the realm allows sign-up (`accounts.allowSignUp`),
+the client's operator-set `hosted_flows` name `register`, and the request
+carries no `max_age` and no `prompt=login`. It is offered before anyone is named
+and reads no account, so it is the same for every person.
 
 Picking it turns the sign-in into the registration `prompt=create` starts, in
 the same interaction and for the same request: the bot challenge first where
@@ -581,19 +585,18 @@ that copies it.
 These pages are the auth server's own, outside `/ui/`. They stand where the
 browser is between two origins, or where no interaction is left to read.
 
-| Page                                                           | When                                                                                                                                                  |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The leave page                                                 | A form post finished an interaction whose end is on another origin                                                                                    |
-| "Continuing to your sign-in provider"                          | On the way to an upstream provider                                                                                                                    |
-| The upstream error page                                        | A provider's callback with no interaction left                                                                                                        |
-| The authorization error page                                   | An error for a client the operator did not set up: the person sees where the link goes before the browser leaves QAuth                                |
-| [`GET /auth/verify`](/integrate/api-reference/#get-authverify) | The page an emailed verification link opens. Its form posts the password to [`POST /auth/verify/form`](/integrate/api-reference/#post-authverifyform) |
-| `GET /auth/pass`, when refused                                 | A mailed link that is used, expired or damaged                                                                                                        |
-| `GET /interaction/v1-rc.0/account/status`                      | The end of a sign-in, or of a wallet link, that no app started. Its `result` is `signed_in`, `closed`, `cancelled` or `refused`                       |
-| `GET /interaction/v1-rc.0/wallet/return`                       | The wallet's return to the browser ([Wallet login](/integrate/wallet-login/))                                                                         |
-| `GET /oauth/end-session/status`, and the sign-out pages        | A sign-out with no app to go back to, or a refused one                                                                                                |
-| `GET /device/status`                                           | The end of a device's code entry                                                                                                                      |
-| `GET /approvals/status`, `GET /auth/admin-enrolment/status`    | The end of an approval, or of an admin enrolment                                                                                                      |
+| Page                                                        | When                                                                                                                            |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| The leave page                                              | A form post finished an interaction whose end is on another origin                                                              |
+| "Continuing to your sign-in provider"                       | On the way to an upstream provider                                                                                              |
+| The upstream error page                                     | A provider's callback with no interaction left                                                                                  |
+| The authorization error page                                | An error for a client the operator did not set up: the person sees where the link goes before the browser leaves QAuth          |
+| `GET /auth/pass`, when refused                              | A mailed link that is used, expired or damaged                                                                                  |
+| `GET /interaction/v1-rc.0/account/status`                   | The end of a sign-in, or of a wallet link, that no app started. Its `result` is `signed_in`, `closed`, `cancelled` or `refused` |
+| `GET /interaction/v1-rc.0/wallet/return`                    | The wallet's return to the browser ([Wallet login](/integrate/wallet-login/))                                                   |
+| `GET /oauth/end-session/status`, and the sign-out pages     | A sign-out with no app to go back to, or a refused one                                                                          |
+| `GET /device/status`                                        | The end of a device's code entry                                                                                                |
+| `GET /approvals/status`, `GET /auth/admin-enrolment/status` | The end of an approval, or of an admin enrolment                                                                                |
 
 The status pages, the upstream error page and the refusals give way to the
 ceremony app's error page when the realm names one.
@@ -668,7 +671,6 @@ The auth server sets every one of them; the ceremony app sets none. Each has the
 | `__Host-qauth_flow`        | A random secret for each interaction under way, up to four. The server keeps only its SHA-256 |
 | `__Host-qauth_device`      | A random device id, so a sign-in from a known browser is recognised. It grants nothing        |
 | `__Host-qauth_wallet_flow` | Binds a wallet's presentation to the browser that asked for it                                |
-| `__Host-qauth_login_csrf`  | The CSRF value of the emailed verification page's form                                        |
 
 ## See also
 

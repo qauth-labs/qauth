@@ -27,10 +27,11 @@ import { cookieDerivedKeyRing } from './cookie-derived-keys';
 declare module 'fastify' {
   interface FastifyInstance {
     /**
-     * The per-account failure ladder (#615, ADR-017 Decision 7) as the legacy
-     * password routes use it: `/auth/login` and the email verification reserve
-     * an attempt on it before the password is read, beside their own lock, and
-     * settle it after. Registered by the `failureLadder` role plugin.
+     * The per-account failure ladder (#615, ADR-017 Decision 7) as a password
+     * route outside the sign-in engine uses it: the account API's password
+     * change (#1107) reserves an attempt on it before the current password is
+     * read, and settles it after. Registered by the `failureLadder` role
+     * plugin.
      */
     passwordAttempts: PasswordAttempts;
   }
@@ -131,7 +132,7 @@ export function serverHardActionArming(sources: ServerHardActionSources): HardAc
 
 /**
  * The failure ladder's parts over the process's Redis, its cookie keys and its
- * `user_credentials` repository: the legacy login routes reach them through
+ * `user_credentials` repository: the account API's password change reaches them through
  * {@link createServerPasswordAttempts}, the sign-in engine of the Interaction
  * API directly (#616). Both key an account by the same HMAC of the same
  * cookie key, so one run of failures counts across them.
@@ -182,7 +183,7 @@ export function passwordFailureClearing({
 }
 
 /**
- * The failure ladder of this process as the legacy login routes use it
+ * The failure ladder of this process as the account API's password change uses it
  * (`fastify.passwordAttempts`), over {@link createServerLadderParts}.
  */
 export function createServerPasswordAttempts(

@@ -1,5 +1,6 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 
+import { INTERACTION_API_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { type CompactJWSHeaderParameters, CompactSign, decodeProtectedHeader } from 'jose';
@@ -11,10 +12,12 @@ import {
   type BootedAuthServer,
   type CookieJar,
   decodeJwtClaims,
+  developerPortalToken,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   pkcePair,
   provisionRealmKeys,
@@ -50,10 +53,6 @@ import type { RealmRow } from './helpers/request-realm';
  * names realm B's user, which the schema allows, so that only the realm filter
  * stands between the request and the row.
  *
- * Failed logins for one address are counted per realm in
- * `realm-routing.integration.test.ts` ("keeps the login lockout of an address
- * apart in two realms"); this suite adds the verification-mail counters.
- *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
  */
@@ -85,7 +84,7 @@ interface World {
   readonly jarA: CookieJar;
   /** Bob's `users.id`, a user of realm B. */
   readonly bobId: string;
-  /** Bob's management token at realm B (`/auth/login`). */
+  /** Bob's developer-portal token at realm B. */
   readonly bobTokenB: string;
 }
 
@@ -288,7 +287,7 @@ describe('an id from another realm is an unknown id (#489)', () => {
     const jarA = await signInWithPassword(app, ALICE);
 
     const bob = await registerPasswordAccount(app, BOB, E2E_PASSWORD, { host: HOST_B });
-    const bobTokenB = await managementToken(app, HOST_B, BOB);
+    const bobTokenB = await developerPortalToken(app, bob, { host: HOST_B });
 
     world = {
       app,
@@ -302,18 +301,6 @@ describe('an id from another realm is an unknown id (#489)', () => {
       bobTokenB,
     };
     return world;
-  }
-
-  /** The developer-portal token `/auth/login` gives `email` at `host`. */
-  async function managementToken(app: FastifyInstance, host: string, email: string) {
-    const login = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      headers: { host },
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    return login.json<{ access_token: string }>().access_token;
   }
 
   /** An authorization code of realm A, minted by alice's browser at realm A. */
@@ -747,76 +734,32 @@ describe('an id from another realm is an unknown id (#489)', () => {
     });
   });
 
-  it('a verification token of realm A is refused at realm B, as a random token is, and still verifies at A', async () => {
+  it('an interaction of realm A is gone at realm B, as a random id is, and goes on at A', async () => {
     const w = await setUp();
-    const email = 'carol@example.com';
-    const tokens: string[] = [];
-    const emailService = w.app.emailService;
-    const original = emailService.sendVerificationEmail;
-    emailService.sendVerificationEmail = async (realmId, to, token, link, options) => {
-      if (to === email) tokens.push(token);
-      return original.call(emailService, realmId, to, token, link, options);
-    };
-    try {
-      const registered = await w.app.inject({
-        method: 'POST',
-        url: '/auth/register',
-        headers: { host: HOST_A },
-        payload: { email, password: E2E_PASSWORD },
-      });
-      expect(registered.statusCode, registered.body).toBe(202);
-      const deadline = Date.now() + 5_000;
-      while (tokens.length === 0 && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-    } finally {
-      emailService.sendVerificationEmail = original;
-    }
-    const token = tokens.at(-1);
-    if (token === undefined) throw new Error('registration sent no verification mail');
-    const verify = (host: string, value: string) =>
+    const opened = await w.app.inject({
+      remoteAddress: nextAddress(),
+      method: 'GET',
+      url: '/device',
+      headers: { host: HOST_A },
+    });
+    const interactionId = interactionIdOf(opened, 'the device page');
+    const read = (host: string, id: string) =>
       w.app.inject({
         remoteAddress: nextAddress(),
-        method: 'POST',
-        url: '/auth/verify',
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}`,
         headers: { host },
-        payload: { token: value, password: E2E_PASSWORD },
       });
 
     const answer = await expectSameAnswerAsUnknown(
       w.app,
-      async (value) => verify(HOST_B, value),
-      token,
-      randomBytes(32).toString('hex')
+      async (id) => read(HOST_B, id),
+      interactionId,
+      randomBytes(32).toString('base64url')
     );
-    expect(answer.status).toBeGreaterThanOrEqual(400);
+    expect(answer.status).toBe(410);
 
-    const atA = await verify(HOST_A, token);
+    const atA = await read(HOST_A, interactionId);
     expect(atA.statusCode, atA.body).toBe(200);
-  });
-
-  it('counts verification mail for one address per realm', async () => {
-    const w = await setUp();
-    const resend = (host: string) =>
-      w.app.inject({
-        remoteAddress: nextAddress(),
-        method: 'POST',
-        url: '/auth/resend-verification',
-        headers: { host },
-        payload: { email: 'dave@example.com' },
-      });
-
-    // The minimum interval holds the second request at realm A back ...
-    expect((await resend(HOST_A)).statusCode).toBe(200);
-    expect((await resend(HOST_A)).statusCode).toBe(429);
-    // ... and does not reach realm B, where the address has its own allowance.
-    expect((await resend(HOST_B)).statusCode).toBe(200);
-
-    const keys = await w.app.redis.keys('*:resend:*');
-    const lastSent = await w.app.redis.keys('last-email-sent:*');
-    for (const realm of [w.realmA, w.realmB]) {
-      expect(keys.some((key) => key.startsWith(`rate-limit:resend:${realm.id}:`))).toBe(true);
-      expect(lastSent.some((key) => key.startsWith(`last-email-sent:${realm.id}:`))).toBe(true);
-    }
   });
 });

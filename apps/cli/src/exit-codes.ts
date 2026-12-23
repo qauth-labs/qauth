@@ -17,6 +17,11 @@ export const EXIT = Object.freeze({
   approvalRequired: 3,
   /** `realm diff --exit-code`: the plan is not empty. */
   changesPending: 4,
+  /**
+   * `migrate … --strict`: the files were written, and something of the export
+   * is unsupported or left to the operator.
+   */
+  incomplete: 5,
 } as const);
 
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT];

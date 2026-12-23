@@ -84,8 +84,6 @@ scope:
     - "the registration a register answer switches to, drawn by flows/core/sign-up from its gate: the bot challenge
       first where the realm or the client requires one, and the sign_in marker beside its address step, which leads
       back here; the Interaction API's start, which offers the marker beside the identifier step under the same gate"
-    - 'the legacy /auth/login, which keeps its own rules (flows/core/sign-in-token) and checks no breach list, until
-      it is removed (#711)'
     - 'the second factor an account has, which it answers before the forced update (TOTP, #653): until its step exists
       the engine answers a redirect; an account with a passkey proves it by the downgrade rule before the update (#651)'
     - "how the breach list is checked: the operator's local list (BREACHED_PASSWORD_LIST_PATH), loaded at boot and

@@ -30,7 +30,7 @@ import { registerDeveloperSearchRoutes } from './search';
  * which carries the developer scope of the operation's class (#933,
  * `familyOperation`): `qauth:developer:read` for a list or a read,
  * `qauth:developer:write` for the rest, or 403 `forbidden`. The portal's token is
- * one, from `/oauth/authorize` (#710) or `/auth/login` (#524). The guard runs
+ * one, from its sign-in at `/oauth/authorize` (#710). The guard runs
  * as the route's first `preValidation` hook, before the params, the query and
  * the body are validated, so a caller without such a token learns nothing of
  * a route's schemas. It does not run before anything: Fastify parses the body

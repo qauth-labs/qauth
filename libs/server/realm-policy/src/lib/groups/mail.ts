@@ -24,6 +24,8 @@ const SINGLE_LINE = /^[^\r\n]*$/;
  * lengthening it is a security operation (`posture-loosening`), as for the
  * lifetimes of `tokens` (#508), and shortening it is a write. Whether a resend
  * invalidates the earlier links changes no such path, so it is a write field.
+ * No verification link is mailed since #711, so nothing reads either of the
+ * two; they stay in the schema until a version of it drops them.
  * Every field describes the environment the realm
  * sends mail from, so a sandbox promotion leaves it out unless it is
  * selected.
@@ -177,7 +179,8 @@ export const MAIL_POLICY_GROUP = {
     secret: false,
     environmentBound: true,
     doc: {
-      summary: 'How long a verification link is valid, in seconds, at least one hour.',
+      summary:
+        'Has no effect now, because the server mails no verification link and a sign-in proves an address with an emailed code; it set how long a link was valid, in seconds, at least one hour.',
       link,
     },
   }),
@@ -191,7 +194,7 @@ export const MAIL_POLICY_GROUP = {
     environmentBound: true,
     doc: {
       summary:
-        'Whether sending a new verification link makes the earlier ones invalid, so only the latest works.',
+        'Has no effect now, because the server mails no verification link; it set whether a new link made the earlier ones invalid.',
       link,
     },
   }),

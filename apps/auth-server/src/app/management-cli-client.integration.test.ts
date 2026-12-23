@@ -47,8 +47,7 @@ import {
  *   it: a remembered decision never gives a public loopback client a
  *   management token unasked (draft-ietf-oauth-v2-1@17 §7.3.1). It yields a
  *   token the management API takes: `/api/clients`, the developer API and a
- *   dynamic registration's attribution. Not `/auth/logout`, which signs the
- *   user out everywhere and stays the portal's.
+ *   dynamic registration's attribution.
  * - The same client without the flag gets a token `assertManagementToken`
  *   refuses, and so does the listed one once the operator takes it off. The
  *   developer API's own guard reads the audience, which only an operator
@@ -401,14 +400,6 @@ describe('an operator-listed public CLI client for scripted management tokens (#
       [registered.json<{ client_id: string }>().client_id]
     );
     expect(rows).toEqual([{ developer_id: userId }]);
-
-    // Sign-out everywhere stays the portal's: the CLI's token ends nothing.
-    const logout = await app().inject({
-      method: 'POST',
-      url: '/auth/logout',
-      headers: bearer(first.accessToken),
-    });
-    expect(logout.statusCode, logout.body).toBe(401);
 
     // The decision was remembered, and still the next sign-in, on a port of
     // its own, shows the screen: any program on the machine can name the

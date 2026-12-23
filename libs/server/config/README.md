@@ -148,7 +148,7 @@ Authentication-specific configuration.
 | Variable                    | Type    | Default  | Description                                                                                                 |
 | --------------------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------- |
 | `DEFAULT_REALM_NAME`        | string  | `master` | Default realm name                                                                                          |
-| `REQUIRE_VERIFIED_ACCOUNT`  | boolean | `true`   | Refuse password login by an unverified account, the seed of a new realm's `accounts.requireVerifiedAccount` |
+| `REQUIRE_VERIFIED_ACCOUNT`  | boolean | `true`   | Verify an account before its sign-in completes, the seed of a new realm's `accounts.requireVerifiedAccount` |
 | `REGISTRATION_RATE_LIMIT`   | number  | `3`      | Max registrations/window                                                                                    |
 | `REGISTRATION_RATE_WINDOW`  | number  | `3600`   | Registration window (sec)                                                                                   |
 | `MAX_CLIENTS_PER_DEVELOPER` | number  | `100`    | Most OAuth clients one developer may own                                                                    |
@@ -167,14 +167,11 @@ It is an alias in the configuration key registry (below), not a schema field:
 warning, before the schema sees the environment, and refuses the two names set
 to different values. A blank value of either name reads as unset.
 
-The gate defaults to `true` since 2026-10-19 (ANT-2026-SPEMY9GU). The
-auth-server refuses an unverified account with the same answer as a wrong
-password. That is what keeps `POST /auth/register` from revealing whether an
-address has an account: anyone may register any address with a password of
-their choice, and with the gate off a login with that password would succeed
-only for an address that was free. Turning it off gives that answer back, so
-do it only knowingly, for example on a local stack whose mail provider
-delivers nothing.
+The gate defaults to `true` since 2026-10-19 (ANT-2026-SPEMY9GU). A sign-in by
+an unverified account mails it a code after the password and completes once the
+code is given back; where no mail can reach the account, it is refused with the
+same answer as a wrong password. Turn it off only knowingly, for example on a
+local stack whose mail provider delivers nothing.
 
 ### rateLimitEnvSchema
 

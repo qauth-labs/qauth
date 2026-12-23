@@ -64,7 +64,6 @@ const REFUSING_MODULES: Readonly<
   Record<string, 'inactiveSubjectError' | 'inactiveSubjectTokenError'>
 > = {
   'routes/oauth/userinfo.ts': 'inactiveSubjectError',
-  'routes/auth/logout.ts': 'inactiveSubjectError',
   'helpers/management-token.ts': 'inactiveSubjectError',
   'helpers/family-token.ts': 'inactiveSubjectError',
   'routes/oauth/token.ts': 'inactiveSubjectTokenError',
@@ -75,7 +74,7 @@ const REALM = { id: '0190e3c4-0000-7000-8000-00000000000a' };
 const users = { findById: vi.fn() };
 const fastify = { repositories: { users } } as unknown as FastifyInstance;
 
-/** The claims `/auth/login` puts on the developer-portal token. */
+/** The claims of the developer portal's token. */
 function portalClaims(overrides: Record<string, unknown> = {}) {
   return {
     sub: USER_ID,

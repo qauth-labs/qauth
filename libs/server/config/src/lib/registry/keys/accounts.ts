@@ -16,7 +16,7 @@ export const ACCOUNT_KEYS = defineKeys([
     default: 'true',
     since: '0.1.0',
     aliases: [{ name: 'REQUIRE_EMAIL_VERIFIED', deprecatedSince: '0.1.0' }],
-    docs: "Refuse a password login on the legacy login route (`POST /auth/login`), with the same answer as a wrong password, until the account is verified (for a password account, by its confirmed email address); a browser sign-in verifies an unverified account inline with an emailed code after its password instead, and refuses it where no mail can reach it; with this off, an unverified account signs in unverified; it seeds `accounts.requireVerifiedAccount` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
+    docs: "Ask an unverified account to verify before its sign-in completes (for a password account, by its confirmed email address): the sign-in mails a code after the password, and refuses the account, with the same answer as a wrong password, where no mail can reach it; with this off, an unverified account signs in unverified; it seeds `accounts.requireVerifiedAccount` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
   },
   {
     name: 'ALLOW_SIGN_UP',
@@ -26,7 +26,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: 'false',
     since: '0.2.0',
-    docs: "Whether a person may create a new account through the hosted sign-in (an upstream identity that no account holds yet, and a password registration a client starts with `prompt=create` while its operator-set `hosted_flows` name `register`, create one only while this is on, and since 0.2.1 the legacy `POST /auth/register` answers 403 while it is off), that seeds `accounts.allowSignUp` of a new realm, and of a realm whose stored policies lack it at the first boot of the release that added it; once the realm has it, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is.",
+    docs: "Whether a person may create a new account through the hosted sign-in (an upstream identity that no account holds yet, and a password registration a client starts with `prompt=create` while its operator-set `hosted_flows` name `register`, create one only while this is on), that seeds `accounts.allowSignUp` of a new realm, and of a realm whose stored policies lack it at the first boot of the release that added it; once the realm has it, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is.",
   },
   {
     name: 'NEW_FACTOR_WINDOW_DAYS',
@@ -46,7 +46,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: 'system',
     since: '0.1.0',
-    docs: "The client id of the system client, the developer portal's client: the portal signs in as it through `/oauth/authorize` (set the same value as its `PORTAL_CLIENT_ID`), and `/auth/login` issues direct logins under it; the operator provisions it from the migration runner's `SYSTEM_CLIENT_*` variables or the seed manifest's `system_client` section, and until then a placeholder that holds no secret is created on first use; set the same value on the migration runner.",
+    docs: "The client id of the system client, the developer portal's client: the portal signs in as it through `/oauth/authorize` (set the same value as its `PORTAL_CLIENT_ID`); the operator provisions it from the migration runner's `SYSTEM_CLIENT_*` variables or the seed manifest's `system_client` section, and until then a placeholder that holds no secret is created on first use; set the same value on the migration runner.",
   },
   {
     name: 'PASSWORD_MIN_SCORE',
@@ -156,7 +156,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: 'false',
     since: '0.2.0',
-    docs: "Whether every sign-up through the sign-in engine (the legacy `POST /auth/register` never asks) passes the bot challenge before its address is asked for, whatever the client, which then needs JavaScript on the hosted pages and is refused to a client that cannot serve the `captcha` step, that seeds `botChallenge.requiredAtSignUp` of a new realm, and of a realm whose stored policies lack it at the first boot of the release that added it; once the realm has it, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is.",
+    docs: "Whether every sign-up passes the bot challenge before its address is asked for, whatever the client, which then needs JavaScript on the hosted pages and is refused to a client that cannot serve the `captcha` step, that seeds `botChallenge.requiredAtSignUp` of a new realm, and of a realm whose stored policies lack it at the first boot of the release that added it; once the realm has it, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is.",
   },
   {
     name: 'BOT_CHALLENGE_DIFFICULTY',
@@ -216,7 +216,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: 'true',
     since: '0.1.0',
-    docs: "Lock an identifier out after repeated failed password checks at `POST /auth/login` and at the email verification (with it off, this lock counts nothing; the browser sign-in is not under it and always counts on the per-account failure ladder), that seeds `bruteForce.enabled` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
+    docs: "Whether repeated failed password checks locked an identifier out on the password routes QAuth has removed; nothing reads it any more, and every sign-in counts its failures on the per-account failure ladder, whatever this says; it seeds `bruteForce.enabled` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
   },
   {
     name: 'FAILED_LOGIN_MAX_ATTEMPTS',
@@ -226,7 +226,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: '5',
     since: '0.1.0',
-    docs: "How many failed logins for one identifier, inside the window, start a lockout, at most 100, that seeds `bruteForce.maxAttempts` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
+    docs: "How many failed logins for one identifier, inside the window, started the lockout of the removed password routes, at most 100; nothing reads it any more; it seeds `bruteForce.maxAttempts` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
   },
   {
     name: 'FAILED_LOGIN_WINDOW',
@@ -236,7 +236,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: '900',
     since: '0.1.0',
-    docs: "The window, in seconds, over which failed logins are counted, from 60 to 86400 (a day), that seeds `bruteForce.windowSeconds` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
+    docs: "The window, in seconds, over which the lockout of the removed password routes counted failed logins, from 60 to 86400 (a day); nothing reads it any more; it seeds `bruteForce.windowSeconds` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
   },
   {
     name: 'FAILED_LOGIN_LOCKOUT_DURATION',
@@ -246,7 +246,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: '900',
     since: '0.1.0',
-    docs: "How long, in seconds, a locked-out identifier is refused before any credential check, from 60 to 86400 (a day), that seeds `bruteForce.lockoutSeconds` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
+    docs: "How long, in seconds, the lockout of the removed password routes refused an identifier, from 60 to 86400 (a day); nothing reads it any more; it seeds `bruteForce.lockoutSeconds` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
   },
   {
     name: 'SESSION_COOKIE_SECRET',
@@ -398,7 +398,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'mail',
     default: null,
     since: '0.1.0',
-    docs: 'Optional and not read since 0.2.0, because a link in mail, such as a verification link, starts at the issuer of the realm the account belongs to; still accepted, with a boot warning that it is ignored when it names another base than `JWT_ISSUER`.',
+    docs: 'Optional and not read since 0.2.0, because a link in mail starts at the issuer of the realm the account belongs to; still accepted, with a boot warning that it is ignored when it names another base than `JWT_ISSUER`.',
   },
   {
     name: 'RESEND_API_KEY',
@@ -486,28 +486,20 @@ export const ACCOUNT_KEYS = defineKeys([
     name: 'EMAIL_VERIFICATION_TOKEN_EXPIRY',
     tier: 'stable',
     role: 'realm-seed',
-    // A seed the server still reads at run time, on every request that
-    // needs it, beside the realm's own policy: compared across nodes (#499).
-    digest: 'shared',
-    digestRoles: ['web', 'api', 'admin'],
     seeds: 'mail.verificationTokenExpirySeconds',
     owner: 'mail',
     default: '86400',
     since: '0.1.0',
-    docs: 'How long, in seconds, an email verification link stays valid; at least 3600.',
+    docs: 'How long, in seconds, an email verification link stayed valid, at least 3600; it seeds `mail.verificationTokenExpirySeconds`, which nothing reads any more, because the server mails no verification link: the hosted sign-in proves an address with an emailed code.',
   },
   {
     name: 'EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND',
     tier: 'stable',
     role: 'realm-seed',
-    // A seed the server still reads at run time, on every request that
-    // needs it, beside the realm's own policy: compared across nodes (#499).
-    digest: 'shared',
-    digestRoles: ['web', 'api', 'admin'],
     seeds: 'mail.invalidateExistingTokensOnResend',
     owner: 'mail',
     default: 'true',
     since: '0.1.0',
-    docs: 'When a new verification link is sent, invalidate the earlier ones, so only the latest works.',
+    docs: 'Whether a new verification link invalidated the earlier ones; it seeds `mail.invalidateExistingTokensOnResend`, which nothing reads any more, because the server mails no verification link.',
   },
 ]);

@@ -353,7 +353,7 @@ describe('POST /oid4vp/response — registration gate', () => {
   it('carries an IP-scoped per-route rate limit (the endpoint is unauthenticated)', async () => {
     // Without this the only bound on an anonymous caller sweeping candidate
     // `state` values is the global default. Same shape as every other
-    // unauthenticated surface in this app (/oauth/token, /auth/login).
+    // unauthenticated surface in this app (/oauth/token, /oauth/register).
     const { ctx } = await register();
     const rateLimit = ctx.routeOptions?.config?.rateLimit;
 

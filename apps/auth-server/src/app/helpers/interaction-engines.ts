@@ -227,8 +227,8 @@ function engineCodeSender(
 
 /**
  * The sign-in engine over the process's repositories, password hasher and
- * the per-account failure ladder its legacy login routes share (#615): one
- * account run of failures counts across every front door.
+ * the per-account failure ladder the account API's password change shares
+ * (#615, #1107): one account run of failures counts across both.
  *
  * Both engines verify an unverified account inline after its password, with
  * an emailed code, under the realm's gate (#638, ADR-017 Decision 8 amended

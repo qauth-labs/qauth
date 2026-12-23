@@ -121,14 +121,13 @@ describe('the digest classes of the registry', () => {
     }
     // CIMD's switch seeds each realm's policy since #534: the realm row owns it.
     expect(registryKey('CIMD_ENABLED').digest).toBe('realm-seed');
-    // Seeds the server still reads from its environment on each request.
-    for (const name of [
-      'REDIRECT_URI_CUSTOM_SCHEMES',
-      'EMAIL_VERIFICATION_TOKEN_EXPIRY',
-      'EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND',
-    ]) {
-      expect(registryKey(name).digest, name).toBe('shared');
-    }
+    // Nothing reads what these two seed since #711.
+    expect(registryKey('EMAIL_VERIFICATION_TOKEN_EXPIRY').digest).toBe('realm-seed');
+    expect(registryKey('EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND').digest).toBe(
+      'realm-seed'
+    );
+    // A seed the server still reads from its environment on each request.
+    expect(registryKey('REDIRECT_URI_CUSTOM_SCHEMES').digest).toBe('shared');
   });
 
   it('leaves out what may differ from node to node, and every secret', () => {

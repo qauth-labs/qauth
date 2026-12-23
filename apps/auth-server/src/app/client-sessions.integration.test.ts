@@ -17,7 +17,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -803,16 +803,9 @@ describe('the developer portal, end to end (#625, real containers)', () => {
 
   it("revokes one refresh family, then all of the client's access once its client_id is typed", async () => {
     const portal = await portalClient();
-    const email = `sessions-${Date.now()}@example.com`;
-    const owner = await registerPasswordAccount(app(), email);
+    const owner = await registerPasswordAccount(app(), `sessions-${Date.now()}@example.com`);
     // A developer token, as the portal's session holds one.
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    const token = login.json<{ access_token: string }>().access_token;
+    const token = await developerPortalToken(app(), owner);
     const reports = await client(owner);
     const first = await account({ firstName: 'Ada' });
     const second = await account();

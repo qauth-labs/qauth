@@ -87,11 +87,12 @@ describe('wire-suite configuration', () => {
       expect(() => readWireConfig({})).toThrow(/QAUTH_WIRE_ALLOW_WRITES=1/);
     });
 
-    it('in the global setup, which runs before any test file is collected', () => {
+    it('in the global setup, which runs before any test file is collected', async () => {
       const saved = process.env['QAUTH_WIRE_ALLOW_WRITES'];
       delete process.env['QAUTH_WIRE_ALLOW_WRITES'];
       try {
-        expect(() => setup()).toThrow(/refusing to start/);
+        // It stops before it reads the project it is given.
+        await expect(setup(undefined as never)).rejects.toThrow(/refusing to start/);
       } finally {
         if (saved !== undefined) process.env['QAUTH_WIRE_ALLOW_WRITES'] = saved;
       }

@@ -16,7 +16,8 @@ import { printable } from './text';
  * machine, and a workload token in the caller's environment.
  *
  * Exit codes ({@link EXIT}): 0 success, 1 error, 2 usage, 3 approval needed,
- * 4 changes pending (`realm diff --exit-code`).
+ * 4 changes pending (`realm diff --exit-code`), 5 migration incomplete
+ * (`migrate keycloak --strict`).
  */
 
 const HELP = new Set(['--help', '-h', 'help']);
@@ -33,7 +34,8 @@ export function cliUsage(groups: readonly CommandGroup[] = COMMAND_GROUPS): stri
     ...groups.map((group) => `  ${group.name.padEnd(width)}  ${group.summary}`),
     '',
     'Run qauth <group> --help for its commands.',
-    'Exit codes: 0 success, 1 error, 2 usage, 3 approval needed, 4 changes pending.',
+    'Exit codes: 0 success, 1 error, 2 usage, 3 approval needed, 4 changes pending,',
+    '5 migration incomplete.',
   ].join('\n');
 }
 

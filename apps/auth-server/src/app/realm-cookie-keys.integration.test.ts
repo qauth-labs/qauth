@@ -44,7 +44,6 @@ import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-va
  */
 
 const EMAIL = 'cookie-owner@example.com';
-const LOGIN_CSRF_COOKIE = '__Host-qauth_login_csrf';
 const SECRET_ONE = 'the-first-session-cookie-secret-of-this-deployment';
 const SECRET_TWO = 'the-second-session-cookie-secret-of-this-deployment';
 
@@ -178,19 +177,12 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
       expect.arrayContaining(['Path=/', 'HttpOnly', 'SameSite=Lax', 'Secure'])
     );
     expect(header).not.toMatch(/;\s*Domain=/i);
-    // The flow cookie of the sign-in, and the login-CSRF cookie of the emailed
-    // verification link's page, carry the same attributes.
-    const page = await app.inject({ method: 'GET', url: `/auth/verify?token=${'a'.repeat(64)}` });
-    expect(page.statusCode).toBe(200);
-    for (const other of [
-      setCookieFor(started.headers, FLOW_COOKIE_NAME),
-      setCookieFor(page.headers, LOGIN_CSRF_COOKIE),
-    ]) {
-      expect(attributesOf(other)).toEqual(
-        expect.arrayContaining(['Path=/', 'HttpOnly', 'SameSite=Lax', 'Secure'])
-      );
-      expect(other).not.toMatch(/;\s*Domain=/i);
-    }
+    // The flow cookie of the sign-in carries the same attributes.
+    const flow = setCookieFor(started.headers, FLOW_COOKIE_NAME);
+    expect(attributesOf(flow)).toEqual(
+      expect.arrayContaining(['Path=/', 'HttpOnly', 'SameSite=Lax', 'Secure'])
+    );
+    expect(flow).not.toMatch(/;\s*Domain=/i);
   }, 90_000);
 
   it("sets Max-Age to the time left until the session's absolute end", async () => {

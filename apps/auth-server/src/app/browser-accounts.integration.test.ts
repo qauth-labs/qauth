@@ -68,9 +68,7 @@ describe('several accounts on one browser (#548, real containers)', () => {
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
-        // Six accounts register and sign in from one address in one test.
-        REGISTRATION_RATE_LIMIT: '1000',
-        VERIFICATION_RATE_LIMIT: '1000',
+        // Six accounts sign in from one address in one test.
         LOGIN_RATE_LIMIT: '1000',
         AUTHORIZE_RATE_LIMIT: '1000',
       },

@@ -367,6 +367,16 @@
 >
 > Decision 9's consent bullet, Decision 10 and Decision 12's wire table are edited in place.
 
+> **As implemented 2026-12-23 (#711).** F1c is built. `/auth/login`, `/auth/logout`, `/auth/register`,
+> `/auth/verify` and `/auth/resend-verification` are removed directly, with no freeze phase, and
+> answer `404`. The headless hand-off was already gone (#524). The emailed verification page
+> (`GET /auth/verify`) and its form went with them: the hosted pages verify an address with a mailed
+> code (Decision 8). The developer portal's "Create account" starts the hosted registration
+> (`prompt=create`), and the migration runner gives the system client the `register` flow for it.
+> The realm's `bruteForce` policies, which covered these routes alone, have no effect any more; the
+> failure ladder (Decision 7) and the round limits stand in their place. The text below that calls
+> these routes live describes the state before this change.
+
 ## Context
 
 Many first-party apps want native sign-in and sign-up: the user types credentials into the app's own

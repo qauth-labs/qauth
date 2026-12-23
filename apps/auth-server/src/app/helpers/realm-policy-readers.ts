@@ -9,9 +9,9 @@ import type { RealmRow } from './request-realm';
  *
  * Since #516 every realm stores its policies, and the environment only
  * seeds a new realm. The flows move to the stored values one area at a time:
- * the token lifetimes (#527, moved), the verified-account, password and
- * brute-force policy (#528, moved), the mail transport and sender (#529,
- * moved) and CIMD (#534, moved). Until an area has moved, the server still
+ * the token lifetimes (#527, moved), the verified-account and password
+ * policy (#528, moved), the mail transport and sender (#529, moved) and CIMD
+ * (#534, moved). Until an area has moved, the server still
  * reads its keys from the environment for every realm, so the default realm's
  * boot step says a set key is ignored only for a path listed here; for any
  * other it says the server still applies the key. The issue that moves an
@@ -38,33 +38,24 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   'registration.dynamicRegistrationEnabled',
   // `resolveEnvironmentPolicy` (ADR-008): the realm's environment ceiling.
   'posture.maxEnvironmentLaxity',
-  // The token endpoint and the legacy `/auth/login` (`tokenLifetimesOf`,
-  // #527): access, ID and refresh token lifetimes.
+  // The token endpoint (`tokenLifetimesOf`, #527): access, ID and refresh
+  // token lifetimes.
   'tokens.accessTokenLifespanSeconds',
   'tokens.developmentAccessTokenLifespanSeconds',
   'tokens.refreshTokenLifespanSeconds',
   // The token endpoint: the ceiling of a token for the admin API (ADR-019
   // Decision 7), which no environment key seeds.
   'tokens.adminAccessTokenLifespanSeconds',
-  // The password sign-in `/auth/login` and the email verification
-  // (`accountPoliciesOf` in `helpers/account-policies.ts`,
-  // #528): the verified-account gate and the failed-login lockout.
-  // Registration: the password policy's minimum length (#634) and lowest
-  // score.
+  // The sign-in engine (`accountPoliciesOf` in `helpers/account-policies.ts`,
+  // #528): the verified-account gate, and for every new password the
+  // policy's minimum length (#634) and lowest score.
   'accounts.requireVerifiedAccount',
   'password.minLength',
   'password.minScore',
-  'bruteForce.enabled',
-  'bruteForce.maxAttempts',
-  'bruteForce.windowSeconds',
-  'bruteForce.lockoutSeconds',
   // The realm's mail sender (`helpers/realm-secrets.ts`, #529): its
   // transport and sender, read for every mail. The SMTP password and the
   // Resend API key are secrets, seeded once into the realm's secret store,
-  // not listed here. The verification link's lifetime and the resend rule
-  // (`mail.verificationTokenExpirySeconds`,
-  // `mail.invalidateExistingTokensOnResend`) are still read from the
-  // environment.
+  // not listed here.
   'mail.provider',
   'mail.fromAddress',
   'mail.fromName',
@@ -116,6 +107,23 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // environment key seeds: the operator realm's trusted workload issuers,
   // read for every exchange.
   'admin.workloadIssuers',
+]);
+
+/**
+ * The realm policies nothing reads, neither from the realm row nor from the
+ * environment: only the password routes that #711 removed applied the
+ * lockout, the verification link's lifetime and the resend rule. Failed
+ * sign-ins are held back by the failure ladder, which no policy configures.
+ * The boot step says so for each of their keys the environment sets, and
+ * never that the realm's stored value applies.
+ */
+export const POLICIES_WITHOUT_EFFECT: ReadonlySet<string> = new Set([
+  'bruteForce.enabled',
+  'bruteForce.maxAttempts',
+  'bruteForce.windowSeconds',
+  'bruteForce.lockoutSeconds',
+  'mail.verificationTokenExpirySeconds',
+  'mail.invalidateExistingTokensOnResend',
 ]);
 
 /**

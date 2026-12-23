@@ -3,7 +3,7 @@ title: Dashboard specification
 description: The specification the developer dashboard is to be built from — four surfaces, two proposed endpoints, and the ordering constraints an implementer must respect.
 sidebar:
   order: 3
-lastVerified: '2026-08-10'
+lastVerified: '2026-12-23'
 unbuiltClaims: true
 ---
 
@@ -412,9 +412,7 @@ is not. The developer-facing write paths do set it `true`
 `apps/auth-server/src/app/helpers/cimd.ts:461`, and the column default at
 `libs/infra/db/src/lib/schema/core.ts:410`), but a system client an earlier release created holds
 `requirePkce: false`, as `getOrCreateSystemClient` wrote it until #631
-(`apps/auth-server/src/app/helpers/oauth-client.ts`), reached from first-party login
-(`apps/auth-server/src/app/routes/auth/login.ts:171`) and the authorize route
-(`apps/auth-server/src/app/routes/oauth/authorize.ts:392`). The column genuinely varies. The
+(`apps/auth-server/src/app/helpers/oauth-client.ts`). The column genuinely varies. The
 conclusion is unchanged — it is unenforced either way — but the supporting claim has to be the one
 that is true.
 

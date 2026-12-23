@@ -5,7 +5,7 @@ import { type AuthorizationResponse, Browser, type BrowserCredentials } from '..
 import { call, operationUrl } from '../helpers/operations';
 import { createPkcePair, type PkcePair } from '../helpers/pkce';
 import { basicAuthorization, confidentialClient } from './clients';
-import { createSignInAccount } from './users';
+import { signInAccount } from './users';
 
 /**
  * The authorization code flow of the seeded confidential client, driven as a
@@ -72,15 +72,15 @@ export function authorizationRequest(
   };
 }
 
-/** A browser with a signed-in account. */
+/** A browser and the account it signs in with. */
 export interface SignedInBrowser {
   readonly browser: Browser;
   readonly credentials: BrowserCredentials;
 }
 
-/** A browser and an account the server has not seen yet. Nothing is sent. */
+/** A browser the server has not seen yet, and the run's account. Nothing is sent. */
 export async function newBrowser(): Promise<SignedInBrowser> {
-  return { browser: new Browser(), credentials: await createSignInAccount() };
+  return { browser: new Browser(), credentials: signInAccount() };
 }
 
 /** Send a browser through an authorization request, signing in and allowing when asked. */

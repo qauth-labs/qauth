@@ -39,7 +39,7 @@ export const userSignedIn = defineEventType({
     method: signInMethod(),
     verifierProfile: verifierProfile().optional(),
     sid: recordId(
-      'The browser session the sign-in started: the `sid` its ID tokens carry (#549). Absent for a sign-in that issued tokens without a browser session, such as `POST /auth/login`, and on events recorded before #689. A sign-in with a `sid` and an `authenticatedAt` is the one a person may report as not theirs in the account security log.'
+      'The browser session the sign-in started: the `sid` its ID tokens carry (#549). Absent for a sign-in that issued tokens without a browser session, such as one at the first-party challenge endpoint, and on events recorded before #689. A sign-in with a `sid` and an `authenticatedAt` is the one a person may report as not theirs in the account security log.'
     ).optional(),
     authenticatedAt: z.iso
       .datetime()
@@ -67,7 +67,7 @@ export const userSignInFailed = defineEventType({
     identifierHmac: identifierHmac().optional(),
     verifierProfile: verifierProfile().optional(),
     step: stepName(
-      'The sign-in step whose answer was refused, when the sign-in engine refused it (#614): a refused authenticator-app code is the TOTP step, after the password the engine accepted. Absent for `POST /auth/login`, which does not run the engine, and on events recorded before #689.'
+      'The sign-in step whose answer was refused, when the sign-in engine refused it (#614): a refused authenticator-app code is the TOTP step, after the password the engine accepted. Absent on events recorded before #689, and on those of the removed password routes, which did not run the engine.'
     ).optional(),
   }),
 });
@@ -114,7 +114,7 @@ export const userPasswordBreachCheckFailed = defineEventType({
   subject: 'user',
   data: z.strictObject({
     step: stepName(
-      'The sign-in step whose password was checked: the password, or a new password. Absent for a registration through `POST /auth/register`.'
+      'The sign-in step whose password was checked: the password, or a new password. Absent on events recorded by the removed registration route.'
     ).optional(),
     reason: reason(
       'Why the check failed: `not_configured`, `list_not_loaded`, `lookup_blocked`, `lookup_failed`, `bad_response` or `unavailable`. The set may grow in a minor release.'
@@ -128,14 +128,14 @@ export const userSignedOut = defineEventType({
   rc: 0,
   title: 'Signed out',
   description:
-    'A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended through the account API, or every session of the user at `POST /auth/logout`, at the account API’s "sign out everywhere", or as they deleted their own account through the account API, just before its `user.deleted`. A "sign out everywhere" that kept the session the person was using records one event per session it ended.',
+    'A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended through the account API, or every session of the user at the account API’s "sign out everywhere", or as they deleted their own account through the account API, just before its `user.deleted`. A "sign out everywhere" that kept the session the person was using records one event per session it ended.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
   subject: 'user',
   data: z.strictObject({
     sid: recordId(
-      'The browser session this sign-out ended, when it ended one: the `sid` its ID tokens carry (#549). Absent when the sign-out ended every session of the user, as `POST /auth/logout`, "sign out everywhere" and the deletion of their own account do; present on each event of a "sign out everywhere" that kept one session.'
+      'The browser session this sign-out ended, when it ended one: the `sid` its ID tokens carry (#549). Absent when the sign-out ended every session of the user, as "sign out everywhere" and the deletion of their own account do; present on each event of a "sign out everywhere" that kept one session.'
     ).optional(),
   }),
   security: true,
@@ -187,7 +187,7 @@ export const userSignInReported = defineEventType({
   rc: 0,
   title: 'Sign-in reported as not the person’s',
   description:
-    'A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action; `POST /auth/login` does not read it). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.',
+    'A person reported, from their account security log, a sign-in they do not recognise ("this wasn’t me"): the browser session it started ended, with the refresh-token families its sign-in opened, and the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action). The session’s end is recorded as `user.signed_out` when the session was still live. A sign-in is reported once: its entries in the log are no longer reportable.',
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',

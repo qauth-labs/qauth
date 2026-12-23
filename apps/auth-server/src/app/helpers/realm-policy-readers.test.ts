@@ -6,6 +6,7 @@ import {
   ADMIN_ACCESS_TOKEN_MAX_LIFESPAN_SECONDS,
   dynamicRegistrationScopesOf,
   POLICIES_READ_FROM_REALM_ROW,
+  POLICIES_WITHOUT_EFFECT,
   tokenLifetimesOf,
   withClientTokenLifetimes,
 } from './realm-policy-readers';
@@ -42,10 +43,6 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
       'admin.workloadIssuers',
       'botChallenge.difficulty',
       'botChallenge.requiredAtSignUp',
-      'bruteForce.enabled',
-      'bruteForce.lockoutSeconds',
-      'bruteForce.maxAttempts',
-      'bruteForce.windowSeconds',
       'ceremonyApp.errorPage',
       'mail.fromAddress',
       'mail.fromName',
@@ -70,6 +67,24 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
       'tokens.adminAccessTokenLifespanSeconds',
       'tokens.developmentAccessTokenLifespanSeconds',
       'tokens.refreshTokenLifespanSeconds',
+    ]);
+  });
+});
+
+describe('POLICIES_WITHOUT_EFFECT (#711)', () => {
+  it('names the policies only the removed password routes read, none of them as read from the row', () => {
+    const document = defaultsFromEnv({});
+    for (const path of POLICIES_WITHOUT_EFFECT) {
+      expect(valueAt(document, path), path).not.toBeUndefined();
+      expect(POLICIES_READ_FROM_REALM_ROW.has(path), path).toBe(false);
+    }
+    expect([...POLICIES_WITHOUT_EFFECT].sort()).toEqual([
+      'bruteForce.enabled',
+      'bruteForce.lockoutSeconds',
+      'bruteForce.maxAttempts',
+      'bruteForce.windowSeconds',
+      'mail.invalidateExistingTokensOnResend',
+      'mail.verificationTokenExpirySeconds',
     ]);
   });
 });

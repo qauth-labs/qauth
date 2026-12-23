@@ -23,6 +23,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or the hash. `--dry-run` writes only the report. A rerun skips every record
   whose account exists, changes no account, and reports a record that now says
   otherwise about the identity's proof. The guide is "Migrating users".
+- **`qauth migrate keycloak`** ([#1337], ADR-018 §5). Converts an export of a
+  Keycloak 24, 25 or 26 realm into a realm file with its `policies` and
+  `clients`, and a report, `report.md` and `report.json`, that says what
+  became of every element of the export: `mapped`, `changed`, `dropped`,
+  `unsupported`, `needs-secret` or `needs-operator`, grouped by client. It
+  works offline, on a file or a directory of `kc.sh export` or on a partial
+  export of the admin console. No secret reaches a file: the report names
+  each one. Wildcard redirect URIs are refused, since QAuth compares redirect
+  URIs exactly. `--strict` exits with the new code 5 when something is
+  `unsupported` or `needs-operator`. Roles, groups, identity providers, client
+  scopes, mappers and users are reported, not converted yet.
 - **The ceremony app's device code screens** ([#661], ADR-020 §3, ADR-019
   Decision 6). The bundled ceremony app can now approve a device
   authorization. "Enter the code from your device" takes the code in one
@@ -162,8 +173,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   /account/v1-rc.1/security-log/{entryId}/report`); the sign-in the
   console's own token came from, by its `sid` or, once refreshed, its
   `auth_time`, is not reportable. The new password is asked
-  at every browser sign-in; `/auth/login` reads no `update_password`
-  ([#711]), so there a report ends the session but asks for nothing. An account with no
+  at every browser sign-in. An account with no
   address sees its log too. `user.signed_in` now names the session it
   started (`sid`) and when the person proved who they are
   (`authenticatedAt`), and `user.sign_in_failed` the refused step
@@ -460,8 +470,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   steps are the entry of [#661] above. The distributed reference deployment's proxy sends
   `/device` and `/device/status` to the web nodes.
 - **Developer tokens for scripts through an operator-listed CLI client**
-  ([#656], ADR-017 Decision 12). `POST /auth/login` is removed before 1.0, so
-  scripts get a supported way first: a public client on the code flow with
+  ([#656], ADR-017 Decision 12). `POST /auth/login` is removed ([#711]), and
+  this is what scripts use in its place: a public client on the code flow with
   PKCE and a loopback redirect, which the operator lists in the seed manifest
   with the developer API's audience and `management_api_access: true`. The
   script names the developer API's audience as the `resource` of its
@@ -473,8 +483,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   suspended. The consent screen shows at every sign-in through such a
   client, a remembered decision included, and `prompt=none` is answered
   with `consent_required`: any program on the machine could name a public
-  loopback client (draft-ietf-oauth-v2-1@17 §7.3.1). `POST /auth/logout`
-  still takes only the system client's token. The seed requires the
+  loopback client (draft-ietf-oauth-v2-1@17 §7.3.1). The seed requires the
   `authorization_code` grant and the developer API's audience with the
   flag, allows no grant but `authorization_code` and `refresh_token` beside
   it, and refuses it on an agent and a first-party client; only the seed
@@ -595,11 +604,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that switches it off answers `POST /oauth/register` with 403
   `access_denied` and leaves `registration_endpoint` out of discovery) and
   `registration.cimd.deniedDomains` (a denied host is refused whatever the
-  trust policy says, written with a trailing dot or without). The
-  password-only `POST /auth/login` refuses, as a wrong
-  password, the right password of an account the MFA policy asks a second
-  factor of. The admin API's realm gains `passkeyRelyingParty`
-  and `botChallenge`, read-only. **Upgrading:** the brute-force floor
+  trust policy says, written with a trailing dot or without). The admin
+  API's realm gains `passkeyRelyingParty` and `botChallenge`, read-only. **Upgrading:** the brute-force floor
   allows at most 100 attempts and a window and a lockout of at least 60
   seconds. The realm policy schema steps to `1-rc.4`, and the first boot
   moves a stored value past the floor to it; `FAILED_LOGIN_MAX_ATTEMPTS`
@@ -782,11 +788,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the sign-up, reset, MFA policy, breach list and required actions of the
   hosted sign-in apply to every realm, as does the disable of a password
   after 100 wrong attempts in a row.
-- **The emailed verification page's form posts to `POST /auth/verify/form`**
-  ([#709]). **Breaking.** It was `POST /ui/verify`. **Upgrading:** a proxy that splits the
-  auth server's roles sends the path to the `web` nodes. A page opened before
-  the upgrade answers `404` when submitted; opening the emailed link again
-  fixes it.
 - **An upstream provider starts at
   `GET /interaction/v1-rc.0/upstream/{type}/start`** ([#709]), and a sign-in
   or a wallet link no app started ends on
@@ -796,6 +797,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **The password routes under `/auth/`** ([#711], ADR-017 Decision 12).
+  **Breaking.** Sign-in, sign-up and email verification happen on the hosted
+  pages only, and these routes answer `404`:
+  - `POST /auth/login`: a person signs in at `/oauth/authorize`, the code
+    flow with PKCE; a script uses the CLI client ([#656]) or a service
+    account;
+  - `POST /auth/register`: `prompt=create` at `/oauth/authorize`, or "Create
+    account" on the hosted sign-in, while the realm's `accounts.allowSignUp`
+    is on and the client's `hosted_flows` name `register`;
+  - `GET /auth/verify` with its form (`POST /ui/verify` in 0.3.1),
+    `POST /auth/verify` and `POST /auth/resend-verification`: the hosted
+    pages mail an 8-digit code, and "Send a new code" mails another;
+  - `POST /auth/logout`: `/oauth/end-session` signs a browser out,
+    `POST /account/v1-rc.1/sessions/end-all` ends every session, and
+    `POST /oauth/revoke` revokes one token.
+
+  The developer portal's `/register` leads to the realm's hosted sign-up, and
+  its sign-in page links to it only while the realm offers one; its `/verify`
+  page is gone. The migration runner gives the portal's client the `register`
+  flow. The realm policies `bruteForce.*`,
+  `mail.verificationTokenExpirySeconds` and
+  `mail.invalidateExistingTokensOnResend` have no effect any more.
+  **Upgrading:** a verification link mailed before the upgrade answers `404`;
+  its owner signs in with their password and gets a code by mail. Run the
+  migration runner with its `SYSTEM_CLIENT_*` variables, or the portal's
+  sign-up is refused. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-password-routes-under-auth-are-gone)
+  has each step.
+
+- **Nine rate-limit keys of those routes** ([#711]). **Breaking.**
+  `VERIFICATION_RATE_LIMIT`, `VERIFICATION_RATE_WINDOW`,
+  `RESEND_VERIFICATION_RATE_LIMIT`, `RESEND_VERIFICATION_RATE_WINDOW`,
+  `RESEND_VERIFICATION_EMAIL_LIMIT`, `RESEND_VERIFICATION_EMAIL_WINDOW`,
+  `RESEND_VERIFICATION_MIN_INTERVAL`, `LOGOUT_RATE_LIMIT` and
+  `LOGOUT_RATE_WINDOW`. **Upgrading:** take them out of the environment,
+  whatever their value, also out of a `docker-compose.yml` copied from an
+  earlier release, which sets all nine; the server does not start while one
+  is set.
+- **The metric `qauth_login_attempts_total`**, the `authEvent` log lines and
+  the `password` value of `grant_type` on `qauth_tokens_issued_total`
+  ([#711]). **Breaking.** **Upgrading:** alert on the
+  `urn:qauth:event:user.sign_in_failed:v1-rc.0` event instead, through the
+  OpenTelemetry export, a webhook or the admin API.
 - **The auth server's pages under `/ui/`** ([#709], ADR-019 Decision 5).
   **Breaking.** Gone are
   `/ui/login`, `/ui/consent`, `/ui/resume/{handle}`, the passkey,
@@ -947,6 +991,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for domutils 4. es-toolkit 1.53.1 fixes GHSA-mc5p-3gj7-h877, code injection
   through its `template()`; only commitlint, development tooling that does
   not call it, held an older copy.
+
+### Fixed
+
+- **A split deployment's `web` nodes mail their codes** ([#711], ADR-019
+  Decisions 8 and 9). The `web` role serves the hosted sign-up, sign-in and
+  password reset, but could not read a realm's SMTP password or Resend API
+  key: each code failed with "`mail.smtp.password` is not set", unless the
+  process held the `api` or `signer` role too. Its database user may now read
+  `realm_secrets`, which holds ciphertext, and the signer opens a mail secret
+  for it, as it already allowed. **Upgrading:** the migration runner gives the
+  grant to the roles' database users it is told of. A deployment that grants
+  by hand runs
+  `GRANT SELECT ON TABLE "realm_secrets" TO <web_role>;` before the new
+  version starts.
 
 ## [0.3.1] - 2026-12-17
 
@@ -9442,6 +9500,7 @@ It adds migrations 0068 and 0069.
 [#1323]: https://github.com/qauth-labs/qauth/issues/1323
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
+[#1337]: https://github.com/qauth-labs/qauth/issues/1337
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 

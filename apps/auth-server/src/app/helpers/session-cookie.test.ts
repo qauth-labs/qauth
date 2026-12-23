@@ -33,24 +33,19 @@ import {
   findWalletFlowBinder,
   generateCsrfToken,
   generateDeviceId,
-  LOGIN_CSRF_COOKIE_NAME,
   readCookie,
   readDeviceCookie,
   readSessionCookie,
-  readSessionCookieAtSigner,
   readWalletFlowBindings,
   SESSION_COOKIE_MAX_SESSIONS,
   SESSION_COOKIE_NAME,
   sessionCookieHeader,
   setDeviceCookie,
-  setLoginCsrfCookie,
   setSessionCookie,
   setWalletFlowCookie,
   signSessionCookie,
   signSessionCookieContents,
-  verifyLoginCsrfCookie,
   verifySessionCookie,
-  verifySessionCookieAtSigner,
   WALLET_FLOW_COOKIE_NAME,
 } from './session-cookie';
 
@@ -208,7 +203,7 @@ describe('session cookie: signing and verification (#493)', () => {
 
   it('refuses another signed cookie of the same realm presented as the session cookie', async () => {
     const { reply, cookies } = captureReply();
-    await setLoginCsrfCookie(fastify, reply, REALM_A, generateCsrfToken());
+    await setDeviceCookie(fastify, reply, REALM_A, generateDeviceId());
 
     expect(await verifySessionCookie(fastify, REALM_A, valueOf(cookies[0]))).toBeNull();
   });
@@ -306,58 +301,6 @@ describe('session cookie: key rotation (#493)', () => {
     vi.setSystemTime(Date.now() + 61_000);
 
     expect(await verifySessionCookie(fastify, REALM_A, before)).toBeNull();
-  });
-});
-
-describe('session cookie: checked by the signer (#497)', () => {
-  /** A process that holds no cookie key: it may only ask the signer to check a MAC. */
-  const checker = () => ({ signer: { verifyCookieMac: signer.verifyCookieMac } });
-
-  it('agrees with the check made with the cookie keys, and reads none of them', async () => {
-    const value = await signSessionCookie(fastify, { sid: SID, realmId: REALM_A });
-    signer.getCookieSecrets.mockClear();
-    const [kid, payload, mac] = value.split('.');
-    const flipFirst = (text: string) => `${text.startsWith('A') ? 'B' : 'A'}${text.slice(1)}`;
-
-    expect(await verifySessionCookieAtSigner(checker(), REALM_A, value)).toBe(SID);
-    expect(signer.verifyCookieMac).toHaveBeenCalledWith('local', {
-      realmId: REALM_A,
-      cookieName: SESSION_COOKIE_NAME,
-      kid,
-      payload,
-      mac,
-    });
-    for (const refused of [
-      `${kid}.${payload}.${flipFirst(mac)}`,
-      `${kid}.${sessionPayload({ s: ['x'], a: 'x' })}.${mac}`,
-    ]) {
-      expect(await verifySessionCookieAtSigner(checker(), REALM_A, refused)).toBeNull();
-    }
-    expect(await verifySessionCookieAtSigner(checker(), REALM_B, value)).toBeNull();
-    expect(signer.getCookieSecrets).not.toHaveBeenCalled();
-  });
-
-  it('verifies a cookie of the previous key after a rotation', async () => {
-    const before = await signSessionCookie(fastify, { sid: SID, realmId: REALM_A });
-    signer.rotate(REALM_A);
-    expect(await verifySessionCookieAtSigner(checker(), REALM_A, before)).toBe(SID);
-  });
-
-  it('asks nothing for a value that cannot be a signed cookie', async () => {
-    for (const malformed of [undefined, null, '', 'a.b', 'a.b.c.d', `kid..${'A'.repeat(43)}`]) {
-      expect(await verifySessionCookieAtSigner(checker(), REALM_A, malformed)).toBeNull();
-    }
-    const long = `kid.${'p'.repeat(4097)}.${'A'.repeat(43)}`;
-    expect(await verifySessionCookieAtSigner(checker(), REALM_A, long)).toBeNull();
-    expect(signer.verifyCookieMac).not.toHaveBeenCalled();
-  });
-
-  it('throws when the signer cannot check it: an unreachable signer is not an invalid cookie', async () => {
-    const value = await signSessionCookie(fastify, { sid: SID, realmId: REALM_A });
-    signer.verifyCookieMac.mockRejectedValueOnce(new TemporarilyUnavailableError(60));
-    await expect(verifySessionCookieAtSigner(checker(), REALM_A, value)).rejects.toBeInstanceOf(
-      TemporarilyUnavailableError
-    );
   });
 });
 
@@ -474,20 +417,6 @@ describe('session cookie: several accounts on one browser (#548)', () => {
       RangeError
     );
   });
-
-  it('returns every session when the signer checks the MAC', async () => {
-    const value = await signSessionCookieContents(fastify, REALM_A, {
-      sessionIds: [SIDS[0], SIDS[1]],
-      activeSessionId: SIDS[1],
-    });
-    const checker = { signer: { verifyCookieMac: signer.verifyCookieMac } };
-
-    expect(await readSessionCookieAtSigner(checker, REALM_A, value)).toEqual({
-      sessionIds: [SIDS[0], SIDS[1]],
-      activeSessionId: SIDS[1],
-    });
-    expect(await verifySessionCookieAtSigner(checker, REALM_A, value)).toBe(SIDS[1]);
-  });
 });
 
 describe('session cookie: the Set-Cookie header (#493)', () => {
@@ -550,36 +479,6 @@ describe('session cookie: the Set-Cookie header (#493)', () => {
     clearSessionCookie(reply);
 
     expect(cookies[0]).toBe(`${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
-  });
-});
-
-describe('login-CSRF cookie (#493)', () => {
-  it('is signed with the realm cookie key and verifies only in its realm', async () => {
-    const token = generateCsrfToken();
-    const { reply, cookies } = captureReply();
-    await setLoginCsrfCookie(fastify, reply, REALM_A, token);
-
-    const value = valueOf(cookies[0]);
-    expect(value.split('.')).toEqual([(await currentKey(REALM_A)).kid, token, expect.any(String)]);
-    expect(cookies[0]).toContain(`${LOGIN_CSRF_COOKIE_NAME}=`);
-    expect(cookies[0]).toContain('Max-Age=3600');
-    expect(cookies[0]).not.toMatch(/Domain=/i);
-    expect(await verifyLoginCsrfCookie(fastify, REALM_A, value)).toBe(token);
-    expect(await verifyLoginCsrfCookie(fastify, REALM_B, value)).toBeNull();
-  });
-
-  it('refuses a session cookie presented as the login-CSRF cookie', async () => {
-    const value = await signSessionCookie(fastify, { sid: SID, realmId: REALM_A });
-
-    expect(await verifyLoginCsrfCookie(fastify, REALM_A, value)).toBeNull();
-  });
-
-  it('refuses a tampered token', async () => {
-    const { reply, cookies } = captureReply();
-    await setLoginCsrfCookie(fastify, reply, REALM_A, generateCsrfToken());
-    const [kid, , mac] = valueOf(cookies[0]).split('.');
-
-    expect(await verifyLoginCsrfCookie(fastify, REALM_A, `${kid}.forged.${mac}`)).toBeNull();
   });
 });
 
@@ -675,9 +574,9 @@ describe('device cookie (#689)', () => {
     expect(
       await readDeviceCookie(fastify, presenting(`${kid}.${generateDeviceId()}.${mac}`), REALM_A)
     ).toBeNull();
-    // The login-CSRF cookie's signature names its own cookie.
-    const csrf = signByHand(key, LOGIN_CSRF_COOKIE_NAME, REALM_A, generateDeviceId());
-    expect(await readDeviceCookie(fastify, presenting(csrf), REALM_A)).toBeNull();
+    // The wallet-flow cookie's signature names its own cookie.
+    const borrowed = signByHand(key, WALLET_FLOW_COOKIE_NAME, REALM_A, generateDeviceId());
+    expect(await readDeviceCookie(fastify, presenting(borrowed), REALM_A)).toBeNull();
     // Signed as the device cookie, but not an id the server makes.
     const short = signByHand(key, DEVICE_COOKIE_NAME, REALM_A, 'not-a-device-id');
     expect(await readDeviceCookie(fastify, presenting(short), REALM_A)).toBeNull();

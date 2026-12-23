@@ -1,3 +1,4 @@
+import { clientAllowsHostedFlow, hostedFlowsSchema } from '@qauth-labs/shared-validation';
 import { describe, expect, it } from 'vitest';
 
 import { manifestSchema } from '../../scripts/seed-manifest';
@@ -222,6 +223,16 @@ describe('systemClientColumns (#710)', () => {
       audience: ['urn:qauth:aud:developer:v1-rc.0'],
       postLogoutRedirectUris: ['https://portal.example.com/login'],
     });
+  });
+
+  // #711: the portal's "Create account" starts the realm's hosted sign-up.
+  it('lets the portal start the hosted sign-up, in the form the authorization endpoint reads', () => {
+    const columns = systemClientColumns(
+      systemClientSpecSchema.parse({ redirect_uris: [CALLBACK], jwks: JWKS })
+    );
+    expect(columns.hostedFlows).toEqual(['register']);
+    expect(hostedFlowsSchema.safeParse(columns.hostedFlows).success).toBe(true);
+    expect(clientAllowsHostedFlow(columns, 'register')).toBe(true);
   });
 
   it("registers the sign-in page once on each callback's origin", () => {

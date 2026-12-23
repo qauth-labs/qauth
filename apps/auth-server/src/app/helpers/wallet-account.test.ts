@@ -662,7 +662,7 @@ describe('resolveWalletAccount — the refusals, none of which writes anything',
   });
 
   it('does not let a stranger’s password registration on the identifier lock the wallet owner out (ANT-2026-B5IYOGYF)', async () => {
-    // `POST /auth/register` is anonymous and the credential unique index is per
+    // Sign-up is open to anyone and the credential unique index is per
     // provider type, so anyone can add a password row on the identifier a
     // wallet-only account enrolled under. That unbound row must not veto the
     // account that holds the proof.

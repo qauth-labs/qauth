@@ -1,3 +1,4 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -9,14 +10,19 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  CookieJar,
   decodeJwtClaims,
+  developerPortalToken,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  type InteractionAnswerResult,
+  interactionIdOf,
   type PemKeyPair,
   provisionRealmKeys,
   realmKeyProvisioner,
@@ -144,14 +150,26 @@ describe('the paired sandbox realm (#554)', () => {
     return world;
   }
 
-  /** `/auth/login` at `host`. */
-  function login(app: FastifyInstance, host: string, email: string) {
-    return app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      headers: { host },
-      payload: { email, password: E2E_PASSWORD },
-    });
+  /** The answer of the password step of a sign-in on the hosted pages of `host`. */
+  async function signIn(
+    app: FastifyInstance,
+    host: string,
+    email: string
+  ): Promise<InteractionAnswerResult> {
+    const send: NonNullable<Parameters<typeof answerPasswordSignIn>[4]> = async (jar, options) => {
+      const response = await app.inject({
+        ...options,
+        headers: { ...options.headers, host, origin: `https://${host}` },
+      });
+      jar.absorb(response.headers['set-cookie']);
+      return response;
+    };
+    const jar = new CookieJar();
+    const opened = await send(jar, { method: 'GET', url: '/device' });
+    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+    const response = await answerPasswordSignIn(app, browser, email, E2E_PASSWORD, send);
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json();
   }
 
   /** The `kid`s of the JWKS at `host`. */
@@ -226,18 +244,17 @@ describe('the paired sandbox realm (#554)', () => {
     const { app } = await setUp();
     await registerPasswordAccount(app, ALICE, E2E_PASSWORD, { host: HOST_LIVE });
 
-    const atSandbox = await login(app, HOST_SANDBOX, ALICE);
-    expect(atSandbox.statusCode, atSandbox.body).toBe(401);
-    const atLive = await login(app, HOST_LIVE, ALICE);
-    expect(atLive.statusCode, atLive.body).toBe(200);
+    expect(await signIn(app, HOST_SANDBOX, ALICE)).toMatchObject({
+      result: 'step',
+      interaction: { step: stepUrn('password'), error: 'invalid_credentials' },
+    });
+    expect(await signIn(app, HOST_LIVE, ALICE)).toMatchObject({ result: 'redirect' });
   });
 
   it("refuses a sandbox token at the live realm's guard: its issuer and its keys are the sandbox's", async () => {
     const { app } = await setUp();
-    await registerPasswordAccount(app, BOB, E2E_PASSWORD, { host: HOST_SANDBOX });
-    const signedIn = await login(app, HOST_SANDBOX, BOB);
-    expect(signedIn.statusCode, signedIn.body).toBe(200);
-    const token = signedIn.json<{ access_token: string }>().access_token;
+    const userId = await registerPasswordAccount(app, BOB, E2E_PASSWORD, { host: HOST_SANDBOX });
+    const token = await developerPortalToken(app, userId, { host: HOST_SANDBOX });
     expect(decodeJwtClaims(token)['iss']).toBe(`https://${HOST_SANDBOX}`);
 
     // The token is good in the sandbox...
@@ -261,10 +278,8 @@ describe('the paired sandbox realm (#554)', () => {
 
   it("refuses, at the live realm's guard, a token of the live realm's own key that names the sandbox's issuer", async () => {
     const { app, liveTokenKey } = await setUp();
-    await registerPasswordAccount(app, CAROL, E2E_PASSWORD, { host: HOST_LIVE });
-    const signedIn = await login(app, HOST_LIVE, CAROL);
-    expect(signedIn.statusCode, signedIn.body).toBe(200);
-    const token = signedIn.json<{ access_token: string }>().access_token;
+    const userId = await registerPasswordAccount(app, CAROL, E2E_PASSWORD, { host: HOST_LIVE });
+    const token = await developerPortalToken(app, userId, { host: HOST_LIVE });
 
     // The live realm's token, signed again with the live realm's own key: the
     // same header and claims, `iss` alone set to the value given.

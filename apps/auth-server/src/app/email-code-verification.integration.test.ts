@@ -21,6 +21,7 @@ import {
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
+  registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -31,9 +32,9 @@ import { leavePageTarget } from '../testing/leave-page';
  * ADR-017 Decisions 5, 7 and 8; `graphs/flows/core/account-verification`).
  *
  * Each test boots the real auth server, with the real sign-in engine, the
- * failure ladder, the send caps and the event store, registers an account
- * through `POST /auth/register` and leaves it unverified, and signs it in
- * through the Interaction API with plain form posts. The mailed code is read
+ * failure ladder, the send caps and the event store, writes a password account
+ * whose address is unverified, and signs it in through the Interaction API
+ * with plain form posts. The mailed code is read
  * off the realm's mail service. It proves the issue's integration criteria:
  * an unverified account gets the email_code step after its correct password,
  * under the realm's gate (with it off, since 2026-11-08, the account signs in
@@ -210,40 +211,14 @@ describe('the inline verification of an account (#638, real containers)', () => 
   }
 
   /**
-   * `POST /auth/register` of {@link EMAIL}, the account left unverified, and
-   * the client with the user's stored consent. The registration's link mail
-   * goes out off the request path: it is waited for, so none is still being
-   * sent when the next test empties the database.
+   * An account of {@link EMAIL}, its address unverified, and the client with
+   * the user's stored consent.
    */
   async function registerUnverified(): Promise<string> {
-    const emailService = app().emailService;
-    const original = emailService.sendVerificationEmail;
-    let mailed = false;
-    emailService.sendVerificationEmail = async (realm, to, token, link, options) => {
-      if (to === EMAIL) mailed = true;
-      return original.call(emailService, realm, to, token, link, options);
-    };
-    try {
-      const response = await app().inject({
-        method: 'POST',
-        url: '/auth/register',
-        payload: { email: EMAIL, password: E2E_PASSWORD },
-      });
-      expect(response.statusCode, response.body).toBe(202);
-      const deadline = Date.now() + 5_000;
-      while (!mailed && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-    } finally {
-      emailService.sendVerificationEmail = original;
-    }
+    const userId = await registerPasswordAccount(app(), EMAIL, E2E_PASSWORD, {
+      emailVerified: false,
+    });
     const id = await realmId();
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      id,
-      'password',
-      EMAIL
-    );
-    if (!credential) throw new Error('the registration left no password credential');
     const client = await app().repositories.oauthClients.create({
       realmId: id,
       clientId: AUTHORIZE_REQUEST.client_id,
@@ -257,11 +232,8 @@ describe('the inline verification of an account (#638, real containers)', () => 
       requirePkce: true,
       provisionedByOperator: true,
     });
-    await app().repositories.oauthConsents.upsertGrant(id, credential.userId, client.id, [
-      'openid',
-      'email',
-    ]);
-    return credential.userId;
+    await app().repositories.oauthConsents.upsertGrant(id, userId, client.id, ['openid', 'email']);
+    return userId;
   }
 
   /** Whether {@link EMAIL}'s password credential says its address is verified. */

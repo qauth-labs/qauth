@@ -108,7 +108,9 @@ describe('OIDC Core 1.0 §3.1 — the authorization code flow end to end, with P
 
   beforeAll(async () => {
     const session = await newBrowser();
-    issued = await issueCode(session);
+    // `prompt=consent` shows the consent step to an account that allowed the
+    // client before, as the run's account did.
+    issued = await issueCode(session, { prompt: 'consent' });
     const response = await exchangeCode(issued);
     tokenHeaders = response.headers;
     tokens = await readTokenResponse(response);

@@ -1,9 +1,12 @@
+import { randomBytes } from 'node:crypto';
+
 import { expect } from 'vitest';
 
 import { serverPath } from '../config';
 import { CookieJar, formBody, parseForms } from './browser';
-import { answerInteraction, interactionIdOf } from './interaction';
-import type { PkcePair } from './pkce';
+import { answerInteraction, type InteractionAccount, interactionIdOf } from './interaction';
+import { waitForSignUpCode, waitForVerificationToken } from './mail';
+import { createPkcePair, type PkcePair } from './pkce';
 
 /**
  * The HTTP calls the upgrade test makes, written against what every release
@@ -11,10 +14,31 @@ import type { PkcePair } from './pkce';
  * with the method, the path and the body the server sent, so a CI log names
  * the request that broke.
  *
- * Where releases differ, the helper accepts each release's answer. Registration
- * answers 202 with no user, so the user id comes from the login token's `sub`,
- * never from the registration.
+ * Where releases differ, the helper accepts each release's answer. No
+ * registration names the user it makes, so the user id comes from the
+ * developer token's `sub`, never from the registration.
+ *
+ * The largest difference is #711, which removed the `/auth/register`,
+ * `/auth/verify` and `/auth/login` routes. A baseline from before it has them
+ * and has neither hosted sign-up nor a client that may get a developer token;
+ * a server from after it answers them with 404. So {@link createAccount} and
+ * {@link passwordLogin} try the old route first, and on its 404 use the hosted
+ * steps with the client of `seed/clients.json`.
  */
+
+/**
+ * The public client of `seed/clients.json`, which the script seeds once a
+ * server without the legacy routes is up: it may start a sign-up and get a
+ * developer API token.
+ */
+const CLI_CLIENT = {
+  clientId: 'upgrade-cli',
+  /** Port 9 (discard) never answers: the test reads the redirect. */
+  redirectUri: 'http://127.0.0.1:9/upgrade-test/cli-callback',
+} as const;
+
+/** The audience of the developer API. */
+const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
 
 /** A client the developer created through `POST /api/clients`. */
 export interface CreatedClient {
@@ -96,45 +120,115 @@ function basicAuthorization(clientId: string, clientSecret: string): string {
   return `Basic ${Buffer.from(`${encode(clientId)}:${encode(clientSecret)}`).toString('base64')}`;
 }
 
-/** `POST /auth/register`: a new password account. */
-export async function register(baseUrl: string, email: string, password: string): Promise<void> {
-  const response = await fetch(serverPath(baseUrl, '/auth/register'), {
+function postJson(baseUrl: string, path: string, body: unknown): Promise<Response> {
+  return fetch(serverPath(baseUrl, path), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify(body),
   });
-  await readJson('POST /auth/register', response, [202]);
 }
 
 /**
- * `POST /auth/verify`: confirm an address with the token from the
- * verification mail and the account's password, which every release since the
- * first baseline requires.
+ * An authorization code of {@link CLI_CLIENT}, and the verifier that redeems
+ * it.
  */
-export async function verifyEmail(baseUrl: string, token: string, password: string): Promise<void> {
-  const response = await fetch(serverPath(baseUrl, '/auth/verify'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token, password }),
+async function cliAuthorization(
+  options: Pick<
+    AuthorizeOptions,
+    'baseUrl' | 'email' | 'password' | 'scope' | 'resource' | 'prompt' | 'mailedCode'
+  >
+): Promise<{ readonly code: string; readonly verifier: string }> {
+  const pkce = createPkcePair();
+  const { code } = await authorizeInBrowser({
+    ...options,
+    ...CLI_CLIENT,
+    pkce,
+    state: randomBytes(16).toString('base64url'),
+    nonce: randomBytes(16).toString('base64url'),
   });
-  await readJson('POST /auth/verify', response, [200]);
+  return { code, verifier: pkce.verifier };
 }
 
-/** `POST /auth/login`: the password sign-in that returns the developer's management token. */
+/**
+ * A new password account with a verified address, made the way the server
+ * offers.
+ *
+ * `POST /auth/register` answers 202, and the mailed link's token goes to
+ * `POST /auth/verify` with the password, which every release that has the
+ * route requires. From #711 on it answers 404: there, the hosted sign-up
+ * (`prompt=create`) asks for the address, the mailed code and the password.
+ */
+export async function createAccount(
+  baseUrl: string,
+  mailUrl: string,
+  email: string,
+  password: string
+): Promise<void> {
+  const response = await postJson(baseUrl, '/auth/register', { email, password });
+  if (response.status === 404) {
+    await response.body?.cancel();
+    await cliAuthorization({
+      baseUrl,
+      email,
+      password,
+      scope: 'openid',
+      prompt: 'create',
+      mailedCode: () => waitForSignUpCode(mailUrl, email),
+    });
+    return;
+  }
+  await readJson('POST /auth/register', response, [202]);
+  const token = await waitForVerificationToken(mailUrl, email);
+  await readJson(
+    'POST /auth/verify',
+    await postJson(baseUrl, '/auth/verify', { token, password }),
+    [200]
+  );
+}
+
+/**
+ * Sign in with the password, for the developer API's access token.
+ *
+ * `POST /auth/login` returns one. From #711 on it answers 404: there, the
+ * token comes from the code flow of a client the operator listed for the
+ * developer API, with that API as the `resource` (RFC 8707).
+ */
 export async function passwordLogin(
   baseUrl: string,
   email: string,
   password: string
 ): Promise<{ readonly accessToken: string; readonly userId: string }> {
-  const response = await fetch(serverPath(baseUrl, '/auth/login'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  const body = await readJson(`POST /auth/login as ${email}`, response, [200]);
-  const accessToken = stringField('POST /auth/login', body, 'access_token');
+  const response = await postJson(baseUrl, '/auth/login', { email, password });
+  let accessToken: string;
+  if (response.status === 404) {
+    await response.body?.cancel();
+    const { code, verifier } = await cliAuthorization({
+      baseUrl,
+      email,
+      password,
+      scope: 'openid qauth:developer:read qauth:developer:write',
+      resource: DEVELOPER_AUDIENCE,
+    });
+    const label = `POST /oauth/token (${CLI_CLIENT.clientId}) as ${email}`;
+    const exchanged = await fetch(serverPath(baseUrl, '/oauth/token'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: CLI_CLIENT.redirectUri,
+        code_verifier: verifier,
+        client_id: CLI_CLIENT.clientId,
+        resource: DEVELOPER_AUDIENCE,
+      }),
+    });
+    ({ accessToken } = tokenSet(label, await readJson(label, exchanged, [200])));
+  } else {
+    const body = await readJson(`POST /auth/login as ${email}`, response, [200]);
+    accessToken = stringField('POST /auth/login', body, 'access_token');
+  }
   const sub = jwtClaims(accessToken)['sub'];
-  expect(typeof sub, 'the login token carries the user id as sub').toBe('string');
+  expect(typeof sub, 'the developer token carries the user id as sub').toBe('string');
   return { accessToken, userId: sub as string };
 }
 
@@ -174,6 +268,21 @@ export interface AuthorizationResult {
   readonly consented: boolean;
 }
 
+/** An authorization request, and the person who answers what it leads to. */
+export interface AuthorizeOptions extends InteractionAccount {
+  readonly baseUrl: string;
+  readonly clientId: string;
+  readonly redirectUri: string;
+  readonly scope: string;
+  /** The resource server the token is for (RFC 8707). */
+  readonly resource?: string;
+  /** `create` asks for a sign-up. */
+  readonly prompt?: string;
+  readonly pkce: PkcePair;
+  readonly state: string;
+  readonly nonce: string;
+}
+
 /**
  * The authorization code flow with PKCE (RFC 7636), driven as a browser would:
  * follow each redirect, sign in, allow, and stop at the client's redirect URI.
@@ -184,17 +293,7 @@ export interface AuthorizationResult {
  * the page with a password field, and allowed on the page with a
  * `decision=allow` button.
  */
-export async function authorizeInBrowser(options: {
-  readonly baseUrl: string;
-  readonly clientId: string;
-  readonly redirectUri: string;
-  readonly scope: string;
-  readonly email: string;
-  readonly password: string;
-  readonly pkce: PkcePair;
-  readonly state: string;
-  readonly nonce: string;
-}): Promise<AuthorizationResult> {
+export async function authorizeInBrowser(options: AuthorizeOptions): Promise<AuthorizationResult> {
   const jar = new CookieJar();
   const query = new URLSearchParams({
     response_type: 'code',
@@ -205,6 +304,8 @@ export async function authorizeInBrowser(options: {
     nonce: options.nonce,
     code_challenge: options.pkce.challenge,
     code_challenge_method: options.pkce.method,
+    ...(options.resource === undefined ? {} : { resource: options.resource }),
+    ...(options.prompt === undefined ? {} : { prompt: options.prompt }),
   });
   let url = `${serverPath(options.baseUrl, '/oauth/authorize')}?${query}`;
   let method = 'GET';

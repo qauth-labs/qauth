@@ -11,7 +11,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -88,7 +88,6 @@ describe('client secret rotation with two active secrets (#606, real containers)
       {
         ...baseEnvironment(infra, jwt),
         JWT_ISSUER: origin,
-        REGISTRATION_RATE_LIMIT: '10000',
         REGISTER_CLIENT_RATE_LIMIT: '10000',
       },
       { logStream: { write: (line) => logged.push(line) }, logLevel: 'debug' }
@@ -127,17 +126,11 @@ describe('client secret rotation with two active secrets (#606, real containers)
     readonly token: string;
   }
 
-  /** A verified account, signed in through `/auth/login` as the portal signs in. */
+  /** A verified account, with the developer portal's token for it. */
   async function developer(): Promise<Developer> {
     const email = `secrets-${++accounts}-${Date.now()}@example.com`;
     const userId = await registerPasswordAccount(app(), email);
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    return { userId, email, token: login.json<{ access_token: string }>().access_token };
+    return { userId, email, token: await developerPortalToken(app(), userId) };
   }
 
   interface Machine {

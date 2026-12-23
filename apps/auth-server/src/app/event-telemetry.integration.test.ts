@@ -7,13 +7,18 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  CookieJar,
   E2E_PASSWORD,
+  E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
+  pkcePair,
   registerPasswordAccount,
   REQUIRED_TEST_ENVIRONMENT,
   resetE2eState,
@@ -197,8 +202,52 @@ function telemetryOf(app: FastifyInstance) {
   return app.eventTelemetry;
 }
 
+const CLIENT_ID = 'event-telemetry-app';
+const REDIRECT_URI = 'https://client.example.com/callback';
+
+/** The app the suite's sign-ins are for, so their events name a client. */
+async function createClient(app: FastifyInstance): Promise<void> {
+  const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
+  if (!realm) throw new Error('default realm missing');
+  await app.repositories.oauthClients.create({
+    realmId: realm.id,
+    clientId: CLIENT_ID,
+    clientSecretHash: 'unused-public-client',
+    tokenEndpointAuthMethod: 'none',
+    name: 'Event telemetry app',
+    redirectUris: [REDIRECT_URI],
+    scopes: ['openid'],
+    grantTypes: ['authorization_code'],
+    enabled: true,
+    requirePkce: true,
+    provisionedByOperator: true,
+  });
+}
+
+/** Sign in on the hosted pages for the app, in a new browser: the password step's answer. */
 async function signIn(app: FastifyInstance, email: string, password = E2E_PASSWORD) {
-  return app.inject({ method: 'POST', url: '/auth/login', payload: { email, password } });
+  const jar = new CookieJar();
+  const authorized = await app.inject({
+    method: 'GET',
+    url: `/oauth/authorize?${new URLSearchParams({
+      response_type: 'code',
+      client_id: CLIENT_ID,
+      redirect_uri: REDIRECT_URI,
+      scope: 'openid',
+      state: 'telemetry-state',
+      code_challenge: pkcePair().challenge,
+      code_challenge_method: 'S256',
+    }).toString()}`,
+  });
+  jar.absorb(authorized.headers['set-cookie']);
+  const browser = { jar, interactionId: interactionIdOf(authorized, 'the authorization request') };
+  return answerPasswordSignIn(app, browser, email, password);
+}
+
+/** Check that `answer` finished its sign-in. */
+function expectSignedIn(answer: Awaited<ReturnType<typeof signIn>>): void {
+  expect(answer.statusCode, answer.body).toBe(200);
+  expect(answer.json()).toMatchObject({ result: 'redirect' });
 }
 
 describe('events as OpenTelemetry log records (real containers)', () => {
@@ -247,15 +296,19 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     );
     const { app } = booted;
     await resetE2eState(app);
+    await createClient(app);
     await telemetryOf(app).forceFlush();
     receiver.records.length = 0;
 
     const email = `otel-${randomUUID()}@example.com`;
     const userId = await registerPasswordAccount(app, email);
     const login = await signIn(app, email);
-    expect(login.statusCode).toBe(200);
+    expectSignedIn(login);
     const refused = await signIn(app, email, 'not-the-password-of-this-account');
-    expect(refused.statusCode).toBe(401);
+    expect(refused.json()).toMatchObject({
+      result: 'step',
+      interaction: { error: 'invalid_credentials' },
+    });
     await telemetryOf(app).forceFlush();
 
     // One record per committed event, no more and no fewer.
@@ -273,7 +326,7 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     const record = receiver.records.find((r) => r.attributes['qauth.event.id'] === signedIn.id);
     if (record === undefined) throw new Error('the sign-in event was not exported');
     expect(signedIn.subject_id).toBe(userId);
-    expect(signedIn.client_id).not.toBeNull();
+    expect(signedIn.client_id).toBe(CLIENT_ID);
     expect(signedIn.request_id).toBe(login.headers['x-request-id']);
     expect(record.attributes).toEqual({
       'qauth.event.id': signedIn.id,
@@ -333,16 +386,17 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     );
     const { app } = booted;
     await resetE2eState(app);
+    await createClient(app);
     const telemetry = telemetryOf(app);
     expect(telemetry.maxQueueSize).toBe(4);
 
-    // The registration's events go out first and their export hangs.
+    // The first sign-in's events go out first and their export hangs.
     const email = `otel-${randomUUID()}@example.com`;
     await registerPasswordAccount(app, email);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const started = Date.now();
       const login = await signIn(app, email);
-      expect(login.statusCode).toBe(200);
+      expectSignedIn(login);
       expect(Date.now() - started).toBeLessThan(exporterTimeout);
       expect(telemetry.queueLength).toBeLessThanOrEqual(4);
     }
@@ -364,7 +418,7 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     await eventually(async () => (await dropped(app, 'export_failed')) > 0, exporterTimeout * 3);
     expect(telemetry.queueLength).toBeLessThanOrEqual(4);
     // Every event is still in the store: the event API's route never depended on this one.
-    expect((await storedEvents(app)).length).toBeGreaterThanOrEqual(24);
+    expect((await storedEvents(app)).length).toBeGreaterThanOrEqual(23);
   }, 60_000);
 
   it('with nothing listening at the endpoint, requests still succeed and the refused batches are counted', async () => {
@@ -379,11 +433,11 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     );
     const { app } = booted;
     await resetE2eState(app);
+    await createClient(app);
 
     const email = `otel-${randomUUID()}@example.com`;
     await registerPasswordAccount(app, email);
-    const login = await signIn(app, email);
-    expect(login.statusCode).toBe(200);
+    expectSignedIn(await signIn(app, email));
 
     await eventually(async () => (await dropped(app, 'export_failed')) > 0, 10_000);
     expect(telemetryOf(app).queueLength).toBeLessThanOrEqual(telemetryOf(app).maxQueueSize);
@@ -393,10 +447,11 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     booted = await bootAuthServer(environment({}));
     const { app } = booted;
     await resetE2eState(app);
+    await createClient(app);
 
     const email = `otel-${randomUUID()}@example.com`;
     await registerPasswordAccount(app, email);
-    expect((await signIn(app, email)).statusCode).toBe(200);
+    expectSignedIn(await signIn(app, email));
 
     expect(app.eventTelemetry).toBeUndefined();
     expect(Object.hasOwn(app.db, 'transaction')).toBe(false);

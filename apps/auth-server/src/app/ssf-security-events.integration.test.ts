@@ -31,7 +31,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -40,6 +40,7 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { SIGNER_LISTENER } from '../testing/service-role-env';
+import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
 import type { ServiceRole } from './service-roles';
 
 /**
@@ -149,11 +150,6 @@ const DELIVERY_SIGNER = 'qauth_ssfsec_delivery_signer';
  */
 const DEPLOYMENT_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
   SSF_TRANSMITTER_ENABLED: 'true',
-  // Every request comes from one address, and the suite registers and signs
-  // in more accounts than the per-address defaults allow.
-  REGISTRATION_RATE_LIMIT: '100',
-  LOGIN_RATE_LIMIT: '100',
-  VERIFICATION_RATE_LIMIT: '100',
   EVENT_DELIVERY_RETRY_INITIAL_DELAY: '1',
   EVENT_DELIVERY_RETRY_MAX_DELAY: '2',
 });
@@ -416,7 +412,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
       );
     }
 
-    /** A verified user, consented to `clientRowId` when given, and the portal token `/auth/login` gives them. */
+    /** A verified user, consented to `clientRowId` when given, and the token the developer portal holds for them. */
     async function newUser(app: FastifyInstance, realmId: string, consentTo?: string) {
       const email = `ssf-${randomUUID()}@example.test`;
       const userId = await registerPasswordAccount(app, email);
@@ -426,13 +422,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
           : await app.repositories.oauthConsents.upsertGrant(realmId, userId, consentTo, [
               'openid',
             ]);
-      const login = await app.inject({
-        method: 'POST',
-        url: '/auth/login',
-        payload: { email, password: E2E_PASSWORD },
-      });
-      expect(login.statusCode, login.body).toBe(200);
-      return { userId, consent, token: login.json<{ access_token: string }>().access_token };
+      return { userId, consent, token: await developerPortalToken(app, userId) };
     }
 
     /** The SETs a receiver server got, verified with the keys at the metadata's `jwks_uri`. */
@@ -513,12 +503,22 @@ describe.each<Deployment>(['one process', 'split roles'])(
       expect(added.statusCode, added.body).toBe(200);
       await fanOutStarted(realmId);
 
-      const logout = await app.inject({
+      // "Sign out everywhere", as the account console's backend asks for it.
+      const accountToken = await app.jwtUtils.signAccessToken(
+        { id: realmId },
+        {
+          sub: user.userId,
+          clientId: 'account-console',
+          aud: API_FAMILY_AUDIENCES.account,
+          scope: API_FAMILY_SCOPES.account.write,
+        }
+      );
+      const signedOut = await app.inject({
         method: 'POST',
-        url: '/auth/logout',
-        headers: { authorization: `Bearer ${user.token}` },
+        url: '/account/v1-rc.1/sessions/end-all',
+        headers: { authorization: `Bearer ${accountToken}` },
       });
-      expect(logout.statusCode, logout.body).toBe(200);
+      expect(signedOut.statusCode, signedOut.body).toBe(204);
 
       const set = await waitForSet(app, receiver, who.clientId, SESSION_REVOKED);
       expectRfc8417Claims(set);

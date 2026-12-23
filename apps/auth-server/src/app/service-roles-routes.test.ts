@@ -193,10 +193,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /interaction/v1-rc.0/upstream/:type/start',
   'GET /upstream/:type/callback',
   'POST /upstream/:type/callback',
-  // The page an account ceremony with no app to go back to ends on, and the
-  // form of the emailed verification link (#709).
+  // The page an account ceremony with no app to go back to ends on (#709).
   'GET /interaction/v1-rc.0/account/status',
-  'POST /auth/verify/form',
   // The server-rendered pages' stylesheet and fonts (#472).
   'GET /assets/ui/:file',
   // The account and developer APIs' own OpenAPI documents (#525).
@@ -228,14 +226,16 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
 /**
  * The routes removed since: the metrics, which moved to the internal
  * listener as `GET /internal/metrics` (#500), the consent routes the
- * account API replaced (#691), and every page under `/ui/`, which are the
- * ceremony app's (#620, #709).
+ * account API replaced (#691), every page under `/ui/`, which are the
+ * ceremony app's (#620, #709), and the password routes under `/auth/`, whose
+ * work the hosted flow does (#711).
  */
 const ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'GET /metrics',
   'DELETE /api/consents/:id',
   'DELETE /consents/:id',
   'GET /api/consents',
+  'GET /auth/verify',
   'GET /ui/consent',
   'GET /ui/login',
   'GET /ui/resume/:handle',
@@ -245,6 +245,11 @@ const ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'GET /ui/wallet-login/:handle',
   'GET /ui/wallet-login/:handle/status',
   'GET /ui/wallet-login/return',
+  'POST /auth/login',
+  'POST /auth/logout',
+  'POST /auth/register',
+  'POST /auth/resend-verification',
+  'POST /auth/verify',
   'POST /ui/consent',
   'POST /ui/login',
   'POST /ui/verify',

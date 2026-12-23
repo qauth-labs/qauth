@@ -8,19 +8,15 @@
  * decision about where it may answer.
  *
  * - `browser` — reads or sets a cookie of the browser's: `/oauth/authorize`,
- *   the Interaction API and its browser legs, `/consents` and
- *   `/auth/link/wallet`; and the page the verification mail links to
- *   (`GET /auth/verify`), which sets the login-CSRF cookie its form
- *   (`POST /auth/verify/form`) checks. Answers on the
+ *   the Interaction API and its browser legs, `/consents`,
+ *   `/auth/link/wallet` and the page a mailed pass opens
+ *   (`GET /auth/pass`). Answers on the
  *   realm's primary host only; on an endpoint host it is `421`, because the
  *   session belongs to the realm host (ADR-019 Decision 3).
  * - `api` — called by a client or a server with its own credentials: token,
  *   introspection, revocation, userinfo, registration, the OID4VP request and
- *   response endpoints a wallet calls, the management and legacy `/auth/*`
- *   routes. Answers on the realm's primary host and on its endpoint hosts. `/auth/logout` is one:
- *   it is a bearer-token call, and the session cookie it clears when a request
- *   carries one never reaches an endpoint host, since a `__Host-` cookie stays
- *   on the host that set it.
+ *   response endpoints a wallet calls, and the management routes. Answers on
+ *   the realm's primary host and on its endpoint hosts.
  * - `meta` — a document any caller may read about the realm or the server:
  *   discovery, JWKS, the passkey association files, the root greeting, and
  *   the stylesheet and fonts of the server-rendered pages (`/assets/ui/*`).

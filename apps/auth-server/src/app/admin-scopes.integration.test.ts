@@ -7,7 +7,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
@@ -145,16 +145,10 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
   });
 
   describe('the developer API (/api/clients)', () => {
-    /** A developer's access token from the first-party password sign-in. */
+    /** The developer portal's access token of a developer. */
     async function developerToken(): Promise<string> {
-      await registerPasswordAccount(app(), 'admin-scopes-dev@example.com');
-      const signedIn = await app().inject({
-        method: 'POST',
-        url: '/auth/login',
-        payload: { email: 'admin-scopes-dev@example.com', password: E2E_PASSWORD },
-      });
-      expect(signedIn.statusCode).toBe(200);
-      return signedIn.json<{ access_token: string }>().access_token;
+      const userId = await registerPasswordAccount(app(), 'admin-scopes-dev@example.com');
+      return developerPortalToken(app(), userId);
     }
 
     /** The `invalid_client_metadata` problem document (RFC 9457, #513), naming `scope`. */
@@ -175,6 +169,14 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
       'POST refuses a client that asks for %s as not permitted, and stores nothing',
       async (adminScope) => {
         const token = await developerToken();
+        // The realm's first management call creates its system client: one is
+        // made before the count, so the count sees only the refused client.
+        const listed = await app().inject({
+          method: 'GET',
+          url: '/api/clients',
+          headers: { authorization: `Bearer ${token}` },
+        });
+        expect(listed.statusCode, listed.body).toBe(200);
         const before = await clientCount();
         const response = await app().inject({
           method: 'POST',

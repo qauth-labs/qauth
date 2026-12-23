@@ -87,9 +87,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends the TCP peer of the request being served', async () => {
     mockGetRequestIP.mockReturnValue('203.0.113.9');
     receivedForwardedFor(undefined);
-    mockFetch(202, { message: 'accepted' });
+    mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.register('dev@example.com', 'pw');
+    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('203.0.113.9');
     // No option that would make h3 read the X-Forwarded-For header itself.
@@ -99,9 +99,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends only the peer when the request carried its own X-Forwarded-For', async () => {
     mockGetRequestIP.mockReturnValue('198.51.100.20');
     receivedForwardedFor('203.0.113.9, 192.0.2.1');
-    mockFetch(202, { message: 'accepted' });
+    mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.register('dev@example.com', 'pw');
+    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('198.51.100.20');
   });
@@ -109,9 +109,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends an IPv4-mapped peer in plain IPv4 form', async () => {
     mockGetRequestIP.mockReturnValue('::ffff:203.0.113.9');
     receivedForwardedFor(undefined);
-    mockFetch(202, { message: 'accepted' });
+    mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.register('dev@example.com', 'pw');
+    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('203.0.113.9');
   });
@@ -119,9 +119,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends an IPv6 peer unchanged', async () => {
     mockGetRequestIP.mockReturnValue('2001:db8::7');
     receivedForwardedFor(undefined);
-    mockFetch(202, { message: 'accepted' });
+    mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.register('dev@example.com', 'pw');
+    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('2001:db8::7');
   });
@@ -129,9 +129,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends no header when the request has no peer address', async () => {
     mockGetRequestIP.mockReturnValue(undefined);
     receivedForwardedFor('203.0.113.9');
-    mockFetch(202, { message: 'accepted' });
+    mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.register('dev@example.com', 'pw');
+    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
 
     expect(sentHeaders()['X-Forwarded-For']).toBeUndefined();
   });
@@ -141,9 +141,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     async (client) => {
       mockGetRequestIP.mockReturnValue(client);
       receivedForwardedFor(undefined);
-      mockFetch(202, { message: 'accepted' });
+      mockFetch(200, { valid: true, findings: [] });
 
-      await authServerClient.register('dev@example.com', 'pw');
+      await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
 
       expect(sentHeaders()['X-Forwarded-For']).toBeUndefined();
     }
@@ -165,83 +165,11 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     mockGetRequestIP.mockImplementation(() => {
       throw new Error('no request context');
     });
-    mockFetch(202, { message: 'accepted' });
+    mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.register('dev@example.com', 'pw');
+    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
 
     expect(sentHeaders()['X-Forwarded-For']).toBeUndefined();
-  });
-});
-
-describe('authServerClient.register', () => {
-  it('returns ok result on 202 with the generic message', async () => {
-    const data = {
-      message: 'Registration received. Check your inbox for an email with the next step.',
-    };
-    mockFetch(202, data);
-    const result = await authServerClient.register('test@example.com', 'Password1!');
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.data).toEqual(data);
-  });
-
-  it('returns WEAK_PASSWORD error', async () => {
-    // The feedback arrives as `errors` under `/password`; the portal shows it
-    // as the details of the field.
-    mockProblem(422, 'weak_password', {
-      errors: [
-        { pointer: '/password', message: 'Too short' },
-        { pointer: '/password', message: 'Add a symbol' },
-      ],
-    });
-    const result = await authServerClient.register('test@example.com', 'pw');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe('WEAK_PASSWORD');
-      expect(result.error.status).toBe(422);
-      expect(result.error.details).toEqual(['Too short', 'Add a symbol']);
-    }
-  });
-
-  it('returns VALIDATION_ERROR with the message of each field error as details', async () => {
-    mockProblem(400, 'validation_error', {
-      errors: [{ pointer: '/email', message: 'Invalid email address' }],
-    });
-    const result = await authServerClient.register('not-an-address', 'Password1!');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe('VALIDATION_ERROR');
-      expect(result.error.status).toBe(400);
-      expect(result.error.details).toEqual(['Invalid email address']);
-    }
-  });
-
-  it('maps an already_exists conflict to a generic CONFLICT, never EMAIL_TAKEN', async () => {
-    // Registration no longer answers 409 (ANT-2026-SPEMY9GU); a conflict from
-    // another route must not be read as "this address is registered".
-    mockProblem(409, 'already_exists');
-    const result = await authServerClient.register('test@example.com', 'Password1!');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe('CONFLICT');
-      expect(result.error.status).toBe(409);
-    }
-  });
-
-  it('returns RATE_LIMITED on 429', async () => {
-    mockProblem(429, 'too_many_requests');
-    const result = await authServerClient.register('test@example.com', 'Password1!');
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.code).toBe('RATE_LIMITED');
-  });
-
-  it('returns NETWORK_ERROR when fetch throws', async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error('ECONNREFUSED'));
-    const result = await authServerClient.register('test@example.com', 'Password1!');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe('NETWORK_ERROR');
-      expect(result.error.status).toBe(0);
-    }
   });
 });
 
@@ -256,73 +184,48 @@ describe('error mapping', () => {
       expect(result.error.status).toBe(401);
     }
   });
-});
 
-describe('authServerClient.verifyEmail', () => {
-  const validToken = 'a'.repeat(64);
-
-  it('POSTs the token and password in a JSON body — never a GET with the token in the URL', async () => {
-    mockFetch(200, { message: 'Email verified successfully', email: 'test@example.com' });
-    await authServerClient.verifyEmail(validToken, 'registrant-pw');
-
-    const [url, init] = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      string,
-      RequestInit,
-    ];
-    expect(url.endsWith('/auth/verify')).toBe(true);
-    expect(url).not.toContain(validToken);
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(String(init.body))).toEqual({ token: validToken, password: 'registrant-pw' });
-  });
-
-  it('returns ok result on 200', async () => {
-    mockFetch(200, { message: 'Email verified successfully', email: 'test@example.com' });
-    const result = await authServerClient.verifyEmail(validToken, 'registrant-pw');
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.data.email).toBe('test@example.com');
-  });
-
-  it('returns INVALID_TOKEN on 400 with code', async () => {
-    mockProblem(400, 'invalid_verification_token');
-    const result = await authServerClient.verifyEmail(validToken, 'registrant-pw');
+  it('returns VALIDATION_ERROR with the message of each field error as details', async () => {
+    mockProblem(400, 'validation_error', {
+      errors: [
+        { pointer: '/url', message: 'Invalid URL' },
+        { pointer: '/url', message: 'Use https' },
+      ],
+    });
+    const result = await authServerClient.validateCimd('t', 'not-a-url');
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.code).toBe('INVALID_TOKEN');
+      expect(result.error.code).toBe('VALIDATION_ERROR');
       expect(result.error.status).toBe(400);
+      expect(result.error.details).toEqual(['Invalid URL', 'Use https']);
     }
   });
 
-  it('returns INVALID_CREDENTIALS for a wrong password', async () => {
-    mockProblem(401, 'invalid_credentials');
-    const result = await authServerClient.verifyEmail(validToken, 'wrong-pw');
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.code).toBe('INVALID_CREDENTIALS');
-  });
-
-  it('returns EMAIL_ALREADY_VERIFIED on 409', async () => {
-    mockProblem(409, 'email_already_verified');
-    const result = await authServerClient.verifyEmail(validToken, 'registrant-pw');
+  it('maps an already_exists conflict to a generic CONFLICT', async () => {
+    mockProblem(409, 'already_exists');
+    const result = await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.code).toBe('EMAIL_ALREADY_VERIFIED');
+      expect(result.error.code).toBe('CONFLICT');
       expect(result.error.status).toBe(409);
     }
-  });
-});
-
-describe('authServerClient.resendVerification', () => {
-  it('returns ok result on 200', async () => {
-    mockFetch(200, { message: 'If the email exists, a verification link has been sent.' });
-    const result = await authServerClient.resendVerification('test@example.com');
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.data.message).toBeTruthy();
   });
 
   it('returns RATE_LIMITED on 429', async () => {
     mockProblem(429, 'too_many_requests');
-    const result = await authServerClient.resendVerification('test@example.com');
+    const result = await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('returns NETWORK_ERROR when fetch throws', async () => {
+    global.fetch = vi.fn().mockRejectedValue(new Error('ECONNREFUSED'));
+    const result = await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('NETWORK_ERROR');
+      expect(result.error.status).toBe(0);
+    }
   });
 });
 

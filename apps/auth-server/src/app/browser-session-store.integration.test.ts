@@ -1,3 +1,4 @@
+import * as accountContract from '@qauth-labs/shared-account-contract';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
@@ -35,11 +36,11 @@ import type { RealmRow } from './helpers/request-realm';
  * routes: the password step of the Interaction API creates a `sessions` row,
  * `/oauth/authorize` and the consent step find it through
  * `fastify.sessionService`, the identifier the consent step shows lives in a
- * Redis side record and never in Postgres, `/oauth/token` and `/auth/login`
- * create no row, and a cookie of one realm names no session
- * at another realm's host. "Sign out everywhere" (`/auth/logout`) ends every
- * session of the user in Postgres, with no per-user index of the user's
- * sessions in Redis to lose (#912).
+ * Redis side record and never in Postgres, `/oauth/token` creates no row, and
+ * a cookie of one realm names no session at another realm's host. "Sign out
+ * everywhere" (the account API's `/sessions/end-all`) ends every session of
+ * the user in Postgres, with no per-user index of the user's sessions in Redis
+ * to lose (#912).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -247,19 +248,6 @@ describe('browser sessions on the session service (#488, real containers)', () =
     expect(await sessionRows(app)).toHaveLength(1);
   }, 60_000);
 
-  it('POST /auth/login creates no session row', async () => {
-    const { app } = await boot();
-
-    const login = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email: EMAIL, password: E2E_PASSWORD },
-    });
-
-    expect(login.statusCode).toBe(200);
-    expect(await sessionRows(app)).toEqual([]);
-  }, 60_000);
-
   it('the consent step works, with the identifier it shows in the Redis side record and not in Postgres', async () => {
     const { app, realm } = await boot();
     const jar = await signIn(app);
@@ -364,19 +352,22 @@ describe('browser sessions on the session service (#488, real containers)', () =
     expect(await app.redis.exists(index)).toBe(0);
     await app.redis.del(index);
 
-    // The developer portal's server signs the user out everywhere.
-    const login = await app.inject({
+    // The account console's backend signs the user out everywhere.
+    const accountToken = await app.jwtUtils.signAccessToken(
+      { id: realm.id },
+      {
+        sub: userId,
+        clientId: 'account-console',
+        aud: accountContract.ACCOUNT_API_AUDIENCE,
+        scope: 'qauth:account:read qauth:account:write',
+      }
+    );
+    const ended = await app.inject({
       method: 'POST',
-      url: '/auth/login',
-      payload: { email: EMAIL, password: E2E_PASSWORD },
+      url: `${accountContract.ACCOUNT_API_PREFIX}/sessions/end-all`,
+      headers: { authorization: `Bearer ${accountToken}` },
     });
-    expect(login.statusCode).toBe(200);
-    const logout = await app.inject({
-      method: 'POST',
-      url: '/auth/logout',
-      headers: { authorization: `Bearer ${login.json<{ access_token: string }>().access_token}` },
-    });
-    expect(logout.statusCode).toBe(200);
+    expect(ended.statusCode, ended.body).toBe(204);
 
     // Every session of the user is ended in Postgres; the other account's is not.
     const rows = await sessionRows(app);

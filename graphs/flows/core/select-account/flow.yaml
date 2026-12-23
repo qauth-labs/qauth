@@ -143,7 +143,7 @@ states:
     description: >-
       The endpoint decides the account a request is for (#548): prompt=select_account asks for the chooser always,
       whatever the request's hints say, and never issues a code without it.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:196
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:194
     on:
       AUTHORIZE:
         target: decidingStart
@@ -155,15 +155,15 @@ states:
       The accounts the browser's session cookie lists, ended ones dropped, are read without a use, labelled by their
       sign-in identifier or their sub, and ordered with the one the browser acts as first. Nothing is chosen, and the
       browser acts as it did.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:262
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:260
     always:
       - guard: noAccount
         target: sign_in_started.no_account
         say: 'the browser holds no account to choose: the sign-in is the choice'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:275
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:273
       - target: atChooser
         say: 'the chooser is started, with the list as the step personal data'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:277
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:275
 
   atChooser:
     title: Send the browser to the ceremony page of the chooser
@@ -425,7 +425,7 @@ states:
   sign_in_started.no_account:
     type: final
     title: Start the request's sign-in for a browser with no account
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:275
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:273
     redirect: never
     response:
       status: 302
@@ -518,4 +518,4 @@ assertions:
   - id: no-browser-without-an-account-gets-a-list
     never: "listShown and (accounts == 'none' or goneSince)"
     say: 'A browser with no account, from the start or signed out since, is shown no list'
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:275
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:273

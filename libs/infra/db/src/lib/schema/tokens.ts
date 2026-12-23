@@ -411,8 +411,8 @@ export const refreshTokens = pgTable(
      * `sso_max_lifespan`, the family ends at the earlier of its start plus the
      * limit and this, so no token outlives the SSO session that granted it.
      *
-     * NULL when no browser session started the family (`/auth/login`, the
-     * legacy Bearer authorize path #524 retired) or the family predates migration 0038; the
+     * NULL when no browser session started the family (a route QAuth has since
+     * removed started it) or the family predates migration 0038; the
      * family's start plus the limit then applies alone. The repository's insert
      * type requires the key, so a rotation cannot forget to copy it; the 0038
      * trigger copies it for the previous release during a rolling upgrade.
@@ -421,7 +421,7 @@ export const refreshTokens = pgTable(
     /**
      * What authorized the family (issue #958, ADR-017 Decision 9): the
      * `consent_basis` of the code whose exchange started it, `user` for a
-     * family `/auth/login` started. Every rotation copies it.
+     * family the password route #711 removed started. Every rotation copies it.
      *
      * A family on `administrative` has no consent row the user could revoke,
      * so the refresh grant holds it to the administrative consent's own
@@ -446,7 +446,8 @@ export const refreshTokens = pgTable(
      * makes a sign-in look fresher (RFC 9068 §2.2.1).
      *
      * NULL when no sign-in backs the family (a code from a registration or a
-     * reset, `/auth/login`), for a family that predates migration 0065, and
+     * reset, or the password route #711 removed), for a family that predates
+     * migration 0065, and
      * for a token the previous release rotated during a rolling upgrade, which
      * does not copy it: the family's tokens then carry neither claim, and an
      * operation that asks for a fresh sign-in asks for one. The repository's

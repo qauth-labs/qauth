@@ -16,6 +16,13 @@ const link = groupDocsLink('bruteForce');
  * Failed sign-in throttling (`bruteForce`, #514; read from the realm row by
  * #528).
  *
+ * NOTHING READS IT SINCE #711: the lockout ran on the legacy password routes
+ * alone, which are removed. Every sign-in counts its failures on the engine's
+ * per-account ladder, whose numbers are fixed (ADR-017 Decision 7). The group
+ * stays in the schema, with its checks and its security classes, because
+ * ADR-020 §3 gives a realm its own brute-force thresholds: the ladder has yet
+ * to read them.
+ *
  * Each loosening is "loosening the brute-force policy" (ADR-019 Decision 7,
  * `credential-path`): switching it off, allowing more attempts, counting them
  * over a shorter window or locking out for less time.
@@ -44,7 +51,7 @@ export const BRUTE_FORCE_POLICY_GROUP = {
     environmentBound: false,
     doc: {
       summary:
-        'Whether repeated failed password checks for one identifier lock it out for a while at `POST /auth/login` and at the email verification; the browser sign-in is not under this lock, and always counts failures on the per-account failure ladder instead.',
+        'Has no effect now, because the lockout it switched ran on the removed password routes alone; every sign-in counts failures on the per-account failure ladder, whatever this says.',
       link,
     },
   }),
@@ -58,7 +65,7 @@ export const BRUTE_FORCE_POLICY_GROUP = {
     environmentBound: false,
     doc: {
       summary:
-        'How many failed sign-ins within the window lock an identifier out, at most 100 (the floor).',
+        'Has no effect now, as `bruteForce.enabled` says: how many failed sign-ins within the window locked an identifier out, at most 100 (the floor).',
       link,
     },
   }),
@@ -74,7 +81,7 @@ export const BRUTE_FORCE_POLICY_GROUP = {
       environmentBound: false,
       doc: {
         summary:
-          'The window, in seconds, over which failed sign-ins are counted, from 60 (the floor) to 86400 (a day).',
+          'Has no effect now, as `bruteForce.enabled` says: the window, in seconds, over which failed sign-ins were counted, from 60 (the floor) to 86400 (a day).',
         link,
       },
     }
@@ -91,7 +98,7 @@ export const BRUTE_FORCE_POLICY_GROUP = {
       environmentBound: false,
       doc: {
         summary:
-          'How long, in seconds, a locked-out identifier is refused before any password check, from 60 (the floor) to 86400 (a day).',
+          'Has no effect now, as `bruteForce.enabled` says: how long, in seconds, a locked-out identifier was refused, from 60 (the floor) to 86400 (a day).',
         link,
       },
     }

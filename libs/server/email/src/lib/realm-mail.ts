@@ -1,13 +1,6 @@
 import { createTlsKeyExchangeRecorder, type TlsKeyExchangeLogger } from '@qauth-labs/core-crypto';
 
-import type {
-  EmailOptions,
-  EmailProvider,
-  EmailResult,
-  EmailService,
-  EmailServiceConfig,
-  VerificationLink,
-} from '../types';
+import type { EmailProvider, EmailResult, EmailService, EmailServiceConfig } from '../types';
 import { createEmailService } from './email-service';
 import { resolveMailBrand } from './engine-mail/brand';
 import type { EngineMail, EngineMailSendContext } from './engine-mail/registry';
@@ -83,31 +76,6 @@ export class RealmMailUnavailableError extends Error {
  * sender.
  */
 export interface RealmEmailService {
-  /**
-   * Send a verification email for the realm `realmId`.
-   *
-   * @throws RealmMailUnavailableError when the realm cannot send mail
-   */
-  sendVerificationEmail(
-    realmId: string,
-    to: string,
-    token: string,
-    link: VerificationLink,
-    options?: Partial<EmailOptions>
-  ): Promise<EmailResult>;
-
-  /**
-   * Tell the owner of an address, in the realm `realmId`, that someone tried
-   * to register it again. No link, no token.
-   *
-   * @throws RealmMailUnavailableError when the realm cannot send mail
-   */
-  sendAccountExistsEmail(
-    realmId: string,
-    to: string,
-    options?: Partial<EmailOptions>
-  ): Promise<EmailResult>;
-
   /**
    * Send one of the engine's mails (PRO-14, #637) for the realm `realmId`,
    * through its transport, from its sender: a template of the registry with
@@ -314,24 +282,6 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
   // Not frozen, as `createEmailService`'s object is not: a test suite wraps a
   // method to read the mail it sends.
   return {
-    async sendVerificationEmail(
-      realmId: string,
-      to: string,
-      token: string,
-      link: VerificationLink,
-      mailOptions?: Partial<EmailOptions>
-    ): Promise<EmailResult> {
-      return (await serviceOf(realmId)).sendVerificationEmail(to, token, link, mailOptions);
-    },
-
-    async sendAccountExistsEmail(
-      realmId: string,
-      to: string,
-      mailOptions?: Partial<EmailOptions>
-    ): Promise<EmailResult> {
-      return (await serviceOf(realmId)).sendAccountExistsEmail(to, mailOptions);
-    },
-
     async sendEngineMail(
       realmId: string,
       to: string,

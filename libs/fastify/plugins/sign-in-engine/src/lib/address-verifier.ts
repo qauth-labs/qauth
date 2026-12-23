@@ -83,8 +83,7 @@ export interface AddressVerifierLog {
  * In one database transaction it reads the `password` credential whose
  * `external_sub` is the address in the realm and the user behind it, and,
  * only when that credential is the subject's and the user is enabled, sets
- * both flags, as `POST /auth/verify` does once its token and password are
- * proved. Another user's credential, or none, writes nothing
+ * both flags. Another user's credential, or none, writes nothing
  * (`subject_mismatch`); so does a disabled user (`account_disabled`). A
  * missing attribute row is reported and does not fail the verification: the
  * credential's flag is the authoritative one. Marking an address verified

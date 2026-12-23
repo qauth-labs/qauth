@@ -736,7 +736,7 @@ describe('resolveUserGrantAudience (#509)', () => {
     expect(resolveUserGrantAudience({ ...base, audience: [ACCOUNT] })).toBe('app');
   });
 
-  it("keeps the system client's default, which /auth/login mints from", () => {
+  it("keeps the system client's default, which the portal's sign-in gets", () => {
     const system = { ...base, clientId: 'system', audience: [ACCOUNT] };
     expect(resolveUserGrantAudience(system)).toBe(ACCOUNT);
   });

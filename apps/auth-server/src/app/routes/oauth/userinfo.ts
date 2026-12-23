@@ -30,9 +30,7 @@ import { userinfoResponseSchema } from '../../schemas/oauth';
  *  - the token's own `client_id`. `resolveAudience` falls back to it when the
  *    grant named no RFC 8707 `resource` and the operator configured no
  *    `audience` for the client. That is the token an OIDC client gets from its
- *    own code flow (OIDC Core §5.3), and the `/auth/login` token the developer
- *    portal sent here before #509 (`client_id` and `aud` both the system
- *    client). A delegated token keeps the subject token's audience, which
+ *    own code flow (OIDC Core §5.3). A delegated token keeps the subject token's audience, which
  *    GATE 3c makes contain the agent's `client_id`, so it qualifies unless it
  *    was narrowed to another server.
  *  - the `resource` values the grant named, or the client's configured
@@ -44,9 +42,9 @@ import { userinfoResponseSchema } from '../../schemas/oauth';
  * only other resource servers is refused: a resource server that received one
  * must not be able to read the user's claims with it.
  *
- * One token of the second kind is accepted too: the developer portal's
- * `/auth/login` token, whose `client_id` is the system client and whose `aud`
- * is the developer API's since #509. The portal reads its user here, and the
+ * One token of the second kind is accepted too: the developer portal's,
+ * whose `client_id` is the system client and whose `aud` is the developer
+ * API's since #509. The portal reads its user here, and the
  * developer API is this server, not a resource server the token was handed
  * to. A developer-API token issued to any other client is refused.
  */
@@ -226,7 +224,7 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // and attributes. Added last, only where nothing above set the name, and
     // never a claim the server sets itself. A token whose client the realm
     // no longer holds gets none, and neither does the developer portal's
-    // sign-in token, whose own claims no mapper wrote (`/auth/login`).
+    // token, whose own claims no mapper wrote.
     if (client !== undefined && client.clientId !== systemClientId()) {
       const mapped = await resolveMappedClaims(fastify, {
         realmId: realm.id,

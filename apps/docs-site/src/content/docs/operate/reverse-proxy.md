@@ -4,7 +4,7 @@ description: The checklist and the rules a reverse proxy in front of QAuth follo
 sidebar:
   label: Reverse proxy
   order: 10
-lastVerified: '2026-12-18'
+lastVerified: '2026-12-23'
 ---
 
 QAuth runs behind a reverse proxy ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
@@ -21,9 +21,9 @@ browser can see.
 :::caution[Every browser sign-in needs the ceremony app]
 The auth server sends each person who must act to `/ui/interaction/{id}` and serves nothing under
 `/ui/` itself. Without a ceremony app behind `/ui/*`, every browser sign-in ends in a 404.
-Everything outside `/ui/` goes to the auth server, the emailed verification link's form
-`POST /auth/verify/form` included. A proxy that splits the auth server's roles sends that form,
-`/oauth/authorize` and the Interaction API to the nodes that hold `web`.
+Everything outside `/ui/` goes to the auth server. A proxy that splits the auth server's roles
+sends `/oauth/authorize`, the Interaction API and everything under `/auth/` to the nodes that hold
+`web`.
 :::
 
 ## Checklist

@@ -7,26 +7,6 @@
       "issue": "#582"
     },
     {
-      "operation": "POST /auth/login",
-      "reason": "ADR-017 removes it, in #711. The error-format suite checks only that it answers a body the schema refuses with a problem document (errors/no-legacy-shape); no test checks a sign-in through it.",
-      "issue": "#711"
-    },
-    {
-      "operation": "POST /auth/logout",
-      "reason": "ADR-017 removes it, in #711.",
-      "issue": "#711"
-    },
-    {
-      "operation": "POST /auth/resend-verification",
-      "reason": "ADR-017 removes it, in #711.",
-      "issue": "#711"
-    },
-    {
-      "operation": "POST /auth/verify",
-      "reason": "ADR-017 removes it, in #711. The suite calls it only to verify accounts through the mail sink (src/fixtures/users.ts); no test checks the route itself.",
-      "issue": "#711"
-    },
-    {
       "operation": "GET /api/clients/",
       "reason": "Deprecated alias of GET /developer/v1-rc.0/clients since #524, kept while the developer portal calls it. It shares that operation's handler, whose wire tests belong with #933. The error-format suite checks only its 401 without an access token (errors/no-legacy-shape).",
       "issue": "#933"
@@ -78,97 +58,97 @@
     },
     {
       "operation": "GET /developer/v1-rc.0/clients",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "POST /developer/v1-rc.0/clients",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "GET /developer/v1-rc.0/clients/{clientId}",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "DELETE /developer/v1-rc.0/clients/{clientId}",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "PATCH /developer/v1-rc.0/clients/{clientId}",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "GET /developer/v1-rc.0/clients/{clientId}/secrets",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "POST /developer/v1-rc.0/clients/{clientId}/secrets",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "GET /developer/v1-rc.0/clients/{clientId}/refresh-families",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/refresh-families/{familyId}",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "GET /developer/v1-rc.0/clients/{clientId}/sessions",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "GET /developer/v1-rc.0/clients/{clientId}/api-keys",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "POST /developer/v1-rc.0/clients/{clientId}/api-keys",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "GET /developer/v1-rc.0/consents",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     },
     {
       "operation": "DELETE /developer/v1-rc.0/consents/{consentId}",
-      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "reason": "Needs an access token with the developer API audience. The seeded wire-cli can get one (src/fixtures/developer.ts). Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"
     }
   ]

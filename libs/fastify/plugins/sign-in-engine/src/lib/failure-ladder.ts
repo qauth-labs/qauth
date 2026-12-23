@@ -68,7 +68,7 @@ import {
  * slot, so one script may read the one and write the other.
  *
  * Fail closed: every Redis call is bounded by `timeoutMs`, and any error or
- * timeout of a reservation rejects, which the engine and the legacy routes
+ * timeout of a reservation rejects, which the engine and the account API
  * turn into a refused round before any credential is checked.
  */
 

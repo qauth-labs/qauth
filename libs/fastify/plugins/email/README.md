@@ -1,7 +1,7 @@
 # Fastify Email Plugin
 
 Fastify plugin for the mail QAuth sends. It decorates the instance with `emailService`, the mail
-service of every realm, and `emailVerificationTokenUtils`.
+service of every realm.
 
 ## Overview
 
@@ -39,15 +39,15 @@ await fastify.register(emailPlugin, {
       };
     },
   },
-  // What every realm's mail shares: the lifetime the verification mail states.
-  serviceConfig: { verificationTokenExpiry: 86400 },
 });
 
 // In a route: the realm the account belongs to, and the link base, its issuer.
-await fastify.emailService.sendVerificationEmail(realm.id, address, token, {
-  baseUrl: realm.issuer,
-});
-await fastify.emailService.sendAccountExistsEmail(realm.id, address);
+await fastify.emailService.sendEngineMail(
+  realm.id,
+  address,
+  { template: 'password_changed' },
+  { baseUrl: realm.issuer }
+);
 ```
 
 The auth server builds its source in `apps/auth-server/src/app/helpers/realm-secrets.ts`
@@ -59,20 +59,14 @@ The auth server builds its source in `apps/auth-server/src/app/helpers/realm-sec
 
 Type: `RealmEmailService` (from `@qauth-labs/server-email`).
 
-- `sendVerificationEmail(realmId, to, token, link, options?)`: a verification mail whose link is
-  `${link.baseUrl}/auth/verify?token=…`.
-- `sendAccountExistsEmail(realmId, to, options?)`: the notice that someone tried to register an
-  address again. No link, no token.
+- `sendEngineMail(realmId, to, mail, context)`: one of the engine's mails, a template of the registry
+  with its data, whose links start at `context.baseUrl`.
+- `canSend(realmId)`: whether the realm's transport has what it sends with.
 
-Both resolve with an `EmailResult` (`success`, `messageId` or `error`) and reject with
+`sendEngineMail` resolves with an `EmailResult` (`success`, `messageId` or `error`) and rejects with
 `RealmMailUnavailableError` when the realm cannot send mail: there is no such realm, or its
 transport lacks a setting or its secret. The error names the realm id and the policy path, never a
 value.
-
-### `emailVerificationTokenUtils`
-
-`generateVerificationToken`, `hashToken`, `isValidTokenFormat` and `constantTimeCompare`, from
-`@qauth-labs/server-email`.
 
 ## Transports
 
