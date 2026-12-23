@@ -1,3 +1,5 @@
+import { pbkdf2Sync } from 'node:crypto';
+
 import { passwordPlugin } from '@qauth-labs/fastify-plugin-password';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +18,24 @@ const LARGEST =
 const OTHER_PROVIDER =
   '$argon2id$v=19$m=7168,t=5,p=1$BwcHBwcHBwcHBwcHBwcHBw$fa+qNNUDrXo/TV/DkEjqECMpAe2xRAMFzKBvIhZP5ns';
 const BCRYPT = '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW';
+
+const unpadded = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
+
+/** A PBKDF2 hash of `PASSWORD` as an import file holds it (#1342). */
+function pbkdf2Hash({
+  digest = 'sha256',
+  iterations = 10_000,
+  salt = 16,
+  tag = 32,
+  pad = 0,
+}: { digest?: string; iterations?: number; salt?: number; tag?: number; pad?: number } = {}) {
+  const saltBytes = Buffer.alloc(salt, 7);
+  // The least work that gives a hash of the right shape: a test of the limits verifies none.
+  const work = iterations === 10_000 ? iterations : 1;
+  const derived = pbkdf2Sync(PASSWORD.padEnd(pad, '\0'), saltBytes, work, tag, digest);
+  const parameters = `i=${iterations}${pad === 0 ? '' : `,pad=${pad}`}`;
+  return `$pbkdf2-${digest}$${parameters}$${unpadded(saltBytes)}$${unpadded(derived)}`;
+}
 
 const line = (members: Record<string, unknown>) =>
   JSON.stringify({
@@ -55,8 +75,57 @@ describe('hashRefusal (#648)', () => {
   });
 
   it.each([
+    ['SHA-1', { digest: 'sha1', tag: 20 }],
+    ['SHA-256', { digest: 'sha256' }],
+    ['SHA-512', { digest: 'sha512', tag: 64 }],
+    ['the smallest salt and tag', { salt: 8, tag: 16 }],
+    ['the largest salt and tag', { salt: 64, tag: 64 }],
+    ['a padded password', { pad: 14 }],
+    ['the longest padding', { pad: IMPORT_HASH_LIMITS.pbkdf2Pad }],
+  ])(
+    'takes a PBKDF2 hash with %s, which the password hasher verifies (#1342)',
+    async (_name, options) => {
+      const hash = pbkdf2Hash(options);
+      expect(hashRefusal(hash)).toBe(undefined);
+      await expect(server.passwordHasher.verifyPassword(hash, PASSWORD)).resolves.toBe(true);
+      await expect(server.passwordHasher.verifyPassword(hash, 'another')).resolves.toBe(false);
+    }
+  );
+
+  it('bounds the iterations, the padding and the sizes of a PBKDF2 hash (#1342)', () => {
+    for (const iterations of [10_000, 2_000_000]) {
+      expect(hashRefusal(pbkdf2Hash({ iterations })), `${iterations}`).toBe(undefined);
+    }
+    for (const options of [
+      { iterations: 9_999 },
+      { iterations: 2_000_001 },
+      { iterations: 1 },
+      { pad: IMPORT_HASH_LIMITS.pbkdf2Pad + 1 },
+      { salt: 7 },
+      { salt: 65 },
+      { tag: 15 },
+      { tag: 65 },
+    ]) {
+      expect(hashRefusal(pbkdf2Hash(options)), JSON.stringify(options)).toBe('hash_out_of_limits');
+    }
+  });
+
+  it.each([
+    ['another digest', pbkdf2Hash().replace('sha256', 'sha384')],
+    ['no digest', pbkdf2Hash().replace('-sha256', '')],
+    ['a key length of its own', pbkdf2Hash().replace('i=10000', 'i=10000,l=32')],
+    ['no iterations', pbkdf2Hash().replace('i=10000$', '')],
+    ['bare iterations', pbkdf2Hash().replace('i=10000', '10000')],
+    ['a leading zero', pbkdf2Hash().replace('i=10000', 'i=010000')],
+    ['padding of nothing', pbkdf2Hash().replace('i=10000', 'i=10000,pad=0')],
+    ['padded base64', `${pbkdf2Hash()}=`],
+    ['text after it', `${pbkdf2Hash()}\n`],
+  ])('refuses a PBKDF2 hash with %s (#1342)', (_name, hash) => {
+    expect(hashRefusal(hash)).toBe('unsupported_hash');
+  });
+
+  it.each([
     ['bcrypt', BCRYPT],
-    ['PBKDF2', '$pbkdf2-sha512$i=210000,l=64$c2FsdHNhbHQ$aGFzaGhhc2g'],
     ['scrypt', '$scrypt$ln=17,r=8,p=1$c2FsdHNhbHQ$aGFzaGhhc2g'],
     ['Argon2i', OTHER_PROVIDER.replace('argon2id', 'argon2i')],
     ['Argon2d', OTHER_PROVIDER.replace('argon2id', 'argon2d')],
@@ -119,6 +188,13 @@ describe('parseImportRecord (#648)', () => {
       refused: { reason: 'unsupported_hash', email: 'ada@example.com', sourceSubject: 'u-1' },
     });
     expect(JSON.stringify(parsed)).not.toContain('$2b$');
+  });
+
+  it('names a record whose PBKDF2 hash is out of the limits by its address, for the report (#1342)', () => {
+    const parsed = parseImportRecord(line({ password_hash: pbkdf2Hash({ iterations: 9_999 }) }));
+    expect(parsed).toEqual({
+      refused: { reason: 'hash_out_of_limits', email: 'ada@example.com' },
+    });
   });
 
   it('never repeats a hash that stands where the subject belongs', () => {

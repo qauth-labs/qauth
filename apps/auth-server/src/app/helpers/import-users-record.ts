@@ -1,3 +1,4 @@
+import { readPbkdf2Hash } from '@qauth-labs/fastify-plugin-password';
 import { scanValues } from '@qauth-labs/shared-events';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
@@ -22,12 +23,20 @@ import { z } from 'zod';
  * the file must not choose a cost that lets a few requests exhaust it.
  * Memory is four times QAuth's default (`PASSWORD_MEMORY_COST`, 64 MiB); time
  * and parallelism are the password hasher's own limits.
+ *
+ * A PBKDF2 hash (#1342) has a floor too: below it the hash was weak at its
+ * source already, and the account is better off with a reset. The most a
+ * password is padded to is far past what a provider pads to, and keeps the
+ * file from choosing how much memory a sign-in takes.
  */
 export const IMPORT_HASH_LIMITS = Object.freeze({
   /** KiB. */
   memoryCost: 262_144,
   timeCost: 10,
   parallelism: 255,
+  pbkdf2Iterations: Object.freeze({ min: 10_000, max: 2_000_000 }),
+  /** Characters. */
+  pbkdf2Pad: 1024,
 });
 
 /** The salt and the tag, in bytes: a shorter tag is matched by a guess, a longer one buys nothing. */
@@ -51,8 +60,26 @@ function base64Bytes(text: string): number | undefined {
 /** Why a hash is not taken over: another format, or a cost or size past the limits. */
 export type HashRefusal = 'unsupported_hash' | 'hash_out_of_limits';
 
-/** Whether `hash` can be taken over as it is; the reason when it cannot. */
+const sizesWithin = (salt: number, tag: number): boolean =>
+  salt >= SALT_BYTES.min && salt <= SALT_BYTES.max && tag >= TAG_BYTES.min && tag <= TAG_BYTES.max;
+
+/**
+ * Whether `hash` can be taken over as it is; the reason when it cannot. An
+ * Argon2id hash, or a PBKDF2 one in the notation the hasher reads
+ * (`$pbkdf2-sha256$i=<iterations>[,pad=<n>]$<salt>$<hash>`, #1342), which the
+ * account's first sign-in replaces with Argon2id.
+ */
 export function hashRefusal(hash: string): HashRefusal | undefined {
+  const pbkdf2 = readPbkdf2Hash(hash);
+  if (pbkdf2 !== undefined) {
+    const { min, max } = IMPORT_HASH_LIMITS.pbkdf2Iterations;
+    const within =
+      pbkdf2.iterations >= min &&
+      pbkdf2.iterations <= max &&
+      (pbkdf2.pad ?? 0) <= IMPORT_HASH_LIMITS.pbkdf2Pad &&
+      sizesWithin(pbkdf2.salt.length, pbkdf2.hash.length);
+    return within ? undefined : 'hash_out_of_limits';
+  }
   const match = ARGON2ID_PHC.exec(hash);
   if (match === null) return 'unsupported_hash';
   const [memoryCost, timeCost, parallelism] = match.slice(1, 4).map(Number) as [
@@ -70,10 +97,7 @@ export function hashRefusal(hash: string): HashRefusal | undefined {
     memoryCost <= IMPORT_HASH_LIMITS.memoryCost &&
     timeCost <= IMPORT_HASH_LIMITS.timeCost &&
     parallelism <= IMPORT_HASH_LIMITS.parallelism &&
-    salt >= SALT_BYTES.min &&
-    salt <= SALT_BYTES.max &&
-    tag >= TAG_BYTES.min &&
-    tag <= TAG_BYTES.max;
+    sizesWithin(salt, tag);
   return within ? undefined : 'hash_out_of_limits';
 }
 

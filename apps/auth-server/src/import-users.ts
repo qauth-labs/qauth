@@ -1,8 +1,10 @@
 /**
  * The user import (`db:import-users`, issue #648): creates password accounts
  * from another identity provider in a realm, directly on the database, and
- * writes a report that maps each source subject to its new `sub`. Only
- * Argon2id hashes are taken over.
+ * writes a report that maps each source subject to its new `sub`. Argon2id and
+ * PBKDF2 hashes are taken over, and a first sign-in replaces a PBKDF2 one
+ * (#1342). With `--retire-imported-hashes` it replaces the PBKDF2 hashes that
+ * are left with ones no password matches.
  *
  * Run it on a host that holds the database credentials, with `DATABASE_URL`:
  *
@@ -13,6 +15,8 @@
  * pnpm exec tsx src/import-users.ts --realm=<name> --file=/abs/users.jsonl --report=/abs/report.jsonl
  * # From /app in the auth-server image, whose tsx is global:
  * tsx src/import-users.ts --realm=<name> --file=/abs/users.jsonl --report=/abs/report.jsonl
+ * # Any of them, once enough people have signed in:
+ * tsx src/import-users.ts --realm=<name> --retire-imported-hashes [--dry-run]
  * ```
  *
  * The command is `app/helpers/import-users-command.ts`.

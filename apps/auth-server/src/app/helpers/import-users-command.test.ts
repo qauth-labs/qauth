@@ -63,6 +63,7 @@ async function runProcess(argv: readonly string[], environ: Record<string, strin
 describe('parseImportArguments', () => {
   it('reads the realm, the two files and --dry-run', () => {
     const command = {
+      action: 'import',
       realm: 'master',
       file: 'users.jsonl',
       report: 'report.jsonl',
@@ -73,7 +74,18 @@ describe('parseImportArguments', () => {
     expect(parseImportArguments(['-h'])).toBe('help');
   });
 
+  it('reads --retire-imported-hashes, with or without --dry-run (#1342)', () => {
+    const argv = ['--realm=master', '--retire-imported-hashes'];
+    const command = { action: 'retire', realm: 'master', dryRun: false };
+    expect(parseImportArguments(argv)).toEqual(command);
+    expect(parseImportArguments([...argv, '--dry-run'])).toEqual({ ...command, dryRun: true });
+  });
+
   it.each([
+    [['--retire-imported-hashes']],
+    [['--realm=master', '--retire-imported-hashes', '--file=users.jsonl']],
+    [['--realm=master', '--retire-imported-hashes', '--report=report.jsonl']],
+    [['--realm=master', '--retire-imported-hashes=yes']],
     [[]],
     [ARGUMENTS.slice(1)],
     [ARGUMENTS.slice(0, 2)],
@@ -191,6 +203,27 @@ describe('runImportProcess', () => {
       code: IMPORT_EXIT.usage,
       err: 'DATABASE_URL must be set in the environment.',
     });
+  });
+
+  it('exits 2 for a retirement with a hash cost that is none, before it connects (#1342)', async () => {
+    const result = await runProcess(['--realm=master', '--retire-imported-hashes'], {
+      DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none',
+      PASSWORD_MEMORY_COST: 'much',
+      PASSWORD_TIME_COST: '0',
+    });
+    expect(result).toEqual({
+      code: IMPORT_EXIT.usage,
+      out: '',
+      err: 'Not a valid setting: PASSWORD_MEMORY_COST, PASSWORD_TIME_COST. Nothing was written.',
+    });
+  });
+
+  it('exits 3 when a retirement cannot reach the database (#1342)', async () => {
+    const result = await runProcess(['--realm=master', '--retire-imported-hashes'], {
+      DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none',
+    });
+    expect(result.code).toBe(IMPORT_EXIT.stopped);
+    expect(result.err).toMatch(/^The retirement stopped: /);
   });
 
   it('exits 2 for a file it cannot open, before it connects to anything', async () => {
