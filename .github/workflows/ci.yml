@@ -1171,9 +1171,9 @@ jobs:
 
       # The portal reads at most 1 MiB of a request body (src/node-entry.ts).
       # A 2 MiB POST that declares its length must be refused with 413; a 2 MiB
-      # chunked POST to a real server function (the registration one, whose id
-      # is in the sign-up page's script) must be cut off at the limit; and the server
-      # must go on serving.
+      # chunked POST to a real server function (the token inspector's, whose id
+      # is in that page's script, which the sign-in page's names) must be cut
+      # off at the limit; and the server must go on serving.
       - name: Check an oversized request body is refused
         timeout-minutes: 2
         run: |
@@ -1188,10 +1188,11 @@ jobs:
             echo "::error::A 2 MiB POST returned ${status:-no response}, expected 413."
             exit 1
           fi
-          register_js="$(curl -s --max-time 5 "$base/register" | grep -ao '/assets/register-[^"]*\.js' | head -n 1)"
-          fn="$(curl -s --max-time 5 "$base$register_js" | grep -ao '[0-9a-f]\{64\}' | head -n 1)"
-          if [ -z "$register_js" ] || [ -z "$fn" ]; then
-            echo "::error::Could not find the registration server function id in the sign-up page's script."
+          index_js="$(curl -s --max-time 5 "$base/login" | grep -ao '/assets/index-[^"]*\.js' | head -n 1 || true)"
+          inspector_js="$(curl -s --max-time 5 "$base$index_js" | grep -ao 'assets/token-inspector-[^"]*\.js' | head -n 1 || true)"
+          fn="$(curl -s --max-time 5 "$base/$inspector_js" | grep -ao '[0-9a-f]\{64\}' | head -n 1 || true)"
+          if [ -z "$index_js" ] || [ -z "$inspector_js" ] || [ -z "$fn" ]; then
+            echo "::error::Could not find the token inspector's server function id in its page's script."
             exit 1
           fi
           out="$(head -c 2097152 /dev/zero | curl -s --max-time 30 -X POST \
