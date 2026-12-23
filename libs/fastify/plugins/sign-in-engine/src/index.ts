@@ -13,6 +13,7 @@ export * from './lib/identifier-digest';
 export * from './lib/interaction-transport';
 export * from './lib/password-attempts';
 export * from './lib/password-hard-action';
+export * from './lib/password-rehash';
 export * from './lib/password-updates';
 export * from './lib/password-verifier';
 export * from './lib/recovery-codes';
@@ -74,6 +75,7 @@ export {
   type PasskeyRegistrationStart,
   PASSWORD_LADDER_POLICY,
   type PasswordHardAction,
+  type PasswordRehash,
   type PasswordReplacement,
   type PasswordUpdates,
   PROOF_OF_WORK_DEFAULT_DIFFICULTY,
