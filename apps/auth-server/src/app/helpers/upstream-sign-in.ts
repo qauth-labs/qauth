@@ -75,11 +75,7 @@ import { signInMethodAllowed } from './sign-in-policy';
 import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import { finishHeldUpstreamLink, type UpstreamLinkRefusal } from './upstream-links';
-import {
-  mappedAttributeRows,
-  stillAcceptedAttributes,
-  storeMappedAttributes,
-} from './upstream-mapped-attributes';
+import { storeMappedAttributes } from './upstream-mapped-attributes';
 import { mappedUpstreamAttributes } from './upstream-mappers';
 import { sendUpstreamPage, upstreamErrorPage, upstreamWaitingPage } from './upstream-pages';
 import {
@@ -594,7 +590,8 @@ function newAccountRefusal(
  * provider said so and the switch is on. `mapped`, what the provider's claim
  * mappers gave (#713), is written with them where the realm's profile schema
  * still takes it, never verified; under the name of one of the provider's own
- * attributes, the mapped value is the one stored.
+ * attributes, the mapped value is the one stored. What a mapper gave never
+ * keeps the account from being created: a write of it that fails is logged.
  */
 export async function resolveUpstreamAccount(
   fastify: FastifyInstance,
@@ -634,23 +631,23 @@ export async function resolveUpstreamAccount(
         const provenance = upstreamAttributeProvenance(fastify, type);
         await repositories.userAttributes.upsertMany(
           user.id,
-          [
-            ...attributes.map((attribute) => ({
-              source: type,
-              attrKey: attribute.attrKey,
-              attrValue: attribute.attrValue,
-              // The provider vouched for it, and its verified switch is on.
-              verified: attribute.verified && provider.marksVerified,
-              expiresAt: attribute.expiresAt ?? null,
-              provenance,
-            })),
-            // Last, so a mapped value takes the place of one of the same name.
-            ...mappedAttributeRows(
-              fastify,
-              type,
-              await stillAcceptedAttributes(fastify, realm.id, mapped, tx)
-            ),
-          ],
+          attributes.map((attribute) => ({
+            source: type,
+            attrKey: attribute.attrKey,
+            attrValue: attribute.attrValue,
+            // The provider vouched for it, and its verified switch is on.
+            verified: attribute.verified && provider.marksVerified,
+            expiresAt: attribute.expiresAt ?? null,
+            provenance,
+          })),
+          tx
+        );
+        // After them, so a mapped value takes the place of one of the same name.
+        await storeMappedAttributes(
+          fastify,
+          request.log,
+          { realmId: realm.id, userId: user.id, type },
+          mapped,
           tx
         );
         // The account's event commits with the account, as registration's does.

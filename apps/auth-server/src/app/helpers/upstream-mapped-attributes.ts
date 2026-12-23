@@ -86,26 +86,35 @@ export interface MappedAccount {
 }
 
 /**
- * Write mapped attributes to an account that exists, those the realm's
- * profile schema still takes. A mapper never decides whether a person signs
- * in: a write that fails is logged, and the sign-in goes on without it.
+ * Write mapped attributes to an account, those the realm's profile schema
+ * still takes. A mapper never decides whether a person signs in: a write that
+ * fails is logged, and the sign-in goes on without it.
+ *
+ * `tx` is the transaction that creates the account. They are then written in a
+ * savepoint of it: a failed statement would otherwise end the transaction, and
+ * the account with it.
  */
 export async function storeMappedAttributes(
   server: Pick<FastifyInstance, 'repositories' | 'policyStore'> &
     Partial<Pick<FastifyInstance, 'authMethodPlugins'>>,
   log: Pick<FastifyBaseLogger, 'error'>,
   account: MappedAccount,
-  mapped: readonly MappedAttribute[]
+  mapped: readonly MappedAttribute[],
+  tx?: Transaction
 ): Promise<void> {
   if (mapped.length === 0) return;
   const { realmId, userId, type } = account;
-  try {
-    const accepted = await stillAcceptedAttributes(server, realmId, mapped);
+  const write = async (db?: Transaction): Promise<void> => {
+    const accepted = await stillAcceptedAttributes(server, realmId, mapped, db);
     if (accepted.length === 0) return;
     await server.repositories.userAttributes.upsertMany(
       userId,
-      mappedAttributeRows(server, type, accepted)
+      mappedAttributeRows(server, type, accepted),
+      db
     );
+  };
+  try {
+    await (tx === undefined ? write() : tx.transaction(write));
   } catch (error) {
     log.error(
       { err: error, upstreamProvider: type, userId },

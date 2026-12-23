@@ -1060,6 +1060,32 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         expect(await valueOf(app, userId, 'givenName')).toBeUndefined();
       });
 
+      it('creates the account though the database refuses a mapped value', async () => {
+        const app = server.app();
+        await profileSchema(app, ['department']);
+        await addDepartmentMapper(app);
+        const { userAttributes } = app.repositories;
+        const { upsertMany } = userAttributes;
+        const write = vi
+          .spyOn(userAttributes, 'upsertMany')
+          .mockImplementation(async (userId, rows, tx) => {
+            // A statement Postgres refuses, in the transaction it was given.
+            if (rows.some((row) => row.attrKey === 'department')) {
+              await tx?.execute('SELECT 1 / 0');
+            }
+            return upsertMany(userId, rows, tx);
+          });
+        let userId: string;
+        try {
+          userId = await newAccount(app, person('corp-1', UNIT));
+        } finally {
+          write.mockRestore();
+        }
+
+        expect(await valueOf(app, userId, 'department')).toBeUndefined();
+        expect((await valueOf(app, userId, 'email'))?.value).toBe('corp-1@example.com');
+      });
+
       it('takes a mapped value into no query but the write of the attribute, and finds no account by it', async () => {
         const app = server.app();
         await profileSchema(app, ['department']);

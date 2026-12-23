@@ -72,8 +72,9 @@ const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
   // The identity-provider mappers (#713), and what turns their output into rows.
   mapUpstreamClaims: ['apps/auth-server/src/app/helpers/upstream-mappers.ts'],
   mappedUpstreamAttributes: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
-  stillAcceptedAttributes: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
-  mappedAttributeRows: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
+  // Used only where they are defined, by `storeMappedAttributes`.
+  stillAcceptedAttributes: [],
+  mappedAttributeRows: [],
   storeMappedAttributes: [
     'apps/auth-server/src/app/helpers/upstream-links.ts',
     'apps/auth-server/src/app/helpers/upstream-sign-in.ts',
@@ -270,10 +271,9 @@ describe('no mapper output is an account identifier (#703)', () => {
   });
 
   it('is written to the attributes of an account only by their upsert, from an upstream claim (#713)', () => {
-    // An existing account's rows, and a new account's.
+    // One write, of an existing account's rows and of a new account's.
     expect(scan.rows).toEqual([
       { file: 'apps/auth-server/src/app/helpers/upstream-mapped-attributes.ts', upserted: true },
-      { file: 'apps/auth-server/src/app/helpers/upstream-sign-in.ts', upserted: true },
     ]);
     const sample: Scan = { importers: new Map(), strayReads: [], bindings: [], rows: [] };
     scanSource(
