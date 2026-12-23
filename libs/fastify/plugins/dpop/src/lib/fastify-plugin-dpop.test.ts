@@ -62,11 +62,16 @@ async function buildApp(options: {
   });
   app.post('/oauth/token', async (request) => {
     if (app.dpop === null) return { dpop: null };
-    const { thumbprint, nextNonce } = await app.dpop.verifyRequest(request, options.check);
-    return { thumbprint, ...(nextNonce === undefined ? {} : { nextNonce }) };
+    const { thumbprint } = await app.dpop.verifyRequest(request, options.check);
+    return { thumbprint };
   });
   await app.ready();
   return app;
+}
+
+/** What the service reads of a request to the token endpoint, for a call without the route. */
+function tokenRequest(headers: Record<string, string>): FastifyRequest {
+  return { method: 'POST', url: '/oauth/token', headers } as unknown as FastifyRequest;
 }
 
 interface ProofKey {
@@ -156,10 +161,17 @@ describe('dpopPlugin (#480)', () => {
       expect(missing.headers['dpop-nonce']).toBe(sources.a.current());
 
       const accepted = await send('a', { nonce: sources.a.current() });
-      expect(accepted.json()).toEqual({
-        thumbprint: key.thumbprint,
-        nextNonce: sources.a.current(),
-      });
+      expect(accepted.json()).toEqual({ thumbprint: key.thumbprint });
+
+      // The caller is handed the nonce of the client's next proof.
+      const verified = await app.dpop?.verifyRequest(
+        tokenRequest({
+          dpop: await proof(key, { nonce: sources.a.current() }),
+          'x-server': 'a',
+        }),
+        { requireNonce: true }
+      );
+      expect(verified?.nextNonce).toBe(sources.a.current());
 
       // Another server's nonce is none of this one's.
       const foreign = await send('b', { nonce: sources.a.current() });
@@ -179,12 +191,9 @@ describe('dpopPlugin (#480)', () => {
     });
     try {
       const key = await proofKey();
-      const response = await app.inject({
-        method: 'POST',
-        url: '/oauth/token',
-        headers: { dpop: await proof(key) },
-      });
-      expect(response.json()).toEqual({ thumbprint: key.thumbprint });
+      const verified = await app.dpop?.verifyRequest(tokenRequest({ dpop: await proof(key) }));
+      expect(verified?.thumbprint).toBe(key.thumbprint);
+      expect(verified?.nextNonce).toBeUndefined();
     } finally {
       await app.close();
     }
