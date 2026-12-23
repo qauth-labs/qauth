@@ -22,9 +22,7 @@ const clientSession = whenSet({
 const signInTime = dropped(
   '`INTERACTION_TTL` limits how long a sign-in may take, for the whole deployment.'
 );
-const mailedCode = dropped(
-  'QAuth sets this itself: a mailed code lasts ten minutes, and a verification link as long as `mail.verificationTokenExpirySeconds` says.'
-);
+const mailedCode = dropped('QAuth sets this itself: a mailed code lasts ten minutes.');
 const ownDelays = dropped(
   'QAuth’s sign-in has its own growing delay after wrong answers, which no setting changes.'
 );
