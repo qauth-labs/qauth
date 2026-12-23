@@ -77,8 +77,11 @@ describe('checkUpstreamOidcPreset (#671)', () => {
     expect(checkUpstreamOidcPreset(defineUpstreamOidcPreset(OPTIONS), SCENARIO).checks).toEqual([
       'static',
       'config-schema',
+      'manifest',
       'upstream-config',
       'secret',
+      'client-assertions',
+      'secret-destination',
       'response-members',
       'identity-claims',
     ]);
@@ -154,12 +157,15 @@ describe('checkUpstreamOidcPreset (#671)', () => {
             clientId: config.clientId,
             clientAuthentication: authentication,
           }) as never,
+        clientAssertions: [
+          { clientIdMember: 'clientId', assertionIssuerMember: 'tenant', algorithm: 'ES256' },
+        ],
       });
     expect(
       signed({
         method: 'signed_client_secret',
         signingAlgorithm: 'ES256',
-        assertionIssuer: 'TEAM123456',
+        assertionIssuer: 'common',
       })
     ).toEqual([]);
     expect(signed({ method: 'signed_client_secret', assertionIssuer: '' })).toEqual([
@@ -174,6 +180,134 @@ describe('checkUpstreamOidcPreset (#671)', () => {
     expect(signed({ method: 'private_key_jwt', assertionIssuer: 'TEAM123456' })).toEqual([
       'configs[0]: clientAuthentication.assertionIssuer is taken only with signed_client_secret',
     ]);
+  });
+
+  // #950: what the admin side reads in place of upstreamConfig.
+  it('refuses clientAssertions that do not say what upstreamConfig makes', () => {
+    const signs = (algorithm: 'RS256' | 'EdDSA') => ({
+      issuer: 'https://idp.example.com',
+      clientAuthentication: { method: 'private_key_jwt' as const, signingAlgorithm: algorithm },
+    });
+    const drift =
+      'configs[0]: clientAssertions does not name the client id, the assertionIssuer and the signing algorithm upstreamConfig makes, so the signer would not sign for this config';
+    const upstreamConfig = (config: Config) => ({ ...signs('EdDSA'), clientId: config.clientId });
+    expect(kitProblems({ upstreamConfig })).toEqual([drift]);
+    expect(
+      kitProblems({
+        upstreamConfig,
+        clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' }],
+      })
+    ).toEqual([drift]);
+    expect(
+      kitProblems({
+        upstreamConfig,
+        clientAssertions: [{ clientIdMember: 'tenant', algorithm: 'EdDSA' }],
+      })
+    ).toEqual([drift]);
+    expect(
+      kitProblems({
+        upstreamConfig,
+        clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'EdDSA' }],
+      })
+    ).toEqual([]);
+    // A default the schema fills in is read as the schema fills it in.
+    expect(
+      kitProblems({
+        upstreamConfig,
+        clientAssertions: [
+          { when: { tenant: 'common' }, clientIdMember: 'clientId', algorithm: 'EdDSA' },
+        ],
+      })
+    ).toEqual([]);
+    expect(
+      kitProblems({ clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' }] })
+    ).toEqual([
+      'configs[0]: clientAssertions names a client for a config whose client authenticates with a client secret',
+    ]);
+  });
+
+  it('finds a member that moves the secret and is not among secretDestinationMembers', () => {
+    const configs = [{ ...SCENARIO.configs[0], tenant: 'acme' }];
+    const moves = (path: string) =>
+      `configs[0]: ${path} moves the issuer or the token endpoint, and secretDestinationMembers does not list it: a configure could send the stored secret elsewhere`;
+    expect(kitProblems({ secretDestinationMembers: [] }, { ...SCENARIO, configs })).toEqual([
+      moves('tenant'),
+    ]);
+    expect(kitProblems({ secretDestinationMembers: ['tenant'] }, { ...SCENARIO, configs })).toEqual(
+      []
+    );
+    // A list of values is tried value by value.
+    const regional = z.strictObject({
+      clientId: z.string().min(1),
+      clientSecret: z.string().min(1).meta({ writeOnly: true }),
+      region: z.enum(['eu', 'us']),
+    });
+    const upstreamConfig = (config: z.output<typeof regional>) => ({
+      issuer: `https://idp.example.com/${config.region}`,
+      clientId: config.clientId,
+      clientAuthentication: {
+        method: 'client_secret_post' as const,
+        clientSecret: config.clientSecret,
+      },
+    });
+    expect(
+      kitProblems(
+        { configSchema: regional, upstreamConfig, secretDestinationMembers: [] } as never,
+        { configs: [{ ...SCENARIO.configs[0], region: 'eu' }] }
+      )
+    ).toEqual([moves('region')]);
+  });
+
+  // Each is a member the sample configs show with one value, or not at all.
+  it.each<[string, z.ZodType, unknown, (value: never) => string]>([
+    ['a boolean', z.boolean(), false, (sandbox: boolean) => (sandbox ? '/sandbox' : '')],
+    ['a boolean left out', z.boolean().optional(), undefined, (on?: boolean) => (on ? '/on' : '')],
+    ['a number', z.int().min(1), 2, (version: number) => `/v${version}`],
+    ['a string left out', z.string().optional(), undefined, (tenant = 'common') => `/${tenant}`],
+    ['a string set', z.string().default('common'), 'common', (tenant: string) => `/${tenant}`],
+    [
+      'a string of a fixed length',
+      z.string().regex(/^[0-9a-f]{8}$/),
+      '0123abcd',
+      (tenant: string) => `/${tenant}`,
+    ],
+    [
+      'a member of a union',
+      z.union([z.object({ name: z.literal('eu') }), z.object({ name: z.literal('us') })]),
+      { name: 'eu' },
+      (region: { name: string }) => `/${region.name}`,
+    ],
+    [
+      'a token endpoint left out',
+      z.url().optional(),
+      undefined,
+      (endpoint = 'https://idp.example.com') => new URL(endpoint).pathname,
+    ],
+  ])('finds %s that moves the secret', (_case, member, value, pathOf) => {
+    const configSchema = z.strictObject({
+      clientId: z.string().min(1),
+      clientSecret: z.string().min(1).meta({ writeOnly: true }),
+      place: member,
+    });
+    const upstreamConfig = (config: z.output<typeof configSchema>) => ({
+      issuer: `https://idp.example.com${pathOf(config.place as never)}`,
+      clientId: config.clientId,
+      clientAuthentication: {
+        method: 'client_secret_post' as const,
+        clientSecret: config.clientSecret,
+      },
+    });
+    const { tenant: _tenant, ...sample } = SCENARIO.configs[0] as Record<string, unknown>;
+    const problems = (secretDestinationMembers: readonly string[]) =>
+      kitProblems({ configSchema, upstreamConfig, secretDestinationMembers } as never, {
+        configs: [{ ...sample, ...(value === undefined ? {} : { place: value }) }],
+      });
+    expect(problems([])).toEqual([
+      expect.stringMatching(
+        /^configs\[0\]: place(\.name)? moves the issuer or the token endpoint, and secretDestinationMembers does not list it/
+      ),
+    ]);
+    expect(problems(['place'])).toEqual([]);
   });
 
   it('refuses a client secret taken from a plain member, and a secret anywhere else', () => {

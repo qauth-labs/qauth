@@ -337,9 +337,10 @@ export async function installAdminApi(
   admin.decorate('dpop', adminDpopService(source, env.ADMIN_API_BASE_URL));
   admin.decorate('jwtUtils', source.jwtUtils);
   admin.decorate('verifyRequestAccessToken', source.verifyRequestAccessToken);
-  // The AuthMethod plugins the process loaded (#600), which the plugin
-  // operations list, enable and configure.
-  admin.decorate('authMethodPlugins', source.authMethodPlugins);
+  // The AuthMethod plugins as their manifests describe them (#950), which the
+  // plugin operations list, enable and configure. Never `authMethodPlugins`,
+  // the plugins' code, even where the process serves sign-in too.
+  admin.decorate('authMethodPluginDescriptions', source.authMethodPluginDescriptions);
   // The signer's custody of a provider plugin's client-assertion keys
   // (#1073), `null` on a process that holds no KEK, which the plugin key
   // operations import and switch through.

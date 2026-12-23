@@ -79,7 +79,7 @@ function server(pluginState: unknown = PLUGIN_STATE) {
   return {
     findMapper,
     value: {
-      authMethodPlugins: { installed: [PLUGIN] },
+      authMethodPluginDescriptions: { installed: [PLUGIN] },
       policyStore: {
         get: vi.fn(async () => ({
           policies: { userProfile: { fields: [...FIELDS].map((name) => ({ name })) } },

@@ -114,20 +114,24 @@ const method = createUpstreamOidcPresetMethod({
   client secret is not the value of such a member is refused, since the runtime would store it in
   the clear.
 - `origins` binds the secret to its provider. The runtime seals a plugin's secret under the
-  plugin's own context (`auth-method-plugin:<id>:<package>:<type>:<path>`), not under the issuer and token endpoint
-  as the stored config above does, so a preset names the `https` origins its provider answers on,
-  every host its endpoints are on included. A config whose issuer or any endpoint set by hand is on
-  none of them is refused where the host parses it, at the admin API's configure and at every use,
-  and a discovery document that names an endpoint off them is refused before any call to it: no
-  config sends the secret to another host.
-- `secretDestination` names where the secret goes within the origins (#1031). The preset
-  implements this optional AuthMethod member with the issuer and the token endpoint set by hand
-  that `upstreamConfig` makes for a config, as the digest `upstreamClientSecretDestination` gives
-  the stored config above. The admin API compares it for the stored config and the new one at
-  each configure, on top of its own URL-origin rule, so a configure that changes either (a member
-  that shapes the issuer's path, such as a tenant, or a token endpoint's path) and keeps the
-  stored secret is refused: the secret is sealed again, as the generic client asks for it again.
-  Unlike the stored config above, the plugin secret's context does not name the destination.
+  plugin's own context (`auth-method-plugin:<id>:<package>:<type>:<path>`), not under the issuer
+  and token endpoint as the stored config above does, so a preset names the `https` origins its
+  provider answers on, every host its endpoints are on included. A config whose issuer or any
+  endpoint set by hand is on none of them is refused where the server parses it, at every use (the
+  admin API's configure reads the plugin's manifest and runs none of its code, #950), and a
+  discovery document that names an endpoint off them is refused before any call to it: no config
+  sends the secret to another host.
+- `secretDestinationMembers` names the config members that decide where the secret goes within the
+  origins (#1031, #950): those that shape the issuer, such as a tenant, or the token endpoint set
+  by hand. It is data, which the plugin's manifest carries, since the admin API runs no code of
+  the preset. A configure that changes one and keeps the stored secret is refused, on top of the
+  admin API's own URL-origin rule: the secret is sealed again, as the generic client asks for it
+  again. Without the list, a change of any member asks for it. Unlike the stored config above, the
+  plugin secret's context does not name the destination.
+- `clientAssertions` names the config members that hold the client id and the assertion issuer of a
+  preset whose client signs with the signer's key, and the algorithm (#1073, #950). The admin API
+  reads them from a realm's config with `declaredUpstreamAssertionClient` and stores them for the
+  signer; the preset's method refuses a config for which they are not what `upstreamConfig` makes.
 - A config whose provider config carries a secret member's value anywhere but in the client
   secret (the client id, a scope, a URL) is refused: it would go out, and be logged, in the clear.
 - Every call goes out as a `remote_document` destination unless the preset's own config names its

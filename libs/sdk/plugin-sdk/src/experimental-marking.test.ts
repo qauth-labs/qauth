@@ -51,12 +51,15 @@ describe('the AuthMethod contract is marked experimental', () => {
   it('finds the modules it is asserting about', () => {
     expect(files.map((file) => file.slice(file.lastIndexOf('src'))).sort()).toEqual([
       'src/lib/auth-method.ts',
+      'src/lib/config-json-schema.ts',
       'src/lib/context.ts',
       'src/lib/contract.ts',
       'src/lib/credential-provider.ts',
       'src/lib/engine.ts',
       'src/lib/errors.ts',
+      'src/lib/manifest.ts',
       'src/lib/parameters.ts',
+      'src/lib/secret-members.ts',
       'src/lib/upstream-oidc-preset.ts',
       'src/lib/validate.ts',
       'src/testing/contract-kit.ts',

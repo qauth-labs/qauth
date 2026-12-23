@@ -11,6 +11,7 @@ import type {
   AuthMethodRoute,
   UpstreamStart,
 } from '../lib/auth-method.js';
+import { configJsonSchemaIssues } from '../lib/config-json-schema.js';
 import { createAuthMethodContext } from '../lib/context.js';
 import {
   completeUpstreamStep,
@@ -19,6 +20,7 @@ import {
   upstreamBindingMatches,
 } from '../lib/engine.js';
 import { AuthMethodContractError } from '../lib/errors.js';
+import { authMethodPluginManifest } from '../lib/manifest.js';
 import { authMethodParameters } from '../lib/parameters.js';
 import { authMethodProblems } from '../lib/validate.js';
 import { disableFetch } from './fetch-guard.js';
@@ -141,7 +143,8 @@ interface KitRun {
  * Static checks first: the contract version, `type`, `id`, the display data,
  * the config schema (a Zod object schema that renders as JSON Schema and
  * accepts `scenario.config`), the steps and the routes (each inside the
- * method's prefix). Then a run against a fake realm, with the global `fetch`
+ * method's prefix), and the manifest the package's build makes of it, whose
+ * JSON Schema accepts `scenario.config` too. Then a run against a fake realm, with the global `fetch`
  * disabled:
  *
  * 1. `start()` answers an `https` redirect with no credentials and no fragment,
@@ -210,6 +213,9 @@ export async function checkAuthMethod(
 
       const context = kitContext(method, scenario, run);
       run.checks.push('context');
+
+      run.problems.push(...manifestProblems({ authMethod: method }, [scenario.config]));
+      run.checks.push('manifest');
 
       await runChecks(method, scenario, context, run);
     });
@@ -614,6 +620,31 @@ function configSecrets(method: AuthMethod, config: unknown, run: KitRun): readon
     run.fail('configSchema must be an object schema');
   }
   return writeOnlyValues(schema, schema, config, 0);
+}
+
+/**
+ * The problems of the manifest the build of a package with the exports
+ * `plugin` makes (#950): it has one, and the JSON Schema in it takes each of
+ * `configs`, as the admin API checks a config an admin sends.
+ *
+ * @experimental
+ */
+export function manifestProblems(
+  plugin: Readonly<Record<string, unknown>>,
+  configs: readonly unknown[]
+): string[] {
+  let configSchema: Readonly<Record<string, unknown>>;
+  try {
+    ({ configSchema } = authMethodPluginManifest(plugin));
+  } catch (error) {
+    if (!(error instanceof AuthMethodContractError)) throw error;
+    return error.problems.map((problem) => `the package has no manifest: ${problem}`);
+  }
+  return configs.flatMap((config, index) =>
+    configJsonSchemaIssues(configSchema, config).map(
+      (issue) => `config ${index} does not pass the JSON Schema of configSchema at ${issue}`
+    )
+  );
 }
 
 /**

@@ -1,7 +1,6 @@
 import {
   AUTH_METHOD_CONTRACT,
   type AuthMethod,
-  type ImportAuthMethodPlugin,
   UPSTREAM_STEP_URN,
 } from '@qauth-labs/fastify-plugin-federation';
 import { z } from 'zod';
@@ -68,16 +67,8 @@ export function fixturePluginMethod(options: FixturePluginOptions): AuthMethod {
 }
 
 /**
- * An importer over named fixture modules, as the loader's test support takes
- * it: a name it does not hold is "not installed", as Node answers.
+ * Plugin packages over named fixture modules, as the loader's test support
+ * takes them: the `import()` of each, and the manifest its build would ship
+ * (#950). A name it does not hold is "not installed", as Node answers.
  */
-export function fixturePluginImporter(
-  modules: Readonly<Record<string, unknown>>
-): ImportAuthMethodPlugin {
-  return async (name) => {
-    if (Object.hasOwn(modules, name)) return modules[name];
-    const error = new Error(`Cannot find package '${name}' imported from /app/main.js`);
-    (error as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
-    throw error;
-  };
-}
+export { pluginPackages as fixturePluginPackages } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';

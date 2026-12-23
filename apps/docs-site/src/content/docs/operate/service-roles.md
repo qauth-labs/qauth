@@ -305,8 +305,8 @@ the node list during the last two minutes (the `deployment_nodes` table).
   `KEY_RETIRED_RETENTION_DAYS`) between nodes holding `signer`, the
   `EVENT_DELIVERY_*` retry keys between nodes holding `delivery`,
   `ADMIN_API_ENABLED` and `ADMIN_API_BASE_URL` between nodes holding `admin`,
-  `AUTH_METHOD_PLUGINS` and `PLUGIN_API_ENABLED` between nodes holding `web` or
-  `admin`, where plugins load, and a route's own rate limits between nodes
+  `AUTH_METHOD_PLUGINS` and `PLUGIN_API_ENABLED` between nodes holding `web`,
+  which loads the plugins, or `admin`, which reads their manifests, and a route's own rate limits between nodes
   holding `web`, `api` or `admin`, which serve the routes.
 - Each node's own settings, such as `SERVICE_ROLES`, `PORT`, its TLS files and
   its pool sizes, may differ, and so may a secret or a key that seeds a realm,

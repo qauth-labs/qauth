@@ -1,5 +1,16 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import { z } from 'zod';
+
+import { configWithSchemaDefaults, resolveRef } from '../lib/config-json-schema.js';
 import { AUTH_METHOD_TYPE_PATTERN } from '../lib/contract.js';
 import { AuthMethodContractError } from '../lib/errors.js';
+import {
+  configMemberAt,
+  configSchemaMembers,
+  withConfigMembers,
+  withoutConfigMembers,
+} from '../lib/secret-members.js';
 import {
   MAX_UPSTREAM_ASSERTION_ISSUER_LENGTH,
   MAX_UPSTREAM_RESPONSE_MEMBER_LENGTH,
@@ -8,10 +19,11 @@ import {
   UPSTREAM_SIGNED_CLIENT_SECRET,
   UPSTREAM_TENANT_PLACEHOLDER,
   UPSTREAM_VERIFIED_CLAIM_PAIRS,
+  upstreamClientAssertionOf,
   type UpstreamOidcPreset,
   upstreamOidcPresetProblems,
 } from '../lib/upstream-oidc-preset.js';
-import { configWriteOnlyValues } from './contract-kit.js';
+import { configWriteOnlyValues, manifestProblems } from './contract-kit.js';
 
 /**
  * The preset kit (#671): what a preset's author calls, in any test runner, to
@@ -21,8 +33,9 @@ import { configWriteOnlyValues } from './contract-kit.js';
  * 1. the static checks the server's loader runs (`upstreamOidcPresetProblems`):
  *    the contract version, the id and type, the display data, the origins,
  *    the members' shapes;
- * 2. the config schema: each sample config parses, and the schema renders as
- *    a JSON Schema object;
+ * 2. the config schema: each sample config parses, the schema renders as
+ *    a JSON Schema object, and the manifest the package's build makes of the
+ *    preset takes each sample config too;
  * 3. `upstreamConfig` on each sample config: it does not throw, its issuer,
  *    issuer template and endpoints are `https` URLs on the preset's origins,
  *    the template holds its placeholder once, in its path, and the client
@@ -30,11 +43,17 @@ import { configWriteOnlyValues } from './contract-kit.js';
  * 4. the secret: a client secret is the value of a config member the schema
  *    marks `writeOnly`, and no such value is anywhere else in the provider
  *    config, where it would be sent and logged in the clear;
- * 5. the response members: each map takes the scenario's value without
+ * 5. what the admin side reads in place of `upstreamConfig` (#950):
+ *    `clientAssertions` names the client, the assertion issuer and the
+ *    algorithm of each provider config the signer signs for, and none for
+ *    another; and no plain member outside `secretDestinationMembers` moves the
+ *    issuer or the token endpoint when the kit leaves it out of a sample
+ *    config or gives it another value the schema takes;
+ * 6. the response members: each map takes the scenario's value without
  *    throwing, makes a value of at most 1024 characters or none, and gives
  *    its own output back unchanged, as the callback maps the value the bounce
  *    carried again;
- * 6. `identityClaims`: it sets no reserved claim, neither `sub`, nor a claim
+ * 7. `identityClaims`: it sets no reserved claim, neither `sub`, nor a claim
  *    only the ID token carries, nor a claim the provider vouches for or its
  *    `*_verified` flag (a preset may remove those, never set one).
  *
@@ -143,6 +162,9 @@ export function checkUpstreamOidcPreset(
   if (firstSecrets === undefined) problems.push('configSchema does not render as JSON Schema');
   if (problems.length > 0) throw new AuthMethodContractError(subject, problems);
   checks.push('config-schema');
+  problems.push(...manifestProblems({ upstreamOidcPreset: checked }, scenario.configs));
+  if (problems.length > 0) throw new AuthMethodContractError(subject, problems);
+  checks.push('manifest');
 
   const origins = new Set(checked.origins);
   parsed.forEach((config, index) => {
@@ -154,15 +176,22 @@ export function checkUpstreamOidcPreset(
       problems.push(`upstreamConfig throws for ${at}`);
       return;
     }
-    problems.push(
-      ...providerConfigProblems(provider, origins).map((problem) => `${at}: ${problem}`)
-    );
     const secrets = (configWriteOnlyValues(checked.configSchema, config) ?? []).filter(
       (value) => value.length > 0
     );
-    problems.push(...secretProblems(provider, secrets).map((problem) => `${at}: ${problem}`));
+    const found = [
+      ...providerConfigProblems(provider, origins),
+      ...secretProblems(provider, secrets),
+    ];
+    if (found.length === 0) {
+      // Read only from a provider config the server takes.
+      const sent = scenario.configs[index];
+      found.push(...clientAssertionDrift(checked, sent, config, provider));
+      found.push(...destinationProblems(checked, sent, provider));
+    }
+    problems.push(...found.map((problem) => `${at}: ${problem}`));
   });
-  checks.push('upstream-config', 'secret');
+  checks.push('upstream-config', 'secret', 'client-assertions', 'secret-destination');
 
   const response: Record<string, string> = {};
   for (const [name, map] of Object.entries(checked.responseMembers ?? {})) {
@@ -334,6 +363,165 @@ function secretProblems(provider: unknown, secrets: readonly string[]): string[]
     }
   }
   return problems;
+}
+
+/** The JSON Schema of the preset's config, as its manifest holds it. */
+function configJsonSchema(preset: UpstreamOidcPreset): Readonly<Record<string, unknown>> {
+  return z.toJSONSchema(preset.configSchema as z.ZodType, { io: 'input' });
+}
+
+/** The algorithm the server signs with when `upstreamConfig` names none. */
+const DEFAULT_ASSERTION_ALGORITHMS: Readonly<Record<string, string>> = {
+  private_key_jwt: 'RS256',
+  [UPSTREAM_SIGNED_CLIENT_SECRET]: 'ES256',
+};
+
+/**
+ * Where the preset's `clientAssertions` and its `upstreamConfig` name another
+ * client for the signer's assertions: for the config as an admin sends it,
+ * which the admin side reads, and as the preset's schema parses it, which the
+ * sign-in side checks again.
+ */
+function clientAssertionDrift(
+  preset: UpstreamOidcPreset,
+  sent: unknown,
+  parsed: unknown,
+  provider: unknown
+): string[] {
+  if (typeof provider !== 'object' || provider === null) return [];
+  const { clientId, clientAuthentication } = provider as Record<string, unknown>;
+  const { method, signingAlgorithm, assertionIssuer } = (clientAuthentication ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const made =
+    typeof method === 'string' && Object.hasOwn(DEFAULT_ASSERTION_ALGORITHMS, method)
+      ? {
+          clientId,
+          ...(assertionIssuer === undefined ? {} : { assertionIssuer }),
+          algorithm: signingAlgorithm ?? DEFAULT_ASSERTION_ALGORITHMS[method],
+        }
+      : undefined;
+  const configs = [configWithSchemaDefaults(configJsonSchema(preset), sent), parsed];
+  return configs.every((config) =>
+    isDeepStrictEqual(upstreamClientAssertionOf(preset.clientAssertions ?? [], config), made)
+  )
+    ? []
+    : [
+        made === undefined
+          ? 'clientAssertions names a client for a config whose client authenticates with a client secret'
+          : 'clientAssertions does not name the client id, the assertionIssuer and the signing algorithm upstreamConfig makes, so the signer would not sign for this config',
+      ];
+}
+
+/** The parts of a provider config that say where its client secret goes. */
+function secretDestinationOf(provider: unknown): readonly unknown[] {
+  return [configMemberAt(provider, 'issuer'), configMemberAt(provider, 'endpoints.token')];
+}
+
+/**
+ * The plain members outside `secretDestinationMembers` that move the client
+ * secret: each is given other values the schema takes ({@link otherValues}),
+ * and is left out, and `upstreamConfig` must make the same issuer and token
+ * endpoint. It finds what the sample configs and those values show, no more:
+ * a member no value of it fits is not reported. A preset without the list
+ * needs none: every member counts then.
+ */
+function destinationProblems(preset: UpstreamOidcPreset, sent: unknown, made: unknown): string[] {
+  const declared = preset.secretDestinationMembers;
+  if (declared === undefined || typeof sent !== 'object' || sent === null) return [];
+  const sample = sent as Readonly<Record<string, unknown>>;
+  const schema = configJsonSchema(preset);
+  const { members, secretMembers } = configSchemaMembers(schema);
+  const moves = (config: Readonly<Record<string, unknown>>): boolean => {
+    const parsed = preset.configSchema.safeParse(config);
+    if (!parsed.success) return false;
+    try {
+      return !isDeepStrictEqual(
+        secretDestinationOf(preset.upstreamConfig(parsed.data)),
+        secretDestinationOf(made)
+      );
+    } catch {
+      return false;
+    }
+  };
+  return members
+    .filter((path) => !secretMembers.includes(path))
+    .filter((path) => !declared.some((other) => path === other || path.startsWith(`${other}.`)))
+    .filter((path) => {
+      const values = otherValues(schema, path, configMemberAt(sample, path), preset.origins);
+      return [
+        withoutConfigMembers(sample, [path]),
+        // The values are of any type, and the copy holds each as it is.
+        ...values.map((value) => withConfigMembers(sample, new Map([[path, value as string]]))),
+      ].some(moves);
+    })
+    .map(
+      (path) =>
+        `${path} moves the issuer or the token endpoint, and secretDestinationMembers does not list it: a configure could send the stored secret elsewhere`
+    );
+}
+
+/**
+ * Values to give the member at `path` in place of `value`: each one its schema
+ * lists, both booleans, a number beside it, and for a string a change at
+ * either end and of its last character (for a pattern of a fixed length), or,
+ * when the sample leaves it out, a word and a URL of each of the preset's
+ * `origins`. The preset's own schema refuses those that do not fit.
+ */
+function otherValues(
+  schema: Readonly<Record<string, unknown>>,
+  path: string,
+  value: unknown,
+  origins: readonly string[]
+): unknown[] {
+  const parts = schemaPartsAt(schema, path);
+  const types = new Set(parts.flatMap((part) => part['type']));
+  const listed = parts.flatMap((part) => [
+    ...(Array.isArray(part['enum']) ? (part['enum'] as unknown[]) : []),
+    ...('const' in part ? [part['const']] : []),
+  ]);
+  const near = typeof value === 'number' ? [value + 1, value - 1] : [0, 1, 443];
+  const text =
+    typeof value === 'string'
+      ? [
+          `${value}x`,
+          `x${value}`,
+          ...['0', '1', 'a', 'b', 'A', 'B'].map((last) => `${value.slice(0, -1)}${last}`),
+        ]
+      : ['kit', ...origins.map((origin) => `${origin}/kit`)];
+  return [
+    ...listed,
+    ...(types.has('boolean') ? [true, false] : []),
+    ...(types.has('number') || types.has('integer') ? near : []),
+    ...(types.has('string') ? text : []),
+  ].filter((other) => !isDeepStrictEqual(other, value));
+}
+
+/** The parts of `schema` that describe the member at `path`, those of a union's branches included. */
+function schemaPartsAt(
+  schema: Readonly<Record<string, unknown>>,
+  path: string
+): Readonly<Record<string, unknown>>[] {
+  type Part = Readonly<Record<string, unknown>>;
+  const partsOf = (value: unknown, depth: number): Part[] => {
+    if (typeof value !== 'object' || value === null || depth > 16) return [];
+    const part = value as Part;
+    return [
+      part,
+      ...[
+        ...('$ref' in part ? [resolveRef(schema, part['$ref'])] : []),
+        ...['anyOf', 'oneOf', 'allOf'].flatMap((keyword) => (part[keyword] ?? []) as unknown[]),
+      ].flatMap((inner) => partsOf(inner, depth + 1)),
+    ];
+  };
+  return path
+    .split('.')
+    .reduce<Part[]>(
+      (parts, segment) =>
+        parts.flatMap((part) => partsOf(configMemberAt(part['properties'], segment), 0)),
+      partsOf(schema, 0)
+    );
 }
 
 /** Every string of `value`, with its path. */

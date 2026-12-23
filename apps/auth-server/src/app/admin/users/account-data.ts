@@ -53,7 +53,7 @@ export type DataTransaction = ConsentTransaction;
 /** What these reads take of the server. */
 export type DataServer = Pick<
   FastifyInstance,
-  'repositories' | 'authMethodPlugins' | 'policyStore'
+  'repositories' | 'authMethodPluginDescriptions' | 'policyStore'
 >;
 
 const timestamp = z.iso.datetime();

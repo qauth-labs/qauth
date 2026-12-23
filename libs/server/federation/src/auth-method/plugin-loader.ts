@@ -1,40 +1,45 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   assertAuthMethod,
-  AUTH_METHOD_CONTRACT,
-  AUTH_METHOD_CONTRACT_NAME,
   AUTH_METHOD_PLUGIN_EXPORT,
+  AUTH_METHOD_PLUGIN_MANIFEST_FILE,
   type AuthMethod,
   AuthMethodContractError,
-  UPSTREAM_OIDC_METHOD_ID,
+  type AuthMethodPluginKind,
   UPSTREAM_OIDC_PRESET_EXPORT,
+  type UpstreamClientAssertion,
   type UpstreamOidcPreset,
   upstreamOidcPresetProblems,
 } from '@qauth-labs/plugin-sdk';
-import { authMethodSnapshot } from '@qauth-labs/plugin-sdk/host';
+import { authMethodSecretPaths, authMethodSnapshot } from '@qauth-labs/plugin-sdk/host';
 
-import { authMethodSecretPaths } from './secret-members';
+import {
+  AUTH_METHOD_PLUGIN_NOT_INSTALLED,
+  authMethodPluginContractProblem,
+  AuthMethodPluginError,
+  type DescribedAuthMethodPlugin,
+  isMissingAuthMethodPlugin,
+} from './plugin-manifest';
 
 /**
  * THE PLUGIN LOADER (ADR-019 Decision 12, ADR-018 §4, issue #600).
  *
  * A plugin is an npm package the operator installs with the deployment and
- * lists in `AUTH_METHOD_PLUGINS`. At boot the server imports each listed
- * package, checks the contract version its method is written against, holds
- * the method to the whole AuthMethod contract and reads which members of its
- * config are secret. A package that is not installed, exports no method, is
- * written against another contract, breaks the contract, or repeats another
- * plugin's `id` or `type` fails the boot. The admin API can then enable,
- * configure and disable an installed plugin per realm; it never uploads or
- * edits plugin code.
- *
- * The plugin API is experimental. A package outside the server's first-party
- * list loads only while its switch, `PLUGIN_API_ENABLED`, is on; with it off,
- * the package is never imported, and the boot says why. Which packages are
- * first-party is a fixed list in the server's code, never a setting.
+ * lists in `AUTH_METHOD_PLUGINS`. At boot the server reads each listed
+ * package's manifest (`describeAuthMethodPlugins`, #950), which says which
+ * packages count at all; a process that serves sign-in (`web`) then imports
+ * each of them here, checks the contract version its method is written
+ * against, holds the method to the whole AuthMethod contract, and holds the
+ * code to the manifest. A package that exports no method, breaks the
+ * contract or is not what its manifest says fails the boot. The admin API,
+ * which reads the manifests alone, can then enable, configure and disable an
+ * installed plugin per realm; it never uploads or edits plugin code.
  *
  * Plugin code is trusted code that runs in-process: a package's own code
  * runs as it is imported. The loader cannot sandbox it, so the switch and the
- * list decide whose code is imported at all.
+ * first-party list decide whose code is imported at all, and the role of the
+ * process where: never beside the admin API alone.
  *
  * A package exports one of two things (#671):
  *
@@ -66,12 +71,8 @@ const importPackage: ImportAuthMethodPlugin = (packageName) => import(packageNam
  * @experimental
  */
 export interface LoadAuthMethodPluginsOptions {
-  /** The packages to load, in order: `AUTH_METHOD_PLUGINS`. */
-  readonly packages: readonly string[];
-  /** `PLUGIN_API_ENABLED`: whether a package outside {@link firstParty} loads. */
-  readonly pluginApiEnabled: boolean;
-  /** The first-party packages, which load whatever the switch says. */
-  readonly firstParty: readonly string[];
+  /** The plugins to load, as `describeAuthMethodPlugins` described them. */
+  readonly described: readonly DescribedAuthMethodPlugin[];
   /** Replaces the dynamic `import()`, for tests. */
   readonly importPackage?: ImportAuthMethodPlugin;
   /**
@@ -90,19 +91,6 @@ export interface LoadAuthMethodPluginsOptions {
  * @experimental
  */
 export type BuildUpstreamOidcPreset = (preset: UpstreamOidcPreset) => AuthMethod;
-
-/**
- * How an installed plugin's method was built (#671):
- *
- * - `auth-method`: by the package, which exports its `authMethod`;
- * - `upstream-oidc-preset`: by the server, on its own OpenID Connect client,
- *   from the preset the package exports. The client checks the provider's ID
- *   token itself, so claim resolution ranks the attributes such a method
- *   writes with an `oidc_*` provider's (`rankAttributeSource`).
- *
- * @experimental
- */
-export type AuthMethodPluginKind = 'auth-method' | 'upstream-oidc-preset';
 
 /**
  * One installed plugin: its package and the method it registers.
@@ -130,68 +118,8 @@ export interface InstalledAuthMethodPlugin {
    * `responseMembers`. None for an `authMethod`.
    */
   readonly responseMembers: readonly string[];
-}
-
-/**
- * A listed package the loader did not import, and why.
- *
- * - `plugin-api-off`: it is not first-party, and `PLUGIN_API_ENABLED` is off.
- *
- * @experimental
- */
-export interface SkippedAuthMethodPlugin {
-  readonly package: string;
-  readonly reason: 'plugin-api-off';
-}
-
-/**
- * What {@link loadAuthMethodPlugins} answers.
- *
- * @experimental
- */
-export interface LoadedAuthMethodPlugins {
-  /** The plugins loaded, in the order listed. */
-  readonly installed: readonly InstalledAuthMethodPlugin[];
-  /** The listed packages that were not imported. */
-  readonly skipped: readonly SkippedAuthMethodPlugin[];
-}
-
-/**
- * A listed plugin package cannot be loaded: the boot fails. The message names
- * the package and every problem; it never holds a config value.
- *
- * @experimental
- */
-export class AuthMethodPluginError extends Error {
-  /** The package, when the problem is one package's. */
-  readonly packageName: string | undefined;
-  /** Every problem found, one sentence each. */
-  readonly problems: readonly string[];
-
-  constructor(packageName: string | undefined, problems: readonly string[]) {
-    const subject =
-      packageName === undefined
-        ? 'The AuthMethod plugins cannot be loaded'
-        : `The AuthMethod plugin package ${packageName} cannot be loaded`;
-    super(`${subject}:\n- ${problems.join('\n- ')}`);
-    this.name = 'AuthMethodPluginError';
-    this.packageName = packageName;
-    this.problems = Object.freeze([...problems]);
-    Object.setPrototypeOf(this, AuthMethodPluginError.prototype);
-  }
-}
-
-/**
- * Whether `error` says that `packageName` itself is missing, rather than a
- * package the plugin imports. Node quotes the missing name on the first line
- * of the message (the same rule as the KEK provider loader).
- */
-function isMissingPackage(error: unknown, packageName: string): boolean {
-  if (!(error instanceof Error)) return false;
-  const code = (error as NodeJS.ErrnoException).code;
-  if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') return false;
-  const firstLine = error.message.split('\n', 1)[0];
-  return firstLine.includes(`'${packageName}'`) || firstLine.includes(`"${packageName}"`);
+  /** The preset's `clientAssertions`, as its manifest names them (#950). */
+  readonly clientAssertions?: readonly UpstreamClientAssertion[];
 }
 
 /** The export `name` of a module, or `undefined`. */
@@ -204,22 +132,6 @@ function exported(module: unknown, name: string): unknown {
   return typeof fallback === 'object' && fallback !== null
     ? (fallback as Record<string, unknown>)[name]
     : undefined;
-}
-
-/**
- * The contract version a candidate declares, checked first and on its own,
- * so a plugin written for another version says so, whatever else it breaks.
- */
-function contractVersionProblem(candidate: unknown, exportName: string): string | undefined {
-  const contract =
-    typeof candidate === 'object' && candidate !== null
-      ? (candidate as Record<string, unknown>)['contract']
-      : undefined;
-  if (contract === AUTH_METHOD_CONTRACT) return undefined;
-  if (typeof contract === 'string' && contract.startsWith(`${AUTH_METHOD_CONTRACT_NAME}/`)) {
-    return `it is written against the contract ${contract.slice(0, 64)}, and this server implements ${AUTH_METHOD_CONTRACT}: install a version of the plugin built for ${AUTH_METHOD_CONTRACT}`;
-  }
-  return `its ${exportName} names no contract version: it must declare contract ${AUTH_METHOD_CONTRACT}`;
 }
 
 /**
@@ -261,44 +173,49 @@ function presetMethod(
 }
 
 /**
- * The names a plugin may not take: those of the generic upstream OpenID
- * Connect client (#601), its id `oidc` and its provider types
- * `oidc_<alias>`. A plugin under one would share the client's credentials
- * (`user_credentials.provider_type`) and its callback URLs.
+ * The members of `plugin`'s manifest its code does not bear out. The config's
+ * JSON Schema is not among them: another version of Zod may write the same
+ * schema in other words, and a config the code refuses is refused at every
+ * use whatever the manifest says.
  */
-function reservedNameProblems(method: Pick<AuthMethod, 'id' | 'type'>): string[] {
-  const problems: string[] = [];
-  if (method.id === UPSTREAM_OIDC_METHOD_ID) {
-    problems.push(
-      `its id ${method.id} is the generic upstream OpenID Connect client's, which no plugin may take`
-    );
-  }
-  // Every type the rank takes for the generic client's, which ranks with
-  // `oidc_*` by its prefix (#671): `oidc_` and `oidc__corp` too, which no
-  // provider alias makes.
-  if (method.type.startsWith('oidc_')) {
-    problems.push(
-      `its type ${method.type} is in the generic upstream OpenID Connect client's namespace (oidc_<alias>), which no plugin may take`
-    );
-  }
-  return problems;
+function manifestDrift(
+  plugin: DescribedAuthMethodPlugin,
+  code: Pick<
+    DescribedAuthMethodPlugin,
+    | 'kind'
+    | 'id'
+    | 'type'
+    | 'displayName'
+    | 'secretPaths'
+    | 'secretDestinationMembers'
+    | 'clientAssertions'
+  >
+): string[] {
+  return Object.entries(code)
+    .filter(
+      ([name, value]) =>
+        !isDeepStrictEqual(
+          plugin[name as keyof DescribedAuthMethodPlugin],
+          // As the manifest's file holds it.
+          value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+        )
+    )
+    .map(([name]) => name);
 }
 
 /** Load one package: import it and check what it exports. */
 async function loadPackage(
-  packageName: string,
-  firstParty: boolean,
+  described: DescribedAuthMethodPlugin,
   importer: ImportAuthMethodPlugin,
   buildPreset: BuildUpstreamOidcPreset | undefined
 ): Promise<InstalledAuthMethodPlugin> {
+  const packageName = described.package;
   let module: unknown;
   try {
     module = await importer(packageName);
   } catch (error) {
-    if (isMissingPackage(error, packageName)) {
-      throw new AuthMethodPluginError(packageName, [
-        'it is not installed: install it with the deployment, or remove it from AUTH_METHOD_PLUGINS',
-      ]);
+    if (isMissingAuthMethodPlugin(error, packageName)) {
+      throw new AuthMethodPluginError(packageName, [AUTH_METHOD_PLUGIN_NOT_INSTALLED]);
     }
     throw new AuthMethodPluginError(packageName, [
       `importing it failed: ${error instanceof Error ? error.message.split('\n', 1)[0] : 'the package threw a value that is not an Error'}`,
@@ -322,7 +239,10 @@ async function loadPackage(
       `it exports no ${AUTH_METHOD_PLUGIN_EXPORT}: a plugin package exports its AuthMethod as ${AUTH_METHOD_PLUGIN_EXPORT}, or an upstream OpenID Connect preset as ${UPSTREAM_OIDC_PRESET_EXPORT}`,
     ]);
   }
-  const versionProblem = contractVersionProblem(exportedValue, exportName);
+  const versionProblem = authMethodPluginContractProblem(
+    (exportedValue as Record<string, unknown>)['contract'],
+    exportName
+  );
   if (versionProblem !== undefined) {
     throw new AuthMethodPluginError(packageName, [versionProblem]);
   }
@@ -354,92 +274,55 @@ async function loadPackage(
     }
     throw error;
   }
-  const reserved = reservedNameProblems(method);
-  if (reserved.length > 0) throw new AuthMethodPluginError(packageName, reserved);
+  const preset = kind === 'auth-method' ? undefined : (exportedValue as UpstreamOidcPreset);
+  const drift = manifestDrift(described, {
+    kind,
+    id: method.id,
+    type: method.type,
+    displayName: method.display.name,
+    secretPaths,
+    secretDestinationMembers: (preset ?? method).secretDestinationMembers,
+    clientAssertions: preset?.clientAssertions,
+  });
+  if (drift.length > 0) {
+    throw new AuthMethodPluginError(packageName, [
+      `its ${AUTH_METHOD_PLUGIN_MANIFEST_FILE} does not describe its code (${drift.join(', ')}): the admin API reads the manifest and sign-in runs the code, so build the package again and ship the manifest its build writes`,
+    ]);
+  }
   return Object.freeze({
     package: packageName,
-    firstParty,
+    firstParty: described.firstParty,
     id: method.id,
     type: method.type,
     method,
     secretPaths: Object.freeze([...secretPaths]),
     kind,
     responseMembers,
+    ...(described.clientAssertions === undefined
+      ? {}
+      : { clientAssertions: described.clientAssertions }),
   });
 }
 
 /**
- * Load the plugins `AUTH_METHOD_PLUGINS` lists (#600), in order.
+ * Import the code of the plugins `described` (#600), in order. Only a process
+ * that serves sign-in calls it.
  *
- * A first-party package always loads. Any other loads only with
- * `pluginApiEnabled`; without it the package is never imported, and it is
- * answered among `skipped`, for the boot to log why.
- *
- * @throws AuthMethodPluginError when a package is listed twice, is not
- *   installed, fails as it is imported, exports neither an `authMethod` nor
- *   an `upstreamOidcPreset` (or both), exports a preset that fails its
- *   checks or that the server cannot build, is written against another
- *   contract version, does not meet the contract, marks a
- *   secret config member the server cannot keep write-only, takes the generic
- *   upstream OpenID Connect client's id or a type with its `oidc_` prefix
- *   ({@link UPSTREAM_OIDC_METHOD_ID}), or
- *   repeats the `id` or the `type` of a plugin loaded before it
+ * @throws AuthMethodPluginError when a package is not installed, fails as it
+ *   is imported, exports neither an `authMethod` nor an `upstreamOidcPreset`
+ *   (or both), exports a preset that fails its checks or that the server
+ *   cannot build, is written against another contract version, does not meet
+ *   the contract, marks a secret config member the server cannot keep
+ *   write-only, or is not what its manifest says
  * @experimental
  */
 export async function loadAuthMethodPlugins(
   options: LoadAuthMethodPluginsOptions
-): Promise<LoadedAuthMethodPlugins> {
+): Promise<readonly InstalledAuthMethodPlugin[]> {
   const importer = options.importPackage ?? importPackage;
-  const firstParty = new Set(options.firstParty);
-  const listed = new Set<string>();
   const installed: InstalledAuthMethodPlugin[] = [];
-  const skipped: SkippedAuthMethodPlugin[] = [];
-
-  for (const packageName of options.packages) {
-    if (listed.has(packageName)) {
-      throw new AuthMethodPluginError(packageName, ['AUTH_METHOD_PLUGINS lists it twice']);
-    }
-    listed.add(packageName);
-
-    const isFirstParty = firstParty.has(packageName);
-    // Strict `=== true`: this decides whose code is imported at all.
-    if (!isFirstParty && options.pluginApiEnabled !== true) {
-      skipped.push(Object.freeze({ package: packageName, reason: 'plugin-api-off' }));
-      continue;
-    }
-
-    const plugin = await loadPackage(
-      packageName,
-      isFirstParty,
-      importer,
-      options.buildUpstreamOidcPreset
-    );
-    const sameId = installed.find((other) => other.id === plugin.id);
-    if (sameId !== undefined) {
-      throw new AuthMethodPluginError(packageName, [
-        `its id ${plugin.id} is the id of ${sameId.package}: two plugins cannot share an id`,
-      ]);
-    }
-    const sameType = installed.find((other) => other.type === plugin.type);
-    if (sameType !== undefined) {
-      throw new AuthMethodPluginError(packageName, [
-        `its type ${plugin.type} is the type of ${sameType.package}: two plugins cannot share a type`,
-      ]);
-    }
-    installed.push(plugin);
+  for (const plugin of options.described) {
+    installed.push(await loadPackage(plugin, importer, options.buildUpstreamOidcPreset));
   }
-
-  return Object.freeze({
-    installed: Object.freeze(installed),
-    skipped: Object.freeze(skipped),
-  });
-}
-
-/**
- * The log line of a skipped package, which the boot writes at `warn`.
- *
- * @experimental
- */
-export function skippedAuthMethodPluginMessage(skipped: SkippedAuthMethodPlugin): string {
-  return `The AuthMethod plugin ${skipped.package} is not loaded: it is not a first-party plugin, and the experimental plugin API is off. Set PLUGIN_API_ENABLED=true to load it, or remove it from AUTH_METHOD_PLUGINS`;
+  return Object.freeze(installed);
 }

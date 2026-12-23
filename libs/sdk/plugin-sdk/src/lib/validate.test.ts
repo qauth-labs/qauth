@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { createSampleAuthMethod } from '../../testing/sample-auth-method.fixture';
@@ -33,16 +33,16 @@ describe('the static checks of the AuthMethod contract', () => {
   });
 
   it('names the contract and the step with versioned identifiers', () => {
-    expect(AUTH_METHOD_CONTRACT).toBe('qauth-auth-method/1-rc.0');
+    expect(AUTH_METHOD_CONTRACT).toBe('qauth-auth-method/1-rc.1');
     expect(UPSTREAM_STEP_URN).toBe('urn:qauth:ia:upstream:v1-rc.0');
   });
 
   it('refuses a method written against another contract version, naming both', () => {
-    expect(authMethodProblems(sample({ contract: 'qauth-auth-method/1-rc.1' }))).toEqual([
-      'it is written against the contract qauth-auth-method/1-rc.1, and this server implements qauth-auth-method/1-rc.0',
+    expect(authMethodProblems(sample({ contract: 'qauth-auth-method/1-rc.0' }))).toEqual([
+      'it is written against the contract qauth-auth-method/1-rc.0, and this server implements qauth-auth-method/1-rc.1',
     ]);
     expect(authMethodProblems(sample({ contract: 'something-else' }))).toEqual([
-      'contract must be qauth-auth-method/1-rc.0',
+      'contract must be qauth-auth-method/1-rc.1',
     ]);
   });
 
@@ -137,27 +137,42 @@ describe('the static checks of the AuthMethod contract', () => {
     expect(authMethodProblems(sample({ configSchema: z.object({}) }))).toEqual([]);
   });
 
-  // #1031: the optional destination hook of a method's secret members.
-  it('takes a secretDestination only as a function, and keeps it bound in the snapshot', () => {
-    expect(authMethodProblems(sample({ secretDestination: 'https://idp.example.com' }))).toEqual([
-      'secretDestination must be a function when the method has one',
-    ]);
-    const method = {
-      ...createSampleAuthMethod(),
-      prefix: 'tenant:',
-      secretDestination(this: { prefix: string }, config: { tenant: string }): string {
-        return `${this.prefix}${config.tenant}`;
-      },
-    };
+  // #1031, #950: the members that shape where a method's secrets go.
+  it('takes secretDestinationMembers as a list of paths, and copies it into the snapshot', () => {
+    const problem = [
+      'secretDestinationMembers must list the paths of config members, at most 64, each once',
+    ];
+    for (const members of ['tenant', [''], [1], ['tenant', 'tenant'], Array(65).fill('a')]) {
+      expect(authMethodProblems(sample({ secretDestinationMembers: members }))).toEqual(problem);
+    }
+    const secretDestinationMembers = ['tenant'];
+    const method = sample({ secretDestinationMembers });
     expect(authMethodProblems(method)).toEqual([]);
-    const snapshot = authMethodSnapshot(method) as {
-      secretDestination?: (config: { tenant: string }) => string;
+    const snapshot = authMethodSnapshot(method as object) as {
+      secretDestinationMembers?: string[];
     };
-    expect(snapshot.secretDestination?.({ tenant: 'alpha' })).toBe('tenant:alpha');
+    secretDestinationMembers.push('region');
+    expect(snapshot.secretDestinationMembers).toEqual(['tenant']);
+    expect(Object.isFrozen(snapshot.secretDestinationMembers)).toBe(true);
     // A method without one gets no such member in its snapshot.
     expect(
-      Object.hasOwn(authMethodSnapshot(createSampleAuthMethod()) as object, 'secretDestination')
+      Object.hasOwn(
+        authMethodSnapshot(createSampleAuthMethod()) as object,
+        'secretDestinationMembers'
+      )
     ).toBe(false);
+  });
+
+  it('refuses the secretDestination() hook of 1-rc.0, which nothing calls any more', () => {
+    const secretDestination = vi.fn(() => 'x');
+    const method = sample({ secretDestination });
+    // The host validates a snapshot, not the method itself.
+    for (const value of [method, authMethodSnapshot(method as object)]) {
+      expect(authMethodProblems(value)).toEqual([
+        'secretDestination() is not part of this contract: name the members it reads in secretDestinationMembers',
+      ]);
+    }
+    expect(secretDestination).not.toHaveBeenCalled();
   });
 
   it('refuses steps that are missing, unknown, of another version or repeated', () => {

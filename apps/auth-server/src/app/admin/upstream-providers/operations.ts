@@ -15,10 +15,7 @@ import type {
   RenderInput,
 } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
-import {
-  type AuthMethodPluginRuntime,
-  authMethodPluginStateMismatch,
-} from '../../helpers/auth-method-plugins';
+import { authMethodPluginStateMismatch } from '../../helpers/auth-method-plugins';
 import { profileFieldsOf } from '../../helpers/user-profile';
 import type { MapperLineProblem, MapperLines } from '../mappers/approval-lines';
 import {
@@ -72,8 +69,11 @@ export const UPSTREAM_MAPPER_OPERATION_IDS = Object.freeze({
   delete: 'upstreamProviders.mappers.delete',
 } as const);
 
-/** What the state reads: the repositories, the installed plugins and the realm's policies. */
-type StateServer = Pick<FastifyInstance, 'repositories' | 'authMethodPlugins' | 'policyStore'>;
+/** What the state reads: the repositories, the plugins' manifests (#950) and the realm's policies. */
+type StateServer = Pick<
+  FastifyInstance,
+  'repositories' | 'authMethodPluginDescriptions' | 'policyStore'
+>;
 type Transaction = Parameters<
   FastifyInstance['repositories']['upstreamProviderMappers']['listByProvider']
 >[2];
@@ -106,8 +106,9 @@ export async function resolveUpstreamProvider(
     if (row === undefined) throw new NotFoundError(UPSTREAM_PROVIDER_ENTITY, type);
     return { providerType: row.type };
   }
-  const runtime = server.authMethodPlugins as AuthMethodPluginRuntime | undefined;
-  const plugin = runtime?.installed.find((installed) => installed.type === type);
+  const plugin = server.authMethodPluginDescriptions.installed.find(
+    (installed) => installed.type === type
+  );
   const state =
     plugin === undefined
       ? undefined

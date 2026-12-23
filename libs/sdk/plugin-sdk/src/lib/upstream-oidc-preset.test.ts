@@ -8,6 +8,7 @@ import {
   isUpstreamOidcPreset,
   UPSTREAM_OIDC_PRESET_EXPORT,
   upstreamClaimIsTrue,
+  upstreamClientAssertionOf,
   type UpstreamOidcPresetOptions,
   upstreamOidcPresetProblems,
 } from './upstream-oidc-preset.js';
@@ -54,6 +55,18 @@ describe('defineUpstreamOidcPreset (#671)', () => {
     const preset = defineUpstreamOidcPreset({ ...OPTIONS, origins });
     origins.push('https://other.example.com');
     expect(preset.origins).toEqual(['https://idp.example.com']);
+  });
+
+  it('keeps the members that move the secret and the client assertions, when it has them', () => {
+    const preset = defineUpstreamOidcPreset({
+      ...OPTIONS,
+      secretDestinationMembers: [],
+      clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' }],
+    });
+    expect(preset.secretDestinationMembers).toEqual([]);
+    expect(preset.clientAssertions).toEqual([{ clientIdMember: 'clientId', algorithm: 'RS256' }]);
+    expect(defineUpstreamOidcPreset(OPTIONS)).not.toHaveProperty('secretDestinationMembers');
+    expect(defineUpstreamOidcPreset(OPTIONS)).not.toHaveProperty('clientAssertions');
   });
 
   it('refuses options with problems, listing each', () => {
@@ -161,6 +174,70 @@ describe('upstreamOidcPresetProblems (#671)', () => {
       'attributes[2].verified must be a function when the rule has it',
     ]);
     expect(problemsOf({ attributes: [{ claim: 'Name', attribute: 'name' }] })).toEqual([]);
+  });
+});
+
+describe('clientAssertions (#950)', () => {
+  it('refuses entries that are too many, badly formed or of no known algorithm', () => {
+    const entry = { clientIdMember: 'clientId', algorithm: 'ES256' };
+    expect(problemsOf({ clientAssertions: [entry] })).toEqual([]);
+    expect(problemsOf({ clientAssertions: {} })).toEqual([
+      'clientAssertions must list at most 8 entries',
+    ]);
+    expect(problemsOf({ clientAssertions: Array(9).fill(entry) })).toEqual([
+      'clientAssertions must list at most 8 entries',
+    ]);
+    expect(problemsOf({ clientAssertions: [null] })).toEqual([
+      'clientAssertions[0] must be an object',
+    ]);
+    expect(
+      problemsOf({
+        clientAssertions: [
+          {
+            clientIdMember: '',
+            assertionIssuerMember: 1,
+            algorithm: 'HS256',
+            when: { a: 1 },
+            x: 1,
+          },
+        ],
+      })
+    ).toEqual([
+      'clientAssertions[0] takes only when, clientIdMember, assertionIssuerMember and algorithm',
+      'clientAssertions[0].clientIdMember must be the path of a config member',
+      'clientAssertions[0].assertionIssuerMember must be the path of a config member',
+      'clientAssertions[0].algorithm must be one of RS256, ES256, EdDSA',
+      'clientAssertions[0].when must give each member a string, a boolean or null',
+    ]);
+  });
+
+  it('names the client of the first entry that is for the config', () => {
+    const assertions = [
+      { when: { clientSecret: null }, clientIdMember: 'app.id', algorithm: 'EdDSA' },
+      {
+        when: { 'auth.method': 'signed', rotate: true },
+        clientIdMember: 'app.id',
+        assertionIssuerMember: 'team',
+        algorithm: 'ES256',
+      },
+    ] as const;
+    const of = (config: unknown) => upstreamClientAssertionOf(assertions, config);
+    expect(of({ app: { id: 'a' } })).toEqual({ clientId: 'a', algorithm: 'EdDSA' });
+    expect(
+      of({
+        clientSecret: 's',
+        auth: { method: 'signed' },
+        rotate: true,
+        app: { id: 'a' },
+        team: 'T',
+      })
+    ).toEqual({ clientId: 'a', assertionIssuer: 'T', algorithm: 'ES256' });
+    expect(
+      of({ clientSecret: 's', auth: { method: 'signed' }, rotate: false, app: { id: 'a' } })
+    ).toBeUndefined();
+    // A client id that is no string is not made up.
+    expect(of({ app: { id: 7 } })).toEqual({ clientId: undefined, algorithm: 'EdDSA' });
+    expect(upstreamClientAssertionOf([], { clientId: 'a' })).toBeUndefined();
   });
 });
 

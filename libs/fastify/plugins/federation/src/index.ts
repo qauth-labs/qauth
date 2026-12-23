@@ -45,11 +45,14 @@ export type {
   AuthMethodSigner,
   AuthMethodStepUrn,
   BuildUpstreamOidcPreset,
+  DescribeAuthMethodPluginsOptions,
+  DescribedAuthMethodPlugin,
+  DescribedAuthMethodPlugins,
   ImportAuthMethodPlugin,
   InstalledAuthMethodPlugin,
   LoadAuthMethodPluginsOptions,
-  LoadedAuthMethodPlugins,
   PendingUpstreamTransaction,
+  ReadAuthMethodPluginManifest,
   SkippedAuthMethodPlugin,
   UpstreamCallbackOutcome,
   UpstreamFailureReason,
@@ -70,9 +73,14 @@ export {
   AuthMethodPluginError,
   authMethodRoutePrefix,
   completeUpstreamStep,
+  // What the admin API does with a plugin's manifest in place of its code
+  // (#950): checks a config against the JSON Schema in it.
+  configJsonSchemaIssues,
   configMemberAt,
   configSpellsMemberOf,
+  configWithSchemaDefaults,
   createAuthMethodContext,
+  describeAuthMethodPlugins,
   isAuthMethod,
   loadAuthMethodPlugins,
   MAX_AUTH_METHOD_SECRET_LENGTH,
@@ -125,10 +133,11 @@ export {
   createUpstreamOidcMethod,
   // The loader builds a preset package's method with it (#671).
   createUpstreamOidcPresetMethod,
-  openUpstreamOidcConfig,
   // Whose client a preset's client assertions speak for (#1073), which the
-  // admin API stores for the signer when it writes a realm's preset config.
-  upstreamOidcPresetAssertionClient,
+  // admin API reads from the preset's manifest and stores for the signer when
+  // it writes a realm's preset config.
+  declaredUpstreamAssertionClient,
+  openUpstreamOidcConfig,
 } from '@qauth-labs/server-upstream-oidc';
 
 // Re-exported provider surface: app code (scope:app) may only depend on

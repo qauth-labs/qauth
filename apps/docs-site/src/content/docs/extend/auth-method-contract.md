@@ -3,7 +3,7 @@ title: The AuthMethod contract
 description: The experimental plugin API for sign-in methods — what an AuthMethod adds to CredentialProvider, the upstream step it serves, what a method is handed, where its routes mount, the test kit that checks a method against the contract, and how to write a plugin in its own repository with @qauth-labs/plugin-sdk.
 sidebar:
   order: 6
-lastVerified: '2026-11-14'
+lastVerified: '2026-12-23'
 experimental: true
 ---
 
@@ -38,19 +38,19 @@ AuthMethod and stays a plain provider whose `verify()` rejects; wallet sign-in k
 
 `libs/sdk/plugin-sdk/src/lib/auth-method.ts` (`AuthMethod`):
 
-| Member                | What it is                                                                                                                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `type`                | From `CredentialProvider`: the registry key, the `user_credentials.provider_type` value, the `source` of every attribute, and a segment of the route prefix.                                           |
-| `verify()`            | From `CredentialProvider`: turns the result the method's own callback returned into a `VerifiedIdentity`, and rejects anything else.                                                                   |
-| `extractAttributes()` | From `CredentialProvider`: the attributes of a verified identity.                                                                                                                                      |
-| `contract`            | The contract version the method is written against: `qauth-auth-method/1-rc.0`. Its presence is what makes a registered provider an AuthMethod.                                                        |
-| `id`                  | The stable name of the method's implementation. Instances of one implementation, one per configured provider, share it; `type` tells them apart.                                                       |
-| `display`             | Default display data: `name` (at most 64 characters, under the Interaction API's display rule) and an optional `icon` (a PNG of at most 16 KiB). An admin may override both.                           |
-| `configSchema`        | A Zod object schema of the method's config for one realm. A secret member is marked `.meta({ writeOnly: true })`.                                                                                      |
-| `steps`               | The Interaction API steps the method contributes, by versioned URN. Today only the upstream step, `urn:qauth:ia:upstream:v1-rc.0`.                                                                     |
-| `routes`              | The routes the method mounts below its prefix.                                                                                                                                                         |
-| `start()`             | Starts an upstream transaction: where the browser goes, the transaction the method needs back, and the binding the provider carries back.                                                              |
-| `secretDestination()` | Optional. Where the config's secret members are sent, as a stable string for a parsed config. The admin API asks for a kept secret again when it changes ([below](#installing-and-enabling-a-plugin)). |
+| Member                     | What it is                                                                                                                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`                     | From `CredentialProvider`: the registry key, the `user_credentials.provider_type` value, the `source` of every attribute, and a segment of the route prefix.                                   |
+| `verify()`                 | From `CredentialProvider`: turns the result the method's own callback returned into a `VerifiedIdentity`, and rejects anything else.                                                           |
+| `extractAttributes()`      | From `CredentialProvider`: the attributes of a verified identity.                                                                                                                              |
+| `contract`                 | The contract version the method is written against: `qauth-auth-method/1-rc.1`. Its presence is what makes a registered provider an AuthMethod.                                                |
+| `id`                       | The stable name of the method's implementation. Instances of one implementation, one per configured provider, share it; `type` tells them apart.                                               |
+| `display`                  | Default display data: `name` (at most 64 characters, under the Interaction API's display rule) and an optional `icon` (a PNG of at most 16 KiB). An admin may override both.                   |
+| `configSchema`             | A Zod object schema of the method's config for one realm. A secret member is marked `.meta({ writeOnly: true })`.                                                                              |
+| `steps`                    | The Interaction API steps the method contributes, by versioned URN. Today only the upstream step, `urn:qauth:ia:upstream:v1-rc.0`.                                                             |
+| `routes`                   | The routes the method mounts below its prefix.                                                                                                                                                 |
+| `start()`                  | Starts an upstream transaction: where the browser goes, the transaction the method needs back, and the binding the provider carries back.                                                      |
+| `secretDestinationMembers` | Optional. The config members that decide where the secret members are sent, by path. The admin API asks for a kept secret again when one changes ([below](#installing-and-enabling-a-plugin)). |
 
 The type rules are strict because `type` lands in four places: lower-case ASCII letters, digits
 and `_`, starting with a letter, at most 63 characters. A type with `:` or `/` (an ID-JAG issuer
@@ -247,7 +247,7 @@ A plugin is an npm package that exports its method as `authMethod`
 import { AUTH_METHOD_CONTRACT, type AuthMethod } from '@qauth-labs/plugin-sdk';
 
 export const authMethod: AuthMethod<CorpSsoConfig, CorpSsoTransaction> = {
-  contract: AUTH_METHOD_CONTRACT, // 'qauth-auth-method/1-rc.0'
+  contract: AUTH_METHOD_CONTRACT, // 'qauth-auth-method/1-rc.1'
   type: 'corp_sso',
   id: 'corp-sso',
   // display, configSchema, steps, routes, start, verify, extractAttributes
@@ -257,6 +257,7 @@ export const authMethod: AuthMethod<CorpSsoConfig, CorpSsoTransaction> = {
 A package for an OpenID Connect provider may export an `upstreamOidcPreset` instead, whose method
 the server builds on its own client ([Preset plugins](#preset-plugins-on-the-generic-client)). It
 exports one of the two, never both: the loader refuses a package with both, or with neither.
+Beside its code it ships a **manifest**, `qauth-plugin.json` ([below](#the-manifest)).
 
 One package holds one method. Its `id` is the name the admin API gives the plugin, and stays the
 same across versions of the package; its `type` is the segment of its routes,
@@ -290,6 +291,68 @@ not a string, is refused at boot: the runtime could not keep it write-only. So i
 a metadata registry of its own (Zod 4.6 shares one between copies): build a plugin against the
 server's Zod, as a peer dependency.
 
+### The manifest
+
+`qauth-plugin.json`, at the package's root, says what the plugin is, as data (#950). The admin API
+reads it and never runs the plugin's code: its process opens the realm's secrets, and holds the KEK
+and every signing key when it runs the `signer` role too. Only a process of the `web` role, which
+serves sign-in, imports the package.
+
+| Member                     | What it is                                                                                                                          |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `format`                   | `qauth-plugin-manifest/1-rc.0`, the format's own version.                                                                           |
+| `contract`                 | The contract version the plugin is written against.                                                                                 |
+| `kind`                     | `auth-method`, or `upstream-oidc-preset` for a [preset](#preset-plugins-on-the-generic-client).                                     |
+| `id`, `type`               | The method's `id` and `type`.                                                                                                       |
+| `displayName`              | The method's `display.name`.                                                                                                        |
+| `configSchema`             | The JSON Schema (2020-12) of the config an admin sends, as Zod writes it from the method's `configSchema`.                          |
+| `secretPaths`              | The paths of the secret members.                                                                                                    |
+| `secretDestinationMembers` | The method's or the preset's own, when it has them.                                                                                 |
+| `clientAssertions`         | A preset's own, when it has them ([Write a preset plugin](/extend/preset-plugins/#what-a-preset-may-set-beyond-a-realms-provider)). |
+
+Never write it by hand. `authMethodPluginManifest` of the SDK makes it from the package's exports,
+as the last step of the build:
+
+```ts
+// build-manifest.ts, run once the package is compiled
+import { writeFileSync } from 'node:fs';
+
+import { AUTH_METHOD_PLUGIN_MANIFEST_FILE, authMethodPluginManifest } from '@qauth-labs/plugin-sdk';
+
+import * as plugin from './index.js';
+
+writeFileSync(
+  AUTH_METHOD_PLUGIN_MANIFEST_FILE,
+  `${JSON.stringify(authMethodPluginManifest(plugin), null, 2)}\n`
+);
+```
+
+It throws an `AuthMethodContractError` for a schema whose JSON Schema the server could not enforce
+whole, or not as Zod does:
+
+- a metadata key of your own must start with `x-`;
+- a pattern takes no flag that changes what it matches, such as `i`, since JSON Schema carries none:
+  write `[A-Za-z]`, or `(?i:…)`;
+- a member's name holds no dot, since a path splits there.
+
+The test kits make the manifest too, and check that its JSON Schema takes the scenario's config.
+
+**The manifest and the code must agree.** The `web` process reads both at boot and refuses to start
+when they differ, naming the member: build the manifest in every release of the package. The one
+member it does not compare is `configSchema`, since another version of Zod may write the same schema
+in other words. With an old one there, the admin API holds a config to the old schema.
+
+**What JSON Schema does not say.** A Zod refinement (`.refine()`, `.superRefine()`) and an option such
+as the `protocol` of `z.url()` are not in the JSON Schema, so the admin API stores a config that
+breaks one. Nobody signs in with it: the `web` process parses the config with the plugin's own schema
+at every use, and refuses it there. Put a rule an admin should hear about in the schema itself (a
+pattern, an enum, a length, a union) rather than in a refinement.
+
+The JSON Schema describes the value as the admin sends it, before Zod changes it. So a schema that
+changes a value first and checks it then takes less at the admin API than on its own: `"5"` for a
+`z.coerce.number()`, or `"ABC"` for `z.string().toLowerCase().regex(/^[a-z]+$/)`, is refused with
+`400`.
+
 ## Installing and enabling a plugin
 
 **Installing.** The operator installs the package with the deployment, as any other dependency
@@ -303,18 +366,24 @@ AUTH_METHOD_PLUGINS=@example/qauth-plugin-corp-sso
 PLUGIN_API_ENABLED=true
 ```
 
-**At boot**, a process that serves the sign-in pages or the admin API imports each listed package,
-checks the contract version its method declares first (a plugin built for another version says
-so, whatever else it breaks), holds the method to the whole contract, reads its secret members and
-registers it after the built-in providers. A package that is not installed, throws as it is
-imported, exports no `authMethod`, is written against another contract version, or repeats another
-plugin's `id` or `type` stops the boot. The boot logs one line per plugin it loads.
+**At boot**, a process that serves the sign-in pages (`web`) or the admin API (`admin`) reads each
+listed package's [manifest](#the-manifest). It checks the contract version first (a plugin built for
+another version says so, whatever else it breaks; one built for `1-rc.0` has no manifest, and the
+message names the version to install), then the rest of the manifest. A `web` process
+then imports the package, holds its method to the whole contract and to the manifest, and registers
+it after the built-in providers. An `admin` process without `web` stops at the manifest and never
+imports the package. A package that is not installed, ships no manifest, is written against another
+contract version, or repeats another plugin's `id` or `type` stops the boot of either; one that
+throws as it is imported, or whose code is not what its manifest says, stops the boot of a `web`
+process. The boot logs one line per plugin, which says whether its code was loaded.
 
 **The switch.** A plugin outside QAuth's first-party list loads only while
 `PLUGIN_API_ENABLED=true`, and then the server logs the experimental warning of `plugin-api` at
-every boot; a process that loads plugins and holds the `signer` role, as a single deployment
-does, logs one more line saying that plugin code runs beside the signing keys and the KEK. With it
-off, such a package is never imported, and the boot logs a warning saying why.
+every boot; a process that serves sign-in and holds the `signer` role, as a single deployment
+does, logs one more line saying that plugin code runs beside the signing keys and the KEK. To keep
+the two apart, run `web` in a process without `signer`
+([Service roles](/operate/service-roles/)). With the switch off, such a package is neither read nor
+imported, and the boot logs a warning saying why.
 A plugin on QAuth's first-party list loads whatever the switch says. The list is fixed in the
 server's code (`FIRST_PARTY_AUTH_METHOD_PLUGINS`), never a setting, and it is empty: a first-party
 plugin released from its own repository, such as the GitHub one, loads like any other package until
@@ -360,7 +429,8 @@ member, plugin, package, type or realm is refused with `400`, so a secret sealed
 was installed is never handed to another), and stores it sealed
 again under the plugin's own context, bound to the plugin, its package and type, and the member:
 what the approval bound is never what is stored. The whole config, secrets included, must pass the
-plugin's own schema; a plugin is
+JSON Schema of the plugin's [manifest](#the-manifest), or the configure is refused with `400`, which
+names each failing member and no value; a plugin is
 enabled only with a config that does. A secret member sent under `config`, however it is spelled,
 is refused. No response, audit row, event or log line holds a value: the representation says only
 which secret members hold one, and the audit row of a configure names the secrets it set or
@@ -369,17 +439,18 @@ plugin from the plain config an older version stored, and leaves it at the next 
 
 **A plugin's own destination** (#1031). The URL rule above holds every plugin, and reads only the
 URLs among the plain members, and only their origins. A plugin whose destination depends on
-another member, such as a tenant that shapes an issuer's path, or on a URL's path, names it with
-`secretDestination(config)`, and is held to that too: once the new config passes the plugin's
-schema, the handler calls it for the stored config, parsed with the secrets it was stored with,
-and for the new one, parsed with those the realm will hold, and a configure that keeps a stored
-secret while the two differ is refused with the same `400`. So a secret member the plugin routes
-by, replaced while another is kept, moves the kept one too; a stored value the configure replaces
-or clears is opened for this comparison alone. A configure for which either destination cannot
-be told is refused as well: a stored value that does not open, a stored config the plugin's
-schema no longer takes, or a hook that throws or answers no string. The hook only
-adds a refusal; it never lifts the URL rule. Its result is compared, never logged, stored or
-answered. It is a check made at each configure: the stored secret's context does not name the
+another member, such as a tenant that shapes an issuer's path, or on a URL's path, names those
+members in `secretDestinationMembers`, and is held to them too: a configure that keeps a stored
+secret while one of them changes is refused with the same `400`. Each is compared as the admin wrote
+it, so a member written out that was left to its default before counts as changed. A secret member
+may be one: setting or clearing it asks for the other secrets again. The list only adds a refusal; it
+never lifts the URL rule. Name every such member: the admin API runs no code of the plugin that
+could find one left out, and a kept secret then follows the new destination. An `authMethod` that names none is held to the URL rule alone. A preset that
+names none is held to every member, since the server cannot tell which of them shape the issuer its
+code makes: leaving the list out is the safe default. `[]` is a promise that no member of the config
+moves the provider.
+
+It is a check made at each configure: the stored secret's context does not name the
 destination, as the upstream OpenID Connect client's does, so a new version of a plugin that maps
 the same config elsewhere sends the stored secret there without asking for it again.
 
@@ -571,20 +642,19 @@ export const upstreamOidcPreset = defineUpstreamOidcPreset({
   and token endpoint it was entered for; a plugin's secret is bound to the plugin. So a preset
   names the `https` origins its provider answers on (`origins`), every host its endpoints are on
   included, and the client calls no endpoint off them. A config whose issuer, or any endpoint set
-  by hand, is on none of them is refused where the host parses it: at the configure (400, naming
-  no value) and at every use. A discovery document that names an endpoint off them is refused at
+  by hand, is on none of them is refused where the server parses it, at every use, so nobody signs
+  in with it. The configure does not see it, as it runs none of the preset's code. A discovery document that names an endpoint off them is refused at
   the sign-in, before any call to it. Whatever a realm's admin sets, the secret goes to that
   provider's origins and to no other host. A provider whose host the admin chooses is a generic
   provider, not a preset.
-- **A configure that moves its secret asks for it again.** Within those origins, the preset's
-  `secretDestination` names the issuer and the token endpoint set by hand that `upstreamConfig`
-  makes for a config, as the digest the generic client binds its stored secret to
-  (`upstreamClientSecretDestination`). A configure that changes either and keeps the stored secret,
-  through a member that shapes the issuer's path such as a tenant, or through a token endpoint's
-  path, is refused with `400` ([above](#installing-and-enabling-a-plugin)): the secret is sealed
-  again, as the generic client asks for it again. A discovered token endpoint is not part of it,
-  since discovery reads the issuer's own document. The URL rule still holds the preset too, so a
-  URL member that moves to another of its origins asks for the secret again as well.
+- **A configure that moves its secret asks for it again.** Within those origins, the preset names in
+  `secretDestinationMembers` the config members that shape the issuer or a token endpoint set by hand
+  in `upstreamConfig`, such as a tenant. A configure that changes one and keeps the stored secret is
+  refused with `400` ([above](#installing-and-enabling-a-plugin)): the secret is sealed again, as the
+  generic client asks for it again. A discovered token endpoint is not part of it, since discovery
+  reads the issuer's own document. Without the list, a change of any member asks for the secret again.
+  The URL rule still holds the preset too, so a URL member that moves to another of its origins asks
+  for the secret again as well.
 - **No secret elsewhere.** A config whose provider config carries a secret member's value anywhere
   but in the client secret (the client id, a scope, a URL) is refused: it would go out, and be
   logged, in the clear.
@@ -629,6 +699,7 @@ It resolves with the checks it ran and rejects with an `AuthMethodContractError`
 check the method failed:
 
 - the static checks the registry runs, and a config schema that renders as JSON Schema;
+- the package's [manifest](#the-manifest) can be made, and its JSON Schema takes the scenario's config;
 - `start()` answers a valid redirect, transaction and binding, and two starts answer different
   transactions;
 - two starts answer different bindings, and each sends its binding to the provider, in the
@@ -715,6 +786,9 @@ export const authMethod: AuthMethod<z.output<typeof configSchema>, CorpSsoTransa
 `AUTH_METHOD_CONTRACT` is the contract version of the SDK release you install. A server refuses a
 plugin written against another version, so pin the SDK to the QAuth release you build for.
 
+**Build the manifest.** Run [`build-manifest.ts`](#the-manifest) at the end of the package's build:
+it writes `qauth-plugin.json`, without which no server takes the package.
+
 **Run the kit.** `checkAuthMethod` comes from `@qauth-labs/plugin-sdk/testing` and works in any
 test runner ([above](#checking-a-method-the-contract-test-kit)). Under Node's own:
 
@@ -740,7 +814,8 @@ the method's schema is built with the server's Zod ([secret members](#packaging-
   "name": "@example/qauth-plugin-corp-sso",
   "type": "module",
   "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist"],
+  "files": ["dist", "qauth-plugin.json"],
+  "scripts": { "build": "tsc -p tsconfig.json && node dist/build-manifest.js" },
   "dependencies": { "@qauth-labs/plugin-sdk": "0.3.1" },
   "peerDependencies": { "zod": "^4.6.7" }
 }

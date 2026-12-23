@@ -237,19 +237,19 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
 /**
  * The name of each upstream provider type the realm knows, as a button shows
  * it, switched on or off, hidden or listed: its generic OpenID Connect
- * providers' display names, read in `tx`, and the names of the AuthMethod
- * plugins this process holds (#699). An admin's list of an account's linked
+ * providers' display names, read in `tx`, and the names the manifests of the
+ * deployment's AuthMethod plugins give (#699, #950). An admin's list of an account's linked
  * accounts names each link's provider by it; a type it does not hold, such
  * as a provider since removed, is left out, and the list shows the type.
  */
 export async function upstreamProviderNames(
-  fastify: Pick<UpstreamProviderServer, 'repositories' | 'authMethodPlugins'>,
+  fastify: Pick<FastifyInstance, 'repositories' | 'authMethodPluginDescriptions'>,
   realmId: string,
   tx?: Parameters<FastifyInstance['repositories']['realmUpstreamProviders']['listByRealm']>[1]
 ): Promise<ReadonlyMap<string, string>> {
   const names = new Map<string, string>();
-  for (const plugin of installedPlugins(fastify)) {
-    const name = buttonName(plugin.method.display.name);
+  for (const plugin of fastify.authMethodPluginDescriptions.installed) {
+    const name = buttonName(plugin.displayName);
     if (showable(name)) names.set(plugin.type, name);
   }
   const rows =

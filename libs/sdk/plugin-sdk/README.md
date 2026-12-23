@@ -13,7 +13,7 @@ plugs into QAuth's engine, such as an upstream OAuth 2.0 or OpenID Connect
 provider. A plugin for an OpenID Connect provider may export a **preset**
 instead: the provider's facts and claim rules, whose method the server builds on
 its own OpenID Connect client. This package is the contract both are written
-against, `qauth-auth-method/1-rc.0`:
+against, `qauth-auth-method/1-rc.1`:
 
 - the `AuthMethod` interface and the types it uses: the context and the egress
   client as a method sees them, and the `CredentialProvider` half it extends;
@@ -24,6 +24,9 @@ against, `qauth-auth-method/1-rc.0`:
 - the preset's shape: `defineUpstreamOidcPreset`, the export name
   `UPSTREAM_OIDC_PRESET_EXPORT` (`upstreamOidcPreset`), the types of its members
   and of the provider config it makes, and its limits;
+- the package's manifest: `authMethodPluginManifest` makes it from the package's
+  exports, and the build writes it to `qauth-plugin.json`
+  (`AUTH_METHOD_PLUGIN_MANIFEST_FILE`);
 - the contract test kit, `checkAuthMethod`, and the preset kit,
   `checkUpstreamOidcPreset`, under `@qauth-labs/plugin-sdk/testing`.
 
@@ -106,7 +109,8 @@ await checkAuthMethod(authMethod, {
 
 You play the provider. The kit runs the method the way the server does, with
 the server's own checks, and rejects with an `AuthMethodContractError` that
-lists every check the method failed: the static checks, a fresh transaction and
+lists every check the method failed: the static checks, the manifest and its
+JSON Schema, a fresh transaction and
 binding for each start, the binding carried back, PKCE with S256, `verify()`
 refusing what its callback did not produce, no `fetch`, and no secret in a log
 line. It works in any test runner, and refuses to run with
@@ -136,20 +140,56 @@ export const upstreamOidcPreset = defineUpstreamOidcPreset({
     clientId: config.clientId,
     clientAuthentication: { method: 'client_secret_basic', clientSecret: config.clientSecret },
   }),
+  // The issuer is fixed: no member of the config moves the secret.
+  secretDestinationMembers: [],
 });
 ```
+
+A preset whose client authenticates with the signer's key (`private_key_jwt` or
+`signed_client_secret`) also names, in `clientAssertions`, the config members
+that hold its client id and assertion issuer.
 
 `checkUpstreamOidcPreset(upstreamOidcPreset, { configs: [...] })` of
 `@qauth-labs/plugin-sdk/testing` checks it without the server. The guide is
 [docs.qauth.dev/extend/preset-plugins](https://docs.qauth.dev/extend/preset-plugins/).
 
+## Build its manifest
+
+QAuth's admin API never runs a plugin's code, since its process may hold the
+server's signing keys. It reads what it needs from the manifest the package
+ships, `qauth-plugin.json`: the id, the type, the contract version, the JSON
+Schema of the config, the secret members. Only a process that serves sign-in (the
+`web` role) imports a plugin, and one that holds every role does too. Write the
+manifest at the end of the build:
+
+```ts
+// build-manifest.ts, run once the package is compiled
+import { writeFileSync } from 'node:fs';
+
+import { AUTH_METHOD_PLUGIN_MANIFEST_FILE, authMethodPluginManifest } from '@qauth-labs/plugin-sdk';
+
+import * as plugin from './index.js';
+
+writeFileSync(
+  AUTH_METHOD_PLUGIN_MANIFEST_FILE,
+  `${JSON.stringify(authMethodPluginManifest(plugin), null, 2)}\n`
+);
+```
+
+The process that serves sign-in imports the package and refuses to boot when its
+code and its manifest differ, so build it for every release. The config's JSON
+Schema is the one member it does not compare: with an old one, the admin API
+holds a config to the old schema. A refinement or a transform of the config
+schema is not in its JSON Schema: the admin API does not check it, and a sign-in
+does.
+
 ## Publish it, and what the operator does
 
 Publish the package's compiled JavaScript (Node does not strip TypeScript types
-under `node_modules`). List `@qauth-labs/plugin-sdk` under `dependencies`: the
-contract's constants are part of your method at run time. List `zod` under
-`peerDependencies`, so the method's schema is built with the server's Zod. Then
-an operator:
+under `node_modules`) and `qauth-plugin.json`: name both in `files`. List
+`@qauth-labs/plugin-sdk` under `dependencies`: the contract's constants are
+part of your method at run time. List `zod` under `peerDependencies`, so the
+method's schema is built with the server's Zod. Then an operator:
 
 1. installs the package with the deployment, as any other dependency of the
    auth server;
@@ -158,8 +198,8 @@ an operator:
    loads only while it is on, and the boot says so when it is off;
 4. enables and configures it per realm through the admin API.
 
-A plugin is trusted code that runs in-process. The server imports a package
-only by its npm name, never a path or a URL.
+A plugin is trusted code that runs in the process that serves sign-in. The
+server imports a package only by its npm name, never a path or a URL.
 
 ## Entry points
 
@@ -176,7 +216,7 @@ only by its npm name, never a path or a URL.
 The package carries QAuth's own version, from QAuth's release tag: a release
 candidate `0.Y.Z-rc.N` is on the `next` dist-tag, a release on `latest`. The
 contract it implements has a version of its own, `AUTH_METHOD_CONTRACT_VERSION`
-(`1-rc.0`), a release candidate until QAuth 1.0.0. A breaking change to anything
+(`1-rc.1`), a release candidate until QAuth 1.0.0. A breaking change to anything
 this package exports raises it, and a server refuses a plugin written against
 another version, so the boot fails instead of running a plugin against a
 contract it does not know.

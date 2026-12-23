@@ -8,9 +8,11 @@ import {
   authMethodSecretPaths,
   completeUpstreamStep,
   configSpellsMemberOf,
+  describeAuthMethodPlugins,
   loadAuthMethodPlugins,
   parseAuthMethodConfig,
   startUpstreamStep,
+  type UpstreamClientAssertion,
   withConfigMembers,
   withoutConfigMembers,
 } from '@qauth-labs/server-federation';
@@ -23,20 +25,17 @@ import {
   EXAMPLE_PRESET_PACKAGE,
   EXAMPLE_PRESET_SECRET_PATH,
   EXAMPLE_PRESET_TYPE,
-  EXAMPLE_TENANT_PRESET_PACKAGE,
   examplePresetMethod,
   examplePresetPackage,
-  exampleTenantIssuer,
   exampleTenantPresetMethod,
-  exampleTenantPresetPackage,
 } from '../testing/example-preset';
 import {
   createFakeProvider,
   type FakeClientAuthentication,
   type FakeSignIn,
 } from '../testing/fake-provider';
+import { pluginPackages } from '../testing/plugin-packages';
 import { type HostEgressCall, TEST_ORIGIN, testHost } from '../testing/test-host';
-import { upstreamClientSecretDestination } from './stored-config';
 import { createUpstreamOidcMethod } from './upstream-oidc-method';
 import { createUpstreamOidcPresetMethod } from './upstream-oidc-preset';
 
@@ -60,16 +59,6 @@ function presetConfig(method: FakeClientAuthentication = 'client_secret_basic') 
     clientId: CLIENT_ID,
     clientAuthentication:
       method === 'private_key_jwt' ? { method } : { method, clientSecret: CLIENT_SECRET },
-  };
-}
-
-/** An importer over named modules, as the loader's test support takes it. */
-function importer(modules: Readonly<Record<string, unknown>>) {
-  return async (name: string) => {
-    if (Object.hasOwn(modules, name)) return modules[name];
-    const error = new Error(`Cannot find package '${name}' imported from /app/main.js`);
-    (error as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
-    throw error;
   };
 }
 
@@ -117,15 +106,19 @@ describe('a preset plugin through the plugin loader (#951)', () => {
   // Acceptance: a preset plugin built on the generic client loads from the
   // first-party list with PLUGIN_API_ENABLED off.
   it('loads from the first-party list with the plugin API off, its secret member read', async () => {
-    const loaded = await loadAuthMethodPlugins({
+    const { importPackage, readManifest } = pluginPackages({
+      [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage(),
+    });
+    const { described, skipped } = await describeAuthMethodPlugins({
       packages: [EXAMPLE_PRESET_PACKAGE],
       pluginApiEnabled: false,
       firstParty: [EXAMPLE_PRESET_PACKAGE],
-      importPackage: importer({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
+      readManifest,
     });
-    expect(loaded.skipped).toEqual([]);
-    expect(loaded.installed).toHaveLength(1);
-    expect(loaded.installed[0]).toMatchObject({
+    const installed = await loadAuthMethodPlugins({ described, importPackage });
+    expect(skipped).toEqual([]);
+    expect(installed).toHaveLength(1);
+    expect(installed[0]).toMatchObject({
       package: EXAMPLE_PRESET_PACKAGE,
       firstParty: true,
       id: EXAMPLE_PRESET_ID,
@@ -134,30 +127,14 @@ describe('a preset plugin through the plugin loader (#951)', () => {
     });
   });
 
-  it('is never imported off the first-party list while the plugin API is off', async () => {
-    let imported = false;
-    const loaded = await loadAuthMethodPlugins({
-      packages: [EXAMPLE_PRESET_PACKAGE],
-      pluginApiEnabled: false,
-      firstParty: [],
-      importPackage: async () => {
-        imported = true;
-        return examplePresetPackage();
-      },
-    });
-    expect(imported).toBe(false);
-    expect(loaded.installed).toEqual([]);
-    expect(loaded.skipped).toEqual([{ package: EXAMPLE_PRESET_PACKAGE, reason: 'plugin-api-off' }]);
-  });
-
   it("reads the generic client's own secret member now, and still refuses the client as a plugin", async () => {
     const generic = createUpstreamOidcMethod({ type: 'oidc_corp', display: { name: 'Corp' } });
     expect(authMethodSecretPaths(generic)).toEqual(['clientAuthentication.clientSecret']);
-    const refusal = await loadAuthMethodPlugins({
+    const refusal = await describeAuthMethodPlugins({
       packages: ['@example/generic'],
       pluginApiEnabled: false,
       firstParty: ['@example/generic'],
-      importPackage: importer({ '@example/generic': { authMethod: generic } }),
+      readManifest: pluginPackages({ '@example/generic': { authMethod: generic } }).readManifest,
     }).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(AuthMethodPluginError);
     // Only the reserved names: the secret inside the union no longer fails it.
@@ -583,64 +560,60 @@ describe("the secret bound to the preset's provider (#951)", () => {
   });
 });
 
-describe("the destination of a preset's secret (#1031)", () => {
-  const method = exampleTenantPresetMethod();
-  const config = (change: Record<string, unknown> = {}) =>
-    parseAuthMethodConfig(method, {
-      tenant: 'alpha',
-      clientId: CLIENT_ID,
-      clientSecret: CLIENT_SECRET,
-      ...change,
-    });
-  const destination = (change: Record<string, unknown> = {}) =>
-    method.secretDestination?.(config(change));
-
-  it("names the issuer and the token endpoint set by hand, as the generic client's digest", () => {
-    const issuer = exampleTenantIssuer('alpha');
-    expect(destination()).toBe(upstreamClientSecretDestination({ issuer }));
-    const token = `${issuer}/oauth/token`;
-    expect(destination({ tokenEndpoint: token })).toBe(
-      upstreamClientSecretDestination({ issuer, endpoints: { token } })
-    );
-    const fixed = examplePresetMethod();
+describe('what the admin side reads in place of the preset (#950)', () => {
+  it('names the members that move the secret (#1031), and none for a preset that names none', () => {
+    expect(exampleTenantPresetMethod().secretDestinationMembers).toEqual([
+      'tenant',
+      'tokenEndpoint',
+    ]);
+    expect(examplePresetMethod().secretDestinationMembers).toEqual([]);
+    const schema = z.strictObject({ clientSecret: z.string().min(1).meta({ writeOnly: true }) });
     expect(
-      fixed.secretDestination?.(parseAuthMethodConfig(fixed, presetConfig('client_secret_post')))
-    ).toBe(upstreamClientSecretDestination({ issuer: EXAMPLE_PRESET_ISSUER }));
+      Object.hasOwn(
+        presetWith(schema, () => ({})),
+        'secretDestinationMembers'
+      )
+    ).toBe(false);
   });
 
-  it("changes with a member that shapes the issuer's path, or a token endpoint's path on the same origin", () => {
-    expect(destination({ tenant: 'beta' })).not.toBe(destination());
-    const token = `${exampleTenantIssuer('alpha')}/token`;
-    expect(destination({ tokenEndpoint: token })).not.toBe(destination());
-    expect(destination({ tokenEndpoint: `${token}-2` })).not.toBe(
-      destination({ tokenEndpoint: token })
-    );
-  });
-
-  it('stays for a change that sends the secret nowhere new', () => {
-    expect(destination({ clientId: 'another-client' })).toBe(destination());
-    expect(destination({ clientSecret: 'another-secret' })).toBe(destination());
-  });
-
-  it('holds no secret, survives the plugin loader, and throws for a config its checks refuse', async () => {
-    expect(destination()).toMatch(/^[0-9a-f]{64}$/);
-    const loaded = await loadAuthMethodPlugins({
-      packages: [EXAMPLE_TENANT_PRESET_PACKAGE],
-      pluginApiEnabled: false,
-      firstParty: [EXAMPLE_TENANT_PRESET_PACKAGE],
-      importPackage: importer({ [EXAMPLE_TENANT_PRESET_PACKAGE]: exampleTenantPresetPackage() }),
+  // The signer signs for the client the admin side stored, which it reads
+  // from clientAssertions: a preset that says two things signs no one in.
+  it('refuses a config whose assertion client is not the one clientAssertions names (#1073)', () => {
+    const configSchema = z.strictObject({
+      clientId: z.string().min(1),
+      other: z.string().default('other-client'),
     });
-    expect(loaded.installed[0]?.method.secretDestination?.(config())).toBe(destination());
-    // An unparsed config whose token endpoint leaves the origins: the host
-    // never passes one, and a throw counts as a new destination there.
-    expect(() =>
-      method.secretDestination?.({
-        tenant: 'alpha',
-        clientId: CLIENT_ID,
-        clientSecret: CLIENT_SECRET,
-        tokenEndpoint: 'https://attacker.example/token',
-      })
-    ).toThrow(Error);
+    const build = (clientAssertions?: readonly UpstreamClientAssertion[]) =>
+      createUpstreamOidcPresetMethod({
+        id: 'example-idp',
+        type: 'example_idp',
+        display: { name: 'Example IdP' },
+        origins: [EXAMPLE_PRESET_ISSUER],
+        configSchema,
+        upstreamConfig: (config: z.output<typeof configSchema>) => ({
+          issuer: EXAMPLE_PRESET_ISSUER,
+          clientId: config.clientId,
+          clientAuthentication: { method: 'private_key_jwt' },
+        }),
+        ...(clientAssertions === undefined ? {} : { clientAssertions }),
+      });
+    const problems = (method: AuthMethod<never>) => {
+      const parsed = method.configSchema.safeParse({ clientId: CLIENT_ID });
+      return parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
+    };
+    const drift = [
+      "the client the provider config authenticates by an assertion is not the one the preset's clientAssertions names for the config",
+    ];
+    expect(problems(build([{ clientIdMember: 'clientId', algorithm: 'RS256' }]) as never)).toEqual(
+      []
+    );
+    expect(problems(build() as never)).toEqual(drift);
+    expect(problems(build([{ clientIdMember: 'other', algorithm: 'RS256' }]) as never)).toEqual(
+      drift
+    );
+    expect(problems(build([{ clientIdMember: 'clientId', algorithm: 'ES256' }]) as never)).toEqual(
+      drift
+    );
   });
 });
 
@@ -656,6 +629,7 @@ describe('createUpstreamOidcPresetMethod (#951)', () => {
       clientId: config.clientId,
       clientAuthentication: { method: 'private_key_jwt' as const },
     }),
+    clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' as const }],
   };
 
   it.each<[string, Record<string, unknown>]>([

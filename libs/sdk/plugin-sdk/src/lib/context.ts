@@ -379,9 +379,9 @@ function originOf(value: unknown): string {
 /**
  * A method's config as a context holds it: parsed by its `configSchema`, and
  * a copy of plain data (objects with the plain prototype or none, arrays,
- * primitives). The admin API checks a plugin's config with it before it
- * writes it (#600, #639), so a config the context would refuse is refused at
- * the configure, never at every sign-in.
+ * primitives). The admin API does not run it: it checks a plugin's config
+ * against the JSON Schema of the plugin's manifest (#950), so a config that
+ * fails only here was stored, and is refused at every sign-in.
  *
  * @throws AuthMethodConfigError when the config does not pass the schema, or
  *   its parsed form is not plain data; the error names the failing member's

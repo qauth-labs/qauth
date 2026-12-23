@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fixturePluginImporter, fixturePluginMethod } from '../../../testing/auth-method-plugins';
+import { fixturePluginMethod, fixturePluginPackages } from '../../../testing/auth-method-plugins';
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { loadDeploymentAuthMethodPlugins } from '../../helpers/auth-method-plugins';
 import type { AdminRateLimitCheck } from '../pipeline';
@@ -89,14 +89,14 @@ describe('the plugin key routes in the admin OpenAPI document (#1073)', () => {
         import('../pipeline'),
       ]);
     const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
-    const { authMethodPluginRuntime } = await import('../../helpers/auth-method-plugins');
+    const { authMethodPluginDescriptions } = await import('../../helpers/auth-method-plugins');
     const { pluginKeyRoutes } = await import('./key-routes');
 
-    const runtime = await loadDeploymentAuthMethodPlugins(
+    const { descriptions } = await loadDeploymentAuthMethodPlugins(
       { info: () => undefined, warn: () => undefined },
-      { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test' },
+      { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test', loadCode: false },
       {
-        importPackage: fixturePluginImporter({
+        ...fixturePluginPackages({
           '@example/corp': { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
         }),
       }
@@ -105,7 +105,10 @@ describe('the plugin key routes in the admin OpenAPI document (#1073)', () => {
     try {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
-      app.decorate('authMethodPlugins', authMethodPluginRuntime(runtime.installed));
+      app.decorate(
+        'authMethodPluginDescriptions',
+        authMethodPluginDescriptions(descriptions.installed)
+      );
       await app.register(swagger, adminOpenapiOptions);
       const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
       await app.register(pipeline.adminPipeline, {

@@ -9,7 +9,12 @@ import { BadRequestError } from '@qauth-labs/shared-errors';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { fixturePluginImporter, fixturePluginMethod } from '../../../testing/auth-method-plugins';
+import { fixturePluginMethod, fixturePluginPackages } from '../../../testing/auth-method-plugins';
+import {
+  SIGNED_SECRET_PRESET_PACKAGE,
+  signedSecretPreset,
+  signedSecretPresetPackage,
+} from '../../../testing/signed-secret-preset';
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { loadDeploymentAuthMethodPlugins } from '../../helpers/auth-method-plugins';
@@ -38,16 +43,16 @@ const SECRET = 'fixture-client-secret-value';
 const SEALED = 'v1.kid-1.aXZhaXZhaXZhaXZh.Y2lwaGVydGV4dGNpcGhlcnRleHQ';
 
 async function installed() {
-  const runtime = await loadDeploymentAuthMethodPlugins(
+  const { descriptions } = await loadDeploymentAuthMethodPlugins(
     { info: () => undefined, warn: () => undefined },
-    { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test' },
+    { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test', loadCode: false },
     {
-      importPackage: fixturePluginImporter({
+      ...fixturePluginPackages({
         '@example/corp': { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
       }),
     }
   );
-  return runtime.installed;
+  return descriptions.installed;
 }
 
 describe('the plugin operations (#600)', () => {
@@ -269,36 +274,25 @@ describe('a configure that changes where the plugin sends (#600)', () => {
   });
 });
 
-describe("a configure that changes where a plugin's own hook says its secrets go (#1031)", () => {
+describe('a configure that changes a member the plugin sends its secrets by (#1031, #950)', () => {
   const REALM_ID = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b';
   const STORED = { tenant: 'alpha', clientId: 'qauth' };
   const TOKEN = `${exampleTenantIssuer('alpha')}/oauth/token`;
-  /**
-   * The secret values the realm will hold (the client secret kept), and a
-   * store whose values the request replaces: none here, so it never opens.
-   */
-  const KEPT = {
-    after: new Map([['clientSecret', SECRET]]),
-    openStored: async (): Promise<string> => {
-      throw new Error('a kept secret is not opened again');
-    },
-  };
+  const REFUSAL =
+    'The configuration sends the plugin to a new destination (a member that decides where the plugin sends its secrets changes), and the stored secret "clientSecret" was set for the old one: seal it again with secrets.seal and send it under secrets';
 
-  async function tenantPreset() {
-    const runtime = await loadDeploymentAuthMethodPlugins(
+  async function described(packageName: string, module: unknown) {
+    const { descriptions } = await loadDeploymentAuthMethodPlugins(
       { info: () => undefined, warn: () => undefined },
-      { packages: [EXAMPLE_TENANT_PRESET_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test' },
-      {
-        importPackage: fixturePluginImporter({
-          [EXAMPLE_TENANT_PRESET_PACKAGE]: exampleTenantPresetPackage(),
-        }),
-        firstParty: [EXAMPLE_TENANT_PRESET_PACKAGE],
-      }
+      { packages: [packageName], pluginApiEnabled: true, nodeEnv: 'test', loadCode: false },
+      fixturePluginPackages({ [packageName]: module })
     );
-    const [plugin] = runtime.installed;
-    if (plugin === undefined) throw new Error('the tenant preset did not load');
+    const [plugin] = descriptions.installed;
+    if (plugin === undefined) throw new Error(`${packageName} was not described`);
     return plugin;
   }
+
+  const tenantPreset = () => described(EXAMPLE_TENANT_PRESET_PACKAGE, exampleTenantPresetPackage());
 
   /** The realm's row of the tenant preset, its client secret stored. */
   function rowWith(config: Record<string, unknown>) {
@@ -319,17 +313,19 @@ describe("a configure that changes where a plugin's own hook says its secrets go
     };
   }
 
-  async function refusal(run: () => unknown): Promise<unknown> {
+  function refusal(run: () => void): string | undefined {
     try {
-      await run();
+      run();
     } catch (error) {
-      return error;
+      expect(error).toBeInstanceOf(BadRequestError);
+      return (error as Error).message;
     }
     return undefined;
   }
 
   it('refuses a new tenant or token endpoint path while the stored secret is kept, naming it and no value', async () => {
     const plugin = await tenantPreset();
+    expect(plugin.secretDestinationMembers).toEqual(['tenant', 'tokenEndpoint']);
     for (const [stored, config] of [
       [STORED, { ...STORED, tenant: 'beta' }],
       [STORED, { ...STORED, tokenEndpoint: TOKEN }],
@@ -339,65 +335,37 @@ describe("a configure that changes where a plugin's own hook says its secrets go
       ],
       [{ ...STORED, tokenEndpoint: TOKEN }, STORED],
     ]) {
-      const error = await refusal(() =>
-        requireKeptSecretsAtDestination(plugin, rowWith(stored), config, {}, KEPT)
-      );
-      expect(error).toBeInstanceOf(BadRequestError);
-      expect((error as Error).message).toBe(
-        'The configuration sends the plugin to a new destination (the plugin names another destination for its secrets), and the stored secret "clientSecret" was set for the old one: seal it again with secrets.seal and send it under secrets'
-      );
-      expect((error as Error).message).not.toContain(SECRET);
+      expect(
+        refusal(() => requireKeptSecretsAtDestination(plugin, rowWith(stored), config, {}))
+      ).toBe(REFUSAL);
     }
   });
 
-  it('keeps the stored secret when neither the issuer nor the token endpoint changes, or the secret is set again', async () => {
+  it('keeps the stored secret when neither changes, or the secret is set again', async () => {
     const plugin = await tenantPreset();
     const withToken = { ...STORED, tokenEndpoint: TOKEN };
-    await expect(
+    expect(() =>
       requireKeptSecretsAtDestination(
         plugin,
         rowWith(withToken),
         { ...withToken, clientId: 'qauth-2' },
-        {},
-        KEPT
+        {}
       )
-    ).resolves.toBeUndefined();
+    ).not.toThrow();
     // A secret the request sets is not kept, wherever the config now sends it.
-    await expect(
+    expect(() =>
       requireKeptSecretsAtDestination(
         plugin,
         rowWith(STORED),
         { ...STORED, tenant: 'beta' },
-        { clientSecret: { sealed: SEALED } },
-        { after: new Map([['clientSecret', 'a-new-secret']]), openStored: async () => SECRET }
+        { clientSecret: { sealed: SEALED } }
       )
-    ).resolves.toBeUndefined();
+    ).not.toThrow();
     // Nothing stored, nothing kept.
-    await expect(
-      requireKeptSecretsAtDestination(plugin, undefined, { ...STORED, tenant: 'beta' }, {}, KEPT)
-    ).resolves.toBeUndefined();
+    expect(() =>
+      requireKeptSecretsAtDestination(plugin, undefined, { ...STORED, tenant: 'beta' }, {})
+    ).not.toThrow();
   });
-
-  /** The fixture plugin `corp` with `secretDestination` set to `hook`, loaded. */
-  async function corpWithHook(hook: unknown) {
-    const runtime = await loadDeploymentAuthMethodPlugins(
-      { info: () => undefined, warn: () => undefined },
-      { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test' },
-      {
-        importPackage: fixturePluginImporter({
-          '@example/corp': {
-            authMethod: {
-              ...fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
-              secretDestination: hook,
-            },
-          },
-        }),
-      }
-    );
-    const [corp] = runtime.installed;
-    if (corp === undefined) throw new Error('the fixture did not load');
-    return corp;
-  }
 
   const CORP_CONFIG = { issuer: 'https://idp.example', clientId: 'qauth' };
 
@@ -411,142 +379,100 @@ describe("a configure that changes where a plugin's own hook says its secrets go
     };
   }
 
-  it('refuses to keep the secret when the stored destination cannot be told', async () => {
-    const plugin = await tenantPreset();
-    // A stored config the schema no longer takes.
-    expect(
-      await refusal(() =>
-        requireKeptSecretsAtDestination(
-          plugin,
-          rowWith({ ...STORED, tenant: 'Not A Tenant' }),
-          STORED,
-          {},
-          KEPT
-        )
-      )
-    ).toBeInstanceOf(BadRequestError);
-    // The same config with a hook that answers a string is kept, so the
-    // refusals below are the hook's own.
-    const answering = await corpWithHook(() => 'same');
-    await expect(
-      requireKeptSecretsAtDestination(answering, corpRow(CORP_CONFIG), CORP_CONFIG, {}, KEPT)
-    ).resolves.toBeUndefined();
-    // A hook that throws, or answers no string.
-    for (const hook of [
-      () => {
-        throw new Error('a hook bug');
-      },
-      () => 42,
-    ]) {
-      const corp = await corpWithHook(hook);
-      expect(
-        await refusal(() =>
-          requireKeptSecretsAtDestination(corp, corpRow(CORP_CONFIG), CORP_CONFIG, {}, KEPT)
-        )
-      ).toBeInstanceOf(BadRequestError);
-    }
-  });
-
-  // Review of #1056: the stored config's destination is read with the secret
-  // values it was stored with, so a secret member the plugin routes by,
-  // replaced while another secret is kept, is seen to move the kept one.
-  it('reads the stored destination with the stored secrets, so a replaced routing secret moves a kept one', async () => {
-    const schema = z.object({
-      issuer: z.url(),
-      clientId: z.string().min(1),
-      clientSecret: z.string().min(1).meta({ writeOnly: true }),
-      routingKey: z.string().min(1).meta({ writeOnly: true }),
+  const corpWith = (members: Record<string, unknown>) =>
+    described('@example/corp', {
+      authMethod: { ...fixturePluginMethod({ type: 'corp_sso', id: 'corp' }), ...members },
     });
-    const runtime = await loadDeploymentAuthMethodPlugins(
-      { info: () => undefined, warn: () => undefined },
-      { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test' },
-      {
-        importPackage: fixturePluginImporter({
-          '@example/corp': {
-            authMethod: {
-              ...fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
-              configSchema: schema,
-              secretDestination: (config: z.output<typeof schema>) =>
-                `${config.issuer}|${config.routingKey}`,
-            },
-          },
-        }),
-      }
-    );
-    const [routed] = runtime.installed;
-    if (routed === undefined) throw new Error('the fixture did not load');
-    expect(routed.secretPaths).toEqual(['clientSecret', 'routingKey']);
+
+  // Review of #1056: a secret member the plugin routes by, replaced while
+  // another secret is kept, moves the kept one as a plain member does.
+  it('counts a secret member the plugin routes by, set or cleared, as a new destination', async () => {
+    const routed = await corpWith({
+      configSchema: z.object({
+        issuer: z.url(),
+        clientId: z.string().min(1),
+        clientSecret: z.string().min(1).meta({ writeOnly: true }),
+        routing: z
+          .object({ key: z.string().min(1).meta({ writeOnly: true }).optional() })
+          .optional(),
+        note: z.string().meta({ writeOnly: true }).optional(),
+      }),
+      secretDestinationMembers: ['routing'],
+    });
+    expect(routed.secretPaths).toEqual(['clientSecret', 'routing.key', 'note']);
     const row = {
       ...corpRow(CORP_CONFIG),
-      secrets: { clientSecret: SEALED, routingKey: SEALED },
+      secrets: { clientSecret: SEALED, 'routing.key': SEALED },
     };
-    const replaced = { routingKey: { sealed: SEALED } };
-    const after = new Map([
-      ['clientSecret', SECRET],
-      ['routingKey', 'routing-key-the-admin-chose'],
-    ]);
-    // The routing key replaced with another value, the client secret kept.
-    const error = await refusal(() =>
-      requireKeptSecretsAtDestination(routed, row, CORP_CONFIG, replaced, {
-        after,
-        openStored: async (path) => (path === 'routingKey' ? 'the-stored-routing-key' : SECRET),
-      })
-    );
-    expect(error).toBeInstanceOf(BadRequestError);
-    expect((error as Error).message).not.toContain('routing-key');
-    // Replaced with the value it held: the kept secret goes nowhere new.
-    await expect(
-      requireKeptSecretsAtDestination(routed, row, CORP_CONFIG, replaced, {
-        after,
-        openStored: async (path) =>
-          path === 'routingKey' ? 'routing-key-the-admin-chose' : SECRET,
-      })
-    ).resolves.toBeUndefined();
-    // A stored value that does not open: the stored destination cannot be told.
+    const configure = (changes: Record<string, unknown>) =>
+      refusal(() => requireKeptSecretsAtDestination(routed, row, CORP_CONFIG, changes));
+    expect(configure({ 'routing.key': { sealed: SEALED } })).toBe(REFUSAL);
+    expect(configure({ 'routing.key': null })).toBe(REFUSAL);
+    // Another secret the plugin does not route by, or none at all, moves nothing.
+    expect(configure({ note: { sealed: SEALED } })).toBeUndefined();
+    expect(configure({})).toBeUndefined();
+    // Nothing is stored under the member: clearing it changes nothing.
     expect(
-      await refusal(() =>
-        requireKeptSecretsAtDestination(routed, row, CORP_CONFIG, replaced, {
-          after,
-          openStored: async () => {
-            throw new Error('the ciphertext does not open');
-          },
+      refusal(() =>
+        requireKeptSecretsAtDestination(routed, corpRow(CORP_CONFIG), CORP_CONFIG, {
+          'routing.key': null,
         })
       )
-    ).toBeInstanceOf(BadRequestError);
+    ).toBeUndefined();
   });
 
-  it('holds a plugin with the hook to the URL rule too, which the hook never lifts', async () => {
+  // The server's client sends a preset's secret where the preset's code says,
+  // which the admin side cannot read (#950).
+  it('takes any change for a new destination in a preset that names no member', async () => {
+    const { secretDestinationMembers: _named, ...preset } = signedSecretPreset();
+    const plugin = await described(SIGNED_SECRET_PRESET_PACKAGE, { upstreamOidcPreset: preset });
+    expect(plugin.secretDestinationMembers).toBeUndefined();
+    const row = {
+      ...rowWith({ servicesId: 'com.example.signin' }),
+      pluginId: plugin.id,
+      pluginPackage: plugin.package,
+      pluginType: plugin.type,
+    };
+    const configure = (config: Record<string, unknown>) =>
+      refusal(() => requireKeptSecretsAtDestination(plugin, row, config, {}));
+    expect(configure({ servicesId: 'com.example.signin', teamId: 'TEAM123456' })).toBe(REFUSAL);
+    expect(configure({ servicesId: 'com.example.signin' })).toBeUndefined();
+
+    // One that says no member moves it is taken at its word.
+    const named = await described(SIGNED_SECRET_PRESET_PACKAGE, signedSecretPresetPackage());
+    expect(
+      refusal(() =>
+        requireKeptSecretsAtDestination(
+          named,
+          row,
+          { servicesId: 'com.example.signin', teamId: 'TEAM123456' },
+          {}
+        )
+      )
+    ).toBeUndefined();
+  });
+
+  it('holds every plugin to the URL rule too, which naming members never lifts', async () => {
     const moved = { ...CORP_CONFIG, issuer: 'https://attacker.example' };
     const urlRule =
       'The configuration sends the plugin to a new destination (a member that holds a URL is new or names another origin), and the stored secret "clientSecret" was set for the old one: seal it again with secrets.seal and send it under secrets';
-    // A hook that names the same destination whatever the config: the URL
-    // rule still refuses an issuer on another origin.
-    const hooked = await corpWithHook(() => 'same');
-    await expect(
-      requireKeptSecretsAtDestination(hooked, corpRow(CORP_CONFIG), moved, {}, KEPT)
-    ).resolves.toBeUndefined();
+    const none = await corpWith({ secretDestinationMembers: [] });
     const [plain] = await installed();
-    expect(plain.method.secretDestination).toBeUndefined();
-    for (const plugin of [hooked, plain]) {
-      const error = await refusal(() =>
-        requireKeptSecretsStay(plugin, corpRow(CORP_CONFIG), moved, {})
+    expect(plain.secretDestinationMembers).toBeUndefined();
+    for (const plugin of [none, plain]) {
+      const row = corpRow(CORP_CONFIG);
+      expect(refusal(() => requireKeptSecretsAtDestination(plugin, row, moved, {}))).toBe(
+        undefined
       );
-      expect(error).toBeInstanceOf(BadRequestError);
-      expect((error as Error).message).toBe(urlRule);
+      expect(refusal(() => requireKeptSecretsStay(plugin, row, moved, {}))).toBe(urlRule);
       // Nothing moved, or the secret set again: kept, or not kept at all.
-      expect(() =>
-        requireKeptSecretsStay(plugin, corpRow(CORP_CONFIG), CORP_CONFIG, {})
-      ).not.toThrow();
-      expect(() =>
-        requireKeptSecretsStay(plugin, corpRow(CORP_CONFIG), moved, {
-          clientSecret: { sealed: SEALED },
-        })
-      ).not.toThrow();
+      expect(refusal(() => requireKeptSecretsStay(plugin, row, CORP_CONFIG, {}))).toBeUndefined();
+      expect(
+        refusal(() =>
+          requireKeptSecretsStay(plugin, row, moved, { clientSecret: { sealed: SEALED } })
+        )
+      ).toBeUndefined();
     }
-    // A plugin without the hook is left to the URL rule alone.
-    await expect(
-      requireKeptSecretsAtDestination(plain, corpRow(CORP_CONFIG), moved, {}, KEPT)
-    ).resolves.toBeUndefined();
   });
 });
 
@@ -558,7 +484,7 @@ describe('the plugin representation (#600)', () => {
       type: 'corp_sso',
       package: '@example/corp',
       firstParty: false,
-      contract: 'qauth-auth-method/1-rc.0',
+      contract: 'qauth-auth-method/1-rc.1',
       displayName: 'Fixture provider',
       enabled: false,
       config: {},
@@ -659,10 +585,10 @@ describe('the plugin representation (#600)', () => {
 
   it('keeps the state of a new version of the same package, under the same type', async () => {
     const [plugin] = await installed();
-    // What a version bump changes: the method, never the package or the type.
+    // What a version bump changes: never the package or the type.
     const upgraded = {
       ...plugin,
-      method: { ...plugin.method, display: { name: 'Fixture provider 2' } },
+      displayName: 'Fixture provider 2',
     };
     const resource = pluginResource(upgraded, {
       realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b',
@@ -699,14 +625,14 @@ describe('the plugin routes in the admin OpenAPI document (#600)', () => {
         import('../pipeline'),
       ]);
     const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
-    const { authMethodPluginRuntime } = await import('../../helpers/auth-method-plugins');
+    const { authMethodPluginDescriptions } = await import('../../helpers/auth-method-plugins');
     const { pluginRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
     try {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
-      app.decorate('authMethodPlugins', authMethodPluginRuntime(await installed()));
+      app.decorate('authMethodPluginDescriptions', authMethodPluginDescriptions(await installed()));
       await app.register(swagger, adminOpenapiOptions);
       const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
       await app.register(pipeline.adminPipeline, {

@@ -3,7 +3,7 @@ title: Published images
 description: The container images each QAuth release publishes, how to run them by digest, how to verify their signature, provenance and SBOM before you do, and how to build your own image with an AuthMethod plugin added.
 sidebar:
   order: 9
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-23'
 ---
 
 Each QAuth release publishes two container images, built once from the
@@ -151,8 +151,10 @@ release's two workflows do when they run from the same tag at the same time.
 
 ## Add a plugin to the image
 
-An [AuthMethod plugin](/extend/auth-method-contract/) is an npm package that the server imports by
-name at boot, from its own `node_modules`. The server never fetches code, so a deployment that uses
+An [AuthMethod plugin](/extend/auth-method-contract/) is an npm package that the server finds by
+name at boot, in its own `node_modules`. A process of the `web` role imports it; one that serves only
+the admin API reads its manifest, `qauth-plugin.json`, and runs none of its code. Both need the
+package, so run the same image for every role. The server never fetches code, so a deployment that uses
 a plugin runs its own image: the published one, with the package added on top.
 
 The published `auth-server` image runs QAuth's sources from `/app`, a `pnpm deploy` tree, and
@@ -205,13 +207,15 @@ PLUGIN_API_ENABLED=true
 ```
 
 At boot the server logs `AuthMethod plugin @example/qauth-plugin-corp-sso loaded` with the
-plugin's `id` and `type`. A package it cannot import stops the boot, and with
+plugin's `id` and `type`; an `admin` process without `web` logs that it read the manifest instead. A
+package that is missing, has no manifest or, on `web`, cannot be imported stops the boot, and with
 `PLUGIN_API_ENABLED` off it logs a warning that names the package and says why it was skipped. A
 realm admin then enables and configures the plugin through the admin API
 ([Installing and enabling a plugin](/extend/auth-method-contract/#installing-and-enabling-a-plugin)).
 
 A plugin release is built for one QAuth contract version, so rebuild this image at every QAuth
-upgrade with the plugin version made for the new release; a mismatch stops the boot and says so.
+upgrade with the plugin version made for the new release; a mismatch stops the boot and says so
+([Provider plugins ship a manifest](/operate/upgrades/#provider-plugins-ship-a-manifest)).
 Move the lockfile to that version with the same `npm install --package-lock-only` in `plugins/`,
 and read its diff before you commit it.
 Your image is no longer the digest QAuth signed: verify the base digest before you build on it,
@@ -220,8 +224,9 @@ the registry's signatures and attestations are valid, not who built the package:
 read the version's provenance (on npmjs.com, or the attestation at
 `npm view <package>@<version> dist.attestations.url`) and check that it names the plugin's own
 repository and release workflow. Plugin code runs
-in the server's process, beside its keys in a single deployment, so add only a package you trust
-as you trust the server.
+in the process that serves sign-in, beside the server's keys in a single deployment, so add only a
+package you trust as you trust the server. A `web` process without the `signer` role keeps it away
+from the keys ([Service roles](/operate/service-roles/)).
 
 For example, QAuth's own GitHub plugin, `@qauth-labs/plugin-github`, installs this way: the
 end-to-end suite of its repository installs it with these flags into the released server image,
