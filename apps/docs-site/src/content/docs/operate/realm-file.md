@@ -3,13 +3,14 @@ title: Realm files from the command line
 description: Export a realm as a realm file, see what a changed file would do, and import it with the qauth command line, from a laptop or from a CI job, as a service account of the admin API.
 sidebar:
   order: 16
-lastVerified: '2026-12-04'
+lastVerified: '2026-12-23'
 ---
 
 The `qauth` command line keeps a realm's configuration in a file you can
 review: it exports a realm as a [realm file](/reference/realm-file/), shows
 what importing a changed file would do, and imports it. It also checks a
-client's metadata document ([below](#check-a-client-metadata-document)).
+client's metadata document ([below](#check-a-client-metadata-document)), and
+makes a realm file from a Keycloak export ([below](#convert-a-keycloak-realm)).
 
 It is a client of the admin API like any other. Every call is authorized,
 approved and audited as another caller's would be: the CLI holds no key of
@@ -290,6 +291,60 @@ qauth cimd validate https://app.example.com/oauth/client.json --realm 018f2d6e-8
 `--json` prints the verdict and the findings as JSON, with `"policy":
 "realm"` or `"none"`.
 
+## Convert a Keycloak realm
+
+`qauth migrate keycloak <export>` turns an export of a Keycloak 24, 25 or 26
+realm into a realm file and a report. It works offline: it calls neither
+Keycloak nor QAuth.
+
+```console
+kc.sh export --dir export --realm acme --users same_file
+qauth migrate keycloak export --realm acme --out acme-migration --strict
+```
+
+- `<export>` is a file, or the directory `kc.sh export` wrote, with users in
+  any `--users` strategy. A partial export of the admin console is read too:
+  it has no users and its secrets are masked, which the report says.
+- `--realm <name>` names the Keycloak realm to convert.
+- `--out <dir>` receives the three files below. The command never replaces a
+  file: when one of them is there already, it writes nothing and exits 1.
+- `--strict` exits 5 when the report has an `unsupported` or a
+  `needs-operator` line. The files are written all the same.
+
+| File          | What it holds                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `realm.json`  | The realm file: the realm's `policies` and `clients`. It states every policy, QAuth's default where the export has none. |
+| `report.md`   | One line for each element of the export, with the realm's lines first and then each client's, to hand to its owner.      |
+| `report.json` | The same report for a program, as `urn:qauth:keycloak-migration-report:v1-rc.0`.                                         |
+
+Each line of the report has a status:
+
+| Status           | Meaning                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| `mapped`         | Carried over to `realm.json`.                                                           |
+| `changed`        | Carried over, but it works differently. The line says how.                              |
+| `dropped`        | Not carried over, on purpose. The line says why.                                        |
+| `unsupported`    | QAuth or the converter cannot carry it over yet. The line names the issue that adds it. |
+| `needs-secret`   | A secret. The line names it, never its value: set a new one, or the export's, in QAuth. |
+| `needs-operator` | Something to decide or do before the realm works as it did.                             |
+
+Two things surprise people most:
+
+- QAuth compares redirect URIs exactly, so a wildcard such as
+  `https://app.example.com/*` is refused. Name each URI in Keycloak and
+  convert again, or add them to the client's entry. A client left with no way
+  to get a token is not in the file at all.
+- Client scopes are not converted yet, and a client gets only the `scopes`
+  its entry lists. Add them, such as `"scopes": ["openid", "profile",
+  "email"]`, before the import.
+
+An export holds client secrets, passwords' hashes and private keys in clear.
+None of them reaches the three files. Keep the export off your repository, and
+delete it when the migration is done.
+
+Then read what the import would change with `qauth realm diff`, and import the
+file as [any other](#from-a-laptop).
+
 ## Exit codes
 
 | Code | Meaning                                                                                                                      |
@@ -299,6 +354,7 @@ qauth cimd validate https://app.example.com/oauth/client.json --realm 018f2d6e-8
 | 2    | A usage error: a missing or malformed flag. The command's usage follows.                                                     |
 | 3    | An approval is needed: its URL is printed, and nothing was applied.                                                          |
 | 4    | `diff --exit-code` found changes: the realm differs from the file.                                                           |
+| 5    | `migrate keycloak --strict` wrote its files, and the report has an `unsupported` or a `needs-operator` line.                 |
 
 ## In a CI job
 
