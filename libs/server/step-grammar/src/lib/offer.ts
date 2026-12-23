@@ -122,7 +122,9 @@ const EMAIL_CODE_MAX_EXPIRES_IN = 600;
  * every offered step: `new_password` carries `reasons` exactly when it is the
  * current step and its last answer was refused with `password_rejected`
  * (ADR-017 Decision 3), and its bounds do not cross; an `email_code` has the
- * length its purpose takes and lives at most 10 minutes (ADR-017 Decision 5).
+ * length its purpose takes and lives at most 10 minutes (ADR-017 Decision 5);
+ * and `profile` names refused fields exactly when its last answer was refused
+ * with `profile_rejected` (#1506).
  * The published schema is wider on purpose: it describes every value a page
  * may meet, and the server's offers keep to these.
  */
@@ -134,6 +136,13 @@ function checkStepRules(name: StepName, params: unknown, error: StepErrorCode | 
     }
     if (expiresIn > EMAIL_CODE_MAX_EXPIRES_IN) {
       throw new StepMappingError('invalid_params', 'email_code: expires_in above 600');
+    }
+    return;
+  }
+  if (name === 'profile') {
+    const { rejected } = params as StepParams<'profile'>;
+    if ((rejected !== undefined) !== (error === 'profile_rejected')) {
+      throw new StepMappingError('invalid_error', 'profile: rejected goes with profile_rejected');
     }
     return;
   }
@@ -215,6 +224,25 @@ function answerShape(name: StepName): Readonly<Record<string, z.ZodType>> {
   const schema = grammarStep(name).answer;
   if (!(schema instanceof z.ZodObject)) throw new Error(`${name}: the answer is not an object`);
   return schema.shape as Record<string, z.ZodType>;
+}
+
+/** Whether an answer member is a map of names the contract does not fix, such as the profile's `values`. */
+function isMap(member: z.ZodType): boolean {
+  const inner = member instanceof z.ZodOptional ? member.unwrap() : member;
+  return inner instanceof z.ZodRecord;
+}
+
+/**
+ * A map member of a form post, whose every value is a field of its own named
+ * `<member>.<name>` (#1506): the map, or `undefined` when the form has none.
+ * The names go through the member's own schema, as a JSON body's do.
+ */
+function formMap(form: object, key: string): Record<string, unknown> | undefined {
+  const prefix = `${key}.`;
+  const entries = Object.entries(form)
+    .filter(([name]) => name.startsWith(prefix))
+    .map(([name, value]) => [name.slice(prefix.length), value] as const);
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
 }
 
 /** A form post's `true` or `false`, for a member that takes a boolean and not that string. */
@@ -314,6 +342,11 @@ export function readAnswer(
   const shape = answerShape(name);
   const picked: Record<string, unknown> = {};
   for (const [key, member] of Object.entries(shape)) {
+    if (encoding === 'form' && isMap(member)) {
+      const values = formMap(form, key);
+      if (values !== undefined) picked[key] = values;
+      continue;
+    }
     if (!Object.hasOwn(form, key)) continue;
     const value = (form as Record<string, unknown>)[key];
     picked[key] = encoding === 'form' ? formValue(member, value) : value;

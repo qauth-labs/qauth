@@ -92,6 +92,7 @@ Each step is named `urn:qauth:ia:<name>:v1-rc.0`. A step read names the current 
 | [`logout_confirm`](#logout_confirm)           | Interaction API | `decision`                                      | —                                                                                                                             | —            | `accounts`                                                               |
 | [`admin_enrolment`](#admin_enrolment)         | Interaction API | `webauthn_response`                             | `invalid_credentials`                                                                                                         | —            | `user`                                                                   |
 | [`account_setup`](#account_setup)             | Interaction API | `new_password`, `webauthn_response`, `nickname` | `password_rejected`, `invalid_credentials`                                                                                    | —            | `identifier`, `user`                                                     |
+| [`profile`](#profile)                         | Interaction API | `values`                                        | `profile_rejected`                                                                                                            | —            | `identifier`, `values`                                                   |
 | [`approval`](#approval)                       | Interaction API | `decision`, `webauthn_response`                 | `invalid_credentials`                                                                                                         | —            | `operation`, `note`, `ownRequest`, `approvalsRequired`, `approvalsGiven` |
 | [`wallet`](#wallet)                           | Interaction API | `login_hint`, `device`                          | —                                                                                                                             | —            | —                                                                        |
 | [`wallet_link`](#wallet_link)                 | Interaction API | `device`                                        | —                                                                                                                             | —            | —                                                                        |
@@ -315,6 +316,15 @@ The page an account's one-time set-up link opens (ADR-019 Decision 7, ADR-020 §
 
 - Params: `password`, `options`
 - Schema: [steps/account_setup.json](/interaction/v1-rc.0/steps/account_setup.json)
+
+### profile
+
+`urn:qauth:ia:profile:v1-rc.0` — Asks for the details the realm’s user profile schema has the person fill in.
+
+The fields of the realm’s user profile schema that the person edits (ADR-020 fork E), with the values the account already has. `purpose` says why the page is shown: at sign-up, once the account is created; at the first sign-in through an upstream provider, with the values that provider sent; at a later sign-in, after every factor it needs, when a required field has no value; or because an admin asked for it (the `complete_profile` required action). A field only an admin edits is never listed. The answer gives each field’s value by name; a form post sends each as `values.<name>`. Every value is checked by the server with the realm’s own validators, and the change is stored whole or not at all: a refusal comes back with `profile_rejected` and, in `rejected`, each refused field with a code that says why. A required field needs a value; any other field can be left empty. An accepted value is stored as what the person said about themselves, unverified: it verifies no address, and it never finds, links or matches an account. The account exists by the time this step is shown, so a person who leaves is asked again at the next sign-in while a required field has no value. The authorization challenge endpoint serves no such step and answers `redirect_to_web`. Works without JavaScript.
+
+- Params: `purpose`, `fields`, `rejected`
+- Schema: [steps/profile.json](/interaction/v1-rc.0/steps/profile.json)
 
 ### approval
 

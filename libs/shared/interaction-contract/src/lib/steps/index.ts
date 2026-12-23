@@ -11,6 +11,7 @@ import {
 } from './account';
 import { approval } from './approval';
 import { consent, deviceCode, deviceConfirm, logoutConfirm } from './authorization';
+import { profile } from './profile';
 import {
   addAccount,
   captcha,
@@ -58,6 +59,7 @@ export const STEPS: readonly StepDefinition[] = [
   logoutConfirm,
   adminEnrolment,
   accountSetup,
+  profile,
   approval,
   wallet,
   walletLink,

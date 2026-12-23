@@ -1,0 +1,393 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.qauth.dev/interaction/v1-rc.0/steps/profile.json",
+  "title": "urn:qauth:ia:profile:v1-rc.0",
+  "description": "The fields of the realm’s user profile schema that the person edits (ADR-020 fork E), with the values the account already has. `purpose` says why the page is shown: at sign-up, once the account is created; at the first sign-in through an upstream provider, with the values that provider sent; at a later sign-in, after every factor it needs, when a required field has no value; or because an admin asked for it (the `complete_profile` required action). A field only an admin edits is never listed. The answer gives each field’s value by name; a form post sends each as `values.<name>`. Every value is checked by the server with the realm’s own validators, and the change is stored whole or not at all: a refusal comes back with `profile_rejected` and, in `rejected`, each refused field with a code that says why. A required field needs a value; any other field can be left empty. An accepted value is stored as what the person said about themselves, unverified: it verifies no address, and it never finds, links or matches an account. The account exists by the time this step is shown, so a person who leaves is asked again at the next sign-in while a required field has no value. The authorization challenge endpoint serves no such step and answers `redirect_to_web`. Works without JavaScript.",
+  "x-qauth-transports": [
+    "interaction"
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "urn:qauth:ia:profile:v1-rc.0",
+      "description": "The step name."
+    },
+    "params": {
+      "$ref": "#/$defs/params"
+    },
+    "answer": {
+      "$ref": "#/$defs/answer"
+    },
+    "personal": {
+      "$ref": "#/$defs/personal"
+    },
+    "error": {
+      "$ref": "#/$defs/error"
+    },
+    "amr": {
+      "$ref": "#/$defs/amr"
+    }
+  },
+  "required": [
+    "type",
+    "params",
+    "answer",
+    "personal",
+    "amr"
+  ],
+  "examples": [
+    {
+      "type": "urn:qauth:ia:profile:v1-rc.0",
+      "params": {
+        "purpose": "missing",
+        "fields": [
+          {
+            "name": "department",
+            "label": "Department",
+            "help": "The team you work in.",
+            "type": "choice",
+            "required": true,
+            "options": [
+              {
+                "value": "sales",
+                "label": "Sales"
+              },
+              {
+                "value": "support",
+                "label": "Support"
+              }
+            ]
+          },
+          {
+            "name": "nickname",
+            "label": "Nickname",
+            "type": "text",
+            "required": false,
+            "max_length": 40
+          }
+        ],
+        "rejected": [
+          {
+            "field": "department",
+            "code": "required"
+          }
+        ]
+      },
+      "answer": {
+        "values": {
+          "department": "sales",
+          "nickname": ""
+        }
+      },
+      "personal": {
+        "identifier": "alice@example.com",
+        "values": {
+          "nickname": "Ali"
+        }
+      },
+      "error": "profile_rejected",
+      "amr": []
+    }
+  ],
+  "$defs": {
+    "params": {
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "sign_up",
+            "first_upstream",
+            "requested",
+            "missing"
+          ],
+          "description": "Why the details are asked for, so one screen can say so. `sign_up`: the person just created the account. `first_upstream`: an upstream provider’s sign-in just created it. `requested`: an admin asked for it. `missing`: a required field has no value."
+        },
+        "fields": {
+          "type": "array",
+          "description": "The fields to show, in the realm’s order, as its schema is at this read. Empty when the realm took the last of them away while the step was open: an answer with no values goes on.",
+          "items": {
+            "type": "object",
+            "description": "One field of the realm’s user profile schema that the person edits.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+                "description": "The field’s name: the member of `values` that answers it."
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                "x-qauth-display": "realm",
+                "description": "What the form calls the field."
+              },
+              "help": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280,
+                "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                "x-qauth-display": "realm",
+                "description": "One or two sentences the form shows with the field. Absent when the realm wrote none."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "date",
+                  "choice"
+                ],
+                "description": "How the value is asked for: one line of text, a date, or one of `options`."
+              },
+              "required": {
+                "type": "boolean",
+                "description": "Whether every account must hold a value. A field that is not required can be left empty."
+              },
+              "min_length": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255,
+                "description": "For a `text` field with a length rule: the fewest characters a value has, in code points."
+              },
+              "max_length": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255,
+                "description": "For a `text` field: the most characters a value has, in code points."
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "email",
+                  "url"
+                ],
+                "description": "For a `text` field whose value is a mail address or an `http` or `https` URL. It is a value of the profile, never an address QAuth verifies or sends to."
+              },
+              "min": {
+                "type": "string",
+                "maxLength": 10,
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "description": "For a `date` field with a range: the first day it takes, `YYYY-MM-DD`."
+              },
+              "max": {
+                "type": "string",
+                "maxLength": 10,
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "description": "For a `date` field with a range: the last day it takes, `YYYY-MM-DD`."
+              },
+              "options": {
+                "type": "array",
+                "description": "For a `choice` field: the values it takes, in the order the form lists them.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+                      "description": "The value an answer carries."
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                      "x-qauth-display": "realm",
+                      "description": "What the form shows for it."
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "name",
+              "label",
+              "type",
+              "required"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "rejected": {
+          "type": "array",
+          "description": "After a refused answer: every refused field, and why.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+                "description": "The refused field, as the answer named it. One that `fields` does not list is not the person’s to edit, or is not in the realm’s schema."
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "required",
+                  "unknown",
+                  "read_only",
+                  "too_short",
+                  "too_long",
+                  "invalid_format",
+                  "not_allowed"
+                ],
+                "description": "Why. `required`: it needs a value. `unknown`: the schema has no such field. `read_only`: only an admin edits it. `too_short`, `too_long`: outside its length. `invalid_format`: not the text, date, mail address or URL it takes. `not_allowed`: not one of its options, or a day outside its range."
+              }
+            },
+            "required": [
+              "field",
+              "code"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "purpose",
+        "fields"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "purpose": "missing",
+          "fields": [
+            {
+              "name": "department",
+              "label": "Department",
+              "help": "The team you work in.",
+              "type": "choice",
+              "required": true,
+              "options": [
+                {
+                  "value": "sales",
+                  "label": "Sales"
+                },
+                {
+                  "value": "support",
+                  "label": "Support"
+                }
+              ]
+            },
+            {
+              "name": "nickname",
+              "label": "Nickname",
+              "type": "text",
+              "required": false,
+              "max_length": 40
+            }
+          ],
+          "rejected": [
+            {
+              "field": "department",
+              "code": "required"
+            }
+          ]
+        }
+      ]
+    },
+    "answer": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "object",
+          "description": "The values by field name. A field left out keeps the value it has. In a form post each is a member of its own, `values.<name>`.",
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+            "description": "A field’s name."
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "The value; spaces at either end are removed. An empty string empties the field. One longer than the field takes is refused with `too_long`."
+          },
+          "maxProperties": 64
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "values": {
+            "department": "sales",
+            "nickname": ""
+          }
+        }
+      ]
+    },
+    "personal": {
+      "type": "object",
+      "description": "Who the details are about, and the values the form starts with.",
+      "properties": {
+        "identifier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 254,
+          "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+          "x-qauth-display": "account",
+          "description": "The identifier of the account this transaction is for. Before a first factor succeeds it is the identifier exactly as the person gave it, after the one normalisation every input gets, whether or not an account holds it, so it tells nothing about which accounts exist; the form the account holds appears only after authentication. Personal data: only the personal-data read returns it."
+        },
+        "values": {
+          "type": "object",
+          "description": "What is known of the fields, by name: the account’s own values, else what an upstream provider sent, or, after a refused answer, what the person typed. A field with no value is absent, and so is a typed value this contract’s display rule refuses.",
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+            "description": "A field’s name."
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "The field’s value."
+          },
+          "maxProperties": 64
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "identifier": "alice@example.com",
+          "values": {
+            "nickname": "Ali"
+          }
+        }
+      ]
+    },
+    "error": {
+      "type": "string",
+      "enum": [
+        "profile_rejected"
+      ],
+      "description": "Why the last answer was refused. A closed set."
+    },
+    "amr": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [],
+      "description": "The RFC 8176 `amr` values a successful answer adds to the transaction: none, because the step proves no authenticator."
+    }
+  }
+}

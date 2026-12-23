@@ -160,6 +160,23 @@ export function openObject<T extends z.core.$ZodLooseShape>(shape: T) {
 /** An object with no members: a step that has no params, or no personal data. */
 export const EMPTY_OBJECT = z.strictObject({});
 
+/**
+ * A map of at most `max` members whose names the contract does not fix, such
+ * as the fields of a realm's profile schema: every name matches `names` and
+ * every value `values`.
+ */
+export function map<K extends z.ZodString, V extends z.ZodType>(
+  names: K,
+  values: V,
+  max: number,
+  description: string
+) {
+  return z
+    .record(names, values)
+    .refine((value) => Object.keys(value).length <= max)
+    .meta({ maxProperties: max, description });
+}
+
 /** An array of `items`, `min` to `max` long. */
 export function array<T extends z.ZodType>(
   items: T,

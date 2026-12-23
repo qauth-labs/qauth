@@ -44,6 +44,7 @@ const INTERACTION_ONLY_STEPS = [
   'logout_confirm',
   'admin_enrolment',
   'account_setup',
+  'profile',
   'approval',
   'wallet',
   'wallet_link',
@@ -127,6 +128,7 @@ describe('the steps', () => {
       logout_confirm: [],
       admin_enrolment: [],
       account_setup: [],
+      profile: [],
       approval: [],
       wallet: [],
       wallet_link: [],
@@ -151,6 +153,7 @@ describe('the steps', () => {
       'already_linked',
       'provider_linked',
       'invalid_user_code',
+      'profile_rejected',
     ]);
     for (const step of STEPS) {
       const file = stepJsonSchema(step);
