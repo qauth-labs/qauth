@@ -254,6 +254,7 @@ export {
 // which the rank reads (#671).
 export {
   buildPasswordCredentialData,
+  buildReplacedPasswordHash,
   createPasswordProvider,
   EMAIL_ATTR_KEY,
   isUpstreamPresetProvenance,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildPasswordCredentialData,
+  buildReplacedPasswordHash,
   createPasswordProvider,
   PASSWORD_PROVIDER_TYPE,
   passwordCredentialDataSchema,
@@ -133,6 +134,18 @@ describe('PasswordProvider (ADR-003)', () => {
 
       expect(data).toStrictEqual({ password_hash: '$argon2id$h', email_verified: true });
       expect(passwordSetAtOf(data)).toBe(undefined);
+    });
+
+    it('replaces the hash and its marker alone, for a password that stays the same (#1342)', () => {
+      const imported = buildPasswordCredentialData('$pbkdf2-sha256$h', false, null, null);
+      const replaced = { ...imported, ...buildReplacedPasswordHash('$argon2id$h', 'nfc') };
+
+      expect(replaced).toStrictEqual({
+        password_hash: '$argon2id$h',
+        email_verified: false,
+        password_normalization: 'nfc',
+      });
+      expect(passwordCredentialDataSchema.parse(replaced)).toEqual(replaced);
     });
 
     it('reads no set time from a credential written before #1107, or one that is no time', () => {
