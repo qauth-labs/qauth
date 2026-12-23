@@ -149,7 +149,8 @@ used, and serves the repeated call while it lasts.
 - A service account has no sign-in, and the check passes it: its security operation runs only on
   a human admin's fresh approval, which stands in for its own, or unattended as below.
 - Every reserved admin scope (`qauth:admin:*`) is a dangerous scope at the authorization
-  endpoint too: a code for one needs a sign-in of the last two minutes, unless the client's
+  endpoint too: a code for one needs a sign-in inside the realm's step-up window
+  (`signIn.stepUp.freshSignInSeconds`, two minutes by default), unless the client's
   environment profile is `development`, and no first-party client's administrative consent
   covers it ([Hosted UI](/integrate/hosted-ui/#a-first-party-client)). The admin API's own check
   holds whatever the client's profile.
