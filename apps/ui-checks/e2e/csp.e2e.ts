@@ -4718,3 +4718,139 @@ test.describe('the account console’s account deletion', () => {
     }
   });
 });
+
+// The profile details (#1506): the stub's sign-up asks for them after this password, with a job
+// title it refuses below two characters, and each later one's page holds what its account has.
+const PROFILE_PASSWORD = 'tell us more about yourself';
+const PROFILE_URN = 'urn:qauth:ia:profile:v1-rc.0';
+const PROFILE_PAGE = TARGETS.find((target) => target.id === 'ceremony-app/profile');
+const PROFILE_REQUESTED = TARGETS.find((target) => target.id === 'ceremony-app/profile/requested');
+const PROFILE_MISSING = TARGETS.find((target) => target.id === 'ceremony-app/profile/missing');
+
+test.describe('the profile details', () => {
+  test.skip(
+    [SIGN_UP, PROFILE_PAGE, PROFILE_REQUESTED, PROFILE_MISSING].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const signUp = SIGN_UP as NonNullable<typeof SIGN_UP>;
+  const requested = PROFILE_REQUESTED as NonNullable<typeof PROFILE_REQUESTED>;
+  const missing = PROFILE_MISSING as NonNullable<typeof PROFILE_MISSING>;
+
+  /** Signs up to the page that asks for the new account's details. */
+  async function signUpToDetails(page: Page): Promise<void> {
+    await page.goto(signUp.url, { waitUntil: 'networkidle' });
+    await page.getByLabel('Email address').fill('new@example.com');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Code', { exact: true }).fill('12345678');
+    await page.getByRole('button', { name: 'Verify' }).click();
+    await page.getByLabel('New password', { exact: true }).fill(PROFILE_PASSWORD);
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your details');
+  }
+
+  test('sign up with a required field, and leave an optional one empty', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await signUpToDetails(page);
+    await expect(page.getByText('For new@example.com')).toBeVisible();
+    const answers = answersOf(page);
+    await page.getByLabel('Job title', { exact: true }).fill('x');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    // Refused by the server, with the field named and what was typed kept.
+    const title = page.getByLabel('Job title', { exact: true });
+    await expect(page.getByText('Use at least 2 characters.')).toBeVisible();
+    await expect(title).toHaveAttribute('aria-invalid', 'true');
+    await expect(title).toHaveValue('x');
+    await expect(page.getByLabel('Nickname (optional)')).toHaveValue('Ali');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await title.fill('Site engineer');
+    await page.getByLabel('Department (optional)').selectOption('Support');
+    await page.getByLabel('Nickname (optional)').fill('');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIGNED_IN);
+    expect(answers).toEqual([
+      {
+        type: PROFILE_URN,
+        csrf: expect.any(String),
+        values: { jobTitle: 'x', department: '', startDate: '', nickname: '' },
+      },
+      {
+        type: PROFILE_URN,
+        csrf: expect.any(String),
+        values: { jobTitle: 'Site engineer', department: 'support', startDate: '', nickname: '' },
+      },
+    ]);
+  });
+
+  test('sign up with a required field, and leave an optional one empty, without JavaScript', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await signUpToDetails(page);
+      const answers = answersOf(page);
+      // The browser holds a new account's required field to a value before it posts.
+      await page.getByRole('button', { name: 'Continue' }).click();
+      expect(answers).toEqual([]);
+      await page.getByLabel('Job title', { exact: true }).fill('Site engineer');
+      await page.getByLabel('Department (optional)').selectOption('Support');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIGNED_IN);
+      expect(answers).toEqual([
+        {
+          type: PROFILE_URN,
+          csrf: expect.any(String),
+          'values.jobTitle': 'Site engineer',
+          'values.department': 'support',
+          'values.startDate': '',
+          'values.nickname': '',
+        },
+      ]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('show what the account has, and empty a field the person clears', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    const answers = answersOf(page);
+    await page.goto(requested.url, { waitUntil: 'networkidle' });
+    await expect(page.getByLabel('Job title', { exact: true })).toHaveValue('Site engineer');
+    const day = page.getByLabel('Start date (optional)');
+    await expect(day).toHaveValue('2024-02-29');
+    await day.fill('');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIGNED_IN);
+    expect(answers[0]?.['values']).toEqual({
+      jobTitle: 'Site engineer',
+      department: '',
+      startDate: '',
+      nickname: '',
+    });
+  });
+
+  test('say without JavaScript that an empty field keeps its value, and that a required one is missing', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(requested.url);
+      // Playwright's text matching passes over what a `<noscript>` holds, so the note is read by its
+      // element.
+      const note = page.locator('noscript p');
+      await expect(note).toBeVisible();
+      expect(await note.textContent()).toContain('A field you leave empty keeps what it has.');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIGNED_IN);
+      await page.goto(missing.url);
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByText('Nothing was saved.')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+});
