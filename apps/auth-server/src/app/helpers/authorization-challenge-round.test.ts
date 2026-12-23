@@ -195,7 +195,8 @@ function round(
   engines: InteractionEngines,
   body: Record<string, string>,
   taken: AuthSessionState | null = null,
-  client: ChallengeClient = CLIENT
+  client: ChallengeClient = CLIENT,
+  dpopJkt: string | null = null
 ): Promise<ChallengeRoundAnswer> {
   return createChallengeRounds(fastify, { engines }).run(request, {
     realm: REALM,
@@ -206,6 +207,7 @@ function round(
     environment: 'production',
     receivedAt: Date.now(),
     taken,
+    dpopJkt,
   });
 }
 
@@ -625,6 +627,7 @@ describe('the other outcomes', () => {
       environment: 'production',
       receivedAt: Date.now(),
       taken: null,
+      dpopJkt: null,
     });
 
     expect(answer).toMatchObject({ status: 400, body: { error: 'unauthorized_client' } });
@@ -633,6 +636,47 @@ describe('the other outcomes', () => {
       reason: 'flow_not_allowed',
       flow: 'login',
     });
+  });
+
+  it('binds the code to the DPoP key the round proved, and to none without a proof (FiPA draft-04 §9.5.1)', async () => {
+    const complete = () =>
+      ({
+        kind: 'complete',
+        transaction: null,
+        signIn: { subject: USER, amr: ['pwd'], authTime: Date.now() },
+      }) as RoundResult;
+
+    for (const dpopJkt of ['A'.repeat(43), null]) {
+      mintMock.mockClear();
+      await round(stub(), fakeEngines(complete).engines, ROUND_0, null, CLIENT, dpopJkt);
+      expect(mintMock).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({ dpopJkt }),
+        'tx'
+      );
+    }
+  });
+
+  it('binds the auth_session to the DPoP key round 0 proved (FiPA draft-04 §9.6.1)', async () => {
+    const fastify = stub();
+    const { engines } = fakeEngines(() => stepResult(offer('password')));
+    const dpopJkt = 'A'.repeat(43);
+
+    const answer = await round(fastify, engines, ROUND_0, null, CLIENT, dpopJkt);
+
+    const presented = {
+      realmId: REALM.id,
+      clientId: CLIENT_ID,
+      handle: answer.body['auth_session'] as string,
+      endUserIp: END_USER_IP,
+    };
+    expect(await takeAuthSession(fastify.redis, presented, request.log)).toMatchObject({
+      taken: false,
+      reason: 'dpop_missing_proof',
+    });
+    expect(
+      await takeAuthSession(fastify.redis, { ...presented, dpopJkt }, request.log)
+    ).toMatchObject({ taken: true, state: { dpopJkt } });
   });
 
   it('mints a registration code with a logout-only session and no amr or auth_time', async () => {

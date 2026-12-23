@@ -107,7 +107,8 @@ import { emitUserEvent } from './user-events';
  * Every refusal of a round that took its handle ends the transaction: only
  * the answers that carry a new `auth_session` keep it. What the route refuses
  * before the take (client authentication, the gate, the end user's address,
- * a frozen or unsupported parameter) leaves it live.
+ * a frozen or unsupported parameter, a DPoP proof that is missing, refused or
+ * of another key) leaves it live.
  */
 
 /** The step that selects the reset path (ADR-017 Decision 8). */
@@ -191,6 +192,13 @@ export interface ChallengeRoundInput {
   readonly receivedAt: number;
   /** The `auth_session` state the route took for a later round; `null` at round 0. */
   readonly taken: AuthSessionState | null;
+  /**
+   * The thumbprint of the DPoP key this round proved (#716), or `null` with no
+   * proof. The transaction round 0 starts and every code are bound to it; a
+   * later round's is the one its transaction is bound to, which the route
+   * checked when it took the handle.
+   */
+  readonly dpopJkt: string | null;
 }
 
 /** What the route answers for a round. */
@@ -265,7 +273,8 @@ export function createChallengeRounds(
 
   return {
     async run(request, input) {
-      const { realm, client, body, endUserIp, peerIp, environment, receivedAt, taken } = input;
+      const { realm, client, body, endUserIp, peerIp, environment, receivedAt, taken, dpopJkt } =
+        input;
       const issuer = resolveIssuerIdentifier(realmIssuer(realm));
       const answered = body.qauth_interaction_type;
       const stepLabel =
@@ -533,6 +542,7 @@ export function createChallengeRounds(
             endUserIp,
             grant: checked.grant,
             signIn: result.signIn,
+            dpopJkt,
           });
           return {
             status: 200,
@@ -605,6 +615,7 @@ export function createChallengeRounds(
               ttlSeconds: env.FIRST_PARTY_AUTH_SESSION_TTL,
               handle,
               signIn,
+              ...(dpopJkt === null ? {} : { dpopJkt }),
               ...(subject === undefined ? {} : { userId: subject }),
               ...(failedStep === undefined ? {} : { failures: { [failedStep]: 1 } }),
             });
@@ -695,6 +706,8 @@ interface ChallengeMint {
   readonly endUserIp: string;
   readonly grant: ChallengeGrant;
   readonly signIn: CompletedSignIn;
+  /** The DPoP key the token request must prove (FiPA §9.5.1), or `null`. */
+  readonly dpopJkt: string | null;
 }
 
 /**
@@ -714,7 +727,7 @@ async function mintChallengeCode(
   request: FastifyRequest,
   mint: ChallengeMint
 ): Promise<string> {
-  const { realm, client, endUserIp, grant, signIn } = mint;
+  const { realm, client, endUserIp, grant, signIn, dpopJkt } = mint;
   const finished = finishedBy(signIn);
   const signedIn = signedInOf(signIn);
   const expiresAt = Date.now() + (realm.ssoMaxLifespan ?? env.SESSION_COOKIE_TTL) * 1000;
@@ -754,7 +767,8 @@ async function mintChallengeCode(
         // No new `acr` (ADR-017 Decision 10).
         assuranceLevel: null,
         sessionExpiresAt: expiresAt,
-        dpopJkt: null,
+        // FiPA §9.5.1 (#716): the token request must prove the same key.
+        dpopJkt,
         // The administrative consent stands for later requests, as the
         // consent skip does (#916); an agent client never passes the gate.
         remembered: true,

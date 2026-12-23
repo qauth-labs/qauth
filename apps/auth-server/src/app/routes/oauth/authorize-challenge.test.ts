@@ -1,7 +1,11 @@
+import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
 import {
   InvalidClientError,
+  InvalidDpopProofError,
   InvalidRequestError,
+  TemporarilyUnavailableError,
   UnauthorizedClientError,
+  UseDpopNonceError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -327,7 +331,7 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
   });
 
   it.each([
-    ['DPoP', { dpop: 'eyJ.proof' }],
+    ['DPoP (while DPOP_ENABLED is off)', { dpop: 'eyJ.proof' }],
     ['OAuth-Client-Attestation', { 'oauth-client-attestation': 'eyJ.attestation' }],
     ['OAuth-Client-Attestation-PoP', { 'oauth-client-attestation-pop': 'eyJ.pop' }],
   ])('refuses a %s header it cannot bind', async (_name, headers) => {
@@ -805,6 +809,198 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         ttlSeconds: 600,
       });
     }
+
+    describe('the DPoP proof of a round (RFC 9449, FiPA draft-04 §9.5.1, §9.6.1, #716)', () => {
+      const KEY_A = 'A'.repeat(43);
+      const KEY_B = 'B'.repeat(43);
+      const REJECTED = 'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0';
+      const BOUND = { dpopBoundAccessTokens: true };
+
+      /**
+       * {@link sessionStub} with DPOP_ENABLED on: the verifier refuses a
+       * request without a proof, and answers each proof as `verdict` says, a
+       * thumbprint or a refusal.
+       */
+      async function dpopStub(verdict: () => string, client: unknown = backendClient(BOUND)) {
+        const stub = sessionStub(client);
+        const verifyRequest = vi.fn(async (request: FastifyRequest) => {
+          if (request.headers['dpop'] === undefined) throw new DpopProofError('missing-proof');
+          return { thumbprint: verdict(), nextNonce: 'next-1' };
+        });
+        Object.assign(stub.fastify, { dpop: { algorithms: ['ES256'], verifyRequest } });
+        await authorizeChallengeRoute(stub.fastify);
+        return { ...stub, verifyRequest };
+      }
+
+      async function proved(body: Record<string, unknown> = {}, proof: string | null = 'eyJ.p') {
+        const request = sessionRequest({ ...(await sessionAssertion()), ...body });
+        if (proof !== null) Object.assign(request.headers, { dpop: proof });
+        return request;
+      }
+
+      function rejections() {
+        return emitUserEventMock.mock.calls
+          .filter(([, type]) => type === REJECTED)
+          .map(([, , data]) => data);
+      }
+
+      /** Start a transaction bound to `dpopJkt`, or to no key. */
+      function transactionOf(redis: FastifyInstance['redis'], dpopJkt?: string) {
+        return startAuthSession(redis, {
+          realmId: SESSION_REALM.id,
+          clientId: BACKEND_ID,
+          endUserIp: PUBLIC_IP,
+          ttlSeconds: 600,
+          ...(dpopJkt === undefined ? {} : { dpopJkt }),
+        });
+      }
+
+      it('checks the proof with a server nonce, binds the round to its key and sends the next nonce', async () => {
+        const { registered, verifyRequest } = await dpopStub(() => KEY_A);
+
+        const reply = await run(registered, await proved());
+
+        expect(verifyRequest).toHaveBeenCalledExactlyOnceWith(
+          expect.anything(),
+          expect.objectContaining({ requireNonce: true })
+        );
+        expect(roundsRun).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ dpopJkt: KEY_A, taken: null })
+        );
+        expect(reply.headers['dpop-nonce']).toBe('next-1');
+      });
+
+      it('answers a proof without a nonce use_dpop_nonce with the nonce to use, audited (RFC 9449 §8)', async () => {
+        const { registered } = await dpopStub(() => {
+          throw new DpopProofError('nonce-required', 'fresh-1');
+        });
+
+        const refused = await run(registered, await proved()).catch((error: unknown) => error);
+
+        expect(refused).toBeInstanceOf(UseDpopNonceError);
+        expect(refused).toMatchObject({ nonce: 'fresh-1' });
+        expect(rejections()).toEqual([
+          expect.objectContaining({ error: 'use_dpop_nonce', reason: 'dpop_nonce_required' }),
+        ]);
+        expect(roundsRun).not.toHaveBeenCalled();
+      });
+
+      it('refuses a DPoP-bound client that sends no proof, and a proof that fails a check', async () => {
+        const missing = await dpopStub(() => KEY_A);
+        await expect(run(missing.registered, await proved({}, null))).rejects.toBeInstanceOf(
+          InvalidDpopProofError
+        );
+
+        const failed = await dpopStub(() => {
+          throw new DpopProofError('signature');
+        });
+        await expect(run(failed.registered, await proved())).rejects.toBeInstanceOf(
+          InvalidDpopProofError
+        );
+        expect(rejections()).toEqual([
+          expect.objectContaining({ error: 'invalid_dpop_proof', reason: 'dpop_missing_proof' }),
+          expect.objectContaining({ error: 'invalid_dpop_proof', reason: 'dpop_proof_refused' }),
+        ]);
+        expect(roundsRun).not.toHaveBeenCalled();
+      });
+
+      it('lets a client whose operator switched DPoP off go on without a proof', async () => {
+        const { registered } = await dpopStub(
+          () => KEY_A,
+          backendClient({ dpopBoundAccessTokens: false })
+        );
+        await run(registered, await proved({}, null));
+        expect(roundsRun).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ dpopJkt: null })
+        );
+      });
+
+      it('fails closed with 503 when the used proofs or the nonce key cannot be read', async () => {
+        for (const failure of [
+          new DpopProofError('replay-store-unavailable'),
+          new Error('signer unreachable'),
+        ]) {
+          const { registered } = await dpopStub(() => {
+            throw failure;
+          });
+          await expect(run(registered, await proved())).rejects.toBeInstanceOf(
+            TemporarilyUnavailableError
+          );
+        }
+        expect(rejections()).toEqual([
+          expect.objectContaining({ reason: 'sign_in_unavailable' }),
+          expect.objectContaining({ reason: 'sign_in_unavailable' }),
+        ]);
+      });
+
+      it('takes a bound auth_session only with a proof of its key, and a refusal leaves it live', async () => {
+        let presented = KEY_B;
+        const { registered, redis } = await dpopStub(() => presented);
+        const owner = await transactionOf(redis, KEY_A);
+
+        await expect(
+          run(registered, await proved({ auth_session: owner.handle }))
+        ).rejects.toBeInstanceOf(InvalidDpopProofError);
+        expect(rejections()).toEqual([expect.objectContaining({ reason: 'dpop_key_mismatch' })]);
+
+        presented = KEY_A;
+        await run(registered, await proved({ auth_session: owner.handle }));
+        expect(roundsRun).toHaveBeenCalledExactlyOnceWith(
+          expect.anything(),
+          expect.objectContaining({
+            dpopJkt: KEY_A,
+            taken: expect.objectContaining({ transactionId: owner.state.transactionId }),
+          })
+        );
+      });
+
+      it('refuses a bound auth_session without a proof, also of a client with DPoP switched off', async () => {
+        const { registered, redis } = await dpopStub(
+          () => KEY_A,
+          backendClient({ dpopBoundAccessTokens: false })
+        );
+        const owner = await transactionOf(redis, KEY_A);
+
+        await expect(
+          run(registered, await proved({ auth_session: owner.handle }, null))
+        ).rejects.toBeInstanceOf(InvalidDpopProofError);
+        expect(rejections()).toEqual([expect.objectContaining({ reason: 'dpop_missing_proof' })]);
+      });
+
+      it('answers a proof on an unbound auth_session invalid_session: the client starts again', async () => {
+        const { registered, redis } = await dpopStub(() => KEY_A);
+        const owner = await transactionOf(redis);
+
+        const reply = await run(registered, await proved({ auth_session: owner.handle }));
+
+        expect(reply.statusCode).toBe(400);
+        expect(reply.body).toEqual({ error: 'invalid_session', iss: ISSUER });
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          SESSION_EVENT,
+          expect.objectContaining({ reason: 'dpop_not_bound' }),
+          expect.anything()
+        );
+      });
+
+      it('answers a bound auth_session invalid_session once DPOP_ENABLED is off', async () => {
+        const { fastify, registered, redis } = sessionStub(backendClient(BOUND));
+        await authorizeChallengeRoute(fastify);
+        const owner = await transactionOf(redis, KEY_A);
+
+        const reply = await run(registered, await proved({ auth_session: owner.handle }, null));
+
+        expect(reply.body).toEqual({ error: 'invalid_session', iss: ISSUER });
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          SESSION_EVENT,
+          expect.objectContaining({ reason: 'dpop_disabled' }),
+          expect.anything()
+        );
+      });
+    });
 
     it('bounds the authorization request in the schema, as /oauth/authorize does', () => {
       const parse = (body: Record<string, string>) =>

@@ -484,8 +484,9 @@ const authorizeChallengeAddresses = () => ({
  *
  * - `browser_origin`: the request carried `Origin` or `Sec-Fetch-Site`, so a
  *   browser sent it (ADR-017 Decision 1);
- * - `unsupported_header`: it carried a `DPoP` or `OAuth-Client-Attestation`
- *   header, which the endpoint cannot bind yet (ADR-017 Decision 3);
+ * - `unsupported_header`: it carried an `OAuth-Client-Attestation` header,
+ *   which the endpoint cannot bind yet, or a `DPoP` header while
+ *   `DPOP_ENABLED` is off (ADR-017 Decision 3);
  * - `unsupported_media_type`: its body is not
  *   `application/x-www-form-urlencoded` (FiPA §5.1);
  * - `repeated_parameter`: a parameter appeared twice;
@@ -508,6 +509,14 @@ const authorizeChallengeAddresses = () => ({
  *   parameter, frozen at round 0; `unsupported_parameter`: a round carried
  *   `dpop_jkt`, `request` or `request_uri`, which the endpoint cannot honour;
  *   either way its transaction stays live (ADR-017 Decision 3, #665);
+ * - the DPoP proof (FiPA §9.5.1, §9.6.1, #716), which also leaves the
+ *   transaction live: `dpop_missing_proof`, none came although the client's
+ *   tokens or the `auth_session` are bound to a key; `dpop_proof_refused`, it
+ *   failed a check of RFC 9449 §4.3, which the log names; `dpop_key_mismatch`,
+ *   it proved another key than the `auth_session` is bound to
+ *   (`invalid_dpop_proof`, all three); `dpop_nonce_required`, it carried no
+ *   nonce of the server, or an old one (`use_dpop_nonce`): the first request
+ *   of a client that holds none, and no attack by itself;
  * - `answer_not_offered`: a later round answered a step the last answer did
  *   not offer; `interaction_type_missing`:
  *   it named no step while several were offered; `invalid_answer`: the
@@ -522,8 +531,8 @@ const authorizeChallengeAddresses = () => ({
  *   `resource_outside_client_audience`, `resource_not_approved` (#605),
  *   `audience_algorithm_conflict`, `reserved_audience_not_listed`
  *   (`invalid_target`);
- * - `sign_in_unavailable`: a store the sign-in round needs failed (503, fail
- *   closed).
+ * - `sign_in_unavailable`: a store the sign-in round or the check of its DPoP
+ *   proof needs failed (503, fail closed).
  */
 export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'browser_origin',
@@ -560,6 +569,10 @@ export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'reserved_audience_not_listed',
   'sign_in_unavailable',
   'resource_not_approved',
+  'dpop_missing_proof',
+  'dpop_proof_refused',
+  'dpop_key_mismatch',
+  'dpop_nonce_required',
 ] as const;
 
 export const authorizeChallengeRequestRejected = defineEventType({
@@ -568,14 +581,14 @@ export const authorizeChallengeRequestRejected = defineEventType({
   rc: 0,
   title: 'Authorization challenge request refused',
   description:
-    "The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).",
+    "The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its DPoP proof was missing, not valid or of another key than its `auth_session` is bound to (`invalid_dpop_proof`) or carried no current nonce (`use_dpop_nonce`), its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).",
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
-      'Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `unsupported_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `resource_not_approved`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.'
+      'Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `unsupported_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), its DPoP proof (`dpop_missing_proof`, `dpop_proof_refused`, `dpop_key_mismatch`, `dpop_nonce_required`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `resource_not_approved`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.'
     ),
     ...authorizeChallengeAddresses(),
   }),
@@ -708,7 +721,11 @@ export const authorizeChallengeRedirectedToWeb = defineEventType({
  *   Decision 4, "One subject per transaction");
  * - `transaction_ended`: the sign-in engine ended the transaction (another
  *   user named or proved, a code burned, a reset since it began, or its age),
- *   which the sign-in's own audit event records (#665).
+ *   which the sign-in's own audit event records (#665);
+ * - `dpop_not_bound`: the round carried a DPoP proof and its transaction
+ *   started without one, so it is bound to no key; `dpop_disabled`: the
+ *   transaction is bound to a DPoP key and `DPOP_ENABLED` is off, so no proof
+ *   can be checked. Either way the transaction lives on (#716).
  */
 export const AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS = [
   'unknown',
@@ -719,6 +736,8 @@ export const AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS = [
   'failures_exhausted',
   'subject_mismatch',
   'transaction_ended',
+  'dpop_not_bound',
+  'dpop_disabled',
 ] as const;
 
 /** The id of an `auth_session` transaction, which no handle reveals. */
@@ -735,13 +754,13 @@ export const authorizeChallengeSessionRejected = defineEventType({
   rc: 0,
   title: 'Authorization challenge session refused',
   description:
-    "The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, or the sign-in ended the transaction. The handle itself is never recorded.",
+    "The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, the sign-in ended the transaction, or its binding to a DPoP key does not fit the round. The handle itself is never recorded.",
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS).describe(
-      '`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch` or `transaction_ended`. The set may grow in a minor release.'
+      '`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch`, `transaction_ended`, `dpop_not_bound` or `dpop_disabled`. The set may grow in a minor release.'
     ),
     transactionId: authSessionTransactionId()
       .optional()

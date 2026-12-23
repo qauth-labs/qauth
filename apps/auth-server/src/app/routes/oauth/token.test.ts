@@ -16,6 +16,7 @@ import {
   PqcSignatureUnavailableError,
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
+  UseDpopNonceError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -4550,6 +4551,83 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         ]);
       }
     );
+
+    describe('bound to a DPoP key (FiPA draft-04 §9.5.1, RFC 9449, #716)', () => {
+      /** The service of DPOP_ENABLED=true, whose verifier answers as `verdict` says. */
+      function dpopOn(fastify: FastifyInstance, verdict: () => string) {
+        const verifyRequest = vi.fn(async () => ({ thumbprint: verdict(), nextNonce: 'next-1' }));
+        Object.assign(fastify, { dpop: { algorithms: ['ES256'], verifyRequest } });
+        return verifyRequest;
+      }
+
+      async function provedRequest() {
+        const request = await challengeRequest();
+        return { ...request, headers: { ...request.headers, dpop: 'eyJ.proof' } };
+      }
+
+      const JKT_A = 'A'.repeat(43);
+      const JKT_B = 'B'.repeat(43);
+
+      it('redeems it with a proof of its key: cnf.jkt, token_type DPoP and the next nonce (RFC 9449 §8.2)', async () => {
+        const { fastify, ctx } = challengeStub({ dpopJkt: JKT_A });
+        const verifyRequest = dpopOn(fastify, () => JKT_A);
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+        const reply = createReply();
+        const header = vi.spyOn(reply, 'header');
+
+        const result = await ctx.handler(await provedRequest(), reply);
+
+        expect(result).toMatchObject({ token_type: 'DPoP' });
+        expect(verifyRequest).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ requireNonce: true })
+        );
+        expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
+          IN_REQUEST_REALM,
+          expect.objectContaining({ cnf: { jkt: JKT_A } })
+        );
+        expect(header).toHaveBeenCalledWith('DPoP-Nonce', 'next-1');
+        // A confidential client's refresh token stays bound to the client (RFC 9449 §5).
+        expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+          expect.objectContaining({ cnfJkt: null }),
+          expect.anything()
+        );
+      });
+
+      it('refuses it with a proof of another key, and leaves the code unspent', async () => {
+        const { fastify, ctx } = challengeStub({ dpopJkt: JKT_A });
+        dpopOn(fastify, () => JKT_B);
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+
+        await expect(ctx.handler(await provedRequest(), createReply())).rejects.toBeInstanceOf(
+          InvalidDpopProofError
+        );
+        expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+        expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
+      });
+
+      it('answers a proof without a nonce use_dpop_nonce, and leaves the code unspent (RFC 9449 §8)', async () => {
+        const { fastify, ctx } = challengeStub({ dpopJkt: JKT_A });
+        dpopOn(fastify, () => {
+          throw new DpopProofError('nonce-required', 'fresh-1');
+        });
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+
+        const refused = await ctx
+          .handler(await provedRequest(), createReply())
+          .catch((error: unknown) => error);
+
+        expect(refused).toBeInstanceOf(UseDpopNonceError);
+        expect(refused).toMatchObject({ nonce: 'fresh-1' });
+        expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          expect.objectContaining({ error: 'use_dpop_nonce' }),
+        ]);
+      });
+    });
 
     it('still checks the PKCE verifier of a PKCE-bound challenge code', async () => {
       const { fastify, ctx } = challengeStub();
