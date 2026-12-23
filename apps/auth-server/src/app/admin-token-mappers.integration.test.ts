@@ -595,7 +595,7 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       preferred_username: { ...ofScope('profile', 'username'), status: 'needs-operator' },
       email: { ...ofScope('email', 'email'), status: 'dropped' },
       email_verified: { ...ofScope('email', 'email verified'), status: 'dropped' },
-      groups: { ...ofScope('orders:read', 'groups'), status: 'changed', given: ['staff'] },
+      groups: { ...ofScope('orders:read', 'groups'), status: 'needs-operator', given: ['staff'] },
       roles: { ...ofOrders('realm roles'), status: 'changed', given: ['staff'] },
       badge: { ...ofOrders('badge'), status: 'unsupported' },
       aud: { ...ofOrders('orders-audience'), status: 'needs-operator' },
