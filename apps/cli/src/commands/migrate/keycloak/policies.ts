@@ -27,7 +27,7 @@ import {
   UNKNOWN_MEMBER,
   whenSet,
 } from './rules';
-import { filled, SECRET_PLACE, secretState, shown } from './values';
+import { clearSecrets, filled, holdsSecret, SECRET_PLACE, secretState } from './values';
 
 /**
  * The realm policies an export sets (#1337): token lifetimes, sign-up and
@@ -136,12 +136,12 @@ function accounts(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['accounts
   }
   if (typeof verifyEmail === 'boolean') {
     ledger.add('verifyEmail', {
-      status: verifyEmail ? 'mapped' : 'changed',
+      status: 'mapped',
       value: verifyEmail,
       target: 'policies.accounts.requireVerifiedAccount',
       detail: verifyEmail
         ? 'The same in QAuth.'
-        : 'This lets an unverified account sign in at `POST /auth/login` alone. QAuth’s hosted sign-in always verifies the address first, with a mailed code.',
+        : 'The same in QAuth: a person signs in with an address nobody verified.',
     });
   }
   return {
@@ -378,11 +378,15 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
   const from = addressSchema.safeParse(read('from'));
   const user = userSchema.safeParse(read('user'));
   const signsIn = read('auth') === 'true' && read('authType') !== 'token';
+  // Some mail services take one token for both, so the user name is the secret too.
+  const secrets = clearSecrets([server['password']]);
+  const secretUser = user.success && holdsSecret(user.data, secrets);
   const missing = [
     ...(host.success ? [] : ['`host`']),
     ...(port.success ? [] : ['`port`']),
     ...(from.success ? [] : ['`from`']),
     ...(signsIn && user.success ? [] : ['a sign-in with `user` and `password`']),
+    ...(secretUser ? ['a `user` that is no secret'] : []),
   ];
 
   const passwordState = secretState(server['password']);
@@ -425,7 +429,11 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
       detail: same,
     });
     const name = read('fromDisplayName');
-    if (name !== undefined && senderNameSchema.safeParse(name).success) {
+    if (
+      name !== undefined &&
+      senderNameSchema.safeParse(name).success &&
+      !holdsSecret(name, secrets)
+    ) {
       policies.fromName = name;
       add('fromDisplayName', {
         status: 'mapped',
@@ -437,7 +445,7 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
       add('fromDisplayName', {
         status: 'changed',
         target: 'policies.mail.fromName',
-        detail: `${name === undefined ? 'The export names none' : 'QAuth takes one line of at most 100 characters'}, so mail comes from “QAuth”. Set the name people should see.`,
+        detail: `${name === undefined ? 'The export names none' : 'QAuth takes one line of at most 100 characters, with no secret in it'}, so mail comes from “QAuth”. Set the name people should see.`,
       });
     }
     if (secure) {
@@ -472,14 +480,29 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
       status: 'needs-operator',
       detail: `QAuth’s SMTP transport needs a host, a port, a sender address and a sign-in with a user name and a password. Missing or not usable here: ${missing.join(', ')}. So realm.json sets no mail server, and the realm sends no mail until you set one.`,
     });
+    // A value QAuth cannot read may hold anything, a password too.
+    const readable: Readonly<Record<string, boolean>> = {
+      host: host.success,
+      port: port.success,
+      from: from.success,
+      user: user.success,
+    };
     for (const member of TRANSPORT_MEMBERS) {
       const value = read(member);
       if (value === undefined) continue;
-      add(member, {
-        status: 'dropped',
-        value: shown(value),
-        detail: 'Not carried over: see `smtpServer`.',
-      });
+      add(
+        member,
+        member === 'user' && secretUser
+          ? {
+              status: 'needs-secret',
+              detail: 'It holds the password, or a URL with one, so it stays in the export.',
+            }
+          : {
+              status: 'dropped',
+              ...(readable[member] === true ? { value } : {}),
+              detail: 'Not carried over: see `smtpServer`.',
+            }
+      );
     }
     if (passwordState !== 'absent') {
       add('password', {

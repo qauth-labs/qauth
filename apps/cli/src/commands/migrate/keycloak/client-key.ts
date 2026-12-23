@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, type KeyObject, X509Certificate } from 'node:crypto';
 
+import { hasUrlCredentials } from '@qauth-labs/realm-file';
 import {
   backchannelLogoutUriProblem,
   type ClientJwkSet,
@@ -29,6 +30,12 @@ const KEY_TYPES: ReadonlySet<string> = new Set(['rsa', 'ec', 'ed25519']);
 /** `jose`, which checks the JWT, refuses a shorter RSA key. */
 const MIN_RSA_BITS = 2048;
 
+/** Whether a member of a key, such as its id, is a URL with a password, which no realm file may hold. */
+const holdsUrlCredentials = (set: ClientJwkSet): boolean =>
+  set.keys.some((key) =>
+    Object.values(key).some((value) => typeof value === 'string' && hasUrlCredentials(value))
+  );
+
 /** The key as a JWK, with the id Keycloak gives it: the app may send that id with its JWT. */
 function jwkOf(attribute: string, key: KeyObject, kid: string | undefined): ClientKey {
   const type = key.asymmetricKeyType ?? '';
@@ -51,7 +58,7 @@ function jwkOf(attribute: string, key: KeyObject, kid: string | undefined): Clie
       },
     ],
   });
-  return set.success
+  return set.success && !holdsUrlCredentials(set.data)
     ? { attribute, jwks: set.data }
     : { attribute, problem: 'QAuth cannot use this key. The app needs a new key.' };
 }
@@ -100,7 +107,7 @@ function fromString(value: string): ClientKey {
   }
   const parsed = clientJwkSetSchema.safeParse(set);
   const keys = parsed.success ? parsed.data.keys.filter((key) => key.use !== 'enc') : [];
-  if (keys.length === 0) {
+  if (keys.length === 0 || holdsUrlCredentials({ keys })) {
     return {
       attribute,
       problem:
@@ -119,12 +126,24 @@ export function clientKeyOf(client: KeycloakClient): ClientKey | undefined {
   const publicKey = read('jwt.credential.public.key');
   const kid = read('jwt.credential.kid');
 
-  // The order of Keycloak's own loader.
-  if (read('use.jwks.url') === 'true' && url !== undefined) return fromUrl(url, client);
-  if (read('use.jwks.string') === 'true' && set !== undefined) return fromString(set);
+  // As Keycloak's own loader: a source that is switched on is the only one it
+  // reads, and one that is off is not trusted, however good its key looks.
+  for (const [attribute, value, from] of [
+    ['jwks.url', url, (uri: string) => fromUrl(uri, client)],
+    ['jwks.string', set, fromString],
+  ] as const) {
+    if (read(`use.${attribute}`)?.toLowerCase() !== 'true') continue;
+    return value === undefined
+      ? { attribute, problem: 'Keycloak reads the app’s keys from here, and it is empty.' }
+      : from(value);
+  }
   if (certificate !== undefined) return fromCertificate(certificate, kid);
   if (publicKey !== undefined) return fromPublicKey(publicKey, kid);
-  // A key Keycloak has and does not use is still the best one the export names.
-  if (url !== undefined) return fromUrl(url, client);
-  return set === undefined ? undefined : fromString(set);
+  const unused = url !== undefined ? 'jwks.url' : set !== undefined ? 'jwks.string' : undefined;
+  return unused === undefined
+    ? undefined
+    : {
+        attribute: unused,
+        problem: `Keycloak does not read it, since \`use.${unused}\` is off, so nothing says the app’s keys are there. If they are, switch it on in Keycloak and convert again.`,
+      };
 }

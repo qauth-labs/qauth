@@ -74,12 +74,15 @@ describe('the realm settings', () => {
     expect(realmLine(result, 'failureFactor')?.status).toBe('dropped');
   });
 
-  it('says that the hosted sign-in still verifies an address when verifyEmail is off', async () => {
+  it('carries verifyEmail over when it is off, as the same setting', async () => {
     const result = await convert({ verifyEmail: false, registrationAllowed: false });
     expect(result.file.policies).toMatchObject({
       accounts: { requireVerifiedAccount: false, allowSignUp: false },
     });
-    expect(realmLine(result, 'verifyEmail')?.status).toBe('changed');
+    expect(realmLine(result, 'verifyEmail')).toMatchObject({
+      status: 'mapped',
+      detail: expect.stringContaining('nobody verified'),
+    });
     expect(realmLine(result, 'registrationAllowed')?.status).toBe('mapped');
   });
 
@@ -160,6 +163,236 @@ describe('the realm settings', () => {
       expect(realmLine(result, 'smtpServer')?.status).toBe('dropped');
       expect(result.file.policies?.mail).toMatchObject({ provider: 'mock' });
     });
+  });
+});
+
+describe('the settings of a client that ask something of the deployment', () => {
+  it('carries DPoP over, and names the switch without which it does nothing', async () => {
+    const { entry, line } = await convertClient({
+      attributes: { 'dpop.bound.access.tokens': 'true' },
+    });
+    expect(entry).toMatchObject({ dpop_bound_access_tokens: true });
+    expect(line('attributes["dpop.bound.access.tokens"]')).toMatchObject({
+      status: 'needs-operator',
+      detail: expect.stringContaining('DPOP_ENABLED=true'),
+    });
+  });
+
+  it('carries the algorithm of ID tokens over, and says that the realm needs its key', async () => {
+    const { entry, line } = await convertClient({
+      attributes: { 'id.token.signed.response.alg': 'RS256' },
+    });
+    expect(entry).toMatchObject({ id_token_signed_response_alg: 'RS256' });
+    expect(line('attributes["id.token.signed.response.alg"]')?.status).toBe('needs-operator');
+  });
+
+  it.each([
+    ['tls.client.certificate.bound.access.tokens', 'true', 409],
+    ['require.pushed.authorization.requests', 'true', 726],
+    ['request.object.signature.alg', 'RS256', 726],
+    ['logoUri', 'https://app.example/logo.png', 1511],
+  ])('names the issue that adds %s', async (name, value, issue) => {
+    const { line } = await convertClient({ attributes: { [name]: value } });
+    expect(line(`attributes["${name}"]`)).toMatchObject({ status: 'unsupported', issue });
+  });
+
+  it('names the issue that adds the sign-in with a certificate', async () => {
+    const { line } = await convertClient({ clientAuthenticatorType: 'client-x509' });
+    expect(line('clientAuthenticatorType')).toMatchObject({ status: 'unsupported', issue: 409 });
+  });
+});
+
+describe('the rules for apps that register themselves', () => {
+  const TYPE = 'org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy';
+  const ELEMENT = `components["${TYPE}"]`;
+  const KEYS = { 'org.keycloak.keys.KeyProvider': [{ name: 'rsa' }] };
+
+  it.each([
+    ['holds them', { components: { ...KEYS, [TYPE]: [{ name: 'Trusted Hosts' }] } }],
+    ['holds no component at all, and so does not say', {}],
+  ])('are the operator’s to decide when the export %s', async (_, members) => {
+    const result = await convert(members);
+    expect(realmLine(result, ELEMENT)).toMatchObject({
+      status: 'needs-operator',
+      target: 'policies.registration',
+    });
+  });
+
+  it('are nothing to decide in a realm without them, which takes any app as QAuth does', async () => {
+    expect(realmLine(await convert({ components: KEYS }), ELEMENT)).toBeUndefined();
+  });
+});
+
+describe('the second factor of the browser sign-in', () => {
+  const step = (authenticator: string, requirement: string) => ({ authenticator, requirement });
+  const within = (flowAlias: string, requirement: string) => ({ flowAlias, requirement });
+  /** Keycloak's own flow, with the requirement of its second factor's flow and its steps. */
+  const flows = (requirement: string, steps: object[]) => [
+    {
+      alias: 'browser',
+      topLevel: true,
+      builtIn: true,
+      authenticationExecutions: [
+        step('auth-cookie', 'ALTERNATIVE'),
+        within('forms', 'ALTERNATIVE'),
+      ],
+    },
+    {
+      alias: 'forms',
+      topLevel: false,
+      builtIn: true,
+      authenticationExecutions: [
+        step('auth-username-password-form', 'REQUIRED'),
+        within('Browser - Conditional OTP', requirement),
+      ],
+    },
+    {
+      alias: 'Browser - Conditional OTP',
+      topLevel: false,
+      builtIn: true,
+      authenticationExecutions: [step('conditional-user-configured', 'REQUIRED'), ...steps],
+    },
+  ];
+
+  it.each([
+    ['asks everyone when its flow is required', 'REQUIRED', 'asks everyone'],
+    ['asks those who have one when its flow is conditional', 'CONDITIONAL', 'when they have one'],
+  ])('%s, and the report says the file asks nobody', async (_, requirement, words) => {
+    const result = await convert({
+      browserFlow: 'browser',
+      authenticationFlows: flows(requirement, [step('auth-otp-form', 'REQUIRED')]),
+    });
+    expect(result.file.policies).toMatchObject({ signIn: { mfa: 'off' } });
+    expect(realmLine(result, 'browserFlow')).toMatchObject({
+      status: 'needs-operator',
+      target: 'policies.signIn.mfa',
+      detail: expect.stringContaining(words),
+    });
+  });
+
+  it('is nothing to carry over when every step for it is disabled', async () => {
+    const steps = [step('auth-otp-form', 'DISABLED'), step('webauthn-authenticator', 'DISABLED')];
+    for (const [requirement, list] of [
+      ['CONDITIONAL', steps],
+      ['DISABLED', [step('auth-otp-form', 'REQUIRED')]],
+    ] as const) {
+      const result = await convert({
+        browserFlow: 'browser',
+        authenticationFlows: flows(requirement, [...list]),
+      });
+      expect(realmLine(result, 'browserFlow')?.status).toBe('dropped');
+    }
+  });
+
+  it('is the operator’s to check in a flow of their own, whose steps may be anyone’s', async () => {
+    const steps = [step('auth-username-password-form', 'REQUIRED'), step('sms-code', 'REQUIRED')];
+    const result = await convert({
+      browserFlow: 'with sms',
+      authenticationFlows: [{ alias: 'with sms', authenticationExecutions: steps }],
+    });
+    expect(realmLine(result, 'browserFlow')).toMatchObject({
+      status: 'needs-operator',
+      target: 'policies.signIn.mfa',
+      detail: expect.stringContaining('another provider'),
+    });
+  });
+
+  it('is the operator’s to check when the export does not hold the flow, or it loops', async () => {
+    const loop = { alias: 'a', authenticationExecutions: [within('a', 'REQUIRED')] };
+    const missing = await convert({ browserFlow: 'browser' });
+    expect(realmLine(missing, 'browserFlow')?.status).toBe('needs-operator');
+    const looping = await convert({ browserFlow: 'a', authenticationFlows: [loop] });
+    expect(realmLine(looping, 'browserFlow')?.status).toBe('needs-operator');
+  });
+});
+
+describe('a secret where none belongs', () => {
+  const SECRET = 'pw-in-clear-42';
+
+  it('is not carried over as the user name of the mail server', async () => {
+    const result = await convert({
+      smtpServer: {
+        host: 'smtp.example.com',
+        from: 'a@example.com',
+        auth: 'true',
+        user: SECRET,
+        password: SECRET,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain(SECRET);
+    expect(result.file.policies?.mail).toMatchObject({ provider: 'mock' });
+    expect(realmLine(result, 'smtpServer.user')?.status).toBe('needs-secret');
+  });
+
+  it('is not shown in a value the converter refuses', async () => {
+    const result = await convert({ smtpServer: { host: `mailer:${SECRET}@smtp.example.com` } });
+    expect(JSON.stringify(result)).not.toContain(SECRET);
+  });
+
+  it.each([
+    ['its own secret', `The secret is ${SECRET}.`],
+    ['a URL with a password', `Sign in at https://bot:${SECRET}@wiki.example.com first.`],
+    ['nothing but such a URL', `https://bot:${SECRET}@wiki.example.com`],
+  ])('leaves out a name and a description with %s, and keeps the client', async (_, text) => {
+    const { entry, client, line } = await convertClient({
+      secret: SECRET,
+      name: text,
+      description: text,
+    });
+    expect(entry).toMatchObject({ client_id: 'app', name: 'app' });
+    expect(entry).not.toHaveProperty('description');
+    expect(line('name')?.status).toBe('changed');
+    expect(line('description')?.status).toBe('dropped');
+    expect(JSON.stringify([client, entry])).not.toContain(SECRET);
+  });
+
+  it('is not shown in a list, wherever in it the URL is', async () => {
+    const { client, line } = await convertClient({
+      webOrigins: ['https://a.example.com', `https://bot:${SECRET}@b.example.com`],
+    });
+    expect(line('webOrigins')).toBeDefined();
+    expect(JSON.stringify(client)).not.toContain(SECRET);
+  });
+
+  it('keeps a client out whose client_id is a URL with a password, and the others in', async () => {
+    const { file, report } = await convert({
+      clients: ['https://u:p@app.example', 'app'].map((clientId) => ({
+        clientId,
+        redirectUris: ['https://app.example/cb'],
+      })),
+    });
+    expect(file.clients?.map((client) => client.client_id)).toEqual(['app']);
+    expect(report.clients[0]?.lines[0]).toMatchObject({
+      element: 'clientId',
+      status: 'needs-operator',
+    });
+  });
+
+  it('may be as short as the client_id, which is public', async () => {
+    const { entry } = await convertClient({ clientId: 'web', secret: 'web', name: 'The web app' });
+    expect(entry?.name).toBe('The web app');
+  });
+});
+
+describe('whether the export is a partial one', () => {
+  const masked = { clientId: 'masked', secret: '**********' };
+
+  it.each([
+    ['a secret in clear', { clients: [masked, { clientId: 'clear', secret: 'in-clear' }] }],
+    ['a person', { clients: [masked], users: [{ username: 'jane' }] }],
+    [
+      'a private key',
+      {
+        clients: [masked],
+        components: { 'org.keycloak.keys.KeyProvider': [{ config: { privateKey: ['key'] } }] },
+      },
+    ],
+  ])('is never said of one with %s', async (_, members) => {
+    expect((await convert(members)).report.source.export).toBe('full');
+  });
+
+  it('is said of one whose secrets are all masked', async () => {
+    expect((await convert({ clients: [masked] })).report.source.export).toBe('partial');
   });
 });
 
@@ -337,6 +570,9 @@ describe('how a client signs in', () => {
   it('leaves out a client whose key it cannot use', async () => {
     const { generateKeyPairSync } = await import('node:crypto');
     const short = generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey;
+    const usable = generateKeyPairSync('ed25519')
+      .publicKey.export({ type: 'spki', format: 'der' })
+      .toString('base64');
     for (const [attributes, element] of [
       [{}, 'clientAuthenticatorType'],
       [{ 'jwt.credential.certificate': 'bm9uZQ==' }, 'attributes["jwt.credential.certificate"]'],
@@ -349,6 +585,23 @@ describe('how a client signs in', () => {
         'attributes["jwt.credential.public.key"]',
       ],
       [{ 'use.jwks.url': 'true', 'jwks.url': 'http://app.example/jwks' }, 'attributes["jwks.url"]'],
+      [
+        {
+          'jwt.credential.public.key': usable,
+          'jwt.credential.kid': 'https://u:p@app.example',
+        },
+        'attributes["jwt.credential.public.key"]',
+      ],
+      // Keycloak reads the source that is on, and only that one.
+      [
+        { 'use.jwks.url': 'false', 'jwks.url': 'https://old.example/jwks' },
+        'attributes["jwks.url"]',
+      ],
+      [{ 'jwks.string': '{"keys":[]}' }, 'attributes["jwks.string"]'],
+      [
+        { 'use.jwks.url': 'true', 'jwt.credential.certificate': 'bm9uZQ==' },
+        'attributes["jwks.url"]',
+      ],
     ] as const) {
       const { entry, client, line } = await signedJwt(attributes);
       expect(entry).toBeUndefined();

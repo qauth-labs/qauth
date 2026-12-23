@@ -1,4 +1,4 @@
-import type { RealmFileClient } from '@qauth-labs/realm-file';
+import { hasUrlCredentials, type RealmFileClient } from '@qauth-labs/realm-file';
 import {
   backchannelLogoutUriProblem,
   cimdUrlFindings,
@@ -12,7 +12,14 @@ import type { KeycloakClient } from './export-model';
 import { type ClientReport, elementOf, type Finding, type ReportLine } from './report';
 import { isOff, Ledger, OFF } from './rules';
 import { registrableUri, resolvedUri } from './uris';
-import { filled, SECRET_PLACE, secretState, shown } from './values';
+import {
+  clearSecrets,
+  filled,
+  holdsSecret,
+  SECRET_PLACE,
+  secretState,
+  withholding,
+} from './values';
 
 /**
  * A client of the export (#1337): its entry in the realm file's `clients`,
@@ -45,6 +52,8 @@ const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 2000;
 
 const SAME = 'The same in QAuth.';
+const HOLDS_SECRET =
+  'It holds a secret, or a URL with a user name or a password, so it stays in the export.';
 
 /** A `clients` entry, before the realm file's parser reads it. */
 export type ClientEntry = Pick<
@@ -71,6 +80,8 @@ export interface ClientContext {
   readonly adminPermissionsClient: string | undefined;
   /** Whether the realm is `master`, which holds a client for each other realm. */
   readonly isMaster: boolean;
+  /** The realm's own secrets, which no text of a client may show either. */
+  readonly secrets: readonly string[];
 }
 
 /** A client of the export, converted. */
@@ -83,7 +94,14 @@ export interface ConvertedClient {
 const cut = (text: string, max: number): string =>
   text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 
-const listed = (values: readonly string[]): string | undefined => shown(values.join(', '));
+/** The secrets of `client`. One that is its `client_id` too is public. */
+const secretsOf = (client: KeycloakClient): string[] =>
+  clearSecrets([
+    client.secret,
+    client.attributes?.['client.secret.rotated'],
+    client.attributes?.['jwt.credential.private.key'],
+    client.registrationAccessToken,
+  ]).filter((secret) => secret !== client.clientId);
 
 /** Why `client` is Keycloak's own, if it is. */
 function builtInFinding(client: KeycloakClient, context: ClientContext): Finding | undefined {
@@ -140,6 +158,11 @@ function refusalOf(client: KeycloakClient): ReportLine | undefined {
       `QAuth takes a client_id of at most ${MAX_CLIENT_ID_LENGTH} characters. Give the app a shorter one.`
     );
   }
+  if (hasUrlCredentials(client.clientId)) {
+    return refuseId(
+      'It is a URL with a user name or a password, which a realm file never holds. Give the app another client_id.'
+    );
+  }
   if (client.clientId === SYSTEM_CLIENT_ID) {
     return refuseId('QAuth keeps this client_id for its own client. Give the app another one.');
   }
@@ -172,9 +195,11 @@ class ClientConversion {
   readonly #members = new Ledger();
   readonly #attributes = new Ledger();
   readonly #signsUsersIn: boolean;
+  readonly #secrets: readonly string[];
 
-  constructor(client: KeycloakClient) {
+  constructor(client: KeycloakClient, secrets: readonly string[]) {
     this.#client = client;
+    this.#secrets = secrets;
     // A client of Keycloak has the code flow unless it says otherwise.
     this.#signsUsersIn = client.standardFlowEnabled !== false;
   }
@@ -191,8 +216,17 @@ class ClientConversion {
 
   #identity(): Pick<ClientEntry, 'client_id' | 'name' | 'description'> {
     const { clientId } = this.#client;
-    const name = filled(this.#client.name);
-    if (name === undefined) {
+    const withSecret = (text: string | undefined) =>
+      text !== undefined && holdsSecret(text, this.#secrets);
+    let name = filled(this.#client.name);
+    if (withSecret(name)) {
+      name = undefined;
+      this.#members.add('name', {
+        status: 'changed',
+        target: 'name',
+        detail: `${HOLDS_SECRET} People see the client_id on the consent screen until you write another name.`,
+      });
+    } else if (name === undefined) {
       this.#members.add('name', {
         status: 'changed',
         target: 'name',
@@ -203,13 +237,16 @@ class ClientConversion {
       const fits = name.length <= MAX_NAME_LENGTH;
       this.#members.add('name', {
         status: fits ? 'mapped' : 'changed',
-        value: shown(name),
+        value: name,
         target: 'name',
         detail: fits ? SAME : `Cut to ${MAX_NAME_LENGTH} characters.`,
       });
     }
-    const description = filled(this.#client.description);
-    if (description === undefined) {
+    let description = filled(this.#client.description);
+    if (withSecret(description)) {
+      description = undefined;
+      this.#members.add('description', { status: 'dropped', detail: HOLDS_SECRET });
+    } else if (description === undefined) {
       if (this.#client.description !== undefined) this.#members.add('description', OFF);
     } else {
       const fits = description.length <= MAX_DESCRIPTION_LENGTH;
@@ -268,13 +305,14 @@ class ClientConversion {
         this.#members.add('clientAuthenticatorType', {
           status: 'unsupported',
           value: type,
+          ...(type === 'client-x509' ? { issue: 409 } : {}),
           detail: `${
             type === 'client-secret-jwt'
               ? 'QAuth takes no JWT signed with a secret.'
               : type === 'client-x509'
                 ? 'QAuth takes no certificate for a client yet.'
                 : 'QAuth has no such sign-in for a client.'
-          } No issue adds it. Change the app to a signed JWT (\`private_key_jwt\`) or a secret in Keycloak, and convert again.`,
+          }${type === 'client-x509' ? '' : ' No issue adds it.'} Change the app to a signed JWT (\`private_key_jwt\`) or a secret in Keycloak, and convert again.`,
         });
         this.#unusedSecret('The client is not converted.');
         return undefined;
@@ -369,25 +407,24 @@ class ClientConversion {
       const add = (finding: Finding) =>
         this.#members.add('redirectUris', finding, `redirectUris[${index}]`);
       if (uri.trim() === '') return add(OFF);
-      const value = shown(uri);
       if (!this.#signsUsersIn) {
         return add({
           status: 'dropped',
-          value,
+          value: uri,
           detail: 'The client has no code flow, so it needs no redirect URI.',
         });
       }
       const outcome = registrableUri(uri, this.#client.rootUrl, { authorizationResponse: true });
       if ('problem' in outcome) {
-        return add({ status: 'needs-operator', value, detail: outcome.problem });
+        return add({ status: 'needs-operator', value: uri, detail: outcome.problem });
       }
       if (kept.includes(outcome.uri)) {
-        return add({ status: 'dropped', value, detail: 'Listed twice.' });
+        return add({ status: 'dropped', value: uri, detail: 'Listed twice.' });
       }
       kept.push(outcome.uri);
       return add({
         status: 'mapped',
-        value,
+        value: uri,
         target: 'redirect_uris',
         detail: outcome.uri === uri ? SAME : 'Resolved against `rootUrl`.',
       });
@@ -518,12 +555,12 @@ class ClientConversion {
       }
       const outcome = registrableUri(entry, this.#client.rootUrl, { authorizationResponse: false });
       if ('problem' in outcome) {
-        return add({ status: 'needs-operator', value: shown(entry), detail: outcome.problem });
+        return add({ status: 'needs-operator', value: entry, detail: outcome.problem });
       }
       kept.add(outcome.uri);
       return add({
         status: 'mapped',
-        value: shown(entry),
+        value: entry,
         target,
         detail: outcome.uri === entry ? SAME : 'Resolved against `rootUrl`.',
       });
@@ -552,7 +589,7 @@ class ClientConversion {
         uri = outcome.uri;
         this.#attributeLine(urlName, {
           status: 'mapped',
-          value: shown(url),
+          value: url,
           target: 'backchannel_logout_uri',
           detail:
             'QAuth calls it only at a public address, or one the deployment allows for its outgoing calls.',
@@ -560,7 +597,7 @@ class ClientConversion {
       } else {
         this.#attributeLine(urlName, {
           status: 'needs-operator',
-          value: shown(url),
+          value: url,
           detail:
             'problem' in outcome
               ? outcome.problem
@@ -593,10 +630,11 @@ class ClientConversion {
     const dpop = this.#attribute(dpopName) === 'true';
     if (dpop) {
       this.#attributeLine(dpopName, {
-        status: 'mapped',
+        status: 'needs-operator',
         value: true,
         target: 'dpop_bound_access_tokens',
-        detail: SAME,
+        detail:
+          'Carried over, but QAuth binds no token to a key until the deployment sets `DPOP_ENABLED=true`: without it, this app gets plain bearer tokens.',
       });
     } else if (this.#client.attributes?.[dpopName] !== undefined) {
       this.#attributeLine(dpopName, OFF);
@@ -607,11 +645,11 @@ class ClientConversion {
     const known = isIdTokenSignedResponseAlg(algorithm);
     if (algorithm !== undefined) {
       this.#attributeLine(algorithmName, {
-        status: known ? 'mapped' : 'changed',
+        status: known ? 'needs-operator' : 'changed',
         value: algorithm,
         ...(known ? { target: 'id_token_signed_response_alg' } : {}),
         detail: known
-          ? 'The realm must have a signing key of this algorithm, or it refuses the import.'
+          ? 'Carried over, but the realm must hold a signing key of this algorithm. Without one the whole import is refused, which `qauth realm diff` does not show. Add the key first, or take the member out of the entry: the client then gets the realm’s own algorithm.'
           : 'QAuth does not sign ID tokens with this algorithm. The client gets the realm’s, which the discovery document names, and the app must accept it.',
       });
     } else if (this.#client.attributes?.[algorithmName] !== undefined) {
@@ -659,7 +697,7 @@ class ClientConversion {
       if (!Array.isArray(values) || values.every((value) => isOff(value))) continue;
       const finding = clientRule(member)?.(values);
       if (finding !== undefined) {
-        this.#members.add(member, { ...finding, value: listed(values as string[]) });
+        this.#members.add(member, { ...finding, value: (values as string[]).join(', ') });
       }
     }
   }
@@ -745,14 +783,19 @@ export function convertClient(
     const lines = [{ element: 'clientId', ...builtIn }];
     return { report: { client_id, converted: false, lines }, entry: undefined };
   }
+  const secrets = [...secretsOf(client), ...context.secrets];
   const refusal = refusalOf(client);
   if (refusal !== undefined) {
-    const lines = [...refusedClient(client, refusal), ...more];
+    const lines = [...refusedClient(client, refusal), ...more].map(withholding(secrets));
     return { report: { client_id, converted: false, lines }, entry: undefined };
   }
-  const { entry, lines } = new ClientConversion(client).convert(raw);
+  const { entry, lines } = new ClientConversion(client, secrets).convert(raw);
   return {
-    report: { client_id, converted: entry !== undefined, lines: [...lines, ...more] },
+    report: {
+      client_id,
+      converted: entry !== undefined,
+      lines: [...lines, ...more].map(withholding(secrets)),
+    },
     entry,
   };
 }

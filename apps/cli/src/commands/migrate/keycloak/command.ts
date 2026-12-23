@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { parseCommandLine, requiredFlag, switchFlag } from '../../../args';
@@ -44,14 +44,23 @@ async function writeFiles(
   } catch (error) {
     throw new CliError(`${printable(directory)} could not be made (${codeOf(error)}).`);
   }
+  const written: string[] = [];
   for (const [name, content] of Object.entries(files)) {
     const path = join(directory, name);
     try {
-      await writeFile(path, content, { encoding: 'utf8', flag: 'wx' });
+      const file = await open(path, 'wx');
+      written.push(path);
+      try {
+        await file.writeFile(content, 'utf8');
+      } finally {
+        await file.close();
+      }
     } catch (error) {
+      // All or none: a new realm.json beside an old report would mislead.
+      await Promise.all(written.map((made) => rm(made, { force: true })));
       throw new CliError(
         codeOf(error) === 'EEXIST'
-          ? `${printable(path)} is there already, and qauth does not replace it: give --out a new directory.`
+          ? `${printable(path)} is there already, and qauth does not replace it: give --out a new directory. Nothing was written.`
           : `${printable(path)} could not be written (${codeOf(error)}).`
       );
     }

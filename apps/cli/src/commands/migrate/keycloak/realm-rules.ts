@@ -109,9 +109,12 @@ export const REALM_RULES: RuleTable = Object.freeze({
     detail: 'QAuth allows no reuse: using a replaced refresh token ends the app’s access.',
   }),
   accessTokenLifespanForImplicitFlow: noImplicitGrant,
-  ssoSessionIdleTimeout: dropped(
-    'The realm starts with no idle limit. Keycloak counts an app’s token refresh as use of the session and QAuth counts the browser alone, so the same number would end sessions still in use. `sessions.idleTimeoutSeconds` sets a limit.'
-  ),
+  ssoSessionIdleTimeout: whenSet({
+    status: 'needs-operator',
+    target: 'policies.sessions.idleTimeoutSeconds',
+    detail:
+      'realm.json sets no idle limit. Keycloak counts an app’s token refresh as use of the session and QAuth counts the browser alone, so the same number would end sessions still in use. Set the limit this realm should have.',
+  }),
   ssoSessionIdleTimeoutRememberMe: noRememberMe,
   ssoSessionMaxLifespanRememberMe: noRememberMe,
   rememberMe: noRememberMe,

@@ -37,7 +37,7 @@ const screens = whenSet({
 });
 const noLinks = whenSet({
   status: 'dropped',
-  detail: 'A realm file holds no logo and no links of a client.',
+  detail: 'A realm file holds no links of a client.',
 });
 
 export const CLIENT_RULES: RuleTable = Object.freeze({
@@ -131,6 +131,7 @@ const anyAlgorithm = (finding: Parameters<typeof whenSet>[0]): MemberRule =>
   unless(['', 'any', 'unsigned', 'not required', null], 'Not set: nothing to carry over.', finding);
 const requestObjects = anyAlgorithm({
   status: 'unsupported',
+  issue: 726,
   detail: 'QAuth takes no signed or encrypted authorization request (JAR) yet.',
 });
 const responseMode = whenSet({
@@ -206,8 +207,9 @@ const CLIENT_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   }),
   'tls.client.certificate.bound.access.tokens': whenSet({
     status: 'unsupported',
+    issue: 409,
     detail:
-      'QAuth binds tokens to a key with DPoP (`dpop_bound_access_tokens`), not to a certificate. No issue adds it yet.',
+      'QAuth binds tokens to a key with DPoP (`dpop_bound_access_tokens`), not to a certificate yet.',
   }),
   'client.session.idle.timeout': clientSession,
   'client.session.max.lifespan': clientSession,
@@ -231,6 +233,7 @@ const CLIENT_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   'request.uris': requestObjects,
   'require.pushed.authorization.requests': whenSet({
     status: 'unsupported',
+    issue: 726,
     detail: 'QAuth takes no pushed authorization requests (PAR) yet.',
   }),
   'authorization.signed.response.alg': responseMode,
@@ -307,7 +310,11 @@ const CLIENT_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   'frontchannel.logout.session.required': frontChannel,
 
   // What people see.
-  logoUri: noLinks,
+  logoUri: whenSet({
+    status: 'unsupported',
+    issue: 1511,
+    detail: 'QAuth keeps no logo for a client yet.',
+  }),
   tosUri: noLinks,
   policyUri: noLinks,
   'display.on.consent.screen': screens,

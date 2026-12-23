@@ -9,10 +9,17 @@ import { CliError } from '../../../errors';
 import { type ClientEntry, convertClient } from './clients';
 import { convertPolicies } from './policies';
 import type { KeycloakExport } from './read-export';
-import { accountForElements, ClientLines, countUsers, isPartialExport } from './realm-elements';
+import {
+  accountForElements,
+  ClientLines,
+  countUsers,
+  isPartialExport,
+  realmSecrets,
+} from './realm-elements';
 import { realmAttributeRule, realmRule } from './realm-rules';
 import { type ClientReport, elementOf, type MigrationReport, reportOf } from './report';
 import { Ledger, type RuleLookup } from './rules';
+import { clearSecrets, withholding } from './values';
 
 /** What an export becomes: the realm file, and what became of each element of the export. */
 export interface Conversion {
@@ -63,7 +70,9 @@ function realmFileOf(document: unknown): RealmFile {
 export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conversion> {
   const { realm, raw } = source;
   const ledger = new Ledger();
-  const partial = isPartialExport(realm);
+  const count = await countUsers(source);
+  const partial = isPartialExport(realm, count);
+  const secrets = clearSecrets(realmSecrets(realm));
   const clientLines = new ClientLines(realm);
 
   ledger.add('realm', {
@@ -73,7 +82,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     detail: 'The name only advises: the import names the realm it goes to.',
   });
   const policies = convertPolicies(realm, ledger);
-  accountForElements(realm, ledger, clientLines, await countUsers(source), partial);
+  accountForElements(realm, ledger, clientLines, count, partial);
 
   // The clients' lines are in their own part of the report, and the version in its head.
   ledger.claim('clients');
@@ -82,6 +91,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
   const context = {
     adminPermissionsClient: realm.adminPermissionsClient?.clientId ?? undefined,
     isMaster: realm.realm === 'master',
+    secrets,
   };
   const rawClients = Array.isArray(raw['clients']) ? (raw['clients'] as unknown[]) : [];
   const entries: ClientEntry[] = [];
@@ -122,7 +132,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
         keycloakVersion: realm.keycloakVersion ?? null,
         export: partial ? 'partial' : 'full',
       },
-      ledger.settle(raw, realmRule),
+      ledger.settle(raw, realmRule).map(withholding(secrets)),
       reports
     ),
   };

@@ -40,6 +40,13 @@ const multiMap = () => z.record(z.string(), z.array(z.string().nullable()).nulla
 
 const protocolMapperModel = z.looseObject({ name: text(), protocolMapper: text() });
 
+/** `AuthenticationExecutionExportRepresentation`: a step of a flow, or a flow within it. */
+const executionModel = z.looseObject({
+  authenticator: text(),
+  flowAlias: text(),
+  requirement: text(),
+});
+
 const roleModel = z.looseObject({ name: z.string() });
 
 /** `ClientRepresentation`. */
@@ -51,6 +58,7 @@ export const clientModel = z.looseObject({
   enabled: flag(),
   clientAuthenticatorType: text(),
   secret: text(),
+  registrationAccessToken: text(),
   redirectUris: texts(),
   bearerOnly: flag(),
   consentRequired: flag(),
@@ -106,6 +114,7 @@ export const realmModel = z.looseObject({
   maxFailureWaitSeconds: integer(),
   passwordPolicy: text(),
   smtpServer: textMap(),
+  browserFlow: text(),
 
   clients: z.array(clientModel).nullish(),
 
@@ -133,7 +142,14 @@ export const realmModel = z.looseObject({
   components: z.record(z.string(), z.array(componentModel)).nullish(),
   organizations: z.array(z.looseObject({ name: text(), alias: text() })).nullish(),
   authenticationFlows: z
-    .array(z.looseObject({ alias: z.string(), builtIn: flag(), topLevel: flag() }))
+    .array(
+      z.looseObject({
+        alias: z.string(),
+        builtIn: flag(),
+        topLevel: flag(),
+        authenticationExecutions: z.array(executionModel).nullish(),
+      })
+    )
     .nullish(),
   authenticatorConfig: z.array(z.looseObject({ alias: text() })).nullish(),
   requiredActions: z

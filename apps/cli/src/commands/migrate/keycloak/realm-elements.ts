@@ -2,7 +2,7 @@ import type { KeycloakGroup, KeycloakRealm } from './export-model';
 import type { KeycloakExport } from './read-export';
 import { elementOf, type Finding, type ReportLine } from './report';
 import { isOff, type Ledger, OFF } from './rules';
-import { SECRET_PLACE, secretState } from './values';
+import { clearSecrets, SECRET_PLACE, secretState } from './values';
 
 /**
  * What the export lists (#1337): roles, groups, users, scopes, identity
@@ -76,29 +76,36 @@ const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';
 /** The settings of a key provider that hold its private key, or the way to it. */
 const KEY_MATERIAL = ['privateKey', 'secret', 'keystorePassword', 'keyPassword'];
 
+/** The secrets of the realm itself: its mail server's and its identity providers'. */
+export const realmSecrets = (realm: KeycloakRealm): (string | null | undefined)[] => [
+  realm.smtpServer?.['password'],
+  ...(realm.identityProviders ?? []).map((provider) => provider.config?.['clientSecret']),
+];
+
 /**
- * Whether the export is the admin console's partial one, which masks every
- * secret and takes the private keys out of the key providers. A full export
- * holds them.
+ * Whether the export is the admin console's partial one, which holds no user,
+ * masks every secret and takes the private keys out of the key providers. One
+ * secret in clear is enough for it not to be: the report says of a partial
+ * export that it holds none, and somebody may share it for that.
  */
-export function isPartialExport(realm: KeycloakRealm): boolean {
+export function isPartialExport(realm: KeycloakRealm, count: UserCount): boolean {
+  if (count.people > 0 || count.federated > 0) return false;
+  const keyProviders = realm.components?.[KEY_PROVIDER] ?? [];
+  const keys = keyProviders.flatMap((provider) =>
+    KEY_MATERIAL.flatMap((name) => provider.config?.[name] ?? [])
+  );
   const configs = Object.values(realm.components ?? {}).flatMap((components) =>
-    (components ?? []).flatMap((component) => Object.values(component.config ?? {}).flat())
+    components.flatMap((component) => Object.values(component.config ?? {}).flat())
   );
   const secrets = [
+    ...realmSecrets(realm),
     ...(realm.clients ?? []).map((client) => client.secret),
-    ...(realm.identityProviders ?? []).map((provider) => provider.config?.['clientSecret']),
-    realm.smtpServer?.['password'],
-    ...configs,
+    ...keys,
   ];
-  if (secrets.some((secret) => secretState(secret) === 'masked')) return true;
-
-  const keyProviders = realm.components?.[KEY_PROVIDER] ?? [];
+  if (clearSecrets(secrets).length > 0) return false;
   return (
-    keyProviders.length > 0 &&
-    keyProviders.every((provider) =>
-      KEY_MATERIAL.every((name) => (provider.config?.[name] ?? []).every(isOff))
-    )
+    [...secrets, ...configs].some((secret) => secretState(secret) === 'masked') ||
+    (keyProviders.length > 0 && keys.every(isOff))
   );
 }
 
@@ -335,9 +342,13 @@ const UNKNOWN_COMPONENT: Finding = {
 };
 
 function components({ realm, ledger }: Context): void {
-  if (realm.components === undefined) return;
-  if (isOff(realm.components)) ledger.add('components', OFF);
-  else ledger.claim('components');
+  // Keycloak gives every realm it creates such rules. An export with other
+  // components and none of these is of a realm that takes any app, as QAuth does.
+  if (isOff(realm.components)) {
+    ledger.add('components', OPEN_REGISTRATION, elementOf('components', REGISTRATION_POLICY));
+  } else {
+    ledger.claim('components');
+  }
   for (const [type, list] of Object.entries(realm.components ?? {})) {
     if (type === REGISTRATION_POLICY) {
       if ((list ?? []).length === 0) continue;
@@ -357,12 +368,92 @@ function components({ realm, ledger }: Context): void {
 
 /** The configurations Keycloak’s own flows come with. */
 const OWN_AUTHENTICATOR_CONFIGS: ReadonlySet<string> = new Set([
+  'browser-conditional-credential',
   'create unique user config',
   'review profile config',
 ]);
 
+/** The steps that ask for a second factor. */
+const SECOND_FACTORS: ReadonlySet<string> = new Set([
+  'auth-otp-form',
+  'auth-recovery-authn-code-form',
+  'webauthn-authenticator',
+]);
+
+/** Whom a flow asks for a second factor: nobody, those who have one or meet another condition, or everyone. */
+const ASKED = ['nobody', 'some', 'everyone'] as const;
+type Asked = (typeof ASKED)[number];
+
+/**
+ * Whom the flow `alias` asks for a second factor, with the flows within it;
+ * `undefined` when the export does not hold the flow. Only a `CONDITIONAL`
+ * flow heeds its conditions: in a `REQUIRED` one, Keycloak passes over them.
+ */
+function secondFactorOf(
+  realm: KeycloakRealm,
+  alias: string,
+  within: readonly string[] = []
+): Asked | undefined {
+  const flow = realm.authenticationFlows?.find((candidate) => candidate.alias === alias);
+  if (flow === undefined || within.includes(alias)) return undefined;
+  let asked: Asked = 'nobody';
+  for (const { authenticator, flowAlias, requirement } of flow.authenticationExecutions ?? []) {
+    if (requirement === 'DISABLED') continue;
+    let step: Asked = 'nobody';
+    if (typeof flowAlias === 'string') {
+      step = secondFactorOf(realm, flowAlias, [...within, alias]) ?? 'nobody';
+      if (step === 'everyone' && requirement === 'CONDITIONAL') step = 'some';
+    } else if (SECOND_FACTORS.has(authenticator ?? '')) {
+      step = 'everyone';
+    } else if (authenticator === 'auth-conditional-otp-form') {
+      step = 'some';
+    }
+    if (ASKED.indexOf(step) > ASKED.indexOf(asked)) asked = step;
+  }
+  return asked;
+}
+
+/**
+ * The flow of the browser sign-in. Its second factor does not carry over, and
+ * the realm file states `signIn.mfa`, so without a word an import would leave
+ * a realm that asks for one with a password alone.
+ */
+function browserFlow({ realm, ledger }: Context): void {
+  const alias = realm.browserFlow;
+  if (alias === undefined) return;
+  if (alias === null || alias === '') return ledger.add('browserFlow', OFF);
+  const asked = secondFactorOf(realm, alias);
+  const isOwn = alias !== 'browser';
+  if (asked === 'nobody' && !isOwn) return;
+  const off = 'realm.json sets `signIn.mfa` to `off`';
+  let detail: string;
+  switch (asked) {
+    case 'everyone':
+      detail = `It asks everyone for a second factor. ${off}, so a password alone would sign a person in: set it to \`required\` before the import.`;
+      break;
+    case 'some':
+      detail = `It asks people for a second factor when they have one, or on another condition. ${off}, so QAuth asks nobody. QAuth cannot ask only some people: set it to \`required\` if everyone should use one.`;
+      break;
+    case 'nobody':
+      detail = `It has none of Keycloak’s own second factors, but a step of another provider may be one. If so, set \`signIn.mfa\` to \`required\` before the import: ${off}.`;
+      break;
+    case undefined:
+      detail = `The export does not say which steps it has. If it asks for a second factor, set \`signIn.mfa\` to \`required\` before the import: ${off}.`;
+      break;
+  }
+  ledger.add('browserFlow', {
+    status: 'needs-operator',
+    value: alias,
+    target: 'policies.signIn.mfa',
+    detail: isOwn
+      ? `A flow of your own, which does not carry over: QAuth has no flow editor. ${detail}`
+      : detail,
+  });
+}
+
 function authentication(context: Context): void {
   const { realm } = context;
+  browserFlow(context);
   eachOf(context, 'authenticationFlows', realm.authenticationFlows, (flow) => {
     // A flow within another comes with it.
     if (flow.topLevel === false) return undefined;

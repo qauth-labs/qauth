@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { safeParseRealmFile } from '@qauth-labs/realm-file';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { runCli } from '../../cli';
 import { EXIT } from '../../exit-codes';
@@ -93,6 +93,12 @@ function textsOf(fixture: string): string[] {
     : readdirSync(path).map((name) => readFileSync(join(path, name), 'utf8'));
 }
 
+// The command loads the converter when it runs. Load it here, so that the first
+// test does not spend its own time on it.
+beforeAll(async () => {
+  await import('./keycloak/convert');
+}, 60_000);
+
 describe.each(EXPORTS)(
   'qauth migrate keycloak, on an export of Keycloak %s',
   (_, fixture, version) => {
@@ -122,6 +128,7 @@ describe.each(EXPORTS)(
         accessTokenLifespan: 'mapped',
         ssoSessionMaxLifespan: 'changed',
         registrationAllowed: 'needs-operator',
+        browserFlow: 'needs-operator',
         verifyEmail: 'mapped',
         failureFactor: 'mapped',
         maxDeltaTimeSeconds: 'mapped',
@@ -403,6 +410,11 @@ describe('qauth migrate keycloak, the command', () => {
         realm: 'small',
         accessTokenLifespan: 300,
         clients: [{ clientId: 'account' }],
+        components: {
+          'org.keycloak.keys.KeyProvider': [
+            { name: 'rsa', config: { privateKey: ['fixture-only-key'] } },
+          ],
+        },
         keycloakVersion: '26.8.2',
       })
     );
@@ -411,15 +423,18 @@ describe('qauth migrate keycloak, the command', () => {
     expect(run.code, run.stderr).toBe(EXIT.ok);
   });
 
-  it('replaces no file', async () => {
-    const out = newDirectory();
-    writeFileSync(join(out, 'realm.json'), 'edited by hand');
-    const run = await migrate([FULL, '--realm', 'acme', '--out', out]);
-    expect(run.code).toBe(EXIT.error);
-    expect(run.stderr).toContain('is there already');
-    expect(readFileSync(join(out, 'realm.json'), 'utf8')).toBe('edited by hand');
-    expect(readdirSync(out)).toEqual(['realm.json']);
-  });
+  it.each(['realm.json', 'report.json', 'report.md'])(
+    'replaces no %s, and writes no file beside it',
+    async (name) => {
+      const out = newDirectory();
+      writeFileSync(join(out, name), 'edited by hand');
+      const run = await migrate([FULL, '--realm', 'acme', '--out', out]);
+      expect(run.code).toBe(EXIT.error);
+      expect(run.stderr).toContain('is there already');
+      expect(readFileSync(join(out, name), 'utf8')).toBe('edited by hand');
+      expect(readdirSync(out)).toEqual([name]);
+    }
+  );
 
   it('names the realms of an export that does not hold the one asked for', async () => {
     for (const path of [FULL, join(FIXTURES, 'keycloak-25')]) {

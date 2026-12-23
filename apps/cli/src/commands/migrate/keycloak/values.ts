@@ -1,12 +1,35 @@
 import { hasUrlCredentials } from '@qauth-labs/realm-file';
 
 import { SECRET_MASK } from './export-model';
+import type { ReportLine } from './report';
 
-/** Reading the values of an export (#1337): which may be shown, and which are secrets. */
+/** Reading the values of an export (#1337): which are secrets, and which may be shown. */
 
-/** `value`, or `undefined` when it is a URL with a user name or a password, which the report never shows. */
-export const shown = <T extends string | number | boolean>(value: T): T | undefined =>
-  typeof value === 'string' && hasUrlCredentials(value) ? undefined : value;
+/** A URL with a user name or a password within a text: `://`, then an `@` before the authority ends. */
+const CREDENTIALS_IN_TEXT = /:\/\/[^/?#\s]*@/;
+
+/** A shorter secret is looked for as the whole text alone: too many names hold `web`. */
+const MIN_LENGTH_IN_TEXT = 8;
+
+/** Whether `text` holds one of `secrets`, or a URL with a user name or a password: what no output shows. */
+export const holdsSecret = (text: string, secrets: readonly string[]): boolean =>
+  hasUrlCredentials(text) ||
+  CREDENTIALS_IN_TEXT.test(text) ||
+  secrets.some(
+    (secret) => text === secret || (secret.length >= MIN_LENGTH_IN_TEXT && text.includes(secret))
+  );
+
+/** `line` without its value when that holds one of `secrets`. */
+export const withholding =
+  (secrets: readonly string[]) =>
+  (line: ReportLine): ReportLine => {
+    const { value, ...rest } = line;
+    return typeof value === 'string' && holdsSecret(value, secrets) ? rest : line;
+  };
+
+/** The values among `values` that are secrets in clear. */
+export const clearSecrets = (values: readonly (string | null | undefined)[]): string[] =>
+  values.filter((value): value is string => secretState(value) === 'clear');
 
 /** `value` unless it is missing or blank. */
 export function filled(value: string | null | undefined): string | undefined {
