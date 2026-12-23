@@ -369,7 +369,8 @@ export function createUserRequiredActionsRepository(
           .for('update');
         if (job === undefined) return undefined;
         // By user id, the group's primary key order: a member who joins
-        // meanwhile is read if its id comes after the cursor, and one who
+        // meanwhile is read if its id comes after the cursor (a new account's
+        // does, an imported one's that kept its id may not), and one who
         // leaves before its batch is not.
         const members = await tx
           .select({ userId: groupMembers.userId, excluded: EXCLUDED_MEMBER })

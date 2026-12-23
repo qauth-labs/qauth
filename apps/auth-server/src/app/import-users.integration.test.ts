@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -10,13 +10,17 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  type CookieJar,
+  decodeJwtClaims,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  pkcePair,
   registerPasswordAccount,
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { convertKeycloakExport, peopleOf } from '../testing/keycloak-export';
 
 /**
  * THE USER IMPORT (issue #648) against a real Postgres: `db:import-users` as
@@ -33,6 +37,9 @@ import {
  *   nothing to the database.
  * - A record that is not imported is in the report, and an address registered
  *   here before is never mapped to a source subject.
+ * - An account may keep the id it had at the source (#1341): it is the `sub`
+ *   of its ID token. Without one it gets a UUIDv7. An id that is not free, in
+ *   any realm, is refused.
  * - One import runs in a realm at a time.
  *
  * Every test names addresses of its own, so one realm serves them all.
@@ -58,6 +65,9 @@ interface AccountRow {
   readonly credential_data: Record<string, unknown>;
   readonly attribute_source: string;
   readonly attribute_verified: boolean;
+  readonly enabled: boolean;
+  readonly first_name: string | null;
+  readonly last_name: string | null;
 }
 
 interface EventRow {
@@ -132,8 +142,10 @@ describe('db:import-users (#648)', () => {
   async function accountsOf(email: string): Promise<AccountRow[]> {
     const { rows } = await app().dbPool.query<AccountRow>(
       `SELECT c.user_id, c.is_primary, c.credential_data,
-              a.source AS attribute_source, a.verified AS attribute_verified
+              a.source AS attribute_source, a.verified AS attribute_verified,
+              u.enabled, u.first_name, u.last_name
          FROM user_credentials c
+         JOIN users u ON u.id = c.user_id
          JOIN user_attributes a ON a.user_id = c.user_id AND a.attr_key = 'email'
         WHERE c.realm_id = $1 AND c.provider_type = 'password' AND c.external_sub = $2`,
       [realmId, email]
@@ -162,6 +174,57 @@ describe('db:import-users (#648)', () => {
               (SELECT count(*) FROM admin_audit_log) AS audit`
     );
     return rows[0] as Record<string, string>;
+  }
+
+  /** The `sub` of the ID token an app gets for the person whose browser holds `jar`. */
+  async function idTokenSubjectOf(jar: CookieJar, userId: string): Promise<unknown> {
+    const clientId = `import-app-${userId}`;
+    const redirectUri = 'https://app.import.example/callback';
+    const scopes = ['openid'];
+    const client = await app().repositories.oauthClients.create({
+      realmId,
+      clientId,
+      clientSecretHash: await app().passwordHasher.hashPassword('import-app-secret'),
+      tokenEndpointAuthMethod: 'client_secret_post',
+      name: 'An app of the source',
+      redirectUris: [redirectUri],
+      scopes,
+      grantTypes: ['authorization_code'],
+      enabled: true,
+      requirePkce: true,
+    });
+    await app().repositories.oauthConsents.upsertGrant(realmId, userId, client.id, scopes);
+    const pkce = pkcePair();
+    const authorized = await app().inject({
+      method: 'GET',
+      url: `/oauth/authorize?${new URLSearchParams({
+        response_type: 'code',
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        scope: scopes.join(' '),
+        code_challenge: pkce.challenge,
+        code_challenge_method: 'S256',
+        state: 'import-state',
+      }).toString()}`,
+      headers: { cookie: jar.header() ?? '' },
+    });
+    const code = new URL(String(authorized.headers['location'])).searchParams.get('code');
+    if (code === null) throw new Error(`no code: ${authorized.headers['location']}`);
+    const exchanged = await app().inject({
+      method: 'POST',
+      url: '/oauth/token',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: redirectUri,
+        client_id: clientId,
+        client_secret: 'import-app-secret',
+        code_verifier: pkce.verifier,
+      }).toString(),
+    });
+    expect(exchanged.statusCode, exchanged.body).toBe(200);
+    return decodeJwtClaims(exchanged.json<{ id_token: string }>().id_token)['sub'];
   }
 
   const subOf = (entry: unknown) => (entry as { readonly sub: string }).sub;
@@ -219,6 +282,9 @@ describe('db:import-users (#648)', () => {
           credential_data: { password_hash: hash, email_verified: verified },
           attribute_source: 'self_reported',
           attribute_verified: verified,
+          enabled: true,
+          first_name: null,
+          last_name: null,
         },
       ]);
     }
@@ -392,20 +458,177 @@ describe('db:import-users (#648)', () => {
       email: `${name}@import.example`,
       identityProved: true,
       passwordHash: hash,
+      enabled: true,
     });
     const store = createImportStore(app(), realmId, OPERATOR.name);
     const [taken] = await store.create([account('race-taken')]);
-    const subs = await store.create([
+    const created = await store.create([
       account('race-first'),
       account('race-taken'),
+      { ...account('race-id'), id: subOf(taken) },
       account('race-last'),
     ]);
 
-    expect(subs).toEqual([expect.any(String), undefined, expect.any(String)]);
-    expect((await accountsOf('race-taken@import.example')).map((row) => row.user_id)).toEqual([
-      taken,
+    expect(created).toEqual([
+      { sub: expect.any(String) },
+      { taken: 'address' },
+      { taken: 'id' },
+      { sub: expect.any(String) },
     ]);
-    expect(await importedEvents(subs.filter((sub) => sub !== undefined))).toHaveLength(2);
+    expect((await accountsOf('race-taken@import.example')).map((row) => row.user_id)).toEqual([
+      subOf(taken),
+    ]);
+    expect(await accountsOf('race-id@import.example')).toEqual([]);
+    expect(await importedEvents([subOf(created[0]), subOf(created[3])])).toHaveLength(2);
+  });
+
+  describe('the id of an account (#1341)', () => {
+    const PASSWORD = 'Old-Password-42!';
+    const record = async (name: string, members: Record<string, unknown> = {}) => ({
+      email: `${name}@import.example`,
+      identity_proved: true,
+      password_hash: await app().passwordHasher.hashPassword(PASSWORD),
+      ...members,
+    });
+    const refused = (line: number, email: string) => ({
+      line,
+      status: 'refused',
+      reason: 'id_in_use',
+      email,
+    });
+
+    it('is the one Keycloak gave, and the sub of the ID token an app gets', async () => {
+      const { users } = await convertKeycloakExport('keycloak-26.json');
+      const [jane, omar] = users as { id: string; email: string }[];
+      if (jane === undefined || omar === undefined) throw new Error('the export has no people');
+      const { report } = await importRecords(users);
+
+      const refusedHash = {
+        line: 2,
+        status: 'refused',
+        reason: 'unsupported_hash',
+        source_subject: omar.id,
+        email: omar.email,
+      };
+      expect(report).toEqual([
+        { line: 1, status: 'imported', source_subject: jane.id, sub: jane.id },
+        // PBKDF2, which the import takes with #1342.
+        refusedHash,
+      ]);
+      expect(await accountsOf(jane.email)).toEqual([
+        expect.objectContaining({ user_id: jane.id, first_name: 'Jane', last_name: 'Doe' }),
+      ]);
+      expect((await importedEvents([jane.id])).map(({ data }) => data)).toEqual([
+        { sourceSubject: jane.id, identityProved: true },
+      ]);
+      const jar = await signInWithPassword(app(), jane.email, 'fixture-only-password-jane');
+      expect(await idTokenSubjectOf(jar, jane.id)).toBe(jane.id);
+
+      expect((await importRecords(users)).report).toEqual([
+        { line: 1, status: 'already_imported', source_subject: jane.id, sub: jane.id },
+        refusedHash,
+      ]);
+    });
+
+    it('is a new UUIDv7 with --new-ids, and the report maps each Keycloak id to it', async () => {
+      const { users } = await convertKeycloakExport('keycloak-26.json', {
+        newIds: true,
+        maxPaddingLength: 0,
+      });
+      const realm = 'import-new-ids';
+      await app().repositories.realms.create({ name: realm, enabled: true });
+      // An Argon2id hash for each, so that every one of them is imported.
+      const password_hash = await app().passwordHasher.hashPassword(PASSWORD);
+      const { report } = await importRecords(
+        users.map((user) => ({ ...user, password_hash })),
+        `--realm=${realm}`
+      );
+
+      expect(users.length).toBeGreaterThanOrEqual(2);
+      expect(report).toEqual(
+        peopleOf('keycloak-26.json')
+          .filter(([, , federated]) => !federated)
+          .map(([, person], index) => ({
+            line: index + 1,
+            status: 'imported',
+            source_subject: person.id,
+            sub: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab]/),
+          }))
+      );
+      const { rows } = await app().dbPool.query<{ id: string }>(
+        'SELECT u.id FROM users u JOIN realms r ON r.id = u.realm_id WHERE r.name = $1',
+        [realm]
+      );
+      expect(rows.map(({ id }) => id).sort()).toEqual(report.map(subOf).sort());
+    });
+
+    it('is refused when another user holds it, in this realm or another', async () => {
+      const holder = await registerPasswordAccount(app(), 'id-holder@import.example');
+      const other = await app().repositories.realms.create({
+        name: 'import-other-realm',
+        enabled: true,
+      });
+      const elsewhere = '1b5f0c9e-3d72-4e8a-a6c4-7f2d9e8b0a13';
+      await app().repositories.users.create(
+        { id: elsewhere, realmId: other.id },
+        testPrimaryCredential()
+      );
+      const records = [
+        await record('wants-holder', { id: holder }),
+        await record('wants-elsewhere', { id: elsewhere }),
+        await record('wants-none'),
+      ];
+      const { code, report } = await importRecords(records);
+
+      expect(code).toBe(1);
+      expect(report).toEqual([
+        refused(1, 'wants-holder@import.example'),
+        refused(2, 'wants-elsewhere@import.example'),
+        { line: 3, status: 'imported', sub: expect.any(String) },
+      ]);
+      expect(await accountsOf('wants-holder@import.example')).toEqual([]);
+      expect(await accountsOf('wants-elsewhere@import.example')).toEqual([]);
+      expect((await importRecords(records, '--dry-run')).report.slice(0, 2)).toEqual(
+        report.slice(0, 2)
+      );
+    });
+
+    it('is refused when a deleted account had it, or when it is the client_id of an app', async () => {
+      const former = 'a94d2e6b-0c15-4b7f-8e3d-6a1f5c9b7d28';
+      await importRecords([await record('former', { id: former })]);
+      await app().dbPool.query('DELETE FROM users WHERE id = $1', [former]);
+      const clientId = '5c7e1f3a-8d94-4620-b2e6-9a0d4c8f1b37';
+      await app().repositories.oauthClients.create({
+        realmId,
+        clientId,
+        clientSecretHash: await app().passwordHasher.hashPassword('import-app-secret'),
+        tokenEndpointAuthMethod: 'client_secret_post',
+        name: 'An app that registered itself',
+        redirectUris: ['https://app.import.example/callback'],
+        scopes: ['openid'],
+        grantTypes: ['client_credentials'],
+        enabled: true,
+        requirePkce: true,
+      });
+      const { report } = await importRecords([
+        await record('wants-former', { id: former }),
+        await record('wants-client', { id: clientId }),
+      ]);
+      expect(report).toEqual([
+        refused(1, 'wants-former@import.example'),
+        refused(2, 'wants-client@import.example'),
+      ]);
+    });
+
+    it('makes a disabled account disabled, and nobody signs in to it', async () => {
+      const disabled = await record('disabled', { enabled: false });
+      const { report } = await importRecords([disabled]);
+      expect(report).toEqual([{ line: 1, status: 'imported', sub: expect.any(String) }]);
+      expect(await accountsOf(disabled.email)).toEqual([
+        expect.objectContaining({ enabled: false }),
+      ]);
+      await expect(signInWithPassword(app(), disabled.email, PASSWORD)).rejects.toThrow();
+    });
   });
 
   it('writes the report for its owner only, and never over a file', async () => {

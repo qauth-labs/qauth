@@ -1040,7 +1040,7 @@ export const userImported = defineEventType({
   rc: 0,
   title: 'Account imported',
   description:
-    'An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created under a new `sub`, with its address and the Argon2id hash of the password the person already has. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.',
+    'An operator imported an account from another identity provider with the `db:import-users` command, on a host that holds the database credentials: the account was created with its address, under a new `sub` or under the id its record says it keeps, and with the Argon2id hash of the password the person already has. The subject is the new account; the actor is `operator_cli`, with the operating-system user when the host names one. The event holds neither the address nor the hash. A record the command refused or skipped records no event, and neither does a dry run.',
   category: 'admin',
   severity: 'info',
   since: 'v0.3.2',

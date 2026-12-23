@@ -20,7 +20,10 @@ import { type ImportRecord, parseImportRecord, type RecordRefusal } from './impo
  *   source subject: without one, a record is known by its address alone.
  * - **A rerun changes no account.** One whose record now says otherwise about
  *   the identity's proof is reported, not passed off as imported: its address
- *   stays verified, or unverified, as it was imported.
+ *   stays verified, or unverified, as it was imported. So is one whose record
+ *   now names another id than its `sub`.
+ * - **An id is never given twice** (#1341). A record may name the id the
+ *   account keeps. One that another account has, or had, is refused.
  *
  * The database is behind {@link ImportStore}, so the run is tested without one.
  */
@@ -42,12 +45,19 @@ export interface ImportStore {
   /** The `sub` of the account that holds each address; one nobody holds is absent. */
   holdersOf(addresses: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /**
-   * Create the accounts and their events in one transaction. The answer has
-   * one entry per account: its new `sub`, or `undefined` when another account
-   * took the address first.
+   * Those of `ids` that no new account may take: an account has it, in any
+   * realm, or had it in this one, or it is the `client_id` of an app here.
    */
-  create(accounts: readonly ImportAccount[]): Promise<readonly (string | undefined)[]>;
+  idsInUse(ids: readonly string[]): Promise<ReadonlySet<string>>;
+  /**
+   * Create the accounts and their events in one transaction. The answer has
+   * one entry per account.
+   */
+  create(accounts: readonly ImportAccount[]): Promise<readonly CreatedAccount[]>;
 }
+
+/** What became of an account to create: its `sub`, or what another account took first. */
+export type CreatedAccount = { readonly sub: string } | { readonly taken: 'address' | 'id' };
 
 /** Why a record that could be imported was not. */
 export type SkipReason =
@@ -63,10 +73,20 @@ export type SkipReason =
    * An earlier run made the account from this record, which then said the
    * opposite about the identity's proof. Nothing was changed.
    */
-  | 'identity_proof_differs';
+  | 'identity_proof_differs'
+  /** An earlier run made the account from this record, under another `sub` than its `id`. */
+  | 'id_differs';
 
-/** Why a record was refused: its own content, or an earlier line's. */
-export type RefusalReason = RecordRefusal | 'duplicate_address' | 'duplicate_source_subject';
+/** The skips whose account is the record's own. */
+type OwnAccountSkip = 'identity_proof_differs' | 'id_differs';
+
+/** Why a record was refused: its own content, an earlier line's, or an id that is not free. */
+export type RefusalReason =
+  | RecordRefusal
+  | 'duplicate_address'
+  | 'duplicate_source_subject'
+  | 'duplicate_id'
+  | 'id_in_use';
 
 /** One line of the report. `line` is the record's line in the file, from 1. */
 export type ReportEntry =
@@ -86,14 +106,14 @@ export type ReportEntry =
   | {
       readonly line: number;
       readonly status: 'skipped';
-      readonly reason: Exclude<SkipReason, 'identity_proof_differs'>;
+      readonly reason: Exclude<SkipReason, OwnAccountSkip>;
       readonly source_subject?: string;
       readonly email: string;
     }
   | {
       readonly line: number;
       readonly status: 'skipped';
-      readonly reason: 'identity_proof_differs';
+      readonly reason: OwnAccountSkip;
       readonly source_subject?: string;
       /** The account is this record's, so the report maps it all the same. */
       readonly sub: string;
@@ -155,32 +175,41 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
   const importedSubjects = new Set(
     [...imported.values()].map(({ sourceSubject }) => sourceSubject)
   );
-  // Of this file: an address or a source subject may name one account only.
+  // Of this file: an address, a source subject or an id may name one account only.
   const addresses = new Set<string>();
   const subjects = new Set<string>();
+  const ids = new Set<string>();
 
-  /** What a record is, given who holds its address; `undefined` for a new account. */
+  const idInUse = (line: number, record: ImportRecord): ReportEntry => ({
+    line,
+    status: 'refused',
+    reason: 'id_in_use',
+    ...subjectOf(record),
+    email: record.email,
+  });
+
+  /** What a record is, given who holds its address and which ids are taken; `undefined` for a new account. */
   const settle = (
     line: number,
     record: ImportRecord,
-    holder: string | undefined
+    holder: string | undefined,
+    taken: ReadonlySet<string>
   ): ReportEntry | undefined => {
-    const { email, sourceSubject } = record;
+    const { email, sourceSubject, id } = record;
     if (holder !== undefined) {
       const recorded = imported.get(holder);
       // The same source subject, or an import that had none for a record that
       // has none: the account is this record's.
       if (recorded !== undefined && recorded.sourceSubject === (sourceSubject ?? null)) {
-        return recorded.identityProved === record.identityProved
+        const differs =
+          id !== undefined && id !== holder
+            ? 'id_differs'
+            : recorded.identityProved === record.identityProved
+              ? undefined
+              : 'identity_proof_differs';
+        return differs === undefined
           ? { line, status: 'already_imported', ...subjectOf(record), sub: holder }
-          : {
-              line,
-              status: 'skipped',
-              reason: 'identity_proof_differs',
-              ...subjectOf(record),
-              sub: holder,
-              email,
-            };
+          : { line, status: 'skipped', reason: differs, ...subjectOf(record), sub: holder, email };
       }
       return { line, status: 'skipped', reason: 'address_exists', ...subjectOf(record), email };
     }
@@ -193,7 +222,7 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
         email,
       };
     }
-    return undefined;
+    return id !== undefined && taken.has(id) ? idInUse(line, record) : undefined;
   };
 
   const finish = async (batch: readonly Pending[]): Promise<void> => {
@@ -203,6 +232,8 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
       records.length === 0
         ? new Map<string, string>()
         : await store.holdersOf(records.map(({ email }) => email));
+    const named = records.flatMap(({ id }) => id ?? []);
+    const taken = named.length === 0 ? new Set<string>() : await store.idsInUse(named);
 
     const entries = new Map<number, ReportEntry>();
     const fresh: { readonly line: number; readonly record: ImportRecord }[] = [];
@@ -210,7 +241,7 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
       const entry =
         'entry' in item
           ? item.entry
-          : settle(item.line, item.record, holders.get(item.record.email));
+          : settle(item.line, item.record, holders.get(item.record.email), taken);
       if (entry !== undefined) entries.set(item.line, entry);
       else if ('record' in item) fresh.push(item);
     }
@@ -220,21 +251,27 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
         entries.set(line, { line, status: 'would_import', ...subjectOf(record) });
       }
     } else if (fresh.length > 0) {
-      const subs = await store.create(fresh.map(({ record }) => record));
+      const created = await store.create(fresh.map(({ record }) => record));
       fresh.forEach(({ line, record }, index) => {
-        const sub = subs[index];
-        entries.set(
-          line,
-          sub === undefined
-            ? {
-                line,
-                status: 'skipped',
-                reason: 'address_exists',
-                ...subjectOf(record),
-                email: record.email,
-              }
-            : { line, status: 'imported', ...subjectOf(record), sub }
-        );
+        const account = created[index] as CreatedAccount;
+        if ('sub' in account) {
+          entries.set(line, {
+            line,
+            status: 'imported',
+            ...subjectOf(record),
+            sub: account.sub,
+          });
+        } else if (account.taken === 'id') {
+          entries.set(line, idInUse(line, record));
+        } else {
+          entries.set(line, {
+            line,
+            status: 'skipped',
+            reason: 'address_exists',
+            ...subjectOf(record),
+            email: record.email,
+          });
+        }
       });
     }
 
@@ -271,7 +308,9 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
       ? 'duplicate_address'
       : record.sourceSubject !== undefined && subjects.has(record.sourceSubject)
         ? 'duplicate_source_subject'
-        : undefined;
+        : record.id !== undefined && ids.has(record.id)
+          ? 'duplicate_id'
+          : undefined;
     if (duplicate !== undefined) {
       return {
         line,
@@ -286,6 +325,7 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
     }
     addresses.add(record.email);
     if (record.sourceSubject !== undefined) subjects.add(record.sourceSubject);
+    if (record.id !== undefined) ids.add(record.id);
     return { line, record };
   };
 

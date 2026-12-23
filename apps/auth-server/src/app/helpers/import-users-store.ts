@@ -7,7 +7,7 @@ import {
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
-import type { ImportAccount, ImportStore } from './import-users';
+import type { CreatedAccount, ImportAccount, ImportStore } from './import-users';
 
 /** The parts of the server the import writes through. */
 export interface ImportServer {
@@ -18,6 +18,9 @@ export interface ImportServer {
   >;
 }
 
+/** The constraint `users.create` names when an account has the id already. */
+const USER_ID_CONSTRAINT = 'users_pkey';
+
 /**
  * The user import's database (#648), in the realm `realmId`, as the
  * operating-system user `operator`.
@@ -25,28 +28,30 @@ export interface ImportServer {
  * An account is written as a registration writes one (ADR-002): the `users`
  * row, its `password` credential, the account's primary identity, whose
  * `external_sub` is the address, and the self-reported `email` attribute.
- * Three things differ:
+ * Four things differ:
  *
  * - the hash is the source's, with no normalisation marker: nobody knows how
  *   the source normalised the password, so a sign-in verifies it as typed;
  * - the address is verified only when the source proved the account's primary
  *   identity (ADR-017 Decision 12). Without it the account is unclaimed;
- * - the credential records no set time, since nobody knows it.
+ * - the credential records no set time, since nobody knows it;
+ * - the account may keep the id it had at the source, and be disabled from the
+ *   start (#1341).
  */
 export function createImportStore(
   server: ImportServer,
   realmId: string,
   operator: string
 ): ImportStore {
-  /** One account in a savepoint of its own; `undefined` when its address was taken. */
+  /** One account in a savepoint of its own, which undoes it when something of it is taken. */
   const createAccount = async (
     tx: Parameters<Parameters<ImportServer['db']['transaction']>[0]>[0],
-    { email, passwordHash, identityProved }: ImportAccount
-  ): Promise<string | undefined> => {
+    { email, passwordHash, identityProved, id, firstName, lastName, enabled }: ImportAccount
+  ): Promise<CreatedAccount> => {
     try {
       return await tx.transaction(async (savepoint) => {
         const user = await server.repositories.users.create(
-          { realmId },
+          { realmId, id, firstName, lastName, enabled },
           {
             providerType: PASSWORD_PROVIDER_TYPE,
             externalSub: email,
@@ -69,11 +74,13 @@ export function createImportStore(
           ],
           savepoint
         );
-        return user.id;
+        return { sub: user.id };
       });
     } catch (error) {
       // Its cause quotes the refused row, the hash included: never passed on.
-      if (error instanceof UniqueConstraintError) return undefined;
+      if (error instanceof UniqueConstraintError) {
+        return { taken: error.constraint === USER_ID_CONSTRAINT ? 'id' : 'address' };
+      }
       throw error;
     }
   };
@@ -88,31 +95,33 @@ export function createImportStore(
         addresses
       ),
 
+    idsInUse: (ids) => server.repositories.users.idsInUse(realmId, ids),
+
     // READ COMMITTED whatever the server's default: an address another
     // transaction took is seen as taken, and the event chain's head is read
     // after its lock is held.
     create: (accounts) =>
       server.db.transaction(
         async (tx) => {
-          const subs: (string | undefined)[] = [];
-          for (const account of accounts) subs.push(await createAccount(tx, account));
+          const created: CreatedAccount[] = [];
+          for (const account of accounts) created.push(await createAccount(tx, account));
           // The events last: the first takes the realm's chain lock, which
           // every admin change of the realm waits for, until the commit.
           for (const [index, { identityProved, sourceSubject }] of accounts.entries()) {
-            const sub = subs[index];
-            if (sub === undefined) continue;
+            const account = created[index];
+            if (account === undefined || !('sub' in account)) continue;
             await server.repositories.events.emit(tx, {
               type: 'urn:qauth:event:user.imported:v1-rc.0',
               realm: realmId,
               actor: { type: 'operator_cli', id: operator },
-              subject: { type: 'user', id: sub },
+              subject: { type: 'user', id: account.sub },
               data: {
                 ...(sourceSubject === undefined ? {} : { sourceSubject }),
                 identityProved,
               },
             });
           }
-          return subs;
+          return created;
         },
         { isolationLevel: 'read committed' }
       ),

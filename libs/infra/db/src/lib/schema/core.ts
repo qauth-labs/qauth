@@ -413,6 +413,10 @@ export const realmHosts = pgTable(
 export const users = pgTable(
   'users',
   {
+    /**
+     * The account's `sub`. A UUIDv7, or the id an imported account kept from
+     * its source (#1341), of any version: read no time and no order from it.
+     */
     id: uuid('id')
       .primaryKey()
       .default(sql`uuidv7()`),

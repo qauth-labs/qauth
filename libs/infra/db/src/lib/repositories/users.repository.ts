@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 
-import { NotFoundError } from '@qauth-labs/shared-errors';
+import {
+  isUniqueConstraintError,
+  NotFoundError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import {
   and,
   desc,
@@ -18,7 +22,8 @@ import { z } from 'zod';
 
 import type { KeysetPage, RealmScopedRepository, UserCredential } from '../../types';
 import { DbClient } from '../db';
-import { users } from '../schema/core';
+import { oauthClients, users } from '../schema/core';
+import { events } from '../schema/events';
 import { userAttributes, userCredentials } from '../schema/identity';
 import { userRoles } from '../schema/roles';
 import { userInvitations } from '../schema/user-invitations';
@@ -68,6 +73,9 @@ const userIdSchema = z.guid();
 function isUserIdShape(id: string): boolean {
   return userIdSchema.safeParse(id).success;
 }
+
+/** The constraint {@link UsersRepository.create} names when the id it was given is taken. */
+export const USER_ID_CONSTRAINT = 'users_pkey';
 
 /** The row `id` names in `realmId`: a user of another realm matches nothing (#489). */
 function userOfRealm(realmId: string, id: string) {
@@ -320,10 +328,31 @@ export interface UsersRepository extends Omit<
    * refusal of the credential leaves it to roll back; without, in a
    * transaction of their own.
    *
+   * An `id` in `data` is kept as it is, and so becomes the account's `sub`:
+   * for the operator's import (#1341), which asks {@link idsInUse} first.
+   * Every other caller leaves it to the database.
+   *
    * @throws UniqueConstraintError when the realm already holds the
-   * credential's `(provider_type, external_sub)`: nothing is created
+   * credential's `(provider_type, external_sub)`, or, with the constraint
+   * {@link USER_ID_CONSTRAINT}, when an account of any realm has the id:
+   * nothing is created
    */
   create(data: NewUser, primary: NewPrimaryCredential, tx?: DbClient): Promise<CreatedUser>;
+  /**
+   * Those of `ids` that no new account of the realm may take (#1341):
+   *
+   * - one that an account has, in any realm, since `users.id` is one key
+   *   for them all;
+   * - one that was an account of the realm, as an event the realm still keeps
+   *   names it. A `sub` is never given to somebody else, and the new account
+   *   would show the old one's events as its own;
+   * - one that is the `client_id` of an app of the realm: a token whose `sub`
+   *   is its `client_id` is the app's own, so the account's would pass for it.
+   *
+   * It reads `events` itself, which only the owner of the tables may: it is
+   * for the import, which runs on the server host, never for a service role.
+   */
+  idsInUse(realmId: string, ids: readonly string[], tx?: DbClient): Promise<ReadonlySet<string>>;
   /**
    * Update the last login timestamp for a user of the realm
    */
@@ -609,6 +638,19 @@ export interface RecordedOperatorVerification {
 }
 
 /**
+ * Insert the `users` row, mapping a conflict on an id the caller chose to
+ * {@link UniqueConstraintError}: the row has no other unique key.
+ */
+async function insertUser(invoker: DbClient, data: NewUser): Promise<User[]> {
+  try {
+    return await invoker.insert(users).values(data).returning();
+  } catch (error) {
+    if (isUniqueConstraintError(error)) throw new UniqueConstraintError(USER_ID_CONSTRAINT, error);
+    throw error;
+  }
+}
+
+/**
  * Factory function that creates a users repository with CRUD operations
  *
  * @param defaultDb - Database client to use for queries
@@ -633,7 +675,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       tx?: DbClient
     ): Promise<CreatedUser> {
       const write = async (invoker: DbClient): Promise<CreatedUser> => {
-        const [user] = await invoker.insert(users).values(data).returning();
+        const [user] = await insertUser(invoker, data);
         const primaryCredential = await insertUserCredential(invoker, {
           userId: user.id,
           realmId: user.realmId,
@@ -645,6 +687,35 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         return { ...user, primaryCredential };
       };
       return tx === undefined ? defaultDb.transaction(write) : write(tx);
+    },
+
+    async idsInUse(
+      realmId: string,
+      ids: readonly string[],
+      tx?: DbClient
+    ): Promise<ReadonlySet<string>> {
+      const asked = ids.filter(isUserIdShape);
+      if (asked.length === 0) return new Set();
+      const invoker = tx ?? defaultDb;
+      const holders = await invoker
+        .select({ id: users.id })
+        .from(users)
+        .where(inArray(users.id, asked));
+      const clients = await invoker
+        .select({ id: oauthClients.clientId })
+        .from(oauthClients)
+        .where(and(eq(oauthClients.realmId, realmId), inArray(oauthClients.clientId, asked)));
+      const former = await invoker
+        .selectDistinct({ id: events.subjectId })
+        .from(events)
+        .where(
+          and(
+            eq(events.realmId, realmId),
+            eq(events.subjectType, 'user'),
+            inArray(events.subjectId, asked)
+          )
+        );
+      return new Set([...holders, ...clients, ...former].flatMap(({ id }) => id ?? []));
     },
 
     /**

@@ -768,9 +768,9 @@ nx run infra-db:db:seed
 nx run infra-db:db:seed-oauth-clients -- --manifest=/path/to/manifest.json [--rotate | --sync] [--dry-run]
 
 # Import password accounts from another identity provider (#648): Argon2id
-# hashes only, one JSON record per line. The report maps each source subject to
-# its new sub; a record whose account exists is skipped; --dry-run writes only
-# the report. The command is the auth server's `src/import-users.ts`; the guide
+# hashes only, one JSON record per line. A record may say which id the account
+# keeps as its sub. The report maps each source subject to its sub; a record
+# whose account exists is skipped; --dry-run writes only the report. The command is the auth server's `src/import-users.ts`; the guide
 # is https://docs.qauth.dev/operate/importing-users/.
 nx run infra-db:db:import-users -- --realm=<realm name> --file=/path/to/users.jsonl --report=/path/to/report.jsonl [--dry-run]
 

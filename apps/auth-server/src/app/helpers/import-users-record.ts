@@ -1,5 +1,5 @@
 import { scanValues } from '@qauth-labs/shared-events';
-import { normalizeEmail } from '@qauth-labs/shared-validation';
+import { isKeptAccountId, normalizeEmail, personNameSchema } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 /**
@@ -10,6 +10,10 @@ import { z } from 'zod';
  * ```json
  * {"email":"ada@example.com","identity_proved":true,"password_hash":"$argon2id$v=19$m=…","source_subject":"24400320"}
  * ```
+ *
+ * It may also say which id the account keeps, what the person is called and
+ * that the account is disabled (#1341). The CLI's realm converter writes such
+ * records (`UserRecord` in `apps/cli`).
  *
  * The object is strict: a member this release does not know is refused, never
  * dropped, so a file written for a later release cannot lose a field in
@@ -114,6 +118,15 @@ const importRecordSchema = z
         (value) => !PASSWORD_HASH_SHAPE.test(value.trimStart()) && scanValues(value).length === 0
       )
       .optional(),
+    /**
+     * The id the account keeps: it becomes `users.id`, and so the `sub`
+     * (ADR-017 F1d). Without it the database allots a UUIDv7.
+     */
+    id: z.string().refine(isKeptAccountId).optional(),
+    first_name: personNameSchema.optional(),
+    last_name: personNameSchema.optional(),
+    /** `false` for an account that is disabled at the source: it is created disabled. */
+    enabled: z.boolean().optional(),
   })
   .refine(
     ({ email, source_subject }) =>
@@ -128,6 +141,11 @@ export interface ImportRecord {
   readonly identityProved: boolean;
   readonly passwordHash: string;
   readonly sourceSubject?: string;
+  /** The id the account is created under; a new one when absent. */
+  readonly id?: string;
+  readonly firstName?: string;
+  readonly lastName?: string;
+  readonly enabled: boolean;
 }
 
 /** Why a line is refused before the database is asked. */
@@ -173,7 +191,8 @@ export function parseImportRecord(line: string): ParsedRecord {
     };
   }
 
-  const { email, identity_proved, password_hash, source_subject } = parsed.data;
+  const { email, identity_proved, password_hash, source_subject, id, first_name, last_name } =
+    parsed.data;
   const refusal = hashRefusal(password_hash);
   if (refusal !== undefined) return { refused: { reason: refusal, ...identityOf(raw) } };
   return {
@@ -182,6 +201,10 @@ export function parseImportRecord(line: string): ParsedRecord {
       identityProved: identity_proved,
       passwordHash: password_hash,
       ...(source_subject === undefined ? {} : { sourceSubject: source_subject }),
+      ...(id === undefined ? {} : { id }),
+      ...(first_name === undefined ? {} : { firstName: first_name }),
+      ...(last_name === undefined ? {} : { lastName: last_name }),
+      enabled: parsed.data.enabled ?? true,
     },
   };
 }

@@ -18,8 +18,17 @@ const BCRYPT = '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW';
 const record = (email: string, members: Record<string, unknown> = {}) =>
   JSON.stringify({ email, identity_proved: true, password_hash: HASH, ...members });
 
-/** A realm in memory; `taken` addresses are lost to another registration at the write. */
-function realm(options: { readonly taken?: readonly string[] } = {}) {
+/**
+ * A realm in memory. `taken` addresses are lost to another registration at the
+ * write, `takenIds` to another account, and `idsInUse` are known before it.
+ */
+function realm(
+  options: {
+    readonly taken?: readonly string[];
+    readonly takenIds?: readonly string[];
+    readonly idsInUse?: readonly string[];
+  } = {}
+) {
   const holders = new Map<string, string>();
   const imported = new Map<string, ImportedAccount>();
   const batches: ImportAccount[][] = [];
@@ -32,14 +41,17 @@ function realm(options: { readonly taken?: readonly string[] } = {}) {
           return holder === undefined ? [] : [[address, holder] as const];
         })
       ),
+    idsInUse: async (ids) =>
+      new Set(ids.filter((id) => options.idsInUse?.includes(id) || imported.has(id))),
     create: async (accounts) => {
       batches.push([...accounts]);
-      return accounts.map(({ email, sourceSubject, identityProved }) => {
-        if (options.taken?.includes(email)) return undefined;
-        const sub = `sub-of-${email}`;
+      return accounts.map(({ email, sourceSubject, identityProved, id }) => {
+        if (options.taken?.includes(email)) return { taken: 'address' };
+        if (id !== undefined && options.takenIds?.includes(id)) return { taken: 'id' };
+        const sub = id ?? `sub-of-${email}`;
         holders.set(email, sub);
         imported.set(sub, { sourceSubject: sourceSubject ?? null, identityProved });
-        return sub;
+        return { sub };
       });
     },
   };
@@ -204,6 +216,109 @@ describe('importUsers (#648)', () => {
       'duplicate_source_subject',
     ]);
     expect(batches.flat()).toHaveLength(1);
+  });
+
+  describe('with an id to keep (#1341)', () => {
+    const ID = '6f1d3c52-8a0e-4b7d-9c34-2e5b7a90d1f3';
+    const OTHER_ID = 'b2c4e6f8-1a3b-4d5e-8f70-91a2b3c4d5e6';
+    const refused = (line: number, reason: string, email: string) => ({
+      line,
+      status: 'refused',
+      reason,
+      source_subject: `src-${line}`,
+      email,
+    });
+
+    it('makes the account under that id, and finds it again on a rerun', async () => {
+      const { store, batches } = realm();
+      const lines = [
+        record('ada@example.com', {
+          source_subject: 'src-1',
+          id: ID,
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          enabled: false,
+        }),
+        record('bob@example.com', { source_subject: 'src-2' }),
+      ];
+      const first = await run(store, lines);
+      expect(first.entries).toEqual([
+        { line: 1, status: 'imported', source_subject: 'src-1', sub: ID },
+        { line: 2, status: 'imported', source_subject: 'src-2', sub: 'sub-of-bob@example.com' },
+      ]);
+      expect(batches.flat()).toMatchObject([
+        { id: ID, firstName: 'Ada', lastName: 'Lovelace', enabled: false },
+        { enabled: true },
+      ]);
+
+      const second = await run(store, lines);
+      expect(second.entries.map(({ status }) => status)).toEqual([
+        'already_imported',
+        'already_imported',
+      ]);
+      expect(batches).toHaveLength(1);
+    });
+
+    it('refuses a record whose id is not free, also when it is taken at the write', async () => {
+      const { store, holders } = realm({ idsInUse: [ID], takenIds: [OTHER_ID] });
+      const lines = [
+        record('ada@example.com', { source_subject: 'src-1', id: ID }),
+        record('bob@example.com', { source_subject: 'src-2', id: OTHER_ID }),
+        record('cem@example.com', { source_subject: 'src-3' }),
+      ];
+      const { entries, counts } = await run(store, lines);
+      expect(entries).toEqual([
+        refused(1, 'id_in_use', 'ada@example.com'),
+        refused(2, 'id_in_use', 'bob@example.com'),
+        { line: 3, status: 'imported', source_subject: 'src-3', sub: 'sub-of-cem@example.com' },
+      ]);
+      expect(counts).toMatchObject({ imported: 1, refused: 2 });
+      expect([...holders.keys()]).toEqual(['cem@example.com']);
+    });
+
+    it('says in a dry run that an id is not free', async () => {
+      const { store } = realm({ idsInUse: [ID] });
+      const { entries } = await run(
+        store,
+        [record('ada@example.com', { source_subject: 'src-1', id: ID })],
+        { dryRun: true }
+      );
+      expect(entries).toEqual([refused(1, 'id_in_use', 'ada@example.com')]);
+    });
+
+    it('takes the first record of an id the file names twice, also across batches', async () => {
+      const { store } = realm();
+      const { entries } = await run(
+        store,
+        [
+          record('ada@example.com', { source_subject: 'src-1', id: ID }),
+          record('bob@example.com', { source_subject: 'src-2', id: ID }),
+        ],
+        { batchSize: 1 }
+      );
+      expect(entries).toEqual([
+        { line: 1, status: 'imported', source_subject: 'src-1', sub: ID },
+        refused(2, 'duplicate_id', 'bob@example.com'),
+      ]);
+    });
+
+    it('reports an account that an earlier run made under another id, and changes nothing', async () => {
+      const { store, batches } = realm();
+      const subject = { source_subject: 'src-1' };
+      await run(store, [record('ada@example.com', subject)]);
+      const { entries } = await run(store, [record('ada@example.com', { ...subject, id: ID })]);
+      expect(entries).toEqual([
+        {
+          line: 1,
+          status: 'skipped',
+          reason: 'id_differs',
+          source_subject: 'src-1',
+          sub: 'sub-of-ada@example.com',
+          email: 'ada@example.com',
+        },
+      ]);
+      expect(batches).toHaveLength(1);
+    });
   });
 
   it('writes nothing in a dry run, and reports what a run would do', async () => {

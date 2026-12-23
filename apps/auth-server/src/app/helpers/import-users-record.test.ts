@@ -106,10 +106,33 @@ describe('parseImportRecord (#648)', () => {
         identityProved: true,
         passwordHash: OTHER_PROVIDER,
         sourceSubject: 'F:7|ÄdA',
+        enabled: true,
       },
     });
     expect(parseImportRecord(line({ identity_proved: false }))).toEqual({
-      record: { email: 'ada@example.com', identityProved: false, passwordHash: OTHER_PROVIDER },
+      record: {
+        email: 'ada@example.com',
+        identityProved: false,
+        passwordHash: OTHER_PROVIDER,
+        enabled: true,
+      },
+    });
+  });
+
+  it('reads the id to keep, the names and a disabled account (#1341)', () => {
+    const id = '6f1d3c52-8a0e-4b7d-9c34-2e5b7a90d1f3';
+    expect(
+      parseImportRecord(line({ id, first_name: 'Ada', last_name: 'Lovelace', enabled: false }))
+    ).toEqual({
+      record: {
+        email: 'ada@example.com',
+        identityProved: true,
+        passwordHash: OTHER_PROVIDER,
+        id,
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        enabled: false,
+      },
     });
   });
 
@@ -162,6 +185,14 @@ describe('parseImportRecord (#648)', () => {
     ['a hash as its subject', { source_subject: BCRYPT }, ['source_subject']],
     ['a hash after a space as its subject', { source_subject: ` ${BCRYPT}` }, ['source_subject']],
     ['an Argon2id hash as its subject', { source_subject: OTHER_PROVIDER }, ['source_subject']],
+    ['an id that is no UUID', { id: 'user-1' }, ['id']],
+    ['the nil UUID as its id', { id: '00000000-0000-0000-0000-000000000000' }, ['id']],
+    // The database would store it in lower case, so the `sub` would not be the one asked for.
+    ['an id in upper case', { id: '6F1D3C52-8A0E-4B7D-9C34-2E5B7A90D1F3' }, ['id']],
+    ['no id where it names one', { id: null }, ['id']],
+    ['a name of two lines', { first_name: 'Ada\nLovelace' }, ['first_name']],
+    ['an empty name', { last_name: '' }, ['last_name']],
+    ['a state that is no boolean', { enabled: 'false' }, ['enabled']],
     ['two wrong members', { email: 1, identity_proved: 1 }, ['email', 'identity_proved']],
   ])('refuses a record with %s, and names the member', (_name, members, at) => {
     const parsed = parseImportRecord(line(members));
