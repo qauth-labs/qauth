@@ -498,7 +498,7 @@ async function verifyAgainstDecoyHash(password: string): Promise<void> {
 }
 
 // Registration route
-fastify.post('/auth/register', async (request, reply) => {
+fastify.post('/accounts', async (request, reply) => {
   const { email, password } = request.body as { email: string; password: string };
 
   // Check the password against the realm's password policy
@@ -535,7 +535,7 @@ fastify.post('/auth/register', async (request, reply) => {
 });
 
 // Login route
-fastify.post('/auth/login', async (request, reply) => {
+fastify.post('/sign-in', async (request, reply) => {
   const { email, password } = request.body as { email: string; password: string };
 
   // `users.findByEmail()` no longer exists (ADR-002 / #230) — look the account

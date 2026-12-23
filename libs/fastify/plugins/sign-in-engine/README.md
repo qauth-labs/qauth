@@ -35,9 +35,9 @@ default ladder counts nothing, so a password could be guessed without limit. It 
 without `hooks.limits` too (#636): without the round limits one end-user IP could try a password on
 every account.
 
-The auth server's legacy route, `POST /auth/login`, and the password check of the email
-verification (`POST /auth/verify`, `POST /auth/verify/form`) use the ladder too, through `createPasswordAttempts`, beside their own lock: an attempt is reserved before the password
-is read, refused inside its wait, and settled after the check. The plugin also requires
+The auth server's account API checks a password outside the engine, when a person changes theirs
+(#1107). It uses the ladder too, through `createPasswordAttempts`: an attempt is reserved before the
+password is read, refused inside its wait, and settled after the check. The plugin also requires
 `passwordHardAction` in production, the hard action the engine's password step calls at the
 ceiling.
 
@@ -61,10 +61,8 @@ and any error refuses the round before a credential is checked.
 ## Known gaps
 
 - The identifier and end-user IP keys are derived from the realm's cookie secret, with no secret of
-  their own (#615 keeps it so). In one process every role reads it as `local`; the remote signer
-  (#497) hands it to the `web` role only, so an `api`-only node, which serves `POST /auth/login`,
-  will need the signer to compute the digest, or that route moves. A rotation of the secret changes
-  every digest, so every account's run of failures and known IPs start afresh.
+  their own (#615 keeps it so). A rotation of the secret changes every digest, so every account's run
+  of failures and known IPs start afresh.
 - The hard action is never armed yet: the hosted reset (#642) and the owner's notice (#637) do not
   exist, so the 100th failure only logs a warning and a disabled mark is ignored and cleared by the
   next successful sign-in.

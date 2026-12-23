@@ -3,7 +3,7 @@ import { join, relative, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { LEGACY_EVENT_MAP, legacyEventMapping } from './legacy';
+import { LEGACY_EVENT_MAP } from './legacy';
 import { getEventType } from './registry';
 
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..', '..');
@@ -21,72 +21,43 @@ const QUOTED_NAME = /'([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+)'/g;
 
 /**
  * The event names a source file writes, found the way the pull request of
- * #456 listed them: `audit` holds the value of each `event:` property (an
- * audit row, both branches of a ternary included); `log` holds each
- * `logAuthEvent(...)` name and the `AuthEventName` union of the logged names.
+ * #456 listed them: the value of each `event:` property (an audit row, both
+ * branches of a ternary included) and each `logAuthEvent(...)` name.
  */
-function eventNamesIn(source: string): { audit: string[]; log: string[] } {
-  const audit = new Set<string>();
-  const log = new Set<string>();
+function eventNamesIn(source: string): string[] {
+  const names = new Set<string>();
   for (const match of source.matchAll(/\bevent:\s*([^\n]+)/g)) {
-    for (const name of match[1].matchAll(QUOTED_NAME)) audit.add(name[1]);
+    for (const name of match[1].matchAll(QUOTED_NAME)) names.add(name[1]);
   }
-  for (const match of source.matchAll(/logAuthEvent\(\s*\w+,\s*'([^']+)'/g)) log.add(match[1]);
-  const union = /export type AuthEventName =([^;]+);/.exec(source);
-  if (union) for (const name of union[1].matchAll(QUOTED_NAME)) log.add(name[1]);
-  return { audit: [...audit], log: [...log] };
-}
-
-/** Each name found under `dir`, with the files that write it, by kind. */
-function searchEventNames(dir: string, kind: 'audit' | 'log' | 'all'): Map<string, string[]> {
-  const found = new Map<string, string[]>();
-  for (const file of sourceFiles(join(REPO_ROOT, dir))) {
-    const names = eventNamesIn(readFileSync(file, 'utf8'));
-    const picked = kind === 'all' ? [...names.audit, ...names.log] : names[kind];
-    for (const name of new Set(picked)) {
-      found.set(name, [...(found.get(name) ?? []), relative(REPO_ROOT, file)]);
-    }
-  }
-  return found;
+  for (const match of source.matchAll(/logAuthEvent\(\s*\w+,\s*'([^']+)'/g)) names.add(match[1]);
+  return [...names];
 }
 
 describe('the map from earlier event names to registered types', () => {
-  const server = searchEventNames('apps/auth-server/src', 'all');
-  const scripts = searchEventNames('libs/infra/db/src/scripts', 'all');
-  const logged = searchEventNames('apps/auth-server/src', 'log');
-  const logNames = LEGACY_EVENT_MAP.filter((m) => m.source === 'log').map((m) => m.event);
-
-  it('finds the log-only event names the server still writes', () => {
-    // A guard on the search itself: it must keep finding the log names, so a
-    // change of call shape cannot empty it and pass the tests below vacuously.
-    for (const name of ['user.login.failure', 'user.register.success', 'user.logout.success']) {
-      expect(logged.has(name), name).toBe(true);
-    }
-  });
-
-  // The acceptance criterion of #456: the map covers every event string a
-  // search of apps/auth-server/src finds.
-  it('maps every event name a search of apps/auth-server/src finds', () => {
-    const unmapped = [...server, ...scripts]
-      .filter(([name]) => !legacyEventMapping(name))
-      .map(([name, files]) => `${name} (${files.join(', ')})`);
-    expect(unmapped).toEqual([]);
+  it('finds an old name in either shape it was written in', () => {
+    // A guard on the search itself: the test below expects it to find nothing.
+    expect(
+      eventNamesIn("create({ event: ok ? 'user.login.success' : 'user.login.failure' })")
+    ).toEqual(['user.login.success', 'user.login.failure']);
+    expect(eventNamesIn("logAuthEvent(fastify, 'user.register.success', {})")).toEqual([
+      'user.register.success',
+    ]);
   });
 
   // Since #458 no audit row is written: the server and the suspension tool
   // record events, and the audit names live on only as the input of the
   // backfill (migration 0031, whose own test keeps its copy of the map equal
-  // to this one). An audit-row write would bring an `event:` name back.
-  it('finds no audit row written anywhere any more', () => {
-    const written = [
-      ...searchEventNames('apps/auth-server/src', 'audit'),
-      ...searchEventNames('libs/infra/db/src/scripts', 'audit'),
-    ].map(([name, files]) => `${name} (${files.join(', ')})`);
+  // to this one). The last names that were only logged went with the password
+  // routes (#711).
+  it('finds no old name written anywhere any more', () => {
+    const written = ['apps/auth-server/src', 'libs/infra/db/src/scripts'].flatMap((dir) =>
+      sourceFiles(join(REPO_ROOT, dir)).flatMap((file) =>
+        eventNamesIn(readFileSync(file, 'utf8')).map(
+          (name) => `${name} (${relative(REPO_ROOT, file)})`
+        )
+      )
+    );
     expect(written).toEqual([]);
-  });
-
-  it('holds no log-only name that is logged nowhere', () => {
-    expect(logNames.filter((name) => !logged.has(name))).toEqual([]);
   });
 
   it('maps each name once, to a registered type', () => {
@@ -109,6 +80,7 @@ describe('the map from earlier event names to registered types', () => {
   });
 
   it('records whether a name was an audit row or only a log line', () => {
+    const logNames = LEGACY_EVENT_MAP.filter((m) => m.source === 'log').map((m) => m.event);
     expect([...logNames].sort()).toEqual(['user.register.failure', 'user.register.success']);
   });
 });

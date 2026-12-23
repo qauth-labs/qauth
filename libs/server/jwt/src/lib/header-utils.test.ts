@@ -32,8 +32,6 @@ describe('extractAccessTokenCredential (RFC 6750 §2.1, RFC 9449 §7.1)', () => 
   });
 
   it('reads no Bearer token from a header that holds two (Bearer a b)', () => {
-    // `/auth/logout`'s header schema (`^Bearer .+$`) lets this header through,
-    // so the route's own refusal of it is reachable.
     expect(extractJWTFromHeader('Bearer a b')).toBeNull();
     expect(extractAccessTokenCredential('Bearer a b')).toBeNull();
   });
