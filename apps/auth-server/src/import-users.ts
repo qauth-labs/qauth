@@ -1,0 +1,46 @@
+/**
+ * The user import (`db:import-users`, issue #648): creates password accounts
+ * from another identity provider in a realm, directly on the database, and
+ * writes a report that maps each source subject to its new `sub`. Only
+ * Argon2id hashes are taken over.
+ *
+ * Run it on a host that holds the database credentials, with `DATABASE_URL`:
+ *
+ * ```console
+ * # From the repository root (relative paths are read from libs/infra/db):
+ * pnpm nx run infra-db:db:import-users -- --realm=<name> --file=/abs/users.jsonl --report=/abs/report.jsonl [--dry-run]
+ * # From apps/auth-server in a checkout:
+ * pnpm exec tsx src/import-users.ts --realm=<name> --file=/abs/users.jsonl --report=/abs/report.jsonl
+ * # From /app in the auth-server image, whose tsx is global:
+ * tsx src/import-users.ts --realm=<name> --file=/abs/users.jsonl --report=/abs/report.jsonl
+ * ```
+ *
+ * The command is `app/helpers/import-users-command.ts`.
+ */
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+import { IMPORT_EXIT, importFailure, runImportProcess } from './app/helpers/import-users-command';
+
+// The repository's root in a checkout. The image holds no workspace, so no
+// .env is read there: the container's environment is the configuration.
+const checkout = resolve(__dirname, '../../..');
+
+runImportProcess(
+  process.argv.slice(2),
+  process.env,
+  {
+    out: (line) => process.stdout.write(`${line}\n`),
+    err: (line) => process.stderr.write(`${line}\n`),
+  },
+  existsSync(join(checkout, 'pnpm-workspace.yaml')) ? { envFile: join(checkout, '.env') } : {}
+).then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (error: unknown) => {
+    // No stack: a driver error's text can quote a record.
+    process.stderr.write(`import-users: ${importFailure(error)}\n`);
+    process.exitCode = IMPORT_EXIT.stopped;
+  }
+);
