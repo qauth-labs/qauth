@@ -426,6 +426,29 @@ overrides:
   # loads svgo only for its opt-in SVG optimizer, which docs-site does not
   # enable. Bounded below 9 so a future major is a reviewed change.
   css-what: '>=8.1.0 <9'
+  # Two high advisories (denial of service), patched only in 4.1.0: nested
+  # feed items multiply media objects in getFeed() (GHSA-67qx-9g9r-35qr), and
+  # removeSubsets() takes quadratic time on deep or wide documents
+  # (GHSA-42h4-gpjh-8xhf). The 3.x line ends at 3.2.2 with no backport, so
+  # this crosses a major on purpose: htmlparser2 10.1.0, the one consumer
+  # left on '^3.2.2', only re-exports domutils and calls getFeed() in its
+  # parseFeed(). 4.0.0 is ESM-only, which htmlparser2's CommonJS build loads
+  # through require(esm) (Node 26 supports it), and no longer re-exports
+  # domhandler's checks (isTag and the like). SHIPPED in the auth-server
+  # image: @react-email/render turns QAuth's own mail templates into plain
+  # text through html-to-text, which calls htmlparser2's parseDocument()
+  # alone. The floor is 4.1.2, which asks for the fixed dom-serializer 3.2.
+  # htmlparser2 12 asks for '^4.0.2': drop this once html-to-text takes it.
+  # Bounded below 5 so a future major is a reviewed change.
+  domutils: '>=4.1.2 <5'
+  # Goes with the domutils floor above. svgo 4.1.0, the only consumer, asks
+  # for '^6.0.0', and css-select 6's default adapter is domutils 3 itself: on
+  # domutils 4 it throws "adapter.isTag is not a function". 7.0.0 is the
+  # release made for domutils 4 (and for css-what 8, the floor above). svgo
+  # imports is(), selectAll() and selectOne(), which 7 keeps, and passes its
+  # own adapter. Build-time only, as css-what is. Drop it once svgo asks for
+  # css-select 7. Bounded below 8 so a future major is a reviewed change.
+  css-select: '>=7.0.0 <8'
   tmp: '>=0.2.7'
   # Three more on each line, patched in 7.30.1 / 8.12.2: an unhandled error on
   # excessive content-encodings (GHSA-xjj6-f33q-929c), a Subresource Integrity
