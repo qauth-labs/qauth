@@ -24,9 +24,9 @@ summary: >-
   An admin of the realm asks the admin API to enable an installed plugin. The pipeline checks the permission
   plugins.security, which only a token with qauth:admin:security uses, then the approval the request names; the
   handler checks that the plugin is installed, that the state is the one the request was written against, and that
-  the realm's config of the plugin passes the plugin's own schema, then turns it on. While it is on, the plugin's
-  routes under /upstream/<type> answer on the realm host; off, they answer the not_found document of a path no route
-  serves. Disabling takes the same checks but the config one, and keeps the config.
+  the realm's config of the plugin passes the JSON Schema of the plugin's manifest, then turns it on. While it is
+  on, the plugin's routes under /upstream/<type> answer on the realm host; off, they answer the not_found document of
+  a path no route serves. Disabling takes the same checks but the config one, and keeps the config.
 
 scope:
   shows: one admin enabling, then disabling, one installed plugin in one realm, and the plugin's routes in between
@@ -78,7 +78,7 @@ context:
     values: [valid, invalid]
     initial: any
     say:
-      valid: "the realm's config of the plugin, its secrets decrypted, passes the plugin's config schema"
+      valid: "the realm's config of the plugin, its secrets decrypted, passes the JSON Schema of the plugin's manifest"
       invalid: 'it does not, or the realm never configured the plugin'
   enabled: { values: [false, true], initial: false }
 
@@ -371,7 +371,7 @@ assertions:
     source: apps/auth-server/src/app/admin/plugins/routes.ts:950
   - id: no-enable-with-a-refused-config
     never: 'enabled and configInvalid'
-    say: 'A plugin is on only with a config its own schema accepts'
+    say: 'A plugin is on only with a config the JSON Schema of its manifest accepts'
     source: apps/auth-server/src/app/admin/plugins/routes.ts:957
   - id: an-off-plugin-runs-nothing
     never: "state == 'bad_request.no_pending_sign_in' and not enabled"

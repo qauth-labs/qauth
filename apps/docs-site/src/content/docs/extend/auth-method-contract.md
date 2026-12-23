@@ -328,17 +328,30 @@ writeFileSync(
 ```
 
 It throws an `AuthMethodContractError` for a schema whose JSON Schema the server could not enforce
-whole: a metadata key of your own must start with `x-`. The test kits make the manifest too, and
-check that its JSON Schema takes the scenario's config.
+whole, or not as Zod does:
+
+- a metadata key of your own must start with `x-`;
+- a pattern takes no flag that changes what it matches, such as `i`, since JSON Schema carries none:
+  write `[A-Za-z]`, or `(?i:…)`;
+- a member's name holds no dot, since a path splits there.
+
+The test kits make the manifest too, and check that its JSON Schema takes the scenario's config.
 
 **The manifest and the code must agree.** The `web` process reads both at boot and refuses to start
-when they differ, naming the member: build the manifest in every release of the package.
+when they differ, naming the member: build the manifest in every release of the package. The one
+member it does not compare is `configSchema`, since another version of Zod may write the same schema
+in other words. With an old one there, the admin API holds a config to the old schema.
 
-**What JSON Schema does not say.** A Zod refinement (`.refine()`, `.superRefine()`), a transform and
-an option such as the `protocol` of `z.url()` are not in the JSON Schema, so the admin API stores a
-config that breaks one. Nothing is signed in with it: the `web` process parses the config with the
-plugin's own schema at every use, and refuses it there. Put a rule an admin should hear about in the
-schema itself (a pattern, an enum, a length, a union) rather than in a refinement.
+**What JSON Schema does not say.** A Zod refinement (`.refine()`, `.superRefine()`) and an option such
+as the `protocol` of `z.url()` are not in the JSON Schema, so the admin API stores a config that
+breaks one. Nobody signs in with it: the `web` process parses the config with the plugin's own schema
+at every use, and refuses it there. Put a rule an admin should hear about in the schema itself (a
+pattern, an enum, a length, a union) rather than in a refinement.
+
+The JSON Schema describes the value as the admin sends it, before Zod changes it. So a schema that
+changes a value first and checks it then takes less at the admin API than on its own: `"5"` for a
+`z.coerce.number()`, or `"ABC"` for `z.string().toLowerCase().regex(/^[a-z]+$/)`, is refused with
+`400`.
 
 ## Installing and enabling a plugin
 
@@ -355,7 +368,8 @@ PLUGIN_API_ENABLED=true
 
 **At boot**, a process that serves the sign-in pages (`web`) or the admin API (`admin`) reads each
 listed package's [manifest](#the-manifest). It checks the contract version first (a plugin built for
-another version says so, whatever else it breaks), then the rest of the manifest. A `web` process
+another version says so, whatever else it breaks; one built for `1-rc.0` has no manifest, and the
+message names the version to install), then the rest of the manifest. A `web` process
 then imports the package, holds its method to the whole contract and to the manifest, and registers
 it after the built-in providers. An `admin` process without `web` stops at the manifest and never
 imports the package. A package that is not installed, ships no manifest, is written against another
@@ -431,9 +445,10 @@ secret while one of them changes is refused with the same `400`. Each is compare
 it, so a member written out that was left to its default before counts as changed. A secret member
 may be one: setting or clearing it asks for the other secrets again. The list only adds a refusal; it
 never lifts the URL rule. Name every such member: the admin API runs no code of the plugin that
-could find one left out. An `authMethod` that names none is held to the URL rule alone. A preset that
+could find one left out, and a kept secret then follows the new destination. An `authMethod` that names none is held to the URL rule alone. A preset that
 names none is held to every member, since the server cannot tell which of them shape the issuer its
-code makes; `[]` says the provider is at one fixed place.
+code makes: leaving the list out is the safe default. `[]` is a promise that no member of the config
+moves the provider.
 
 It is a check made at each configure: the stored secret's context does not name the
 destination, as the upstream OpenID Connect client's does, so a new version of a plugin that maps

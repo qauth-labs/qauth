@@ -3481,7 +3481,7 @@ The admin API no longer runs a plugin's code. It reads the plugin's manifest, `q
 which the package ships beside its code
 ([#950](https://github.com/qauth-labs/qauth/issues/950)). So the plugin contract is
 `qauth-auth-method/1-rc.1`, and a plugin built for `1-rc.0` stops the boot of every `web` and `admin`
-process, with a message that names both versions.
+process: "it ships no qauth-plugin.json", with the contract version to install a plugin for.
 
 - **Install the plugin version built for this release** in your image before you upgrade, for each
   package you list ([Published images](/operate/images/#add-a-plugin-to-the-image)). Where none is out
@@ -3495,6 +3495,10 @@ process, with a message that names both versions.
 - **A configure may ask for a stored secret again where it did not before**: when it writes out a
   member that decides where the secret goes and was left to its default, or sets a secret the plugin
   routes by, even to the value it had.
+
+- **An `api` process that holds `admin` and not `web`** no longer loads the plugins, so it refuses
+  with `403`, as an `api` process on its own does, to register an agent client for an account whose
+  primary identity came from a plugin. Give `web` to a process that must take those registrations.
 
 If you write a plugin, see [The manifest](/extend/auth-method-contract/#the-manifest):
 `secretDestinationMembers` replaces the `secretDestination()` hook, and a preset whose client signs

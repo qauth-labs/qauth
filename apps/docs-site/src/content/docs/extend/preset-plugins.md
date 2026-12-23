@@ -62,19 +62,19 @@ against another version, so pin the SDK to the QAuth release you build for.
 The SDK's type is `UpstreamOidcPresetOptions<TConfig>`; `UpstreamOidcPreset` is the same with its
 `contract`.
 
-| Member                     | What it is                                                                                                                                                                                                                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                       | Its AuthMethod id, the admin API's name for it. Never `oidc`, which the generic client holds.                                                                                                                                                                                                     |
-| `type`                     | Its AuthMethod type: the attributes' source, and the route segment of `/upstream/<type>/callback`, the `redirect_uri` to register at the provider. Never one that starts with `oidc_`, the generic client's namespace.                                                                            |
-| `display`                  | Its name, and optionally its icon, on the sign-in pages.                                                                                                                                                                                                                                          |
-| `origins`                  | The `https` origins the provider answers on, one to eight. The issuer and every endpoint, set by hand or discovered, must be on one of them, so the client secret reaches no other host.                                                                                                          |
-| `configSchema`             | A Zod schema of what an admin sets for a realm. Its client secret is a member marked `.meta({ writeOnly: true })`, which the server stores encrypted and never shows.                                                                                                                             |
-| `upstreamConfig`           | A function of the parsed config that makes the client's config, `UpstreamOidcProviderConfig`, at every use.                                                                                                                                                                                       |
-| `secretDestinationMembers` | Optional. The config members that shape the issuer or the token endpoint `upstreamConfig` makes, by path, such as a tenant. A configure that changes one must send the client secret again. `[]` for a provider at one fixed place; without it, a change of any member asks for the secret again. |
-| `clientAssertions`         | Whose client the signer's assertions speak for, as data. Required when the client authenticates with `signed_client_secret` or `private_key_jwt` ([below](#what-a-preset-may-set-beyond-a-realms-provider)).                                                                                      |
-| `responseMembers`          | Optional. Members of the authorization response the callback reads, beside the protocol's own.                                                                                                                                                                                                    |
-| `identityClaims`           | Optional. Claims the identity gets besides the provider's, from those members and the config.                                                                                                                                                                                                     |
-| `attributes`               | Optional. The attributes the claims map to; `UPSTREAM_STANDARD_ATTRIBUTES` unless set.                                                                                                                                                                                                            |
+| Member                     | What it is                                                                                                                                                                                                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                       | Its AuthMethod id, the admin API's name for it. Never `oidc`, which the generic client holds.                                                                                                                                                                                                                                |
+| `type`                     | Its AuthMethod type: the attributes' source, and the route segment of `/upstream/<type>/callback`, the `redirect_uri` to register at the provider. Never one that starts with `oidc_`, the generic client's namespace.                                                                                                       |
+| `display`                  | Its name, and optionally its icon, on the sign-in pages.                                                                                                                                                                                                                                                                     |
+| `origins`                  | The `https` origins the provider answers on, one to eight. The issuer and every endpoint, set by hand or discovered, must be on one of them, so the client secret reaches no other host.                                                                                                                                     |
+| `configSchema`             | A Zod schema of what an admin sets for a realm. Its client secret is a member marked `.meta({ writeOnly: true })`, which the server stores encrypted and never shows.                                                                                                                                                        |
+| `upstreamConfig`           | A function of the parsed config that makes the client's config, `UpstreamOidcProviderConfig`, at every use.                                                                                                                                                                                                                  |
+| `secretDestinationMembers` | Optional. The config members that shape the issuer or the token endpoint `upstreamConfig` makes, by path, such as a tenant. A configure that changes one must send the client secret again. Without it, a change of any member asks for the secret again: the safe default. `[]` promises that no member moves the provider. |
+| `clientAssertions`         | Whose client the signer's assertions speak for, as data. Required when the client authenticates with `signed_client_secret` or `private_key_jwt` ([below](#what-a-preset-may-set-beyond-a-realms-provider)).                                                                                                                 |
+| `responseMembers`          | Optional. Members of the authorization response the callback reads, beside the protocol's own.                                                                                                                                                                                                                               |
+| `identityClaims`           | Optional. Claims the identity gets besides the provider's, from those members and the config.                                                                                                                                                                                                                                |
+| `attributes`               | Optional. The attributes the claims map to; `UPSTREAM_STANDARD_ATTRIBUTES` unless set.                                                                                                                                                                                                                                       |
 
 `UpstreamOidcProviderConfig` is the generic client's config: `issuer`, `clientId`,
 `clientAuthentication`, and optionally `scopes`, `endpoints` set by hand, `responseMode`
@@ -100,8 +100,9 @@ these, which no admin can:
   admin API runs plugin code, so the preset says in `clientAssertions` which config members hold the
   client id and the assertion issuer, and with which algorithm. The admin API reads them from a
   realm's config and stores them beside it, at each configure and enable, and the signer reads them
-  there. They must be what `upstreamConfig` makes: the server refuses a config for which the two
-  differ. No secret is stored and the plugin holds no key. A
+  there. They must be what `upstreamConfig` makes: a config for which the two differ is refused at every
+  sign-in. The admin API reads them as the admin sent them, with the schema's defaults, so give these
+  members no `.trim()` or other transform. No secret is stored and the plugin holds no key. A
   provider that issues the key itself, as Apple does, has it imported into the realm's key store
   ([A provider-issued client-assertion key](/operate/keys/#a-provider-issued-client-assertion-key)).
 
@@ -152,8 +153,9 @@ problem:
   takes every scenario config;
 - `clientAssertions` names the client id, the assertion issuer and the algorithm that `upstreamConfig`
   makes for every scenario config, and none for a config whose client the signer signs nothing for;
-- `secretDestinationMembers`, when set, names each plain string member that moves the issuer or the
-  token endpoint when the kit changes it in a scenario config;
+- `secretDestinationMembers`, when set, names each plain member that moves the issuer or the token
+  endpoint when the kit leaves it out of a scenario config or gives it another value the schema takes.
+  It finds what those values show, so it is no proof that the list is whole;
 - every scenario config passes the schema, and `upstreamConfig` makes a provider config for it whose
   URLs are `https` and on the preset's origins, with a tenant template whose `{tenantid}` is in its
   path;

@@ -945,10 +945,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   process also holds the KEK and every signing key when it runs the `signer`
   role, which configuring a plugin needs. It now reads the package's manifest and
   checks a config against the JSON Schema in it; only a process of the `web` role
-  imports a plugin, and refuses to boot when the code and the manifest differ. A
-  rule a plugin has only in its code, such as a Zod refinement, is no longer
-  checked at the configure: a config that breaks it is stored, and refused at
-  sign-in.
+  imports a plugin, and refuses to boot when the code and the manifest differ in
+  anything but that JSON Schema. A rule a plugin has only in its code, such as a
+  Zod refinement, is no longer checked at the configure: a config that breaks it
+  is stored, and refused at sign-in.
 - **A mailed pass now takes its owner past the send ceiling**
   ([#637], ADR-017 Decisions 5 and 7). A third party who sends an address
   30 codes a day holds it at its per-address send ceiling, so the owner's

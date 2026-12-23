@@ -175,9 +175,11 @@ writeFileSync(
 ```
 
 The process that serves sign-in imports the package and refuses to boot when its
-code and its manifest differ, so build it for every release. A refinement or a
-transform of the config schema is not in its JSON Schema: the admin API does not
-check it, and a sign-in does.
+code and its manifest differ, so build it for every release. The config's JSON
+Schema is the one member it does not compare: with an old one, the admin API
+holds a config to the old schema. A refinement or a transform of the config
+schema is not in its JSON Schema: the admin API does not check it, and a sign-in
+does.
 
 ## Publish it, and what the operator does
 
