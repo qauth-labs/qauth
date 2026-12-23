@@ -507,6 +507,21 @@ describe('the grants map (#498)', () => {
     }
   });
 
+  it('lets the upstream sign-in read the providers’ mappers, and only the admin API write them (#713)', () => {
+    expect(privilegesOf('web', 'upstream_provider_mappers')).toEqual(['SELECT']);
+    expect(privilegesOf('admin', 'upstream_provider_mappers')).toEqual([
+      'SELECT',
+      'INSERT',
+      'UPDATE',
+      'DELETE',
+    ]);
+    for (const role of DATABASE_ROLES.filter(
+      (candidate) => candidate !== 'web' && candidate !== 'admin'
+    )) {
+      expect(privilegesOf(role, 'upstream_provider_mappers'), role).toEqual([]);
+    }
+  });
+
   it('grants EXECUTE only on functions a migration took from PUBLIC', () => {
     const migrations = readdirSync(DRIZZLE_DIR)
       .filter((file) => file.endsWith('.sql'))

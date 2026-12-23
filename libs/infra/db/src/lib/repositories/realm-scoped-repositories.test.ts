@@ -17,6 +17,7 @@ import { createRealmUpstreamProvidersRepository } from './realm-upstream-provide
 import { createRefreshTokensRepository } from './refresh-tokens.repository';
 import { createRolesRepository } from './roles.repository';
 import { createSessionsRepository } from './sessions.repository';
+import { createUpstreamProviderMappersRepository } from './upstream-provider-mappers.repository';
 import { createUserCredentialsRepository } from './user-credentials.repository';
 import { createUserRecoveryCodesRepository } from './user-recovery-codes.repository';
 import { createUserRequiredActionsRepository } from './user-required-actions.repository';
@@ -79,7 +80,15 @@ export function requiredRealmArgument(db: DbClient): void {
   const realmPlugins = createRealmAuthMethodPluginsRepository(db);
   const requiredActions = createUserRequiredActionsRepository(db);
   const upstreamProviders = createRealmUpstreamProvidersRepository(db);
+  const providerMappers = createUpstreamProviderMappersRepository(db);
   const recoveryCodes = createUserRecoveryCodesRepository(db);
+
+  // @ts-expect-error a provider's mappers are those of a realm (#713)
+  void providerMappers.listByProvider({ providerType: 'oidc_google' });
+  // @ts-expect-error a provider's mapper is looked up in a realm (#713)
+  void providerMappers.findById({ providerType: 'oidc_google' }, ID);
+  // @ts-expect-error a provider's mapper is removed in a realm (#713)
+  void providerMappers.delete({ providerType: 'oidc_google' }, ID, 1);
 
   // @ts-expect-error an account's recovery codes are those of a realm (#649)
   void recoveryCodes.status(ID);
@@ -340,6 +349,36 @@ const CALLS: readonly RealmScopedCall[] = [
   [
     'realmUpstreamProviders.delete',
     (db) => createRealmUpstreamProvidersRepository(db).delete(REALM_ID, 'oidc_google'),
+  ],
+  [
+    'upstreamProviderMappers.listByProvider',
+    (db) =>
+      createUpstreamProviderMappersRepository(db).listByProvider(REALM_ID, {
+        providerType: 'oidc_google',
+      }),
+  ],
+  [
+    'upstreamProviderMappers.pageByProvider',
+    (db) =>
+      createUpstreamProviderMappersRepository(db).pageByProvider(
+        REALM_ID,
+        { pluginId: 'corp' },
+        { limit: 2, after: { at: 1, id: OTHER_ID } }
+      ),
+  ],
+  [
+    'upstreamProviderMappers.findById',
+    (db) =>
+      createUpstreamProviderMappersRepository(db).findById(
+        REALM_ID,
+        { providerType: 'oidc_google' },
+        ID
+      ),
+  ],
+  [
+    'upstreamProviderMappers.delete',
+    (db) =>
+      createUpstreamProviderMappersRepository(db).delete(REALM_ID, { pluginId: 'corp' }, ID, 1),
   ],
   ['users.findById', (db) => createUsersRepository(db).findById(REALM_ID, ID)],
   ['users.findByIdOrThrow', (db) => createUsersRepository(db).findByIdOrThrow(REALM_ID, ID)],

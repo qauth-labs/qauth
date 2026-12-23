@@ -1,8 +1,9 @@
-import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, isNotNull, or, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { realmAuthMethodPlugins } from '../schema/auth-method-plugins';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
+import { upstreamProviderMappers } from '../schema/upstream-provider-mappers';
 
 /**
  * Each realm's state of each installed AuthMethod plugin (ADR-019 Decisions
@@ -16,7 +17,10 @@ import { EPOCH_MS_NOW } from '../schema/sql-helpers';
  *
  * Every write names the package and the type of the plugin it writes the
  * state for (#949), and the row records them: the plugin runtime treats a
- * state whose package or type is not the installed plugin's as off.
+ * state whose package or type is not the installed plugin's as off. A write
+ * that changes either also removes the plugin's claim mappers (#713): they
+ * were approved for the provider the earlier package spoke to, and another
+ * package behind the same id inherits none of them.
  */
 
 /**
@@ -116,6 +120,10 @@ export interface RealmAuthMethodPluginsRepository {
    * yet), otherwise the row at that version, raised by one. Answers the
    * written row, or `undefined` when the row is at another version or (for
    * `null`) already exists: the caller answers 412.
+   *
+   * A write under another package or type than the row's removes the
+   * plugin's claim mappers (`upstream_provider_mappers`, #713) first: call it
+   * in a transaction, as the admin API does.
    */
   save(
     realmId: string,
@@ -219,6 +227,28 @@ export function createRealmAuthMethodPluginsRepository(
         return created;
       }
       if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) return undefined;
+      await invoker.delete(upstreamProviderMappers).where(
+        and(
+          eq(upstreamProviderMappers.realmId, realmId),
+          eq(upstreamProviderMappers.pluginId, pluginId),
+          exists(
+            invoker
+              .select({ pluginId: realmAuthMethodPlugins.pluginId })
+              .from(realmAuthMethodPlugins)
+              .where(
+                and(
+                  eq(realmAuthMethodPlugins.realmId, realmId),
+                  eq(realmAuthMethodPlugins.pluginId, pluginId),
+                  eq(realmAuthMethodPlugins.version, expectedVersion),
+                  or(
+                    sql`${realmAuthMethodPlugins.pluginPackage} IS DISTINCT FROM ${values.pluginPackage}`,
+                    sql`${realmAuthMethodPlugins.pluginType} IS DISTINCT FROM ${values.pluginType}`
+                  )
+                )
+              )
+          )
+        )
+      );
       const [updated] = await invoker
         .update(realmAuthMethodPlugins)
         .set({

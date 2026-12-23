@@ -285,6 +285,12 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // Only `admin` writes them: its mapper operations (#704), each a security
   // operation behind an approval.
   token_mappers: { web: S, api: S, admin: SIUD },
+  // The mappers of a realm's upstream providers (#713): the upstream sign-in,
+  // on `web`, reads the ones of the provider a person came back from. Only
+  // `admin` writes them: the operations `upstreamProviders.mappers.*`, each a
+  // security operation behind an approval, and the configure of a plugin
+  // another package takes over, which removes the earlier one's.
+  upstream_provider_mappers: { web: S, admin: SIUD },
   // The admin API reads a realm's attributes for its user list's attribute
   // filter and its read of one account (#1322); it writes none.
   user_attributes: { web: SIU, api: SIU, admin: S },

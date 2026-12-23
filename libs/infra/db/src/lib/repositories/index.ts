@@ -38,6 +38,7 @@ export * from './service-accounts.repository';
 export * from './sessions.repository';
 export * from './ssf-streams.repository';
 export * from './token-mappers.repository';
+export * from './upstream-provider-mappers.repository';
 export * from './user-attributes.repository';
 export * from './user-credentials.repository';
 export * from './user-devices.repository';
