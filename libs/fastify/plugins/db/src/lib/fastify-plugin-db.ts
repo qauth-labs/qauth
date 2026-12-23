@@ -43,6 +43,7 @@ import {
   createSessionsRepository,
   createSsfStreamsRepository,
   createTokenMappersRepository,
+  createUpstreamProviderIconsRepository,
   createUpstreamProviderMappersRepository,
   createUserAttributesRepository,
   createUserCredentialsRepository,
@@ -79,6 +80,7 @@ import {
   type SessionsRepository,
   type SsfStreamsRepository,
   type TokenMappersRepository,
+  type UpstreamProviderIconsRepository,
   type UpstreamProviderMappersRepository,
   type UserAttributesRepository,
   type UserCredentialsRepository,
@@ -312,6 +314,12 @@ declare module 'fastify' {
        */
       upstreamProviderMappers: UpstreamProviderMappersRepository;
       /**
+       * The uploaded icons of each realm's upstream identity providers
+       * (#714): the admin API stores the PNG it re-encoded, and the realm's
+       * origin serves it to the sign-in page by its SHA-256.
+       */
+      upstreamProviderIcons: UpstreamProviderIconsRepository;
+      /**
        * The service accounts of the admin API (ADR-019 Decision 7, #522):
        * the token endpoint reads a client's for every `client_credentials`
        * request, and the admin API reads a caller's on every call. No
@@ -379,6 +387,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   groups: true,
   tokenMappers: true,
   upstreamProviderMappers: true,
+  upstreamProviderIcons: true,
   serviceAccounts: true,
   webhookSubscriptions: true,
 };
@@ -503,6 +512,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       groups: () => createGroupsRepository(database.db),
       tokenMappers: () => createTokenMappersRepository(database.db),
       upstreamProviderMappers: () => createUpstreamProviderMappersRepository(database.db),
+      upstreamProviderIcons: () => createUpstreamProviderIconsRepository(database.db),
       serviceAccounts: () => createServiceAccountsRepository(database.db),
       webhookSubscriptions: () => createWebhookSubscriptionsRepository(database.db),
     };
