@@ -116,6 +116,8 @@ export const keycloakCommand: Command = {
     '  --strict        exit 5 when a line of the report is unsupported or needs-operator',
     '',
     'realm.json states every realm policy, so read qauth realm diff before you import it.',
+    'Import it without --prune: that would delete from the realm what the report says is',
+    'not in the file.',
   ].join('\n'),
 
   async run(args, runtime) {

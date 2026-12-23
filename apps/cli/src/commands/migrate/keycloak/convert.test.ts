@@ -777,6 +777,11 @@ describe('the report', () => {
     }
   });
 
+  it('says to import the file without --prune, since it leaves out what was not converted', async () => {
+    const { report } = await convert({});
+    expect(renderReportMarkdown(report)).toContain('Import it without `--prune`');
+  });
+
   it('shows a name of the export as text: it cannot end its cell, its line or its code span', async () => {
     const clientId = 'a`b|c\n## Realm \u001b[31m<img src=x>';
     const { report } = await convert({

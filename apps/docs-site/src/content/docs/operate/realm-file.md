@@ -359,8 +359,12 @@ file of its own: the `policies` first, then the `clients`, then the `scopes`,
 then the `roles`, then the `groups`, then the `mappers`, since a client role
 needs its client, a group needs its roles, and a mapper needs its client or its
 scope. Some twenty clients or groups fill an approval, so split a longer section
-over several files too. Leave out `--prune` then: it deletes what the file at
-hand leaves out, which the other files hold.
+over several files too.
+
+**Import a converted file without `--prune`.** That deletes what the realm has
+and the file leaves out, with a group's members and a role's holders. A
+converted file leaves out whatever the report says is not in it, and a part
+leaves out what the other parts hold.
 
 ### Roles and groups
 

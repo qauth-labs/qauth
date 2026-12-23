@@ -91,9 +91,8 @@ const SAME_NAME = `Another group comes to the same name in QAuth, since a \`${PA
 
 const TOO_MANY_ROLES = `With each composite taken apart it carries more than ${GROUP_ROLES_MAX} roles, the most a QAuth group takes. Split it in Keycloak and convert again. Until then nobody gets its roles.`;
 
-/** The values of a group that an import may be refused for, and what to do about each. */
+/** The values of a group, beside its description, that an import may be refused for, and what to do about each. */
 const TOO_LONG_TO_APPROVE = Object.freeze({
-  description: 'Shorten its description in realm.json.',
   attributes: 'Shorten its attributes in realm.json, or leave out the ones no app needs.',
   roles:
     'Leave out some of its roles in realm.json, and give the group those in QAuth’s admin console after the import.',
@@ -135,20 +134,31 @@ function descriptionOf(
 ): { description?: string } {
   const given = filled(text);
   if (given === undefined) return {};
-  if (holdsSecret(given, secrets)) {
+  const description = cut(given.trim().replace(/\s+/g, ' '), ROLE_DESCRIPTION_MAX_LENGTH).trimEnd();
+  // As one line it may hold a secret that a line break parts in the export.
+  if ([given, description].some((written) => holdsSecret(written, secrets))) {
     add({ status: 'dropped', detail: HOLDS_SECRET }, '.description');
     return {};
   }
-  const description = cut(given.trim().replace(/\s+/g, ' '), ROLE_DESCRIPTION_MAX_LENGTH).trimEnd();
   if (!roleDescriptionSchema.safeParse(description).success) {
     add({ status: 'dropped', detail: 'It holds characters that show as nothing.' }, '.description');
     return {};
   }
-  if (description !== given) {
+  const refused = !fitsApprovalLine(`description: ${JSON.stringify(description)}`);
+  if (refused || description !== given) {
     add(
       {
-        status: 'changed',
-        detail: `Written as one line of at most ${ROLE_DESCRIPTION_MAX_LENGTH} characters.`,
+        status: refused ? 'needs-operator' : 'changed',
+        detail: [
+          ...(refused
+            ? [
+                'The server refuses an import that needs an approval with it, since an approver must be shown each value whole and this one is too long for that. Shorten it in realm.json.',
+              ]
+            : []),
+          ...(description === given
+            ? []
+            : [`Written as one line of at most ${ROLE_DESCRIPTION_MAX_LENGTH} characters.`]),
+        ].join(' '),
       },
       '.description'
     );
@@ -187,7 +197,7 @@ const carriedRoles = ({ carried }: RoleExpansion): RoleReference[] =>
  * a group needs an approval, which shows the approver each value whole.
  */
 function approvalProblems(entry: RealmFileGroup): string[] {
-  const long = (['description', 'attributes', 'roles'] as const).filter(
+  const long = (['attributes', 'roles'] as const).filter(
     (member) =>
       entry[member] !== undefined &&
       !fitsApprovalLine(`${member}: ${JSON.stringify(entry[member])}`)
