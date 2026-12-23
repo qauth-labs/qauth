@@ -1,0 +1,1734 @@
+# core.authorization bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the
+# binding schema, so it adds nothing to bindings-baseline.sarif. Nothing replays it yet, and three things come first:
+#
+# - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
+#   issuer; `issuer`, the same address, which the Interaction API takes answers from; and `databaseUrl` and `cacheUrl`,
+#   how a command reaches the server's stores.
+# - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, turns
+#   sign-up on in the realm (accounts.allowSignUp), and sets AUTHORIZE_RATE_LIMIT to `authorizeRateLimit` below,
+#   LOGIN_RATE_LIMIT above the walks' sign-ins, DPOP_ENABLED=true and WEBAUTHN_ENABLED=false, its default.
+# - The flow has a ui.yaml: the four pages of the error page. delurio replays a flow over HTTP when it has no screen
+#   and refuses one with screens whose scenarios `open` no page, so the replay needs that rule lifted for a flow with
+#   both, or the pages moved to a flow of their own.
+#
+# What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
+# A scenario changes a request by `vars` where its walk goes on to the Interaction API, since `request` is merged over
+# every request of the walk. A client's row and the realm's policies are changed by SQL where the seed manifest has no
+# member for it, and changed back in the teardown; the server keeps a realm it read for 30 seconds, so such a scenario
+# waits. An answer is sent as JSON, so the exits a form post reaches by the leave page (#619) are held in
+# their JSON form.
+#
+# Not bound: the failures of the stores (FAIL.server), a request over the interaction's 16 KiB (FAIL.tooLarge), and the
+# two races at the mint (FAIL.sessionEnded, FAIL.consentWithdrawn). apps/auth-server's integration tests hold them.
+schema: delurio-graph/0
+kind: binding
+flow: core.authorization
+extends: ../../../bindings/server.binding.yaml # written by #565
+
+vars:
+  # the request, by its client: graphs/fixtures/seed-manifest.json has each one
+  client: consent-web
+  redirectUri: https://consent-web.example/callback
+  scope: openid profile
+  pkce:
+    # a throwaway pair, for replays only: the challenge is the S256 of the verifier
+    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
+    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
+  # the password of every account of graphs/fixtures/users.sql: a throwaway, for replays only
+  password: replay-sign-in-throwaway-2026
+  authorizeRateLimit: 1000
+  meanwhile: SELECT 1
+  # what a scenario's setup and teardown write, in the realm master, the fixtures' own
+  sql:
+    consent: >-
+      INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
+      SELECT '0199fa20-5e1a-7000-8000-000000000001', c.id, c.realm_id, '["openid", "profile"]'
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master' WHERE c.client_id = 'consent-web'
+      ON CONFLICT (user_id, oauth_client_id) WHERE revoked_at IS NULL DO NOTHING
+    noConsent: DELETE FROM oauth_consents WHERE user_id = '0199fa20-5e1a-7000-8000-000000000001'
+    selfService: UPDATE oauth_clients SET provisioned_by_operator = false WHERE client_id = 'consent-web'
+    provisioned: UPDATE oauth_clients SET provisioned_by_operator = true WHERE client_id = 'consent-web'
+    unshowableScope: UPDATE oauth_clients SET scopes = scopes || '["notes<read"]' WHERE client_id = 'consent-web'
+    showableScopes: UPDATE oauth_clients SET scopes = scopes - 'notes<read' WHERE client_id = 'consent-web'
+    longAudience: >-
+      UPDATE oauth_clients
+      SET audience = (SELECT jsonb_agg('https://api-' || n || '.example/') FROM generate_series(1, 21) AS n)
+      WHERE client_id = 'consent-web'
+    noAudience: UPDATE oauth_clients SET audience = NULL WHERE client_id = 'consent-web'
+    disabled: UPDATE oauth_clients SET enabled = false WHERE client_id = 'consent-disabled'
+    enabled: UPDATE oauth_clients SET enabled = true WHERE client_id = 'consent-disabled'
+    developmentConsent: >-
+      INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
+      SELECT '0199fa20-5e1a-7000-8000-000000000001', c.id, c.realm_id, '["openid", "profile", "write:notes"]'
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
+      WHERE c.client_id = 'consent-development'
+      ON CONFLICT (user_id, oauth_client_id) WHERE revoked_at IS NULL DO NOTHING
+    development: >-
+      WITH client AS (UPDATE oauth_clients SET environment = 'development' WHERE client_id = 'consent-development')
+      UPDATE realms SET max_environment_laxity = 'development' WHERE name = 'master'
+    production: >-
+      WITH client AS (UPDATE oauth_clients SET environment = 'production' WHERE client_id = 'consent-development')
+      UPDATE realms SET max_environment_laxity = 'production' WHERE name = 'master'
+    errorPage: >-
+      UPDATE realms SET policies = jsonb_set(policies, ARRAY['ceremonyApp', 'errorPage'], '"/ui/error"')
+      WHERE name = 'master'
+    noErrorPage: >-
+      UPDATE realms SET policies = jsonb_set(policies, ARRAY['ceremonyApp', 'errorPage'], 'null') WHERE name = 'master'
+    signUpOff: >-
+      UPDATE realms SET policies = jsonb_set(policies, ARRAY['accounts', 'allowSignUp'], 'false') WHERE name = 'master'
+    signUpOn: >-
+      UPDATE realms SET policies = jsonb_set(policies, ARRAY['accounts', 'allowSignUp'], 'true') WHERE name = 'master'
+    moved: UPDATE oauth_clients SET redirect_uris = '["https://moved.example/callback"]' WHERE client_id = 'consent-web'
+    movedBack: >-
+      UPDATE oauth_clients SET redirect_uris = '["https://consent-web.example/callback"]'
+      WHERE client_id = 'consent-web'
+
+accounts:
+  verified: { email: verified@sign-in.example } # enabled, address confirmed (graphs/fixtures/users.sql)
+
+signIn:
+  # by the sign-in of an authorization request, whose own end, a code or the consent page, is left alone
+  - request:
+      url: /oauth/authorize
+      query:
+        response_type: code
+        client_id: '{client}'
+        redirect_uri: '{redirectUri}'
+        scope: '{scope}'
+        state: replay-state
+        code_challenge: '{pkce.challenge}'
+        code_challenge_method: S256
+    keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
+  - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+    keep: { interaction: stdout }
+  - request: { url: '/interaction/v1-rc.0/{interaction}' }
+    keep: { csrf: body.csrf }
+  - request:
+      method: POST
+      url: '/interaction/v1-rc.0/{interaction}/answer'
+      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+      json:
+        { type: 'urn:qauth:ia:identifier:v1-rc.0', csrf: '{csrf}', login_hint: '{account.email}' }
+  - request: { url: '/interaction/v1-rc.0/{interaction}' }
+    keep: { csrf: body.csrf }
+  - request:
+      method: POST
+      url: '/interaction/v1-rc.0/{interaction}/answer'
+      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+      json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
+
+events:
+  AUTHORIZE:
+    - request:
+        url: /oauth/authorize
+        query:
+          response_type: code
+          client_id: '{client}'
+          redirect_uri: '{redirectUri}'
+          scope: '{scope}'
+          state: replay-state
+          code_challenge: '{pkce.challenge}'
+          code_challenge_method: S256
+      keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
+  FINISH:
+    # the answers of the identifier and the password step, as the ceremony app sends them; the last one finishes
+    - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+      keep: { interaction: stdout }
+    - request: { url: '/interaction/v1-rc.0/{interaction}' }
+      keep: { csrf: body.csrf }
+    - request:
+        method: POST
+        url: '/interaction/v1-rc.0/{interaction}/answer'
+        headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+        json:
+          { type: 'urn:qauth:ia:identifier:v1-rc.0', csrf: '{csrf}', login_hint: '{account.email}' }
+    - request: { url: '/interaction/v1-rc.0/{interaction}' }
+      keep: { csrf: body.csrf }
+    - request:
+        method: POST
+        url: '/interaction/v1-rc.0/{interaction}/answer'
+        headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+        json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
+      keep: { page: body.location }
+  ANSWER:
+    - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+      keep: { interaction: stdout }
+    - request: { url: '/interaction/v1-rc.0/{interaction}' }
+      keep: { csrf: body.csrf }
+    - request:
+        method: POST
+        url: '/interaction/v1-rc.0/{interaction}/answer'
+        headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+        json:
+          {
+            type: 'urn:qauth:ia:consent:v1-rc.0',
+            csrf: '{csrf}',
+            decision: 'allow',
+            remember: true,
+          }
+  CANCEL:
+    - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+      keep: { interaction: stdout }
+    - request: { url: '/interaction/v1-rc.0/{interaction}' }
+      keep: { csrf: body.csrf }
+    - request:
+        method: POST
+        url: '/interaction/v1-rc.0/{interaction}/cancel'
+        headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+        json: { csrf: '{csrf}' }
+  REPLAY:
+    # a read of the interaction the scenario's setup cancelled
+    - request: { url: '/interaction/v1-rc.0/{interaction}' }
+
+states:
+  # what flow.yaml says in words, as a value the answer is held to
+  atSignInCeremony:
+    before:
+      # what a scenario changes while the person signs in: nothing, unless its vars say so
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{meanwhile}']
+    response:
+      status: 302
+      headers:
+        Location: '/^\/ui\/interaction\/[A-Za-z0-9_-]+$/'
+        Set-Cookie: '/__Host-qauth_flow=/'
+      body: ''
+  atConsentCeremony:
+    response:
+      status: 302
+      headers:
+        Location: '/^\/ui\/interaction\/[A-Za-z0-9_-]+$/'
+        Set-Cookie: '/__Host-qauth_flow=/'
+      body: ''
+  atRegistrationCeremony:
+    response:
+      status: 302
+      headers:
+        Location: '/^\/ui\/interaction\/[A-Za-z0-9_-]+$/'
+        Set-Cookie: '/__Host-qauth_flow=/'
+      body: ''
+  code_issued:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*code=[A-Za-z0-9_-]+)(?=.*state=replay-state)(?=.*iss=)/'
+  code_issued.after_sign_in:
+    response:
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Set-Cookie: '/__Host-qauth_session=/'
+      body:
+        result: redirect
+        location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*code=[A-Za-z0-9_-]+)(?=.*state=replay-state)(?=.*iss=)/'
+  access_denied.cancelled:
+    response:
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Set-Cookie: '/__Host-qauth_flow=/'
+      body:
+        result: redirect
+        location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=access_denied(&|$))(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_scope.agent_scope_mode_exceeded_after_sign_in:
+    response:
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        result: redirect
+        location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  interaction_expired.finished:
+    response:
+      body: { trace_id: '/^.+$/' }
+  invalid_request.client_changed:
+    response:
+      body: { trace_id: '/^.+$/' }
+  unauthorized_client.client_changed:
+    response:
+      body: { trace_id: '/^.+$/' }
+  invalid_request.malformed_dpop_jkt:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_target.resource_not_approved:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_target.resource_not_listed:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_target.algorithm_conflict:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_request.create_without_openid:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  unauthorized_client.registration_not_allowed:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=unauthorized_client(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_request.create_with_max_age:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  login_required.no_session:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+        Set-Cookie: '/__Host-qauth_session=;.*Max-Age=0/'
+  login_required.no_session_shown:
+    response:
+      body: '/Sign-in not completed/'
+  login_required.hint_not_signed_in:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  login_required.hinted_account:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  account_selection_required.several_accounts:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=account_selection_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_scope.agent_scope_mode_exceeded:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_target.unlisted_reserved_audience:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  login_required.fresh_login:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=login_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  consent_required.prompt_none:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=consent_required(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_scope.consent_not_shown:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_scope(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_target.consent_not_shown:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_target(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+  invalid_request.malformed_body:
+    response:
+      body: { error_description: '/^Body is not valid JSON/' }
+  invalid_request.schema:
+    response:
+      body: { error_description: '/^\/(client_id|redirect_uri|code_challenge): /' }
+  too_many_requests.authorize_limit:
+    response:
+      headers: { Retry-After: '/^[0-9]+$/' }
+      body: { error_description: '/^Rate limit exceeded, retry in .+$/' }
+  authorization_refused.error_page_client:
+    response:
+      headers:
+        Location: '/^https?:\/\/[^\/]+\/ui\/error\?code=authorization_refused&trace_id=[^&]+&reason=client$/'
+  authorization_refused.error_page_request:
+    response:
+      headers:
+        Location: '/^https?:\/\/[^\/]+\/ui\/error\?code=authorization_refused&trace_id=[^&]+&reason=request$/'
+  authorization_refused.error_page_schema:
+    response:
+      headers:
+        Location: '/^https?:\/\/[^\/]+\/ui\/error\?code=authorization_refused&trace_id=[^&]+&reason=request$/'
+  invalid_request.registration_not_offered:
+    response:
+      headers:
+        Location: '/^https?:\/\/[a-z0-9.-]+\/callback\?(?=.*error=invalid_request(&|$))(?=.*error_description=)(?=.*state=replay-state)(?=.*iss=)/'
+
+scenarios:
+  signedOut:
+    # the main story: no session, and a consent from before that covers the scopes. The person signs in, and the
+    # client gets its code; or cancels, and it gets access_denied
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+    walks:
+      - [AUTHORIZE, FINISH]
+      - [AUTHORIZE, CANCEL]
+
+  finishedInteraction:
+    # an interaction of the request that is over: read again, it answers as one that never was
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    setup:
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: '{client}'
+            redirect_uri: '{redirectUri}'
+            scope: '{scope}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/cancel'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json: { csrf: '{csrf}' }
+    walks: [[REPLAY]]
+
+  signedIn:
+    # a live session and a consent that covers the scopes: the code, with no page
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+    walks: [[AUTHORIZE]]
+
+  signedInByPost:
+    # the same request as a form post (RFC 6749 §3.1): the server reads the form, and the query the event sends beside
+    # it counts for nothing
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+    request:
+      method: POST
+      form:
+        response_type: code
+        client_id: '{client}'
+        redirect_uri: '{redirectUri}'
+        scope: '{scope}'
+        state: replay-state
+        code_challenge: '{pkce.challenge}'
+        code_challenge_method: S256
+    walks: [[AUTHORIZE]]
+
+  firstConsent:
+    # a live session and no consent: the consent page, where the person answers or cancels
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: missing
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noConsent}']
+    walks:
+      - [AUTHORIZE, ANSWER]
+      - [AUTHORIZE, CANCEL]
+
+  signedOutFirstConsent:
+    # no session and no consent: the sign-in, and then the consent page
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: missing
+      since: unchanged
+      finishSession: live
+    skip: >-
+      the answer that leads on to the consent page is a 200 with the address in its body, where the endpoint's own is a 302
+      with a Location: a binding holds one state to one form of its answer, and firstConsent holds the 302
+
+  staleSession:
+    # a live session older than the request takes: the person signs in again
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: freshLogin
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - run: [sleep, '3'] # the session is now older than max_age
+    request:
+      query:
+        max_age: '1'
+    walks: [[AUTHORIZE]]
+
+  silentSignedIn:
+    # prompt=none, and nothing to ask: the code
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: true
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+    request:
+      query:
+        prompt: none
+    walks: [[AUTHORIZE]]
+
+  silentUnusableCookie:
+    # prompt=none, and a session cookie that does not verify: it is cleared, and nobody is signed in
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: unusable
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: true
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    request:
+      query: { prompt: none }
+      headers: { Cookie: '__Host-qauth_session=not-a-session' }
+    walks: [[AUTHORIZE]]
+
+  silentSignedOutSelfService:
+    # the same with no cookie, for a client no operator provisioned: the error is shown, not redirected (RFC 9700
+    # §4.11.2)
+    given:
+      gate: open
+      provisioning: selfService
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: true
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.selfService}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.provisioned}']
+    request:
+      query:
+        prompt: none
+    walks: [[AUTHORIZE]]
+
+  silentStaleSession:
+    # prompt=none, and a session older than the request takes
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: true
+      create: absent
+      stepUp: freshLogin
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - run: [sleep, '3']
+    request:
+      query:
+        prompt: none
+        max_age: '1'
+    walks: [[AUTHORIZE]]
+
+  silentFirstConsent:
+    # prompt=none, and no consent
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: true
+      create: absent
+      stepUp: satisfied
+      consent: missing
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noConsent}']
+    request:
+      query:
+        prompt: none
+    walks: [[AUTHORIZE]]
+
+  malformedCookie:
+    # a session cookie that is not percent-encoding: the cookie reader fails
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: malformedCookie
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    request:
+      headers: { Cookie: '__Host-qauth_session=%zz' }
+    walks: [[AUTHORIZE]]
+
+  hintOfAnotherAccount:
+    # a hint of an account the browser is not signed in to: a sign-in, beside the session it has
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: hintUnmatched
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+    request:
+      query:
+        login_hint: nobody@sign-in.example
+    walks: [[AUTHORIZE]]
+
+  silentHintOfAnotherAccount:
+    # the same under prompt=none: login_required
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: hintUnmatched
+      refusal: none
+      resources: inForce
+      promptNone: true
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+    request:
+      query:
+        prompt: none
+        login_hint: nobody@sign-in.example
+    walks: [[AUTHORIZE]]
+
+  silentHintWithoutConsent:
+    # a hint of the signed-in account under prompt=none, with no consent: the same login_required, not
+    # consent_required, so that a hint tells a client nothing of who is signed in
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: hinted
+      refusal: none
+      resources: inForce
+      promptNone: true
+      create: absent
+      stepUp: satisfied
+      consent: missing
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noConsent}']
+    request:
+      query:
+        prompt: none
+        login_hint: '{account.email}'
+    walks: [[AUTHORIZE]]
+
+  silentTwoAccounts:
+    # a browser signed in to two accounts, prompt=none and no hint: no page may ask which. The second account signs in
+    # as "Use another account" does
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: several
+      refusal: none
+      resources: inForce
+      promptNone: true
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - request:
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: '{client}'
+            redirect_uri: '{redirectUri}'
+            scope: '{scope}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+            prompt: select_account
+        keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json: { type: 'urn:qauth:ia:identifier:v1-rc.0', csrf: '{csrf}' }
+        keep: { page: body.location }
+      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
+        keep: { interaction: stdout }
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json:
+            type: 'urn:qauth:ia:identifier:v1-rc.0'
+            csrf: '{csrf}'
+            login_hint: 'lockout@sign-in.example'
+      - request: { url: '/interaction/v1-rc.0/{interaction}' }
+        keep: { csrf: body.csrf }
+      - request:
+          method: POST
+          url: '/interaction/v1-rc.0/{interaction}/answer'
+          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
+          json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
+    request:
+      query:
+        prompt: none
+    walks: [[AUTHORIZE]]
+
+  agentAboveCap:
+    # an agent client's scope above its mode cap (readonly), from a signed-in browser
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: overAgentCap
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    vars:
+      client: consent-agent
+      redirectUri: https://consent-agent.example/callback
+      scope: openid agent:exec
+    walks: [[AUTHORIZE]]
+
+  agentAboveCapAfterSignIn:
+    # the same, found once the person signed in: the error goes to the client from the answer
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: overAgentCap
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    vars:
+      client: consent-agent
+      redirectUri: https://consent-agent.example/callback
+      scope: openid agent:exec
+    walks: [[AUTHORIZE, FINISH]]
+
+  unlistedAudience:
+    # a resource that is a QAuth API audience the client does not list
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: unlistedAudience
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    request:
+      query:
+        resource: urn:qauth:aud:developer:v1-rc.0
+    walks: [[AUTHORIZE]]
+
+  unshowableScope:
+    # a scope the client holds and the consent step cannot show
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: unshowableScopes
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: missing
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    vars:
+      scope: 'openid notes<read'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noConsent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unshowableScope}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.showableScopes}']
+    walks: [[AUTHORIZE]]
+
+  unshowableAudience:
+    # a request that names no resource, of a client whose audience is longer than the consent step's list
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: unshowableResources
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: missing
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noConsent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.longAudience}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAudience}']
+    walks: [[AUTHORIZE]]
+
+  unknownHost:
+    # a host that names no realm
+    given:
+      gate: unknownHost
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    request:
+      headers: { Host: nobody.invalid }
+    walks: [[AUTHORIZE]]
+
+  overTheLimit:
+    # an address that has used up its requests; the cache is emptied after, so that the next walk starts with its own
+    given:
+      gate: rateLimited
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    setup:
+      - request: { url: /oauth/authorize }
+        repeat: '{authorizeRateLimit}'
+    teardown:
+      - run: [valkey-cli, -u, '{cacheUrl}', FLUSHDB]
+    walks: [[AUTHORIZE]]
+
+  otherMediaType:
+    # a body that is neither a form nor JSON
+    given:
+      gate: mediaUnsupported
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    request:
+      method: POST
+      headers: { Content-Type: text/xml }
+      body: <authorize/>
+    walks: [[AUTHORIZE]]
+
+  bodyTooLarge:
+    # a form over 128 KiB
+    given:
+      gate: bodyTooLarge
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    setup:
+      - run: [node, --eval, "process.stdout.write('a'.repeat(128 * 1024 + 1))"]
+        keep: { overTheBound: stdout }
+    request:
+      method: POST
+      form: { state: '{overTheBound}' }
+    walks: [[AUTHORIZE]]
+
+  malformedBody:
+    # a JSON body that does not parse
+    given:
+      gate: bodyMalformed
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    request:
+      method: POST
+      headers: { Content-Type: application/json }
+      body: '['
+    walks: [[AUTHORIZE]]
+
+  noRedirectUri:
+    # a request with no redirect_uri
+    given:
+      gate: invalidTarget
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    request:
+      query:
+        redirect_uri: null
+    walks: [[AUTHORIZE]]
+
+  noPkceUnknownClient:
+    # a request with no code_challenge, of a client the realm does not know: the schema refuses it first
+    given:
+      gate: invalidInputUnknownClient
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: nobody
+    request:
+      query:
+        code_challenge: null
+    walks: [[AUTHORIZE]]
+
+  noPkceOtherRedirect:
+    # a request with no code_challenge, to a redirect URI that is not the client's
+    given:
+      gate: invalidInputRefusedRedirect
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      redirectUri: https://elsewhere.example/callback
+    request:
+      query:
+        code_challenge: null
+    walks: [[AUTHORIZE]]
+
+  noPkce:
+    # a request with no code_challenge, of a client that checks out: PKCE is mandatory
+    given:
+      gate: invalidInput
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    request:
+      query:
+        code_challenge: null
+    walks: [[AUTHORIZE]]
+
+  unknownClient:
+    # a client the realm does not know
+    given:
+      gate: unknownClient
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: nobody
+    walks: [[AUTHORIZE]]
+
+  refusedDocument:
+    # a metadata document URL that is a protected resource of the realm, which is refused before any fetch
+    given:
+      gate: refusedDocument
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: https://authorization-withheld.example/mcp
+    walks: [[AUTHORIZE]]
+
+  unavailableDocument:
+    # a metadata document whose host does not resolve
+    given:
+      gate: unavailableDocument
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: https://authorization-document.invalid/client.json
+    walks: [[AUTHORIZE]]
+
+  otherRedirect:
+    # a redirect URI the client did not register
+    given:
+      gate: unregisteredRedirect
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      redirectUri: https://elsewhere.example/callback
+    walks: [[AUTHORIZE]]
+
+  plainHttpRedirect:
+    # a registered redirect URI no environment permits
+    given:
+      gate: unpermittedRedirect
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: consent-plain-http
+      redirectUri: http://consent-plain-http.example/callback
+    walks: [[AUTHORIZE]]
+
+  disabledClient:
+    # a client the operator disabled
+    given:
+      gate: disabledClient
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: consent-disabled
+      redirectUri: https://consent-disabled.example/callback
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.disabled}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.enabled}']
+    walks: [[AUTHORIZE]]
+
+  noCodeGrant:
+    # a client not registered for the authorization_code grant
+    given:
+      gate: noCodeGrant
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: authorization-no-code-grant
+      redirectUri: https://authorization-no-code-grant.example/callback
+    walks: [[AUTHORIZE]]
+
+  noCodeResponse:
+    # a client not registered for the code response type
+    given:
+      gate: noCodeResponse
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: authorization-no-code-response
+      redirectUri: https://authorization-no-code-response.example/callback
+    walks: [[AUTHORIZE]]
+
+  malformedDpopJkt:
+    # a dpop_jkt that is no thumbprint
+    given:
+      gate: malformedDpopJkt
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    request:
+      query:
+        dpop_jkt: not-a-thumbprint
+    walks: [[AUTHORIZE]]
+
+  withheldResource:
+    # a resource registered in the realm and not approved
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: withheld
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    request:
+      query:
+        resource: https://authorization-withheld.example/mcp
+    walks: [[AUTHORIZE]]
+
+  unlistedResource:
+    # a resource with a signing algorithm of its own, which the client's audience does not list
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: unlisted
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    request:
+      query:
+        resource: https://authorization-rs256.example/mcp
+    walks: [[AUTHORIZE]]
+
+  conflictingResources:
+    # two resources with two signing algorithms, of a client whose audience lists both
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: conflicting
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    vars:
+      client: authorization-resources
+      redirectUri: https://authorization-resources.example/callback
+    request:
+      query:
+        resource:
+          [https://authorization-rs256.example/mcp, https://authorization-ml-dsa.example/mcp]
+    walks: [[AUTHORIZE]]
+
+  createWithoutOpenid:
+    # prompt=create without the openid scope
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: withoutOpenid
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: authorization-sign-up
+      redirectUri: https://authorization-sign-up.example/callback
+      scope: profile
+    request:
+      query:
+        prompt: create
+    walks: [[AUTHORIZE]]
+
+  createNotAllowed:
+    # prompt=create of a client whose hosted_flows name no registration
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: clientNotAllowed
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    request:
+      query:
+        prompt: create
+    walks: [[AUTHORIZE]]
+
+  createWithMaxAge:
+    # prompt=create with max_age, which a registration never meets
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: withMaxAge
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: authorization-sign-up
+      redirectUri: https://authorization-sign-up.example/callback
+    request:
+      query:
+        prompt: create
+        max_age: '60'
+    walks: [[AUTHORIZE]]
+
+  createAllowed:
+    # prompt=create where the realm and the client allow it: the registration page
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: allowed
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: authorization-sign-up
+      redirectUri: https://authorization-sign-up.example/callback
+    request:
+      query:
+        prompt: create
+    walks: [[AUTHORIZE]]
+
+  clientMovedMeanwhile:
+    # the client gives its redirect URI up while the person signs in: nothing goes to it
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: clientGone
+      finishSession: live
+    as: verified
+    vars:
+      meanwhile: '{sql.moved}'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.movedBack}']
+    walks:
+      - [AUTHORIZE, FINISH]
+
+  clientDisabledMeanwhile:
+    # the client is disabled while the person signs in
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: clientUnusable
+      finishSession: live
+    as: verified
+    vars:
+      client: consent-disabled
+      redirectUri: https://consent-disabled.example/callback
+      scope: openid
+      meanwhile: '{sql.disabled}'
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.enabled}']
+    walks:
+      - [AUTHORIZE, CANCEL]
+
+  developmentClient:
+    # a development client, in a realm whose ceiling permits one, asks for a dangerous scope from a session over two
+    # minutes old: no fresh sign-in is asked for (ADR-008 §5), and the code is issued
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: live
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    as: verified
+    signIn: true
+    vars:
+      client: consent-development
+      redirectUri: https://consent-development.example/callback
+      scope: openid profile write:notes
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.developmentConsent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.development}']
+      - run: [sleep, '121'] # the server keeps its realms for 30 seconds, and a sign-in is fresh for two minutes
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.production}']
+      - run: [sleep, '31'] # the server keeps its realms for 30 seconds
+    walks: [[AUTHORIZE]]
+
+  createNotOffered:
+    # prompt=create in a realm that offers no sign-up
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: notOffered
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: authorization-sign-up
+      redirectUri: https://authorization-sign-up.example/callback
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.signUpOff}']
+      - run: [sleep, '31'] # the server keeps its realms for 30 seconds
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.signUpOn}']
+      - run: [sleep, '31'] # the server keeps its realms for 30 seconds
+    request:
+      query:
+        prompt: create
+    walks: [[AUTHORIZE]]
+
+  unknownClientErrorPage:
+    # unknownClient, in a realm that names its error page: the page says it, in place of the JSON
+    given:
+      gate: unknownClient
+      provisioning: operator
+      errorPage: named
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      client: nobody
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.errorPage}']
+      - run: [sleep, '31'] # the server keeps its realms for 30 seconds
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noErrorPage}']
+      - run: [sleep, '31'] # the server keeps its realms for 30 seconds
+    walks: [[AUTHORIZE]]
+
+  noPkceOtherRedirectErrorPage:
+    # noPkceOtherRedirect, in such a realm: the client and its redirect URI are checked for what the page may say
+    given:
+      gate: invalidInputRefusedRedirect
+      provisioning: operator
+      errorPage: named
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    vars:
+      redirectUri: https://elsewhere.example/callback
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.errorPage}']
+      - run: [sleep, '31'] # the server keeps its realms for 30 seconds
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noErrorPage}']
+      - run: [sleep, '31'] # the server keeps its realms for 30 seconds
+    request:
+      query:
+        code_challenge: null
+    walks: [[AUTHORIZE]]
+
+  noRedirectUriErrorPage:
+    # noRedirectUri, in such a realm
+    given:
+      gate: invalidTarget
+      provisioning: operator
+      errorPage: named
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: live
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.errorPage}']
+      - run: [sleep, '31'] # the server keeps its realms for 30 seconds
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noErrorPage}']
+      - run: [sleep, '31'] # the server keeps its realms for 30 seconds
+    request:
+      query:
+        redirect_uri: null
+    walks: [[AUTHORIZE]]
+
+  dpopSwitchedOnMeanwhile:
+    # DPoP is switched on, or a resource loses its approval, while the person signs in
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: dpopRefused
+      finishSession: live
+    skip: >-
+      DPoP is a setting of the server, read at its start; and a request that names a resource at its start cannot be given
+      one for this walk alone, as a scenario's request is merged over the answers' requests too
+
+  sessionEndedAtTheFinish:
+    # the session ends between the finish of the interaction and the decision
+    given:
+      gate: open
+      provisioning: operator
+      errorPage: none
+      session: none
+      account: settled
+      refusal: none
+      resources: inForce
+      promptNone: false
+      create: absent
+      stepUp: satisfied
+      consent: covers
+      since: unchanged
+      finishSession: unusable
+    skip: a race inside one request of the server, which no request from outside can time
