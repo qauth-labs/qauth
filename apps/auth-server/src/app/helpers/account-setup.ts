@@ -568,7 +568,18 @@ export async function decideAccountSetup(
   }
   const again = async (refusal: StepRefusal, reason: string): Promise<InteractionDecision> => {
     request.log.info({ realmId: realm.id, reason }, 'an account set-up answer was refused');
-    const next = await setupStep(fastify, deps, realm, held, refusal);
+    // The step again offers what it was answered with, and the other method
+    // while the realm still allows it (#1504).
+    const other =
+      password === undefined
+        ? await signInMethodAllowed(fastify, realm.id, 'password')
+        : await passkeysAllowed(fastify, realm.id);
+    const offered: AccountSetupRequest = other
+      ? held
+      : password === undefined
+        ? { ...held, address: undefined }
+        : { ...held, ceremony: undefined };
+    const next = await setupStep(fastify, deps, realm, offered, refusal);
     return { kind: 'step', step: next.step, personal: next.personal };
   };
   const finish = async (

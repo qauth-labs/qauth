@@ -309,6 +309,33 @@ describe('removeCredential (#844)', () => {
     ).toEqual({ kind: 'last_credential' });
   });
 
+  it('counts no passkey as a second factor where the realm allows none (#1504)', async () => {
+    const rows = () => [credential('password'), credential('webauthn'), credential('totp')];
+    const methods: ('password' | 'passkey')[] = ['password'];
+    const app = server(rows(), { mfa: 'required', methods });
+    expect(
+      await removeCredential(app.fastify, REQUEST, session(['pop']), { type: 'totp' }, MAILER)
+    ).toEqual({ kind: 'second_factor_required' });
+    // Allowed, the passkey is the second factor the account keeps.
+    const allowed = server(rows(), { mfa: 'required' });
+    expect(
+      await removeCredential(allowed.fastify, REQUEST, session(['pop']), { type: 'totp' }, MAILER)
+    ).toMatchObject({ kind: 'removed' });
+
+    // The passkey itself may go: no sign-in there can use it.
+    const passkey = credential('webauthn');
+    const unusable = server([credential('password'), passkey], { mfa: 'required', methods });
+    expect(
+      await removeCredential(
+        unusable.fastify,
+        REQUEST,
+        session(['pop']),
+        { type: 'passkey', id: passkey.id },
+        MAILER
+      )
+    ).toMatchObject({ kind: 'removed' });
+  });
+
   it('keeps the last second factor the realm requires', async () => {
     const totp = credential('totp');
     const { fastify } = server([credential('password'), totp], { mfa: 'required' });

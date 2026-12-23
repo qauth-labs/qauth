@@ -142,7 +142,9 @@ change reaches the sign-ins that are under way.
   sign in until the realm allows it again. An account that holds a passkey still
   has to prove more than its password: in a realm that turned passkeys off, it
   signs in with the password and a recovery code. The console says so before the
-  change is saved.
+  change is saved. On the account page, that sign-in may remove the passkey, which
+  no longer signs in; until it does, the changes that ask for the passkey, such as a
+  new password or new recovery codes, stay closed to it.
 - **The operator realm keeps passkeys.** Its admins sign in and approve with
   nothing else, so a change that takes the passkey away there is refused.
 

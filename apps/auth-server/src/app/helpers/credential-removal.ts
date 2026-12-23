@@ -10,6 +10,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { isNewCredential, passkeyAuthenticatorOf } from './new-factors';
 import { recordPasswordChange } from './password-change-cutoff';
+import { signInMethodAllowed } from './sign-in-policy';
 import { signsInNow, type UpstreamLinkServer } from './upstream-links';
 import { emitUserEvent, type EventTransaction, type UserEventOptions } from './user-events';
 
@@ -254,8 +255,14 @@ export async function removeAccountCredential(
   ) {
     return { kind: 'last_credential' };
   }
-  if (rules.secondFactorRequired && isSecondFactor(credential) && !others.some(isSecondFactor)) {
-    return { kind: 'second_factor_required' };
+  if (rules.secondFactorRequired && isSecondFactor(credential)) {
+    // A passkey is a second factor while the realm allows passkeys (#1504):
+    // one it turned off keeps no authenticator app from being the last, and
+    // may go itself, as no sign-in can use it.
+    const passkeys = await signInMethodAllowed(fastify, realmId, 'passkey', tx);
+    const usable = (candidate: RemovableCredential) =>
+      isSecondFactor(candidate) && (passkeys || candidate.providerType !== WEBAUTHN_PROVIDER_TYPE);
+    if (usable(credential) && !others.some(usable)) return { kind: 'second_factor_required' };
   }
   const whileNew = isNewCredential(credential, now);
   if (!(await store.remove(credential.id))) {

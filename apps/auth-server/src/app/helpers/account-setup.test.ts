@@ -712,6 +712,26 @@ describe('answering the set-up step (decideAccountSetup)', () => {
     expect(server.repositories.users.redeemSetupLink).not.toHaveBeenCalled();
   });
 
+  it('shows a refused answer the step again without a method the realm turned off (#1504)', async () => {
+    const passkeyRefused = fakeServer();
+    passkeyRefused.fastify.signInPolicy = testSignInPolicy({ methods: ['passkey'] });
+    const provider = fakeProvider();
+    provider.finishRegistration.mockRejectedValue(new WebAuthnRejection('user-not-verified'));
+    const again = await decide(passkeyRefused, { webauthn_response: '{"id":"x"}' }, {}, provider);
+    expect(again.decision).toMatchObject({ kind: 'step', step: { error: 'invalid_credentials' } });
+    expect(Object.keys((again.decision as { step: { params: object } }).step.params)).toEqual([
+      'options',
+    ]);
+
+    const passwordRefused = fakeServer();
+    passwordRefused.fastify.signInPolicy = testSignInPolicy({ methods: ['password'] });
+    const retry = await decide(passwordRefused, { new_password: 'short' });
+    expect(retry.decision).toMatchObject({ kind: 'step', step: { error: 'password_rejected' } });
+    expect(Object.keys((retry.decision as { step: { params: object } }).step.params)).toEqual([
+      'password',
+    ]);
+  });
+
   it.each([
     ['nothing', {}, {}],
     ['both', { new_password: GOOD_PASSWORD, webauthn_response: '{}' }, {}],
