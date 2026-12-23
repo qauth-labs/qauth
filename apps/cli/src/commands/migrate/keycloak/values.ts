@@ -1,7 +1,7 @@
 import { hasUrlCredentials } from '@qauth-labs/realm-file';
 
 import { SECRET_MASK } from './export-model';
-import type { ReportLine } from './report';
+import { elementOf, type ReportLine } from './report';
 
 /** Reading the values of an export (#1337): which are secrets, and which may be shown. */
 
@@ -24,6 +24,22 @@ export const holdsOneOf = (text: string, secrets: readonly string[]): boolean =>
 /** Whether `text` holds one of `secrets`, or a URL with a user name or a password: what no output shows. */
 export const holdsSecret = (text: string, secrets: readonly string[]): boolean =>
   holdsCredentials(text) || holdsOneOf(text, secrets);
+
+/** What a line says of a text that {@link holdsSecret}. */
+export const HOLDS_SECRET =
+  'It holds a secret, or a URL with a user name or a password, so it stays in the export.';
+
+/** The element `name` of the list `member`, or its place in the list, from 0, when no output may show its name. */
+export const elementNamed = (
+  member: string,
+  name: string,
+  index: number,
+  secrets: readonly string[]
+): string => (holdsSecret(name, secrets) ? `${member}[${index}]` : elementOf(member, name));
+
+/** `text`, at most `max` UTF-16 units long, with no character cut in half. */
+export const cut = (text: string, max: number): string =>
+  text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 
 /** Every text within `value`, at any depth. */
 export function textsOf(value: unknown): string[] {
@@ -67,3 +83,27 @@ export const SECRET_PLACE: Readonly<Record<SecretState, string>> = Object.freeze
   vault: 'It is in Keycloak’s vault.',
   clear: 'It stays in the export.',
 });
+
+/** The longest value one line of an approval shows (`DISPLAY_LIMITS.value` in the auth server). */
+const APPROVAL_LINE_MAX = 1000;
+
+/**
+ * Whether one line of an approval shows `text` whole. The server refuses an
+ * import with a line that does not (`fitsLine` in `apps/auth-server`,
+ * `admin/clients/approval-lines.ts`), and this is its rule: a character
+ * outside printable ASCII counts as the longest escape it may be shown as.
+ */
+export function fitsApprovalLine(text: string): boolean {
+  let length = 0;
+  for (const character of text) {
+    if (character === '\\') length += 2;
+    else length += /^[ -~]$/.test(character) ? 1 : 10;
+  }
+  return length <= APPROVAL_LINE_MAX;
+}
+
+/** The members of `entry` that no line of an approval shows whole, for which the server refuses an import. */
+export const tooLongToApprove = <Entry extends object>(entry: Entry): (keyof Entry)[] =>
+  (Object.keys(entry) as (keyof Entry & string)[]).filter(
+    (member) => !fitsApprovalLine(`${member}: ${JSON.stringify(entry[member])}`)
+  );

@@ -550,6 +550,6 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: 'Migration from Keycloak',
     state: 'planned',
     summary:
-      "Moving a realm from Keycloak 24 to 26. The first part is built: `qauth migrate keycloak` reads a realm export offline, writes a realm file with the realm's policies and clients, and reports what became of every element of the export, naming each secret and copying none (#1337). Open: roles and groups (#1338), identity providers and their mappers (#1339), client scopes and protocol mappers (#1340), a users file (#1341), a first sign-in with the old password's PBKDF2 hash (#1342), a user's second factors, links, roles and groups in the user import (#1343), an end-to-end run on a sample realm (#1344) and the migration guide (#1345).",
+      "Moving a realm from Keycloak 24 to 26. The first part is built: `qauth migrate keycloak` reads a realm export offline, writes a realm file with the realm's policies, clients, roles and groups, and reports what became of every element of the export, naming each secret and copying none (#1337, #1338); it converts the client scopes and the protocol mappers too (#1340). Open: identity providers and their mappers (#1339), a users file (#1341), a first sign-in with the old password's PBKDF2 hash (#1342), a user's second factors, links, roles and groups in the user import (#1343), an end-to-end run on a sample realm (#1344) and the migration guide (#1345).",
   },
 ];

@@ -29,6 +29,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `upstreamProviders.mappers.security` and an approval. The providers'
   own operations, the console screens and the realm file's section come
   with [#714].
+- **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
+  ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
+  and each client's `scopes`. The client scopes of the export become entries of
+  the catalog with their consent text, open to the clients that had them;
+  Keycloak's internal ones are dropped, each with its reason. The attribute,
+  property, group, role and hardcoded claim mappers become token mappers, with
+  the profile fields they read. Script mappers, audience mappers and those that
+  write a claim QAuth keeps for itself are reported and not converted. The report
+  tells each client which scopes its app must now ask for: Keycloak gave its
+  default client scopes without a request, and QAuth grants only what is
+  requested.
+- **Roles and groups in `qauth migrate keycloak`** ([#1338], ADR-020 §2 D).
+  The realm file it writes now has `roles` and `groups` sections. A composite
+  role becomes a plain role, and each group that carries it carries every role
+  within it. The default roles become the default group `default-roles`, and
+  Keycloak's default groups stay default ones. A group of Keycloak's tree
+  becomes a flat group named by its path with a `:` for each `/`, so
+  `/staff/admins` is `staff:admins`, with its single-valued attributes: an app
+  that checks a group's name must learn the new one. The report has a line for
+  each, and names what nobody gets: a name QAuth does not take, or a role of a
+  client that is not in the file. People are not converted yet.
 - **DPoP at the first-party endpoint, on by default** ([#716], ADR-017
   Decisions 10 and 14, phase F3). With `DPOP_ENABLED` on,
   `POST /oauth/authorize-challenge` takes a `DPoP` proof instead of refusing the
@@ -72,8 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   export of the admin console. No secret reaches a file: the report names
   each one. Wildcard redirect URIs are refused, since QAuth compares redirect
   URIs exactly. `--strict` exits with the new code 5 when something is
-  `unsupported` or `needs-operator`. Roles, groups, identity providers, client
-  scopes, mappers and users are reported, not converted yet.
+  `unsupported` or `needs-operator`. Identity providers and users are reported,
+  not converted yet.
 - **The ceremony app's device code screens** ([#661], ADR-020 §3, ADR-019
   Decision 6). The bundled ceremony app can now approve a device
   authorization. "Enter the code from your device" takes the code in one
@@ -9543,6 +9564,8 @@ It adds migrations 0068 and 0069.
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
 [#1337]: https://github.com/qauth-labs/qauth/issues/1337
+[#1340]: https://github.com/qauth-labs/qauth/issues/1340
+[#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 

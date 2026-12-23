@@ -11,11 +11,9 @@ const legacy = whenSet({
 });
 const bookkeeping = dropped('Keycloak’s own bookkeeping.');
 const adapter = dropped('For Keycloak’s own app adapters, which QAuth does not call.');
-const scopes = whenSet({
-  status: 'unsupported',
-  issue: 1340,
-  detail:
-    'The client’s scopes are not converted yet, and QAuth gives a client only the scopes its entry lists: with none, an app gets no ID token. Before the import, add the ones it uses to its entry, such as `"scopes": ["openid", "profile", "email"]`.',
+const notCarried = whenSet({
+  status: 'dropped',
+  detail: 'Not carried over: the client is not in realm.json.',
 });
 const noOfflineSession = whenSet({
   status: 'dropped',
@@ -103,25 +101,19 @@ export const CLIENT_RULES: RuleTable = Object.freeze({
     detail:
       'A sign-in flow of its own for this client does not carry over: QAuth has no flow editor.',
   }),
-  fullScopeAllowed: whenSet({
-    status: 'unsupported',
-    issue: 1340,
-    detail:
-      'Every role of a person is in the app’s tokens in Keycloak. In QAuth a role is in a token only when a mapper puts it there.',
-  }),
+  fullScopeAllowed: dropped(
+    'It says whether every role of a person may be in the app’s tokens. In QAuth a role is in a token only when a mapper puts it there.'
+  ),
   nodeReRegistrationTimeout: adapter,
   registeredNodes: adapter,
   clientTemplate: legacy,
   useTemplateConfig: legacy,
   useTemplateScope: legacy,
   useTemplateMappers: legacy,
-  defaultClientScopes: scopes,
-  optionalClientScopes: whenSet({
-    status: 'unsupported',
-    issue: 1340,
-    detail:
-      'Not converted yet. Add the ones the app asks for to the `scopes` of its entry before the import.',
-  }),
+  // `scopes.ts` and `mappers.ts` say what became of these, for a client in realm.json.
+  defaultClientScopes: notCarried,
+  optionalClientScopes: notCarried,
+  protocolMappers: notCarried,
   access: bookkeeping,
   origin: bookkeeping,
 });
@@ -203,7 +195,8 @@ const CLIENT_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   }),
   'client.use.lightweight.access.token.enabled': whenSet({
     status: 'dropped',
-    detail: 'QAuth has one kind of access token.',
+    detail:
+      'QAuth has one kind of access token. The mappers write to it what Keycloak wrote to the lightweight one: see `protocolMappers`, and `clientScopes` of the realm.',
   }),
   'tls.client.certificate.bound.access.tokens': whenSet({
     status: 'unsupported',

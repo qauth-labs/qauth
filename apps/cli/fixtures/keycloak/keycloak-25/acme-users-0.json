@@ -23,9 +23,13 @@
       ],
       "disableableCredentialTypes": [],
       "requiredActions": [],
-      "realmRoles": ["default-roles-acme", "staff"],
+      "realmRoles": ["default-roles-acme", "auditor"],
       "notBefore": 0,
-      "groups": ["/staff"]
+      "groups": ["/staff/admins"],
+      "attributes": {
+        "department": ["logistics"],
+        "cost_center": ["4711"]
+      }
     },
     {
       "id": "user-2",
@@ -40,9 +44,12 @@
       "credentials": [],
       "disableableCredentialTypes": [],
       "requiredActions": ["VERIFY_EMAIL"],
-      "realmRoles": ["default-roles-acme"],
+      "realmRoles": ["default-roles-acme", "director"],
+      "clientRoles": {
+        "orders": ["manage"]
+      },
       "notBefore": 0,
-      "groups": []
+      "groups": ["/customers"]
     }
   ]
 }
