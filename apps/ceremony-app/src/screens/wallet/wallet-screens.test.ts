@@ -149,10 +149,20 @@ describe('the wallet sign-in page (#620)', () => {
       ['other', 'Scan with a wallet on another device'],
       ['this', 'Use a wallet on this device'],
     ]);
-    expect(formOf(html, 'sign_in')).toContain('>Sign in with a password instead</button>');
+    expect(formOf(html, 'sign_in')).toContain('>Sign in another way</button>');
     // Its submit button is the answer, so no script sends the form.
     expect(form).not.toContain('data-answer');
     expect(scripts(html)).toEqual([]);
+  });
+});
+
+describe('a sign-in that starts at the wallet (#1504)', () => {
+  it('has no way back, and shows what the read offers beside it', async () => {
+    const html = await page(read('wallet', ['add_account']));
+    expect(heading(html)).toBe('Sign in with your wallet');
+    formOf(html, 'wallet');
+    formOf(html, 'add_account');
+    expect(html).not.toContain('Sign in another way');
   });
 });
 

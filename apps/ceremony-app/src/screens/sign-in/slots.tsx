@@ -6,6 +6,7 @@ import type { ScreenProps } from '../registry';
 import { WEBAUTHN_CREATE_STEP } from '../sign-up/steps';
 import { UpstreamControl } from '../upstream/upstream-control';
 import { WalletControl } from '../wallet/wallet-control';
+import { IDENTIFIER_STEP, offers } from './steps';
 
 /**
  * The places on the sign-in screens that other screens fill:
@@ -27,15 +28,16 @@ export type SignInSlotName = 'wallet' | 'upstream' | 'passkey';
 /** The `passkey` slot's filling, by the step the page shows. */
 function PasskeySlot({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
+  const asksAddress = offers(interaction.alternatives, IDENTIFIER_STEP);
   return interaction.step === WEBAUTHN_CREATE_STEP ? (
     <PasskeyCreateControl
       interactionId={interactionId}
       interaction={interaction}
-      way="address"
+      way={asksAddress ? 'address' : 'register'}
       submit={t('ceremony.passkey.create.register')}
       nickname={false}
     >
-      <OrDivider />
+      {asksAddress ? <OrDivider /> : null}
     </PasskeyCreateControl>
   ) : (
     <PasskeyGetControl interactionId={interactionId} interaction={interaction} way="another-way" />

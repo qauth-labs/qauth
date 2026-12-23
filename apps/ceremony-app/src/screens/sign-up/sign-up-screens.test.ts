@@ -157,6 +157,31 @@ describe('the sign-up start', () => {
     expect(html).toContain(`href="${TERMS}"`);
   });
 
+  it('asks for a passkey alone where the realm allows no password (#1504)', async () => {
+    const html = await page(
+      read('webauthn_create', {
+        alternatives: [urn('sign_in')],
+        brand: { links: { terms: TERMS } },
+        params: {
+          [urn('webauthn_create')]: {
+            optional: false,
+            options: { challenge: 'Y3JlYXRpb24', rp: { id: 'id.example.com', name: 'Example' } },
+          },
+        },
+      })
+    );
+    expect(title(html)).toBe('Create account');
+    expect(html).toContain('>Create your account</h1>');
+    expect(formsAnswering(html, 'webauthn_create')).toHaveLength(1);
+    expect(formsAnswering(html, 'sign_in')).toHaveLength(1);
+    // No address leads anywhere, so nothing on the page points at one.
+    expect(formsAnswering(html, 'identifier')).toEqual([]);
+    expect(html).not.toContain('>or<');
+    expect(html).not.toContain('Continue with your email address');
+    expect(html).toContain('Turn JavaScript on or open this page in another browser.');
+    expect(html).toContain(`href="${TERMS}"`);
+  });
+
   it('shows the enrolment page, not the sign-up start, for a passkey creation that is no registration', async () => {
     const html = await page(read('webauthn_create'));
     expect(formsAnswering(html, 'identifier')).toEqual([]);

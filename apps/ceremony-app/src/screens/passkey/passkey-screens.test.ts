@@ -210,6 +210,48 @@ describe('the passkey-first sign-in page', () => {
   });
 });
 
+describe('the first page of a realm that allows no password (#1504)', () => {
+  it('asks for the passkey with no address form, and says what to do without one', async () => {
+    const html = await page(getRead(['recovery_code', 'register']));
+    expect(html).toContain('>Sign in</h1>');
+    expect(answeredSteps(html)).toEqual(['webauthn_get', 'recovery_code', 'register']);
+    expect(html).not.toContain('name="login_hint"');
+    // No address form follows, so there is no "or", and the page is not left empty without the
+    // script: the note says so.
+    expect(html).not.toContain('>or<');
+    const note = only(html, /<div role="status"[^>]*data-passkey-unsupported=""[^>]*>.*?<\/div>/s);
+    expect(note).toContain('Try another way.');
+  });
+
+  it.each(['upstream', 'wallet', 'register'])(
+    'is told apart from an account’s factor by the %s way beside it',
+    async (way) => {
+      const html = await page(
+        getRead(['recovery_code', way], {
+          params: {
+            [urn('webauthn_get')]: GET_PARAMS,
+            [urn('upstream')]: { providers: [{ provider: 'example-corp', name: 'Example Corp' }] },
+          },
+        })
+      );
+      expect(html).toContain('>Sign in</h1>');
+      expect(formsAnswering(html, way)).toHaveLength(1);
+      expect(formsAnswering(html, 'identifier')).toEqual([]);
+    }
+  );
+
+  it('shares the factor page when nothing else is offered, which claims nothing of an account', async () => {
+    const html = await page(getRead(['recovery_code', 'add_account'], { notice: 'expired' }));
+    expect(html).toContain('>Use your passkey</h1>');
+    expect(html).toContain('Confirm it’s you to go on.');
+    expect(html).not.toContain('protected by more than its password');
+    expect(html).toContain('data-passkey="get"');
+    expect(answeredSteps(html)).toEqual(['webauthn_get', 'recovery_code', 'add_account']);
+    // The notice of a sign-in that started again is the first page's to show.
+    expect(html).toMatch(/<div role="status"[^>]*>(?:(?!hidden).)*?start/s);
+  });
+});
+
 describe("the account's passkey page", () => {
   it('asks a passkey-bound account for its passkey after its password, with the switch', async () => {
     const html = await page(getRead(['identifier', 'recovery_code']));

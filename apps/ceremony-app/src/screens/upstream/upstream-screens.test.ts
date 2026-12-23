@@ -141,6 +141,23 @@ describe('"Sign in with …" on the first sign-in page (#639)', () => {
   });
 });
 
+describe('a sign-in that starts at the providers (#1504)', () => {
+  it('lists them with no error and no address form', async () => {
+    const html = await page(
+      read('upstream', ['wallet', 'recovery_code'], { upstream: { providers: [CORP] } })
+    );
+    expect(heading(html)).toBe('Sign in');
+    expect(html).not.toContain('id="upstream-error"');
+    expect(html).not.toContain('Sign-in was not completed');
+    expect(buttons(formOf(html, 'upstream'))).toEqual([
+      'provider=example-corp: Sign in with Example Corp',
+    ]);
+    expect(formsAnswering(html, 'identifier')).toHaveLength(0);
+    expect(formsAnswering(html, 'wallet')).toHaveLength(1);
+    expect(formsAnswering(html, 'recovery_code')).toHaveLength(1);
+  });
+});
+
 describe('a sign-in a provider did not complete (#639, #1081)', () => {
   const messages: readonly (readonly [string, string, string])[] = [
     [

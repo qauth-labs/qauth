@@ -2277,7 +2277,11 @@
   },
   "ceremony.factor.lead": {
     "message": "Your account is protected by more than its password. Confirm it’s you to go on.",
-    "description": "Under either heading: why the page asks for more than the code that was emailed."
+    "description": "Under the authenticator app's heading: why the page asks for more than the code that was emailed."
+  },
+  "ceremony.factor.lead.passkey": {
+    "message": "Confirm it’s you to go on.",
+    "description": "Under the passkey's heading. The page also starts a sign-in where only passkeys are allowed, so it names no account and no password."
   },
   "ceremony.factor.error.passkey": {
     "message": "That passkey did not work. Try again, or try another way.",
@@ -2363,6 +2367,10 @@
     "message": "Try again, or choose Not now to continue without one.",
     "description": "Under the title of a cancelled, timed-out or failed passkey, on the page that offers one after signing in."
   },
+  "ceremony.passkey.next.register": {
+    "message": "Try again. If it keeps failing, try on another device or in another browser.",
+    "description": "Under the title of a cancelled, timed-out or failed passkey, on the sign-up page of an organisation where an account signs in with a passkey alone."
+  },
   "ceremony.passkey.next.cancel": {
     "message": "Try again. If it keeps failing, cancel the sign-in and try again later.",
     "description": "Under the title of a cancelled, timed-out or failed passkey, on a page that offers no other way to go on."
@@ -2378,6 +2386,10 @@
   "ceremony.passkey.unsupported.another-way": {
     "message": "This browser cannot use passkeys here, or JavaScript is off. Try another way.",
     "description": "Under the title \"Passkeys are not available here\", on a page that offers other ways to sign in."
+  },
+  "ceremony.passkey.unsupported.register": {
+    "message": "This browser cannot create passkeys here, or JavaScript is off. Turn JavaScript on or open this page in another browser.",
+    "description": "Under the title \"Passkeys are not available here\", on the sign-up page of an organisation where an account signs in with a passkey alone."
   },
   "ceremony.passkey.unsupported.address": {
     "message": "This browser cannot create passkeys here, or JavaScript is off. Continue with your email address.",
@@ -2895,8 +2907,8 @@
     "message": "Choose where your wallet is: scanning shows a code for a wallet on your phone; using this device opens a wallet installed here and brings you back when you’re done.",
     "description": "Under the two buttons: what each of them does."
   },
-  "ceremony.wallet.password-instead": {
-    "message": "Sign in with a password instead",
+  "ceremony.wallet.another-way": {
+    "message": "Sign in another way",
     "description": "A button under the form: it goes back to the first sign-in page."
   },
   "ceremony.wallet.link.title": {

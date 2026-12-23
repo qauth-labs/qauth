@@ -217,7 +217,7 @@ states:
         say: '"Use a wallet on this device"'
       PASSWORD:
         target: step_continues.first_step
-        say: '"Sign in with a password instead"'
+        say: '"Sign in another way"'
         source: apps/auth-server/src/app/helpers/wallet-interaction.ts:143
       ABANDON:
         target: abandoned

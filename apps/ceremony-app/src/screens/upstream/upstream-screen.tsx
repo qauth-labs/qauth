@@ -23,6 +23,10 @@ import { WALLET_STEP } from '../wallet/steps';
  * and offers what the sign-in's first page does: the address, the providers,
  * "Try another way" and the paths the read lists. Nothing went to the app.
  *
+ * It is also the first page of a sign-in, with no error, in a realm that
+ * allows neither a password nor a passkey (`signIn.methods`, #1504): no
+ * address leads anywhere there, so the read offers none.
+ *
  * No message says anything of an account here: each is the same for every
  * account (ADR-017 Decision 4), so `unknown_identity` also stands for an
  * identity whose account cannot sign in through the provider.
@@ -37,7 +41,7 @@ export function UpstreamScreen({ interactionId, interaction }: ScreenProps) {
         variant={signInVariant(interaction)}
         heading={t('ceremony.sign-in.identifier.heading')}
       />
-      <SignInNotice notice={interaction.notice} />
+      <SignInNotice notice={interaction.notice} held />
       <StepError id="upstream-error" interaction={interaction} {...errorCopy(t, error, provider)} />
       {offers(alternatives, WALLET_STEP) ? (
         <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />

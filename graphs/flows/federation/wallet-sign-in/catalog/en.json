@@ -9,7 +9,7 @@
   "Wallet.device.other": "Scan with a wallet on another device",
   "Wallet.device.this": "Use a wallet on this device",
   "Wallet.device.hint": "Choose where your wallet is: scanning shows a code for a wallet on your phone; using this device opens a wallet installed here and brings you back when you’re done.",
-  "Wallet.passwordInstead": "Sign in with a password instead",
+  "Wallet.passwordInstead": "Sign in another way",
   "Wallet.wait.heading": "Present a credential",
   "Wallet.wait.scan": "Scan this code with the wallet on your other device.",
   "Wallet.wait.qr": "QR code of a wallet request",
