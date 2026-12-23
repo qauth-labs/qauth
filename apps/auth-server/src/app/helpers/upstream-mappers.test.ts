@@ -1,11 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  mappedAttributeRows,
-  mappedUpstreamAttributes,
-  stillAcceptedAttributes,
-} from './upstream-mappers';
+import { mappedAttributeRows, stillAcceptedAttributes } from './upstream-mapped-attributes';
+import { mappedUpstreamAttributes } from './upstream-mappers';
 
 /**
  * What an upstream provider's claim mappers give a sign-in (#713): the

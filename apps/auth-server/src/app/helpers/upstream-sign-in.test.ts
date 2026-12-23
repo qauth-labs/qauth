@@ -9,7 +9,13 @@ import { testRealm } from '../../testing/request-realm';
 import { flowBindingOf, mintFlowSecret } from './flow-cookie';
 import { InteractionExpiredError } from './interaction-expired';
 import type { UpstreamProviderCatalog } from './upstream-providers';
-import { lookUpAccount, resolveUpstreamAccount, upstreamRouteHost } from './upstream-sign-in';
+import {
+  decideUpstreamLinkChoice,
+  lookUpAccount,
+  resolveUpstreamAccount,
+  type UpstreamLinkChoice,
+  upstreamRouteHost,
+} from './upstream-sign-in';
 import { emitUserEvent } from './user-events';
 
 const { answerInteraction } = vi.hoisted(() => ({
@@ -474,8 +480,16 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
   } as unknown as Awaited<ReturnType<UpstreamProviderCatalog['find']>> & object;
   const COMPLETE = { kind: 'complete', signIn: { subject: 'user-1', amr: [], authTime: 1 } };
 
+  /** The first step of a sign-in to an existing account, as the engine offers it. */
+  const FIRST_STEP = {
+    kind: 'step',
+    offer: { current: { step: 'identifier' }, alternatives: [] },
+    personal: {},
+    transaction: {},
+  };
+
   /** A server whose account `user-1` holds the identity when `known`. */
-  function setUp(known: boolean, round: unknown = COMPLETE) {
+  function setUp(known: boolean, round: unknown = COMPLETE, upstreamLink?: unknown) {
     const upsertMany = vi.fn<(...args: unknown[]) => Promise<unknown[]>>(async () => []);
     const listByProvider = vi.fn(async (): Promise<unknown[]> => [{ definition: DEPARTMENT }]);
     const create = vi.fn(async () => ({ id: 'user-2' }));
@@ -559,6 +573,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
           personal: {},
           request: { client_id: 'app' },
           signInTransaction: {},
+          ...(upstreamLink === undefined ? {} : { upstreamLink }),
         })) as Record<string, unknown>
       );
       return { kind: outcome };
@@ -567,7 +582,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       catalog: { offered: async () => [], find: async () => provider },
       engines: () =>
         ({
-          of: () => ({ completeUpstream: async () => round }),
+          of: () => ({ completeUpstream: async () => round, advance: async () => FIRST_STEP }),
           sendCode: () => undefined,
         }) as never,
     });
@@ -641,6 +656,62 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
         },
       },
     ]);
+  });
+
+  it('keeps them for the existing account a requested link goes on to, and writes nothing before its sign-in', async () => {
+    const at = setUp(false, COMPLETE, { state: 'requested', provider: 'oidc_corp' });
+    await at.callBack();
+    expect(at.upsertMany).not.toHaveBeenCalled();
+    expect(at.decided).toMatchObject([
+      {
+        upstreamLink: {
+          state: 'signing_in',
+          provider: 'oidc_corp',
+          externalSub: 'corp-user-1',
+          mapped: [{ attribute: 'department', value: 'Research' }],
+        },
+      },
+    ]);
+    // The provider's own attributes stay out of the record: a link stores none.
+    expect(JSON.stringify(at.decided)).not.toContain('ada@example.com');
+  });
+
+  it('carries them from the choice of the existing account to its sign-in', async () => {
+    const at = setUp(false);
+    const carried = {
+      provider: 'oidc_corp',
+      name: 'Corp',
+      externalSub: 'corp-user-1',
+      iss: ISSUER,
+      mapped: [{ attribute: 'department', value: 'Research' }],
+    };
+    const decision = await decideUpstreamLinkChoice(
+      at.fastify,
+      at.request,
+      {} as unknown as FastifyReply,
+      {
+        engine: { advance: async () => FIRST_STEP },
+        state: {
+          purpose: 'authorization',
+          step: { name: stepUrn('upstream_link'), params: {}, alternatives: [] },
+          upstreamLink: {
+            state: 'choosing',
+            ...carried,
+            create: true,
+            attributes: [{ attrKey: 'email', attrValue: 'ada@example.com', verified: true }],
+          },
+        },
+        decision: 'link',
+        receivedAt: 1,
+        context: () => ({}),
+      } as unknown as UpstreamLinkChoice
+    );
+    expect(decision).toMatchObject({ kind: 'step' });
+    expect((decision as { upstreamLink?: unknown }).upstreamLink).toEqual({
+      state: 'signing_in',
+      ...carried,
+    });
+    expect(at.upsertMany).not.toHaveBeenCalled();
   });
 
   it("writes a new account's mapped attributes with it, after the provider's own", async () => {

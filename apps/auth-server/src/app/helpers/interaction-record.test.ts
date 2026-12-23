@@ -53,9 +53,9 @@ describe('keepsUpstreamAttributes (#670)', () => {
 });
 
 /**
- * What a `choosing` link keeps of the provider's mapped attributes (#713):
- * they share the byte budget of its own ones, and one too many never keeps
- * the person from a new account.
+ * What a link keeps of the provider's mapped attributes (#713): they share
+ * the byte budget of its own ones, and one too many never keeps the person
+ * from an account.
  */
 describe('keptMappedAttributes (#713)', () => {
   const EMAIL = { attrKey: 'email', attrValue: 'ada@example.com', verified: true };
@@ -67,18 +67,23 @@ describe('keptMappedAttributes (#713)', () => {
     ];
     const kept = keptMappedAttributes([EMAIL], mapped);
     expect(kept).toEqual(mapped);
-    const link = {
-      state: 'choosing',
+    const identity = {
       provider: 'oidc_corp',
       name: 'Corp',
       externalSub: 'corp-user-1',
       iss: 'https://idp.example',
-      create: true,
-      attributes: [EMAIL],
     };
+    const link = { state: 'choosing', ...identity, create: true, attributes: [EMAIL] };
     expect(upstreamLinkSchema.parse({ ...link, mapped: kept })).toEqual({ ...link, mapped });
     // A record of a release before the mappers has none.
     expect(upstreamLinkSchema.parse(link)).toEqual(link);
+    // The sign-in to an existing account carries them on, without the provider's own.
+    const signingIn = { state: 'signing_in', ...identity };
+    expect(upstreamLinkSchema.parse({ ...signingIn, mapped: kept })).toEqual({
+      ...signingIn,
+      mapped,
+    });
+    expect(upstreamLinkSchema.parse(signingIn)).toEqual(signingIn);
   });
 
   it('leaves out the ones that do not fit beside the attributes, and keeps the ones that do', () => {

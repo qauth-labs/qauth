@@ -24,9 +24,10 @@ import { describe, expect, it } from 'vitest';
  *    could read it.
  *    The identity-provider mappers (#713) go the other way, from an upstream
  *    provider's claim to an attribute of the account it already found. Their
- *    apply functions are imported only by the helper that turns what they
- *    give into attribute rows, that helper only by the upstream sign-in, and
- *    the rows are written only by the attribute repository's upsert.
+ *    apply functions are imported only by the helper that runs them at the
+ *    upstream sign-in, what turns their output into attribute rows only by
+ *    that sign-in and the link it finishes, and the rows are written only by
+ *    the attribute repository's upsert.
  * 2. What a token's reader takes. Every claim QAuth reads back from a token
  *    to find an account, a session or a client is reserved, so no mapper
  *    writes one: the token builders and the userinfo response add a mapped
@@ -49,6 +50,7 @@ const APPLYING = new Set([
   'mappedUpstreamAttributes',
   'stillAcceptedAttributes',
   'mappedAttributeRows',
+  'storeMappedAttributes',
   'resolveMappedClaims',
   'withMappedAudiences',
   'mappedAudiencesFor',
@@ -72,6 +74,10 @@ const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
   mappedUpstreamAttributes: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
   stillAcceptedAttributes: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
   mappedAttributeRows: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
+  storeMappedAttributes: [
+    'apps/auth-server/src/app/helpers/upstream-links.ts',
+    'apps/auth-server/src/app/helpers/upstream-sign-in.ts',
+  ],
   resolveMappedClaims: [
     'apps/auth-server/src/app/routes/oauth/token.ts',
     'apps/auth-server/src/app/routes/oauth/userinfo.ts',
@@ -264,11 +270,10 @@ describe('no mapper output is an account identifier (#703)', () => {
   });
 
   it('is written to the attributes of an account only by their upsert, from an upstream claim (#713)', () => {
-    const file = 'apps/auth-server/src/app/helpers/upstream-sign-in.ts';
-    // A new account's rows, and a known account's.
+    // An existing account's rows, and a new account's.
     expect(scan.rows).toEqual([
-      { file, upserted: true },
-      { file, upserted: true },
+      { file: 'apps/auth-server/src/app/helpers/upstream-mapped-attributes.ts', upserted: true },
+      { file: 'apps/auth-server/src/app/helpers/upstream-sign-in.ts', upserted: true },
     ]);
     const sample: Scan = { importers: new Map(), strayReads: [], bindings: [], rows: [] };
     scanSource(
