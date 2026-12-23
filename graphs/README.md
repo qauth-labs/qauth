@@ -258,9 +258,17 @@ unreachable.
 
 ### Bindings
 
-`flows/core/authorization/binding.yaml` meets delurio's binding schema: its events are requests, and
-its scenarios make every guard of the flow true. It extends the shared server binding #565 writes,
-and its header says what else the replay needs first.
+Three bindings under `flows/core/` meet delurio's binding schema: `authorization`,
+`registration-dcr` and `registration-cimd`. Their events are requests, and each extends the shared
+server binding #565 writes. Each one's header says what else the replay needs first, and which exits
+no scenario reaches.
+
+`registration-cimd` also needs a host with Client ID Metadata Documents. Its scenarios start
+`apps/auth-server/src/testing/cimd-document-server.ts`, an HTTPS server whose document address
+chooses the answer. QAuth fetches a document from a public address over a verified certificate and in
+no other way, so the job that starts QAuth (#568) gives the machine a public address nobody else
+answers at, makes a CA for the run and trusts it with `NODE_EXTRA_CA_CERTS`. The binding's header
+has the commands.
 
 The other two `binding.yaml` files under `flows/` are #565's drafts of delurio's HTTP replay.
 delurio holds a binding to its binding schema since 0.12.0, and the drafts were written before that
