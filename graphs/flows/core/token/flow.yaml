@@ -14,8 +14,9 @@
 #   The exits before that, every invalid_client of client authentication among them, carry neither today; none of them
 #   holds a token (RFC 6749 §5.1 asks for both on an answer that does).
 # - A refusal thrown while the client authenticates or after is sent no sooner than 300 ms after the handler started
-#   (MIN_RESPONSE_TIME_MS.TOKEN), so the time it takes tells no cause from another. All but the signer's two 503s are
-#   recorded as the event token.request_failed, with the reason the caller is not told.
+#   (MIN_RESPONSE_TIME_MS.TOKEN), so a refusal that takes less tells no cause from another. It is a floor: one that
+#   waits for the password hasher or fetches a document can take longer. All but the
+#   signer's two 503s are recorded as the event token.request_failed, with the reason the caller is not told.
 # - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
 #   `source:` of the transition it decides: the line of the check.
 # - The tokens are outputs of the endpoint, and no field of the domain: AuthorizationCode and RefreshToken hold a code
@@ -33,9 +34,9 @@ summary: >-
   a code it checks the client, the redirect URI, the PKCE verifier, the key and the resources the code is bound to,
   and the user, and spends the code as it answers; with client_credentials it checks the scopes and the resources the
   client may have for itself; with a refresh token it checks the client, the key, the family and the user, and rotates
-  the token. A code or a refresh token used twice revokes every token its first use led to. Before it signs, it checks
-  that the realm issues a token for the audience, and admin tokens to the account, so such a refusal leaves the code
-  or the refresh token as it was.
+  the token. A code or a refresh token used twice revokes the refresh tokens its first use led to and, as far as it
+  can, their access tokens. Before it signs, it checks that the realm issues a token for the audience, and admin
+  tokens to the account, so such a refusal leaves the code or the refresh token as it was.
 
 scope:
   shows: >-
@@ -50,7 +51,7 @@ scope:
       unsupported_grant_type, as a grant the endpoint does not serve'
     - 'a request whose DPoP proof is good, or that proves the key its code or refresh token is bound to: it goes the
       same ways, and its tokens are answered with token_type DPoP and bound to the key (RFC 9449 §5), as is the refresh
-      token of a public client'
+      token of a public client, and that of any client beside an admin token (#520)'
     - 'a code of the authorization challenge endpoint (ADR-017, experimental): it needs no redirect_uri, and one minted
       without PKCE no code_verifier; of its own refusals only the withdrawn waiver of PKCE is drawn'
     - 'with HYBRID_SIGNING_ENABLED=false, or for a resource whose tokens are signed with ML-DSA itself, a token has no
@@ -58,8 +59,11 @@ scope:
     - 'with DPOP_ENABLED=false no DPoP header is read, and with RATE_LIMIT_ENABLED=false the token limit is not applied'
     - 'the causes of a 421 (a malformed or unknown host, a disabled realm, a realm with no issuer) give one answer and
       are drawn as one exit'
-    - 'a store failure in a read, while a refused code or refresh token is ended, or while the event of a refusal is
-      recorded answers 500, as the transactions drawn here do (server_error.store)'
+    - 'a failure of the database in a read, while a refused code or refresh token is ended, or while the event of a
+      refusal is recorded answers 500, as the transactions drawn here do (server_error.store); a failure of the cache
+      that records access tokens and holds the denylist changes no answer'
+    - 'the access tokens got by token exchange from one that a replay revokes: they are not recorded for the grant, and
+      stay good until they expire'
     - "the claims of the tokens: the email claims, the token mappers' claims and audiences, the narrowing of the scopes
       by a resource (#1087) and by the realm's scope catalog (#702), and the claims of the sign-in (#662)"
     - "the lifetimes: the realm's and the client's own (#527, #632), the shorter one of an admin or a development token,
@@ -288,8 +292,8 @@ context:
       - issuable
       - grantNotAllowed
       - serviceAccountRefused
-      - scopeNotAllowed
       - aboveAgentMode
+      - scopeNotAllowed
       - scopeNotForGrant
       - noScope
       - resourceOutside
@@ -300,10 +304,10 @@ context:
       grantNotAllowed: 'the client is not registered for the client_credentials grant'
       serviceAccountRefused: >-
         the client acts for a service account that is disabled, or that no longer fits its realm or its client
+      aboveAgentMode: "an agent scope is above the client's mode, or the client is no agent"
       scopeNotAllowed: >-
         a scope is not in the allowlist of the client, or the scope catalog of the realm does not open it to the
         client
-      aboveAgentMode: "an agent scope is above the client's mode, or the client is no agent"
       scopeNotForGrant: >-
         a scope is one the client may have, but not with this grant (client_credentials_scopes)
       noScope: 'the request asks for no scope'
@@ -330,8 +334,8 @@ context:
       - sessionEnded
       - resourceOutside
       - widerScope
-      - scopeNotAllowed
       - aboveAgentMode
+      - scopeNotAllowed
       - unboundAdminFamily
     initial: any
     say:
@@ -346,9 +350,7 @@ context:
       keyMismatch: 'the token is bound to another DPoP key than the one the request proves'
       rotated: >-
         the token was rotated by an earlier refresh. One a sign-out or a revocation ended reads the same
-      familyEnded: >-
-        the family of the token is past its end: the sso_max_lifespan of the realm, where it has one, or sooner the
-        end of the session it started in, which always ends a family of an administrative consent
+      familyEnded: 'the family of the token is past its end'
       expired: 'the token is expired, and its family is not'
       userMissing: 'the user of the token no longer exists'
       userDisabled: 'the user of the token is disabled'
@@ -359,10 +361,10 @@ context:
       sessionEnded: 'the family stands on that consent, and the browser session behind it has ended'
       resourceOutside: 'a resource the request names is not one the token is for'
       widerScope: 'a scope the request names is not one the token holds'
-      scopeNotAllowed: >-
-        a scope of the token is no longer in the client's allowlist, or the scope catalog no longer opens it
       aboveAgentMode: >-
         a scope of the token is above the client's agent mode, which was lowered since
+      scopeNotAllowed: >-
+        a scope of the token is no longer in the client's allowlist, or the scope catalog no longer opens it
       unboundAdminFamily: >-
         the token would refresh a token for the admin API, and it is bound to no DPoP key
   issuance:
@@ -382,7 +384,7 @@ context:
       - adminScopesPasskeyUnused
       - adminProofMissing
       - adminAudienceDpopOff
-      - adminScopesDpopOff
+      - adminScopesUnbindable
       - scopesWithheld
     initial: any
     say:
@@ -399,7 +401,8 @@ context:
       signingKeyMissing: 'the realm holds no active key of the algorithm the resource takes'
       idTokenKeyMissing: >-
         the realm holds no active key of the algorithm the client registered for its ID tokens
-      adminGrantMissing: 'the audience is the admin API, and the account holds no admin grant'
+      adminGrantMissing: >-
+        the audience is the admin API, and the account holds no admin grant, or the token would name no account
       adminAudienceNoPasskey: 'the audience is the admin API, and the account has no passkey'
       adminAudiencePasskeyUnused: >-
         the audience is the admin API, and the sign-in used no passkey, or one that did not verify the user
@@ -409,7 +412,9 @@ context:
       adminProofMissing: 'the token would be an admin token, and the request has no DPoP proof'
       adminAudienceDpopOff: >-
         the audience is the admin API, and DPoP is off, so no token can be bound
-      adminScopesDpopOff: 'every scope is an admin scope, and DPoP is off, so no token can be bound'
+      adminScopesUnbindable: >-
+        every scope is an admin scope, and no proof can bind the token: DPoP is off, or the refresh token of the
+        family is bound to no key
       scopesWithheld: 'every scope is one of QAuth itself that the account may not have'
   # what the request has done so far, for the assertions
   codeSpent:
@@ -504,8 +509,8 @@ guards:
   familyStarts: "family == 'started'"
   credentialsGrantNotAllowed: "credentials == 'grantNotAllowed'"
   credentialsServiceAccountRefused: "credentials == 'serviceAccountRefused'"
-  credentialsScopeNotAllowed: "credentials == 'scopeNotAllowed'"
   credentialsAboveAgentMode: "credentials == 'aboveAgentMode'"
+  credentialsScopeNotAllowed: "credentials == 'scopeNotAllowed'"
   credentialsScopeNotForGrant: "credentials == 'scopeNotForGrant'"
   credentialsNoScope: "credentials == 'noScope'"
   credentialsResourceOutside: "credentials == 'resourceOutside'"
@@ -527,8 +532,8 @@ guards:
   refreshSessionEnded: "refresh == 'sessionEnded'"
   refreshResourceOutside: "refresh == 'resourceOutside'"
   refreshWiderScope: "refresh == 'widerScope'"
-  refreshScopeNotAllowed: "refresh == 'scopeNotAllowed'"
   refreshAboveAgentMode: "refresh == 'aboveAgentMode'"
+  refreshScopeNotAllowed: "refresh == 'scopeNotAllowed'"
   refreshUnboundAdminFamily: "refresh == 'unboundAdminFamily'"
   adminAudienceWithoutKey: "issuance == 'adminAudienceWithoutKey'"
   reservedAudience: "issuance == 'reservedAudience'"
@@ -544,7 +549,7 @@ guards:
   adminScopesPasskeyUnused: "issuance == 'adminScopesPasskeyUnused'"
   adminProofMissing: "issuance == 'adminProofMissing'"
   adminAudienceDpopOff: "issuance == 'adminAudienceDpopOff'"
-  adminScopesDpopOff: "issuance == 'adminScopesDpopOff'"
+  adminScopesUnbindable: "issuance == 'adminScopesUnbindable'"
   scopesWithheld: "issuance == 'scopesWithheld'"
 
 effects:
@@ -631,7 +636,9 @@ states:
     title: Count the request against the token limit
     description: >-
       TOKEN_RATE_LIMIT requests per TOKEN_RATE_WINDOW seconds for each client address and realm, the lenient
-      TOKEN_RATE_LIMIT_LENIENT where the realm's ceiling permits a development environment (ADR-008 §5).
+      TOKEN_RATE_LIMIT_LENIENT where the realm's ceiling permits a development environment (ADR-008 §5). A backend
+      whose address is in FIRST_PARTY_BACKEND_PEERS is counted on its own, under its own limit a minute (ADR-017
+      Decision 7).
     source: apps/auth-server/src/app/routes/oauth/token.ts:327
     always:
       - guard: rateLimited
@@ -697,9 +704,9 @@ states:
         say: 'the parameters match the schema'
         source: apps/auth-server/src/app/routes/oauth/token.ts:237
 
-  # Client authentication (authenticateClientRequest). Every refusal is the bare invalid_client (RFC 6749 §5.2): the
+  # Client authentication (authenticateClientRequest). Every 401 is the bare invalid_client (RFC 6749 §5.2): the
   # reason goes to the log and to the event token.request_failed, never to the caller, who could learn from it which
-  # clients exist.
+  # clients exist. A 503 does tell: only a client that exists and may use a secret waits for the password hasher.
 
   classifyingCredential:
     title: See which mechanism the client uses
@@ -1110,14 +1117,14 @@ states:
       list it may have for this grant (#891). Scope is never defaulted here.
     source: apps/auth-server/src/app/routes/oauth/token.ts:2376
     always:
-      - guard: credentialsScopeNotAllowed
-        target: invalid_scope.client_scope
-        say: "a scope is not in the client's allowlist"
-        source: apps/auth-server/src/app/helpers/client-auth.ts:505
       - guard: credentialsAboveAgentMode
         target: invalid_scope.client_agent_scope_mode
         say: "an agent scope is above the client's mode"
         source: apps/auth-server/src/app/helpers/client-auth.ts:442
+      - guard: credentialsScopeNotAllowed
+        target: invalid_scope.client_scope
+        say: "a scope is not in the client's allowlist"
+        source: apps/auth-server/src/app/helpers/client-auth.ts:505
       - guard: credentialsScopeNotForGrant
         target: invalid_scope.grant_scope
         say: 'a scope is not one the client may have with this grant'
@@ -1171,8 +1178,9 @@ states:
   checkingRefreshKey:
     title: Check the key of the token, then its use
     description: >-
-      A public client's token is bound to the DPoP key it was issued with (RFC 9449 §5). The key is checked first, so
-      whoever has a stolen token and not its key cannot end the family.
+      A public client's token that was issued to a request with a DPoP proof is bound to the key of the proof (RFC
+      9449 §5), and so is a token issued beside an admin token, whatever the client (#520); any other is bound to
+      none. The key is checked first, so whoever has a stolen token and not its key cannot end the family.
     source: apps/auth-server/src/app/routes/oauth/token.ts:2749
     always:
       - guard: refreshDpopOff
@@ -1198,8 +1206,9 @@ states:
   checkingRefreshLifetime:
     title: Check the family and the token have not run out
     description: >-
-      A family ends at the sso_max_lifespan of the realm, where it has one, or sooner with the session it started in;
-      one that stands on an administrative consent always ends with that session. The token ends at its own expiry.
+      Where the realm sets sso_max_lifespan, a family ends that long after it started, or sooner with the browser
+      session it started in. Where it sets none, a family of the user's own consent has no end, and one of an
+      administrative consent ends with that session. The token ends at its own expiry.
     source: apps/auth-server/src/app/routes/oauth/token.ts:2771
     always:
       - guard: refreshFamilyEnded
@@ -1264,14 +1273,14 @@ states:
         target: invalid_scope.wider_scope
         say: 'a scope is not one the token holds'
         source: apps/auth-server/src/app/routes/oauth/token.ts:2870
-      - guard: refreshScopeNotAllowed
-        target: invalid_scope.refresh_scope
-        say: 'the client may no longer have a scope of the token'
-        source: apps/auth-server/src/app/helpers/client-auth.ts:505
       - guard: refreshAboveAgentMode
         target: invalid_scope.refresh_agent_scope_mode
         say: "a scope of the token is above the client's agent mode"
         source: apps/auth-server/src/app/helpers/client-auth.ts:442
+      - guard: refreshScopeNotAllowed
+        target: invalid_scope.refresh_scope
+        say: 'the client may no longer have a scope of the token'
+        source: apps/auth-server/src/app/helpers/client-auth.ts:505
       - target: checkingAudience
         say: 'the request asks for no more than the token holds'
         source: apps/auth-server/src/app/routes/oauth/token.ts:2951
@@ -1321,8 +1330,10 @@ states:
     title: Check who may have the scopes and the audience of the admin API
     description: >-
       issuableScopes (#520): an admin token needs an admin grant, a sign-in with a passkey that verified the user, and
-      a DPoP proof. A token that would hold other scopes too leaves the admin ones out instead. The rules of a service
-      account and of an unbound family come first.
+      a DPoP proof. A token that would hold other scopes too leaves the admin ones out instead. A service account has
+      no passkey and is asked for none; a client without one never gets the admin API with client_credentials, as its
+      token names no account. A refresh token bound to no key gives no admin token whatever key the request proves:
+      the admin API is refused, and the admin scopes are left out, or refused where nothing else is asked for.
     source: apps/auth-server/src/app/routes/oauth/token.ts:1210
     always:
       - guard: credentialsGrant and credentialsNotAdminAudience
@@ -1337,19 +1348,19 @@ states:
         target: invalid_target.admin_audience_without_grant
         say: 'the account holds no admin grant'
         source: apps/auth-server/src/app/routes/oauth/token.ts:1238
-      - guard: adminAudienceNoPasskey
+      - guard: not credentialsGrant and adminAudienceNoPasskey
         target: invalid_target.admin_account_without_passkey
         say: 'the audience is the admin API, and the account has no passkey'
         source: apps/auth-server/src/app/routes/oauth/token.ts:1256
-      - guard: adminAudiencePasskeyUnused
+      - guard: not credentialsGrant and adminAudiencePasskeyUnused
         target: invalid_target.admin_without_passkey
         say: 'the audience is the admin API, and the sign-in used no passkey'
         source: apps/auth-server/src/app/routes/oauth/token.ts:1256
-      - guard: adminScopesNoPasskey
+      - guard: not credentialsGrant and adminScopesNoPasskey
         target: invalid_scope.admin_account_without_passkey
         say: 'the scopes are admin scopes, and the account has no passkey'
         source: apps/auth-server/src/app/routes/oauth/token.ts:1256
-      - guard: adminScopesPasskeyUnused
+      - guard: not credentialsGrant and adminScopesPasskeyUnused
         target: invalid_scope.admin_without_passkey
         say: 'the scopes are admin scopes, and the sign-in used no passkey'
         source: apps/auth-server/src/app/routes/oauth/token.ts:1256
@@ -1361,9 +1372,9 @@ states:
         target: invalid_target.admin_token_without_dpop
         say: 'an admin token needs a proof, and DPoP is off'
         source: apps/auth-server/src/app/routes/oauth/token.ts:1282
-      - guard: adminScopesDpopOff
+      - guard: adminScopesUnbindable
         target: invalid_scope.admin_token_without_dpop
-        say: 'admin scopes need a proof, and DPoP is off'
+        say: 'admin scopes need a bound token, and no proof of this request can give one'
         source: apps/auth-server/src/app/routes/oauth/token.ts:1283
       - guard: scopesWithheld
         target: invalid_scope.scope_not_issued
@@ -1447,8 +1458,9 @@ states:
   revokingCodeFamily:
     title: Revoke what the first use of the code gave
     description: >-
-      RFC 6749 §4.1.2: the refresh family the code started, every rotation of it, and then the access tokens of both,
-      on the denylist. The event token.family_revoked commits with it.
+      RFC 6749 §4.1.2: the refresh family the code started, every rotation of it, with the event token.family_revoked.
+      After that commits, the access tokens recorded for the code and the family go on the denylist in the cache, as
+      far as that can be done: where the cache fails, the answer is the same, and they stay good until they expire.
     source: apps/auth-server/src/app/routes/oauth/token.ts:1038
     invoke: { action: RefreshToken.revokeFamilyByAuthorizationCode }
     on:
@@ -1466,7 +1478,8 @@ states:
     title: Revoke the refresh token and store its successor
     description: >-
       One transaction (refresh token rotation, RFC 9700 §4.14.2): the token is revoked by a compare-and-set, the new
-      one is stored in its family, and token.issued is recorded; or nothing is.
+      one is stored in its family, and token.issued is recorded; or nothing is. The successor of a token bound to no
+      key carries no admin scope on (#520).
     source: apps/auth-server/src/app/routes/oauth/token.ts:3039
     invoke: { action: RefreshToken.rotate }
     on:
@@ -1487,16 +1500,17 @@ states:
   revokingFamily:
     title: Revoke the family of a refresh token used twice
     description: >-
-      RFC 9700 §4.14.2: either the client or a thief holds the newest token, and nobody can tell which, so none of the
-      family is good any more; then its access tokens go on the denylist. The event token.family_revoked commits with
-      it.
+      RFC 9700 §4.14.2: either the client or a thief holds the newest token, and nobody can tell which, so no refresh
+      token of the family is good any more; the event token.family_revoked commits with that. After it, the access
+      tokens recorded for the family go on the denylist in the cache, as far as that can be done: where the cache
+      fails, the answer is the same, and they stay good until they expire.
     source: apps/auth-server/src/app/routes/oauth/token.ts:2553
     invoke: { action: RefreshToken.revokeFamily }
     on:
       DONE:
         target: invalid_grant.replay
         effect: [revokeFamily]
-        say: 'every token of the family is revoked'
+        say: 'every refresh token of the family is revoked'
         source: apps/auth-server/src/app/routes/oauth/token.ts:2581
       FAIL.server:
         target: server_error.store
@@ -3015,7 +3029,7 @@ states:
 
   invalid_scope.admin_token_without_dpop:
     type: final
-    title: Refuse admin scopes while DPoP is off
+    title: Refuse admin scopes in a token no proof can bind
     code: invalid_scope
     source: apps/auth-server/src/app/routes/oauth/token.ts:1283
     response:
@@ -3142,15 +3156,34 @@ assertions:
     never: 'tokensIssued and credentialsGrant and noCredential'
     say: 'A client that sends no credential gets no token of its own'
     source: apps/auth-server/src/app/routes/oauth/token.ts:437
+  - id: a-client-gets-no-more-than-it-may-have-for-itself
+    never: "tokensIssued and credentialsGrant and credentials != 'issuable'"
+    say: >-
+      A client gets a token of its own only with the client_credentials grant, for scopes and resources it is allowed
+      for itself
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2373
+  - id: tokens-only-for-an-audience-and-scopes-that-may-be-issued
+    never: >-
+      tokensIssued and issuance != 'issuable' and (codeGrant or issuance != 'idTokenKeyMissing') and (openid or issuance
+      != 'idTokenKeyMissing') and not (credentialsGrant and issuance in ['adminAudienceNoPasskey',
+      'adminAudiencePasskeyUnused', 'adminScopesNoPasskey', 'adminScopesPasskeyUnused'])
+    say: >-
+      No grant gives a token for a resource that is not approved or not listed, for an API of QAuth the client does
+      not list, or for the admin API without an admin grant, a DPoP proof and, but for a service account, a sign-in
+      with a passkey
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1210
   - id: a-code-gives-tokens-only-when-it-passes-every-check
     never: "tokensIssued and codeGrant and code not in ['redeemable', 'noChallenge']"
     say: >-
-      A code that is unknown, expired, used, of another client, or whose redirect_uri, verifier, key or resource is not
-      its own, gives no tokens, and neither does one whose user or client was cut off since
+      A code that is unknown, expired, used, of another client, or whose redirect_uri, verifier, key or resource is
+      not its own, gives no tokens, and neither does one whose user or client was cut off since
     source: apps/auth-server/src/app/routes/oauth/token.ts:1333
   - id: no-tokens-without-pkce-outside-development
     never: 'tokensIssued and codeGrant and codeNoChallenge and strictEnvironment'
-    say: 'Outside a development environment a code with no PKCE challenge gives no tokens'
+    say: >-
+      Outside a development environment a code of the redirect flow with no PKCE challenge gives no tokens. A code of
+      the authorization challenge endpoint may go without one, where the policy of its first-party client waives PKCE
+      (ADR-017)
     source: apps/auth-server/src/app/routes/oauth/token.ts:1399
   - id: a-code-is-spent-with-its-tokens
     never: 'tokensIssued and codeGrant and not codeSpent'
@@ -3163,8 +3196,8 @@ assertions:
   - id: only-an-active-refresh-token-gives-tokens
     never: "tokensIssued and refreshGrant and refresh != 'active'"
     say: >-
-      A refresh token that is unknown, expired, rotated, revoked or of another client gives no tokens, and neither does
-      one whose user, client or consent was cut off since, or a request for more than it holds
+      A refresh token that is unknown, expired, rotated, revoked or of another client gives no tokens, and neither
+      does one whose user, client or consent was cut off since, or a request for more than it holds
     source: apps/auth-server/src/app/routes/oauth/token.ts:2728
   - id: a-refresh-token-is-rotated-with-its-tokens
     never: 'tokensIssued and refreshGrant and not refreshSpent'
@@ -3172,7 +3205,8 @@ assertions:
     source: apps/auth-server/src/app/routes/oauth/token.ts:3040
   - id: a-replayed-refresh-token-revokes-its-family
     never: "state == 'invalid_grant.replay' and (tokensIssued or not familyRevoked)"
-    say: 'A refresh token used twice gives no tokens, and every token of its family is revoked before the answer'
+    say: >-
+      A refresh token used twice gives no tokens, and every refresh token of its family is revoked before the answer
     source: apps/auth-server/src/app/routes/oauth/token.ts:2559
   - id: a-refused-request-keeps-its-grant
     never: >-
@@ -3184,7 +3218,13 @@ assertions:
       'invalid_target.algorithm_conflict', 'invalid_target.resource_not_listed',
       'temporarily_unavailable.signer_busy', 'temporarily_unavailable.signer_unreachable',
       'server_error.signing_key_missing', 'server_error.id_token_key_missing', 'server_error.signing',
-      'server_error.store']
+      'server_error.store',
+      'invalid_target.admin_audience_requires_private_key_jwt', 'invalid_target.reserved_audience_not_listed',
+      'invalid_target.admin_audience_without_grant', 'invalid_target.admin_account_without_passkey',
+      'invalid_target.admin_without_passkey', 'invalid_target.admin_token_without_dpop',
+      'invalid_scope.admin_account_without_passkey', 'invalid_scope.admin_without_passkey',
+      'invalid_scope.admin_token_without_dpop', 'invalid_scope.scope_not_issued',
+      'invalid_dpop_proof.admin_token_without_dpop', 'invalid_grant.admin_refresh_token_unbound']
     say: >-
       A refusal the client can put right, and a failure of the server, leave the code or the refresh token as it was,
       so the client can send it again
