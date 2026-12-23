@@ -254,4 +254,21 @@ describe('configWithSchemaDefaults (#950)', () => {
       expect(config).toEqual(before);
     }
   });
+
+  it('finds the default of a member behind a reference, a null or an object left out', () => {
+    const schema = z.strictObject({
+      region: z.string().default('eu').meta({ id: 'Region' }),
+      other: z.string().default('us').meta({ id: 'Region2' }).optional(),
+      hint: z.string().default('q').nullable(),
+      auth: z
+        .strictObject({
+          method: z.enum(['private_key_jwt', 'client_secret_basic']).default('private_key_jwt'),
+        })
+        .prefault({}),
+      none: z.string().optional(),
+    });
+    for (const config of [{}, { hint: null, auth: { method: 'client_secret_basic' } }]) {
+      expect(configWithSchemaDefaults(jsonSchema(schema), config)).toEqual(schema.parse(config));
+    }
+  });
 });

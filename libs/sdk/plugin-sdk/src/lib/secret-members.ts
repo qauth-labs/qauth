@@ -169,11 +169,20 @@ interface DocumentWalk {
   readonly members: Set<string>;
   /** The paths of the members that are objects, or unions of objects. */
   readonly objects: Set<string>;
+  /** The members whose own name holds a dot, which no path can name. */
+  readonly dotted: Set<string>;
   readonly problems: string[];
 }
 
 function emptyWalk(): DocumentWalk {
-  return { paths: [], stringPaths: [], members: new Set(), objects: new Set(), problems: [] };
+  return {
+    paths: [],
+    stringPaths: [],
+    members: new Set(),
+    objects: new Set(),
+    dotted: new Set(),
+    problems: [],
+  };
 }
 
 /**
@@ -244,6 +253,7 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
       for (const [name, child] of Object.entries(properties)) {
         if (!isNode(child)) continue;
         found.members.add([...path, name].join('.'));
+        if (name.includes('.')) found.dotted.add([...path, name].join('.'));
         walk(child, [...path, name], inside, found);
       }
       // A mark below anything but `properties` (additionalProperties, a
@@ -359,6 +369,7 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
       found.stringPaths.push(...branchWalk.stringPaths);
       for (const member of branchWalk.members) found.members.add(member);
       for (const member of branchWalk.objects) found.objects.add(member);
+      for (const member of branchWalk.dotted) found.dotted.add(member);
       found.problems.push(...branchWalk.problems);
     }
     if (path.length > 0) found.objects.add(path.join('.'));
@@ -374,7 +385,9 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
  * them (#950), by path: what the manifest's own paths are checked against.
  * `secretMembers` are those the schema itself marks `writeOnly`, on the input
  * side, and `problems` what the reader of a method's schema refuses too, such
- * as a mark inside a list.
+ * as a mark inside a list, and a member whose own name holds a dot: a path
+ * splits there, so a manifest that names it would name another member, and
+ * the admin side would never see it change.
  *
  * @param schema a schema without `configJsonSchemaProblems`
  * @experimental
@@ -385,12 +398,18 @@ export function configSchemaMembers(schema: Readonly<Record<string, unknown>>): 
   readonly secretMembers: readonly string[];
   readonly problems: readonly string[];
 } {
-  const { members, stringPaths, paths, problems } = walkDocument(schemaDocument(schema));
+  const { members, stringPaths, paths, dotted, problems } = walkDocument(schemaDocument(schema));
   return {
     members: [...members],
     stringMembers: stringPaths,
     secretMembers: paths,
-    problems,
+    problems: [
+      ...problems,
+      ...[...dotted].map(
+        (member) =>
+          `configSchema has the member ${member}, whose name holds a dot: no path of a manifest can name it`
+      ),
+    ],
   };
 }
 

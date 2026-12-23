@@ -113,6 +113,26 @@ describe('authMethodPluginManifest (#950)', () => {
       expect.stringContaining('configSchema holds the keyword "unit"'),
     ]);
   });
+
+  // Zod writes a pattern without its flags: the admin side would refuse what the plugin takes.
+  it('refuses a pattern whose flags change what it matches', () => {
+    const tenant = (pattern: RegExp) =>
+      z.object({ mtls: z.object({ tenant: z.string().min(1).regex(pattern) }).optional() });
+    const manifestOf = (configSchema: z.ZodType) => ({
+      authMethod: { ...createSampleAuthMethod(), configSchema },
+    });
+    for (const pattern of [/^[a-f]+$/i, /^a$/m, /a.b/s, /a/y]) {
+      expect(refusal(manifestOf(tenant(pattern)))).toEqual([
+        `configSchema has the pattern ${String(pattern)}, whose flags JSON Schema cannot carry: write it without them, such as [A-Za-z], or (?i:...) for i`,
+      ]);
+    }
+    expect(
+      refusal(manifestOf(z.object({ tenant: z.stringFormat('tenant', /^[a-f]+$/i) })))
+    ).toEqual([expect.stringContaining('whose flags JSON Schema cannot carry')]);
+    for (const pattern of [/^\p{L}+$/u, /^[a-f]+$/g, /^(?i:[a-f]+)$/]) {
+      expect(authMethodPluginManifest(manifestOf(tenant(pattern)))).toBeDefined();
+    }
+  });
 });
 
 describe('authMethodPluginManifestProblems (#950)', () => {
@@ -155,6 +175,27 @@ describe('authMethodPluginManifestProblems (#950)', () => {
     expect(problemsWith({ secretPaths: [] })).toContain(
       'configSchema marks clientSecret writeOnly, and secretPaths does not list it'
     );
+  });
+
+  // A path splits at the dot: the admin side would compare another member, and
+  // never see this one change.
+  it('refuses a member whose own name holds a dot', () => {
+    const configSchema = z.toJSONSchema(
+      z.object({
+        clientId: z.string(),
+        clientSecret: z.string().meta({ writeOnly: true }),
+        tenant: z.string(),
+        'idp.host': z.string(),
+        mode: z.union([z.object({ 'a.b': z.string() }), z.object({ c: z.string() })]),
+      }),
+      { io: 'input' }
+    );
+    const dotted = (member: string) =>
+      `configSchema has the member ${member}, whose name holds a dot: no path of a manifest can name it`;
+    expect(problemsWith({ configSchema, secretDestinationMembers: ['idp.host'] })).toEqual([
+      dotted('idp.host'),
+      dotted('mode.a.b'),
+    ]);
   });
 
   it('refuses a path that names no member, or a member of the wrong kind', () => {

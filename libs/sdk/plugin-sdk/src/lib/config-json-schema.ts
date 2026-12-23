@@ -72,7 +72,9 @@ const FORMATS: Readonly<Record<string, (value: string) => boolean>> = {
 /**
  * The regular expression of a `pattern`. JSON Schema reads one as Unicode;
  * Zod writes the source of the author's expression without its flags, so one
- * that only compiles without `u` is read that way.
+ * that only compiles without `u` is read that way. An expression with a flag
+ * that changes what it matches is refused as the manifest is made
+ * (`authMethodPluginManifest`).
  */
 function patternOf(source: string): RegExp | undefined {
   for (const flags of ['u', '']) {
@@ -127,8 +129,13 @@ const SCHEMA_LIST_KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 const SCHEMA_MAP_KEYWORDS: ReadonlySet<string> = new Set(['properties', '$defs']);
 
-/** The schema a local `$ref` names (`#`, `#/$defs/<name>`), or `undefined`. */
-function resolveRef(root: SchemaNode, ref: unknown): unknown {
+/**
+ * The schema a local `$ref` names (`#`, `#/$defs/<name>`), or `undefined`.
+ *
+ * @internal
+ * @experimental
+ */
+export function resolveRef(root: SchemaNode, ref: unknown): unknown {
   if (ref === '#') return root;
   if (typeof ref !== 'string' || !ref.startsWith('#/$defs/')) return undefined;
   let name: string;
@@ -366,6 +373,22 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
  * @experimental
  */
 export function configWithSchemaDefaults(schema: SchemaNode, config: unknown): unknown {
+  /** The default of a member left out: its own, or of the part that takes no value. */
+  const defaultOf = (node: unknown, depth: number): unknown => {
+    if (!isNode(node) || depth > MAX_DEPTH) return undefined;
+    if ('default' in node) return node['default'];
+    const parts = [
+      ...('$ref' in node ? [resolveRef(schema, node['$ref'])] : []),
+      ...(['allOf', 'anyOf', 'oneOf'] as const).flatMap(
+        (keyword) => (node[keyword] ?? []) as unknown[]
+      ),
+    ];
+    for (const part of parts) {
+      const found = defaultOf(part, depth + 1);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
   const fill = (node: unknown, value: unknown, depth: number): unknown => {
     if (!isNode(node) || !isNode(value) || depth > MAX_DEPTH) return value;
     let filled: SchemaNode = value;
@@ -383,8 +406,9 @@ export function configWithSchemaDefaults(schema: SchemaNode, config: unknown): u
     if (!isNode(properties)) return filled;
     const entries = new Map(Object.entries(filled));
     for (const [name, member] of Object.entries(properties)) {
-      if (entries.has(name)) entries.set(name, fill(member, entries.get(name), depth + 1));
-      else if (isNode(member) && 'default' in member) entries.set(name, member['default']);
+      const value = entries.has(name) ? entries.get(name) : defaultOf(member, 0);
+      // A default is filled in too: an object's may leave its own members out.
+      if (value !== undefined) entries.set(name, fill(member, value, depth + 1));
     }
     return Object.fromEntries(entries);
   };

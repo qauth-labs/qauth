@@ -166,6 +166,8 @@ export function authMethodPluginManifest(
     : undefined;
   // First: it says which part of the schema has no JSON Schema form.
   const secretPaths = authMethodSecretPaths({ type, configSchema } as AuthMethod);
+  // Zod writes a pattern's source alone.
+  const flagged = new Set<string>();
   // As the file will hold it, whatever the metadata of the schema holds.
   const manifest = JSON.parse(
     JSON.stringify({
@@ -175,17 +177,40 @@ export function authMethodPluginManifest(
       id,
       type,
       displayName: display.name,
-      configSchema: z.toJSONSchema(configSchema as z.ZodType, { io: 'input' }),
+      configSchema: z.toJSONSchema(configSchema as z.ZodType, {
+        io: 'input',
+        override: ({ zodSchema }) => {
+          for (const pattern of patternsOf(zodSchema)) {
+            if (/[imsvy]/.test(pattern.flags)) flagged.add(String(pattern));
+          }
+        },
+      }),
       secretPaths,
       secretDestinationMembers,
       clientAssertions,
     })
   ) as AuthMethodPluginManifest;
-  const manifestProblems = authMethodPluginManifestProblems(manifest);
+  const manifestProblems = [
+    ...authMethodPluginManifestProblems(manifest),
+    ...[...flagged].map(
+      (pattern) =>
+        `configSchema has the pattern ${pattern}, whose flags JSON Schema cannot carry: write it without them, such as [A-Za-z], or (?i:...) for i`
+    ),
+  ];
   if (manifestProblems.length > 0) {
     throw new AuthMethodContractError(`The manifest of ${type}`, manifestProblems);
   }
   return manifest;
+}
+
+/** The regular expressions `schema` itself holds a string to. */
+function patternsOf(schema: unknown): RegExp[] {
+  type Def = { readonly pattern?: unknown; readonly checks?: readonly unknown[] };
+  const def = (value: unknown) => (value as { _zod?: { def?: Def } } | undefined)?._zod?.def;
+  const own = def(schema);
+  return [own?.pattern, ...(own?.checks ?? []).map((check) => def(check)?.pattern)].filter(
+    (pattern) => pattern instanceof RegExp
+  );
 }
 
 /**

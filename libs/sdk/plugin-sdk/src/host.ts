@@ -22,7 +22,11 @@
  * @packageDocumentation
  */
 
-export * from './lib/config-json-schema.js';
+export {
+  configJsonSchemaIssues,
+  configJsonSchemaProblems,
+  configWithSchemaDefaults,
+} from './lib/config-json-schema.js';
 export * from './lib/context.js';
 export * from './lib/engine.js';
 export { authMethodPluginManifestProblems } from './lib/manifest.js';
