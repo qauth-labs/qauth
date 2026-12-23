@@ -1196,8 +1196,33 @@ describe('createPolicyStore — a document of an older schema version (#908)', (
     });
     await store.seedRealms();
     expect(memory.rows.get('realm-a')).toMatchObject({
-      schemaVersion: '1-rc.4',
+      schemaVersion: REALM_POLICY_SCHEMA_VERSION,
       document: { bruteForce: { maxAttempts: 100, lockoutSeconds: 60 } },
+    });
+  });
+
+  it('of 1-rc.4 reads a step-up window under a minute as a minute, and takes an update (#1504)', async () => {
+    const document = structuredClone(defaultsFromEnv({})) as unknown as Record<string, unknown>;
+    document['signIn'] = { ...(document['signIn'] as object), stepUp: { freshSignInSeconds: 0 } };
+    const memory = memoryStorage([realmWithPolicies({ schemaVersion: '1-rc.4', document })]);
+    const store = createPolicyStore({ storage: memory.storage, seeds: defaultsFromEnv({}) });
+
+    // The realm is read, not refused: a refused document would stop its sign-ins.
+    expect((await store.get('realm-a'))?.policies.signIn.stepUp).toEqual({
+      freshSignInSeconds: 60,
+    });
+    const updated = await store.update(
+      'realm-a',
+      { signIn: { passkeyFirst: false } },
+      { expectedVersion: 3 }
+    );
+    expect(updated.policies.signIn).toMatchObject({
+      passkeyFirst: false,
+      stepUp: { freshSignInSeconds: 60 },
+    });
+    expect(memory.rows.get('realm-a')).toMatchObject({
+      schemaVersion: '1-rc.5',
+      document: { signIn: { stepUp: { freshSignInSeconds: 60 } } },
     });
   });
 

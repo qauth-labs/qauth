@@ -150,7 +150,7 @@ await store.seedRealms(tx); // at boot: fill realms with no policies, complete m
 
 ## Versions
 
-`REALM_POLICY_SCHEMA_VERSION` is `1-rc.4`. Before QAuth 1.0.0 a breaking change raises the rc
+`REALM_POLICY_SCHEMA_VERSION` is `1-rc.5`. Before QAuth 1.0.0 a breaking change raises the rc
 number; from 1.0.0 it is `1`, and every change inside it is additive: a new field with a default,
 never a removal. `1-rc.1` (#517) bounds `bruteForce.windowSeconds` and
 `bruteForce.lockoutSeconds` at 86400 (a day); a realm that stored more under `1-rc.0` reads the
@@ -159,7 +159,8 @@ it once from `CEREMONY_APP_ERROR_PAGE`, which 0.2.4 did not have. `1-rc.3` (#526
 of `admin.workloadIssuers` an object naming the issuer, audience and subject of a CI workload token
 and the service account it acts as; a stored issuer URL alone is removed. `1-rc.4` (#696) sets the
 brute-force floor: `bruteForce.maxAttempts` at most 100, `bruteForce.windowSeconds` and
-`bruteForce.lockoutSeconds` at least 60; a stored value past the floor reads as the floor.
+`bruteForce.lockoutSeconds` at least 60; a stored value past the floor reads as the floor. `1-rc.5`
+(#1504) sets the least `signIn.stepUp.freshSignInSeconds` to 60; a stored number under it reads as 60.
 
 A release that changes the version ships an upgrade from the one before it, appended to
 `REALM_POLICY_UPGRADES` (`src/lib/upgrades.ts`): a function from a stored document of the old

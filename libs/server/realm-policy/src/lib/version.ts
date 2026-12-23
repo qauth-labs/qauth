@@ -12,6 +12,8 @@
  * - `1-rc.4`: the brute-force floor (ADR-020 §3, #696): `bruteForce.maxAttempts`
  *   is at most 100, `bruteForce.windowSeconds` and `bruteForce.lockoutSeconds`
  *   at least 60; a stored value past the floor reads as the floor.
+ * - `1-rc.5`: `signIn.stepUp.freshSignInSeconds` is at least 60, now that the
+ *   server reads it (#1504); a stored number under it reads as 60.
  *
  * The admin API's realm representation carries it as `policySchemaVersion`,
  * the realm row stores it beside the policies, and the realm file names it
@@ -72,7 +74,7 @@
  *    release boots; only a change the previous release reads as strictly
  *    may roll.
  */
-export const REALM_POLICY_SCHEMA_VERSION = '1-rc.4';
+export const REALM_POLICY_SCHEMA_VERSION = '1-rc.5';
 
 /**
  * The schema version of the first stored policy documents (migration 0046,

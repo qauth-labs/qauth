@@ -26,7 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   console says so before the change is saved. The operator realm keeps
   `passkey`, since its admins sign in with nothing else: a change that takes it
   away is a 422. The step a sign-in refuses for its method is audited as
-  `method_not_allowed`.
+  `method_not_allowed`. The realm policy schema steps to `1-rc.5`: a stored
+  `signIn.stepUp.freshSignInSeconds` under 60, which nothing read, becomes 60 at
+  the first boot.
 - **DPoP at the first-party endpoint, on by default** ([#716], ADR-017
   Decisions 10 and 14, phase F3). With `DPOP_ENABLED` on,
   `POST /oauth/authorize-challenge` takes a `DPoP` proof instead of refusing the
