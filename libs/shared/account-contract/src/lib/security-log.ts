@@ -205,6 +205,8 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'A session an operator’s disablement or an admin’s deletion of the account ended, recorded in the admin events beside the disablement or the deletion, which the log leaves out too.',
   'user.verified':
     'An operator’s attestation of the account, recorded in the admin events; it changes no credential.',
+  'user.imported':
+    'The account’s creation by an operator’s import from another provider, recorded in the admin events; like a registration, it is no entry.',
   'user.deleted':
     'The deletion of the account, by an admin or by its person (#692), recorded in the admin events; the account and its log are gone.',
   'user.unclaimed_ended':
