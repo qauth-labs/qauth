@@ -141,6 +141,7 @@ function requestWith(fakes: Fakes = {}) {
               identifier: 'ada@example.com',
             },
           ]),
+          findImportedHashFormats: quiet(() => new Map()),
         },
         serviceAccounts: {
           findByUser: quiet(() => (fakes.boundServiceAccount ? { id: 'bound' } : undefined)),
