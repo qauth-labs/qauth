@@ -585,13 +585,10 @@ describe('the sign-in methods screen (#696)', () => {
     expect(store.valueOf(REALM_ID, 'signIn.mfa')).toBe('required');
   });
 
-  it('keeps at least one sign-in method, and says which settings the sign-in does not apply yet', () => {
+  it('keeps at least one sign-in method', () => {
     const store = newStore();
     const posted = stepUpOver(store);
     const container = mount(<SignInScreen data={policiesOf(store)} view={VIEW} />);
-    expect(container.querySelector('[data-not-enforced]')?.textContent).toBe(
-      en.t('admin.sign-in.not-enforced')
-    );
     const row = container.querySelector('[data-setting="signIn.methods"]');
     for (const box of row?.querySelectorAll('input[type="checkbox"]') ?? []) {
       if ((box as HTMLInputElement).checked) click(box);
@@ -599,6 +596,58 @@ describe('the sign-in methods screen (#696)', () => {
     expect(row?.textContent).toContain(en.t('admin.realm-settings.choose-one'));
     expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
     expect(posted).toEqual([]);
+  });
+
+  it('warns whom turning a method off locks out, from the change until it is saved (#1504)', async () => {
+    const store = newStore();
+    store.seed(REALM_ID, 'signIn.methods', ['password', 'passkey', 'upstream']);
+    const posted = stepUpOver(store);
+    const container = mount(<SignInScreen data={policiesOf(store)} view={VIEW} />);
+    const warning = () => container.querySelector('[data-methods-turned-off]');
+    const box = (method: string) =>
+      container.querySelector(`[data-setting="signIn.methods"] input[value="${method}"]`);
+    expect(warning()).toBeNull();
+
+    // Allowing another method locks nobody out.
+    click(box('wallet'));
+    expect(warning()).toBeNull();
+    click(box('wallet'));
+
+    click(box('passkey'));
+    expect(warning()?.getAttribute('role')).toBe('alert');
+    expect(warning()?.textContent).toContain(en.t('admin.sign-in.turned-off.title'));
+    expect(warning()?.textContent).toContain(en.t('admin.sign-in.turned-off.passkey'));
+    expect(warning()?.textContent).not.toContain(en.t('admin.sign-in.turned-off.password'));
+    click(box('password'));
+    expect(warning()?.getAttribute('data-methods-turned-off')).toBe('password passkey');
+    // Ticked again, the method is no longer named.
+    click(box('passkey'));
+    expect(warning()?.getAttribute('data-methods-turned-off')).toBe('password');
+
+    // It is a write: Save asks for no passkey, so the warning stays through the review.
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    expect(
+      container.querySelector('tr[data-path="signIn.methods"]')?.getAttribute('data-class')
+    ).toBe('write');
+    expect(warning()?.textContent).toContain(en.t('admin.sign-in.turned-off.undo'));
+    click(button(en.t('ui.diff-before-save.save')));
+    await settle();
+    expect(posted.map((body) => body['action'])).toEqual(['preview', 'start']);
+    expect(store.valueOf(REALM_ID, 'signIn.methods')).toEqual(['passkey', 'upstream']);
+    expect(warning()).toBeNull();
+  });
+
+  it('refuses a step-up window under a minute (#1504)', () => {
+    const store = newStore();
+    stepUpOver(store);
+    const container = mount(<SignInScreen data={policiesOf(store)} view={VIEW} />);
+    const row = container.querySelector('[data-setting="signIn.stepUp.freshSignInSeconds"]');
+    type(row?.querySelector('input') ?? null, '59');
+    expect(row?.textContent).toContain(
+      en.t('admin.realm-settings.integer', { min: 60, max: 3_600 })
+    );
+    expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
   });
 
   it('shows the passkey relying party and the authenticator app values read-only, marked as fixed', () => {

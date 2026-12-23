@@ -921,9 +921,7 @@ test.describe('the password reset and the forced update', () => {
     const policy = await watchPolicy(page);
     await resetAs(page, reset.url, 'passkey@example.com');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Use your passkey');
-    await expect(
-      page.getByText('Your account is protected by more than its password.')
-    ).toBeVisible();
+    await expect(page.getByText('Confirm it’s you to go on.')).toBeVisible();
     // The passkey (#652) and a recovery code; no form answers an email code.
     expect(await answeredSteps(page)).toEqual([
       'urn:qauth:ia:webauthn_get:v1-rc.0',

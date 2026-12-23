@@ -33,7 +33,6 @@ import {
   seedKeysSetIn,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { sessionServicePlugin } from '@qauth-labs/fastify-plugin-sessions';
-import { type MfaPolicyReader } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   createRepositoryPublishedKeyReader,
   type KidDenylist,
@@ -81,7 +80,6 @@ import {
 import { lookupPqcSignature } from './helpers/hybrid-token';
 import { createAppKeyDenylist, type KeyDenylistTiming } from './helpers/key-denylist';
 import { keyVariableSettings, kidlessTokenKeyIds } from './helpers/key-variables';
-import { realmMfaPolicyReader } from './helpers/mfa-policy';
 import { SYSTEM_CLIENT_AUDIENCE } from './helpers/oauth-client';
 import { oid4vpResponseKeySecret } from './helpers/oid4vp-response-key';
 import { createRedisWebAuthnChallenges } from './helpers/passkey-sign-in';
@@ -103,6 +101,11 @@ import {
 import { realmIssuer, tokenRealm } from './helpers/realm-url';
 import { releaseVersion } from './helpers/release-version';
 import { requestRealm } from './helpers/request-realm';
+import {
+  type MfaPolicySource,
+  realmSignInPolicyReader,
+  type ServerSignInPolicyReader,
+} from './helpers/sign-in-policy';
 import { giveSystemClientsTheDeveloperAudience } from './helpers/system-client-boot';
 import { isJtiRevoked } from './helpers/token-revocation';
 import { createUnavailableSigner } from './helpers/unavailable-signer';
@@ -319,12 +322,12 @@ export interface AppOptions {
    */
   authMethodPlugins?: AuthMethodPluginTestSupport;
   /**
-   * TEST SUPPORT — the MFA policy the sign-in engines read (#653) in place of
+   * TEST SUPPORT — the MFA modes the sign-in engines read (#653) in place of
    * the realm's `signIn.mfa` (#696), for a suite that sets a client's policy,
-   * which no client stores yet. Refused unless NODE_ENV is `test`; `main.ts`
-   * never sets it.
+   * which no client stores yet. The rest of the sign-in policy stays the
+   * realm's. Refused unless NODE_ENV is `test`; `main.ts` never sets it.
    */
-  mfaPolicy?: MfaPolicyReader;
+  mfaPolicy?: MfaPolicySource;
   /**
    * TEST SUPPORT — shorter refresh and staleness windows of the `kid`
    * denylist (#551), for a suite that watches a node refuse every token once
@@ -352,11 +355,12 @@ declare module 'fastify' {
      */
     approvalFactor: ApprovalFactor | null;
     /**
-     * The MFA policy the sign-in engines read on every round (#653; ADR-017
-     * Decision 4): the realm's `signIn.mfa` (#696), or the test switch.
-     * Absent on a test's bare instance, which reads none required.
+     * The realm's sign-in policy (#696, #1504; ADR-017 Decision 4): its
+     * `signIn` group, read by the sign-in engines on every round, and by the
+     * wallet, upstream, set-up and step-up checks no engine runs. Absent on a
+     * test's bare instance, which reads the defaults.
      */
-    signInMfaPolicy?: MfaPolicyReader;
+    signInPolicy?: ServerSignInPolicyReader;
     /**
      * Whether the sign-in engines offer passkeys (#651): `webauthn_get`
      * beside the password, the downgrade rule's passkey step and the
@@ -1310,14 +1314,18 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // engines when they are built.
   fastify.decorate('passkeySignIn', env.WEBAUTHN_ENABLED);
 
-  // The MFA policy (#653): the realm's `signIn.mfa` (#696), read from the
-  // realm row on every round by the sign-in engines, or a suite's reader.
+  // The sign-in policy (#696, #1504): the realm's `signIn` group, read from
+  // the realm row on every round by the sign-in engines, with a suite's MFA
+  // modes in place of the realm's when it sets them.
   if (mfaPolicyTestSupport !== undefined && env.NODE_ENV !== 'test') {
     throw new Error('the mfaPolicy option is test support: refused unless NODE_ENV is test');
   }
   fastify.decorate(
-    'signInMfaPolicy',
-    mfaPolicyTestSupport ?? realmMfaPolicyReader({ policyStore: fastify.policyStore })
+    'signInPolicy',
+    realmSignInPolicyReader({
+      policyStore: fastify.policyStore,
+      ...(mfaPolicyTestSupport === undefined ? {} : { mfa: mfaPolicyTestSupport }),
+    })
   );
 
   // The approval page's factor (#617): the passkey factor (#623) while

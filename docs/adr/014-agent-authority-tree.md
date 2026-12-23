@@ -228,7 +228,7 @@ is adopted by a working group. QAuth defines the seams itself and says so
 | Events            | None — no SSF, SET, CAEP or webhooks                                                                                                                                                                                                                                                                                                                                                                      | An SSF transmitter (revocation) and an RFC 8935 push endpoint (resource-side and agent-side actions), with a registered-transmitter roster the owner can extend                                                                             |
 | CLI               | Nothing                                                                                                                                                                                                                                                                                                                                                                                                   | `qauth-broker` (keys, spawn, `git` credentials and, through adapters, platform and database credentials), a QAuth-side STS whose first credential adapter is `github`, and a PostgreSQL 18 validator module as the example database adapter |
 | Agent identity    | None. `oauth_clients.is_agent` is a self-asserted flag on a client registration (`libs/infra/db/src/lib/schema/core.ts:234`); `developer_id` is the only ownership signal and is NULL for every anonymous DCR client ([ADR-012](./012-dynamic-client-ownership.md)); `logo_uri` and `client_uri` land in the `metadata` jsonb at registration (`apps/auth-server/src/app/routes/oauth/register.ts:178`)   | An `agents` table — a principal with an owner, a name, an avatar and per-platform bindings — served as a SCIM `Agent` resource and a public profile (§13)                                                                                   |
-| Human approval    | None. The only step-up is a fresh browser login during authorization (`evaluateStepUp`, `apps/auth-server/src/app/helpers/step-up.ts:196`); no passkey, TOTP or CIBA code                                                                                                                                                                                                                                 | A CIBA poll-mode approval request, a passkey-confirmed approval page and a separate elevation leaf for the approved step (§14)                                                                                                              |
+| Human approval    | None. The only step-up is a fresh browser login during authorization (`evaluateStepUp`, `apps/auth-server/src/app/helpers/step-up.ts:266`); no passkey, TOTP or CIBA code                                                                                                                                                                                                                                 | A CIBA poll-mode approval request, a passkey-confirmed approval page and a separate elevation leaf for the approved step (§14)                                                                                                              |
 
 Two facts in that table shape everything below. GATE 3c requires the subject
 token's `aud` to contain the exchanging client's `client_id`
@@ -1380,9 +1380,10 @@ that names a dangerous scope
 (`agent:exec`, `agent:admin`, any `write:*`, or a pass-through leg's
 `<kind>:owner-token`, ADR-016 §4) also needs a fresh login in
 `staging` or `production`: step-up rule 3 (`evaluateStepUp`,
-`apps/auth-server/src/app/helpers/step-up.ts:196`) forces a fresh login
-for the whole requested set unless the browser session is under two minutes
-old, and only a `development` profile relaxes it. The default root type is
+`apps/auth-server/src/app/helpers/step-up.ts:266`) forces a fresh login
+for the whole requested set unless the browser session's sign-in is inside the
+realm's step-up window (`signIn.stepUp.freshSignInSeconds`, two minutes by
+default), and only a `development` profile relaxes it. The default root type is
 operator-defined (decision 7); a root type seeded with `exec`, as the example
 there is, costs the user one login for each new root, and a read-only-only
 root does not.

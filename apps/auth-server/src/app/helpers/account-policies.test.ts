@@ -24,6 +24,7 @@ describe('accountPoliciesOf (#528)', () => {
     expect(accountPoliciesOf(from, realm)).toEqual({
       requireVerifiedAccount: false,
       allowSignUp: true,
+      allowsRegistrationMethod: true,
       passwordMinScore: 3,
       passwordMinLength: 12,
       serviceName: 'Acme Sign-in',
@@ -53,6 +54,7 @@ describe('accountPoliciesOf (#528)', () => {
     expect(accountPoliciesOf(sources(), testRealm({ id: 'r', policiesVersion: 1 }))).toEqual({
       requireVerifiedAccount: true,
       allowSignUp: false,
+      allowsRegistrationMethod: true,
       passwordMinScore: 2,
       passwordMinLength: 15,
       serviceName: 'QAuth',
@@ -70,6 +72,28 @@ describe('accountPoliciesOf (#528)', () => {
     );
 
     expect(policies.requireVerifiedAccount).toBe(false);
+  });
+
+  it('finds a method to register with: a password, or a passkey on a server that signs in with them (#1504)', () => {
+    const realm = testRealm({ id: 'r', policiesVersion: 1 });
+    const allows = (methods: readonly string[], passkeySignIn?: boolean) => {
+      const policies = defaultsFromEnv({});
+      return accountPoliciesOf(
+        {
+          policyStore: {
+            ofRealm: () =>
+              ({ policies: { ...policies, signIn: { ...policies.signIn, methods } } }) as never,
+          },
+          ...(passkeySignIn === undefined ? {} : { passkeySignIn }),
+        },
+        realm
+      ).allowsRegistrationMethod;
+    };
+    expect(allows(['password'])).toBe(true);
+    expect(allows(['passkey'], true)).toBe(true);
+    expect(allows(['passkey'], false)).toBe(false);
+    expect(allows(['passkey'])).toBe(false);
+    expect(allows(['upstream', 'wallet'], true)).toBe(false);
   });
 
   it('hands out frozen objects', () => {

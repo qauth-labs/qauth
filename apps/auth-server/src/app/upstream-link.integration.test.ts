@@ -13,7 +13,6 @@ import {
   sealUpstreamOidcConfig,
   type UpstreamOidcConfigInput,
 } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
-import type { MfaPolicyReader } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import * as accountContract from '@qauth-labs/shared-account-contract';
 import {
   CEREMONY_PAGE_PREFIX,
@@ -45,6 +44,7 @@ import { SESSION_COOKIE } from '../testing/session-cookie-value';
 import { softPasskey } from '../testing/soft-passkey';
 import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
+import type { MfaPolicySource } from './helpers/sign-in-policy';
 
 /**
  * LINKING AN UPSTREAM ACCOUNT TO AN EXISTING ONE (#670; ADR-020 §3, NIST SP
@@ -153,10 +153,10 @@ const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
 const INTERACTION_ID = /^[A-Za-z0-9_-]{43}$/;
 const TOTP_STEP_MS = 30_000;
 const POLICY_OFF = Object.freeze({ realm: 'off', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicyReader['read']>
+  ReturnType<MfaPolicySource['read']>
 >;
 const POLICY_REQUIRED = Object.freeze({ realm: 'required', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicyReader['read']>
+  ReturnType<MfaPolicySource['read']>
 >;
 /** The background tasks of the recovery-code port this suite builds: run now, failures dropped. */
 const TASKS: BackgroundTasks = {
@@ -758,7 +758,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
         verified: true,
       });
       expect(await users()).toBe(usersBefore);
-      // The link stores no claim of the provider as an attribute.
+      // The link stores no claim of the provider as an attribute: the realm's profile has no
+      // field a claim mapper could write (#713).
       expect(await app().repositories.userAttributes.findByUserIdAndSource(ownerId, TYPE)).toEqual(
         []
       );
@@ -832,6 +833,47 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
       expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([ownerId]);
       await expectMail(EMAIL, 'upstream_linked');
+    });
+
+    it("writes what the provider's claim mappers give to the account the identity joins, once it does (#713)", async () => {
+      const ownerId = await registerPasswordAccount(app(), EMAIL);
+      const current = await app().policyStore.get(realmId);
+      if (current === undefined) throw new Error('no policies for the realm');
+      const field = {
+        name: 'name',
+        label: 'Name',
+        help: null,
+        type: 'text' as const,
+        required: false,
+        editor: 'user' as const,
+        validators: [],
+      };
+      await app().policyStore.update(
+        realmId,
+        { userProfile: { fields: [field] } },
+        { expectedVersion: current.version }
+      );
+      app().realmHostCache.clear();
+      const mapped = () => app().repositories.userAttributes.findByUserIdAndSource(ownerId, TYPE);
+      const jar = new CookieJar();
+      await signIn(jar);
+
+      const callback = await throughProvider(jar, { qauth_link: TYPE });
+
+      expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
+      const id = ceremonyIdOf(callback.headers['location']);
+      // Nothing is written, nor shown, before the account's own sign-in.
+      expect(await mapped()).toEqual([]);
+      expect(JSON.stringify(await read(id))).not.toContain('Grace Hopper');
+
+      const done = await signInWithPassword(jar, id);
+
+      codeAt(leavePageTarget(done));
+      expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
+      // The default mapper of `name`, and none of the provider's own attributes.
+      expect(await mapped()).toMatchObject([
+        { source: TYPE, attrKey: 'name', attrValue: 'Grace Hopper', verified: false },
+      ]);
     });
 
     it('signs in without a link when the person comes back from the provider and signs in another way', async () => {

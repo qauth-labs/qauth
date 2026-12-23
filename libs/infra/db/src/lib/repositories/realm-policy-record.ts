@@ -88,6 +88,8 @@ export type RealmPolicyColumnName = RealmPolicyColumn['column'];
 export interface RealmPolicyRecord {
   readonly realmId: string;
   readonly realmName: string;
+  /** `realms.is_operator`. */
+  readonly isOperator: boolean;
   /** `realms.policies_version`: 0 while the realm has no policies. */
   readonly version: number;
   /** `realms.policy_schema_version`; NULL while the realm has no policies. */
@@ -194,6 +196,7 @@ export function realmPolicyRecord(realm: RealmRowModel): RealmPolicyRecord {
   return {
     realmId: realm.id,
     realmName: realm.name,
+    isOperator: realm.isOperator,
     version: realm.policiesVersion,
     schemaVersion: realm.policySchemaVersion,
     document,

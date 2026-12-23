@@ -33,9 +33,10 @@ import { ladderEndUserIp } from './password-attempts';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { roundEnvironment } from './round-limits';
+import { signInMethodAllowed } from './sign-in-policy';
 import { recordSignIn, type SignInMethod } from './sign-in-record';
 import { finishHeldUpstreamLink } from './upstream-links';
-import { upstreamProviderCatalog } from './upstream-providers';
+import { offeredUpstreamProviders } from './upstream-providers';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -139,8 +140,9 @@ export function accountCeremonies(
    * The first step: passkey-first while passkey sign-in is on (#651), the
    * engine's round 0, which asks for a discoverable passkey before anything
    * else and offers the password, the identifier and the realm's providers
-   * beside it; otherwise, or with a `loginHint` (#1388), the identifier step,
-   * the hint as its prefill, with the providers beside it.
+   * beside it, as the realm's sign-in policy allows (#1504); otherwise, or
+   * with a `loginHint` (#1388) in a realm that allows passwords, the
+   * identifier step, the hint as its prefill, with the providers beside it.
    */
   const firstStep = async (
     request: FastifyRequest,
@@ -152,7 +154,10 @@ export function accountCeremonies(
     readonly personal: InteractionPersonalData;
     readonly signInTransaction?: StartAccountInteractionInput['signInTransaction'];
   }> => {
-    if (fastify.passkeySignIn === true && loginHint === undefined) {
+    if (
+      fastify.passkeySignIn === true &&
+      (loginHint === undefined || !(await signInMethodAllowed(fastify, realm.id, 'password')))
+    ) {
       const engine = engines();
       // The round limits' environment is the realm's: the page is no client.
       const environment = await roundEnvironment(fastify, realm, ACCOUNT_PAGES_ENGINE_CLIENT_ID);
@@ -195,7 +200,7 @@ export function accountCeremonies(
         'the first account sign-in round offered no step: the interaction starts at the identifier'
       );
     }
-    const providers = await upstreamProviderCatalog(fastify).offered(realm.id);
+    const providers = await offeredUpstreamProviders(fastify, realm.id);
     return {
       step: identifierStep(providers),
       personal: identifierPrefill(loginHint),

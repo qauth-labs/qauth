@@ -14,6 +14,12 @@ import {
   TRACE_ID_PATTERN,
   WALLET_LINK_START_PATH,
 } from '@qauth-labs/shared-interaction-contract';
+import {
+  lengthOf,
+  PROFILE_FIELD_NAME_PATTERN,
+  PROFILE_MAX_FIELDS,
+  PROFILE_VALUE_MAX_LENGTH,
+} from '@qauth-labs/shared-user-profile';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -88,7 +94,8 @@ const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * and so did an authorization record's optional `upstreamLink` (#670), and
  * the optional `restartNotice` (#1081), and the optional `traceId` (#1106),
  * and the optional `locale` (#1365), and the optional `noticeRetryAfter`
- * (#1369), and the optional `walletFlow` (#620).
+ * (#1369), and the optional `walletFlow` (#620), and the optional `mapped` of
+ * an upstream link (#713).
  */
 export const INTERACTION_RECORD_VERSION = 2;
 
@@ -270,7 +277,8 @@ const linkedIdentityFields = {
 
 /**
  * What the provider said of the person, kept while they choose: a new
- * account starts with these attributes; a link keeps none. Bounded by the
+ * account starts with these attributes; an account the identity joins gets
+ * none of them, only what the claim mappers gave (`mapped`). Bounded by the
  * AuthMethod contract's key pattern and value length, and as a whole by
  * {@link UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES}.
  */
@@ -304,6 +312,52 @@ export function keepsUpstreamAttributes(attributes: readonly KeptUpstreamAttribu
 }
 
 /**
+ * An attribute the provider's claim mappers gave (#713), for the account the
+ * identity starts or joins: a profile field's name and its value, as the
+ * profile schema bounds both. It holds no verified flag: a mapped attribute
+ * never is.
+ */
+const keptMappedAttributeSchema = z.strictObject({
+  attribute: z.string().regex(PROFILE_FIELD_NAME_PATTERN),
+  value: z
+    .string()
+    .min(1)
+    .refine((value) => lengthOf(value) <= PROFILE_VALUE_MAX_LENGTH),
+});
+
+/**
+ * The mapped attributes a link keeps: one per profile field at most. Joined
+ * version 2 without a new version: a record without them maps none.
+ */
+const keptMappedAttributesSchema = z.array(keptMappedAttributeSchema).max(PROFILE_MAX_FIELDS);
+
+export type KeptMappedAttribute = z.infer<typeof keptMappedAttributeSchema>;
+
+/**
+ * The mapped attributes a link keeps beside `attributes` (#713): as many, in
+ * their order, as fit what the provider's own attributes leave of
+ * {@link UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES}. One that does not fit is left
+ * out, and written at the account's next sign-in through the provider: a
+ * mapper never keeps a person from an account.
+ */
+export function keptMappedAttributes(
+  attributes: readonly KeptUpstreamAttribute[],
+  mapped: readonly KeptMappedAttribute[]
+): KeptMappedAttribute[] {
+  let left =
+    UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES - Buffer.byteLength(JSON.stringify(attributes), 'utf8');
+  const kept: KeptMappedAttribute[] = [];
+  for (const { attribute, value } of mapped) {
+    // The comma or bracket beside it is the one byte more.
+    const size = Buffer.byteLength(JSON.stringify({ attribute, value }), 'utf8') + 1;
+    if (size > left) continue;
+    left -= size;
+    kept.push({ attribute, value });
+  }
+  return kept;
+}
+
+/**
  * An upstream identity on its way to an existing account (#670; ADR-020 §3):
  *
  * - `requested`: the authorization request asked to link an account of
@@ -327,8 +381,15 @@ export const upstreamLinkSchema = z.discriminatedUnion('state', [
     create: z.boolean(),
     /** The provider's attributes, for a new account; none when it is not offered. */
     attributes: keptAttributesSchema,
+    /** What the provider's claim mappers gave (#713), for the account either choice leads to. */
+    mapped: keptMappedAttributesSchema.optional(),
   }),
-  z.strictObject({ state: z.literal('signing_in'), ...linkedIdentityFields }),
+  z.strictObject({
+    state: z.literal('signing_in'),
+    ...linkedIdentityFields,
+    /** What the provider's claim mappers gave (#713), written once the identity attached. */
+    mapped: keptMappedAttributesSchema.optional(),
+  }),
 ]);
 
 export type UpstreamLink = z.infer<typeof upstreamLinkSchema>;

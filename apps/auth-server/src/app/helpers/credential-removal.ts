@@ -10,6 +10,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { isNewCredential, passkeyAuthenticatorOf } from './new-factors';
 import { recordPasswordChange } from './password-change-cutoff';
+import { signInMethodAllowed } from './sign-in-policy';
 import { signsInNow, type UpstreamLinkServer } from './upstream-links';
 import { emitUserEvent, type EventTransaction, type UserEventOptions } from './user-events';
 
@@ -242,19 +243,26 @@ export async function removeAccountCredential(
   const credential = held.find((candidate) => isRemovalTarget(candidate, target));
   if (credential === undefined) return { kind: 'not_found' };
   // What the account keeps that still signs in: a marked credential is
-  // none, nor the identity of a provider switched off.
+  // none, nor one of a method the realm turned off (#1504), nor the identity
+  // of a provider switched off.
   const others = held.filter((candidate) => candidate.id !== credential.id && isLive(candidate));
   // An authenticator app is no way in on its own: removing one never leaves
   // the account fewer ways to sign in than it has.
   if (
     rules.lastWayIn &&
     credential.providerType !== TOTP_PROVIDER_TYPE &&
-    !(await signsInNow(fastify, realmId, others))
+    !(await signsInNow(fastify, realmId, others, tx))
   ) {
     return { kind: 'last_credential' };
   }
-  if (rules.secondFactorRequired && isSecondFactor(credential) && !others.some(isSecondFactor)) {
-    return { kind: 'second_factor_required' };
+  if (rules.secondFactorRequired && isSecondFactor(credential)) {
+    // A passkey is a second factor while the realm allows passkeys (#1504):
+    // one it turned off keeps no authenticator app from being the last, and
+    // may go itself, as no sign-in can use it.
+    const passkeys = await signInMethodAllowed(fastify, realmId, 'passkey', tx);
+    const usable = (candidate: RemovableCredential) =>
+      isSecondFactor(candidate) && (passkeys || candidate.providerType !== WEBAUTHN_PROVIDER_TYPE);
+    if (usable(credential) && !others.some(usable)) return { kind: 'second_factor_required' };
   }
   const whileNew = isNewCredential(credential, now);
   if (!(await store.remove(credential.id))) {

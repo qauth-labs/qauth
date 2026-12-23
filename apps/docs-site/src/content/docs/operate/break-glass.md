@@ -155,8 +155,10 @@ the passkey, and only then.
 - **One answer for every bad URL.** A token that is unknown, used, expired or
   damaged gets the same page, "This enrolment link is no longer valid", and
   starts nothing. So does every URL while passkey sign-in is off
-  (`WEBAUTHN_ENABLED`): the account could not sign in with its passkey. The
-  server's log says why at `warn`, and the URL works once passkeys are on.
+  (`WEBAUTHN_ENABLED`), or while the realm does not allow passkeys
+  (`signIn.methods`; the operator realm always does): the account could not sign
+  in with its passkey. The server's log says why at `warn`, and the URL works
+  once passkeys are on.
 - **The enrolment signs nobody in.** It ends on the auth server's page
   `/auth/admin-enrolment/status`, or on the realm's ceremony app error page
   when the realm names one (`ceremonyApp.errorPage`), with the code

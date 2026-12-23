@@ -94,6 +94,16 @@ export interface AdminGroupPatchInput {
   default?: boolean;
 }
 
+/** The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one. */
+export interface AdminUpstreamProviderMapperDefinitionInput {
+  /** Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["department"] reads the claim department; ["org", "unit"] the member unit of the claim org. */
+  claim: string[];
+  /** The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -. */
+  attribute: string;
+  /** How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is. */
+  transform?: 'trim' | 'lowercase' | 'uppercase' | 'first';
+}
+
 /** A built-in role by name, or a custom role of the realm by id. */
 export type AdminRoleReferenceInput =
   | {
@@ -367,6 +377,20 @@ export interface InspectTokenRequestInput {
   token: string;
 }
 
+export interface AdminUpstreamProviderMapperCreateRequestInput {
+  /** What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its provider. */
+  name: string;
+  definition: AdminUpstreamProviderMapperDefinitionInput;
+}
+
+export interface AdminUpstreamProviderMapperPatchInput {
+  name?: string | null;
+  definition?: AdminUpstreamProviderMapperDefinitionInput | null;
+}
+
+/** No body, or an empty object. */
+export type AdminUpstreamProviderMapperDeleteRequestInput = Record<string, never> | null;
+
 export interface AdminUserIdJagSubjectLinkRequestInput {
   /** The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not. */
   issuer: string;
@@ -485,14 +509,14 @@ export interface AdminRealmPolicyPatchInput {
     newFactorWindowDays?: unknown;
   };
   signIn?: {
-    /** The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; one left out is neither offered nor accepted, and an account with no other method cannot sign in. null gives it its default; the merged value is checked against the policy schema (422). */
     methods?: unknown;
     /** Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round. null gives it its default; the merged value is checked against the policy schema (422). */
     mfa?: unknown;
-    /** Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether the hosted sign-in asks for a passkey first, with the address and password beside it, while passkeys are allowed; when off, it starts at the address, with the passkey beside it. null gives it its default; the merged value is checked against the policy schema (422). */
     passkeyFirst?: unknown;
     stepUp?: {
-      /** How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds. null gives it its default; the merged value is checked against the policy schema (422). */
+      /** How many seconds, 60 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; an older one is sent to sign in again. null gives it its default; the merged value is checked against the policy schema (422). */
       freshSignInSeconds?: unknown;
     };
   };
@@ -1407,6 +1431,30 @@ export interface AdminScope {
   /** Whether it is one of QAuth’s own scopes (openid, profile, email, offline_access, agent:readonly, agent:admin, agent:exec): every catalog holds them, none can be deleted, and only their consent text changes. */
   system: boolean;
   /** Raised by one with every change: the scope’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The mapper, a document of the mapper language, never code: a claim of the provider copied into an attribute of the account at each sign-in through it. A provider's mapper of one of name, givenName, familyName, picture, locale takes the place of the default one. */
+export interface AdminUpstreamProviderMapperDefinition {
+  /** Where the value is in the claims the provider sends: a list of 1 to 4 member names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["department"] reads the claim department; ["org", "unit"] the member unit of the claim org. */
+  claim: string[];
+  /** The attribute the value is written to: a field of the realm's user profile schema, in lower camelCase (^[a-z][a-zA-Z0-9]{0,63}$). Never an identifier such as sub or email, a role, a group or a verified flag, in any case or spelling of _ and -. */
+  attribute: string;
+  /** How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is. */
+  transform?: 'trim' | 'lowercase' | 'uppercase' | 'first';
+}
+
+export interface AdminUpstreamProviderMapper {
+  /** The id the admin API names the mapper by. */
+  id: string;
+  /** The type of the provider the mapper belongs to, which is also the source its values are stored under. Never changes. */
+  provider: string;
+  /** What an admin calls the mapper, unique among the mappers of its provider. */
+  name: string;
+  definition: AdminUpstreamProviderMapperDefinition;
+  /** Raised by one with every change: the mapper’s ETag. */
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -2873,6 +2921,11 @@ export interface AdminServerInfo {
   switches: AdminDeploymentSwitch[];
   /** The experimental features the deployment turns on, in the registry’s order. */
   experimental: AdminExperimentalFeature[];
+}
+
+export interface AdminUpstreamProviderMapperPage {
+  items: AdminUpstreamProviderMapper[];
+  nextCursor: string | null;
 }
 
 /** A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity. */

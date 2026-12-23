@@ -21,6 +21,7 @@ import { accountPoliciesOf } from '../../helpers/account-policies';
 import { readSignInMethods } from '../../helpers/account-sign-in-methods';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { requestRealm } from '../../helpers/request-realm';
+import { passkeysAllowed } from '../../helpers/sign-in-policy';
 import { tokenUserIdOf } from './token-subject';
 
 /**
@@ -133,7 +134,7 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
           count: Math.min(methods.passkeys.length, MAX_PASSKEYS),
           // What the authorization endpoint asks before it starts a
           // `qauth_action=setup_passkey` (`actionRefusal`).
-          available: fastify.passkeySignIn === true,
+          available: await passkeysAllowed(fastify, realm.id),
         },
         totp: { enabled: methods.totp.set },
         recoveryCodes: {

@@ -1,6 +1,6 @@
 # ADR-020: 1.0 UI Surfaces and Acceptance Criteria
 
-**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6). Amended 2026-12-16: a BFF surface holds its own client key, never a realm key (§1).  
+**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6). Amended 2026-12-16: a BFF surface holds its own client key, never a realm key (§1). Amended 2026-12-23: what a sign-in method the realm turns off means for the accounts that use it (§2 B).  
 **Date:** 2026-10-10  
 **Authors:** QAuth Team
 
@@ -55,6 +55,11 @@
 > §1 now reads: no surface holds a realm key, and a BFF surface holds only its own
 > client key. The admin audience still goes only to `private_key_jwt` clients (#522). ADR-019
 > Decision 5's "the console holds no keys" is about the federation signer's keys and stands.
+>
+> **Amended 2026-12-23** with #1504, which applies the realm's whole sign-in policy: turning a method
+> off deletes nothing and lowers nothing. An account whose only method is off cannot sign in until
+> the realm allows it again, and the console warns of that before the save. The operator realm keeps
+> passkeys (§2 B; ADR-017 Decision 4 has the rules).
 
 ## Context
 
@@ -155,6 +160,9 @@ Placement rules that follow from earlier decisions:
 - The engine reads this policy on every round and enforces it after the first factor on every
   transport. An account without a usable second factor gets the set-up step, never a code (ADR-017
   Decision 4).
+- A method that is not allowed is neither offered nor accepted, before the first factor too. The
+  accounts keep it, unused, and one with no other method cannot sign in: the policy screen warns of
+  that before it saves (amended 2026-12-23).
 - The step grammar of ADR-017 Decision 3 stays fixed, so the stability promise stays narrow.
 - New methods arrive through the AuthMethod contract.
 - A Keycloak-style flow editor comes in 1.x.

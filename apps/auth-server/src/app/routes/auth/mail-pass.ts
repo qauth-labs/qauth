@@ -10,6 +10,7 @@ import { startMailedPassInteraction } from '../../helpers/interaction';
 import type { InteractionStep } from '../../helpers/interaction-record';
 import { requestRealm } from '../../helpers/request-realm';
 import { serverPasswordPorts } from '../../helpers/server-passwords';
+import { signInMethodAllowed } from '../../helpers/sign-in-policy';
 import { uiStylesheetLink } from '../../helpers/ui-assets';
 
 /**
@@ -124,6 +125,12 @@ export default async function (fastify: FastifyInstance) {
         reply.header('Cache-Control', 'no-store');
         reply.header('Referrer-Policy', 'no-referrer');
         return reply.redirect(ceremonyPagePath(started.id), 303);
+      }
+
+      // Both starts set a password: while the realm allows none (#1504) the
+      // pass opens nothing, and stays unspent.
+      if (!(await signInMethodAllowed(fastify, requestRealm(request).id, 'password'))) {
+        return sendInvalidPassPage(reply);
       }
 
       const started = await startMailedPassInteraction(request, reply, {

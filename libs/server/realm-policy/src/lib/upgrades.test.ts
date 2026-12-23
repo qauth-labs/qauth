@@ -8,6 +8,7 @@ import {
   CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE,
   type PolicySchemaUpgrade,
   REALM_POLICY_UPGRADES,
+  STEP_UP_WINDOW_FLOOR_UPGRADE,
   upgradePathsTo,
   WORKLOAD_ISSUER_ENTRIES_UPGRADE,
 } from './upgrades';
@@ -227,9 +228,8 @@ describe('the brute-force floor (1-rc.3 to 1-rc.4, #696)', () => {
     ...(bruteForce === undefined ? {} : { bruteForce }),
   });
 
-  it('goes from 1-rc.3 to 1-rc.4, the last step of the list', () => {
+  it('goes from 1-rc.3 to 1-rc.4', () => {
     expect(BRUTE_FORCE_FLOOR_UPGRADE).toMatchObject({ from: '1-rc.3', to: '1-rc.4' });
-    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(BRUTE_FORCE_FLOOR_UPGRADE);
   });
 
   it('reads a value past the floor as the floor, which is stricter', () => {
@@ -255,5 +255,39 @@ describe('the brute-force floor (1-rc.3 to 1-rc.4, #696)', () => {
     expect(upgrade(documentWith({ maxAttempts: '500', lockoutSeconds: null }))).toEqual(
       documentWith({ maxAttempts: '500', lockoutSeconds: null })
     );
+  });
+});
+
+describe('the least step-up window (1-rc.4 to 1-rc.5, #1504)', () => {
+  const { upgrade } = STEP_UP_WINDOW_FLOOR_UPGRADE;
+  /** A 1-rc.4 document whose `signIn` holds `stepUp`, and members the step does not touch. */
+  const documentWith = (stepUp: unknown): Record<string, unknown> => ({
+    tokens: { accessTokenLifespanSeconds: 900 },
+    signIn: { methods: ['password'], stepUp },
+  });
+
+  it('goes from 1-rc.4 to 1-rc.5, the last step of the list', () => {
+    expect(STEP_UP_WINDOW_FLOOR_UPGRADE).toMatchObject({ from: '1-rc.4', to: '1-rc.5' });
+    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(STEP_UP_WINDOW_FLOOR_UPGRADE);
+  });
+
+  it.each([0, 30, 59])('reads a stored %i as 60', (freshSignInSeconds) => {
+    expect(upgrade(documentWith({ freshSignInSeconds }))).toEqual(
+      documentWith({ freshSignInSeconds: 60 })
+    );
+  });
+
+  it.each([60, 120, 3600])('keeps a stored %i', (freshSignInSeconds) => {
+    expect(upgrade(documentWith({ freshSignInSeconds }))).toEqual(
+      documentWith({ freshSignInSeconds })
+    );
+  });
+
+  it('leaves a document without the field, and a value that is no number, unchanged', () => {
+    const without = { tokens: { accessTokenLifespanSeconds: 900 } };
+    expect(upgrade({ ...without })).toEqual(without);
+    for (const stepUp of [undefined, 'x', {}, { freshSignInSeconds: '30' }]) {
+      expect(upgrade(documentWith(stepUp))).toEqual(documentWith(stepUp));
+    }
   });
 });

@@ -7,7 +7,7 @@ import {
 import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { MINT_TRANSACTION, STEP_UP_FRESH_AUTH_WINDOW_MS } from '../constants';
+import { MINT_TRANSACTION } from '../constants';
 import type { AuthorizeQuery } from '../schemas/oauth';
 import { accountPoliciesOf } from './account-policies';
 import { accountCredentialRefusal } from './account-validity';
@@ -69,8 +69,9 @@ import {
 } from './scope-catalog';
 import { highestAgentModeInScopes } from './scope-modes';
 import { readSessionSideRecord } from './session-side-record';
+import { stepUpWindowMs } from './sign-in-policy';
 import { evaluateStepUp, isDangerousScope, parsePromptMode } from './step-up';
-import { upstreamProviderCatalog } from './upstream-providers';
+import { offeredUpstreamProviders } from './upstream-providers';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
@@ -461,7 +462,7 @@ export async function authorizationInteractionStart(
       ? {}
       : { carriedSession: { userId: session.userId, sid: session.sid } };
   if (outcome.kind === 'sign_in') {
-    const providers = await upstreamProviderCatalog(fastify).offered(target.realm.id);
+    const providers = await offeredUpstreamProviders(fastify, target.realm.id);
     // A sign-in the request asks for again over a signed-in browser, with no
     // `login_hint` (#619): the carried session's account is pre-selected.
     const preselect =
@@ -939,7 +940,7 @@ export async function finishConsent(
     maxAgeSeconds: query.max_age ?? null,
     authTimeMs: subjectAuthTimeMs(session),
     nowMs: Date.now(),
-    freshAuthWindowMs: STEP_UP_FRESH_AUTH_WINDOW_MS,
+    freshAuthWindowMs: await stepUpWindowMs(fastify, target.realm.id),
     // ADR-008 §5 (#197): a development client is spared the dangerous-scope
     // rule only; `prompt` and `max_age` hold everywhere. A registration
     // (#640) never is: no sign-in authenticated it.

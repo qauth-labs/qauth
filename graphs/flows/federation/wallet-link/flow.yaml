@@ -47,14 +47,16 @@ context:
     initial: any
     say:
       'on': 'wallet federation is on, a verifier profile is selected and a credential type is set'
-      notConfigured: 'wallet federation is on, but the realm has no verifier profile or no credential type'
+      notConfigured: >-
+        wallet federation is on, but the realm has no verifier profile or no credential type, or its signIn.methods does
+        not hold wallet (#1504)
       'off': 'wallet federation is off (WALLET_FEDERATION_ENABLED)'
   offerAtStart:
     values: [still, gone]
     initial: any
     say:
       still: 'the realm still takes a wallet credential when the person confirms'
-      gone: 'it stopped since the page was drawn'
+      gone: 'it stopped since the page was drawn, the realm having turned the wallet off (#1504) included'
   session:
     values: [live, none]
     initial: any
@@ -287,7 +289,7 @@ states:
       it. The script asks GET /interaction/v1-rc.0/<id>/wallet-status, the only place it asks. A page that waits here
       never links anything (OID4VP 1.0 §14.2).
     by: human
-    source: apps/auth-server/src/app/helpers/wallet-steps.ts:190
+    source: apps/auth-server/src/app/helpers/wallet-steps.ts:196
     on:
       WALLET_RETURNS:
         target: checkingCode
@@ -302,7 +304,7 @@ states:
       EXPIRE:
         target: sayingExpired
         say: 'the request reaches its end, and the next answer says so'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:313
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:314
       START_AGAIN:
         target: confirming
         say: '"Start again": the presentation ends, and a return that still comes is refused'
@@ -325,10 +327,10 @@ states:
       - guard: walletFailed or notBroughtBack
         target: sayingRejected
         say: 'the wallet answered an error, its return landed elsewhere, or it never brought the browser back in time'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:341
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:342
       - target: waitingForReturn
         say: 'the wallet may still bring the browser back'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:340
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:341
 
   checkingCode:
     title: Check the form of the Response Code
@@ -386,7 +388,7 @@ states:
       - guard: walletFailed
         target: backRejected
         say: 'the wallet declined, and brought the browser back'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:341
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:342
       - guard: noAnswerYet
         target: return_refused.no_response
         say: "the code is spent and the wallet's response never reached the store"
@@ -396,7 +398,7 @@ states:
 
   claiming:
     title: Claim the presentation, so it is checked once
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:353
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:369
     invoke: { external: walletRequestStore }
     on:
       DONE:
@@ -412,7 +414,7 @@ states:
     description: >-
       The presented bytes are the wallet's; the nonce, the audience and the query they are checked against are the flow
       record's.
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:357
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:373
     invoke: { external: walletVerifier }
     on:
       DONE:
@@ -421,16 +423,16 @@ states:
       FAIL.refused:
         target: recordingRefusal
         say: 'an untrusted issuer, a wrong type, a revoked credential, or a proof that does not hold'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:418
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:434
 
   decidingHolder:
     title: Keep a credential with the account that holds it
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:357
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:373
     always:
       - guard: heldElsewhere
         target: recordingConflict
         say: 'another account holds it: it stays there'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:426
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:442
       - target: linking
         say: 'nobody holds it, or this account does'
 
@@ -439,14 +441,14 @@ states:
     description: >-
       wallet.linked commits with the credential row, or neither does. A credential this account already holds is
       renewed, and the event says so.
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:369
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:385
     invoke: { external: walletCredentialStore }
     on:
       DONE:
         target: linkedOnReturn
         effect: [link]
         say: 'the credential is on the account'
-        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:399
+        source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:415
       FAIL.server:
         target: server_error.store
         say: 'the database fails; nothing is written'
@@ -454,7 +456,7 @@ states:
   recordingConflict:
     title: Record the refused link of a credential another account holds
     description: wallet.link_failed with the reason conflict. Nothing on either account changes.
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:419
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:435
     invoke: { external: eventStore }
     on:
       DONE:
@@ -467,7 +469,7 @@ states:
   recordingRefusal:
     title: Record the refused link
     description: wallet.link_failed with its reason.
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:419
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:435
     invoke: { external: eventStore }
     on:
       DONE:
@@ -644,7 +646,7 @@ states:
     type: final
     title: Go on to the page that says nothing was changed when the person cancels
     description: interaction.cancelled is recorded. Nothing on the account changes.
-    source: apps/auth-server/src/app/helpers/account-interaction.ts:292
+    source: apps/auth-server/src/app/helpers/account-interaction.ts:297
     response:
       status: 303
       headers:
@@ -847,7 +849,7 @@ assertions:
   - id: a-credential-stays-with-its-account
     never: 'linked and heldElsewhere'
     say: 'A credential another account holds is never moved'
-    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:426
+    source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:442
   - id: no-link-without-the-capability
     never: "linked and offer != 'on'"
     say: 'Nothing is linked in a realm without wallet federation, a verifier profile and a credential type'

@@ -8,6 +8,7 @@ const { emitUserEvent, signsInNow } = vi.hoisted(() => ({
 vi.mock('./user-events', () => ({ emitUserEvent }));
 vi.mock('./upstream-links', () => ({ signsInNow }));
 
+import { testSignInPolicy } from '../../testing/realm-policies';
 import {
   type CredentialRemovalStore,
   endWhatTheRemovalOpened,
@@ -77,6 +78,7 @@ function serverOf() {
       authorizationCodes: { invalidateForSessions: vi.fn(async () => 0) },
       refreshTokens: { revokeFamiliesOfSignIns: vi.fn(async () => 0) },
     },
+    signInPolicy: testSignInPolicy(),
   } as never as Parameters<typeof removeAccountCredential>[0] & {
     repositories: {
       sessions: { listNamingCredential: ReturnType<typeof vi.fn> };

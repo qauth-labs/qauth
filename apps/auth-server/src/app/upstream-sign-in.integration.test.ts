@@ -20,7 +20,7 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   baseEnvironment,
@@ -70,6 +70,9 @@ import { SESSION_COOKIE } from '../testing/session-cookie-value';
  * - with sign-up off an unknown identity creates nothing;
  * - the provider's verified switch off leaves the account and its address
  *   unverified, whatever the provider said;
+ * - the provider's claim mappers (#713) store the claims they name under the
+ *   provider's source, unverified, at every sign-in, and no query that finds
+ *   an account takes one of their values;
  * - a hidden provider is listed nowhere and reachable by `qauth_upstream`;
  * - a callback replayed in another browser is refused before any code is
  *   redeemed, and the original browser still completes;
@@ -951,6 +954,179 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         });
 
         await expectNoNewAccount(app, { sub: PERSON.sub, claims: { name: 'Ada Lovelace' } });
+      });
+    });
+
+    describe("the provider's claim mappers (#713)", () => {
+      /** A value no other row or parameter of the sign-in holds. */
+      const UNIT = 'Research-5f1c9e';
+      const person = (sub: string, unit?: string): FakeSignIn => ({
+        sub,
+        claims: {
+          ...PERSON.claims,
+          email: `${sub}@example.com`,
+          given_name: 'Ada',
+          ...(unit === undefined ? {} : { org: { unit: ` ${unit} ` } }),
+        },
+      });
+
+      /** The realm's user profile schema: text fields named `names`. */
+      const profileSchema = (app: FastifyInstance, names: readonly string[]) =>
+        realmPolicies(app, {
+          userProfile: {
+            fields: names.map((name) => ({
+              name,
+              label: name,
+              help: null,
+              type: 'text',
+              required: false,
+              editor: 'user',
+              validators: [],
+            })),
+          },
+        });
+
+      /** A mapper of the provider: the claim `org.unit` to `department`. */
+      async function addDepartmentMapper(app: FastifyInstance): Promise<void> {
+        const created = await app.repositories.upstreamProviderMappers.create(
+          server.realmId(),
+          { providerType: TYPE },
+          {
+            name: 'Department',
+            definition: { claim: ['org', 'unit'], attribute: 'department', transform: 'trim' },
+          },
+          new Set(['department'])
+        );
+        expect(created).toMatchObject({ ok: true });
+      }
+
+      /** Sign `who` in as a new account; its id. */
+      async function newAccount(app: FastifyInstance, who: FakeSignIn): Promise<string> {
+        const jar = new CookieJar();
+        codeAt(await createAtChoice(app, jar, await signInAtProvider(app, jar, who)));
+        return (await credentialOf(app, server.realmId(), TYPE, who.sub)).userId;
+      }
+
+      const valueOf = async (app: FastifyInstance, userId: string, key: string, source = TYPE) =>
+        (await attributesOf(app, userId, source)).find((row) => row.key === key);
+
+      it('stores each mapped claim under its own source at every sign-in, and leaves every other source alone', async () => {
+        const app = server.app();
+        await profileSchema(app, ['department', 'givenName']);
+        await addDepartmentMapper(app);
+
+        const userId = await newAccount(app, person('corp-1', UNIT));
+        const mapped = { key: 'department', value: UNIT, verified: false };
+        expect(await valueOf(app, userId, 'department')).toEqual(mapped);
+        // A default mapper, for a standard claim the realm has a field for.
+        expect(await valueOf(app, userId, 'givenName')).toEqual({
+          key: 'givenName',
+          value: 'Ada',
+          verified: false,
+        });
+
+        const others = ['self_reported', 'admin_reported', HIDDEN_TYPE];
+        await app.repositories.userAttributes.upsertMany(
+          userId,
+          others.map((source) => ({
+            source,
+            attrKey: 'department',
+            attrValue: `of ${source}`,
+            verified: false,
+          }))
+        );
+        const again = new CookieJar();
+        codeAtCallback(again, await signInAtProvider(app, again, person('corp-1', 'Archive')));
+        expect((await valueOf(app, userId, 'department'))?.value).toBe('Archive');
+        for (const source of others) {
+          expect((await valueOf(app, userId, 'department', source))?.value).toBe(`of ${source}`);
+        }
+
+        // A sign-in without the claim keeps the value of the one before.
+        const without = new CookieJar();
+        codeAtCallback(without, await signInAtProvider(app, without, person('corp-1')));
+        expect((await valueOf(app, userId, 'department'))?.value).toBe('Archive');
+      });
+
+      it('writes no attribute the profile schema does not hold any more', async () => {
+        const app = server.app();
+        await profileSchema(app, ['department']);
+        await addDepartmentMapper(app);
+        await profileSchema(app, ['team']);
+
+        const userId = await newAccount(app, person('corp-1', UNIT));
+
+        expect(await valueOf(app, userId, 'department')).toBeUndefined();
+        expect(await valueOf(app, userId, 'givenName')).toBeUndefined();
+      });
+
+      it('creates the account though the database refuses a mapped value', async () => {
+        const app = server.app();
+        await profileSchema(app, ['department']);
+        await addDepartmentMapper(app);
+        const { userAttributes } = app.repositories;
+        const { upsertMany } = userAttributes;
+        const write = vi
+          .spyOn(userAttributes, 'upsertMany')
+          .mockImplementation(async (userId, rows, tx) => {
+            // A statement Postgres refuses, in the transaction it was given.
+            if (rows.some((row) => row.attrKey === 'department')) {
+              await tx?.execute('SELECT 1 / 0');
+            }
+            return upsertMany(userId, rows, tx);
+          });
+        let userId: string;
+        try {
+          userId = await newAccount(app, person('corp-1', UNIT));
+        } finally {
+          write.mockRestore();
+        }
+
+        expect(await valueOf(app, userId, 'department')).toBeUndefined();
+        expect((await valueOf(app, userId, 'email'))?.value).toBe('corp-1@example.com');
+      });
+
+      it('takes a mapped value into no query but the write of the attribute, and finds no account by it', async () => {
+        const app = server.app();
+        await profileSchema(app, ['department']);
+        await addDepartmentMapper(app);
+        // An account that holds the very value the provider will send.
+        const holder = await newAccount(app, person('corp-1', UNIT));
+
+        const client = await app.dbPool.connect();
+        const prototype = Object.getPrototypeOf(client) as {
+          query: (...args: unknown[]) => unknown;
+        };
+        client.release();
+        const query = vi.spyOn(prototype, 'query');
+        let calls: unknown[][];
+        let other: string;
+        try {
+          other = await newAccount(app, person('corp-2', UNIT));
+          const again = new CookieJar();
+          codeAtCallback(again, await signInAtProvider(app, again, person('corp-2', UNIT)));
+          // Restoring the spy forgets its calls.
+          calls = [...query.mock.calls];
+        } finally {
+          query.mockRestore();
+        }
+
+        expect(other).not.toBe(holder);
+        // Each statement as the driver got it: a text with its values, or a config.
+        const statements = calls.map(([config, values]) =>
+          typeof config === 'string'
+            ? { text: config, values }
+            : {
+                text: (config as { text: string }).text,
+                values: values ?? (config as { values?: unknown }).values,
+              }
+        );
+        const texts = statements
+          .filter((statement) => JSON.stringify(statement).includes(UNIT))
+          .map((statement) => statement.text);
+        // The new account's attributes, and their refresh at its next sign-in.
+        expect(texts).toHaveLength(2);
+        for (const text of texts) expect(text).toMatch(/^insert into "user_attributes"/i);
       });
     });
 

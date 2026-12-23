@@ -57,6 +57,7 @@ import { scopeRoutes } from './scopes/routes';
 import { searchRoutes } from './search/routes';
 import { secretRoutes } from './secrets/routes';
 import { serverInfoRoutes } from './server-info/routes';
+import { upstreamProviderMapperRoutes } from './upstream-providers/routes';
 import { userRoutes } from './users/routes';
 import { webhookRoutes } from './webhooks/routes';
 
@@ -92,7 +93,8 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * security operation's secrets (#984), the realm routes that read a realm and
  * update its policies (#517), the AuthMethod plugin routes (#600) and their
  * client-assertion key routes (#1073), the account routes (#1052), the
- * client routes (#632), the resource server routes (#1087), the role and
+ * client routes (#632), the resource server routes (#1087), the
+ * identity-provider mapper routes (#713), the role and
  * group routes (#1324), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
  * subscription routes (#537), the event read (#539), the realm lifecycle
@@ -115,6 +117,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   resourceServerRoutes,
   scopeRoutes,
   mapperRoutes,
+  upstreamProviderMapperRoutes,
   roleRoutes,
   groupRoutes,
   importRoutes,
@@ -364,6 +367,9 @@ export async function installAdminApi(
   // admin asks an account for a passkey only where a sign-in can register
   // one (#700).
   admin.decorate('passkeySignIn', source.passkeySignIn === true);
+  // The realm's sign-in policy (#1504): an admin asks an account for a
+  // passkey only where the realm allows them too.
+  admin.decorate('signInPolicy', source.signInPolicy);
   // The realms' mail sender, which mails the invitation of an account an
   // admin creates (#1322). A process with the admin role registers it.
   if (source.hasDecorator('emailService')) {

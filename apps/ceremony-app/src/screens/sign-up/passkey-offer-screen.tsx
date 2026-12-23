@@ -21,6 +21,9 @@ import { TermsLine } from './terms-line';
  * address alone, with a note that says so. A passkey the server refused
  * comes back as `invalid_credentials`, shown as the enrolment shows it: the
  * passkey could not be saved. The person gave no address or password here.
+ *
+ * A realm that allows no password (#1504) offers no address step: the page is
+ * the passkey control alone, and its note then points at another browser.
  */
 export function PasskeyOfferScreen({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
@@ -38,7 +41,13 @@ export function PasskeyOfferScreen({ interactionId, interaction }: ScreenProps) 
         }
       />
       <SignInSlot name="passkey" interactionId={interactionId} interaction={interaction} />
-      <AddressForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP} />
+      {offers(alternatives, IDENTIFIER_STEP) ? (
+        <AddressForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={IDENTIFIER_STEP}
+        />
+      ) : null}
       <TermsLine interaction={interaction} />
       {offers(alternatives, SIGN_IN_STEP) ? (
         <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>

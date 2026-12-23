@@ -15,6 +15,7 @@ import {
   FakePolicy,
   passwordAccount,
   recordingAudit,
+  signInPolicy,
 } from '../testing/fakes';
 import { createMemoryRecoveryCodes } from '../testing/memory-recovery-codes';
 import { createSignInEngine, type SignInEngineDependencies } from './engine';
@@ -505,7 +506,7 @@ describe('a listed password on an account with a second factor', () => {
         steps: [totp.handler],
       }
     );
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const second = await signIn(built, LISTED);
     const third = await built.engine.advance(
       kept(second),

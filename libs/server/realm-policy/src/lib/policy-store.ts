@@ -43,6 +43,8 @@ import { compareSchemaVersions, isPolicySchemaVersion } from './version';
 export interface RealmPolicyRecord {
   readonly realmId: string;
   readonly realmName: string;
+  /** Whether it is the operator realm, which a rule may hold to more (`PolicyRuleContext`). */
+  readonly isOperator: boolean;
   /** The policy counter: 0 while the realm has no policies. */
   readonly version: number;
   /** The schema version the stored document follows; `null` while the realm has no policies. */
@@ -846,15 +848,15 @@ export function createPolicyStore<Row, Tx>(
   }
 
   /**
-   * Run the store's rules on `document`, the parsed document an update would
-   * store, against `previous`, the realm's document before it, with the
+   * Run the store's rules on `document`, the parsed document an update of
+   * `realm` would store, against `previous`, the realm's document before it, with the
    * secrets each leaves set: before, those the secret store holds; after,
    * those `writes` sets, and those set before that it leaves alone.
    *
    * @throws PolicyValidationError naming each issue's path
    */
   async function checkRules(
-    realmId: string,
+    { realmId, isOperator }: Pick<RealmPolicyRecord, 'realmId' | 'isOperator'>,
     previous: Readonly<Record<string, unknown>>,
     document: Readonly<Record<string, unknown>>,
     writes: readonly { readonly path: string; readonly value: string | null }[],
@@ -887,6 +889,7 @@ export function createPolicyStore<Row, Tx>(
       return write.value === null ? ('cleared' as const) : ('set' as const);
     };
     const context = {
+      operatorRealm: isOperator,
       isSet: reader(after),
       previous,
       wasSet: reader(before),
@@ -925,7 +928,7 @@ export function createPolicyStore<Row, Tx>(
     // The `input` view takes the representation's `<name>Set` members and
     // drops them, so a representation sent back changes nothing.
     const next = registry.parse(merged, 'input');
-    await checkRules(record.realmId, current.document, next, writes, tx);
+    await checkRules(record, current.document, next, writes, tx);
     return { current, next };
   }
 

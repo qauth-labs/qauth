@@ -4,6 +4,7 @@ import type {
   RealmAuthMethodPlugin,
   RealmAuthMethodPluginAssertionClient,
   RealmAuthMethodPluginState,
+  UpstreamProviderMapperRecord,
 } from '@qauth-labs/fastify-plugin-db';
 import {
   configJsonSchemaIssues,
@@ -275,17 +276,43 @@ function entityTag(row: RealmAuthMethodPlugin | undefined): string {
 /**
  * What the audit row records of a change: the representation, which holds
  * no secret value, and on the side after a configure, which secret members
- * the request set or cleared, so a rotation shows in the diff.
+ * the request set or cleared, so a rotation shows in the diff. A configure
+ * that takes over another package's or type's state shows the claim mappers
+ * it removed (#713).
  */
 function auditSide(
   resource: PluginResource,
-  secretsChanged?: readonly string[]
+  beside: {
+    readonly secretsChanged?: readonly string[];
+    readonly mappers?: readonly RemovedMapper[];
+  } = {}
 ): NonNullable<AdminChange['change']['after']> {
-  return JSON.parse(
-    JSON.stringify(
-      secretsChanged === undefined ? resource : { ...resource, secretsChanged: [...secretsChanged] }
-    )
-  ) as NonNullable<AdminChange['change']['after']>;
+  return JSON.parse(JSON.stringify({ ...resource, ...beside })) as NonNullable<
+    AdminChange['change']['after']
+  >;
+}
+
+/** A claim mapper a configure removed (#713), as the audit row keeps it. */
+type RemovedMapper = Pick<UpstreamProviderMapperRecord, 'id' | 'name' | 'definition'>;
+
+/**
+ * The claim mappers (#713) a configure under `plugin` removes with the state
+ * it replaces: every one of the realm's, when another package or type wrote
+ * that state (#949), and none otherwise. Read in the handler's transaction,
+ * before the write that removes them.
+ */
+async function mappersRemovedWith(
+  request: FastifyRequest,
+  plugin: DescribedAuthMethodPlugin,
+  row: RealmAuthMethodPlugin | undefined
+): Promise<RemovedMapper[]> {
+  if (row === undefined || authMethodPluginStateMismatch(plugin, row) === null) return [];
+  const mappers = await request.server.repositories.upstreamProviderMappers.listByProvider(
+    requestAdminCaller(request).targetRealm.id,
+    { pluginId: plugin.id },
+    adminTransaction(request)
+  );
+  return mappers.map(({ id, name, definition }) => ({ id, name, definition }));
 }
 
 /** The version of the realm's state of a plugin that a write names: what the approval binds. */
@@ -704,14 +731,28 @@ function answer(
   plugin: DescribedAuthMethodPlugin,
   before: RealmAuthMethodPlugin | undefined,
   after: RealmAuthMethodPlugin | undefined,
-  secretsChanged?: readonly string[]
+  configured: {
+    readonly secretsChanged?: readonly string[];
+    readonly mappersRemoved?: readonly RemovedMapper[];
+  } = {}
 ): PluginResource {
   const resource = pluginResource(plugin, after);
+  const { secretsChanged, mappersRemoved = [] } = configured;
   if (before !== after) {
+    const removed = mappersRemoved.length > 0;
     recordAdminChange(request, {
       change: {
-        before: before === undefined ? null : auditSide(pluginResource(plugin, before)),
-        after: auditSide(resource, secretsChanged),
+        before:
+          before === undefined
+            ? null
+            : auditSide(
+                pluginResource(plugin, before),
+                removed ? { mappers: mappersRemoved } : undefined
+              ),
+        after: auditSide(resource, {
+          ...(secretsChanged === undefined ? {} : { secretsChanged }),
+          ...(removed ? { mappers: [] } : {}),
+        }),
       },
       annotations: {},
     });
@@ -909,6 +950,7 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         ciphertexts[path] = await cipher.seal(realmId, plugin, path, plaintext);
       }
 
+      const mappersRemoved = await mappersRemovedWith(request, plugin, row);
       const written = await writeState(request, operations.update.id, plugin, row, {
         // A state another package or type wrote stays off until an approved
         // enable turns it on for this plugin (#949).
@@ -918,7 +960,10 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
         binding: { package: plugin.package, type: plugin.type },
         assertionClient,
       });
-      return answer(request, reply, plugin, row, written, named);
+      return answer(request, reply, plugin, row, written, {
+        secretsChanged: named,
+        mappersRemoved,
+      });
     }
   );
 

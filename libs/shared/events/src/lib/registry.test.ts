@@ -442,6 +442,20 @@ describe('admin events (#459)', () => {
     expect(definition).toMatchObject({ category: 'admin', diff: 'diff' });
   });
 
+  it.each(['clients.update', 'upstreamProviders.mappers.create', 'users.recoveryCodes.delete'])(
+    'takes the operation id %s, as the permission catalog spells it',
+    (operation) => {
+      expect(parseEvent(adminEvent({ operation }))).toMatchObject({ data: { operation } });
+    }
+  );
+
+  it.each(['Clients.update', 'clients.Update', 'clients..update', 'clients.', 'clients-update'])(
+    'refuses %s as an operation id',
+    (operation) => {
+      expect(() => parseEvent(adminEvent({ operation }))).toThrow();
+    }
+  );
+
   // The acceptance criterion of #459: approvals with two credential ids are
   // stored and returned in the envelope.
   it('accepts both approvals of a two-admin operation and returns them in the envelope', () => {

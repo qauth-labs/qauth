@@ -19,6 +19,7 @@ import {
   createMailTransportRule,
   mailTransportIssues,
   type MailTransportRuleOptions,
+  operatorRealmPasskeyIssues,
 } from './groups';
 import {
   createPolicyRegistry,
@@ -121,14 +122,19 @@ for (const [name, shape] of Object.entries(BUILT_IN_POLICY_GROUPS)) {
  * The rules over a whole document that every policy update of a realm must
  * pass (#529): the mail transport has what it sends with, and its SMTP host
  * is one a realm may name ({@link createMailTransportRule}), with the hosts
- * `options.allowedSmtpHosts` lets a realm name although they are not public.
+ * `options.allowedSmtpHosts` lets a realm name although they are not public;
+ * and the operator realm keeps passkeys
+ * ({@link operatorRealmPasskeyIssues}, #1504).
  */
 export function realmPolicyRules(options: MailTransportRuleOptions = {}): readonly PolicyRule[] {
-  return Object.freeze([createMailTransportRule(options)]);
+  return Object.freeze([createMailTransportRule(options), operatorRealmPasskeyIssues]);
 }
 
 /** {@link realmPolicyRules} with no SMTP host the operator allows. */
-export const REALM_POLICY_RULES: readonly PolicyRule[] = Object.freeze([mailTransportIssues]);
+export const REALM_POLICY_RULES: readonly PolicyRule[] = Object.freeze([
+  mailTransportIssues,
+  operatorRealmPasskeyIssues,
+]);
 
 /**
  * Add a group of realm policies, as another area of QAuth does for its own

@@ -7,6 +7,7 @@ import {
 } from '@qauth-labs/server-config';
 
 import { PolicyDefinitionError } from './field';
+import { STEP_UP_FRESH_SIGN_IN_MIN_SECONDS } from './groups/sign-in';
 import { compareSchemaVersions, isPolicySchemaVersion } from './version';
 
 /**
@@ -168,6 +169,34 @@ export const BRUTE_FORCE_FLOOR_UPGRADE: PolicySchemaUpgrade = Object.freeze({
 });
 
 /**
+ * 1-rc.4 to 1-rc.5 (#1504): `signIn.stepUp.freshSignInSeconds` is at least 60.
+ * A stored number under it reads as 60. Lower is stricter, so no value the new
+ * schema accepts is as strict as the stored one, and this loosens it, named in
+ * the release note (`version.ts`, rule 2). Nothing read the field before
+ * 1-rc.5: every sign-in counted as fresh for 120 seconds, so no step-up gets
+ * looser than it was. Any other value is left as it is, so one the schema
+ * refuses is still refused.
+ */
+export const STEP_UP_WINDOW_FLOOR_UPGRADE: PolicySchemaUpgrade = Object.freeze({
+  from: '1-rc.4',
+  to: '1-rc.5',
+  upgrade(document: Record<string, unknown>): Record<string, unknown> {
+    const group = document['signIn'];
+    const stepUp = isPlainObject(group) ? group['stepUp'] : undefined;
+    if (!isPlainObject(stepUp)) return document;
+    const value = stepUp['freshSignInSeconds'];
+    if (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      value < STEP_UP_FRESH_SIGN_IN_MIN_SECONDS
+    ) {
+      stepUp['freshSignInSeconds'] = STEP_UP_FRESH_SIGN_IN_MIN_SECONDS;
+    }
+    return document;
+  },
+});
+
+/**
  * The upgrades of QAuth's realm policy registry, one per version change,
  * oldest first, from {@link FIRST_REALM_POLICY_SCHEMA_VERSION}. The release
  * that changes `REALM_POLICY_SCHEMA_VERSION` appends its upgrade here, and the
@@ -178,6 +207,7 @@ export const REALM_POLICY_UPGRADES: readonly PolicySchemaUpgrade[] = Object.free
   CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE,
   WORKLOAD_ISSUER_ENTRIES_UPGRADE,
   BRUTE_FORCE_FLOOR_UPGRADE,
+  STEP_UP_WINDOW_FLOOR_UPGRADE,
 ]);
 
 /**

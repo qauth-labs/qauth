@@ -52,6 +52,7 @@ function realmRow() {
   return {
     id: REALM_ID,
     name: 'master',
+    isOperator: false,
     policies,
     policySchemaVersion: REALM_POLICY_SCHEMA_VERSION,
     policiesVersion: 1,
@@ -69,6 +70,7 @@ function memoryTables() {
   const recordOf = () => ({
     realmId: row.id,
     realmName: row.name,
+    isOperator: row.isOperator,
     version: row.policiesVersion,
     schemaVersion: row.policySchemaVersion,
     document: structuredClone(row.policies) as unknown as Record<string, unknown>,

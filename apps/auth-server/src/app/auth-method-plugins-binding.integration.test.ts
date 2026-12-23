@@ -370,9 +370,29 @@ describe("a realm's plugin state is bound to the plugin that wrote it (#949, rea
     expect(sealedForA.body).not.toContain(SECRET_A);
 
     // A configure under package B, with the secret sealed again: the state is
-    // B's, and still off.
+    // B's, and still off. The claim mappers approved for package A go with its
+    // state, and the audit row keeps them (#713).
+    const held = await at.app.repositories.upstreamProviderMappers.create(
+      realm.id,
+      { pluginId: 'corp' },
+      { name: 'Department', definition: { claim: ['unit'], attribute: 'department' } },
+      new Set(['department'])
+    );
+    if (!held.ok) throw new Error(JSON.stringify(held));
     const configured = await calls.configure(2, SECRET_B);
     expect(configured.statusCode, configured.body).toBe(200);
+    expect(
+      await at.app.repositories.upstreamProviderMappers.listByProvider(realm.id, {
+        pluginId: 'corp',
+      })
+    ).toEqual([]);
+    const audited = await at.app.dbPool.query<{ diff: unknown }>(
+      `SELECT masked_diff AS diff FROM admin_audit_log
+        WHERE realm_id = $1 AND operation_id = 'plugins.update' AND outcome = 'succeeded'
+        ORDER BY seq DESC LIMIT 1`,
+      [realm.id]
+    );
+    expect(JSON.stringify(audited.rows[0].diff)).toContain(held.mapper.id);
     expect(configured.json()).toMatchObject({
       enabled: false,
       secrets: [{ path: 'clientSecret', set: true }],

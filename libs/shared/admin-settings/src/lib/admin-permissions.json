@@ -242,6 +242,22 @@
       "retiredIn": null
     },
     {
+      "id": "upstreamProviders.mappers.read",
+      "class": "read",
+      "resource": "upstreamProviders.mappers",
+      "description": "List and read the claim mappers of a realm's upstream providers (#713).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "upstreamProviders.mappers.security",
+      "class": "security",
+      "resource": "upstreamProviders.mappers",
+      "description": "Add, change and remove a claim mapper of a realm's upstream provider: a mapper decides which claims of the provider are stored on the accounts that sign in through it (#713).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
       "id": "roles.read",
       "class": "read",
       "resource": "roles",
@@ -350,6 +366,7 @@
         "resourceServers.read",
         "scopes.read",
         "mappers.read",
+        "upstreamProviders.mappers.read",
         "roles.read",
         "groups.read",
         "webhooks.read",
@@ -383,6 +400,7 @@
         "resourceServers.read",
         "scopes.read",
         "mappers.read",
+        "upstreamProviders.mappers.read",
         "roles.read",
         "roles.write",
         "groups.read",
@@ -430,6 +448,8 @@
         "scopes.security",
         "mappers.read",
         "mappers.security",
+        "upstreamProviders.mappers.read",
+        "upstreamProviders.mappers.security",
         "roles.read",
         "roles.write",
         "roles.security",

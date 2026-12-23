@@ -20,6 +20,7 @@ vi.mock('./session-side-record', () => ({
   deleteSessionSideRecord: vi.fn(async () => undefined),
 }));
 
+import { testSignInPolicy } from '../../testing/realm-policies';
 import { removeCredential } from './account-credentials';
 import { regenerateRecoveryCodes } from './account-factors';
 import type { EngineMailer } from './engine-mail';
@@ -79,6 +80,8 @@ function server(
   rows: Row[],
   options: {
     mfa?: 'off' | 'optional' | 'required' | 'required_for_admins';
+    /** The realm's `signIn.methods` (#1504); every method when absent. */
+    methods?: ('password' | 'passkey' | 'wallet' | 'upstream')[];
     admin?: boolean;
     sessionRow?: { userId: string; recoveryCodeUsed: boolean; newCredentialIds?: string[] };
     /**
@@ -102,9 +105,13 @@ function server(
   });
   const fastify = {
     db: { transaction: async (fn: (tx: unknown) => unknown) => fn('tx') },
-    signInMfaPolicy: {
-      read: async () => ({ realm: options.mfa ?? 'optional', client: 'optional' }),
-    },
+    signInPolicy: testSignInPolicy(
+      {
+        mfa: options.mfa ?? 'optional',
+        ...(options.methods === undefined ? {} : { methods: options.methods }),
+      },
+      'optional'
+    ),
     log: { error: vi.fn() },
     repositories: {
       userCredentials: {
@@ -262,6 +269,32 @@ describe('removeCredential (#844)', () => {
     ).toEqual({ kind: 'removed' });
   });
 
+  it('counts no credential of a method the realm turned off as a way in (#1504)', async () => {
+    const passkey = credential('webauthn');
+    const off = server([passkey, credential('password')], { methods: ['passkey', 'upstream'] });
+    expect(
+      await removeCredential(
+        off.fastify,
+        REQUEST,
+        session(['pop']),
+        { type: 'passkey', id: passkey.id },
+        MAILER
+      )
+    ).toEqual({ kind: 'last_credential' });
+    expect(off.deleteById).not.toHaveBeenCalled();
+    // The passkey itself is none in a realm that signs in with passwords: it may go.
+    const on = server([passkey, credential('password')], { methods: ['password'] });
+    expect(
+      await removeCredential(
+        on.fastify,
+        REQUEST,
+        session(['pop']),
+        { type: 'passkey', id: passkey.id },
+        MAILER
+      )
+    ).toEqual({ kind: 'removed' });
+  });
+
   it('counts the ways in of the session’s realm only', async () => {
     const only = credential('webauthn');
     const { fastify } = server([only, credential('password', OTHER_REALM_ID)]);
@@ -274,6 +307,33 @@ describe('removeCredential (#844)', () => {
         MAILER
       )
     ).toEqual({ kind: 'last_credential' });
+  });
+
+  it('counts no passkey as a second factor where the realm allows none (#1504)', async () => {
+    const rows = () => [credential('password'), credential('webauthn'), credential('totp')];
+    const methods: ('password' | 'passkey')[] = ['password'];
+    const app = server(rows(), { mfa: 'required', methods });
+    expect(
+      await removeCredential(app.fastify, REQUEST, session(['pop']), { type: 'totp' }, MAILER)
+    ).toEqual({ kind: 'second_factor_required' });
+    // Allowed, the passkey is the second factor the account keeps.
+    const allowed = server(rows(), { mfa: 'required' });
+    expect(
+      await removeCredential(allowed.fastify, REQUEST, session(['pop']), { type: 'totp' }, MAILER)
+    ).toMatchObject({ kind: 'removed' });
+
+    // The passkey itself may go: no sign-in there can use it.
+    const passkey = credential('webauthn');
+    const unusable = server([credential('password'), passkey], { mfa: 'required', methods });
+    expect(
+      await removeCredential(
+        unusable.fastify,
+        REQUEST,
+        session(['pop']),
+        { type: 'passkey', id: passkey.id },
+        MAILER
+      )
+    ).toMatchObject({ kind: 'removed' });
   });
 
   it('keeps the last second factor the realm requires', async () => {

@@ -9,8 +9,10 @@ import {
 
 /** Who may register (#640; ADR-017 Decisions 3 and 8): the realm and the client, both. */
 
-const OPEN_REALM = { allowSignUp: true };
-const CLOSED_REALM = { allowSignUp: false };
+const OPEN_REALM = { allowSignUp: true, allowsRegistrationMethod: true };
+const CLOSED_REALM = { allowSignUp: false, allowsRegistrationMethod: true };
+/** A realm that allows neither a password nor a passkey (#1504). */
+const NO_METHOD_REALM = { allowSignUp: true, allowsRegistrationMethod: false };
 const CLIENT = { enabled: true, hostedFlows: ['register'] };
 const QUERY = { scope: 'openid email' };
 
@@ -18,6 +20,16 @@ describe('realmOffersRegistration', () => {
   it("follows the realm's accounts.allowSignUp", () => {
     expect(realmOffersRegistration(OPEN_REALM)).toBe(true);
     expect(realmOffersRegistration(CLOSED_REALM)).toBe(false);
+  });
+
+  it('offers none while the realm allows no method to register with (#1504)', () => {
+    expect(realmOffersRegistration(NO_METHOD_REALM)).toBe(false);
+    expect(registrationAllowed(NO_METHOD_REALM, CLIENT)).toBe(false);
+    expect(registrationSwitchAllowed(() => NO_METHOD_REALM, CLIENT, {})).toBe(false);
+    expect(createPromptRefusal(NO_METHOD_REALM, CLIENT, QUERY)).toMatchObject({
+      error: 'invalid_request',
+      reason: 'registration_not_offered',
+    });
   });
 });
 

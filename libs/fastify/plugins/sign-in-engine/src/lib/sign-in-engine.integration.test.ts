@@ -26,6 +26,7 @@ import { buildPasswordCredentialData } from '@qauth-labs/server-federation';
 import { createPasswordHasher } from '@qauth-labs/server-password';
 import {
   createSignInEngine,
+  DEFAULT_SIGN_IN_POLICY,
   type RoundContext,
   type SignInAuditRecord,
   type SignInEngine,
@@ -92,7 +93,7 @@ describe('the sign-in engine over the server adapters (real Postgres)', () => {
         log
       ),
       passwords: createArgon2PasswordVerifier(hasher, log),
-      policy: { read: async () => ({ realm: 'off', client: 'off' }) },
+      policy: { read: async () => DEFAULT_SIGN_IN_POLICY },
       identifierDigest: async ({ realmId: realm, identifier }) =>
         createHmac('sha256', 'integration-key')
           .update(`${realm}\u0000${identifier}`)

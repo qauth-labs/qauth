@@ -1,4 +1,4 @@
-import type { RealmUpstreamProvider } from '@qauth-labs/fastify-plugin-db';
+import type { RealmUpstreamProvider, UpstreamMapperProvider } from '@qauth-labs/fastify-plugin-db';
 import {
   type AuthMethod,
   type AuthMethodContext,
@@ -22,6 +22,7 @@ import {
 } from './auth-method-plugins';
 import { realmIssuer } from './realm-url';
 import { requestRealm } from './request-realm';
+import { signInMethodAllowed } from './sign-in-policy';
 
 /**
  * THE REALM'S UPSTREAM IDENTITY PROVIDERS (#639): who a person may sign in
@@ -67,6 +68,11 @@ export interface RealmUpstreamProviderOf {
    * `email` attribute with it (the per-provider verified switch).
    */
   readonly marksVerified: boolean;
+  /**
+   * The provider as its claim mappers are stored with it (#713): a generic
+   * OpenID Connect provider by its type, a plugin by its id.
+   */
+  readonly mapperKey: UpstreamMapperProvider;
   /** Its context for the request's realm: config, egress, signer, logger. */
   context(request: FastifyRequest): Promise<AuthMethodContext>;
 }
@@ -206,6 +212,7 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
           method,
           hidden: row.hidden,
           marksVerified: row.marksVerified,
+          mapperKey: Object.freeze({ providerType: row.type }),
           context: (request: FastifyRequest) => oidcContext(fastify, request, method, row),
         });
       }
@@ -219,6 +226,7 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
         method: plugin.method,
         hidden: false,
         marksVerified: true,
+        mapperKey: Object.freeze({ pluginId: plugin.id }),
         context: (request: FastifyRequest) =>
           authMethodPluginContext(fastify, request, plugin.method),
       });
@@ -253,6 +261,39 @@ export async function upstreamProviderNames(
     if (showable(name)) names.set(row.type, name);
   }
   return names;
+}
+
+/**
+ * The providers a sign-in's first step lists (#639), as {@link
+ * UpstreamProviderCatalog.offered}: none while the realm does not allow
+ * upstream sign-in (`signIn.methods`, #1504). The sign-in engine applies the
+ * same rule itself on its own rounds.
+ */
+export async function offeredUpstreamProviders(
+  fastify: UpstreamProviderServer & Pick<FastifyInstance, 'signInPolicy'>,
+  realmId: string
+): Promise<UpstreamProviderEntry[]> {
+  const entries = await upstreamProviderCatalog(fastify).offered(realmId);
+  if (entries.length === 0) return entries;
+  return (await signInMethodAllowed(fastify, realmId, 'upstream')) ? entries : [];
+}
+
+/**
+ * The provider of `type` a sign-in or a link may use now: one the realm has
+ * on, while the realm allows upstream sign-in (#1504). A provider the realm
+ * does not allow behaves as one that is switched off. {@link
+ * UpstreamProviderCatalog.find} still names it, for the lists of what an
+ * account has linked.
+ */
+export async function allowedUpstreamProvider(
+  fastify: Pick<FastifyInstance, 'signInPolicy'>,
+  catalog: Pick<UpstreamProviderCatalog, 'find'>,
+  realmId: string,
+  type: string
+): Promise<RealmUpstreamProviderOf | undefined> {
+  const provider = await catalog.find(realmId, type);
+  if (provider === undefined) return undefined;
+  return (await signInMethodAllowed(fastify, realmId, 'upstream')) ? provider : undefined;
 }
 
 /** The sign-in engine's provider directory (#639): the realm's listed providers. */

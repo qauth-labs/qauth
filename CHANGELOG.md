@@ -9,6 +9,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The realm's sign-in methods, passkey-first and step-up window are applied**
+  ([#1504], ADR-020 §2 B, ADR-017 Decision 4). The sign-in reads the realm's
+  whole `signIn` policy on every step, on the hosted pages, at
+  `POST /oauth/authorize-challenge` and in the passkey, upstream and wallet
+  sign-ins. A method left out of `signIn.methods` is not offered, and an answer
+  that uses one is refused, also in a sign-in that began before the change; no
+  reset, sign-up, set-up link or passkey offer adds one. The first step stays
+  the same for every address. `signIn.passkeyFirst: false` starts at the
+  address. `signIn.stepUp.freshSignInSeconds` replaces the fixed two minutes a
+  sign-in counted as fresh for `prompt=login` and a dangerous scope: from 60 to
+  3600 seconds, 120 by default; `max_age` keeps its own value. Turning a method
+  off deletes nothing: an account whose only method it is cannot sign in until
+  the realm allows it again, and an account with a password and a passkey, in a
+  realm without passkeys, needs a recovery code beside its password. The admin
+  console says so before the change is saved. The operator realm keeps
+  `passkey`, since its admins sign in with nothing else: a change that takes it
+  away is a 422. The step a sign-in refuses for its method is audited as
+  `method_not_allowed`. The realm policy schema steps to `1-rc.5`: a stored
+  `signIn.stepUp.freshSignInSeconds` under 60, which nothing read, becomes 60 at
+  the first boot.
+- **Identity-provider mappers** ([#713], ADR-020 §2 E, ADR-019 Decision
+  7). A realm copies the claims an upstream provider sends into the
+  attributes of the accounts that sign in through it, with the language
+  of the token mappers in the other direction: a claim path, an
+  attribute and one transform of the fixed list
+  (`upstream_provider_mappers`, migration 0121). Every provider starts
+  with mappers for `name`, `given_name`, `family_name`, `picture` and
+  `locale`. They apply at each sign-in, a new account's, a known one's
+  and that of an account the identity joins: a mapped value is stored
+  under the provider's type as its source, never verified, and only
+  where the realm's user profile schema takes it, so it replaces no
+  value of the person, an admin or another provider. No mapper writes
+  `sub`, `email`, a role, a group or a verified flag, and no mapped
+  value finds an account. The admin API lists, reads, adds, changes and
+  removes the mappers of a provider (`upstreamProviders.mappers.*`):
+  each change is a security operation with the effect `credential-path`,
+  which needs `qauth:admin:security`, the new permission
+  `upstreamProviders.mappers.security` and an approval. Each is recorded
+  as `admin.change_applied`, whose `operation` now takes a camelCase id,
+  as the permission catalog does. The providers' own operations, the
+  console screens and the realm file's section come with [#714].
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of
@@ -628,9 +669,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The sign-in policy, environment and self-registration screens of the
   admin console** ([#696], ADR-020). Sign-in methods sets the methods a
   realm allows, passkey-first, the MFA policy (off, optional, required for
-  admins or required) and the step-up window; the sign-in engine reads the
-  MFA policy on every round, while the methods, passkey-first and the
-  step-up window are stored and not applied yet, which the screen says.
+  admins or required) and the step-up window; the sign-in engine reads them
+  on every round ([#1504]).
   Password policy sets the shortest password (15 by default, at least 8),
   the lowest strength score and the breach list, with no composition rule
   and no expiry. Brute force sets the failed sign-in thresholds and the bot
@@ -652,7 +692,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   moves a stored value past the floor to it; `FAILED_LOGIN_MAX_ATTEMPTS`
   above 100, or `FAILED_LOGIN_WINDOW` or `FAILED_LOGIN_LOCKOUT_DURATION`
   under 60, no longer boots. While nodes of the previous release still run,
-  they ignore `signIn.mfa`, `registration.dynamicRegistrationEnabled` and
+  they ignore the `signIn` group, `registration.dynamicRegistrationEnabled` and
   `registration.cimd.deniedDomains`: finish the roll before relying on them.
 - **The user profile schema, with its admin console screen** ([#697],
   ADR-020). The realm policies gain the `userProfile` group: the fields a
@@ -9431,6 +9471,7 @@ It adds migrations 0068 and 0069.
 [#694]: https://github.com/qauth-labs/qauth/issues/694
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#696]: https://github.com/qauth-labs/qauth/issues/696
+[#1504]: https://github.com/qauth-labs/qauth/issues/1504
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -9443,6 +9484,7 @@ It adds migrations 0068 and 0069.
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#710]: https://github.com/qauth-labs/qauth/issues/710
 [#711]: https://github.com/qauth-labs/qauth/issues/711
+[#713]: https://github.com/qauth-labs/qauth/issues/713
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#715]: https://github.com/qauth-labs/qauth/issues/715
 [#716]: https://github.com/qauth-labs/qauth/issues/716

@@ -4,7 +4,7 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { testPolicyStore } from '../../testing/realm-policies';
+import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import {
   ADMIN_ENROLMENT_STEP,
@@ -238,6 +238,26 @@ describe('startAdminEnrolment (#621)', () => {
     expect(startAdminEnrolmentInteraction).not.toHaveBeenCalled();
   });
 
+  it('refuses every start while the realm allows no passkey, and logs why (#1504)', async () => {
+    const { fastify, request, repositories } = fakeServer();
+    fastify.signInPolicy = testSignInPolicy({ methods: ['password', 'upstream'] });
+    expect(
+      await startAdminEnrolment(
+        fastify,
+        request,
+        {} as FastifyReply,
+        TOKEN,
+        fakeProvider() as never
+      )
+    ).toEqual({ kind: 'refused' });
+    expect(repositories.adminEnrolments.findRedeemable).not.toHaveBeenCalled();
+    expect(startAdminEnrolmentInteraction).not.toHaveBeenCalled();
+    expect(request.log.warn).toHaveBeenCalledWith(
+      { adminEnrolmentRefused: 'passkeys_off' },
+      expect.stringContaining('signIn.methods')
+    );
+  });
+
   it('refuses a token that is not text, without reading the store', async () => {
     const { fastify, request, repositories } = fakeServer();
     for (const token of [undefined, null, ['a', 'b'], 7]) {
@@ -447,6 +467,22 @@ describe('decideAdminEnrolment (#621)', () => {
     expect(decision).toEqual({ kind: 'finished' });
     expect(answered).toHaveBeenCalledWith('refused');
     expect(repositories.events.emit).not.toHaveBeenCalled();
+  });
+
+  it('stores nothing once the realm turned passkeys off, and leaves the enrolment unspent (#1504)', async () => {
+    const { fastify, request, repositories } = fakeServer();
+    fastify.signInPolicy = testSignInPolicy({ methods: ['password'] });
+    const provider = fakeProvider();
+    const answered = vi.fn();
+
+    expect(
+      await decideAdminEnrolment(fastify, request, stateOf(), '{}', answered, provider as never)
+    ).toEqual({ kind: 'finished' });
+
+    expect(answered).toHaveBeenCalledExactlyOnceWith('refused');
+    expect(provider.finishRegistration).not.toHaveBeenCalled();
+    expect(repositories.userCredentials.create).not.toHaveBeenCalled();
+    expect(repositories.adminEnrolments.redeemEnrolment).not.toHaveBeenCalled();
   });
 
   it('fails on a database error of another constraint', async () => {

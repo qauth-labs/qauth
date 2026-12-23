@@ -61,6 +61,8 @@ import {
   eventClientIdOf,
   type InteractionStep,
   keepsUpstreamAttributes,
+  type KeptMappedAttribute,
+  keptMappedAttributes,
   type KeptUpstreamAttribute,
   type UpstreamLink,
 } from './interaction-record';
@@ -69,11 +71,18 @@ import { realmRateLimitKey } from './realm-rate-limit';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { roundEnvironment } from './round-limits';
+import { signInMethodAllowed } from './sign-in-policy';
 import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import { finishHeldUpstreamLink, type UpstreamLinkRefusal } from './upstream-links';
+import { storeMappedAttributes } from './upstream-mapped-attributes';
+import { mappedUpstreamAttributes } from './upstream-mappers';
 import { sendUpstreamPage, upstreamErrorPage, upstreamWaitingPage } from './upstream-pages';
-import type { RealmUpstreamProviderOf, UpstreamProviderCatalog } from './upstream-providers';
+import {
+  allowedUpstreamProvider,
+  type RealmUpstreamProviderOf,
+  type UpstreamProviderCatalog,
+} from './upstream-providers';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -111,6 +120,13 @@ import { emitUserEvent } from './user-events';
  *    while it runs proves only the account that holds the identity it
  *    proved, never creates one and never links anything else, and an
  *    identity no account holds signs in to nothing.
+ *    At each sign-in the provider's claim mappers (#713,
+ *    `helpers/upstream-mappers.ts`) also copy the claims they name into the
+ *    account's attributes, under the provider's type and never verified: a
+ *    new account's with the account, a known one's once the engine took the
+ *    provider's proof, even where it still asks for a further factor, and an
+ *    account the identity joins once it did. They run after the account was
+ *    found, so no mapped value finds one.
  * 4. The engine takes the account as proved by the `upstream` step, which
  *    ranks with the password (below a passkey), and goes on: the passkey of
  *    an account that has one, the MFA policy, the inline verification of an
@@ -571,7 +587,11 @@ function newAccountRefusal(
  * realm allows sign-up, even when another account holds the same email:
  * nothing matches or merges. The account counts as verified unless the
  * provider's verified switch is off; an attribute is verified only when the
- * provider said so and the switch is on.
+ * provider said so and the switch is on. `mapped`, what the provider's claim
+ * mappers gave (#713), is written with them where the realm's profile schema
+ * still takes it, never verified; under the name of one of the provider's own
+ * attributes, the mapped value is the one stored. What a mapper gave never
+ * keeps the account from being created: a write of it that fails is logged.
  */
 export async function resolveUpstreamAccount(
   fastify: FastifyInstance,
@@ -579,7 +599,8 @@ export async function resolveUpstreamAccount(
   realm: RealmRow,
   provider: RealmUpstreamProviderOf,
   subject: UpstreamSubject,
-  attributes: readonly KeptUpstreamAttribute[]
+  attributes: readonly KeptUpstreamAttribute[],
+  mapped: readonly KeptMappedAttribute[] = []
 ): Promise<ResolvedAccount> {
   const { repositories } = fastify;
   const type = provider.method.type;
@@ -619,6 +640,14 @@ export async function resolveUpstreamAccount(
             expiresAt: attribute.expiresAt ?? null,
             provenance,
           })),
+          tx
+        );
+        // After them, so a mapped value takes the place of one of the same name.
+        await storeMappedAttributes(
+          fastify,
+          request.log,
+          { realmId: realm.id, userId: user.id, type },
+          mapped,
           tx
         );
         // The account's event commits with the account, as registration's does.
@@ -711,9 +740,15 @@ export async function decideUpstreamLinkChoice(
     name: link.name,
     externalSub: link.externalSub,
     iss: link.iss,
+    ...(link.mapped === undefined ? {} : { mapped: link.mapped }),
   };
   try {
+    const realm = requestRealm(request);
+    const provider = await allowedUpstreamProvider(fastify, input.catalog, realm.id, link.provider);
     if (input.decision === 'link') {
+      // The realm turned upstream sign-in off since the provider proved the
+      // identity (#1504), or the provider: there is nothing to link.
+      if (provider === undefined) throw new UpstreamSignInRefusal('upstream_unavailable');
       return linkSignInDecision(
         reply,
         await input.engine.advance(null, null, input.context(receivedAt, { linking: true })),
@@ -724,8 +759,6 @@ export async function decideUpstreamLinkChoice(
     if (!link.create || state.purpose !== 'authorization') {
       throw new InvalidAnswerError('the step offered no new account');
     }
-    const realm = requestRealm(request);
-    const provider = await input.catalog.find(realm.id, link.provider);
     if (provider?.method.type !== link.provider) {
       throw new UpstreamSignInRefusal('upstream_unavailable');
     }
@@ -735,7 +768,8 @@ export async function decideUpstreamLinkChoice(
       realm,
       provider,
       { externalSub: link.externalSub, iss: link.iss },
-      link.attributes
+      link.attributes,
+      link.mapped
     );
     if (account.kind === 'refused') {
       throw new UpstreamSignInRefusal(account.reason, false, account.userId);
@@ -910,6 +944,10 @@ export function upstreamRouteHost(
     // The provider of the callback's type in the realm, for a callback this
     // browser started: its name goes on the refused step.
     const provider = pending === undefined ? undefined : await providerOf(method, request);
+    // The realm may have turned upstream sign-in off while the person was at
+    // the provider (#1504): its proof then finds no account and creates none.
+    const allowed =
+      provider !== undefined && (await signInMethodAllowed(fastify, realm.id, 'upstream'));
 
     /**
      * End the callback for a refusal: recorded as `user.sign_in_failed` with
@@ -946,6 +984,43 @@ export function upstreamRouteHost(
       );
     };
 
+    /**
+     * What the provider's claim mappers give for `claims` (#713), as a link
+     * keeps it beside `attributes`: no member where they give nothing.
+     */
+    const keptMapped = async (
+      from: RealmUpstreamProviderOf,
+      claims: Readonly<Record<string, unknown>>,
+      attributes: readonly KeptUpstreamAttribute[]
+    ): Promise<{ readonly mapped?: KeptMappedAttribute[] }> => {
+      const mapped = keptMappedAttributes(attributes, await mapClaims(from, claims));
+      return mapped.length === 0 ? {} : { mapped };
+    };
+
+    /**
+     * What the provider's claim mappers give for `claims` (#713). A mapper
+     * never decides whether a person signs in: what cannot be read or mapped
+     * is logged, and the sign-in goes on without it.
+     */
+    const mapClaims = async (
+      from: RealmUpstreamProviderOf,
+      claims: Readonly<Record<string, unknown>>
+    ): Promise<KeptMappedAttribute[]> => {
+      try {
+        return await mappedUpstreamAttributes(fastify, {
+          realmId: realm.id,
+          provider: from.mapperKey,
+          claims,
+        });
+      } catch (error) {
+        request.log.error(
+          { err: error, upstreamProvider: from.method.type },
+          'the claim mappers of an upstream provider could not run'
+        );
+        return [];
+      }
+    };
+
     let completion: UpstreamStepCompletion;
     try {
       completion = await completeUpstreamStep(method, outcome, { maxAssurance: 'low' });
@@ -974,12 +1049,13 @@ export function upstreamRouteHost(
           completion.reason === 'upstream_unavailable' ? 'provider_unavailable' : 'provider_error',
       });
     }
-    if (provider === undefined) return refuse('upstream_unavailable');
+    if (provider === undefined || !allowed) return refuse('upstream_unavailable');
 
     const subject = subjectOf(completion.identity);
     if (subject === undefined) return refuse('invalid_response');
     const type = method.type;
     const attributes = keptAttributesOf(completion.attributes);
+    const claims = completion.identity.rawClaims;
     // Read before the interaction's turn is taken; nothing is written until
     // it is: a new account only once the turn is this callback's.
     const known = await lookUpAccount(fastify, request, realm, type, subject);
@@ -988,6 +1064,8 @@ export function upstreamRouteHost(
 
     const engines = parts.engines();
     const engine = engines.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
+    /** The account whose sign-in took the provider's proof, once the engine did. */
+    let proved: string | undefined;
     let result: InteractionAnswerResult;
     try {
       result = await answerInteraction(
@@ -1045,7 +1123,12 @@ export function upstreamRouteHost(
                 })
               ),
               receivedAt,
-              { provider: type, name: provider.entry.name, ...subject }
+              {
+                provider: type,
+                name: provider.entry.name,
+                ...subject,
+                ...(await keptMapped(provider, claims, [])),
+              }
             );
           }
           if (account === null) {
@@ -1059,6 +1142,7 @@ export function upstreamRouteHost(
               !asksForSetUp(state.request) &&
               newAccountRefusal(fastify, realm, provider, attributes) === null &&
               keepsUpstreamAttributes(attributes);
+            const kept = create ? attributes : [];
             return {
               kind: 'step',
               step: upstreamLinkStep(provider.entry, create),
@@ -1069,7 +1153,9 @@ export function upstreamRouteHost(
                 name: provider.entry.name,
                 ...subject,
                 create,
-                attributes: create ? attributes : [],
+                attributes: kept,
+                // For the account either choice leads to.
+                ...(await keptMapped(provider, claims, kept)),
               },
             };
           }
@@ -1124,7 +1210,9 @@ export function upstreamRouteHost(
               throw new UpstreamSignInRefusal('transaction_ended', true);
             return { ...decision, restartNotice: restartNoticeOf(round.cause) };
           }
-          return upstreamRoundDecision(reply, round, receivedAt);
+          const decision = upstreamRoundDecision(reply, round, receivedAt);
+          if (round.kind === 'complete' || round.kind === 'step') proved = account.userId;
+          return decision;
         }
       );
     } catch (error) {
@@ -1142,6 +1230,16 @@ export function upstreamRouteHost(
       }
       if (error instanceof TemporarilyUnavailableError) return refuse('unavailable');
       throw error;
+    }
+    // The provider's proof stands in this interaction: its mappers refresh
+    // the account's attributes (#713) before anything is issued for it.
+    if (proved !== undefined && result.kind !== 'stale') {
+      await storeMappedAttributes(
+        fastify,
+        request.log,
+        { realmId: realm.id, userId: proved, type },
+        await mapClaims(provider, claims)
+      );
     }
     switch (result.kind) {
       case 'stale':

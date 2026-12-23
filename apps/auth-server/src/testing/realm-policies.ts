@@ -4,9 +4,15 @@ import {
   type RealmPolicies,
   type RealmPolicySnapshot,
 } from '@qauth-labs/fastify-plugin-realm-policy';
+import {
+  DEFAULT_SIGN_IN_POLICY,
+  type RealmSignInPolicy,
+  type SignInPolicy,
+} from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { vi } from 'vitest';
 
 import type { RealmRow } from '../app/helpers/request-realm';
+import type { ServerSignInPolicyReader } from '../app/helpers/sign-in-policy';
 
 /** Members to override in each group of a test realm's policies (#528). */
 export type TestPolicyOverrides = {
@@ -43,5 +49,21 @@ export function testPolicyStore(
     get: vi.fn(async () => {
       throw new Error('testPolicyStore: a token flow reads the row it loaded, never get()');
     }),
+  };
+}
+
+/**
+ * TEST SUPPORT — `fastify.signInPolicy` for a unit test's stub server (#1504):
+ * the default sign-in policy with the members of `realm` in place of its own,
+ * for every realm, and the client's MFA mode.
+ */
+export function testSignInPolicy(
+  realm: Partial<RealmSignInPolicy> = {},
+  clientMfa: SignInPolicy['client']['mfa'] = 'off'
+): ServerSignInPolicyReader {
+  const policy = { ...DEFAULT_SIGN_IN_POLICY.realm, ...realm };
+  return {
+    ofRealm: async () => policy,
+    read: async () => ({ realm: policy, client: { mfa: clientMfa } }),
   };
 }

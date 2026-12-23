@@ -1,11 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
-import {
-  base32Encode,
-  type MfaPolicyReader,
-  type TotpCredentials,
-} from '@qauth-labs/fastify-plugin-sign-in-engine';
+import { base32Encode, type TotpCredentials } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
 import {
   CEREMONY_PAGE_PREFIX,
@@ -34,6 +30,7 @@ import { leavePageTarget } from '../testing/leave-page';
 import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
 import { encodeQrCode, renderQrCodeSvg } from './helpers/qr-code';
+import type { MfaPolicySource } from './helpers/sign-in-policy';
 
 /**
  * TOTP AS A SECOND FACTOR (#653; ADR-017 Decisions 7 and 8, ADR-020 §3;
@@ -92,10 +89,10 @@ const IP_C = '192.0.2.30';
 const STEP_MS = 30_000;
 /** No second factor required: the boot's policy until a test sets another. */
 const POLICY_OFF = Object.freeze({ realm: 'off', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicyReader['read']>
+  ReturnType<MfaPolicySource['read']>
 >;
 const POLICY_REQUIRED = Object.freeze({ realm: 'required', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicyReader['read']>
+  ReturnType<MfaPolicySource['read']>
 >;
 /** The background tasks of the ports this suite builds: run now, failures dropped. */
 const TASKS: BackgroundTasks = {

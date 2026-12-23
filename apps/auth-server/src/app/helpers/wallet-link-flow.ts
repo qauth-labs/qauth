@@ -8,6 +8,7 @@ import {
   readCookie,
   WALLET_FLOW_COOKIE_NAME,
 } from './session-cookie';
+import { signInMethodAllowed } from './sign-in-policy';
 import { emitUserEvent } from './user-events';
 import { type StartedWalletFlow, startWalletFlow, type WalletFlowStart } from './wallet-flow-start';
 import {
@@ -340,6 +341,21 @@ export async function advanceWalletLinkFlow(
   if (gate.verdict === 'pending') return { status: 'pending', flow };
   if (gate.verdict === 'rejected') {
     if (gate.warn !== undefined) fastify.log.warn({ ip: request.ip }, gate.warn);
+    if (via === 'return') {
+      await concludeReturnLeg(fastify, handle, flow, userId, 'rejected');
+    } else {
+      await terminateWalletFlow(fastify, handle, flow);
+    }
+    return { status: 'rejected' };
+  }
+
+  // The realm turned wallet sign-in off since the link started (#1504): the
+  // account gets no wallet credential, and nothing presented is validated.
+  if (!(await signInMethodAllowed(fastify, flow.realmId, 'wallet'))) {
+    fastify.log.warn(
+      { ip: request.ip },
+      'wallet link refused: the realm no longer allows wallet sign-in'
+    );
     if (via === 'return') {
       await concludeReturnLeg(fastify, handle, flow, userId, 'rejected');
     } else {

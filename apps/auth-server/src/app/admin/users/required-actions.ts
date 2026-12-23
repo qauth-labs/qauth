@@ -210,19 +210,23 @@ export function adminRequiredActionJobOf(job: RequiredActionJob): AdminRequiredA
  * Refuse an action no sign-in can meet here: profile completion, until the
  * realm's profile schema exists (#697), and a passkey's registration while
  * this server signs in with none (`WEBAUTHN_ENABLED` off), which would stop
- * every sign-in that owes it at a step no page serves.
+ * every sign-in that owes it at a step no page serves, or while the realm
+ * does not allow passkeys (`signIn.methods`, #1504), where no sign-in asks
+ * for it.
  *
+ * @param passkeys - whether the realm signs people in with passkeys now
+ *   (`passkeysAllowed`), asked only for `setup_passkey`
  * @throws AccountAdministrationConflictError `profile_schema_missing` or
  *   `passkey_sign_in_off`
  */
-export function requireAskableAction(
+export async function requireAskableAction(
   action: UserRequiredAction,
-  server: { readonly passkeySignIn?: boolean }
-): void {
+  passkeys: () => Promise<boolean>
+): Promise<void> {
   if (action === 'complete_profile') {
     throw new AccountAdministrationConflictError('profile_schema_missing');
   }
-  if (action === 'setup_passkey' && server.passkeySignIn !== true) {
+  if (action === 'setup_passkey' && !(await passkeys())) {
     throw new AccountAdministrationConflictError('passkey_sign_in_off');
   }
 }

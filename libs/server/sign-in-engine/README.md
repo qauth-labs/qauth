@@ -13,13 +13,13 @@ in `@qauth-labs/fastify-plugin-sign-in-engine`.
 import {
   createCaptchaStep,
   createSignInEngine,
-  NO_SECOND_FACTOR_POLICY,
+  DEFAULT_SIGN_IN_POLICY,
 } from '@qauth-labs/server-sign-in-engine';
 
 const engine = createSignInEngine({
   accounts, // AccountDirectory: what a password needs before it is checked; the whole account after
   passwords, // PasswordVerifier: Argon2id, and the dummy hash
-  policy: NO_SECOND_FACTOR_POLICY, // MfaPolicyReader: read on every round
+  policy: { read: async () => DEFAULT_SIGN_IN_POLICY }, // SignInPolicyReader: read on every round
   identifierDigest, // the identifier's keyed HMAC
   requireVerifiedAccount: true, // REQUIRE_VERIFIED_ACCOUNT: decides only without emailCodes
   emailCodes: { digest, addresses }, // the inline verification of an unverified account (#638)
@@ -79,7 +79,10 @@ in the future, or is older than two hours (`SIGN_IN_TRANSACTION_MAX_AGE_MS`, the
 ADR-017 Decision 4's order, from rule 3 (rules 1 and 2, the transport's own checks and client
 authentication, run before the call). The first unmet rule produces the answer.
 
-1. The MFA policy is read, on every round. A policy that cannot be read refuses the round.
+1. The sign-in policy is read, on every round: the realm's whole `signIn` group and the client's
+   MFA mode. A policy that cannot be read, or holds a value the engine does not know, refuses the
+   round. A transaction that proved a method the realm does not allow (any more) ends. See
+   [The realm's sign-in policy](#the-realms-sign-in-policy).
 2. The `limits` hook (rule 3; PRO-13, #636): a round from an end-user IP inside its hard block, or
    above the client's rounds a minute, is refused as `throttled`. See
    [The round limits](#the-round-limits).
@@ -96,10 +99,11 @@ authentication, run before the call). The first unmet rule produces the answer.
    and normalised. The first one is fixed; a different one ends the transaction, audited as
    `subject_mismatch`. With none, the identifier step; or, with `passkeys` (#651), the discoverable
    `webauthn_get` first, preferred, with the password and the identifier step beside it (ADR-017
-   Decision 4). With a `login_hint`, the password, with `webauthn_get` beside it. Either way the
+   Decision 4). A realm with passkey-first off starts at the identifier step, with `webauthn_get`
+   beside it. With a `login_hint`, the password, with `webauthn_get` beside it. Either way the
    offer reads no account: see [Passkeys](#passkeys).
 6. The first factor (rule 7), offered alike to every account until one succeeds: the password
-   required, with any other first factor beside it. The password answer is reserved on the
+   required, with any other first factor beside it, of those the realm allows. The password answer is reserved on the
    `limits` hook (#636), then on the `ladder` hook (PRO-12, #615), before it is verified: inside a
    delay, a hard limit or the account's wait it is refused as `throttled`, neither verified nor
    counted.
@@ -121,6 +125,44 @@ authentication, run before the call). The first unmet rule produces the answer.
 
 A registration runs the same rules with its own gate and steps: see [Registration](#registration).
 So does a password reset: see [Password reset](#password-reset).
+
+## The realm's sign-in policy
+
+`policy` (`SignInPolicyReader`) gives the realm's `signIn` policy group (ADR-020 §2 B; #696, #1504)
+and the client's own MFA mode. It is read once a round and never from the transaction, so a change
+an admin saves decides the next round of every live transaction.
+
+- **`methods`**: the methods the realm allows, one or more of `password`, `passkey`, `upstream` and
+  `wallet` (the Interaction API's own step, which reads the same policy). A method left out behaves
+  as one the deployment switched off:
+  - its steps are never offered, as a first factor or a second one, and nor is what leads to them:
+    the password reset and the forced password update without `password`, the passkey offer and
+    `setup_passkey` without `passkey`, the providers without `upstream`;
+  - an answer to one of its steps is refused before anything of it is read, audited as
+    `method_not_allowed`: it is neither verified nor counted, names nobody, and the round answers
+    with a step the realm allows, the same for every account;
+  - an upstream provider's proof that comes back after the realm turned `upstream` off signs nobody
+    in;
+  - a transaction that proved it before it was turned off ends (`transaction_ended`), whatever it
+    still owes;
+  - a registration creates an account with a password or with a passkey, by what the realm allows,
+    and is refused as `registration_not_allowed` where it allows neither; without `password` it
+    takes no address.
+- **What an account keeps.** A factor the realm does not allow stays bound, and nothing is deleted.
+  The downgrade rule still counts it, as it counts a disabled one, so turning a method off never
+  lowers what a sign-in must prove: an account with a password and a passkey, in a realm that turned
+  passkeys off, signs in with its password and a recovery code. An account whose only method is
+  turned off cannot sign in until the realm allows it again. A required action that would set the
+  method up stays owed until then.
+- **`mfa`**: the stricter of the realm's and the client's decides rule 8.
+- **`passkeyFirst`**: off, a sign-in that names nobody starts at the identifier step. It changes no
+  registration.
+- **`stepUp.freshSignInSeconds`** is the transport's: how long a sign-in counts as fresh when a
+  request asks for one. No rule of the engine reads it.
+
+No choice above reads an account, so the first step is the same for every one. When the policy
+leaves the engine nothing to offer, the hosted pages get the identifier step, where the transport
+puts its own wallet step, and any other transport a `redirect`.
 
 ## What holds for every round
 
@@ -519,7 +561,8 @@ With `passkeys` (a `PasskeyCeremonies` port, #651; ADR-017 Decisions 4, 8 and 10
 
 - **`webauthn_get`**, a discoverable first factor, the strongest one (`FIRST_FACTOR_STRENGTH`). Its
   params are request options with user verification required and no `allowCredentials`, so they name
-  no account. Before any identifier it is the preferred step of the first response; a transport that
+  no account. Before any identifier it is the preferred step of the first response, unless the realm
+  turned passkey-first off; a transport that
   does not serve it gets the password and the identifier step instead, never a redirect. With an
   identifier it is offered beside the password. After a correct password on a passkey-bound account
   (a disabled passkey included) it is required: the downgrade rule. With no usable passkey, a
@@ -614,7 +657,8 @@ authenticator.
   in the transaction; another handler whose params change every round needs the same first.
 - ADR-017 Decision 7 counts an end-user IP that changes within a transaction as a soft threshold.
   The transaction does not hold the IP, so that one is not applied yet.
-- The policy has no storage yet: `NO_SECOND_FACTOR_POLICY` is the default until it has one.
+- The client's own policy has no storage yet: the auth server's reader answers `off` for every
+  client, so the realm's decides alone.
 - A due password update in a transaction that holds no identifier (a discoverable passkey that
   proved the account by itself, #651) answers `redirect`: the mailbox code needs the identifier.
 - A recovery code stands in only after the first factor. A passkey-only account (PRO-30) has none

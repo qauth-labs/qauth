@@ -3,7 +3,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import {
   ladderCounterKey,
-  type MfaPolicyReader,
   roundLimitKey,
   SIGN_IN_MIN_RESPONSE_TIME_MS,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
@@ -38,6 +37,7 @@ import {
   FirstPartyBackend,
 } from '../testing/first-party-client';
 import { createServerDigests } from './helpers/password-attempts';
+import type { MfaPolicySource } from './helpers/sign-in-policy';
 
 /**
  * THE END-TO-END SUITE OF ADR-017'S FIRST PHASE (F1, #666), against real
@@ -124,7 +124,7 @@ const EVENT = {
 const WARN = 40;
 const ERROR = 50;
 
-type MfaPolicy = Awaited<ReturnType<MfaPolicyReader['read']>>;
+type MfaPolicy = Awaited<ReturnType<MfaPolicySource['read']>>;
 const POLICY_OFF: MfaPolicy = { realm: 'off', client: 'off' };
 const POLICY_REQUIRED: MfaPolicy = { realm: 'required', client: 'off' };
 

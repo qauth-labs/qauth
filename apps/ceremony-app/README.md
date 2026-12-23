@@ -326,7 +326,8 @@ the sign-up screens' code and new-password pages), whose UI graphs are
   read does not say which flow
   a step is in, and the sign-ins that offer no switch (one no app started, and the fresh sign-in
   before a set-up or an upstream link) get this page too, so it says
-  nothing that is the reset's alone and keeps the sign-in's title. The passkey's own control fills
+  nothing that is the reset's alone and keeps the sign-in's title. Its passkey page also starts a
+  sign-in where the realm allows only passkeys ([#1504]). The passkey's own control fills
   the page's `passkey` slot ([#652]), and the recovery code stays a plain form beside it; a passkey
   with no way beside it that this app draws (`METHOD_FORMS`) gets the passkey's own page, with
   "Cancel sign-in".
@@ -460,7 +461,10 @@ else first, and the other ways stay: no passkey page is a dead end.
 - **Passkey-first sign-in**: the engine's first response with no `login_hint`, the same for every
   account: "Use a passkey", then the address form, whose field (`autocomplete="username
   webauthn"`) lists the realm's passkeys in the browser's autofill (conditional mediation). The
-  password follows the address. Without JavaScript the page is the identifier page.
+  password follows the address. Without JavaScript the page is the identifier page. A realm that
+  allows no password ([#1504]) offers no identifier step: the page then has no address form, and a
+  note says what to do without a passkey. Where the read offers nothing but the passkey and a
+  recovery code, it is the same read as an account's factor, and the factor page shows it.
 - **The account's passkey**: after a password on a passkey-bound account, or after a recovery code
   bound a new passkey ([#655]): "Use your passkey", the account it is for (from the personal read)
   and "Not you? Sign out" where the read offers the switch, the other ways under "Try another
@@ -470,7 +474,8 @@ else first, and the other ways stay: no passkey page is a dead end.
   declines it. Required (after a recovery code stood in for a lost passkey), "Create a new
   passkey", with no control that skips it and "Cancel sign-in" instead.
 - **Passkey-only sign-up**: "Create account with a passkey" on the sign-up start ([#655]), which
-  creates the account and goes on to its recovery codes.
+  creates the account and goes on to its recovery codes. It has no address form beside it where
+  the realm allows no password ([#1504]).
 
 A refused passkey (`invalid_credentials`) says the same for every reason, with the trace id.
 
@@ -512,10 +517,11 @@ pages said; the federation beta redesigns them.
 - **"Sign in with your wallet"** stands above the address on the first sign-in page and on the
   passkey-first page (the `wallet` slot of `src/screens/sign-in/slots.tsx`), only while the read
   offers the step: the auth server offers it when wallet federation is on, a verifier profile is
-  selected and a credential type is set.
+  selected, a credential type is set and the realm allows wallet sign-in ([#1504]).
 - **Sign-in**: the account and where the wallet is, in one form with two buttons, "Scan with a
   wallet on another device" and "Use a wallet on this device". There is no wallet sign-in without
-  naming the account (ADR-009 §1).
+  naming the account (ADR-009 §1). "Sign in another way" goes back to the first page. Where the
+  realm allows nothing else, this page is the first one, with no way back.
 - **Link**: `/interaction/v1-rc.0/wallet/link` starts it for a signed-in person. It asks for no
   account and offers a wallet on this device alone (ADR-013).
 - **The wait**: for another device, the Interaction API's QR code of the request (an `<img>`, as
@@ -539,7 +545,9 @@ provider's name, which the operator sets, is shown as text.
   first sign-in page and of the passkey-first page (the `upstream` slot).
 - **A sign-in the provider did not complete** (`upstream` as the current step): what happened, naming
   the provider when the read does, with the trace id of the provider's callback, then what the first
-  page offers: the address, the providers, "Try another way" and the paths the read lists.
+  page offers: the address, the providers, "Try another way" and the paths the read lists. A realm
+  that allows neither a password nor a passkey ([#1504]) starts a sign-in at this step, with no
+  error and no address form.
 - **An identity no account holds** (`upstream_link`): "Is this your first time here?", with "I
   already have an account" and, while the read's `create` says so, "Create a new account". The first
   leads to a sign-in whose every page says which provider it links (the read's `upstreamLink`). A
@@ -642,3 +650,4 @@ which a tag rule cannot tell from the static one.
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
+[#1504]: https://github.com/qauth-labs/qauth/issues/1504

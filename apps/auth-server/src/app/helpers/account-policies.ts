@@ -25,6 +25,13 @@ export interface AccountPolicies {
    */
   readonly allowSignUp: boolean;
   /**
+   * Whether the realm allows a method a registration can create an account
+   * with (`signIn.methods`, #1504): a password, or a passkey on a server that
+   * signs in with them. A first sign-in with an upstream provider creates its
+   * account another way, and is not counted.
+   */
+  readonly allowsRegistrationMethod: boolean;
+  /**
    * `accounts.allowIdentifierChange` (#690): whether a person may change the
    * address their account signs in with through the account API. Off, the
    * change is refused `disabled_by_realm` and only an admin makes it; a
@@ -73,13 +80,20 @@ export interface AccountPolicies {
  *   valid policy document
  */
 export function accountPoliciesOf(
-  sources: { readonly policyStore: Pick<RealmPolicyStoreOfRealms, 'ofRealm'> },
+  sources: {
+    readonly policyStore: Pick<RealmPolicyStoreOfRealms, 'ofRealm'>;
+    /** `WEBAUTHN_ENABLED`: whether this server signs in with passkeys. */
+    readonly passkeySignIn?: boolean;
+  },
   realm: RealmRow
 ): AccountPolicies {
-  const { accounts, password, mail } = sources.policyStore.ofRealm(realm).policies;
+  const { accounts, password, mail, signIn } = sources.policyStore.ofRealm(realm).policies;
   return Object.freeze({
     requireVerifiedAccount: accounts.requireVerifiedAccount,
     allowSignUp: accounts.allowSignUp,
+    allowsRegistrationMethod:
+      signIn.methods.includes('password') ||
+      (sources.passkeySignIn === true && signIn.methods.includes('passkey')),
     allowIdentifierChange: accounts.allowIdentifierChange,
     allowSelfDeletion: accounts.allowSelfDeletion,
     passwordMinScore: password.minScore,
