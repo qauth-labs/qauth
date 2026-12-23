@@ -1,12 +1,8 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
+import { convertRealm as convert, realmLine } from '../../../testing/keycloak-realm';
 import { clientAttributeRule, clientRule } from './client-rules';
-import { type Conversion, convertKeycloakRealm } from './convert';
-import { readKeycloakExport } from './read-export';
+import type { Conversion } from './convert';
 import { realmRule } from './realm-rules';
 import { codeSpan, renderReportMarkdown, type ReportLine } from './report';
 import type { RuleLookup } from './rules';
@@ -15,13 +11,6 @@ import type { RuleLookup } from './rules';
  * The edge cases of the converter's rules (#1337), each on a realm of its own.
  * `../migrate.test.ts` runs the command on whole exports.
  */
-
-/** Convert the realm `acme` with `members`, as a file of a full export. */
-async function convert(members: Record<string, unknown>): Promise<Conversion> {
-  const path = join(mkdtempSync(join(tmpdir(), 'qauth-convert-')), 'acme.json');
-  writeFileSync(path, JSON.stringify({ realm: 'acme', keycloakVersion: '26.8.2', ...members }));
-  return convertKeycloakRealm(await readKeycloakExport(path, 'acme'));
-}
 
 /** The public half of a 1024-bit RSA key made for this test, whose private half nobody kept. */
 const SHORT_RSA_KEY = [
@@ -41,9 +30,6 @@ async function convertClient(members: Record<string, unknown>) {
     client.lines.find((entry) => entry.element === element);
   return { entry: file.clients?.[0], client, line };
 }
-
-const realmLine = ({ report }: Conversion, element: string): ReportLine | undefined =>
-  report.realm.find((line) => line.element === element);
 
 describe('the realm settings', () => {
   it('holds a number to the bounds QAuth sets, and says what it became', async () => {
@@ -950,7 +936,6 @@ describe('Keycloak’s own settings', () => {
     clientAuthenticatorType: 'client-secret',
     description: 'The storefront.',
     name: 'Acme Web',
-    protocolMappers: [{ name: 'mine', protocolMapper: 'oidc-audience-mapper' }],
     publicClient: false,
     redirectUris: ['https://app.example/cb'],
     secret: 'pw-in-clear-42',

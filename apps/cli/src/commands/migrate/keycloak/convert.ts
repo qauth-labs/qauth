@@ -8,6 +8,7 @@ import {
 import { CliError } from '../../../errors';
 import { BUILT_IN_CLIENTS, clientSecrets, convertClient, type ConvertedClient } from './clients';
 import type { KeycloakRealm } from './export-model';
+import { convertMappers } from './mappers';
 import { convertPolicies } from './policies';
 import type { KeycloakExport } from './read-export';
 import {
@@ -21,6 +22,7 @@ import { realmAttributeRule, realmRule } from './realm-rules';
 import { elementOf, type MigrationReport, reportOf } from './report';
 import { type ConvertedAccess, convertRolesAndGroups } from './roles-groups';
 import { Ledger, type RuleLookup } from './rules';
+import { convertScopes } from './scopes';
 import { clearSecrets, withholding } from './values';
 
 /** What an export becomes: the realm file, and what became of each element of the export. */
@@ -104,9 +106,10 @@ function convertClients({ realm, raw }: KeycloakExport, secrets: readonly string
 
 /**
  * Convert an export of a Keycloak realm (#1337): its settings to the realm
- * policies, its clients to `clients` and its roles and groups (#1338) to
- * `roles` and `groups`, with a line for every member of the realm and of each
- * client. It calls neither Keycloak nor QAuth.
+ * policies, its clients to `clients`, its roles and groups (#1338) to `roles`
+ * and `groups`, and its client scopes and protocol mappers (#1340) to `scopes`
+ * and `mappers`, with a line for every member of the realm and of each client.
+ * It calls neither Keycloak nor QAuth.
  */
 export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conversion> {
   const { realm, raw } = source;
@@ -124,6 +127,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
   });
   const policies = convertPolicies(realm, ledger);
   const converted = convertClients(source, secrets);
+  const clients = [...converted.values()];
   const idsOf = (is: (client: ConvertedClient) => boolean): string[] =>
     [...converted].filter(([, client]) => is(client)).map(([clientId]) => clientId);
   const { roles, groups, assignmentsOf } = convertRolesAndGroups(
@@ -136,11 +140,18 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     },
     secrets
   );
-  accountForElements(realm, ledger, clientLines, count, partial);
+  accountForElements(realm, ledger, clientLines, count, partial, secrets);
 
   // The clients' lines are in their own part of the report, and the version in its head.
   ledger.claim('clients');
   ledger.claim('keycloakVersion');
+
+  // A scope is open to the clients in the file, and a mapper reads both.
+  const scopes = convertScopes(realm, clients, ledger, secrets);
+  const mappers = convertMappers(realm, clients, scopes.outcomes, groups ?? [], ledger, {
+    ofPeople: count.attributes,
+    secrets,
+  });
 
   ledger.addAll(
     'attributes',
@@ -149,8 +160,22 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     )
   );
 
-  const clients = [...converted.values()].flatMap(({ entry }) => entry ?? []);
-  const file = realmFileOf({ realm: realm.realm, policies, clients, roles, groups });
+  const file = realmFileOf({
+    realm: realm.realm,
+    policies: {
+      ...policies,
+      ...(mappers.fields.length === 0 ? {} : { userProfile: { fields: mappers.fields } }),
+    },
+    ...(scopes.entries.length === 0 ? {} : { scopes: scopes.entries }),
+    clients: clients.flatMap(({ entry }) => {
+      if (entry === undefined) return [];
+      const names = scopes.ofClient.get(entry.client_id) ?? [];
+      return [names.length === 0 ? entry : { ...entry, scopes: names }];
+    }),
+    ...(mappers.entries.length === 0 ? {} : { mappers: mappers.entries }),
+    roles,
+    groups,
+  });
   return {
     file,
     text: serializeRealmFile(file),
@@ -161,14 +186,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
         export: partial ? 'partial' : 'full',
       },
       ledger.settle(raw, realmRule).map(withholding(secrets)),
-      [...converted].map(([clientId, { builtIn, report }]) =>
-        builtIn
-          ? report
-          : {
-              ...report,
-              lines: [...report.lines, ...clientLines.of(clientId).map(withholding(secrets))],
-            }
-      )
+      [...converted].map(([clientId, { report }]) => report(clientLines.of(clientId)))
     ),
     assignmentsOf,
   };

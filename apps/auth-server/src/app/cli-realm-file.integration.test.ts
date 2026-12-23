@@ -36,6 +36,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { convertKeycloakExport, KEYCLOAK_EXPORTS, peopleOf } from '../testing/keycloak-export';
 import { ageAdminAccount } from '../testing/two-admin';
 
 /**
@@ -80,64 +81,6 @@ async function loadCli(): Promise<RunCli> {
     runCli: RunCli;
   };
   return module.runCli;
-}
-
-/** A user of a Keycloak export, as far as their roles go. */
-interface KeycloakPerson {
-  readonly id: string;
-  readonly username?: string;
-  readonly serviceAccountClientId?: string;
-}
-
-/** What `apps/cli` makes of an export (`migrate/keycloak/convert.ts`), as far as the suite reads it. */
-interface KeycloakConversion {
-  readonly file: Readonly<Record<string, unknown>> & {
-    readonly clients?: readonly Record<string, unknown>[];
-  };
-  assignmentsOf(
-    person: KeycloakPerson,
-    options: { readonly federated: boolean }
-  ): {
-    readonly groups: readonly string[];
-    readonly roles: readonly { readonly role: string; readonly client_id?: string }[];
-  };
-}
-
-const KEYCLOAK_FIXTURES = join(REPO_ROOT, 'apps', 'cli', 'fixtures', 'keycloak');
-
-/** The realm `acme` of the Keycloak export `source`, converted by the CLI's own code, loaded by its path. */
-async function convertKeycloakExport(source: string): Promise<KeycloakConversion> {
-  const directory = join(REPO_ROOT, 'apps', 'cli', 'src', 'commands', 'migrate', 'keycloak');
-  const load = (name: string) =>
-    import(/* @vite-ignore */ pathToFileURL(join(directory, name)).href) as Promise<unknown>;
-  const { readKeycloakExport } = (await load('read-export.ts')) as {
-    readKeycloakExport: (path: string, realm: string) => Promise<unknown>;
-  };
-  const { convertKeycloakRealm } = (await load('convert.ts')) as {
-    convertKeycloakRealm: (source: unknown) => Promise<KeycloakConversion>;
-  };
-  return convertKeycloakRealm(await readKeycloakExport(join(KEYCLOAK_FIXTURES, source), 'acme'));
-}
-
-/** The people of the realm `acme` in the export `source`, and whether each is one of a user storage provider. */
-function peopleOf(source: string): [name: string, person: KeycloakPerson, federated: boolean][] {
-  const path = join(KEYCLOAK_FIXTURES, source);
-  const paths = source.endsWith('.json')
-    ? [path]
-    : readdirSync(path).map((name) => join(path, name));
-  return paths
-    .flatMap((file) => [JSON.parse(readFileSync(file, 'utf8'))].flat() as Record<string, unknown>[])
-    .filter((document) => document['realm'] === 'acme')
-    .flatMap((document) =>
-      ['users', 'federatedUsers'].flatMap((member) =>
-        ((document[member] ?? []) as KeycloakPerson[]).map((user) => ({
-          user,
-          federated: member === 'federatedUsers',
-        }))
-      )
-    )
-    .filter(({ user }) => user.serviceAccountClientId === undefined)
-    .map(({ user, federated }) => [user.username ?? user.id.replace(/^.*:/, ''), user, federated]);
 }
 
 /** A free TCP port on this host. */
@@ -796,15 +739,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       const sa = await serviceAccount(realm.id, 'viewer');
       const out = join(mkdtempSync(join(tmpdir(), 'qauth-cli-migrate-')), 'out');
       const converted = await run(
-        [
-          'migrate',
-          'keycloak',
-          join(REPO_ROOT, 'apps', 'cli', 'fixtures', 'keycloak', source),
-          '--realm',
-          'acme',
-          '--out',
-          out,
-        ],
+        ['migrate', 'keycloak', join(KEYCLOAK_EXPORTS, source), '--realm', 'acme', '--out', out],
         {}
       );
       expect(converted.code, converted.stderr).toBe(0);
@@ -904,7 +839,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
 
       // Worked out by hand from the fixtures, without Keycloak's own roles.
       const inKeycloak = JSON.parse(
-        readFileSync(join(KEYCLOAK_FIXTURES, 'effective-roles.json'), 'utf8')
+        readFileSync(join(KEYCLOAK_EXPORTS, 'effective-roles.json'), 'utf8')
       ) as Record<string, string[]>;
       expect(Object.keys(effective).sort()).toEqual(expected);
       for (const person of expected) expect(effective[person], person).toEqual(inKeycloak[person]);

@@ -20,6 +20,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { convertKeycloakExport, peopleOf } from '../testing/keycloak-export';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
@@ -43,6 +44,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  *   mapper a security change approved against the plan's digest, the export
  *   of the result planning no change, and a reserved claim or an audience
  *   the realm does not register refused before anything is applied.
+ * - The mappers `qauth migrate keycloak` makes of a Keycloak export (#1340)
+ *   give a person of it, in the dry run, the claims Keycloak put in their
+ *   token, less those its report names.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -63,6 +67,17 @@ interface PlanBody {
   class: string;
   permissions: string[];
   changes: { section: string; key: string | null; path: string; op: string }[];
+}
+
+/** `claims` with the members of each object under one name each, `limits/approval`. */
+function flat(claims: Record<string, unknown>, parent = ''): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(claims).flatMap(([name, value]) =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? Object.entries(flat(value as Record<string, unknown>, `${parent}${name}/`))
+        : [[`${parent}${name}`, value]]
+    )
+  );
 }
 
 interface AdminMapperBody {
@@ -426,6 +441,153 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
         definition,
       });
       expect(refused.statusCode, refused.body).toBe(403);
+    }
+  });
+
+  // Acceptance criterion of #1340.
+  it('gives a person of a converted Keycloak realm the claims Keycloak did, less the reported ones', async () => {
+    const source = 'keycloak-26.json';
+    const { file, report, assignmentsOf } = await convertKeycloakExport(source);
+    const [, person] = peopleOf(source).find(([name]) => name === 'jane') ?? [];
+    if (person === undefined) throw new Error('the export holds no jane');
+
+    // Jane of the export: in the group /staff/admins, which carries the
+    // composite role `manager`, with the realm role `auditor` and two
+    // attributes. No command imports users yet (#1341, #1343), so the test
+    // gives an account what the converter says she gets.
+    const current = await app().policyStore.get(realm.id);
+    await app().policyStore.update(
+      realm.id,
+      { userProfile: file.policies.userProfile },
+      { expectedVersion: current?.version ?? 0 }
+    );
+    const assigned = assignmentsOf(person, { federated: false });
+    const jane = await accountInGroups(realm.id, assigned.groups);
+    await app().repositories.userAttributes.upsertMany(jane, [
+      { source: 'admin_reported', attrKey: 'department', attrValue: 'logistics', verified: false },
+      { source: 'admin_reported', attrKey: 'costCenter', attrValue: '4711', verified: false },
+    ]);
+    const orders = await createClient(realm.id, 'orders');
+    const held = [
+      ...assigned.roles,
+      ...(file.groups ?? []).flatMap(({ group, roles }) =>
+        assigned.groups.includes(group) ? (roles ?? []) : []
+      ),
+    ];
+    for (const key of new Set(held.map(({ role, client_id }) => `${client_id ?? ''}/${role}`))) {
+      const [client_id, name = ''] = key.split('/');
+      expect(['', 'orders']).toContain(client_id);
+      const role = await app().repositories.roles.create(realm.id, {
+        name,
+        description: null,
+        oauthClientId: client_id === 'orders' ? orders : null,
+      });
+      if (role === undefined) throw new Error(`role ${key} not created`);
+      expect(await app().repositories.roles.assignToUser(realm.id, jane, role.id)).toBe(true);
+    }
+
+    // The dry run of each mapper that applies when `orders` asks for the
+    // scopes it had by default.
+    const reader = await adminWith('viewer');
+    const requested = ['openid', 'profile', 'email', 'orders:read'];
+    const given: Record<'accessToken' | 'idToken', Record<string, unknown>> = {
+      accessToken: {},
+      idToken: {},
+    };
+    const applying = (file.mappers ?? []).filter(
+      ({ client_id, scope }) =>
+        client_id === 'orders' || (scope !== undefined && requested.includes(scope))
+    );
+    expect(applying.length).toBeGreaterThan(0);
+    for (const { definition } of applying) {
+      const ran = await send('POST', `${mappersPath()}/dry-run`, reader.token, {
+        userId: jane,
+        definition,
+      });
+      expect(ran.statusCode, ran.body).toBe(200);
+      const claims = ran.json<typeof given>();
+      Object.assign(given.accessToken, flat(claims.accessToken));
+      Object.assign(given.idToken, flat(claims.idToken));
+    }
+
+    // What Keycloak 26 put in Jane's tokens for `orders` through its mappers,
+    // written from the settings of the mappers in the export.
+    const roles = ['auditor', 'customer', 'manager', 'staff'];
+    const keycloakRoles = [...roles, 'default-roles-acme', 'offline_access', 'uma_authorization'];
+    const both = {
+      sub: 'user-1',
+      acr: '1',
+      name: 'Jane Doe',
+      given_name: 'Jane',
+      family_name: 'Doe',
+      preferred_username: 'jane',
+      email: 'jane.doe@acme.example',
+      email_verified: true,
+      department: 'logistics',
+      cost_center: '4711',
+      groups: ['/staff/admins'],
+      roles: keycloakRoles,
+      'https://acme.example/tenant': 'acme',
+      badge: 'made by a script',
+    };
+    const keycloak = {
+      idToken: both,
+      accessToken: {
+        ...both,
+        aud: ['stock-api', 'account'],
+        'allowed-origins': ['https://orders.acme.example'],
+        'realm_access/roles': keycloakRoles,
+        'resource_access/account/roles': ['manage-account'],
+        'resource_access/orders/roles': ['approve'],
+        'limits/approval': 500,
+      },
+    };
+    // The claims that differ: the line of the report that says so, and what
+    // the mappers give instead, if they give the claim.
+    const realmLines = report.realm;
+    const orderLines = report.clients.find((client) => client.client_id === 'orders')?.lines ?? [];
+    const ofScope = (scope: string, mapper?: string) => ({
+      lines: realmLines,
+      element: `clientScopes["${scope}"]${mapper === undefined ? '' : `.protocolMappers["${mapper}"]`}`,
+    });
+    const ofOrders = (mapper: string) => ({
+      lines: orderLines,
+      element: `protocolMappers["${mapper}"]`,
+    });
+    const groups = ['default-roles', 'staff', 'staff:admins'];
+    const reported: Record<
+      string,
+      { lines: typeof realmLines; element: string; status: string; given?: unknown }
+    > = {
+      sub: { ...ofScope('basic'), status: 'dropped' },
+      acr: { ...ofScope('acr'), status: 'dropped' },
+      name: { ...ofScope('profile', 'full name'), status: 'dropped' },
+      given_name: { ...ofScope('profile', 'given name'), status: 'needs-operator' },
+      family_name: { ...ofScope('profile', 'family name'), status: 'needs-operator' },
+      preferred_username: { ...ofScope('profile', 'username'), status: 'needs-operator' },
+      email: { ...ofScope('email', 'email'), status: 'dropped' },
+      email_verified: { ...ofScope('email', 'email verified'), status: 'dropped' },
+      groups: { ...ofScope('orders:read', 'groups'), status: 'needs-operator', given: groups },
+      roles: { ...ofOrders('realm roles'), status: 'changed', given: roles },
+      badge: { ...ofOrders('badge'), status: 'unsupported' },
+      aud: { ...ofOrders('orders-audience'), status: 'needs-operator' },
+      'allowed-origins': { ...ofScope('web-origins'), status: 'dropped' },
+      'realm_access/roles': { ...ofScope('roles'), status: 'dropped' },
+      'resource_access/account/roles': { ...ofScope('roles'), status: 'dropped' },
+    };
+    for (const [claim, { lines, element, status }] of Object.entries(reported)) {
+      expect(
+        lines.find((line) => line.element === element),
+        claim
+      ).toMatchObject({ status });
+    }
+    for (const token of ['accessToken', 'idToken'] as const) {
+      const expected = Object.entries(keycloak[token]).flatMap(([claim, value]) => {
+        const difference = reported[claim];
+        if (difference === undefined) return [[claim, value]];
+        return difference.given === undefined ? [] : [[claim, difference.given]];
+      });
+      expect(given[token], token).toEqual(Object.fromEntries(expected));
     }
   });
 

@@ -1,0 +1,28 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { type Conversion, convertKeycloakRealm } from '../commands/migrate/keycloak/convert';
+import { readKeycloakExport } from '../commands/migrate/keycloak/read-export';
+import type { ReportLine } from '../commands/migrate/keycloak/report';
+
+/** Convert the realm `acme` with `members`, as a file of a full export (#1337). */
+export async function convertRealm(members: Record<string, unknown>): Promise<Conversion> {
+  const path = join(mkdtempSync(join(tmpdir(), 'qauth-convert-')), 'acme.json');
+  writeFileSync(path, JSON.stringify({ realm: 'acme', keycloakVersion: '26.8.2', ...members }));
+  return convertKeycloakRealm(await readKeycloakExport(path, 'acme'));
+}
+
+/** The realm's line for `element`. */
+export const realmLine = ({ report }: Conversion, element: string): ReportLine | undefined =>
+  report.realm.find((line) => line.element === element);
+
+/** The line of the client `clientId` for `element`. */
+export const clientLine = (
+  { report }: Conversion,
+  clientId: string,
+  element: string
+): ReportLine | undefined =>
+  report.clients
+    .find((client) => client.client_id === clientId)
+    ?.lines.find((line) => line.element === element);
