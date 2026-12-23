@@ -168,8 +168,11 @@ A break of any of these is a finding:
   verified is told so only after its right password, with a mailed code. One
   known limit: an account that still holds an imported hash of another cost
   takes that hash's time to refuse a wrong password, so timing shows that it
-  exists. It ends at the account's first sign-in, or for every PBKDF2 hash when
-  the operator retires them (`db:import-users --retire-imported-hashes`, #1342).
+  exists. It ends at the account's first sign-in, which replaces a weaker hash,
+  or for every PBKDF2 hash when the operator retires them
+  (`db:import-users --retire-imported-hashes`, #1342). An imported Argon2id hash
+  that costs more than the server's keeps its time until its owner sets a new
+  password.
 - Every cookie-authenticated state change is CSRF-protected.
 - Authorization responses carry `iss` (RFC 9207).
 - A URL a client or credential names never makes QAuth reach a private or

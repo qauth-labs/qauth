@@ -174,8 +174,9 @@ puts its own wallet step, and any other transport a `redirect`.
   verification (against a dummy hash when there is no usable password). `login_hint` changes no
   offer. One known limit (#1342): an account that still holds the hash an import gave it (PBKDF2, or
   Argon2id at another cost) costs that hash's own time, so a wrong password's timing shows the
-  account exists. It ends at the account's first sign-in, which replaces the hash, or when the
-  operator retires the imported hashes (`db:import-users --retire-imported-hashes`).
+  account exists. It ends at the account's first sign-in, which replaces a weaker hash, or, for a
+  PBKDF2 one, when the operator retires them (`db:import-users --retire-imported-hashes`). A costlier
+  Argon2id hash than the server's keeps its time until its owner sets a new password.
 - **The timing floor.** Every round answers no earlier than 500 ms
   (`SIGN_IN_MIN_RESPONSE_TIME_MS`, `MIN_RESPONSE_TIME_MS.LOGIN`) after `receivedAt`, success,
   refusal or failure.

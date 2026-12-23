@@ -209,7 +209,9 @@ DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
 with an Argon2id hash that no password matches. Set `PASSWORD_MEMORY_COST`,
 `PASSWORD_TIME_COST` and `PASSWORD_PARALLELISM` as the server has them, if you
 changed them: the new hash has that cost, so these accounts answer a wrong
-password in the same time as every other.
+password in the same time as every other. The command prints the three first, in a
+dry run too. Compare them with the server's: a later run changes no hash that is
+retired already.
 
 What it means for these people:
 
@@ -297,9 +299,9 @@ counts, and never an address or a hash.
 - **The hash keeps its own cost until then.** Checking a hash that was not
   replaced yet takes another time than checking one QAuth made. An attacker who
   measures that can tell that an address has an imported account. For PBKDF2,
-  [retiring the hashes](#retire-the-hashes-that-are-left) ends it. An Argon2id
-  hash that costs more than the server's own keeps its cost until the person
-  sets a new password.
+  [retiring the hashes](#retire-the-hashes-that-are-left) ends it. An imported
+  Argon2id hash is never retired: a lighter one than the server's keeps its cost
+  until the person signs in, and a costlier one until they set a new password.
 - **Nothing else comes along.** Names, roles, groups, second factors, linked
   providers and sessions are not imported. An imported account joins the realm's
   default groups, as every new account does, and holds their roles.

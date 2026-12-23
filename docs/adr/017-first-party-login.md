@@ -440,7 +440,9 @@
 >   admin API says which accounts still hold one.
 > - A known limit until then. A wrong password for an account that still holds an imported hash
 >   takes that hash's time, not the dummy verification's, so timing shows that the account exists.
->   The first sign-in ends it for that account, and retiring the hashes ends it for all.
+>   The first sign-in ends it for that account, and retiring the hashes ends it for every PBKDF2 one.
+>   It stays for an imported Argon2id hash of another cost, which is not retired: a lighter one until
+>   its account signs in, a costlier one until its owner sets a new password.
 >
 > Decisions 8 and 12, the out-of-scope list, F1d and question 5 are edited in place.
 
