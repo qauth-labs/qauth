@@ -18,8 +18,9 @@
  *   response endpoints a wallet calls, and the management routes. Answers on
  *   the realm's primary host and on its endpoint hosts.
  * - `meta` — a document any caller may read about the realm or the server:
- *   discovery, JWKS, the passkey association files, the root greeting, and
- *   the stylesheet and fonts of the server-rendered pages (`/assets/ui/*`).
+ *   discovery, JWKS, the passkey association files, the root greeting,
+ *   the stylesheet and fonts of the server-rendered pages (`/assets/ui/*`),
+ *   and the icons of the sign-in page's identity providers.
  *   Answers on the primary host and the endpoint hosts, like `api`.
  * - `none` — not routed by host. Answers on any host, with no realm resolved,
  *   and must carry no realm data. Only `/health` and `/ready` are `none`

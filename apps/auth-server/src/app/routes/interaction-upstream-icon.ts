@@ -61,10 +61,19 @@ export default async function (fastify: FastifyInstance) {
           digest: z.string().regex(/^[0-9a-f]{64}$/),
         }),
         response: {
-          200: z.any().meta({ description: 'The PNG (`image/png`).' }),
+          200: {
+            description: 'The image.',
+            content: {
+              [UPSTREAM_PROVIDER_ICON_MEDIA_TYPE]: {
+                schema: z.any().meta({ description: 'The bytes of the PNG.' }),
+              },
+            },
+          },
         },
       },
       config: {
+        // Neither reads nor sets a cookie, as the pages' stylesheet and fonts.
+        surface: 'meta',
         // As for the pages' stylesheet and fonts: a cold sign-in page fetches
         // one icon per provider, apart from the bucket the sign-in spends.
         rateLimit: {

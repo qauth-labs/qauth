@@ -3,6 +3,7 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
+import { routeSurfaceProblem } from '../helpers/route-surface';
 import {
   upstreamProviderIconDigest,
   upstreamProviderIconPath,
@@ -33,6 +34,11 @@ describe('the icon route of an upstream provider (#714)', () => {
       ofType: (type: string) => (type === 'corp_sso' ? { id: 'corp-sso' } : undefined),
     } as never);
     supplyRequestRealm(app, REALM);
+    // As the realm resolver refuses to boot on a route that names none.
+    app.addHook('onRoute', (route) => {
+      const problem = routeSurfaceProblem(route);
+      if (problem !== undefined) throw new Error(problem);
+    });
     await app.register(upstreamIconRoutes);
     await app.ready();
   });
