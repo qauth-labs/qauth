@@ -311,11 +311,11 @@ qauth migrate keycloak export --realm acme --out acme-migration --strict
 - `--strict` exits 5 when the report has an `unsupported` or a
   `needs-operator` line. The files are written all the same.
 
-| File          | What it holds                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `realm.json`  | The realm file: the realm's `policies` and `clients`. It states every policy, QAuth's default where the export has none. |
-| `report.md`   | One line for each element of the export, with the realm's lines first and then each client's, to hand to its owner.      |
-| `report.json` | The same report for a program, as `urn:qauth:keycloak-migration-report:v1-rc.0`.                                         |
+| File          | What it holds                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `realm.json`  | The realm file: the realm's `policies`, `clients`, `roles` and `groups`. It states every policy, QAuth's default where the export has none. |
+| `report.md`   | One line for each element of the export, with the realm's lines first and then each client's, to hand to its owner.                         |
+| `report.json` | The same report for a program, as `urn:qauth:keycloak-migration-report:v1-rc.0`.                                                            |
 
 Each line of the report has a status:
 
@@ -342,11 +342,47 @@ Three things surprise people most:
   report says so: set `signIn.mfa` to `required` before the import.
 
 An export holds client secrets, passwords' hashes and private keys in clear.
-None of them reaches the three files. Keep the export off your repository, and
-delete it when the migration is done.
+None of them reaches the three files. A secret somebody wrote in a text of
+their own, such as a group's attribute, is found only when the export also
+holds it as a secret or its name says so. Keep the export off your repository,
+and delete it when the migration is done.
 
 Then read what the import would change with `qauth realm diff`, and import the
-file as [any other](#from-a-laptop).
+file as [any other](#from-a-laptop). An approval shows at most 50 lines, so a
+larger realm is refused until you import it in parts, each a file with some of
+the sections: the `policies`, then the `clients`, then the `roles`, then the
+`groups`. A client role needs its client, and a group needs its roles.
+
+### Roles and groups
+
+A realm role and a client role keep their names, and a client role keeps its
+client. QAuth has no composite roles and no group tree, so the converter takes
+both apart in a way that leaves everyone the roles they have in Keycloak:
+
+- **A composite role becomes a plain role.** A group that carries it carries
+  every role within it too, at any depth. The report names those roles.
+- **The default roles become the group `default-roles`.** QAuth's defaults are
+  groups: every new account joins this one. Keycloak's `defaultGroups` are
+  default groups too, and so is each group above one.
+- **A group is named by its path,** with a `:` for each `/`, since a group's
+  name in QAuth holds no `/`: `/staff/admins` becomes `staff:admins`. Keycloak's
+  group mapper puts `/staff/admins` in a token by default, so **an app that
+  checks a group's name must learn the new one**. Being in `staff:admins` does
+  not put anyone in `staff`, so whoever is in a subgroup must be in every group
+  on its path.
+- **A group's attributes are copied** when they have one value. Read them
+  before the import: whoever may read the group sees them.
+
+People are not converted yet, so nobody is in a group or holds a role until you
+add them. Give a person who has a composite role the roles within it as well.
+
+What does not come along has a `needs-operator` line: a name QAuth does not
+take, two groups that come to one name, a role of a client that is not in the
+file, an attribute with several values or a name that says it is a secret, and
+a group that comes to more than 100 roles. Rename it in Keycloak and convert
+again.
+The roles that administer Keycloak itself, such as `realm-management`'s, are
+left out: give your admins their roles in QAuth's admin console.
 
 ## Exit codes
 
