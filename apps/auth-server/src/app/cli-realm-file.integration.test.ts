@@ -724,4 +724,50 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     expect(drift.code, drift.stderr).toBe(0);
     expect(drift.stdout).toContain('No change: the file matches the realm.');
   });
+
+  // Acceptance criterion 4 of #1337: the dry run of `qauth realm import` is
+  // `qauth realm diff`, and the server reads the file with the realm file's parser.
+  it.each([
+    ['24', 'india', 'keycloak-24.json'],
+    ['25', 'juliett', 'keycloak-25'],
+    ['26', 'kilo', 'keycloak-26.json'],
+  ])(
+    'plans the realm file qauth migrate keycloak made of a Keycloak %s export',
+    async (_, name, source) => {
+      const realm = await tenant(name);
+      const sa = await serviceAccount(realm.id, 'viewer');
+      const out = join(mkdtempSync(join(tmpdir(), 'qauth-cli-migrate-')), 'out');
+      const converted = await run(
+        [
+          'migrate',
+          'keycloak',
+          join(REPO_ROOT, 'apps', 'cli', 'fixtures', 'keycloak', source),
+          '--realm',
+          'acme',
+          '--out',
+          out,
+        ],
+        {}
+      );
+      expect(converted.code, converted.stderr).toBe(0);
+      const path = join(out, 'realm.json');
+      const file = JSON.parse(readFileSync(path, 'utf8')) as RealmFile;
+      const clientIds = (file.clients ?? []).map((entry) => entry['client_id']);
+      expect(clientIds).toContain('web-app');
+
+      const diff = ['realm', 'diff', '--realm', realm.id, '--file', path];
+      const planned = await run(diff, sa.env);
+      expect(planned.code, planned.stderr).toBe(0);
+      expect(planned.stdout).toContain(`Import plan for realm ${realm.id}`);
+      expect(planned.stdout).toContain('Secrets to set on the realm itself: mail.smtp.password');
+
+      const asJson = await run([...diff, '--json'], sa.env);
+      expect(asJson.code, asJson.stderr).toBe(0);
+      const { changes } = JSON.parse(asJson.stdout) as {
+        changes: { section: string; key: string; op: string }[];
+      };
+      const created = changes.filter(({ section, op }) => section === 'clients' && op === 'create');
+      expect(created.map(({ key }) => key).sort()).toEqual([...clientIds].sort());
+    }
+  );
 });
