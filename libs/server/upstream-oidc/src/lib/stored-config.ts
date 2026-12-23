@@ -5,10 +5,13 @@ import { z } from 'zod';
 
 import {
   UPSTREAM_ASSERTION_ALGORITHMS,
+  upstreamClientSecretSchema,
   upstreamEndpointsSchema,
   type UpstreamOidcConfig,
   type UpstreamOidcConfigInput,
   upstreamOidcConfigSchema,
+  type UpstreamOidcSettings,
+  upstreamOidcSettingsSchema,
 } from './config';
 
 /**
@@ -25,11 +28,19 @@ import {
  * - {@link openUpstreamOidcConfig} decrypts it again, for the context the
  *   host builds a method's context from (`createAuthMethodContext`).
  * - {@link describeUpstreamOidcConfig} is the view an API or an event may
- *   carry: the secret is neither there nor its ciphertext, only the fact that
- *   one is set.
+ *   carry: the secret is neither there nor its ciphertext, only whether one
+ *   is set.
+ * - {@link storeUpstreamOidcSettings} and {@link sealUpstreamClientSecret}
+ *   are the two halves of a write by the admin API (#714), whose settings and
+ *   secret arrive apart: the settings keep the secret stored for the same
+ *   destination, and drop one stored for another.
  *
- * Where the stored form lives (the realm's provider rows) is the provider
- * administration's (#714) and the plugin runtime's (#600).
+ * A stored config that authenticates with a client secret may hold none yet:
+ * a provider a realm file created, whose secret no file carries. It does not
+ * open ({@link UpstreamClientSecretMissingError}) until the secret is set.
+ *
+ * The stored form lives in the realm's provider rows
+ * (`realm_upstream_providers`), which the admin API writes.
  */
 
 /**
@@ -122,21 +133,36 @@ const sealedSecret = z
  */
 const sealedDestination = z.string().regex(DESTINATION_DIGEST);
 
+/** The members of a stored client secret: both set, or neither while none is. */
+const storedSecretMembers = {
+  clientSecretSealed: sealedSecret.optional(),
+  clientSecretDestination: sealedDestination.optional(),
+};
+
+/** Whether a stored client secret has both of its members, or neither. */
+function secretWhole(authentication: {
+  readonly clientSecretSealed?: string | undefined;
+  readonly clientSecretDestination?: string | undefined;
+}): boolean {
+  return (
+    (authentication.clientSecretSealed === undefined) ===
+    (authentication.clientSecretDestination === undefined)
+  );
+}
+
+const SECRET_NOT_WHOLE = { message: 'a stored client secret names its destination' };
+
 /** The schema of a stored config: the parsed config with the secret sealed. */
 export const storedUpstreamOidcConfigSchema = z.strictObject({
   issuer: z.string(),
   clientId: z.string(),
   clientAuthentication: z.discriminatedUnion('method', [
-    z.strictObject({
-      method: z.literal('client_secret_basic'),
-      clientSecretSealed: sealedSecret,
-      clientSecretDestination: sealedDestination,
-    }),
-    z.strictObject({
-      method: z.literal('client_secret_post'),
-      clientSecretSealed: sealedSecret,
-      clientSecretDestination: sealedDestination,
-    }),
+    z
+      .strictObject({ method: z.literal('client_secret_basic'), ...storedSecretMembers })
+      .refine(secretWhole, SECRET_NOT_WHOLE),
+    z
+      .strictObject({ method: z.literal('client_secret_post'), ...storedSecretMembers })
+      .refine(secretWhole, SECRET_NOT_WHOLE),
     z.strictObject({
       method: z.literal('private_key_jwt'),
       signingAlgorithm: z.enum(UPSTREAM_ASSERTION_ALGORITHMS),
@@ -157,7 +183,7 @@ export type UpstreamOidcConfigView = Omit<StoredUpstreamOidcConfig, 'clientAuthe
   readonly clientAuthentication:
     | {
         readonly method: 'client_secret_basic' | 'client_secret_post';
-        readonly clientSecretSet: true;
+        readonly clientSecretSet: boolean;
       }
     | { readonly method: 'private_key_jwt'; readonly signingAlgorithm: string };
 };
@@ -174,6 +200,34 @@ export class UpstreamClientSecretDestinationChangedError extends Error {
     this.name = 'UpstreamClientSecretDestinationChangedError';
     Object.setPrototypeOf(this, UpstreamClientSecretDestinationChangedError.prototype);
   }
+}
+
+/**
+ * A stored config that authenticates with a client secret and holds none
+ * (#714): the provider cannot be used until an admin sets it.
+ */
+export class UpstreamClientSecretMissingError extends Error {
+  constructor() {
+    super('the provider has no client secret yet: set it');
+    this.name = 'UpstreamClientSecretMissingError';
+    Object.setPrototypeOf(this, UpstreamClientSecretMissingError.prototype);
+  }
+}
+
+/**
+ * Whether a stored config authenticates with a client secret it does not
+ * hold yet: nobody can sign in through such a provider. Reads the two members
+ * alone, so a caller may ask it of any row.
+ */
+export function upstreamClientSecretMissing(stored: unknown): boolean {
+  const authentication = (stored as { readonly clientAuthentication?: unknown } | null | undefined)
+    ?.clientAuthentication;
+  if (typeof authentication !== 'object' || authentication === null) return false;
+  const { method, clientSecretSealed } = authentication as Record<string, unknown>;
+  return (
+    (method === 'client_secret_basic' || method === 'client_secret_post') &&
+    clientSecretSealed === undefined
+  );
 }
 
 /** A config that does not parse; `issues` names members, never their values. */
@@ -211,25 +265,116 @@ export async function sealUpstreamOidcConfig(
   config: UpstreamOidcConfigInput | unknown
 ): Promise<StoredUpstreamOidcConfig> {
   const parsedConfig = parsed(upstreamOidcConfigSchema, config);
-  const destination = upstreamClientSecretDestination(parsedConfig);
-  const context = upstreamClientSecretContext(owner.realmId, owner.providerId, destination);
   const authentication = parsedConfig.clientAuthentication;
-  const stored: StoredUpstreamOidcConfig = {
-    ...parsedConfig,
-    clientAuthentication:
-      authentication.method === 'private_key_jwt'
-        ? authentication
-        : {
-            method: authentication.method,
-            clientSecretSealed: await cipher.encrypt(owner.caller, {
-              realmId: owner.realmId,
-              plaintext: Buffer.from(authentication.clientSecret, 'utf8'),
-              context,
-            }),
-            clientSecretDestination: destination,
-          },
+  if (authentication.method === 'private_key_jwt') {
+    return parsed(storedUpstreamOidcConfigSchema, parsedConfig);
+  }
+  return sealUpstreamClientSecret(
+    cipher,
+    owner,
+    { ...parsedConfig, clientAuthentication: { method: authentication.method } },
+    authentication.clientSecret
+  );
+}
+
+/**
+ * Encrypt `clientSecret` for the provider a stored config describes, in place
+ * of the one it holds: the write of a secret that arrived apart from the
+ * settings (#714).
+ *
+ * @throws UpstreamOidcConfigError when the stored config does not parse or
+ *   authenticates with no client secret, or the secret is empty or too long
+ * @throws whatever `cipher.encrypt` throws
+ */
+export async function sealUpstreamClientSecret(
+  cipher: UpstreamSecretCipher,
+  owner: UpstreamSecretOwner,
+  stored: unknown,
+  clientSecret: string
+): Promise<StoredUpstreamOidcConfig> {
+  const storedConfig = parsed(storedUpstreamOidcConfigSchema, stored);
+  const { method } = storedConfig.clientAuthentication;
+  if (method === 'private_key_jwt') {
+    throw new UpstreamOidcConfigError(['clientAuthentication.clientSecret: unrecognized_keys']);
+  }
+  const secret = upstreamClientSecretSchema.safeParse(clientSecret);
+  if (!secret.success) {
+    throw new UpstreamOidcConfigError(
+      secret.error.issues.map((issue) => `clientAuthentication.clientSecret: ${issue.code}`)
+    );
+  }
+  const destination = upstreamClientSecretDestination(storedConfig);
+  return parsed(storedUpstreamOidcConfigSchema, {
+    ...storedConfig,
+    clientAuthentication: {
+      method,
+      clientSecretSealed: await cipher.encrypt(owner.caller, {
+        realmId: owner.realmId,
+        plaintext: Buffer.from(secret.data, 'utf8'),
+        context: upstreamClientSecretContext(owner.realmId, owner.providerId, destination),
+      }),
+      clientSecretDestination: destination,
+    },
+  });
+}
+
+/**
+ * The stored form of `settings` (#714), with the client secret `previous`
+ * holds when `settings` still sends it to where it was sealed for: the same
+ * issuer, and the same token endpoint set by hand. A secret stored for
+ * another destination is dropped rather than kept where it cannot open, and
+ * so is one no method needs any longer.
+ *
+ * @throws UpstreamOidcConfigError when the settings do not parse, or
+ *   `previous` does not
+ */
+export function storeUpstreamOidcSettings(
+  settings: unknown,
+  previous?: unknown
+): StoredUpstreamOidcConfig {
+  const { clientAuthentication, ...rest } = parsed(upstreamOidcSettingsSchema, settings);
+  const kept =
+    previous === undefined || clientAuthentication.method === 'private_key_jwt'
+      ? undefined
+      : keptSecretOf(parsed(storedUpstreamOidcConfigSchema, previous), rest);
+  return parsed(storedUpstreamOidcConfigSchema, {
+    ...rest,
+    clientAuthentication: { ...clientAuthentication, ...kept },
+  });
+}
+
+/** The stored secret of `previous`, while `next` sends it to the same destination. */
+function keptSecretOf(
+  previous: StoredUpstreamOidcConfig,
+  next: { readonly issuer: string; readonly endpoints?: { readonly token: string } }
+): { clientSecretSealed: string; clientSecretDestination: string } | undefined {
+  const authentication = previous.clientAuthentication;
+  if (
+    authentication.method === 'private_key_jwt' ||
+    authentication.clientSecretSealed === undefined ||
+    authentication.clientSecretDestination !== upstreamClientSecretDestination(next)
+  ) {
+    return undefined;
+  }
+  return {
+    clientSecretSealed: authentication.clientSecretSealed,
+    clientSecretDestination: authentication.clientSecretDestination,
   };
-  return parsed(storedUpstreamOidcConfigSchema, stored);
+}
+
+/**
+ * The settings of a stored config (#714): all of it but the client secret.
+ *
+ * @throws UpstreamOidcConfigError when the stored config does not parse
+ */
+export function upstreamOidcSettingsOf(stored: unknown): UpstreamOidcSettings {
+  const storedConfig = parsed(storedUpstreamOidcConfigSchema, stored);
+  const { method } = storedConfig.clientAuthentication;
+  return parsed(upstreamOidcSettingsSchema, {
+    ...storedConfig,
+    clientAuthentication:
+      method === 'private_key_jwt' ? storedConfig.clientAuthentication : { method },
+  });
 }
 
 /**
@@ -238,6 +383,8 @@ export async function sealUpstreamOidcConfig(
  *
  * @throws UpstreamOidcConfigError when the stored config, or the config it
  *   opens to, does not parse
+ * @throws UpstreamClientSecretMissingError when the config authenticates with
+ *   a client secret and holds none
  * @throws UpstreamClientSecretDestinationChangedError when the config's
  *   issuer, or its token endpoint set by hand, is not the one the secret was
  *   sealed for; nothing is decrypted
@@ -256,6 +403,9 @@ export async function openUpstreamOidcConfig(
   if (authentication.method === 'private_key_jwt') {
     clientAuthentication = authentication as UpstreamOidcConfigInput['clientAuthentication'];
   } else {
+    if (authentication.clientSecretSealed === undefined) {
+      throw new UpstreamClientSecretMissingError();
+    }
     // The context is built from the config as it is now: a recorded
     // destination edited to match a changed config still does not decrypt.
     const destination = upstreamClientSecretDestination(storedConfig);
@@ -277,7 +427,7 @@ export async function openUpstreamOidcConfig(
 
 /**
  * The view of a stored config an API, an event or a diff may carry: the
- * secret's ciphertext is left out, and only `clientSecretSet: true` says
+ * secret's ciphertext is left out, and only `clientSecretSet` says whether
  * one is set.
  *
  * @throws UpstreamOidcConfigError when the stored config does not parse
@@ -290,6 +440,9 @@ export function describeUpstreamOidcConfig(stored: unknown): UpstreamOidcConfigV
     clientAuthentication:
       authentication.method === 'private_key_jwt'
         ? { method: 'private_key_jwt', signingAlgorithm: authentication.signingAlgorithm }
-        : { method: authentication.method, clientSecretSet: true },
+        : {
+            method: authentication.method,
+            clientSecretSet: authentication.clientSecretSealed !== undefined,
+          },
   };
 }

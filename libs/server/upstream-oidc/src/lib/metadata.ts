@@ -4,7 +4,7 @@ import {
   discoveryUrl,
   UPSTREAM_SIGNED_CLIENT_SECRET,
   type UpstreamIdTokenAlgorithm,
-  type UpstreamOidcClientConfig,
+  type UpstreamOidcMetadataConfig,
   upstreamUrlProblem,
 } from './config';
 import { invalidResponse } from './errors';
@@ -74,7 +74,7 @@ const OPTIONAL_URL_MEMBERS: ReadonlySet<string> = new Set([
  * @throws UpstreamOidcError when discovery fails or the document fails a check
  */
 export async function resolveProviderMetadata(
-  config: UpstreamOidcClientConfig,
+  config: UpstreamOidcMetadataConfig,
   loadDocument: () => Promise<Record<string, unknown>>
 ): Promise<UpstreamProviderMetadata> {
   const metadata =
@@ -85,9 +85,9 @@ export async function resolveProviderMetadata(
 }
 
 /** The metadata of a provider whose endpoints the config sets by hand. */
-function configuredProviderMetadata(config: UpstreamOidcClientConfig): UpstreamProviderMetadata {
+function configuredProviderMetadata(config: UpstreamOidcMetadataConfig): UpstreamProviderMetadata {
   // The schema has checked every URL; `endpoints` is set on this path.
-  const endpoints = config.endpoints as NonNullable<UpstreamOidcClientConfig['endpoints']>;
+  const endpoints = config.endpoints as NonNullable<UpstreamOidcMetadataConfig['endpoints']>;
   return Object.freeze({
     issuer: config.issuer,
     authorizationEndpoint: endpoints.authorization,
@@ -158,13 +158,13 @@ export async function fetchDiscoveryDocument(
  */
 export function parseDiscoveryDocument(
   document: Record<string, unknown>,
-  config: UpstreamOidcClientConfig
+  config: UpstreamOidcMetadataConfig
 ): UpstreamProviderMetadata {
   const purpose = UPSTREAM_OIDC_PURPOSES.discovery;
   const member = (name: string): unknown =>
     Object.hasOwn(document, name) ? document[name] : undefined;
 
-  if (member('issuer') !== (config.tenantIssuer?.template ?? config.issuer)) {
+  if (!documentNamesIssuer(document, config)) {
     throw invalidResponse(`${purpose}: the document's issuer is not the configured issuer`);
   }
   for (const name of DISCOVERED_URL_MEMBERS) {
@@ -244,10 +244,22 @@ export function parseDiscoveryDocument(
   });
 }
 
+/**
+ * Whether the discovery document names the configured issuer, byte for byte
+ * (Discovery §4.3), or a multi-tenant provider's configured template.
+ */
+export function documentNamesIssuer(
+  document: Record<string, unknown>,
+  config: Pick<UpstreamOidcMetadataConfig, 'issuer' | 'tenantIssuer'>
+): boolean {
+  const issuer = Object.hasOwn(document, 'issuer') ? document['issuer'] : undefined;
+  return issuer === (config.tenantIssuer?.template ?? config.issuer);
+}
+
 /** The checks between the metadata and the rest of the config. */
 function checkedForConfig(
   metadata: UpstreamProviderMetadata,
-  config: UpstreamOidcClientConfig
+  config: UpstreamOidcMetadataConfig
 ): UpstreamProviderMetadata {
   if (metadata.idTokenSigningAlgorithms.length === 0) {
     throw invalidResponse(

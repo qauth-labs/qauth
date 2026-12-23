@@ -64,8 +64,8 @@ import { federationPlugin } from './federation-plugin';
  *   browser would: on a same-site request and on a cross-site top-level
  *   `GET`, never on a cross-site `POST`.
  *
- * The upstream sign-in flow itself (#639) and provider storage (#714) are
- * not built yet: the host here stands in for them.
+ * The upstream sign-in flow (#639) and provider storage (#714) are the auth
+ * server's: the host here stands in for them.
  */
 
 const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
@@ -202,6 +202,12 @@ function configFor(
         : { method: authentication, clientSecret: CLIENT_SECRET },
     ...overrides,
   };
+}
+
+/** A config without its client secret, which the provider test takes. */
+function settingsOf(config: Record<string, unknown>): Record<string, unknown> {
+  const { method } = config['clientAuthentication'] as { method: string };
+  return { ...config, clientAuthentication: { method } };
 }
 
 /** The test host: the sign-in flow's part, a flow cookie and a transaction store. */
@@ -616,19 +622,15 @@ describe('private addresses and the egress allowlist', () => {
 
   it('reports the discovered private endpoint at registration, with the real egress client', async () => {
     publicProvider.tamper.discovery = { token_endpoint: `${PRIVATE_ISSUER}/token` };
-    expect(await checkUpstreamOidcProvider(egress, REALM, configFor('client_secret_post'))).toEqual(
-      {
-        ok: false,
-        finding: 'destination_refused',
-        detail: expect.stringContaining('token endpoint'),
-      }
-    );
-    publicProvider.tamper = {};
-    expect(
-      await checkUpstreamOidcProvider(egress, REALM, configFor('client_secret_post'))
-    ).toMatchObject({
-      ok: true,
+    const settings = settingsOf(configFor('client_secret_post'));
+    expect(await checkUpstreamOidcProvider(egress, REALM, settings)).toEqual({
+      ok: false,
+      finding: 'address_refused',
+      target: 'token',
+      detail: expect.stringContaining('token endpoint'),
     });
+    publicProvider.tamper = {};
+    expect(await checkUpstreamOidcProvider(egress, REALM, settings)).toMatchObject({ ok: true });
   });
 
   it('reaches a provider on a private address through endpoints set by hand, for the realm the allowlist names', async () => {
@@ -664,9 +666,10 @@ describe('private addresses and the egress allowlist', () => {
     const started = await app.inject({ method: 'GET', url: '/test/start' });
     expect(started.statusCode).toBe(500);
     expect(addressRefusals('upstream-discovery')).toBe(refusalsBefore + 1);
-    expect(await checkUpstreamOidcProvider(egress, 'other', config)).toMatchObject({
+    expect(await checkUpstreamOidcProvider(egress, 'other', settingsOf(config))).toMatchObject({
       ok: false,
-      finding: 'discovery_unavailable',
+      finding: 'address_refused',
+      target: 'issuer',
     });
   });
 });

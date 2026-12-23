@@ -5,8 +5,9 @@ upstream OpenID Provider. It is an **AuthMethod** (the experimental plugin contr
 `@qauth-labs/plugin-sdk`), one per configured provider, and it makes no account
 decision: the upstream sign-in flow (#639) looks the identity up and decides.
 
-> **Experimental**, like the AuthMethod contract it implements. Nothing registers it in a running
-> server yet: the plugin runtime is #600, provider administration #714, the sign-in flow #639.
+> **Experimental**, like the AuthMethod contract it implements. A running server builds one method
+> per `oidc_<alias>` type of a realm's provider rows, which the admin API writes (#714) and the
+> sign-in flow runs (#639); the preset plugins built on it load through the plugin runtime (#600).
 
 ## What it does
 
@@ -61,7 +62,13 @@ const method = createUpstreamOidcMethod({ type: 'oidc_corp', display: { name: 'E
 signer role (`Signer.encrypt`, context
 `upstream-oidc:client-secret:<realm id>:<type>:<destination>`); `openUpstreamOidcConfig` decrypts
 it for the method's context; `describeUpstreamOidcConfig` is the view an API or event may carry,
-with neither the secret nor its ciphertext.
+with neither the secret nor its ciphertext, only whether one is set.
+
+The admin API (#714) writes the two apart, since a secret reaches it sealed and beside the
+settings: `storeUpstreamOidcSettings` stores settings and keeps the secret already stored for the
+same destination, and `sealUpstreamClientSecret` sets a new one. A stored config that
+authenticates with a client secret may hold none yet, as a provider a realm file created does:
+`openUpstreamOidcConfig` then throws `UpstreamClientSecretMissingError`.
 
 **The secret is bound to where it is sent.** `<destination>` is the SHA-256 (hex) of the issuer
 and, when the endpoints are set by hand, the token endpoint (`upstreamClientSecretDestination`).
@@ -70,8 +77,13 @@ secret therefore cannot send it to a host they control by changing `issuer` or `
 `openUpstreamOidcConfig` refuses such a config with `UpstreamClientSecretDestinationChangedError`
 and decrypts nothing, and a row whose recorded destination was edited to match still does not
 decrypt, since the context names the destination. Switching between discovery and endpoints set by
-hand changes it too. The provider administration (#714) must ask for the client secret again
-whenever the issuer or the token endpoint set by hand changes, and seal it with the new config.
+hand changes it too. `storeUpstreamOidcSettings` drops a secret stored for another destination, so
+the admin API asks for it again whenever the issuer or the token endpoint set by hand changes.
+
+**What a provider's links stand on.** `upstreamOidcTrust` names what decides which subject an ID
+token names: the issuer and, for endpoints set by hand, the key set and the token endpoint;
+`sameUpstreamOidcTrust` compares two. A switch between discovery and endpoints set by hand is a
+change of it. The admin API ends a provider's links with such a change, or refuses it.
 
 The context's prefix is `UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX` of `@qauth-labs/server-keys`. The
 signer's policy lets the `api` role decrypt a context under it (besides a realm's mail secret), so
@@ -172,21 +184,34 @@ provider:
   (`UPSTREAM_STANDARD_ATTRIBUTES`). A rule's `verified` sees the provider's claims only, never
   one the preset set, and an attribute read from a claim the preset set is never verified.
 
-## Registration check
+## Provider test
 
-`checkUpstreamOidcProvider(egressClient, realmName, config)` runs discovery and the egress
-client's address checks on every endpoint without calling it, and reports one finding:
-`invalid_config`, `discovery_unavailable`, `invalid_document` or `destination_refused`.
+`checkUpstreamOidcProvider(egressClient, realmName, settings)` runs discovery and the egress
+client's address checks on every endpoint without calling it. It takes the settings without the
+client secret, signs nobody in, and reports one finding, with the URL it is about (`target`):
+
+| Finding            | What it says                                                           |
+| ------------------ | ---------------------------------------------------------------------- |
+| `invalid_config`   | The settings do not parse.                                             |
+| `address_refused`  | The host is or resolves to an address that is not public.              |
+| `host_unreachable` | The host does not resolve, or did not answer.                          |
+| `discovery_failed` | The issuer's host answered, and not with a discovery document.         |
+| `issuer_mismatch`  | The document names another issuer than the settings.                   |
+| `invalid_document` | The document fails another check, such as an endpoint that is missing. |
+
+An egress client with no room for the call says nothing of the provider: the check then throws
+`UpstreamProviderCheckBusyError`.
 
 ## Rules for the code that uses it
 
 - **Tie the subject to the issuer.** `externalSub` is the provider's bare `sub`, and the provider
   type (`oidc_<alias>`) does not name the issuer, while only `iss` and `sub` together identify a
   person (OpenID Connect Core 1.0 §5.7). `rawClaims.iss` is always the checked issuer (the ID
-  token's claims win over userinfo's). The sign-in flow (#639) must store that issuer with the
-  credential and refuse a mismatch, or the provider administration (#714) must refuse an issuer
-  change while credentials exist: otherwise re-pointing `oidc_corp` at another provider lets
-  that provider's user with an equal `sub` sign in as an existing one.
+  token's claims win over userinfo's). The sign-in flow (#639) stores that issuer with the
+  credential and refuses a mismatch, and the provider administration (#714) ends the links with a
+  change of the provider's trust, which the issuer alone does not show for a key set or token
+  endpoint set by hand: otherwise re-pointing `oidc_corp` at another provider lets that provider's
+  user with an equal `sub` sign in as an existing one.
 - **Open the stored config before building the context.** The method's `configSchema` takes the
   plaintext `clientSecret`; the stored form holds `clientSecretSealed`. A host calls
   `openUpstreamOidcConfig` and hands the result to `createAuthMethodContext`, both as the signer

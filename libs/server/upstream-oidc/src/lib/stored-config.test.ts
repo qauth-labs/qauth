@@ -5,14 +5,19 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   describeUpstreamOidcConfig,
   openUpstreamOidcConfig,
+  sealUpstreamClientSecret,
   sealUpstreamOidcConfig,
   type StoredUpstreamOidcConfig,
   storedUpstreamOidcConfigSchema,
+  storeUpstreamOidcSettings,
   UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX,
   upstreamClientSecretContext,
   upstreamClientSecretDestination,
   UpstreamClientSecretDestinationChangedError,
+  upstreamClientSecretMissing,
+  UpstreamClientSecretMissingError,
   UpstreamOidcConfigError,
+  upstreamOidcSettingsOf,
   type UpstreamSecretCipher,
 } from './stored-config';
 
@@ -257,6 +262,125 @@ describe('the stored config', () => {
     expect(cipher.encrypt).not.toHaveBeenCalled();
     await openUpstreamOidcConfig(cipher, OWNER, stored);
     expect(cipher.decrypt).not.toHaveBeenCalled();
+  });
+
+  describe('written in two halves: the settings, then the secret (#714)', () => {
+    const SETTINGS = {
+      issuer: CONFIG.issuer,
+      clientId: CONFIG.clientId,
+      clientAuthentication: { method: 'client_secret_post' },
+    };
+
+    it('stores settings with no secret, says none is set, and does not open', async () => {
+      const cipher = testCipher();
+      const stored = storeUpstreamOidcSettings(SETTINGS);
+      expect(stored.clientAuthentication).toEqual({ method: 'client_secret_post' });
+      expect(upstreamClientSecretMissing(stored)).toBe(true);
+      expect(describeUpstreamOidcConfig(stored).clientAuthentication).toEqual({
+        method: 'client_secret_post',
+        clientSecretSet: false,
+      });
+      await expect(openUpstreamOidcConfig(cipher, OWNER, stored)).rejects.toBeInstanceOf(
+        UpstreamClientSecretMissingError
+      );
+      expect(cipher.decrypt).not.toHaveBeenCalled();
+    });
+
+    it('seals a secret that arrives later, bound to the settings’ destination', async () => {
+      const cipher = testCipher();
+      const stored = await sealUpstreamClientSecret(
+        cipher,
+        OWNER,
+        storeUpstreamOidcSettings(SETTINGS),
+        SECRET
+      );
+      expect(stored).toEqual({
+        ...(await sealUpstreamOidcConfig(cipher, OWNER, CONFIG)),
+        clientAuthentication: {
+          method: 'client_secret_post',
+          clientSecretSealed: expect.stringMatching(/^v1\./),
+          clientSecretDestination: CONFIG_DESTINATION,
+        },
+      });
+      await expect(openUpstreamOidcConfig(cipher, OWNER, stored)).resolves.toMatchObject({
+        clientAuthentication: { clientSecret: SECRET },
+      });
+    });
+
+    it('keeps the stored secret while it goes to the same place, whatever else changed', async () => {
+      const stored = await sealUpstreamOidcConfig(testCipher(), OWNER, CONFIG);
+      const next = storeUpstreamOidcSettings(
+        {
+          ...SETTINGS,
+          clientId: 'another-client',
+          clientAuthentication: { method: 'client_secret_basic' },
+        },
+        stored
+      );
+      expect(next.clientAuthentication).toEqual({
+        ...stored.clientAuthentication,
+        method: 'client_secret_basic',
+      });
+    });
+
+    it.each([
+      ['another issuer', { ...SETTINGS, issuer: 'https://evil.example.com' }],
+      ['a token endpoint set by hand', { ...SETTINGS, endpoints: ENDPOINTS }],
+      ['private_key_jwt', { ...SETTINGS, clientAuthentication: { method: 'private_key_jwt' } }],
+    ])('drops the stored secret for %s', async (_name, settings) => {
+      const stored = await sealUpstreamOidcConfig(testCipher(), OWNER, CONFIG);
+      const next = storeUpstreamOidcSettings(settings, stored);
+      expect(next.clientAuthentication).not.toHaveProperty('clientSecretSealed');
+      expect(next.clientAuthentication).not.toHaveProperty('clientSecretDestination');
+    });
+
+    it('seals no secret for private_key_jwt', async () => {
+      const cipher = testCipher();
+      const stored = storeUpstreamOidcSettings({
+        ...SETTINGS,
+        clientAuthentication: { method: 'private_key_jwt' },
+      });
+      await expect(sealUpstreamClientSecret(cipher, OWNER, stored, SECRET)).rejects.toBeInstanceOf(
+        UpstreamOidcConfigError
+      );
+      expect(cipher.encrypt).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['empty', ''],
+      ['too long', 'x'.repeat(1025)],
+    ])('refuses an %s secret, and does not repeat it', async (_name, secret) => {
+      const cipher = testCipher();
+      const sealing = sealUpstreamClientSecret(
+        cipher,
+        OWNER,
+        storeUpstreamOidcSettings(SETTINGS),
+        secret
+      );
+      await expect(sealing).rejects.toBeInstanceOf(UpstreamOidcConfigError);
+      await expect(sealing).rejects.not.toThrow(/xxx/);
+      expect(cipher.encrypt).not.toHaveBeenCalled();
+    });
+
+    it('reads the settings back without the secret', async () => {
+      const stored = await sealUpstreamOidcConfig(testCipher(), OWNER, CONFIG);
+      expect(upstreamClientSecretMissing(stored)).toBe(false);
+      const settings = upstreamOidcSettingsOf(stored);
+      expect(settings.clientAuthentication).toEqual({ method: 'client_secret_post' });
+      expect(storeUpstreamOidcSettings(settings, stored)).toEqual(stored);
+    });
+
+    it('refuses a stored secret without its destination', async () => {
+      const stored = await sealUpstreamOidcConfig(testCipher(), OWNER, CONFIG);
+      const authentication = { ...stored.clientAuthentication } as Record<string, unknown>;
+      delete authentication['clientSecretDestination'];
+      expect(
+        storedUpstreamOidcConfigSchema.safeParse({
+          ...stored,
+          clientAuthentication: authentication,
+        }).success
+      ).toBe(false);
+    });
   });
 
   it('refuses a stored form with the plaintext secret in it', () => {
