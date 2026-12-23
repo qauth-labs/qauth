@@ -46,6 +46,8 @@ export class ClientLines {
 /** What the users of an export come to. The report names no person. */
 export interface UserCount extends People {
   readonly federated: number;
+  /** The ids of people that are the `client_id` of a client too. */
+  readonly idsOfClients: ReadonlySet<string>;
   /** The names of the attributes the people have. */
   readonly attributes: ReadonlySet<string>;
   /** The roles each service account holds beside the realm's default ones, by its client. */
@@ -55,6 +57,8 @@ export interface UserCount extends People {
 /** Count the users of `source`, one of its files at a time. */
 export async function countUsers(source: KeycloakExport): Promise<UserCount> {
   const defaultRole = defaultRoleOf(source.realm);
+  const clientIds = new Set((source.realm.clients ?? []).map(({ clientId }) => clientId));
+  const idsOfClients = new Set<string>();
   const serviceAccountRoles = new Map<string, readonly string[]>();
   const attributes = new Set<string>();
   const addresses = new Set<string>();
@@ -66,6 +70,7 @@ export async function countUsers(source: KeycloakExport): Promise<UserCount> {
     for (const user of page.users) {
       if (!isServiceAccount(user)) {
         people += 1;
+        if (typeof user.id === 'string' && clientIds.has(user.id)) idsOfClients.add(user.id);
         for (const name of Object.keys(user.attributes ?? {})) attributes.add(name);
         const address = addressOf(user);
         if (address === undefined) continue;
@@ -80,7 +85,7 @@ export async function countUsers(source: KeycloakExport): Promise<UserCount> {
       if (roles.length > 0) serviceAccountRoles.set(user.serviceAccountClientId as string, roles);
     }
   }
-  return { people, sharedAddresses, federated, attributes, serviceAccountRoles };
+  return { people, sharedAddresses, federated, idsOfClients, attributes, serviceAccountRoles };
 }
 
 const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';

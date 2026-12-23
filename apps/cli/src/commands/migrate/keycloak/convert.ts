@@ -86,10 +86,15 @@ function secretsOf(realm: KeycloakRealm): string[] {
 }
 
 /** Convert the clients of the export, in its order. */
-function convertClients({ realm, raw }: KeycloakExport, secrets: readonly string[]) {
+function convertClients(
+  { realm, raw }: KeycloakExport,
+  secrets: readonly string[],
+  keptSubs: ReadonlySet<string>
+) {
   const context = {
     adminPermissionsClient: realm.adminPermissionsClient?.clientId ?? undefined,
     isMaster: realm.realm === 'master',
+    keptSubs,
     secrets,
   };
   const rawClients = Array.isArray(raw['clients']) ? (raw['clients'] as unknown[]) : [];
@@ -135,7 +140,11 @@ export async function convertKeycloakRealm(
     detail: 'The name only advises: the import names the realm it goes to.',
   });
   const policies = convertPolicies(realm, ledger);
-  const converted = convertClients(source, secrets);
+  const converted = convertClients(
+    source,
+    secrets,
+    options.newIds ? new Set() : count.idsOfClients
+  );
   const clients = [...converted.values()];
   const idsOf = (is: (client: ConvertedClient) => boolean): string[] =>
     [...converted].filter(([, client]) => is(client)).map(([clientId]) => clientId);

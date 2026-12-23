@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { convertRealm, realmLine } from '../../../testing/keycloak-realm';
+import { clientLine, convertRealm, realmLine } from '../../../testing/keycloak-realm';
 import type { Conversion } from './convert';
 
 /**
@@ -21,6 +21,15 @@ const credential = (algorithm: string) => ({
   secretData: JSON.stringify({ value: `${HASH}=`, salt: `${SALT}==`, additionalParameters: {} }),
 });
 const PASSWORD = credential('pbkdf2-sha256');
+const argon2 = (members: Record<string, unknown>) => ({
+  ...PASSWORD,
+  credentialData: JSON.stringify({
+    algorithm: 'argon2',
+    hashIterations: 5,
+    additionalParameters: { type: ['id'], version: ['1.3'], memory: ['7168'], parallelism: ['1'] },
+    ...members,
+  }),
+});
 
 const person = (members: Record<string, unknown> = {}) => ({
   id: JANE,
@@ -130,6 +139,11 @@ describe('a person who cannot be imported (#1341)', () => {
       { status: 'unsupported', value: 'bcrypt' },
     ],
     [
+      'has an Argon2id hash that costs more than the import takes',
+      { credentials: [argon2({ hashIterations: 20 })] },
+      { status: 'unsupported', detail: expect.stringContaining('10 iterations') },
+    ],
+    [
       'has a credential nobody can read',
       { credentials: [{ ...PASSWORD, secretData: '{' }] },
       { status: 'needs-operator' },
@@ -202,11 +216,43 @@ describe('what the report says of the people (#1341)', () => {
       'users.requiredActions': ['unsupported', 2, 1343],
       'users.federatedIdentities': ['unsupported', 2, 1343],
       'users.credentials["otp"]': ['unsupported', 2, 1343],
-      'users.credentials["webauthn"]': ['dropped', 2],
+      'users.credentials["webauthn"]': ['needs-operator', 2],
+      [LINE_OF_JANE]: ['needs-operator', 'setup_mfa, update_password'],
+      [`users["${OMAR}"]`]: ['needs-operator', 'setup_mfa, update_password'],
       'users.futureSetting': ['needs-operator', 2],
       // One signs in with the address already.
       'users.username': ['dropped', 1],
     });
+  });
+
+  it.each<[string, Record<string, unknown>, string | undefined]>([
+    ['an authenticator app', { credentials: [PASSWORD, { type: 'otp' }] }, 'setup_mfa'],
+    ['a security key', { credentials: [PASSWORD, { type: 'webauthn' }] }, 'setup_mfa'],
+    ['a passkey', { credentials: [PASSWORD, { type: 'webauthn-passwordless' }] }, undefined],
+    ['a password to replace', { requiredActions: ['UPDATE_PASSWORD'] }, 'update_password'],
+    [
+      'factors to set up',
+      { requiredActions: ['webauthn-register', 'CONFIGURE_TOTP'] },
+      'setup_mfa, setup_passkey',
+    ],
+    ['an address to verify', { requiredActions: ['VERIFY_EMAIL'] }, undefined],
+  ])('names who QAuth must ask something of: a person with %s', async (_, members, value) => {
+    const result = await convert([person(members)]);
+    expect(result.users).toEqual([RECORD]);
+    expect(realmLine(result, LINE_OF_JANE)?.value).toBe(value);
+  });
+
+  it('keeps out a client whose client_id is the `sub` a person keeps', async () => {
+    const realm = {
+      clients: [{ clientId: JANE, serviceAccountsEnabled: true }],
+      users: [person()],
+    };
+    const kept = await convertRealm(realm);
+    expect(kept.users).toEqual([RECORD]);
+    expect(kept.file.clients).toEqual([]);
+    expect(clientLine(kept, JANE, 'clientId')).toMatchObject({ status: 'needs-operator' });
+    const renewed = await convertRealm(realm, { newIds: true, maxPaddingLength: 0 });
+    expect(clientLine(renewed, JANE, 'clientId')?.status).not.toBe('needs-operator');
   });
 
   it('says to give the padding of a PBKDF2 hash only when nobody did', async () => {

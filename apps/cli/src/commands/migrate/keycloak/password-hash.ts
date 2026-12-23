@@ -1,3 +1,4 @@
+import { importHashRefusal } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import type { KeycloakCredential } from './export-model';
@@ -32,6 +33,8 @@ export type ConvertedPassword =
   | { readonly hash: string; readonly algorithm: string }
   /** Hashed in a way QAuth does not read; `algorithm` when it may be shown. */
   | { readonly problem: 'unsupported'; readonly algorithm?: string }
+  /** An Argon2id hash past what the import takes (`IMPORT_HASH_LIMITS`). */
+  | { readonly problem: 'out of limits' }
   /** Not what Keycloak writes. */
   | { readonly problem: 'unreadable' };
 
@@ -100,8 +103,8 @@ export function convertPassword(
   ) as [string, string, string, string];
   if (type !== 'id' || version !== '1.3') return unsupported(`argon2${type} ${version}`.trim());
   if (!COUNT.test(memory) || !COUNT.test(parallelism)) return UNREADABLE;
-  return {
-    algorithm,
-    hash: `$argon2id$v=19$m=${memory},t=${hashIterations},p=${parallelism}$${salt}$${hash}`,
-  };
+  const phc = `$argon2id$v=19$m=${memory},t=${hashIterations},p=${parallelism}$${salt}$${hash}`;
+  const refusal = importHashRefusal(phc);
+  if (refusal === undefined) return { algorithm, hash: phc };
+  return refusal === 'hash_out_of_limits' ? { problem: 'out of limits' } : UNREADABLE;
 }

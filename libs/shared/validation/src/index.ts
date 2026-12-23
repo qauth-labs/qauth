@@ -21,6 +21,8 @@ export type * from './lib/hosted-flows';
 export * from './lib/hosted-flows';
 export type * from './lib/id-token-signing-alg';
 export * from './lib/id-token-signing-alg';
+export type * from './lib/import-hash';
+export * from './lib/import-hash';
 export type * from './lib/kept-account-id';
 export * from './lib/kept-account-id';
 export type * from './lib/not-valid-before';

@@ -1,5 +1,11 @@
 import { scanValues } from '@qauth-labs/shared-events';
-import { isKeptAccountId, normalizeEmail, personNameSchema } from '@qauth-labs/shared-validation';
+import {
+  type ImportHashRefusal,
+  importHashRefusal,
+  isKeptAccountId,
+  normalizeEmail,
+  personNameSchema,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 /**
@@ -19,67 +25,6 @@ import { z } from 'zod';
  * dropped, so a file written for a later release cannot lose a field in
  * silence.
  */
-
-/**
- * The most a hash may cost to verify. Every sign-in to the account, a wrong
- * password's included, runs the hash's own parameters on the auth server, so
- * the file must not choose a cost that lets a few requests exhaust it.
- * Memory is four times QAuth's default (`PASSWORD_MEMORY_COST`, 64 MiB); time
- * and parallelism are the password hasher's own limits.
- */
-export const IMPORT_HASH_LIMITS = Object.freeze({
-  /** KiB. */
-  memoryCost: 262_144,
-  timeCost: 10,
-  parallelism: 255,
-});
-
-/** The salt and the tag, in bytes: a shorter tag is matched by a guess, a longer one buys nothing. */
-const SALT_BYTES = Object.freeze({ min: 8, max: 64 });
-const TAG_BYTES = Object.freeze({ min: 16, max: 64 });
-
-/**
- * An Argon2id hash in the PHC string format, of Argon2 version 1.3 (`v=19`),
- * as `@node-rs/argon2` writes and reads it: the parameters in this order, no
- * leading zero, and unpadded base64.
- */
-const ARGON2ID_PHC =
-  /^\$argon2id\$v=19\$m=([1-9]\d{0,9}),t=([1-9]\d{0,9}),p=([1-9]\d{0,9})\$([A-Za-z0-9+/]{1,88})\$([A-Za-z0-9+/]{1,88})$/;
-
-/** The bytes of unpadded base64, or `undefined` for text no encoder writes. */
-function base64Bytes(text: string): number | undefined {
-  const bytes = Buffer.from(text, 'base64');
-  return bytes.toString('base64').replace(/=+$/, '') === text ? bytes.length : undefined;
-}
-
-/** Why a hash is not taken over: another format, or a cost or size past the limits. */
-export type HashRefusal = 'unsupported_hash' | 'hash_out_of_limits';
-
-/** Whether `hash` can be taken over as it is; the reason when it cannot. */
-export function hashRefusal(hash: string): HashRefusal | undefined {
-  const match = ARGON2ID_PHC.exec(hash);
-  if (match === null) return 'unsupported_hash';
-  const [memoryCost, timeCost, parallelism] = match.slice(1, 4).map(Number) as [
-    number,
-    number,
-    number,
-  ];
-  const salt = base64Bytes(match[4] as string);
-  const tag = base64Bytes(match[5] as string);
-  // Argon2 needs 8 KiB per lane; a hash that says less verifies nothing.
-  if (salt === undefined || tag === undefined || memoryCost < 8 * parallelism) {
-    return 'unsupported_hash';
-  }
-  const within =
-    memoryCost <= IMPORT_HASH_LIMITS.memoryCost &&
-    timeCost <= IMPORT_HASH_LIMITS.timeCost &&
-    parallelism <= IMPORT_HASH_LIMITS.parallelism &&
-    salt >= SALT_BYTES.min &&
-    salt <= SALT_BYTES.max &&
-    tag >= TAG_BYTES.min &&
-    tag <= TAG_BYTES.max;
-  return within ? undefined : 'hash_out_of_limits';
-}
 
 /** Text with no control character and no lone surrogate, which the database refuses. */
 const PLAIN_TEXT = /^[^\p{Cc}\p{Cs}]+$/u;
@@ -149,7 +94,11 @@ export interface ImportRecord {
 }
 
 /** Why a line is refused before the database is asked. */
-export type RecordRefusal = 'invalid_json' | 'unknown_member' | 'invalid_record' | HashRefusal;
+export type RecordRefusal =
+  | 'invalid_json'
+  | 'unknown_member'
+  | 'invalid_record'
+  | ImportHashRefusal;
 
 /** What identifies the record of a refused line, as far as it could be read. */
 export interface RefusedRecord {
@@ -193,7 +142,7 @@ export function parseImportRecord(line: string): ParsedRecord {
 
   const { email, identity_proved, password_hash, source_subject, id, first_name, last_name } =
     parsed.data;
-  const refusal = hashRefusal(password_hash);
+  const refusal = importHashRefusal(password_hash);
   if (refusal !== undefined) return { refused: { reason: refusal, ...identityOf(raw) } };
   return {
     record: {

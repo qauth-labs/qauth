@@ -1,4 +1,9 @@
-import { isKeptAccountId, normalizeEmail, personNameSchema } from '@qauth-labs/shared-validation';
+import {
+  IMPORT_HASH_LIMITS,
+  isKeptAccountId,
+  normalizeEmail,
+  personNameSchema,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import type { KeycloakCredential, KeycloakUser } from './export-model';
@@ -21,7 +26,8 @@ import { elementNamed, filled } from './values';
  * a line for each who cannot be imported. The report names a person by the id
  * Keycloak gave them, never by a name or an address, and holds no hash. What a
  * person has beside an address, a name and a password is counted, one line for
- * each kind: #1343 carries it over.
+ * each kind: #1343 carries it over. Whoever QAuth must ask something of until
+ * then has a line of their own.
  */
 
 /** How the people are converted, as the operator asked. */
@@ -73,6 +79,12 @@ const notYet =
 const passkey = dropped(
   'A passkey works only for the domain it was made for, so the person makes a new one in QAuth.'
 );
+/** Keycloak's `webauthn` is asked for after the password; its passkey is `webauthn-passwordless`. */
+const securityKey: MemberRule = () => ({
+  status: 'needs-operator',
+  detail:
+    'A security key works only for the domain it was set up on, so it does not carry over, and a password alone signs the person in until they set up a second factor in QAuth. Each of them has a line.',
+});
 const links = notYet(
   'Links to identity providers are not carried over yet: the person signs in with the password.'
 );
@@ -98,7 +110,7 @@ const MEMBER_RULES: RuleTable = Object.freeze({
   totp: dropped('It says that the person has an authenticator app: see `users.credentials`.'),
   disableableCredentialTypes: dropped('Keycloak works it out from the credentials.'),
   requiredActions: notYet(
-    'What Keycloak would ask the person at the next sign-in, such as a new password, is not carried over yet. Require it in QAuth after the import, before they sign in.'
+    'What Keycloak would ask the person at the next sign-in, such as a new password, is not carried over yet. Each person QAuth can ask it of has a line.'
   ),
   federatedIdentities: links,
   socialLinks: links,
@@ -133,9 +145,9 @@ const READ: ReadonlySet<string> = new Set([
 /** What becomes of a credential that is not the password, by its type. */
 const CREDENTIAL_RULES: RuleTable = Object.freeze({
   otp: notYet(
-    'An authenticator app is not carried over yet, so a password alone signs the person in until they set one up again. Require `setup_mfa` of them after the import, before they sign in.'
+    'An authenticator app is not carried over yet, so a password alone signs the person in until they set one up again. Each of them has a line.'
   ),
-  webauthn: passkey,
+  webauthn: securityKey,
   'webauthn-passwordless': passkey,
   'recovery-authn-codes': dropped('Recovery codes do not carry over: the person makes new ones.'),
   'password-history': dropped('QAuth keeps no hash of an old password.'),
@@ -146,6 +158,27 @@ const UNKNOWN_CREDENTIAL: Finding = {
   detail:
     'This converter does not know this kind of credential. Check in Keycloak what it is for: the people who have it sign in to QAuth without it.',
 };
+
+/** The credentials Keycloak asks for after the password. */
+const SECOND_FACTORS: ReadonlySet<string> = new Set(['otp', 'webauthn']);
+
+/** What QAuth can ask at the next sign-in, by Keycloak's name for it: as #1343 maps them. */
+const REQUIRED_ACTIONS: ReadonlyMap<unknown, string> = new Map([
+  ['CONFIGURE_TOTP', 'setup_mfa'],
+  ['UPDATE_PASSWORD', 'update_password'],
+  ['webauthn-register', 'setup_passkey'],
+  ['webauthn-register-passwordless', 'setup_passkey'],
+]);
+
+/** The actions to require of `user`, who is in the file, in QAuth. */
+function actionsFor(user: KeycloakUser): string[] {
+  const asked: unknown = user['requiredActions'];
+  const actions = (Array.isArray(asked) ? asked : []).flatMap(
+    (action) => REQUIRED_ACTIONS.get(action) ?? []
+  );
+  const hadSecondFactor = user.credentials?.some(({ type }) => SECOND_FACTORS.has(type ?? ''));
+  return [...new Set([...(hadSecondFactor === true ? ['setup_mfa'] : []), ...actions])].sort();
+}
 
 const inUsersFile = { target: USERS_FILE } as const;
 
@@ -207,6 +240,10 @@ const REFUSALS = Object.freeze({
     status: 'unsupported',
     detail:
       'QAuth does not read this kind of password hash. Invite the person from the admin console, so they set a new password.',
+  },
+  'out of limits': {
+    status: 'unsupported',
+    detail: `The person’s Argon2id hash is past what QAuth takes, since every sign-in pays its cost: at most ${IMPORT_HASH_LIMITS.memoryCost} KiB of memory, ${IMPORT_HASH_LIMITS.timeCost} iterations and ${IMPORT_HASH_LIMITS.parallelism} lanes. Invite the person from the admin console, so they set a new password.`,
   },
   unreadable: {
     status: 'needs-operator',
@@ -397,6 +434,17 @@ export async function convertUsers(
         passwordFinding(password.algorithm, options)
       );
       countTheRest(user, address as string, secrets, tally);
+      const actions = actionsFor(user);
+      if (actions.length > 0) {
+        own.push([
+          element,
+          {
+            status: 'needs-operator',
+            value: actions.join(', '),
+            detail: `The person is in \`${USERS_FILE}\`, but not what Keycloak asks of them beside the password. Require these actions of them in QAuth once the import has ended, and before the apps move: until then the password alone signs them in.`,
+          },
+        ]);
+      }
     }
   }
 
