@@ -37,8 +37,8 @@
 > they touch are edited in place.
 >
 > - Questions 2–10. Emailed codes are never a sign-in factor. The check after the password exists
->   only at the FiPA endpoint. The import tool stays, for Argon2id hashes only. Other migrated users
->   sign in through upstream OIDC login with their old provider.
+>   only at the FiPA endpoint. The import tool stays, for Argon2id hashes only (PBKDF2 too since
+>   #1342, below). Other migrated users sign in through upstream OIDC login with their old provider.
 > - Hosted pages. The reset, verification and account pages are on whenever hosted pages are on.
 >   Only sign-up is off by default. So the disable ceiling is armed by default.
 > - Scripts get management tokens from an operator-listed public CLI client, before 1.0. "Sign out
@@ -411,6 +411,38 @@
 >   zero would send every sign-in back to itself. `max_age` is held to its own value.
 >
 > Decision 4's passkey-first and downgrade rules are edited in place.
+>
+> **Amended 2026-12-23** with #1342, which reopens question 5: the import takes PBKDF2 hashes beside
+> Argon2id ones, and an account's first sign-in replaces its own with Argon2id. The decision of
+> 2026-10-09 kept Argon2id only and sent everyone else to upstream OIDC login. Some providers made
+> Argon2id their default only recently and rehash a password at its owner's next sign-in, so
+> everyone who has not signed in there since still holds a PBKDF2 hash (e.g. a Keycloak realm from
+> before release 25). The old provider had to keep running for as long as one of them had not come
+> back, the cost question 5 names in its reason against lazy migration. Verifying the old hash once
+> ends that. The rules:
+>
+> - The formats are `pbkdf2-sha1`, `pbkdf2-sha256` and `pbkdf2-sha512`, stored as
+>   `$pbkdf2-sha256$i=<iterations>[,pad=<n>]$<salt>$<hash>`, in the PHC string format's unpadded
+>   base64. `pad` is for a source that pads a short password with U+0000. bcrypt, scrypt and every
+>   other format stay out; they need a dependency, and `node:crypto` has PBKDF2.
+> - The import refuses fewer than 10,000 iterations and more than 2,000,000: the first was weak at its
+>   source already, and the second would let a file choose how long a sign-in holds a thread.
+> - QAuth verifies a PBKDF2 hash and never writes one. Registration, reset, change and the rehash
+>   write Argon2id. The verification runs in the password hasher's slots and queue, and a wrong
+>   password counts on the failure ladder as any other.
+> - A sign-in whose password was right replaces a hash weaker than the server's own: every PBKDF2
+>   one, and an Argon2id one whose memory, passes or lanes are below the server's settings. The new
+>   hash is of the NFC form and carries its marker (Decision 8). It is written only while the stored
+>   hash is still the one that was verified, with a `user.password_rehashed` event that names the old
+>   format and holds no hash. A failure of it changes no answer.
+> - An operator ends the transition with `db:import-users --retire-imported-hashes`: every PBKDF2
+>   hash that is left becomes one no password matches, and those people reset their password. The
+>   admin API says which accounts still hold one.
+> - A known limit until then. A wrong password for an account that still holds an imported hash
+>   takes that hash's time, not the dummy verification's, so timing shows that the account exists.
+>   The first sign-in ends it for that account, and retiring the hashes ends it for all.
+>
+> Decisions 8 and 12, the out-of-scope list, F1d and question 5 are edited in place.
 
 > **As implemented 2026-12-23 (#711).** F1c is built. `/auth/login`, `/auth/logout`, `/auth/register`,
 > `/auth/verify` and `/auth/resend-verification` are removed directly, with no freeze phase, and
@@ -1495,7 +1527,8 @@ writes anything or mints a code.
 
 One password policy, in `libs/shared/validation/src/lib/password.ts`, used by this endpoint and,
 until F1c, by `/auth/register`. Any future admin or SCIM API creates users without a password
-or through this module; the F1d import tool only carries existing hashes. The raw length (at most
+or through this module; the F1d import tool only carries existing hashes, and a sign-in replaces one
+weaker than the server's own (#1342). The raw length (at most
 256 UTF-16 code units) is checked first, then NFC normalisation, then `PASSWORD_MIN_LENGTH` (new),
 which defaults to 15 code points. An operator may lower it to no fewer than 8. While any account can
 sign in with a password alone, a minimum below 15 is a knowing deviation from NIST SP 800-63B-4
@@ -1513,7 +1546,8 @@ normalisation, and the credential records a marker, declared as an optional fiel
 `passwordCredentialDataSchema`. Every verifier honours it: `verifyPasswordCredential`
 (`helpers/credential-auth.ts`, which serves `/auth/login`, `/ui/login` and the new endpoint) and the
 direct `verifyPassword` call in `routes/auth/verify.ts`; a credential without the marker is verified
-on the raw input. Applying the minimum to `/auth/register` is an announced, listed F1 change on
+on the raw input. A sign-in that replaces a weaker hash (#1342) hashes the NFC form of the password it
+verified, and sets the marker. Applying the minimum to `/auth/register` is an announced, listed F1 change on
 every deployment, with a release note and the portal form showing the new reasons. The maintainer
 decided this on 2026-10-09 (question 3). Existing passwords are kept.
 
@@ -1845,7 +1879,8 @@ the main population. As of 2026-09-26 QAuth has no user import path (password us
 by `routes/auth/register.ts`), so these apps need the protocol change and a user migration. The
 maintainer decided the migration on 2026-10-09 (question 5):
 
-- An operator import tool in F1d imports Argon2id PHC hashes only.
+- An operator import tool in F1d imports Argon2id PHC hashes and, since #1342, PBKDF2 ones, which a
+  first sign-in replaces with Argon2id.
 - An imported account counts as verified only if the source proved its primary identity.
 - Users whose hashes cannot be imported sign in through 1.0's upstream OIDC login (ADR-018). Their
   old provider is the upstream. That path is a redirect flow, not a password grant.
@@ -2076,8 +2111,8 @@ Rows for these documents go into `docs/spec-pin-log.md` in a follow-up change, n
 ## Explicitly out of scope
 
 A password grant in any form. Headless login for web front-ends (question 1, decided 2026-10-08).
-Password-hash import in formats other than Argon2id PHC (question 5, decided 2026-10-09); those
-users sign in through upstream OIDC login. SMS and phone steps. User-name and phone-number
+Password-hash import in formats other than Argon2id and PBKDF2 (question 5, decided 2026-10-09 and
+amended by #1342); those users sign in through upstream OIDC login. SMS and phone steps. User-name and phone-number
 identifiers. Social or wallet steps inside the flow (they are `redirect_to_web` targets). An admin
 user API or an operator role. OpenID Connect Native SSO and an MCP-elicitation binding (later). SSO
 carry-over from a headless login into the browser: FiPA is silent on it, and the user meets
@@ -2192,7 +2227,10 @@ on. A phase whose target is the train ships no later than F1's release.
   before 1.0.
 - F1d — user import, a switch-free operator tool (question 5): `db:import-users` in the seed-script
   pattern; records carry the address, whether the source proved the account's primary identity, and
-  an Argon2id PHC hash, which QAuth's hasher already verifies; each import writes `user.imported`.
+  an Argon2id PHC hash, which QAuth's hasher already verifies, or a PBKDF2 one (#1342), which it
+  verifies until the account's first sign-in replaces it with Argon2id; each import writes
+  `user.imported`. `--retire-imported-hashes` ends the transition: the PBKDF2 hashes that are left
+  become ones no password matches, and those people reset their password.
   An imported account counts as verified only if the source proved its primary identity. A record in
   any other hash format is not imported. The tool lists it in its report. That user signs in through
   upstream OIDC login, with the old provider as the upstream (Decision 12). A record may also carry
@@ -2383,6 +2421,12 @@ The maintainer's decision follows in italics.
    _Decided by the maintainer, 2026-10-09: the import tool stays, for Argon2id hashes only. An
    imported account counts as verified only if the source proved its primary identity. Users whose
    hashes cannot be imported sign in through 1.0's upstream OIDC login, via their old provider._
+   _Amended 2026-12-23 (#1342): the tool takes `pbkdf2-sha1`, `pbkdf2-sha256` and `pbkdf2-sha512`
+   hashes too, of 10,000 to 2,000,000 iterations. A first sign-in replaces one with Argon2id, and the
+   operator retires the ones that are left. Argon2id only kept the old provider running for everyone
+   who had not signed in since it changed its default hash, which is the cost lazy migration was
+   rejected for. The check of the dependency is moot, since `node:crypto` verifies PBKDF2; bcrypt
+   stays out._
 6. Hosted account pages: timing and switch. Proposed default: the hosted registration and reset
    pages ship in the F1 release train, independent of WebAuthn, behind their own default-off switch,
    because opening hosted registration is an operator decision. _Decided by the maintainer,
