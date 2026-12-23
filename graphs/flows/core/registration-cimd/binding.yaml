@@ -1,0 +1,957 @@
+# core.registration-cimd bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the
+# binding schema, so it adds nothing to bindings-baseline.sarif.
+#
+# Never run it against a deployment that serves real users: it switches the realm's CIMD off and on, changes the hosts
+# it trusts, and puts back the defaults, not what was there before.
+#
+# Nothing replays it yet, and two things come first:
+#
+# - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
+#   issuer; and `databaseUrl` and `cacheUrl`, how a command reaches the server's stores. Commands run from the
+#   repository's root.
+# - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and
+#   sets AUTHORIZE_RATE_LIMIT above the walks' requests. The realm starts with CIMD on and the policy
+#   accept-any-https, their defaults, and with no error page. The server, its database and its cache are throwaway ones:
+#   the walks store clients that nothing deletes, and change the realm master.
+#
+# The documents come from apps/auth-server/src/testing/cimd-document-server.ts, which a scenario's setup starts. QAuth
+# fetches a document over https alone, with a verified certificate, from a public address (ADR-019 Decision 8), and no
+# setting lifts that: CIMD_ALLOW_PRIVATE_ADDRESSES, which #611 names, is gone. So the job makes the fixture meet the
+# rule:
+#
+# - It gives the machine `documents.address`, before the server boots: `ip address add 192.31.196.10/32 dev lo`. The
+#   address is public by the IANA registry, and of a block kept for DNS sinks (192.31.196.0/24, AS112-v4), where no host
+#   serves documents. The packets stay on the machine.
+# - It makes the CA and the server's certificate, before the server boots too:
+#   `pnpm --dir apps/auth-server exec tsx src/testing/cimd-document-server-command.ts certificates tmp/cimd-documents
+#   192.31.196.10`, and starts the server with NODE_EXTRA_CA_CERTS naming that directory's ca.pem. The CA's key is never
+#   written, so the CA signs nothing else.
+#
+# What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
+# Every refusal of a document has one answer, so the scenario says which cause it stands for, and
+# apps/auth-server/src/testing/cimd-document-server.test.ts holds that each document gives its own.
+#
+# No scenario reaches the failures of the database (server_error.revocation, invalid_client.revocation_owed and
+# invalid_client.store_failed), which a replay cannot make fail.
+schema: delurio-graph/0
+kind: binding
+flow: core.registration-cimd
+extends: ../../../bindings/server.binding.yaml # written by #565
+
+vars:
+  redirectUri: http://127.0.0.1/callback # the one every document of the fixture has
+  pkce:
+    # a throwaway pair, for replays only: the challenge is the S256 of the verifier core.authorization's binding has
+    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
+  documents:
+    directory: tmp/cimd-documents # the certificates, from apps/auth-server; git ignores tmp/
+    address: 192.31.196.10
+    port: 8443
+    closedPort: 8444 # nothing listens there
+  # what a scenario's setup and teardown write, in the realm master, the fixtures' own
+  sql:
+    registered: >-
+      INSERT INTO oauth_clients
+      (realm_id, client_id, client_secret_hash, name, redirect_uris, token_endpoint_auth_method)
+      SELECT c.realm_id, 'https://registration-cimd.example/client.json', c.client_secret_hash,
+      'Registration replay client under a URL', c.redirect_uris, c.token_endpoint_auth_method
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master' WHERE c.client_id = 'consent-web'
+    unregistered: DELETE FROM oauth_clients WHERE client_id = 'https://registration-cimd.example/client.json'
+    cimdOff: >-
+      UPDATE realms SET policies = jsonb_set(policies, ARRAY['registration', 'cimd', 'enabled'], 'false')
+      WHERE name = 'master'
+    cimdOn: >-
+      UPDATE realms SET policies = jsonb_set(policies, ARRAY['registration', 'cimd', 'enabled'], 'true')
+      WHERE name = 'master'
+    hostDenied: >-
+      UPDATE realms SET policies =
+      jsonb_set(policies, ARRAY['registration', 'cimd', 'deniedDomains'], '["registration-cimd.example"]')
+      WHERE name = 'master'
+    noHostDenied: >-
+      UPDATE realms SET policies = jsonb_set(policies, ARRAY['registration', 'cimd', 'deniedDomains'], '[]')
+      WHERE name = 'master'
+    listedHostsOnly: >-
+      UPDATE realms SET policies = jsonb_set(policies, ARRAY['registration', 'cimd', 'trustPolicy'], '"allowlist"')
+      WHERE name = 'master'
+    anyHost: >-
+      UPDATE realms
+      SET policies = jsonb_set(policies, ARRAY['registration', 'cimd', 'trustPolicy'], '"accept-any-https"')
+      WHERE name = 'master'
+
+events:
+  AUTHORIZE:
+    - request:
+        url: /oauth/authorize
+        query:
+          response_type: code
+          client_id: '{clientId}'
+          redirect_uri: '{redirectUri}'
+          state: replay-state
+          code_challenge: '{pkce.challenge}'
+          code_challenge_method: S256
+
+effects:
+  # the client's row, as the document has it: no scope, no owner, and no way to authenticate with a secret
+  write:
+    - run:
+        - psql
+        - '{databaseUrl}'
+        - --set
+        - ON_ERROR_STOP=1
+        - --tuples-only
+        - --no-align
+        - --command
+        - >-
+          SELECT name || ', from ' || (metadata ->> 'registrationType') || ', scopes ' || scopes::text || ', owner ' ||
+          coalesce(developer_id::text, 'none') || ', method ' || token_endpoint_auth_method
+          FROM oauth_clients WHERE client_id = '{clientId}'
+      expect: 'CIMD replay client, from cimd, scopes [], owner none, method none'
+  # the refresh token the setup gave the client
+  revoke:
+    - run:
+        - psql
+        - '{databaseUrl}'
+        - --set
+        - ON_ERROR_STOP=1
+        - --tuples-only
+        - --no-align
+        - --command
+        - >-
+          SELECT count(*) FILTER (WHERE NOT t.revoked) || ' left, ' ||
+          count(*) FILTER (WHERE t.revoked_reason = 'cimd_client_id_mismatch') || ' revoked'
+          FROM refresh_tokens t JOIN oauth_clients c ON c.id = t.oauth_client_id WHERE c.client_id = '{clientId}'
+      expect: 0 left, 1 revoked
+
+states:
+  # what flow.yaml says in words, as a value the answer is held to
+  sign_in_started.registered_client:
+    response:
+      status: 302
+      headers:
+        Location: '/^\/ui\/interaction\/[A-Za-z0-9_-]+$/'
+        Set-Cookie: '/__Host-qauth_flow=/'
+      body: ''
+  sign_in_started.new_client:
+    response:
+      status: 302
+      headers:
+        Location: '/^\/ui\/interaction\/[A-Za-z0-9_-]+$/'
+        Set-Cookie: '/__Host-qauth_flow=/'
+      body: ''
+  sign_in_started.refreshed_client:
+    response:
+      status: 302
+      headers:
+        Location: '/^\/ui\/interaction\/[A-Za-z0-9_-]+$/'
+        Set-Cookie: '/__Host-qauth_flow=/'
+      body: ''
+  sign_in_started.unchanged_client:
+    response:
+      status: 302
+      headers:
+        Location: '/^\/ui\/interaction\/[A-Za-z0-9_-]+$/'
+        Set-Cookie: '/__Host-qauth_flow=/'
+      body: ''
+
+scenarios:
+  newClient:
+    # the main story: a client nobody registered, whose document is read and stored
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: usable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/valid/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+    walks: [[AUTHORIZE]]
+
+  registeredClient:
+    # a client under a URL that came from no document: it wins, and nothing is fetched, as no host answers at that
+    # name. An import refuses such a client today, so its row is written as one from before that rule
+    given:
+      gate: open
+      stored: registered
+      copy: none
+      answer: unreachable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://registration-cimd.example/client.json'
+      redirectUri: https://consent-web.example/callback
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.registered}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unregistered}']
+    walks: [[AUTHORIZE]]
+
+  unknownClient:
+    # a URL that is no document URL, for its plain http, and a client of nobody
+    given:
+      gate: notDocumentUrl
+      stored: none
+      copy: none
+      answer: usable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'http://registration-cimd.example/client.json'
+    walks: [[AUTHORIZE]]
+
+  cimdOff:
+    # a realm that switched CIMD off
+    given:
+      gate: cimdOff
+      stored: none
+      copy: none
+      answer: usable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://registration-cimd.example/client.json'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.cimdOff}']
+      - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.cimdOn}']
+      - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
+    walks: [[AUTHORIZE]]
+
+  reservedName:
+    # the address of a protected resource of the realm (graphs/fixtures/seed-manifest.json)
+    given:
+      gate: reservedId
+      stored: none
+      copy: none
+      answer: usable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://authorization-rs256.example/mcp'
+    walks: [[AUTHORIZE]]
+
+  storedUnderAnotherUrl:
+    # a client stored from its document, under a URL with a fragment, which is no document URL
+    given:
+      gate: notDocumentUrl
+      stored: document
+      copy: none
+      answer: usable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      storedAs: 'https://{documents.address}:{documents.port}/valid/{name}.json'
+      clientId: 'https://{documents.address}:{documents.port}/valid/{name}.json#earlier'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+      - request: # the first request, which stores the client
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: '{storedAs}'
+            redirect_uri: '{redirectUri}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location }
+      - run:
+          - psql
+          - '{databaseUrl}'
+          - --set
+          - ON_ERROR_STOP=1
+          - --command
+          - >-
+            UPDATE oauth_clients SET client_id = '{clientId}' WHERE client_id = '{storedAs}'
+    walks: [[AUTHORIZE]]
+
+  deniedHost:
+    # a host on the realm's deny list
+    given:
+      gate: hostDenied
+      stored: none
+      copy: none
+      answer: usable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://registration-cimd.example/client.json'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.hostDenied}']
+      - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noHostDenied}']
+      - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
+    walks: [[AUTHORIZE]]
+
+  hostNotListed:
+    # a realm that trusts listed hosts alone, and lists none
+    given:
+      gate: hostNotTrusted
+      stored: none
+      copy: none
+      answer: usable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://registration-cimd.example/client.json'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.listedHostsOnly}']
+      - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.anyHost}']
+      - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
+    walks: [[AUTHORIZE]]
+
+  freshCopy:
+    # a second request while the copy is fresh: the host is gone by then, so an answer proves that nothing was
+    # fetched
+    given:
+      gate: open
+      stored: document
+      copy: fresh
+      answer: unreachable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/valid/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+      - request: # the first request, which stores the client
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: 'https://{documents.address}:{documents.port}/valid/{name}.json'
+            redirect_uri: '{redirectUri}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location }
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - stop
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+    walks: [[AUTHORIZE]]
+
+  sameDocument:
+    # a document that is never kept, read again and found the same: nothing is written
+    given:
+      gate: open
+      stored: document
+      copy: none
+      answer: usable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/uncached/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+      - request: # the first request, which stores the client
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: 'https://{documents.address}:{documents.port}/uncached/{name}.json'
+            redirect_uri: '{redirectUri}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location }
+    walks: [[AUTHORIZE]]
+
+  changedDocument:
+    # the same, for a client whose row no longer holds what the document says
+    given:
+      gate: open
+      stored: document
+      copy: none
+      answer: usable
+      row: differs
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/uncached/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+      - request: # the first request, which stores the client
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: 'https://{documents.address}:{documents.port}/uncached/{name}.json'
+            redirect_uri: '{redirectUri}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location }
+      - run:
+          - psql
+          - '{databaseUrl}'
+          - --set
+          - ON_ERROR_STOP=1
+          - --command
+          - >-
+            UPDATE oauth_clients SET name = 'An earlier name' WHERE client_id = '{clientId}'
+    walks: [[AUTHORIZE]]
+
+  lastValidCopyWhileUnavailable:
+    # a host that answers 503 since: the last valid copy stands in for the document
+    given:
+      gate: open
+      stored: document
+      copy: lastValid
+      answer: unavailable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/then/unavailable/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+      - request: # the first request, which stores the client
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: 'https://{documents.address}:{documents.port}/then/unavailable/{name}.json'
+            redirect_uri: '{redirectUri}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location }
+      - run: [sleep, '2'] # the document was fresh for one second
+    walks: [[AUTHORIZE]]
+
+  lastValidCopyWhileUnreachable:
+    # a host that is gone since
+    given:
+      gate: open
+      stored: document
+      copy: lastValid
+      answer: unreachable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/then/unavailable/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+      - request: # the first request, which stores the client
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: 'https://{documents.address}:{documents.port}/then/unavailable/{name}.json'
+            redirect_uri: '{redirectUri}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location }
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - stop
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [sleep, '2'] # the document was fresh for one second
+    walks: [[AUTHORIZE]]
+
+  unreachableHost:
+    # a host nothing listens at, and no copy
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: unreachable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.closedPort}/valid/client.json'
+    walks: [[AUTHORIZE]]
+
+  unavailableHost:
+    # a host that answers 503, and no copy
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: unavailable
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/unavailable/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+    walks: [[AUTHORIZE]]
+
+  ownNetwork:
+    # a document at an address that is not public: the server's own
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: refusedAddress
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://127.0.0.1:{documents.port}/valid/client.json'
+    walks: [[AUTHORIZE]]
+
+  redirect:
+    # a document behind a redirect, which is not followed
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: refusedAddress
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/moved/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+    walks: [[AUTHORIZE]]
+
+  tooLarge:
+    # a document over CIMD_MAX_DOCUMENT_BYTES
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: tooLarge
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/too-large/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+    walks: [[AUTHORIZE]]
+
+  notFound:
+    # an address that answers 404
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: otherStatus
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/not-found/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+    walks: [[AUTHORIZE]]
+
+  notJson:
+    # a page in place of a document
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: notJson
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/not-json/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+    walks: [[AUTHORIZE]]
+
+  otherClientId:
+    # a document of another client_id than its own address
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: otherClientId
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/other-client-id/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+    walks: [[AUTHORIZE]]
+
+  otherClientIdSince:
+    # a stored client whose document names another client_id since: its refresh token is revoked
+    given:
+      gate: open
+      stored: document
+      copy: lastValid
+      answer: otherClientId
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/then/other-client-id/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+      - request: # the first request, which stores the client
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: 'https://{documents.address}:{documents.port}/then/other-client-id/{name}.json'
+            redirect_uri: '{redirectUri}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location }
+      - run: # a refresh token of verified@sign-in.example for this client, which nobody holds
+          - psql
+          - '{databaseUrl}'
+          - --set
+          - ON_ERROR_STOP=1
+          - --command
+          - >-
+            INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, expires_at)
+            SELECT encode(sha256(c.id::text::bytea), 'hex'), '0199fa20-5e1a-7000-8000-000000000001', c.id,
+            (extract(epoch FROM now())::bigint + 3600) * 1000
+            FROM oauth_clients c WHERE c.client_id = '{clientId}'
+      - run: [sleep, '2'] # the document was fresh for one second
+    walks: [[AUTHORIZE]]
+
+  missingFields:
+    # a document with no redirect_uris
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: missingFields
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/missing-fields/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+    walks: [[AUTHORIZE]]
+
+  brokenRule:
+    # a document with a redirect URI no client may register
+    given:
+      gate: open
+      stored: none
+      copy: none
+      answer: brokenRule
+      row: same
+      owed: false
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/broken-rule/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+    walks: [[AUTHORIZE]]
+
+  copyThatBreaksARule:
+    # a cached copy with a redirect URI no client may register, as one is whose rule the deployment changed since:
+    # the setup writes it
+    given:
+      gate: open
+      stored: none
+      copy: fresh
+      answer: unreachable
+      row: same
+      owed: false
+      copyBreaksRule: true
+    vars:
+      clientId: 'https://registration-cimd.example/client.json'
+    setup:
+      - run: # the key and the copy, as the server names and writes them
+          - node
+          - --eval
+          - process.stdout.write(require('node:crypto').createHash('sha256').update(process.argv[1]).digest('hex'))
+          - '{clientId}'
+        keep: { digest: stdout }
+      - run:
+          - node
+          - --eval
+          - >-
+            process.stdout.write(JSON.stringify(Object.fromEntries([['client_id', process.argv[1]],
+            ['client_name', 'CIMD replay client'], ['redirect_uris', ['http://not-loopback.example/callback']]])))
+          - '{clientId}'
+        keep: { document: stdout }
+      - run: [valkey-cli, -u, '{cacheUrl}', SET, 'cimd:doc:03:{digest}', '{document}']
+    teardown:
+      - run: [valkey-cli, -u, '{cacheUrl}', DEL, 'cimd:doc:03:{digest}']
+    walks: [[AUTHORIZE]]
+
+  owedRevocation:
+    # a client whose refresh token an earlier request could not revoke, as the cache notes: it is revoked first
+    given:
+      gate: open
+      stored: document
+      copy: fresh
+      answer: usable
+      row: same
+      owed: true
+      copyBreaksRule: false
+    vars:
+      clientId: 'https://{documents.address}:{documents.port}/valid/{name}.json'
+    setup:
+      - run:
+          - pnpm
+          - --dir
+          - apps/auth-server
+          - exec
+          - tsx
+          - src/testing/cimd-document-server-command.ts
+          - start
+          - '{documents.directory}'
+          - '{documents.address}'
+          - '{documents.port}'
+      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+        keep: { name: stdout }
+      - request: # the first request, which stores the client
+          url: /oauth/authorize
+          query:
+            response_type: code
+            client_id: 'https://{documents.address}:{documents.port}/valid/{name}.json'
+            redirect_uri: '{redirectUri}'
+            state: replay-state
+            code_challenge: '{pkce.challenge}'
+            code_challenge_method: S256
+        keep: { page: location }
+      - run: # a refresh token of verified@sign-in.example for this client, which nobody holds
+          - psql
+          - '{databaseUrl}'
+          - --set
+          - ON_ERROR_STOP=1
+          - --command
+          - >-
+            INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, expires_at)
+            SELECT encode(sha256(c.id::text::bytea), 'hex'), '0199fa20-5e1a-7000-8000-000000000001', c.id,
+            (extract(epoch FROM now())::bigint + 3600) * 1000
+            FROM oauth_clients c WHERE c.client_id = '{clientId}'
+      - run:
+          - psql
+          - '{databaseUrl}'
+          - --set
+          - ON_ERROR_STOP=1
+          - --tuples-only
+          - --no-align
+          - --command
+          - >-
+            SELECT id FROM oauth_clients WHERE client_id = '{clientId}'
+        keep: { row: stdout }
+      - run: [valkey-cli, -u, '{cacheUrl}', SET, 'cimd:revoke-owed:{row}', owed]
+    walks: [[AUTHORIZE]]

@@ -127,7 +127,7 @@ operations:
   # account.deletion.get, as the account console calls it, and account.deletion.create (#692).
   GET /account/v1-rc.1/deletion: { flow: [console-account-deletion] }
   POST /account/v1-rc.1/deletion: { flow: [delete-own-account, console-account-deletion] }
-  POST /oauth/register: { flow: [client-registration] }
+  POST /oauth/register: { flow: [registration-dcr] }
   GET /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
   POST /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
   DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}:

@@ -1,0 +1,237 @@
+# The hand-written overlay of Client, the oauth_clients table. The entity and its fields are generated from the Drizzle
+# schema (#563); an overlay only adds to them (#564). This one marks clientSecretHash secret, and adds the examples, the
+# internal actions the two registrations invoke (core.registration-dcr and core.registration-cimd, #611), and the policy
+# of a developer whose token a dynamic registration carries.
+schema: delurio-graph/0
+kind: domain
+id: qauth
+
+entities:
+  Client:
+    fields:
+      # The Argon2id hash of a confidential client's secret, or, for a public client, a value no secret matches. It never
+      # leaves the server, and no example carries it.
+      clientSecretHash: { sensitivity: credential }
+    examples:
+      # a public client that registered itself with POST /oauth/register, with no token: it has no owner
+      - id: 0199f9b2-3c4d-7e5f-8a6b-7c8d9e0f1a2b
+        realmId: 0199f99e-4a5b-7c6d-8e7f-8091a2b3c4d5
+        clientId: 3f0c7a52-9d1e-4b8a-a6c4-5e2f7b90d813
+        name: Notes MCP client
+        description: Dynamically registered client
+        redirectUris: ['http://127.0.0.1:33418/callback']
+        postLogoutRedirectUris: []
+        backchannelLogoutUri: null
+        backchannelLogoutUriSource: null
+        backchannelLogoutSessionRequired: false
+        idTokenSignedResponseAlg: null
+        scopes: [openid, profile] # the requested ones the realm lets a dynamic client hold
+        clientCredentialsScopes: null
+        audience: null
+        idJagTargets: []
+        enabled: true
+        suspended: false
+        suspendedAt: null
+        notValidBefore: null
+        requirePkce: true
+        tokenEndpointAuthMethod: none
+        jwks: null
+        jwksUri: null
+        grantTypes: [authorization_code, refresh_token]
+        responseTypes: [code]
+        developerId: null
+        isAgent: false
+        maxAgentMode: null
+        environment: production # an operator's to change, never the request's
+        dynamicRegisteredAt: 1792918800000 # the consent page shows the client as newly registered for a while
+        provisionedByOperator: false
+        dpopBoundAccessTokens: false
+        verifiedDomain: null
+        firstPartyProfile: null
+        metadata: { registrationType: dynamic }
+        createdAt: 1792918800000
+        updatedAt: 1792918800000
+      # an agent client with a secret, registered with a verified developer's token: the developer owns it
+      - id: 0199f9b2-5e6f-7a70-8b81-9c92ada3beb4
+        realmId: 0199f99e-4a5b-7c6d-8e7f-8091a2b3c4d5
+        clientId: 81b6d9e4-27fa-4c03-9e58-d0a4c1f6723b
+        name: Release notes agent
+        description: Dynamically registered client
+        redirectUris: ['https://agent.example/callback']
+        postLogoutRedirectUris: []
+        backchannelLogoutUri: null
+        backchannelLogoutUriSource: null
+        backchannelLogoutSessionRequired: false
+        idTokenSignedResponseAlg: null
+        scopes: [openid]
+        clientCredentialsScopes: null
+        audience: null
+        idJagTargets: []
+        enabled: true
+        suspended: false
+        suspendedAt: null
+        notValidBefore: null
+        requirePkce: true
+        tokenEndpointAuthMethod: client_secret_basic
+        jwks: null
+        jwksUri: null
+        grantTypes: [authorization_code, client_credentials]
+        responseTypes: [code]
+        developerId: 0199f9a0-11aa-7b22-8c33-4d44e55f6601 # the user in User's examples
+        isAgent: true
+        maxAgentMode: null
+        environment: production
+        dynamicRegisteredAt: 1792922400000
+        provisionedByOperator: false
+        dpopBoundAccessTokens: false
+        verifiedDomain: null
+        firstPartyProfile: null
+        metadata: { registrationType: dynamic }
+        createdAt: 1792922400000
+        updatedAt: 1792922400000
+      # the client of a metadata document (CIMD), as the first authorization request that named it stored it
+      - id: 0199f9b2-7a81-7b92-8ca3-adb4bec5cfd6
+        realmId: 0199f99e-4a5b-7c6d-8e7f-8091a2b3c4d5
+        clientId: https://client.example/oauth/client.json # the address of the document
+        name: Example desktop client # the document's client_name
+        description: CIMD client (client_id metadata document)
+        redirectUris: ['http://127.0.0.1/callback', 'https://client.example/callback']
+        postLogoutRedirectUris: []
+        backchannelLogoutUri: null
+        backchannelLogoutUriSource: null
+        backchannelLogoutSessionRequired: false
+        idTokenSignedResponseAlg: null
+        scopes: [] # the document's scope grants nothing: a CIMD client's scopes are the operator's grant
+        clientCredentialsScopes: null
+        audience: null
+        idJagTargets: []
+        enabled: true
+        suspended: false
+        suspendedAt: null
+        notValidBefore: null
+        requirePkce: true
+        tokenEndpointAuthMethod: none
+        jwks: null
+        jwksUri: null
+        grantTypes: [authorization_code, refresh_token]
+        responseTypes: [code]
+        developerId: null # never owned: the document is what manages the client (ADR-012 §3)
+        isAgent: false
+        maxAgentMode: null
+        environment: production
+        dynamicRegisteredAt: null
+        provisionedByOperator: false
+        dpopBoundAccessTokens: false
+        verifiedDomain: null
+        firstPartyProfile: null
+        metadata:
+          registrationType: cimd
+          client_id_metadata_url: https://client.example/oauth/client.json
+        createdAt: 1792918800000
+        updatedAt: 1792918800000
+
+policies:
+  # The attribution of a dynamic registration (#374, #933). The route needs no token: without one the client has no owner.
+  - actor: developer
+    needs: qauth:developer:write
+    where: 'Client.developerId = caller: the owner is the sub of the token, never a value of the request'
+    write: [Client]
+    do: [Client.registerDynamic]
+    source: apps/auth-server/src/app/helpers/registration-attribution.ts:80
+
+actions:
+  Client.registerDynamic:
+    # internal: the write core.registration-dcr ends with. POST /oauth/register, drawn there, is open to anyone the realm
+    # lets register; the policy above says what a developer's token adds
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:194
+    body:
+      type: object
+      required:
+        - realmId
+        - clientId
+        - clientSecretHash
+        - name
+        - redirectUris
+        - scopes
+        - grantTypes
+        - responseTypes
+        - tokenEndpointAuthMethod
+        - isAgent
+        - dynamicRegisteredAt
+      properties:
+        realmId: { type: string, format: uuid } # the realm of the host the request named
+        clientId: { type: string, format: uuid } # random (v4)
+        clientSecretHash: { type: string } # Argon2id of the secret, or of random bytes for a public client
+        name: { type: string, maxLength: 255 } # client_name, or dcr- and the first eight characters of the clientId
+        description: { type: string }
+        redirectUris: { type: array, items: { type: string } } # each one passed the redirect URI rules
+        postLogoutRedirectUris: { type: array, items: { type: string } }
+        backchannelLogoutUri: { type: [string, 'null'] } # led to public addresses when it was registered
+        backchannelLogoutSessionRequired: { type: boolean }
+        idTokenSignedResponseAlg: { type: [string, 'null'] } # one the realm signed ID tokens with then
+        scopes: { type: array, items: { type: string } } # the requested ones the realm lets a dynamic client hold
+        grantTypes:
+          type: array
+          items:
+            enum:
+              - authorization_code
+              - refresh_token
+              - client_credentials
+              - urn:ietf:params:oauth:grant-type:token-exchange
+        responseTypes: { type: array, items: { enum: [code] } }
+        tokenEndpointAuthMethod: { enum: [none, client_secret_basic, client_secret_post] }
+        developerId: { type: [string, 'null'], format: uuid } # the sub of the developer's token, or null
+        isAgent: { type: boolean } # what the client says of itself
+        dynamicRegisteredAt: { type: integer }
+    result: { returns: Client }
+    sideEffects:
+      - >-
+        a new Client, enabled, that must use PKCE, with what only an operator decides at its strictest: environment =
+        production, jwks and jwksUri = null, idJagTargets = [], dpopBoundAccessTokens = false, provisionedByOperator =
+        false, verifiedDomain = null and firstPartyProfile = null
+    note: >-
+      The insert fails on the unique index on (realmId, clientId) if the random clientId were taken, which the endpoint
+      answers with 409; it never tries another.
+
+  Client.upsertFromMetadataDocument:
+    # internal: invoked by core.registration-cimd, with no route and no actor policy
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:614
+    body:
+      type: object
+      required:
+        [
+          realmId,
+          clientId,
+          clientSecretHash,
+          name,
+          redirectUris,
+          grantTypes,
+          responseTypes,
+          tokenEndpointAuthMethod,
+        ]
+      properties:
+        realmId: { type: string, format: uuid } # the realm of the host the authorization request named
+        clientId: { type: string, format: uri } # the address of the document, which the document names too
+        clientSecretHash: { type: string } # a value no secret matches: a CIMD client has none
+        name: { type: string } # client_name
+        redirectUris: { type: array, items: { type: string } } # each one passed the redirect URI rules
+        postLogoutRedirectUris: { type: array, items: { type: string } } # those of the document that passed them
+        backchannelLogoutUri: { type: [string, 'null'] } # null too when the document's own was refused
+        backchannelLogoutSessionRequired: { type: boolean }
+        grantTypes: { type: array, items: { type: string } }
+        responseTypes: { type: array, items: { enum: [code] } }
+        tokenEndpointAuthMethod: { enum: [none, private_key_jwt] }
+        jwks: { type: [object, 'null'] } # the document's keys, for private_key_jwt alone
+        jwksUri: { type: [string, 'null'] } # or where they are
+        isAgent: { type: boolean }
+        enabled: { type: boolean } # the row's own value when there is one, else true
+    result: { returns: Client }
+    sideEffects:
+      - >-
+        one statement on (realmId, clientId), so requests that name a new document at once leave one row: a new Client
+        with scopes = [], developerId = null and clientCredentialsScopes = null, or the row that is there, with the
+        fields that come from the document as it now is
+      - >-
+        a row that is there keeps what the document does not decide: its scopes, its audience, its environment, and
+        enabled = false, which a document can never undo
+      - 'provisionedByOperator = false either way: the document decides the redirect URIs, never an operator'
