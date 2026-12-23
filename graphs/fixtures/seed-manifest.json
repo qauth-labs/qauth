@@ -131,6 +131,19 @@
         "https://authorization-rs256.example/mcp",
         "https://authorization-ml-dsa.example/mcp"
       ]
+    },
+    {
+      "client_id": "registration-script",
+      "name": "Registration replay script client",
+      "description": "The dynamic registration graph's client of the management API (graphs/flows/core/registration-dcr): a developer signs in to it for a management token with fewer scopes than the portal's. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["authorization_code"],
+      "response_types": ["code"],
+      "scopes": ["openid", "qauth:developer:read", "qauth:developer:write"],
+      "redirect_uris": ["https://registration-script.example/callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "none",
+      "audience": ["urn:qauth:aud:developer:v1-rc.0"],
+      "management_api_access": true
     }
   ],
   "resources": [

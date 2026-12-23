@@ -1,6 +1,6 @@
 -- The accounts the replay of the password sign-in for tokens starts from (graphs/flows/core/sign-in-token; its
--- binding.yaml names each account). Replay fixture: never load it into a
--- database that serves real users.
+-- binding.yaml names each account), and one that the dynamic client registration asks for
+-- (graphs/flows/core/registration-dcr). Replay fixture: never load it into a database that serves real users.
 --
 -- Written as SQL on the host because the server has no API that makes a verified account without reading a mailbox
 -- (POST /auth/verify needs the token the verification mail carries), and none that disables one. Each account is the
@@ -25,7 +25,8 @@ CROSS JOIN (
     ('0199fa20-5e1a-7000-8000-000000000002'::uuid, true), -- unverified@sign-in.example
     ('0199fa20-5e1a-7000-8000-000000000003'::uuid, false), -- disabled@sign-in.example
     ('0199fa20-5e1a-7000-8000-000000000004'::uuid, false), -- disabled-unverified@sign-in.example
-    ('0199fa20-5e1a-7000-8000-000000000005'::uuid, true) -- lockout@sign-in.example
+    ('0199fa20-5e1a-7000-8000-000000000005'::uuid, true), -- lockout@sign-in.example
+    ('0199fa20-5e1a-7000-8000-000000000006'::uuid, true) -- no-primary@sign-in.example
 ) AS a (id, enabled)
 WHERE r.name = 'master'
 ON CONFLICT (id) DO NOTHING;
@@ -53,10 +54,19 @@ CROSS JOIN (
 WHERE r.name = 'master'
 ON CONFLICT (id) DO NOTHING;
 
+-- An account whose one credential is not its primary identity, as one is whose primary credential was removed. The
+-- database marks a credential as the primary one when it is as old as its account, so this one is a millisecond younger.
+INSERT INTO user_credentials (id, user_id, realm_id, provider_type, external_sub, credential_data, created_at)
+SELECT '0199fa20-5e1a-7000-8000-000000000106', u.id, u.realm_id, 'password', 'no-primary@sign-in.example',
+  c.credential_data, u.created_at + 1
+FROM users u, user_credentials c
+WHERE u.id = '0199fa20-5e1a-7000-8000-000000000006' AND c.id = '0199fa20-5e1a-7000-8000-000000000101'
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO user_attributes (user_id, source, attr_key, attr_value, verified)
 SELECT c.user_id, 'self_reported', 'email', c.external_sub, (c.credential_data ->> 'email_verified')::boolean
 FROM user_credentials c
-WHERE c.id BETWEEN '0199fa20-5e1a-7000-8000-000000000101' AND '0199fa20-5e1a-7000-8000-000000000105'
+WHERE c.id BETWEEN '0199fa20-5e1a-7000-8000-000000000101' AND '0199fa20-5e1a-7000-8000-000000000106'
 ON CONFLICT (user_id, source, attr_key) DO NOTHING;
 
 -- Fail, and roll everything back, when the realm is missing or another row holds one of these addresses.
@@ -66,8 +76,8 @@ BEGIN
     SELECT count(*)
     FROM user_credentials c
     JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
-    WHERE c.id BETWEEN '0199fa20-5e1a-7000-8000-000000000101' AND '0199fa20-5e1a-7000-8000-000000000105'
-  ) <> 5 THEN
+    WHERE c.id BETWEEN '0199fa20-5e1a-7000-8000-000000000101' AND '0199fa20-5e1a-7000-8000-000000000106'
+  ) <> 6 THEN
     RAISE EXCEPTION 'graphs/fixtures/users.sql: the realm master is missing, or one of its addresses is taken';
   END IF;
 END
