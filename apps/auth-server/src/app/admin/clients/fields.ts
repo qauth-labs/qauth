@@ -502,6 +502,36 @@ export function changedClientFields(before: AdminClient, after: AdminClient): Cl
   );
 }
 
+/**
+ * Whether a change makes a client `native_backend` and leaves it without DPoP,
+ * which that profile has unless the operator says otherwise (ADR-017 question
+ * 24, #716). The stored value need not move: a client held `false` before it
+ * was a first-party one, and still does. So every review of a change (the
+ * classification, an approval's lines, the preview and an import's plan) asks
+ * this besides comparing the values, and shows the switch as the loosening it is.
+ */
+export function declinesDpopDefault(
+  state: Pick<AdminClient, 'firstPartyProfile'>,
+  client: Pick<AdminClient, 'firstPartyProfile' | 'dpopBoundAccessTokens'>
+): boolean {
+  return (
+    client.firstPartyProfile === 'native_backend' &&
+    state.firstPartyProfile !== 'native_backend' &&
+    !client.dpopBoundAccessTokens
+  );
+}
+
+/**
+ * The fields a review of the change from `before` to `after` shows, in table
+ * order: those it changes, and `dpopBoundAccessTokens` where it declines the
+ * profile's default ({@link declinesDpopDefault}).
+ */
+export function reviewedClientFields(before: AdminClient, after: AdminClient): ClientFieldName[] {
+  const changed = new Set(changedClientFields(before, after));
+  if (declinesDpopDefault(before, after)) changed.add('dpopBoundAccessTokens');
+  return (Object.keys(CLIENT_FIELDS) as ClientFieldName[]).filter((name) => changed.has(name));
+}
+
 /** What a request that changes nothing, or a change that is a write, needs. */
 const WRITE: Classification = Object.freeze({
   class: 'write',
@@ -587,8 +617,10 @@ function asSecurity(classification: Classification, effect: SecurityEffect): Cla
 
 /**
  * What the change of one field from `state` to `client` needs: its entry in
- * the field table ({@link classificationOfClientField}), and two rules that
- * read the rest of the client. A scope added to a `client_credentials`
+ * the field table ({@link classificationOfClientField}), and three rules that
+ * read the rest of the client. A client that becomes `native_backend` without
+ * DPoP loosens the posture, even where the stored value stays `false`
+ * ({@link declinesDpopDefault}). A scope added to a `client_credentials`
  * client without a list is a security change (`token-content`), and every
  * change of a client that holds an admin scope, or gets one, is a security
  * change with the effect `administration` ({@link holdsAdminScope}).
@@ -600,8 +632,10 @@ export function classificationOfClientChange(
 ): Classification {
   const before = state[name];
   const after = client[name];
+  const declined = name === 'dpopBoundAccessTokens' && declinesDpopDefault(state, client);
   let classification = classificationOfClientField(name, before, after);
-  if (isDeepStrictEqual(before, after)) return classification;
+  if (declined) classification = asSecurity(classification, 'posture-loosening');
+  if (isDeepStrictEqual(before, after) && !declined) return classification;
   if (name === 'scopes' && widensClientCredentials(state, client)) {
     classification = asSecurity(classification, 'token-content');
   }
@@ -621,6 +655,21 @@ export function directionOfClientField(
   const field: ClientField = CLIENT_FIELDS[name];
   if (field.direction !== undefined) return field.direction(before, after);
   return field.class === 'write' ? 'neutral' : 'loosening';
+}
+
+/**
+ * Which way the change of one field from `state` to `client` moves: its entry
+ * ({@link directionOfClientField}), and loosening where a client declines the
+ * DPoP its new profile has by default ({@link declinesDpopDefault}).
+ */
+export function directionOfClientChange(
+  name: ClientFieldName,
+  state: AdminClient,
+  client: AdminClient
+): ChangeDirection {
+  return name === 'dpopBoundAccessTokens' && declinesDpopDefault(state, client)
+    ? 'loosening'
+    : directionOfClientField(name, state[name], client[name]);
 }
 
 /** A JSON Pointer's first token, unescaped (RFC 6901): the member of the representation it names. */

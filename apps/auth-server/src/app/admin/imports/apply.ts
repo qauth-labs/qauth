@@ -1357,7 +1357,16 @@ class PlanApplication {
     await this.emit({
       type: 'urn:qauth:event:client.updated:v1-rc.0',
       clientId,
-      data: { fields: changes.map((change) => eventFieldOf(change.path)) },
+      // A plan also shows DPoP declined at the start (`declinesDpopDefault`),
+      // where the stored value need not move: the event names what did.
+      data: {
+        fields: changes
+          .filter(({ path }) => {
+            const member = path as keyof StoredClient;
+            return !isDeepStrictEqual(before[member], after[member]);
+          })
+          .map((change) => eventFieldOf(change.path)),
+      },
     });
   }
 

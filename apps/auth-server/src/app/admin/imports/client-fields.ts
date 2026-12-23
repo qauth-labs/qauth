@@ -15,6 +15,7 @@ import type { ChangeDirection } from '../change-preview';
 import {
   classificationOfClientChange,
   type ClientFieldName,
+  declinesDpopDefault,
   holdsAdminScope,
   listDirection,
 } from '../clients/fields';
@@ -480,7 +481,9 @@ export interface ClientFieldChange {
 /**
  * The members `after` stores differently from `before`, in table order, each
  * with its direction and the classification of the single operation it
- * equals.
+ * equals; and `dpop_bound_access_tokens` where a client becomes
+ * `native_backend` without it, though the stored value may stay `false`
+ * (`declinesDpopDefault`).
  */
 export function clientFieldChanges(before: StoredClient, after: StoredClient): ClientFieldChange[] {
   const state = adminViewOf(before);
@@ -490,12 +493,13 @@ export function clientFieldChanges(before: StoredClient, after: StoredClient): C
     const field: ImportClientField = IMPORT_CLIENT_FIELDS[name];
     const was = before[name];
     const now = after[name];
-    if (isDeepStrictEqual(was, now)) continue;
+    const declined = name === 'dpop_bound_access_tokens' && declinesDpopDefault(state, client);
+    if (isDeepStrictEqual(was, now) && !declined) continue;
     changes.push({
       name,
       before: was,
       after: now,
-      direction: field.direction(was, now),
+      direction: declined ? 'loosening' : field.direction(was, now),
       classification:
         field.admin === undefined
           ? unmappedClassification(name, before, after)

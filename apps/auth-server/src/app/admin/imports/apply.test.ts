@@ -604,6 +604,40 @@ describe('applyPlan (#531)', () => {
     });
   });
 
+  it('plans the DPoP a client declines as it becomes native_backend, though the value stays false (#716)', async () => {
+    const plain = {
+      client_id: 'notes-backend',
+      name: 'Notes',
+      grant_types: ['authorization_code'],
+      redirect_uris: ['com.example.notes:/callback'],
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: 'https://notes.example.com/jwks.json',
+    };
+    const declined = {
+      ...plain,
+      first_party_profile: 'native_backend',
+      first_party_policy: { flows: ['login'] },
+      first_party_reason: 'The operator ships the app',
+      dpop_bound_access_tokens: false,
+    };
+    const realm = new FakeRealm([rowOf(plain)]);
+    const plan = realm.plan({ clients: [declined] });
+    expect(plan.changes.find(({ path }) => path === 'dpop_bound_access_tokens')).toMatchObject({
+      before: false,
+      after: false,
+      direction: 'loosening',
+      class: 'security',
+      effects: ['posture-loosening'],
+    });
+
+    await realm.apply(plan);
+    const updated = realm.events.find(({ type }) => type.includes(':client.updated:'));
+    expect(updated?.data).toMatchObject({
+      fields: expect.not.arrayContaining(['dpopBoundAccessTokens']),
+    });
+    expect(realm.plan({ clients: [declined] }).changes).toEqual([]);
+  });
+
   it('applies nothing for an empty plan', async () => {
     const realm = new FakeRealm([rowOf(APP)]);
     const applied = await realm.apply(realm.plan({ clients: [APP] }));

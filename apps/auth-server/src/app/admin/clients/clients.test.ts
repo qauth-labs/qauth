@@ -135,6 +135,20 @@ const operation = (id: string) => {
   return found;
 };
 
+/** What `id` shows an approver of `body` against `state`. */
+const render = (id: string, body: unknown, state?: AdminClient) => {
+  const entry = operation(id);
+  if (entry.render === undefined) throw new Error(`${id} renders nothing`);
+  return entry.render({
+    operationId: id,
+    method: 'PATCH',
+    params: { realmId: REALM, clientId: CLIENT },
+    query: {},
+    body,
+    ...(state === undefined ? {} : { state }),
+  });
+};
+
 describe('the client field table (#632)', () => {
   it('holds every member of the representation, in its order, and nothing else', () => {
     expect(Object.keys(CLIENT_FIELDS)).toEqual(Object.keys(adminClientSchema.shape));
@@ -986,19 +1000,6 @@ describe('the client operations in the registry (#632)', () => {
 });
 
 describe('what an approver is shown of a client operation (#632)', () => {
-  const render = (id: string, body: unknown, state?: AdminClient) => {
-    const entry = operation(id);
-    if (entry.render === undefined) throw new Error(`${id} renders nothing`);
-    return entry.render({
-      operationId: id,
-      method: 'PATCH',
-      params: { realmId: REALM, clientId: CLIENT },
-      query: {},
-      body,
-      ...(state === undefined ? {} : { state }),
-    });
-  };
-
   it('shows a list as each entry it removes and adds, and any other field beside the value it replaces', () => {
     const shown = render(
       CLIENT_OPERATION_IDS.update,
@@ -1123,6 +1124,60 @@ describe('what an approver is shown of a client operation (#632)', () => {
     const privateKey = { kty: 'OKP', crv: 'Ed25519', x: 'cHVibGlj', d: 'cHJpdmF0ZQ' };
     expect(body.safeParse({ ...base, jwks: { keys: [privateKey] } }).success).toBe(false);
     expect(clientPatchBodySchema().safeParse({ jwks: { keys: [privateKey] } }).success).toBe(false);
+  });
+});
+
+// A client held `false` before it became a first-party one: the stored value
+// does not move, and the switch must still reach whoever reviews the change.
+describe('a client that becomes native_backend without DPoP (#716)', () => {
+  const state = client({
+    tokenEndpointAuthMethod: 'private_key_jwt',
+    jwksUri: 'https://r.example/jwks',
+  });
+  const trust = { firstPartyProfile: 'native_backend', firstPartyReason: 'Ours.' };
+  const declined = { ...trust, dpopBoundAccessTokens: false };
+  const shown = (body: Record<string, unknown>, before = state) =>
+    render(CLIENT_OPERATION_IDS.update, body, before).fields?.filter(
+      ({ label }) => label === 'dpopBoundAccessTokens'
+    );
+
+  it('shows the approver the switch, and classifies it as a looser posture', () => {
+    expect(state.dpopBoundAccessTokens).toBe(false);
+    expect(shown(declined)).toEqual([
+      {
+        label: 'dpopBoundAccessTokens',
+        before: 'false',
+        value: 'false: off, though a native_backend client has it on by default',
+      },
+    ]);
+    expect(classifyClientPatch(patch(declined), state)).toMatchObject({
+      class: 'security',
+      effects: expect.arrayContaining(['posture-loosening']),
+    });
+  });
+
+  it('shows the default taken as the plain change it is', () => {
+    expect(shown(trust)).toEqual([
+      { label: 'dpopBoundAccessTokens', before: 'false', value: 'true' },
+    ]);
+    expect(classifyClientPatch(patch(trust), state).effects).not.toContain('posture-loosening');
+  });
+
+  it('is loosening in the preview, and says nothing once the client has the profile', () => {
+    const preview = previewClientPatch(
+      OPERATION_REGISTRY,
+      { realmId: REALM, clientId: CLIENT },
+      declined,
+      state
+    );
+    expect(preview.changes.find(({ path }) => path === 'dpopBoundAccessTokens')).toMatchObject({
+      before: false,
+      after: false,
+      direction: 'loosening',
+      classification: { class: 'security', effects: ['posture-loosening'] },
+    });
+    const native = applyClientPatch(state, declined).client;
+    expect(shown({ name: 'Renamed', dpopBoundAccessTokens: false }, native)).toEqual([]);
   });
 });
 
