@@ -816,6 +816,22 @@ describe('what a mapper is on', () => {
     );
   });
 
+  it('is not named after a secret that a line break parts in the export', async () => {
+    const parted = mapper(
+      TYPES.attribute,
+      writes('team', { 'user.attribute': 'team' }),
+      'fixture\n only phrase'
+    );
+    const result = await convertRealm({
+      identityProviders: [
+        { alias: 'sso', providerId: 'oidc', config: { clientSecret: 'fixture only phrase' } },
+      ],
+      clients: [{ ...APP, protocolMappers: [parted] }],
+    });
+    expect(result.file.mappers?.map((entry) => entry.name)).toEqual(['mapper']);
+    expect(JSON.stringify(result)).not.toContain('fixture only phrase');
+  });
+
   it('is named in no output when the name of the mapper holds a password', async () => {
     const name = 'https://user:pw-in-clear@api.example';
     const { result, mappers } = await convertMapper(

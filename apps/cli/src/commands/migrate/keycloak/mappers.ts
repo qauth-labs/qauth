@@ -488,7 +488,9 @@ class MapperConversion {
   /** A name QAuth takes for a mapper that Keycloak calls `name`: one line, and none of `taken`. */
   #nameFor(name: string, taken: ReadonlySet<string>): string {
     const line = name.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim();
-    const base = line === '' || holdsSecret(name, this.#secrets) ? 'mapper' : line;
+    // As one line it may hold a secret that a line break parts in the export.
+    const isSecret = [name, line].some((text) => holdsSecret(text, this.#secrets));
+    const base = line === '' || isSecret ? 'mapper' : line;
     let unique = cut(base, MAX_NAME_LENGTH).trim();
     for (let count = 2; taken.has(unique); count += 1) {
       const suffix = ` (${count})`;
