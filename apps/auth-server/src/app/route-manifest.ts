@@ -244,6 +244,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The provider's claim mappers, at an upstream callback (#713).
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.
@@ -284,6 +286,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The provider's claim mappers, at an upstream callback (#713).
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.
@@ -358,6 +362,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The provider's claim mappers, at an upstream callback (#713).
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.

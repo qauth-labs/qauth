@@ -9,7 +9,7 @@ import { testRealm } from '../../testing/request-realm';
 import { flowBindingOf, mintFlowSecret } from './flow-cookie';
 import { InteractionExpiredError } from './interaction-expired';
 import type { UpstreamProviderCatalog } from './upstream-providers';
-import { lookUpAccount, upstreamRouteHost } from './upstream-sign-in';
+import { lookUpAccount, resolveUpstreamAccount, upstreamRouteHost } from './upstream-sign-in';
 import { emitUserEvent } from './user-events';
 
 const { answerInteraction } = vi.hoisted(() => ({
@@ -88,6 +88,7 @@ describe('upstreamRouteHost (#639)', () => {
             method,
             hidden: false,
             marksVerified: true,
+            mapperKey: { providerType: method.type },
             context: async () => {
               throw new Error('no context in this test');
             },
@@ -417,5 +418,263 @@ describe('lookUpAccount (#639, #670)', () => {
     });
     expect(findByRealmProviderSub.mock.calls).toEqual([[REALM.id, 'oidc_corp', 'corp-user-1']]);
     expect(findById.mock.calls).toEqual([[REALM.id, 'user-1']]);
+  });
+});
+
+/**
+ * The provider's claim mappers at a sign-in (#713): a known account's
+ * attributes are refreshed once the engine took the provider's proof, a new
+ * account's are kept with its choice and written with the account. Whatever
+ * a mapper does, the sign-in goes on.
+ */
+describe('the claim mappers of an upstream sign-in (#713)', () => {
+  const REALM = testRealm({ id: 'realm-1' });
+  const BINDING = 'b'.repeat(43);
+  const ISSUER = 'https://idp.example';
+  const FIELDS = [
+    {
+      name: 'department',
+      label: 'Department',
+      help: null,
+      type: 'text',
+      required: false,
+      editor: 'user',
+      validators: [],
+    },
+  ];
+  const DEPARTMENT = { claim: ['dept'], attribute: 'department' };
+  const DEPARTMENT_ROW = {
+    source: 'oidc_corp',
+    attrKey: 'department',
+    attrValue: 'Research',
+    verified: false,
+    expiresAt: null,
+    provenance: null,
+  };
+  const method = {
+    ...fixturePluginMethod({ type: 'oidc_corp' }),
+    verify: async () => ({
+      externalSub: 'corp-user-1',
+      assuranceLevel: 'low' as const,
+      rawClaims: { iss: ISSUER, sub: 'corp-user-1', dept: 'Research' },
+    }),
+    extractAttributes: () => [
+      { source: 'oidc_corp', attrKey: 'email', attrValue: 'ada@example.com', verified: true },
+    ],
+  };
+  const provider = {
+    entry: { provider: 'oidc_corp', name: 'Corp' },
+    method,
+    hidden: false,
+    marksVerified: true,
+    mapperKey: { providerType: 'oidc_corp' },
+    context: async () => {
+      throw new Error('no context in this test');
+    },
+  } as unknown as Awaited<ReturnType<UpstreamProviderCatalog['find']>> & object;
+  const COMPLETE = { kind: 'complete', signIn: { subject: 'user-1', amr: [], authTime: 1 } };
+
+  /** A server whose account `user-1` holds the identity when `known`. */
+  function setUp(known: boolean, round: unknown = COMPLETE) {
+    const upsertMany = vi.fn<(...args: unknown[]) => Promise<unknown[]>>(async () => []);
+    const listByProvider = vi.fn(async (): Promise<unknown[]> => [{ definition: DEPARTMENT }]);
+    const create = vi.fn(async () => ({ id: 'user-2' }));
+    const error = vi.fn();
+    const policies = {
+      accounts: { requireVerifiedAccount: true, allowSignUp: true },
+      password: {},
+      mail: {},
+      ceremonyApp: { errorPage: null },
+      userProfile: { fields: FIELDS },
+    };
+    const store = new Map<string, string>();
+    const secret = mintFlowSecret();
+    store.set(
+      `upstream-sign-in:${REALM.id}:${createHash('sha256').update(BINDING).digest('hex')}`,
+      JSON.stringify({
+        v: 1,
+        realmId: REALM.id,
+        type: 'oidc_corp',
+        binding: BINDING,
+        transaction: {},
+        interactionId: 'i'.repeat(43),
+        revision: 1,
+        flowBinding: flowBindingOf(secret),
+      })
+    );
+    const fastify = {
+      redis: {
+        get: async (key: string) => store.get(key) ?? null,
+        getdel: async (key: string) => store.get(key) ?? null,
+      },
+      log: { error: vi.fn(), warn: vi.fn() },
+      policyStore: { ofRealm: () => ({ policies }), get: async () => ({ policies }) },
+      db: { transaction: async (run: (tx: unknown) => Promise<unknown>) => run('tx') },
+      repositories: {
+        userCredentials: {
+          findByRealmProviderSub: async () =>
+            known
+              ? {
+                  id: 'cred-1',
+                  userId: 'user-1',
+                  disabledAt: null,
+                  credentialData: { kind: 'upstream', iss: ISSUER, verified: true },
+                }
+              : undefined,
+        },
+        users: {
+          findById: async (_realmId: string, id: string) => ({ id, enabled: true }),
+          create,
+        },
+        oauthClients: { findByClientId: async () => undefined },
+        userAttributes: { findByUserIdAndSource: async () => [], upsertMany },
+        upstreamProviderMappers: { listByProvider },
+      },
+    } as unknown as FastifyInstance;
+    const request = {
+      headers: { cookie: `${FLOW_COOKIE_NAME}=${secret}` },
+      realm: REALM,
+      id: 'req-713',
+      ip: '192.0.2.1',
+      server: fastify,
+      log: { error, warn: vi.fn(), info: vi.fn() },
+    } as unknown as FastifyRequest;
+    const redirect = vi.fn();
+    const reply = {
+      header: vi.fn(),
+      removeHeader: vi.fn(),
+      code: vi.fn(),
+      send: vi.fn(),
+      cspNonce: { script: 's', style: 's' },
+      redirect,
+    } as unknown as FastifyReply;
+    const decided: Record<string, unknown>[] = [];
+    let outcome: 'step' | 'stale' = 'step';
+    answerInteraction.mockReset();
+    answerInteraction.mockImplementation(async (_request, _reply, _answer, decide) => {
+      decided.push(
+        (await decide({
+          purpose: 'authorization',
+          step: { name: stepUrn('identifier'), params: {}, alternatives: [] },
+          personal: {},
+          request: { client_id: 'app' },
+          signInTransaction: {},
+        })) as Record<string, unknown>
+      );
+      return { kind: outcome };
+    });
+    const host = upstreamRouteHost(fastify, {
+      catalog: { offered: async () => [], find: async () => provider },
+      engines: () =>
+        ({
+          of: () => ({ completeUpstream: async () => round }),
+          sendCode: () => undefined,
+        }) as never,
+    });
+    return {
+      fastify,
+      request,
+      upsertMany,
+      listByProvider,
+      create,
+      error,
+      decided,
+      redirect,
+      answerStale: () => {
+        outcome = 'stale';
+      },
+      callBack: async () => {
+        await host.takeTransaction(method, request, BINDING);
+        await host.complete(method, { kind: 'result', result: {} }, request, reply);
+      },
+    };
+  }
+
+  it("refreshes a known account's attributes once the engine took the proof", async () => {
+    const at = setUp(true);
+    await at.callBack();
+    expect(at.listByProvider).toHaveBeenCalledExactlyOnceWith(REALM.id, {
+      providerType: 'oidc_corp',
+    });
+    // The mapped attribute alone: the provider's own ones keep their values.
+    expect(at.upsertMany.mock.calls).toEqual([['user-1', [DEPARTMENT_ROW]]]);
+    expect(at.redirect).toHaveBeenCalledOnce();
+  });
+
+  it('writes nothing where the engine refused the proof, or the answer came too late', async () => {
+    const refused = setUp(true, { kind: 'refused', reason: 'invalid_answer' });
+    await refused.callBack();
+    expect(refused.upsertMany).not.toHaveBeenCalled();
+
+    const stale = setUp(true);
+    stale.answerStale();
+    await stale.callBack();
+    expect(stale.upsertMany).not.toHaveBeenCalled();
+  });
+
+  it('signs the person in though the mappers cannot be read or their values written', async () => {
+    const unread = setUp(true);
+    unread.listByProvider.mockRejectedValue(new Error('no database'));
+    await unread.callBack();
+    expect(unread.upsertMany).not.toHaveBeenCalled();
+    expect(unread.error).toHaveBeenCalledOnce();
+    expect(unread.redirect).toHaveBeenCalledOnce();
+
+    const unwritten = setUp(true);
+    unwritten.upsertMany.mockRejectedValue(new Error('no database'));
+    await unwritten.callBack();
+    expect(unwritten.error).toHaveBeenCalledOnce();
+    expect(unwritten.redirect).toHaveBeenCalledOnce();
+  });
+
+  it('keeps what a new account would get with its choice, and writes nothing before it', async () => {
+    const at = setUp(false);
+    await at.callBack();
+    expect(at.upsertMany).not.toHaveBeenCalled();
+    expect(at.decided).toMatchObject([
+      {
+        upstreamLink: {
+          state: 'choosing',
+          create: true,
+          attributes: [{ attrKey: 'email' }],
+          mapped: [{ attribute: 'department', value: 'Research' }],
+        },
+      },
+    ]);
+  });
+
+  it("writes a new account's mapped attributes with it, after the provider's own", async () => {
+    const at = setUp(false);
+    const account = await resolveUpstreamAccount(
+      at.fastify,
+      at.request,
+      REALM,
+      provider,
+      { externalSub: 'corp-user-1', iss: ISSUER },
+      [{ attrKey: 'email', attrValue: 'ada@example.com', verified: true }],
+      [
+        { attribute: 'department', value: 'Research' },
+        // Left the realm's profile schema since the callback.
+        { attribute: 'nickname', value: 'Ada' },
+      ]
+    );
+    expect(account).toMatchObject({ kind: 'account', userId: 'user-2', created: true });
+    expect(at.upsertMany.mock.calls).toEqual([
+      [
+        'user-2',
+        [
+          {
+            source: 'oidc_corp',
+            attrKey: 'email',
+            attrValue: 'ada@example.com',
+            verified: true,
+            expiresAt: null,
+            provenance: null,
+          },
+          DEPARTMENT_ROW,
+        ],
+        'tx',
+      ],
+    ]);
   });
 });

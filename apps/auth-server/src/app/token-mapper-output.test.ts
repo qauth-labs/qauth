@@ -22,6 +22,11 @@ import { describe, expect, it } from 'vitest';
  *    (`addMappedClaims(…, mapped.userinfo)`) and as the audiences added to
  *    `aud` (`withMappedAudiences(…, mapped, …)`); never anywhere a lookup
  *    could read it.
+ *    The identity-provider mappers (#713) go the other way, from an upstream
+ *    provider's claim to an attribute of the account it already found. Their
+ *    apply functions are imported only by the helper that turns what they
+ *    give into attribute rows, that helper only by the upstream sign-in, and
+ *    the rows are written only by the attribute repository's upsert.
  * 2. What a token's reader takes. Every claim QAuth reads back from a token
  *    to find an account, a session or a client is reserved, so no mapper
  *    writes one: the token builders and the userinfo response add a mapped
@@ -40,6 +45,10 @@ const APPLYING = new Set([
   'applyTokenMappers',
   'addMappedClaims',
   'applyUpstreamClaimMapper',
+  'mapUpstreamClaims',
+  'mappedUpstreamAttributes',
+  'stillAcceptedAttributes',
+  'mappedAttributeRows',
   'resolveMappedClaims',
   'withMappedAudiences',
   'mappedAudiencesFor',
@@ -56,8 +65,13 @@ const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
     'apps/auth-server/src/app/routes/oauth/userinfo.ts',
     'libs/server/jwt/src/lib/jwt-service.ts',
   ],
-  // The identity-provider mappers (#713) have no caller yet.
+  // One mapper alone, which only `mapUpstreamClaims` runs.
   applyUpstreamClaimMapper: [],
+  // The identity-provider mappers (#713), and what turns their output into rows.
+  mapUpstreamClaims: ['apps/auth-server/src/app/helpers/upstream-mappers.ts'],
+  mappedUpstreamAttributes: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
+  stillAcceptedAttributes: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
+  mappedAttributeRows: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
   resolveMappedClaims: [
     'apps/auth-server/src/app/routes/oauth/token.ts',
     'apps/auth-server/src/app/routes/oauth/userinfo.ts',
@@ -100,6 +114,27 @@ interface Scan {
   readonly strayReads: { file: string; text: string }[];
   /** The files that bind a claim step's result, with how many they bind. */
   readonly bindings: { file: string; name: string }[];
+  /** Each call of `mappedAttributeRows`, and whether an attribute upsert takes it. */
+  readonly rows: { file: string; upserted: boolean }[];
+}
+
+/** Whether `node` is inside the arguments of a `….userAttributes.upsertMany(…)` call. */
+function isUpserted(node: ts.Node): boolean {
+  for (let at = node; at.parent !== undefined; at = at.parent) {
+    const call = at.parent;
+    if (
+      ts.isCallExpression(call) &&
+      call.arguments.some((argument) => argument === at) &&
+      ts.isPropertyAccessExpression(call.expression) &&
+      call.expression.name.text === 'upsertMany' &&
+      ts.isPropertyAccessExpression(call.expression.expression) &&
+      call.expression.expression.name.text === 'userAttributes'
+    ) {
+      return true;
+    }
+    if (ts.isFunctionLike(call)) return false;
+  }
+  return false;
 }
 
 /** Whether `node` is read as one of the allowed uses of a claim step's result. */
@@ -145,6 +180,13 @@ function scanSource(file: string, text: string, scan: Scan): void {
         }
       }
     }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'mappedAttributeRows'
+    ) {
+      scan.rows.push({ file, upserted: isUpserted(node) });
+    }
     // `const mapped = await resolveMappedClaims(…)`
     if (
       ts.isVariableDeclaration(node) &&
@@ -185,7 +227,7 @@ function scanSource(file: string, text: string, scan: Scan): void {
 }
 
 function scanWorkspace(): Scan {
-  const scan: Scan = { importers: new Map(), strayReads: [], bindings: [] };
+  const scan: Scan = { importers: new Map(), strayReads: [], bindings: [], rows: [] };
   for (const root of ['apps', 'libs']) {
     for (const path of productionFiles(join(WORKSPACE_ROOT, root))) {
       const file = relative(WORKSPACE_ROOT, path).split('\\').join('/');
@@ -200,7 +242,7 @@ function scanWorkspace(): Scan {
 describe('no mapper output is an account identifier (#703)', () => {
   const scan = scanWorkspace();
 
-  it('is produced and added only where a token or a userinfo response is built', () => {
+  it('is produced and added only where a token, a userinfo response or an attribute row is built', () => {
     for (const name of APPLYING) {
       expect([...new Set(scan.importers.get(name) ?? [])].sort(), name).toEqual(
         [...(ALLOWED_IMPORTERS[name] ?? [])].sort()
@@ -219,6 +261,28 @@ describe('no mapper output is an account identifier (#703)', () => {
       'apps/auth-server/src/app/routes/oauth/userinfo.ts',
     ]);
     expect(scan.strayReads).toEqual([]);
+  });
+
+  it('is written to the attributes of an account only by their upsert, from an upstream claim (#713)', () => {
+    const file = 'apps/auth-server/src/app/helpers/upstream-sign-in.ts';
+    // A new account's rows, and a known account's.
+    expect(scan.rows).toEqual([
+      { file, upserted: true },
+      { file, upserted: true },
+    ]);
+    const sample: Scan = { importers: new Map(), strayReads: [], bindings: [], rows: [] };
+    scanSource(
+      'sample.ts',
+      `
+        const ok = async () => repositories.userAttributes.upsertMany(id, [...mappedAttributeRows(app, type, mapped)], tx);
+        const stray = async () => repositories.users.findBy(mappedAttributeRows(app, type, mapped)[0]);
+        const late = async () => {
+          const rows = mappedAttributeRows(app, type, mapped);
+        };
+      `,
+      sample
+    );
+    expect(sample.rows.map((row) => row.upserted)).toEqual([true, false, false]);
   });
 
   it('never takes a claim a reader of the token uses to find an account, a session or a client', () => {
@@ -252,7 +316,7 @@ describe('no mapper output is an account identifier (#703)', () => {
   });
 
   it('finds a stray read of the claim step’s result', () => {
-    const sample: Scan = { importers: new Map(), strayReads: [], bindings: [] };
+    const sample: Scan = { importers: new Map(), strayReads: [], bindings: [], rows: [] };
     scanSource(
       'sample.ts',
       `
