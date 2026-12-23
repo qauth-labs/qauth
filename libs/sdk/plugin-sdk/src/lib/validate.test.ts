@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { createSampleAuthMethod } from '../../testing/sample-auth-method.fixture';
@@ -164,9 +164,15 @@ describe('the static checks of the AuthMethod contract', () => {
   });
 
   it('refuses the secretDestination() hook of 1-rc.0, which nothing calls any more', () => {
-    expect(authMethodProblems(sample({ secretDestination: () => 'x' }))).toEqual([
-      'secretDestination() is not part of this contract: name the members it reads in secretDestinationMembers',
-    ]);
+    const secretDestination = vi.fn(() => 'x');
+    const method = sample({ secretDestination });
+    // The host validates a snapshot, not the method itself.
+    for (const value of [method, authMethodSnapshot(method as object)]) {
+      expect(authMethodProblems(value)).toEqual([
+        'secretDestination() is not part of this contract: name the members it reads in secretDestinationMembers',
+      ]);
+    }
+    expect(secretDestination).not.toHaveBeenCalled();
   });
 
   it('refuses steps that are missing, unknown, of another version or repeated', () => {

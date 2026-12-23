@@ -58,6 +58,7 @@ export function authMethodSnapshot(method: object): unknown {
   const steps = member['steps'];
   const routes = member['routes'];
   const secretDestinationMembers = member['secretDestinationMembers'];
+  const secretDestination = member['secretDestination'];
   return Object.freeze({
     contract: member['contract'],
     type: member['type'],
@@ -97,6 +98,8 @@ export function authMethodSnapshot(method: object): unknown {
             ? Object.freeze([...secretDestinationMembers])
             : secretDestinationMembers,
         }),
+    // The hook of 1-rc.0: kept for the validation to refuse, and never called.
+    ...(secretDestination === undefined ? {} : { secretDestination }),
   });
 }
 
