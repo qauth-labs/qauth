@@ -57,6 +57,7 @@ import { scopeRoutes } from './scopes/routes';
 import { searchRoutes } from './search/routes';
 import { secretRoutes } from './secrets/routes';
 import { serverInfoRoutes } from './server-info/routes';
+import { upstreamProviderRoutes } from './upstream-providers/provider-routes';
 import { upstreamProviderMapperRoutes } from './upstream-providers/routes';
 import { userRoutes } from './users/routes';
 import { webhookRoutes } from './webhooks/routes';
@@ -94,7 +95,7 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * update its policies (#517), the AuthMethod plugin routes (#600) and their
  * client-assertion key routes (#1073), the account routes (#1052), the
  * client routes (#632), the resource server routes (#1087), the
- * identity-provider mapper routes (#713), the role and
+ * upstream provider routes (#714) and their mapper routes (#713), the role and
  * group routes (#1324), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
  * subscription routes (#537), the event read (#539), the realm lifecycle
@@ -117,6 +118,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   resourceServerRoutes,
   scopeRoutes,
   mapperRoutes,
+  upstreamProviderRoutes,
   upstreamProviderMapperRoutes,
   roleRoutes,
   groupRoutes,

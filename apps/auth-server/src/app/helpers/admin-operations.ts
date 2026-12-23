@@ -103,6 +103,7 @@ import { SECRET_OPERATION_DEFINITIONS } from '../admin/secrets/operations';
 import { isSecretMemberPattern } from '../admin/secrets/secret-members';
 import { SERVER_INFO_OPERATION_DEFINITIONS } from '../admin/server-info/operations';
 import { UPSTREAM_MAPPER_OPERATION_DEFINITIONS } from '../admin/upstream-providers/operations';
+import { UPSTREAM_PROVIDER_OPERATION_DEFINITIONS } from '../admin/upstream-providers/provider-operations';
 import { ACCOUNT_DATA_OPERATION_DEFINITIONS } from '../admin/users/account-data-operations';
 import { ACCOUNT_OPERATION_DEFINITIONS } from '../admin/users/account-operations';
 import { CREDENTIAL_OPERATION_DEFINITIONS } from '../admin/users/credential-operations';
@@ -1152,9 +1153,9 @@ export function createAdminOperationRegistry(
  * account operations: list, read, invite, edit, disable and enable (#1322), the operations
  * on a user's credentials: links, address and removals (#1323), the client
  * operations (#632), the resource server operations (#1087), the scope
- * catalog operations (#702), the role and
- * group operations (#1324), the realm-file
- * import's dry run (#518), the realm-file export (#530), the webhook
+ * catalog operations (#702), the upstream provider operations (#714) and
+ * their claim mappers' (#713), the role and group operations (#1324), the
+ * realm-file import's dry run (#518), the realm-file export (#530), the webhook
  * subscription operations (#537), the event read (#539), the realm
  * lifecycle, its hosts and its sandbox pairing (#694), and the
  * administration of admins: admin accounts and their grants, custom admin
@@ -1181,6 +1182,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...RESOURCE_SERVER_OPERATION_DEFINITIONS,
     ...SCOPE_OPERATION_DEFINITIONS,
     ...MAPPER_OPERATION_DEFINITIONS,
+    ...UPSTREAM_PROVIDER_OPERATION_DEFINITIONS,
     ...UPSTREAM_MAPPER_OPERATION_DEFINITIONS,
     ...ROLE_GROUP_OPERATION_DEFINITIONS,
     ...IMPORT_OPERATION_DEFINITIONS,

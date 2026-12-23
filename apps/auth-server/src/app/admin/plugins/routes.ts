@@ -2,18 +2,13 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type {
   RealmAuthMethodPlugin,
-  RealmAuthMethodPluginAssertionClient,
   RealmAuthMethodPluginState,
   UpstreamProviderMapperRecord,
 } from '@qauth-labs/fastify-plugin-db';
 import {
-  configJsonSchemaIssues,
   configMemberAt,
   configSpellsMemberOf,
-  configWithSchemaDefaults,
-  declaredUpstreamAssertionClient,
   type DescribedAuthMethodPlugin,
-  withConfigMembers,
   withoutConfigMembers,
 } from '@qauth-labs/fastify-plugin-federation';
 import { BadRequestError, NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
@@ -29,7 +24,6 @@ import {
   AUTH_METHOD_PLUGIN_STATE_MISMATCHES,
   authMethodPluginSecretCipher,
   authMethodPluginStateBinding,
-  type AuthMethodPluginStateMismatch,
   authMethodPluginStateMismatch,
 } from '../../helpers/auth-method-plugins';
 import {
@@ -42,6 +36,15 @@ import {
 import { openRequestSealedValue } from '../secrets/sealed-values';
 import { memberPointer, SEALED_VALUE_SCHEMA } from '../secrets/secret-members';
 import { PLUGIN_OPERATION_IDS } from './operations';
+import {
+  assertionClientOf,
+  disabledPluginState,
+  enabledPluginState,
+  requireValidConfig,
+  stateOf,
+  storedSecrets,
+  versionOf,
+} from './state';
 
 /**
  * THE PLUGIN ROUTES OF THE ADMIN API (ADR-019 Decisions 7, 10 and 12, issue
@@ -214,35 +217,6 @@ const pluginSchema = z
   .meta({ description: "An installed AuthMethod plugin and the realm's state of it." });
 
 type PluginResource = z.infer<typeof pluginSchema>;
-
-/** The version of the realm's state of a plugin: `0` before it was first written. */
-function versionOf(row: RealmAuthMethodPlugin | undefined): number {
-  return row?.version ?? 0;
-}
-
-/**
- * The realm's state of `plugin` as the admin API acts on it: that of a
- * plugin the realm never configured when it has no row, and, for a state
- * another package or type wrote (#949), off and holding no secret of the
- * plugin, with why.
- */
-function stateOf(plugin: DescribedAuthMethodPlugin, row: RealmAuthMethodPlugin | undefined) {
-  const mismatch = row === undefined ? null : authMethodPluginStateMismatch(plugin, row);
-  return {
-    mismatch,
-    enabled: mismatch === null && row?.enabled === true,
-    config: row?.config ?? {},
-    secrets: mismatch === null ? (row?.secrets ?? {}) : {},
-    version: versionOf(row),
-  };
-}
-
-/** How the refusal of an enable names a mismatch (#949). */
-const MISMATCH_TEXT: Readonly<Record<AuthMethodPluginStateMismatch, string>> = Object.freeze({
-  package_unrecorded: 'before QAuth recorded which package wrote it',
-  package_changed: 'by another package than the one installed under this name',
-  type_changed: 'by this package under another type',
-});
 
 /** The representation of `plugin` in a realm whose row is `row`. */
 export function pluginResource(
@@ -592,29 +566,6 @@ function requireCurrent(
 }
 
 /**
- * The plaintext of each secret the row holds, but those in `skip`, opened as
- * `api` (`authMethodPluginSecretCipher`), for a schema check only: a request
- * that replaces or clears a secret needs no look at the value it replaces,
- * so a stored value that no longer opens never blocks the update that would
- * replace it.
- */
-async function storedSecrets(
-  fastify: FastifyInstance,
-  plugin: DescribedAuthMethodPlugin,
-  realmId: string,
-  ciphertexts: Readonly<Record<string, string>>,
-  skip: ReadonlySet<string> = new Set()
-): Promise<Map<string, string>> {
-  const cipher = authMethodPluginSecretCipher(fastify);
-  const plaintexts = new Map<string, string>();
-  for (const path of plugin.secretPaths) {
-    if (!Object.hasOwn(ciphertexts, path) || skip.has(path)) continue;
-    plaintexts.set(path, await cipher.open(realmId, plugin, path, ciphertexts[path]));
-  }
-  return plaintexts;
-}
-
-/**
  * The plaintext of the sealed value a configure sets `path` to, opened for
  * `plugins.update`, the member `/secrets/<path>`, the plugin of the path and
  * its installed package and type, and the request's realm (#984): one sealed
@@ -629,63 +580,6 @@ function openSealed(request: FastifyRequest, path: string, sealed: string): Prom
     sealed,
     `the secret member ${JSON.stringify(path)}`
   );
-}
-
-/**
- * Refuse a config the JSON Schema of the plugin's manifest refuses (#950),
- * with 400, naming each failing member and the schema's code, never a value.
- * Answers the config with its secrets in it: never stored, logged or
- * answered.
- */
-function requireValidConfig(
-  plugin: DescribedAuthMethodPlugin,
-  config: Readonly<Record<string, unknown>>,
-  secrets: ReadonlyMap<string, string>
-): Record<string, unknown> {
-  const whole = withConfigMembers(withoutConfigMembers(config, plugin.secretPaths), secrets);
-  const issues = configJsonSchemaIssues(plugin.configSchema, whole);
-  if (issues.length > 0) {
-    throw new BadRequestError(
-      `The configuration does not pass the plugin's config schema (${issues.slice(0, 16).join('; ')})`
-    );
-  }
-  return whole;
-}
-
-/**
- * Whose client the plugin's client assertions speak for under `config`
- * (#1073), as the realm's state stores it for the signer: `null` for a
- * plugin the signer signs nothing for. It is read from the members the
- * manifest names (`clientAssertions`, #950), and only the client id, the
- * assertion issuer and the algorithm: neither member may be a secret one, so
- * no secret reaches the stored record. A preset whose code makes another
- * client of the config signs no one in: its method refuses the config.
- *
- * @throws BadRequestError when the config names no client the signer could
- *   sign for
- */
-function assertionClientOf(
-  plugin: DescribedAuthMethodPlugin,
-  config: Readonly<Record<string, unknown>>
-): RealmAuthMethodPluginAssertionClient | null {
-  let client: ReturnType<typeof declaredUpstreamAssertionClient>;
-  try {
-    client = declaredUpstreamAssertionClient(
-      plugin.clientAssertions ?? [],
-      configWithSchemaDefaults(plugin.configSchema, config)
-    );
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    throw new BadRequestError(
-      `The configuration names no client the signer can sign for: ${error.message}`
-    );
-  }
-  if (client === undefined) return null;
-  return {
-    clientId: client.clientId,
-    ...(client.assertionIssuer === undefined ? {} : { assertionIssuer: client.assertionIssuer }),
-    algorithm: client.algorithm,
-  };
 }
 
 /** The plugin's row in the request's realm, in the handler's transaction. */
@@ -989,31 +883,9 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       const row = await rowOf(request, plugin);
       requireNamedVersion(request.body.version, operations.enable.id, row);
       requireCurrent(request, operations.enable.id, row);
-      const state = stateOf(plugin, row);
-      // A state another package or type wrote is never turned on for this
-      // plugin: a configure writes it again for this one first (#949).
-      if (state.mismatch !== null) {
-        throw new BadRequestError(
-          `The realm's state of the plugin was written ${MISMATCH_TEXT[state.mismatch]} (${state.mismatch}): configure it again for the installed plugin, sealing its secrets again, before enabling it`
-        );
-      }
-      if (state.enabled) return answer(request, reply, plugin, row, row);
-      // A plugin is enabled only with a config its manifest's schema accepts.
-      const whole = requireValidConfig(
-        plugin,
-        state.config,
-        await storedSecrets(fastify, plugin, realmId, state.secrets)
-      );
-      const written = await writeState(request, operations.enable.id, plugin, row, {
-        enabled: true,
-        // A member the plugin now marks secret leaves the plain config.
-        config: withoutConfigMembers(state.config, plugin.secretPaths),
-        secrets: state.secrets,
-        binding: { package: plugin.package, type: plugin.type },
-        // Read again from the config it enables, by the installed plugin's
-        // manifest (#1073).
-        assertionClient: assertionClientOf(plugin, whole),
-      });
+      const state = await enabledPluginState(fastify, plugin, realmId, row);
+      if (state === undefined) return answer(request, reply, plugin, row, row);
+      const written = await writeState(request, operations.enable.id, plugin, row, state);
       return answer(request, reply, plugin, row, written);
     }
   );
@@ -1043,15 +915,13 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       // hold on: disabling it turns it off, so the state stays off should
       // that plugin return (#949).
       if (row === undefined || !row.enabled) return answer(request, reply, plugin, row, row);
-      const own = authMethodPluginStateMismatch(plugin, row) === null;
-      const written = await writeState(request, operations.disable.id, plugin, row, {
-        enabled: false,
-        // A member the plugin now marks secret leaves the plain config; the
-        // config of a state another plugin wrote is kept as it is.
-        config: own ? withoutConfigMembers(row.config, plugin.secretPaths) : row.config,
-        secrets: row.secrets,
-        binding: authMethodPluginStateBinding(row),
-      });
+      const written = await writeState(
+        request,
+        operations.disable.id,
+        plugin,
+        row,
+        disabledPluginState(plugin, row)
+      );
       return answer(request, reply, plugin, row, written);
     }
   );

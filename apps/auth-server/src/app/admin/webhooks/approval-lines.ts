@@ -70,7 +70,7 @@ function partsOf(text: string): string[] {
 }
 
 /** `items`, joined by `, `, packed into lines that each fit, an item never split unless it alone is too long. */
-function packedLines(items: readonly string[]): string[] {
+export function packedLines(items: readonly string[]): string[] {
   const lines: string[] = [];
   let line = '';
   for (const item of items) {
@@ -93,7 +93,7 @@ function packedLines(items: readonly string[]): string[] {
 }
 
 /** `values` as lines labelled `label`, each marked as its part when there is more than one. */
-function labelled(label: string, values: readonly string[]): RenderedField[] {
+export function labelled(label: string, values: readonly string[]): RenderedField[] {
   return values.map((value, index) => ({
     label: values.length === 1 ? label : `${label}, part ${index + 1} of ${values.length}`,
     value,

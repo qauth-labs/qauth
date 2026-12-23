@@ -459,8 +459,22 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     description:
       "Add, change and remove a token mapper of a realm's client or catalog scope: a mapper decides the claims and audiences every matching token asserts (#704).",
   }),
+  definePermission({
+    id: 'upstreamProviders.read',
+    class: 'read',
+    resource: 'upstreamProviders',
+    description:
+      "List and read a realm's upstream identity providers, never a client secret, and test one (#714).",
+  }),
+  definePermission({
+    id: 'upstreamProviders.security',
+    class: 'security',
+    resource: 'upstreamProviders',
+    description:
+      "Add, change, order, turn on and off and remove a realm's upstream identity providers: a provider decides which credentials sign an account in (#714).",
+  }),
   // Named for the mappers alone: a role that manages them gains nothing over
-  // the providers when those get operations of their own (#714).
+  // the providers themselves (#714), nor the other way around.
   definePermission({
     id: 'upstreamProviders.mappers.read',
     class: 'read',
