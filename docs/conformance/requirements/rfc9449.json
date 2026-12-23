@@ -1,0 +1,60 @@
+{
+  "specId": "rfc9449",
+  "note": "Hand-authored, partial. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc9449 with line wrapping removed and nothing else changed. The rows cover what the authorization challenge endpoint and the token endpoint owe a first-party backend's proof, as #716 built it. The binding of the code and the `auth_session` is FiPA's (requirements/oauth-first-party-apps.json, §9.5.1 and §9.6.1).",
+  "requirements": [
+    {
+      "id": "rfc9449-4_3-checks",
+      "section": "4.3",
+      "level": "MUST",
+      "quote": "To validate a DPoP proof, the receiving server MUST ensure the following:",
+      "applies": "`createDpopVerifier` (libs/server/dpop/src/lib/verifier.ts), the one verifier of the authorization challenge endpoint, the token endpoint and the protected resources: each numbered check of the section has its own tests.",
+      "status": "covered",
+      "evidenceMatch": "steps?\\s\\d"
+    },
+    {
+      "id": "rfc9449-5-token-type",
+      "section": "5",
+      "level": "MUST",
+      "quote": "A token_type of DPoP MUST be included in the access token response to signal to the client that the access token was bound to its DPoP key and can be used as described in Section 7.",
+      "applies": "POST /oauth/token, for a code of the authorization challenge endpoint redeemed with a proof.",
+      "status": "covered",
+      "evidenceMatch": "token_type DPoP"
+    },
+    {
+      "id": "rfc9449-8-unpredictable",
+      "section": "8",
+      "level": "MUST",
+      "quote": "Nonce values MUST be unpredictable.",
+      "applies": "`createHmacDpopNonceSource` (libs/server/dpop/src/lib/nonce.ts) under a key the signer derives for the realm (`realmDpopNonces`, apps/auth-server/src/app/helpers/dpop-nonces.ts): an HMAC-SHA-256 nobody without the key can compute.",
+      "status": "covered",
+      "evidenceMatch": "another secret's nonce"
+    },
+    {
+      "id": "rfc9449-8-nonce-mismatch",
+      "section": "8",
+      "level": "MUST",
+      "quote": "If the nonce claim in the DPoP proof does not exactly match a nonce recently supplied by the authorization server to the client, the authorization server MUST reject the request.",
+      "applies": "Every proof of a `native_backend` client, at the authorization challenge endpoint and the token endpoint: `use_dpop_nonce`.",
+      "status": "covered",
+      "evidenceMatch": "not one the server provided"
+    },
+    {
+      "id": "rfc9449-8-one-nonce-header",
+      "section": "8",
+      "level": "MUST NOT",
+      "quote": "Other HTTP headers and JSON fields MAY also be included in the error response, but there MUST NOT be more than one DPoP-Nonce header.",
+      "applies": "The auth server's error handler, which sets the header from the refusal's nonce.",
+      "status": "covered",
+      "evidenceMatch": "one DPoP-Nonce header"
+    },
+    {
+      "id": "rfc9449-11_3-no-downgrade",
+      "section": "11.3",
+      "level": "MUST NOT",
+      "quote": "A server MUST NOT accept any DPoP proofs without the nonce claim when a DPoP nonce has been provided to the client.",
+      "applies": "A nonce is required of every proof of a `native_backend` client, and handed to no other client (`verifyTokenRequestProof`, apps/auth-server/src/app/helpers/dpop.ts).",
+      "status": "covered",
+      "evidenceMatch": "asks no nonce of a check that requires none|when a required nonce is missing"
+    }
+  ]
+}
