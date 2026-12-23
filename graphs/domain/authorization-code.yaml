@@ -1,9 +1,73 @@
 # The hand-written overlay of AuthorizationCode, the authorization_codes table. The entity and its fields are generated
-# from the Drizzle schema (#563); an overlay only adds to them (#564). This one adds the internal actions
-# core.logout-token, core.authorization and core.consent invoke. The token flow (#609) adds consume and the examples.
+# from the Drizzle schema (#563); an overlay only adds to them (#564). This one marks the code a credential, and adds the
+# examples and the internal actions core.logout-token, core.authorization and core.consent invoke. The token flow (#609)
+# adds consume.
 schema: delurio-graph/0
 kind: domain
 id: qauth
+
+entities:
+  AuthorizationCode:
+    fields:
+      # what the client redeems at /oauth/token, stored as it is sent: whoever holds it and the code_verifier holds the
+      # tokens. It reaches the client in the redirect alone, and no example carries it.
+      code: { sensitivity: credential }
+    examples:
+      # minted at /oauth/authorize with no page: the person had a password session, and a consent from before that
+      # covers the request
+      - id: 0199fa11-6d7e-7f80-8a1b-2c3d4e5f6a7b
+        oauthClientId: 0199f9b2-3c4d-7e5f-8a6b-7c8d9e0f1a2b
+        userId: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
+        issuedVia: authorize
+        redirectUri: https://notes.example/callback
+        challengeRedirectUri: null # of a code of the authorization challenge endpoint alone
+        codeChallenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
+        codeChallengeMethod: S256
+        nonce: n-0S6_WzA2Mj
+        authTime: 1792918800000 # when the session signed in, not when the code was minted
+        amr: [pwd]
+        upstream: null
+        assuranceLevel: null # a password sign-in establishes none
+        sessionExpiresAt: 1793523600000
+        sessionId: 0199fa0f-4b5c-7d6e-8f70-8192a3b4c5d6
+        scopes: [openid, profile]
+        resource: []
+        state: af0ifjsldkj
+        dpopJkt: null
+        remembered: true # the stored consent stands for later requests
+        agentClient: false
+        consentBasis: user
+        expiresAt: 1792919160000 # five minutes after the mint
+        used: false
+        usedAt: null
+        createdAt: 1792918860000
+      # the same code once /oauth/token redeemed it: spent, and kept, so that a second redemption is told as a replay
+      - id: 0199fa11-6d7e-7f80-8a1b-2c3d4e5f6a7b
+        oauthClientId: 0199f9b2-3c4d-7e5f-8a6b-7c8d9e0f1a2b
+        userId: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
+        issuedVia: authorize
+        redirectUri: https://notes.example/callback
+        challengeRedirectUri: null
+        codeChallenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
+        codeChallengeMethod: S256
+        nonce: n-0S6_WzA2Mj
+        authTime: 1792918800000
+        amr: [pwd]
+        upstream: null
+        assuranceLevel: null
+        sessionExpiresAt: 1793523600000
+        sessionId: 0199fa0f-4b5c-7d6e-8f70-8192a3b4c5d6
+        scopes: [openid, profile]
+        resource: []
+        state: af0ifjsldkj
+        dpopJkt: null
+        remembered: true
+        agentClient: false
+        consentBasis: user
+        expiresAt: 1792919160000
+        used: true
+        usedAt: 1792918861000
+        createdAt: 1792918860000
 
 actions:
   AuthorizationCode.invalidateForUser:
@@ -24,12 +88,14 @@ actions:
   AuthorizationCode.mint:
     # internal: invoked by core.consent and core.authorization (the consent skip of
     # /oauth/authorize, and the finish of its interaction), with no route and no actor policy; mintAuthorizationCode is
-    # the one place every code is minted (ADR-017 Decision 10)
-    source: apps/auth-server/src/app/helpers/authorization-code.ts:202
+    # the one place every code is minted (ADR-017 Decision 10). The authorization challenge endpoint mints there too, a
+    # code of another shape (issuedVia authorization_challenge, no redirectUri), which no flow invokes yet
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:323
     body:
       type: object
       # every binding is required, null where the request has none, so no mint site can drop one
       required:
+        - issuedVia
         - oauthClientId
         - userId
         - redirectUri
@@ -40,13 +106,17 @@ actions:
         - nonce
         - state
         - authTime
+        - amr
+        - upstream
         - assuranceLevel
         - sessionExpiresAt
         - dpopJkt
         - remembered
         - agentClient
         - consentBasis
+        - session
       properties:
+        issuedVia: { const: authorize } # a code of the redirect flow
         oauthClientId: { type: string, format: uuid }
         userId: { type: string, format: uuid }
         redirectUri: { type: string } # the redirect_uri of the request, as sent
@@ -56,7 +126,10 @@ actions:
         resource: { type: array, items: { type: string, format: uri } } # the resources it named
         nonce: { type: [string, 'null'] }
         state: { type: [string, 'null'] }
-        authTime: { type: [integer, 'null'] } # when the browser session signed in, epoch ms
+        # when the browser session signed in, epoch ms; null for a registration or a reset, which proved a mailbox
+        authTime: { type: [integer, 'null'] }
+        amr: { type: [array, 'null'], items: { type: string } } # how it signed in, such as [pwd] (RFC 8176)
+        upstream: { type: [string, 'null'] } # the type of the upstream provider whose proof the sign-in took (#1176)
         assuranceLevel: { enum: [substantial, high, null] } # null for a password sign-in
         sessionExpiresAt: { type: [integer, 'null'] } # the session's absolute end, which caps the refresh family
         dpopJkt: { type: [string, 'null'], pattern: '^[A-Za-z0-9_-]{43}$' }
@@ -70,6 +143,10 @@ actions:
         # administrative consent, user for every other mint; /oauth/token starts an administrative code's refresh
         # family only while the client's profile resolves, no scope is dangerous and the code's session is live
         consentBasis: { enum: [user, administrative] }
+        # the browser session the code is issued under (#549), as { realmId, sid }: its sid is stored on the code, and
+        # the client is recorded on it. After a registration or a reset, a logout-only session the mint writes itself
+        # (#1144). Null for a code no session backs
+        session: { type: [object, 'null'] }
     result: { type: string } # the code sent to the client, 32 random bytes in base64url: a credential, in no example
     refusals:
       session_ended:
@@ -77,7 +154,7 @@ actions:
           The browser session the code would be issued under ended first: a sign-out committed before the mint took
           the session's row FOR SHARE, so no live session records the client and no code is written. Its callers
           answer login_required, or the sign-in.
-        source: apps/auth-server/src/app/helpers/authorization-code.ts:250
+        source: apps/auth-server/src/app/helpers/authorization-code.ts:396
       consent_withdrawn:
         note: >-
           Only the consent skip of /oauth/authorize refuses so. It reads the consent again FOR SHARE in the mint's
@@ -87,7 +164,7 @@ actions:
     sideEffects:
       - >-
         a new AuthorizationCode, not used, with expiresAt AUTHORIZATION_CODE_TTL_MS (five minutes) after the mint, which
-        /oauth/token redeems once before expiresAt
+        /oauth/token redeems once before expiresAt; in the same transaction the client is recorded on the session
       - >-
         a code equal to a stored one fails on the unique index of code, and another is drawn, three attempts in all;
         inside a caller's transaction each attempt runs under a savepoint
