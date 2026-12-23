@@ -92,8 +92,8 @@ export type PasswordCredentialData = z.infer<typeof passwordCredentialDataSchema
 
 /** The `credential_data` of a password just set: the shape, and when it was set. */
 export type BuiltPasswordCredentialData = PasswordCredentialData & {
-  /** When the password was set, in epoch milliseconds (#1107). */
-  readonly password_set_at: number;
+  /** When the password was set, in epoch milliseconds (#1107); absent when nobody knows. */
+  readonly password_set_at?: number;
 };
 
 /**
@@ -113,19 +113,21 @@ export type BuiltPasswordCredentialData = PasswordCredentialData & {
  *   over from elsewhere). Required, so no caller records a hash without saying
  *   which.
  * @param setAt - When the password is set, in epoch milliseconds: now, unless
- *   the caller has its own clock.
+ *   the caller has its own clock. `null` when it was set at a time nobody
+ *   knows, as a password carried over from elsewhere was (#648): the object
+ *   then records none, and {@link passwordSetAtOf} reads none.
  */
 export function buildPasswordCredentialData(
   passwordHash: string,
   emailVerified: boolean,
   normalization: PasswordNormalization | null,
-  setAt: number = Date.now()
+  setAt: number | null = Date.now()
 ): BuiltPasswordCredentialData {
   return {
     password_hash: passwordHash,
     email_verified: emailVerified,
     ...(normalization === null ? {} : { password_normalization: normalization }),
-    password_set_at: setAt,
+    ...(setAt === null ? {} : { password_set_at: setAt }),
   };
 }
 
