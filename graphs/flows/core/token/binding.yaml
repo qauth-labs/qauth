@@ -206,6 +206,9 @@ events:
 
 states:
   # what flow.yaml says in words, as a value the answer is held to
+  use_dpop_nonce:
+    response:
+      headers: { DPoP-Nonce: '/^[A-Za-z0-9_-]{43}$/' }
   too_many_requests.token_limit:
     response:
       headers: { Retry-After: '/^[0-9]+$/' }
@@ -1532,6 +1535,45 @@ scenarios:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
     request:
       headers: { DPoP: not-a-proof }
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  proofWithoutNonce:
+    # a first-party backend's proof that carries no nonce: refused before its grant is looked at
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: noNonce
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            consent-native,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { proof: stdout }
+    request:
+      headers: { Authorization: null, DPoP: '{proof}' }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
     walks: [[REQUEST_CLIENT_TOKEN]]
 
   codeGrantNotAllowed:

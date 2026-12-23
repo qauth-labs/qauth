@@ -21,7 +21,9 @@ domain: qauth
 title: Answer each round of a first-party sign-in at the authorization challenge endpoint
 summary: >-
   A native app's backend posts the authorization request to POST /oauth/authorize-challenge, authenticated as its
-  operator-flagged native_backend client and naming the end user's address in its client assertion. Round 0 checks
+  operator-flagged native_backend client and naming the end user's address in its client assertion. With DPOP_ENABLED
+  on it also proves a DPoP key on every request, unless its operator switched that off, and the auth_session and the
+  code are bound to the key. Round 0 checks
   the request as the authorization endpoint does (response_type, PKCE, redirect_uri, scope, resource, prompt,
   acr_values, login_hint) and the steps the client lists in interaction_types_supported, then runs one round of the
   sign-in engine. The next step is answered 403 insufficient_authorization with a new auth_session; a later round
@@ -51,7 +53,9 @@ context:
     say:
       clean: 'the request passes every edge check'
       browser: 'it carries Origin or Sec-Fetch-Site: a browser sent it'
-      unbindable: 'it carries a DPoP or OAuth-Client-Attestation header, which the endpoint cannot bind yet'
+      unbindable: >-
+        it carries an OAuth-Client-Attestation header, which the endpoint cannot bind yet, or a DPoP header while
+        DPOP_ENABLED is off
       notForm: 'its body is not application/x-www-form-urlencoded'
       repeated: 'a parameter appears twice'
       tooLarge: 'its body is over 16 KiB'
@@ -93,7 +97,7 @@ context:
     values: [supported, unsupported]
     initial: any
     say:
-      supported: 'the request carries no parameter the endpoint cannot honour'
+      supported: 'the request carries no parameter the endpoint does not honour'
       unsupported: 'it carries dpop_jkt, request or request_uri'
   frozen:
     values: [absent, present]
@@ -101,13 +105,41 @@ context:
     say:
       absent: 'a later round carries no authorization-request parameter'
       present: 'it carries one, such as scope or prompt'
+  proof:
+    values: [passes, missing, refused, noNonce, uncheckable]
+    initial: any
+    say:
+      passes: >-
+        a DPoP proof that checks out and carries a nonce of the realm; or none, from a client whose operator switched
+        DPoP off or while DPOP_ENABLED is off
+      missing: 'no proof, from a client whose tokens are DPoP-bound, the default of native_backend'
+      refused: 'a proof that is malformed, for another request, too old or used before'
+      noNonce: 'the proof carries no nonce of the realm, or an old one'
+      uncheckable: 'the store of the used proofs, or the signer that derives the key of the nonces, cannot answer'
   handle:
-    values: [live, unknown, clientMismatch, replay, ended, roundsSpent, failuresSpent]
+    values:
+      [
+        live,
+        unknown,
+        clientMismatch,
+        otherKey,
+        boundWithoutProof,
+        notBound,
+        bindingOff,
+        replay,
+        ended,
+        roundsSpent,
+        failuresSpent,
+      ]
     initial: any
     say:
       live: "the handle is the transaction's current one, and the transaction is within its budgets"
       unknown: 'QAuth holds no such handle'
       clientMismatch: 'it is bound to another client'
+      otherKey: 'round 0 proved another DPoP key than this round does'
+      boundWithoutProof: 'round 0 proved a DPoP key, and this round proves none'
+      notBound: 'round 0 proved no DPoP key, and this round proves one'
+      bindingOff: 'round 0 proved a DPoP key, and DPOP_ENABLED is off since'
       replay: 'it was used already while its transaction is live'
       ended: 'its transaction completed, expired or ended'
       roundsSpent: 'the transaction took all its rounds'
@@ -228,6 +260,7 @@ main:
     round: initial
     parameters: supported
     frozen: absent
+    proof: passes
     handle: live
     answer: listed
     limits: pass
@@ -250,8 +283,8 @@ states:
   checkingEdge:
     title: Refuse what a browser sent, a header the endpoint cannot bind and a body it does not read
     description: >-
-      Before the body is read: Origin or Sec-Fetch-Site (ADR-017 Decision 1), a DPoP or OAuth-Client-Attestation
-      header (Decision 3), and a body that is not a form (FiPA §5.1). Then a repeated parameter, and the schema's
+      Before the body is read: Origin or Sec-Fetch-Site (ADR-017 Decision 1), an OAuth-Client-Attestation header
+      (Decision 3), a DPoP header while DPOP_ENABLED is off, and a body that is not a form (FiPA §5.1). Then a repeated parameter, and the schema's
       bounds. Each refusal is audited as authorize_challenge.request_rejected with its reason.
     always:
       - guard: "edge == 'browser'"
@@ -259,7 +292,7 @@ states:
         say: 'a browser sent it'
       - guard: "edge == 'unbindable'"
         target: invalid_request.unsupported_header
-        say: 'a DPoP or attestation header'
+        say: 'an attestation header, or a DPoP header while DPoP is off'
       - guard: "edge == 'notForm'"
         target: invalid_request.unsupported_media_type
         say: 'the body is not a form'
@@ -334,19 +367,46 @@ states:
         say: 'the address is usable'
 
   checkingParameters:
-    title: Refuse a parameter the endpoint cannot honour
+    title: Refuse a parameter the endpoint does not honour
     description: >-
-      dpop_jkt until the endpoint binds codes to a DPoP key (F3), and a request object by value or by reference,
-      which it does not read: no client may believe its code bound, or its request read, when it is not. Refused on
-      any round before a handle is taken, so a transaction stays live.
+      dpop_jkt, since the DPoP proof names the key and proves it (FiPA §9.5.1), and a request object by value or by
+      reference, which it does not read: no client may believe its code bound to a key it only names, or its request
+      read, when it is not. Refused on any round before a handle is taken, so a transaction stays live.
     always:
       - guard: "parameters == 'unsupported'"
         target: invalid_request.unsupported_parameter
         say: 'dpop_jkt, request or request_uri'
       - guard: initialRound
+        target: checkingProof
+        say: "round 0: the round's DPoP proof comes next"
+      - target: checkingFrozen
+        say: 'a later round: its parameters come next'
+
+  checkingProof:
+    title: Check the round's DPoP proof
+    description: >-
+      FiPA §9.5.1 (#716), while DPOP_ENABLED is on: required of a client whose tokens are DPoP-bound, the default of
+      native_backend, and checked whenever one comes, by the verifier of the token endpoint. It carries a nonce of
+      the realm (RFC 9449 §8), and every answer past one that passes carries the next nonce in DPoP-Nonce. Refused
+      before a handle is taken, so the transaction stays live; the retry needs a new client assertion too, since the
+      jti of the first is spent. Each refusal is audited as authorize_challenge.request_rejected.
+    always:
+      - guard: "proof == 'missing'"
+        target: invalid_dpop_proof.proof_required
+        say: 'the client must send a proof, and sends none'
+      - guard: "proof == 'refused'"
+        target: invalid_dpop_proof.proof_refused
+        say: 'the proof does not check out'
+      - guard: "proof == 'noNonce'"
+        target: use_dpop_nonce
+        say: 'the proof carries no current nonce'
+      - guard: "proof == 'uncheckable'"
+        target: temporarily_unavailable.proof_unchecked
+        say: 'a proof cannot be checked now: fail closed'
+      - guard: initialRound
         target: readingEagerAnswer
         say: 'round 0: the authorization request comes next'
-      - target: checkingFrozen
+      - target: takingHandle
         say: 'a later round: its auth_session comes next'
 
   readingEagerAnswer:
@@ -369,14 +429,14 @@ states:
       - guard: "frozen == 'present'"
         target: invalid_request.frozen_parameter
         say: 'response_type, a PKCE parameter, scope, resource, nonce, state, max_age, prompt, acr_values, redirect_uri or interaction_types_supported'
-      - target: takingHandle
+      - target: checkingProof
         say: 'only the answer and the handle'
 
   takingHandle:
-    title: Take the round's auth_session, once, for the client it is bound to
+    title: Take the round's auth_session, once, for the client and the DPoP key it is bound to
     description: >-
-      helpers/auth-session.ts (#647): the binding first (another client's handle takes nothing), then the transaction
-      record, then the state with GETDEL. The round counts against the budget of ten.
+      helpers/auth-session.ts (#647): the binding first (another client's handle takes nothing, nor does a round that
+      proves another DPoP key than round 0 did, #716), then the transaction record, then the state with GETDEL. The round counts against the budget of ten.
     invoke: { external: authSessionStore }
     on:
       DONE:
@@ -391,7 +451,8 @@ states:
     description: >-
       One body for every reason (ADR-017 Decision 3), audited as authorize_challenge.session_rejected with it. A
       replay, a spent budget and a state that cannot be read end the transaction; another client's handle leaves its
-      owner's transaction live.
+      owner's transaction live. A round that does not prove the key of round 0 (FiPA §9.6.1) is told so instead, and
+      leaves the transaction live as well.
     always:
       - guard: "handle == 'unknown'"
         target: invalid_session.unknown
@@ -399,6 +460,18 @@ states:
       - guard: "handle == 'clientMismatch'"
         target: invalid_session.client_mismatch
         say: "another client's handle"
+      - guard: "handle == 'otherKey'"
+        target: invalid_dpop_proof.session_key_mismatch
+        say: 'the proof is of another key than round 0 proved'
+      - guard: "handle == 'boundWithoutProof'"
+        target: invalid_dpop_proof.session_proof_missing
+        say: 'round 0 proved a key and this round none: the operator switched DPoP off for the client since'
+      - guard: "handle == 'notBound'"
+        target: invalid_session.dpop_not_bound
+        say: 'round 0 proved no key: the client starts again with its proof'
+      - guard: "handle == 'bindingOff'"
+        target: invalid_session.dpop_disabled
+        say: 'no proof can be checked any more: the client starts again'
       - guard: "handle == 'replay'"
         target: invalid_session.replay
         say: 'a used handle while its transaction is live: the transaction ends'
@@ -661,8 +734,8 @@ states:
   minting:
     title: Mint the authorization code under the administrative consent
     description: >-
-      A challenge code (ADR-017 Decision 10, #664): no redirect URI, 60 seconds, the PKCE challenge, the scopes,
-      resources, nonce and state of round 0, and for a sign-in its amr and auth_time; a registration or a reset
+      A challenge code (ADR-017 Decision 10, #664): no redirect URI, 60 seconds, the PKCE challenge, the DPoP key the
+      round proved (#716), the scopes, resources, nonce and state of round 0, and for a sign-in its amr and auth_time; a registration or a reset
       carries neither and leaves a logout-only session (#1144). consent.administrative and authorization.completed
       commit with it.
     invoke: { external: authorizationCodeStore }
@@ -782,6 +855,20 @@ states:
   invalid_session.client_mismatch:
     type: final
     title: Refuse another client's handle
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.dpop_not_bound:
+    type: final
+    title: Refuse a proof for a transaction started without one
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.dpop_disabled:
+    type: final
+    title: Refuse a DPoP-bound transaction once DPoP is off
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -907,7 +994,7 @@ states:
 
   invalid_request.unsupported_parameter:
     type: final
-    title: Refuse a parameter the endpoint cannot honour; a transaction stays live
+    title: Refuse a parameter the endpoint does not honour; a transaction stays live
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -918,6 +1005,44 @@ states:
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_dpop_proof.proof_required:
+    type: final
+    title: Refuse a client that must send a DPoP proof and sends none
+    response:
+      status: 400
+      body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
+
+  invalid_dpop_proof.proof_refused:
+    type: final
+    title: Refuse a DPoP proof that does not check out
+    response:
+      status: 400
+      body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
+
+  invalid_dpop_proof.session_key_mismatch:
+    type: final
+    title: Refuse a round that proves another key than round 0 did
+    response:
+      status: 400
+      body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
+
+  invalid_dpop_proof.session_proof_missing:
+    type: final
+    title: Refuse a round of a DPoP-bound transaction without a proof
+    response:
+      status: 400
+      body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
+
+  use_dpop_nonce:
+    type: final
+    title: Ask for a proof that carries the nonce the answer gives
+    response:
+      status: 400
+      headers:
+        DPoP-Nonce: 'the nonce the next proof carries: 43 base64url characters'
+        Cache-Control: no-store
+      body: { error: use_dpop_nonce, iss: "the realm's issuer" }
 
   invalid_request.answer_not_offered:
     type: final
@@ -1121,6 +1246,16 @@ states:
   temporarily_unavailable.session_store:
     type: final
     title: Refuse the round while the auth_session store is down
+    response:
+      status: 503
+      headers:
+        Retry-After: '5'
+        Cache-Control: no-store
+      body: { error: temporarily_unavailable, iss: "the realm's issuer" }
+
+  temporarily_unavailable.proof_unchecked:
+    type: final
+    title: Refuse the round while its DPoP proof cannot be checked
     response:
       status: 503
       headers:

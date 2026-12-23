@@ -148,7 +148,7 @@ nodes:
     text: { key: ClientSettings.cimd }
     when: cimd
     in: [clientShown]
-    source: apps/admin-console/src/components/clients.tsx:1741
+    source: apps/admin-console/src/components/clients.tsx:1759
   cimdLink:
     type: action
     component: LinkButton
@@ -157,7 +157,7 @@ nodes:
     text: { key: ClientSettings.cimdLink }
     when: cimd
     in: [clientShown]
-    source: apps/admin-console/src/components/clients.tsx:1746
+    source: apps/admin-console/src/components/clients.tsx:1764
   # The page holds no version of the client: it changes nothing.
   staleNotice:
     type: alert
@@ -390,7 +390,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/clients.tsx:1137
+    source: apps/admin-console/src/components/clients.tsx:1155
   authMethodSelect:
     type: field
     component: Select
@@ -413,7 +413,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/clients.tsx:1664
+    source: apps/admin-console/src/components/clients.tsx:1682
   reviewButton:
     type: action
     component: Button

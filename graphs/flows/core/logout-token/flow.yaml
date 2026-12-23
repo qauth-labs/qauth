@@ -608,7 +608,7 @@ states:
     description: >-
       The steps before the failing one stay done. The body says nothing of the failure, in any NODE_ENV; its
       trace_id finds the log line.
-    source: apps/auth-server/src/app/plugins/error-handler.ts:604
+    source: apps/auth-server/src/app/plugins/error-handler.ts:605
     response:
       status: 500
       body:
