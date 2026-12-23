@@ -319,16 +319,16 @@ qauth migrate keycloak export --realm acme --out acme-migration --strict
 
 Each line of the report has a status:
 
-| Status           | Meaning                                                                                 |
-| ---------------- | --------------------------------------------------------------------------------------- |
-| `mapped`         | Carried over to `realm.json`.                                                           |
-| `changed`        | Carried over, but it works differently. The line says how.                              |
-| `dropped`        | Not carried over, on purpose. The line says why.                                        |
-| `unsupported`    | QAuth or the converter cannot carry it over yet. The line names the issue that adds it. |
-| `needs-secret`   | A secret. The line names it, never its value: set a new one, or the export's, in QAuth. |
-| `needs-operator` | Something to decide or do before the realm works as it did.                             |
+| Status           | Meaning                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `mapped`         | Carried over to `realm.json`.                                                                        |
+| `changed`        | Carried over, but it works differently. The line says how.                                           |
+| `dropped`        | Not carried over, on purpose. The line says why.                                                     |
+| `unsupported`    | QAuth or the converter cannot carry it over. The line names the issue that adds it, if there is one. |
+| `needs-secret`   | A secret. The line names it, never its value: set a new one, or the export's, in QAuth.              |
+| `needs-operator` | Something to decide or do before the realm works as it did.                                          |
 
-Two things surprise people most:
+Three things surprise people most:
 
 - QAuth compares redirect URIs exactly, so a wildcard such as
   `https://app.example.com/*` is refused. Name each URI in Keycloak and
@@ -337,6 +337,9 @@ Two things surprise people most:
 - Client scopes are not converted yet, and a client gets only the `scopes`
   its entry lists. Add them, such as `"scopes": ["openid", "profile",
   "email"]`, before the import.
+- Keycloak's sign-in flows are not converted, and `realm.json` sets
+  `signIn.mfa` to `off`. If the realm asks people for a second factor, the
+  report says so: set `signIn.mfa` to `required` before the import.
 
 An export holds client secrets, passwords' hashes and private keys in clear.
 None of them reaches the three files. Keep the export off your repository, and
