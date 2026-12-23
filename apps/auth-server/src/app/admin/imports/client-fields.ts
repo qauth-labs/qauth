@@ -341,7 +341,10 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
   },
   dpop_bound_access_tokens: {
     admin: 'dpopBoundAccessTokens',
-    stored: (entry) => entry.dpop_bound_access_tokens ?? false,
+    // DPoP is on by default for a `native_backend` client (ADR-017 question
+    // 24, #716), and off for any other: the operator writes the other value.
+    stored: (entry) =>
+      entry.dpop_bound_access_tokens ?? entry.first_party_profile === 'native_backend',
     direction: requirementDirection,
   },
   verified_domain: {

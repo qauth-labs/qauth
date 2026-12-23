@@ -354,6 +354,11 @@ const firstPartyOf = (client: StoredClient) => ({
   profile: client.first_party_profile as string | null,
   policy: client.first_party_policy,
   reason: client.first_party_reason as string | null,
+  // A `native_backend` client's DPoP binding is part of its trust (#716).
+  dpopBound:
+    client.first_party_profile === 'native_backend'
+      ? (client.dpop_bound_access_tokens as boolean)
+      : null,
 });
 
 /** The secret of a new client: 32 random bytes, hex. */
@@ -1358,8 +1363,8 @@ class PlanApplication {
 
   /**
    * What a write did to a client's trust, as the client operations record
-   * it: a change of its first-party profile, policy or reason writes its
-   * event, and removing the profile revokes every refresh token of the
+   * it: a change of its first-party profile, policy or reason, or of a
+   * `native_backend` client's DPoP binding, writes its event, and removing the profile revokes every refresh token of the
    * client (#631); a change of its verified domain writes its own.
    */
   private async trustChanges(
@@ -1368,7 +1373,9 @@ class PlanApplication {
     after: StoredClient
   ): Promise<void> {
     const was =
-      before === null ? { profile: null, policy: null, reason: null } : firstPartyOf(before);
+      before === null
+        ? { profile: null, policy: null, reason: null, dpopBound: null }
+        : firstPartyOf(before);
     const now = firstPartyOf(after);
     if (!isDeepStrictEqual(was, now)) {
       const revokedTokenCount =
@@ -1390,6 +1397,7 @@ class PlanApplication {
             ? {
                 flows: [...(policy['flows'] as string[])],
                 pkceRequired: policy['pkce_required'] as boolean,
+                dpopBound: now.dpopBound === true,
               }
             : {}),
           ...(now.profile !== null && now.reason !== null ? { writtenReason: now.reason } : {}),

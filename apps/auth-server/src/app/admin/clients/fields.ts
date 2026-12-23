@@ -414,6 +414,9 @@ export interface AppliedClientPatch {
  *   policy, unless the patch names them (the check then refuses them);
  *   `native_backend` takes its policy with every member, the defaults
  *   filled in.
+ * - DPoP is on by default for a `native_backend` client (ADR-017 question 24,
+ *   #716): a client that takes the profile gets `dpopBoundAccessTokens: true`
+ *   unless the patch names it, and `null` gives such a client that default.
  * - The back-channel logout URI says who set it: `admin`.
  */
 export function applyClientPatch(state: AdminClient, body: unknown): AppliedClientPatch {
@@ -474,6 +477,15 @@ export function applyClientPatch(state: AdminClient, body: unknown): AppliedClie
     );
     // A policy that does not parse is kept as sent: the check refuses it.
     if (policy.success) client['firstPartyPolicy'] = shownFirstPartyPolicy(policy.data);
+  }
+
+  if (
+    profile === 'native_backend' &&
+    (named.has('dpopBoundAccessTokens')
+      ? patch['dpopBoundAccessTokens'] === null
+      : state.firstPartyProfile !== 'native_backend')
+  ) {
+    client['dpopBoundAccessTokens'] = true;
   }
 
   if (client['backchannelLogoutUri'] !== state.backchannelLogoutUri) {

@@ -197,7 +197,7 @@
       },
       "jwksUri": null,
       "webauthnAllowedOrigins": [],
-      "dpopBoundAccessTokens": false,
+      "dpopBoundAccessTokens": true,
       "verifiedDomain": null,
       "firstPartyProfile": "native_backend",
       "firstPartyPolicy": {

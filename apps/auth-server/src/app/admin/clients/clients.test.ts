@@ -581,6 +581,38 @@ describe('a merge patch of a client (#632)', () => {
     });
   });
 
+  // ADR-017 question 24 (#716): on for a native_backend client unless the
+  // operator switches it off, which is a looser posture and needs security.
+  it('switches DPoP on for a client that takes the native_backend profile, unless the patch says otherwise', () => {
+    const bound = (state: AdminClient, body: Record<string, unknown>) =>
+      applyClientPatch(state, body).client.dpopBoundAccessTokens;
+    const plain = client();
+    expect(plain.dpopBoundAccessTokens).toBe(false);
+    expect(bound(plain, { firstPartyProfile: 'native_backend' })).toBe(true);
+    expect(
+      bound(plain, { firstPartyProfile: 'native_backend', dpopBoundAccessTokens: false })
+    ).toBe(false);
+    expect(bound(plain, { firstPartyProfile: 'web_redirect' })).toBe(false);
+
+    const native = client({
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwksUri: 'https://r.example/jwks',
+      firstPartyProfile: 'native_backend',
+      firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      firstPartyReason: 'The operator ships the app.',
+      dpopBoundAccessTokens: true,
+    });
+    expect(bound(native, { name: 'Renamed' })).toBe(true);
+    expect(bound({ ...native, dpopBoundAccessTokens: false }, { name: 'Renamed' })).toBe(false);
+    expect(
+      bound({ ...native, dpopBoundAccessTokens: false }, { dpopBoundAccessTokens: null })
+    ).toBe(true);
+    expect(classifyClientPatch(patch({ dpopBoundAccessTokens: false }), native)).toMatchObject({
+      class: 'security',
+      effects: ['posture-loosening'],
+    });
+  });
+
   it('merges a native_backend policy member by member and fills in its defaults', () => {
     const native = client({
       tokenEndpointAuthMethod: 'private_key_jwt',

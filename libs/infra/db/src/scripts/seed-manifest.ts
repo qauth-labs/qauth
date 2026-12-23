@@ -206,7 +206,8 @@ export const clientSpecSchema = z
     // RFC 9449 §5.2 (ADR-014 §3, ADR-017 phase F3, #480): the client always
     // uses DPoP at the token endpoint, so a token request without a proof is
     // refused while DPOP_ENABLED is on. Operator-set only, like
-    // `max_agent_mode`: no registration path accepts it. Omitted ⇒ false.
+    // `max_agent_mode`: no registration path accepts it. Omitted ⇒ true for a
+    // `native_backend` client (ADR-017 question 24, #716), false for any other.
     dpop_bound_access_tokens: z.boolean().optional(),
     // ADR-019 Decision 6 (#593): the domain consent, device-code entry, logout
     // and the account console show first for this client, above the name it

@@ -273,7 +273,7 @@ export const clientFirstPartyChanged = defineEventType({
   rc: 0,
   title: 'Client first-party profile changed',
   description:
-    "An operator set, changed or removed a client's first-party profile (ADR-017 Decision 2), its policy or its written reason. Removing the profile revoked every refresh token family of the client in the same transaction.",
+    "An operator set, changed or removed a client's first-party profile (ADR-017 Decision 2), its policy or its written reason, or switched a `native_backend` client's DPoP binding on or off (Decision 10). Removing the profile revoked every refresh token family of the client in the same transaction.",
   category: 'admin',
   severity: 'warning',
   since: FIRST_RELEASE,
@@ -298,6 +298,12 @@ export const clientFirstPartyChanged = defineEventType({
       .optional()
       .describe(
         "Whether a `native_backend` client's policy requires PKCE at the authorization challenge endpoint after the change. `false` is a deviation the operator chose for this client. Absent for any other profile."
+      ),
+    dpopBound: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether a `native_backend` client's access tokens are DPoP-bound after the change, while `DPOP_ENABLED` is on. `false` is a deviation from FiPA §9.5 the operator chose for this client. Absent for any other profile."
       ),
     writtenReason: z
       .string()
