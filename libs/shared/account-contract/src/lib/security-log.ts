@@ -207,6 +207,10 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'An operator’s attestation of the account, recorded in the admin events; it changes no credential.',
   'user.imported':
     'The account’s creation by an operator’s import from another provider, recorded in the admin events; like a registration, it is no entry.',
+  'user.password_rehashed':
+    'QAuth stores the same password under a stronger hash; the person changed nothing, and the sign-in that did it is the entry (`signed_in`).',
+  'user.imported_password_retired':
+    'An operator’s retirement of an imported password no sign-in had used yet, recorded in the admin events; the reset that sets a new one is the entry (`password_changed`).',
   'user.deleted':
     'The deletion of the account, by an admin or by its person (#692), recorded in the admin events; the account and its log are gone.',
   'user.unclaimed_ended':

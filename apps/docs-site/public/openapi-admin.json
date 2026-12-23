@@ -27411,7 +27411,7 @@
               },
               {
                 "minItems": 1,
-                "maxItems": 90,
+                "maxItems": 92,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -27484,7 +27484,7 @@
                   },
                   {
                     "minItems": 1,
-                    "maxItems": 90,
+                    "maxItems": 92,
                     "type": "array",
                     "items": {
                       "type": "string",
