@@ -1,10 +1,12 @@
 import { type EventEnvelope, parseEvent, scanPayload } from '@qauth-labs/shared-events';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   allowConsentStep,
+  answerInteractionStep,
   answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
@@ -14,6 +16,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  type InteractionAnswerResult,
   interactionIdOf,
   leadsToCeremonyPage,
   type PemKeyPair,
@@ -50,6 +53,10 @@ const AGENT_REDIRECT_URI = 'https://agent.example.com/callback';
 const AGENT_SCOPES = ['openid', 'notes:read'];
 const APP_CLIENT_ID = 'e2e-app';
 const APP_REDIRECT_URI = 'https://app.example.com/callback';
+/** The client whose hosted flow list offers a registration (#640). */
+const REGISTERING_CLIENT_ID = 'e2e-registering-app';
+/** The password a registration sets: long and unusual, so the realm's policy takes it. */
+const REGISTERED_PASSWORD = 'Quiet-Lantern-Orbit-Meadow-73';
 
 /** A row of `events`, as node-postgres returns it. */
 interface EventRow {
@@ -136,7 +143,7 @@ describe('user events go to the event store (real containers)', () => {
     try {
       booted = await bootAuthServer(baseEnvironment(infra, jwt));
       await resetE2eState(booted.app);
-      const secrets = new Set<string>([E2E_PASSWORD, AGENT_SECRET]);
+      const secrets = new Set<string>([E2E_PASSWORD, REGISTERED_PASSWORD, AGENT_SECRET]);
       await body(booted.app, secrets);
       await expectNoSecretInAnyEvent(booted.app, secrets);
     } finally {
@@ -276,6 +283,128 @@ describe('user events go to the event store (real containers)', () => {
     return tokens;
   }
 
+  /** Let the default realm register people from one client, on its hosted pages. */
+  async function allowRegistration(app: FastifyInstance): Promise<void> {
+    const realmId = await defaultRealmId(app);
+    const current = await app.policyStore.get(realmId);
+    await app.policyStore.update(
+      realmId,
+      { accounts: { allowSignUp: true }, botChallenge: { requiredAtSignUp: false } },
+      { expectedVersion: current?.version ?? 0 }
+    );
+    app.realmHostCache.clear();
+    const client = await app.repositories.oauthClients.create({
+      realmId,
+      clientId: REGISTERING_CLIENT_ID,
+      clientSecretHash: 'unused-public-client',
+      tokenEndpointAuthMethod: 'none',
+      name: 'E2E registering app',
+      redirectUris: [APP_REDIRECT_URI],
+      scopes: ['openid'],
+      grantTypes: ['authorization_code'],
+      enabled: true,
+      requirePkce: true,
+      provisionedByOperator: true,
+    });
+    await app.dbPool.query(
+      `UPDATE oauth_clients SET hosted_flows = '["register"]'::jsonb WHERE id = $1`,
+      [client.id]
+    );
+  }
+
+  /** The source addresses of the registrations: the cap on their starts counts by address. */
+  let registrations = 0;
+
+  /**
+   * Register `email` on the hosted pages (`prompt=create`), after
+   * {@link allowRegistration}: the address, the mailed code, then the new
+   * password where the address was free.
+   *
+   * @returns the answer of the last step taken: the new password's, or the
+   *   code's where the person is sent to sign in to the account they have
+   */
+  async function registerOnHostedPages(
+    app: FastifyInstance,
+    email: string,
+    options: {
+      readonly secrets?: Set<string>;
+      readonly headers?: Record<string, string>;
+    } = {}
+  ): Promise<LightMyRequestResponse> {
+    registrations += 1;
+    const remoteAddress = `198.51.100.${registrations}`;
+    const send: NonNullable<Parameters<typeof answerInteractionStep>[3]> = async (jar, request) => {
+      const response = await app.inject({
+        ...request,
+        remoteAddress,
+        headers: { ...request.headers, ...options.headers },
+      });
+      jar.absorb(response.headers['set-cookie']);
+      return response;
+    };
+    const codes: string[] = [];
+    const { emailService } = app;
+    const original = emailService.sendEngineMail;
+    emailService.sendEngineMail = async (realmId, to, mail, context) => {
+      if (to === email && 'code' in mail && typeof mail.code === 'string') codes.push(mail.code);
+      return original.call(emailService, realmId, to, mail, context);
+    };
+    try {
+      const jar = new CookieJar();
+      const opened = await send(jar, {
+        method: 'GET',
+        url: `/oauth/authorize?${new URLSearchParams({
+          response_type: 'code',
+          client_id: REGISTERING_CLIENT_ID,
+          redirect_uri: APP_REDIRECT_URI,
+          scope: 'openid',
+          code_challenge: pkcePair().challenge,
+          code_challenge_method: 'S256',
+          state: 'e2e-registration',
+          prompt: 'create',
+        }).toString()}`,
+      });
+      const browser = { jar, interactionId: interactionIdOf(opened, 'the registration') };
+      const identified = await answerInteractionStep(
+        app,
+        browser,
+        { type: stepUrn('identifier'), login_hint: email },
+        send
+      );
+      expect(identified.statusCode, identified.body).toBe(200);
+      await vi.waitFor(() => expect(codes).toHaveLength(1), { timeout: 5_000 });
+      options.secrets?.add(codes[0]);
+      const coded = await answerInteractionStep(
+        app,
+        browser,
+        { type: stepUrn('email_code'), otp: codes[0] },
+        send
+      );
+      expect(coded.statusCode, coded.body).toBe(200);
+      const next = coded.json<InteractionAnswerResult>();
+      if (next.result !== 'step' || next.interaction.step !== stepUrn('new_password')) return coded;
+      return await answerInteractionStep(
+        app,
+        browser,
+        { type: stepUrn('new_password'), new_password: REGISTERED_PASSWORD },
+        send
+      );
+    } finally {
+      emailService.sendEngineMail = original;
+    }
+  }
+
+  /** The password account of `email`. */
+  async function accountOf(app: FastifyInstance, email: string): Promise<string> {
+    const credential = await app.repositories.userCredentials.findByRealmProviderSub(
+      await defaultRealmId(app),
+      'password',
+      email
+    );
+    if (credential === undefined) throw new Error(`no account of ${email}`);
+    return credential.userId;
+  }
+
   it('records a sign-in with its realm, the user as actor and subject, and the request', async () => {
     await withDeployment(async (app) => {
       const email = 'events-sign-in@example.test';
@@ -299,12 +428,19 @@ describe('user events go to the event store (real containers)', () => {
       expect(signIn.actor).not.toHaveProperty('delegationChain');
 
       // A refused sign-in is an event too, with no typed address in it.
-      const refused = await app.inject({
-        method: 'POST',
-        url: '/auth/login',
-        payload: { email: 'nobody@example.test', password: 'Wrong-Password-1234!' },
+      const jar = new CookieJar();
+      const opened = await app.inject({ method: 'GET', url: '/device' });
+      jar.absorb(opened.headers['set-cookie']);
+      const refused = await answerPasswordSignIn(
+        app,
+        { jar, interactionId: interactionIdOf(opened, 'the device page') },
+        'nobody@example.test',
+        'Wrong-Password-1234!'
+      );
+      expect(refused.json()).toMatchObject({
+        result: 'step',
+        interaction: { error: 'invalid_credentials' },
       });
-      expect(refused.statusCode).toBe(401);
       const failures = await eventsOfType(app, 'urn:qauth:event:user.sign_in_failed:v1-rc.0');
       expect(failures).toHaveLength(1);
       expect(failures[0]).toMatchObject({
@@ -466,8 +602,11 @@ describe('user events go to the event store (real containers)', () => {
 
   it('records a registration with its account, and a registration that rolls back with none', async () => {
     await withDeployment(async (app) => {
+      await allowRegistration(app);
       const email = 'events-register@example.test';
-      const userId = await registerPasswordAccount(app, email);
+      const done = await registerOnHostedPages(app, email);
+      expect(done.json(), done.body).toMatchObject({ result: 'redirect' });
+      const userId = await accountOf(app, email);
 
       const registered = await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0');
       expect(registered).toHaveLength(1);
@@ -475,17 +614,17 @@ describe('user events go to the event store (real containers)', () => {
         realm: await defaultRealmId(app),
         actor: { type: 'user', id: userId },
         subject: { type: 'user', id: userId },
+        client: { id: REGISTERING_CLIENT_ID },
         data: { method: 'password' },
       });
 
-      // The address is taken: the credential insert fails and the transaction
-      // rolls back, with no account and no event.
-      const again = await app.inject({
-        method: 'POST',
-        url: '/auth/register',
-        payload: { email, password: E2E_PASSWORD },
+      // The address is taken: its owner is sent to sign in, with no second
+      // account and no event.
+      const again = await registerOnHostedPages(app, email);
+      expect(again.json()).toMatchObject({
+        result: 'step',
+        interaction: { step: stepUrn('password') },
       });
-      expect(again.statusCode).toBe(202);
       expect(await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0')).toHaveLength(1);
 
       // The event write itself fails: the account rolls back with it, so an
@@ -501,12 +640,8 @@ describe('user events go to the event store (real containers)', () => {
         const { rows: before } = await app.dbPool.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM users`
         );
-        const refused = await app.inject({
-          method: 'POST',
-          url: '/auth/register',
-          payload: { email: 'events-register-rollback@example.test', password: E2E_PASSWORD },
-        });
-        expect(refused.statusCode).toBe(500);
+        const refused = await registerOnHostedPages(app, 'events-register-rollback@example.test');
+        expect(refused.statusCode, refused.body).toBe(500);
         const { rows: after } = await app.dbPool.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM users`
         );
@@ -529,12 +664,13 @@ describe('user events go to the event store (real containers)', () => {
     await withDeployment(async (app) => {
       // `parseEvent` refuses a token-shaped value anywhere in an event. Kept,
       // such a header would fail the registration's event, and so the
-      // registration, only when the address is free: a 500 against a 202.
-      const headers = { 'user-agent': 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln' };
-      const payload = { email: 'events-token-agent@example.test', password: E2E_PASSWORD };
-      const free = await app.inject({ method: 'POST', url: '/auth/register', headers, payload });
-      const taken = await app.inject({ method: 'POST', url: '/auth/register', headers, payload });
-      expect([free.statusCode, taken.statusCode]).toEqual([202, 202]);
+      // registration.
+      await allowRegistration(app);
+      const done = await registerOnHostedPages(app, 'events-token-agent@example.test', {
+        headers: { 'user-agent': 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln' },
+      });
+      expect(done.statusCode, done.body).toBe(200);
+      expect(done.json()).toMatchObject({ result: 'redirect' });
 
       const registered = await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0');
       expect(registered).toHaveLength(1);
@@ -558,8 +694,7 @@ describe('user events go to the event store (real containers)', () => {
       });
       const tokens = await codeFlowTokens(app, jar, appClient, secrets);
 
-      // userinfo, a refresh, a revocation, a refused sign-in on the hosted
-      // pages, one on the JSON API, and a sign-out.
+      // userinfo, a refresh, a refused sign-in, a registration and a sign-out.
       const userinfo = await app.inject({
         method: 'GET',
         url: '/oauth/userinfo',
@@ -612,22 +747,29 @@ describe('user events go to the event store (real containers)', () => {
       });
       secrets.add('Not-The-Password-99!');
 
-      const apiLogin = await app.inject({
-        method: 'POST',
-        url: '/auth/login',
-        payload: { email, password: E2E_PASSWORD },
+      await allowRegistration(app);
+      const registered = await registerOnHostedPages(app, 'events-run-new@example.test', {
+        secrets,
       });
-      expect(apiLogin.statusCode).toBe(200);
-      const apiTokens = apiLogin.json() as { access_token: string; refresh_token?: string };
-      secrets.add(apiTokens.access_token);
-      if (apiTokens.refresh_token) secrets.add(apiTokens.refresh_token);
+      expect(registered.json(), registered.body).toMatchObject({ result: 'redirect' });
 
-      const logout = await app.inject({
+      // "Sign out everywhere", as the account console's backend asks for it.
+      const accountToken = await app.jwtUtils.signAccessToken(
+        { id: await defaultRealmId(app) },
+        {
+          sub: userId,
+          clientId: 'account-console',
+          aud: API_FAMILY_AUDIENCES.account,
+          scope: API_FAMILY_SCOPES.account.write,
+        }
+      );
+      secrets.add(accountToken);
+      const signedOut = await app.inject({
         method: 'POST',
-        url: '/auth/logout',
-        headers: { authorization: `Bearer ${apiTokens.access_token}` },
+        url: '/account/v1-rc.1/sessions/end-all',
+        headers: { authorization: `Bearer ${accountToken}` },
       });
-      expect(logout.statusCode).toBe(200);
+      expect(signedOut.statusCode, signedOut.body).toBe(204);
 
       const types = new Set((await storedEvents(app)).map((event) => event.type));
       for (const type of [

@@ -1,17 +1,22 @@
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
+  CookieJar,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   provisionRealmKeys,
+  registerPasswordAccount,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { type SmtpFixture, startSmtpFixture } from '../testing/smtp-fixture';
@@ -56,6 +61,7 @@ function encodedForms(password: string, user: string): string[] {
   ];
 }
 
+const HOST_A = 'auth.example.com';
 const HOST_B = 'beta.example.com';
 
 /** The mail keys these tests set; the harness clears SMTP_* and RESEND_* itself. */
@@ -151,17 +157,43 @@ describe('each realm sends through its own mail transport (#529)', () => {
     return server.app;
   }
 
-  /** Register `email` at `host`, from an address of its own (3 registrations an hour per address). */
-  async function register(app: FastifyInstance, email: string, host?: string): Promise<void> {
+  /**
+   * Have the realm at `host` mail `email` a code: the hosted sign-in of an
+   * account whose address nobody proved, which asks for the mailed code after
+   * the password. It comes from an address of its own, so no send cap or rate
+   * limit of one address counts two.
+   */
+  async function requestMail(
+    app: FastifyInstance,
+    email: string,
+    host: string = HOST_A
+  ): Promise<void> {
+    await registerPasswordAccount(app, email, E2E_PASSWORD, { host, emailVerified: false });
     nextAddress += 1;
-    const response = await app.inject({
-      method: 'POST',
-      url: '/auth/register',
-      remoteAddress: `198.51.100.${nextAddress}`,
-      ...(host === undefined ? {} : { headers: { host } }),
-      payload: { email, password: E2E_PASSWORD },
+    const remoteAddress = `198.51.100.${nextAddress}`;
+    const send: NonNullable<Parameters<typeof answerPasswordSignIn>[4]> = async (jar, options) => {
+      const response = await app.inject({
+        ...options,
+        remoteAddress,
+        headers: { ...options.headers, host, origin: `https://${host}` },
+      });
+      jar.absorb(response.headers['set-cookie']);
+      return response;
+    };
+    const jar = new CookieJar();
+    const opened = await send(jar, { method: 'GET', url: '/device' });
+    const response = await answerPasswordSignIn(
+      app,
+      { jar, interactionId: interactionIdOf(opened, 'the device page') },
+      email,
+      E2E_PASSWORD,
+      send
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({
+      result: 'step',
+      interaction: { step: stepUrn('email_code') },
     });
-    expect(response.statusCode, response.body).toBe(202);
   }
 
   /** A second realm on `HOST_B` with its own keys, and its smtp transport set to `fixture`. */
@@ -213,8 +245,8 @@ describe('each realm sends through its own mail transport (#529)', () => {
     const app = await boot(smtpEnvironment(serverA, PASSWORD_A));
     await realmB(app, serverB, PASSWORD_B);
 
-    await register(app, 'alice@example.com');
-    await register(app, 'bob@example.com', HOST_B);
+    await requestMail(app, 'alice@example.com');
+    await requestMail(app, 'bob@example.com', HOST_B);
 
     const [toA] = await serverA.waitForMessages(1);
     const [toB] = await serverB.waitForMessages(1);
@@ -235,7 +267,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
     const serverB = await smtpFixture();
     const app = await boot(smtpEnvironment(serverA, PASSWORD_A));
     const realm = await realmB(app, serverB, PASSWORD_B);
-    await register(app, 'bob@example.com', HOST_B);
+    await requestMail(app, 'bob@example.com', HOST_B);
     await serverB.waitForMessages(1);
 
     // A new password: the next mail signs in with it.
@@ -245,7 +277,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
       { mail: { smtp: { password: PASSWORD_B_ROTATED } } },
       { expectedVersion: before?.version ?? 0 }
     );
-    await register(app, 'carol@example.com', HOST_B);
+    await requestMail(app, 'carol@example.com', HOST_B);
     await serverB.waitForMessages(2);
     expect(serverB.logins.map((login) => login.password)).toEqual([PASSWORD_B, PASSWORD_B_ROTATED]);
 
@@ -257,7 +289,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
       { mail: { smtp: { port: serverA.port, password: PASSWORD_B_ROTATED } } },
       { expectedVersion: moved?.version ?? 0 }
     );
-    await register(app, 'dave@example.com', HOST_B);
+    await requestMail(app, 'dave@example.com', HOST_B);
     const atA = await serverA.waitForMessages(1);
     expect(atA.map((message) => message.to)).toEqual([['dave@example.com']]);
     expect(serverA.logins.at(-1)).toEqual({
@@ -273,7 +305,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
     const serverB = await smtpFixture();
     const app = await boot(smtpEnvironment(serverA, PASSWORD_A));
     const realm = await realmB(app, serverB, PASSWORD_B);
-    await register(app, 'alice@example.com');
+    await requestMail(app, 'alice@example.com');
     await serverA.waitForMessages(1);
 
     const { rows: secrets } = await database().dbPool.query<{
@@ -351,8 +383,8 @@ describe('each realm sends through its own mail transport (#529)', () => {
       )
     ).rejects.toMatchObject({ issues: [expect.objectContaining({ path: 'mail.smtp.host' })] });
     // ...and the environment's, filled at boot, is refused when it connects:
-    // the registration still answers, and no mail reaches the relay.
-    await register(app, 'henry@example.com');
+    // the sign-in still answers, and no mail reaches the relay.
+    await requestMail(app, 'henry@example.com');
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(serverA.messages).toEqual([]);
     expect(serverA.logins).toEqual([]);
@@ -369,7 +401,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
     ).toEqual([
       expect.objectContaining({ level: 50, host: '127.0.0.1', variable: ['SMTP_ALLOW_PLAINTEXT'] }),
     ]);
-    await register(strictApp, 'iris@example.com');
+    await requestMail(strictApp, 'iris@example.com');
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(serverA.logins).toEqual([]);
   });
@@ -381,7 +413,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
     const realm = await firstApp.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('no default realm');
     expect(await firstApp.realmSecretStore?.isSet(realm.id, 'mail.smtp.password')).toBe(true);
-    await register(firstApp, 'dana@example.com');
+    await requestMail(firstApp, 'dana@example.com');
     await serverA.waitForMessages(1);
     expect(serverA.logins.at(-1)?.password).toBe(PASSWORD_A);
     const seeded = await database().dbPool.query(
@@ -421,7 +453,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
     expect(JSON.stringify(second)).not.toContain(LATER_ENVIRONMENT_PASSWORD);
 
     // And the mail still goes out with the stored password.
-    await register(secondApp, 'erin@example.com');
+    await requestMail(secondApp, 'erin@example.com');
     await serverA.waitForMessages(2);
     expect(serverA.logins.at(-1)?.password).toBe(PASSWORD_A);
   });
@@ -448,7 +480,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
       { name: 'mail.resend.apiKey', set: false },
       { name: 'mail.smtp.password', set: true },
     ]);
-    await register(secondApp, 'frank@example.com');
+    await requestMail(secondApp, 'frank@example.com');
     await serverA.waitForMessages(1);
     expect(serverA.logins).toEqual([{ user: 'mailer-a', password: PASSWORD_A, accepted: true }]);
   });
@@ -480,7 +512,7 @@ describe('each realm sends through its own mail transport (#529)', () => {
     // No warning or error names it: it was seeded, not skipped.
     expect(lines.filter((line) => line.realm === 'beta')).toEqual([]);
 
-    await register(secondApp, 'grace@example.com', HOST_B);
+    await requestMail(secondApp, 'grace@example.com', HOST_B);
     const [message] = await serverA.waitForMessages(1);
     expect(message?.to).toEqual(['grace@example.com']);
     expect(serverA.logins.at(-1)).toEqual({

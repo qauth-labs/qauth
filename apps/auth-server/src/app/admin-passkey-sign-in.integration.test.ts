@@ -91,7 +91,6 @@ describe('admin sign-in with a passkey (#623, real containers)', () => {
     consoleKey = await clientAssertionKey();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      REGISTRATION_RATE_LIMIT: '10000',
       WEBAUTHN_ENABLED: 'true',
       // An admin token is issued only with a DPoP proof (#520).
       DPOP_ENABLED: 'true',

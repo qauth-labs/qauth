@@ -21,14 +21,18 @@ import {
 } from '../testing/database-users';
 import {
   allowConsentStep,
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootAuthServerOptions,
   type BootedAuthServer,
+  CookieJar,
+  developerPortalToken,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
@@ -302,12 +306,11 @@ describe('each service role on a database user of its own (#498)', () => {
     });
     const clientCredentials = { client_id: CLIENT_ID, client_secret: CLIENT_SECRET };
 
-    // api registers the account and verifies its address (api + signer: the
-    // mail's sender reads the realm's sealed settings through the signer).
-    await registerPasswordAccount(role('api+signer'), EMAIL);
+    // web writes the account, with the rows a hosted registration writes.
+    const web = role('web+signer');
+    await registerPasswordAccount(web, EMAIL);
 
     // web signs the person in, asks for consent and issues the code.
-    const web = role('web+signer');
     const jar = await signInWithPassword(web, EMAIL, E2E_PASSWORD);
     const pkce = pkcePair();
     const authorize = await web.inject({
@@ -411,13 +414,21 @@ describe('each service role on a database user of its own (#498)', () => {
 
   it('refuses a wrong password, and registers a client on api alone, on its own user', async () => {
     // The failure ladder keys its counts with the realm's cookie key, which
-    // a process without the signer cannot read yet (#497): api + signer.
-    const login = await role('api+signer').inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email: EMAIL, password: 'not-the-password-of-this-account' },
+    // a process without the signer cannot read yet (#497): web + signer.
+    const web = role('web+signer');
+    const jar = new CookieJar();
+    const opened = await web.inject({ method: 'GET', url: '/device' });
+    jar.absorb(opened.headers['set-cookie']);
+    const refused = await answerPasswordSignIn(
+      web,
+      { jar, interactionId: interactionIdOf(opened, 'the device page') },
+      EMAIL,
+      'not-the-password-of-this-account'
+    );
+    expect(refused.json()).toMatchObject({
+      result: 'step',
+      interaction: { error: 'invalid_credentials' },
     });
-    expect(login.statusCode, login.body).toBe(401);
 
     const api = role('api');
 
@@ -438,16 +449,10 @@ describe('each service role on a database user of its own (#498)', () => {
   it('serves the developer and account APIs on api alone, on its own user', async () => {
     if (!fixture) throw new Error('no fixture');
     const realm = await defaultRealm();
-    // Signing in mints a token, which needs the signer.
     const email = 'developer@example.test';
-    const userId = await registerPasswordAccount(role('api+signer'), email);
-    const login = await role('api+signer').inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    const portal = json<{ access_token: string }>(login).access_token;
+    const userId = await registerPasswordAccount(role('web+signer'), email);
+    // The developer portal's token, signed on api + signer.
+    const portal = await developerPortalToken(role('api+signer'), userId);
 
     const api = role('api');
     const call = (
@@ -845,18 +850,38 @@ describe('each service role on a database user of its own (#498)', () => {
       }),
     });
     expect(token.statusCode, token.body).toBe(503);
-    // The legacy login's failure ladder needs the realm's cookie key.
-    const login = await role('api').inject({
+    // The failure ladder, which the password change counts on, needs a key
+    // derived from the realm's cookie key.
+    const userId = await registerPasswordAccount(role('web+signer'), 'no-signer@example.test');
+    const freshlySignedIn = await fixture.app.jwtUtils.signAccessToken(
+      { id: realm.id },
+      {
+        sub: userId,
+        clientId: 'account-console',
+        aud: API_FAMILY_AUDIENCES.account,
+        scope: `${API_FAMILY_SCOPES.account.read} ${API_FAMILY_SCOPES.account.write}`,
+        authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
+        amr: ['pwd'],
+      }
+    );
+    const changed = await role('api').inject({
       method: 'POST',
-      url: '/auth/login',
-      payload: { email: EMAIL, password: 'not-the-password-of-this-account' },
+      url: `${ACCOUNT}/password/change`,
+      headers: { authorization: `Bearer ${freshlySignedIn}` },
+      payload: { currentPassword: E2E_PASSWORD, newPassword: 'Copper-Heron-Lattice-Orchard-81' },
     });
-    expect(login.statusCode, login.body).toBe(503);
+    expect(changed.statusCode, changed.body).toBe(503);
 
     const web = role('web');
-    // The emailed verification link's page signs a CSRF cookie with that key too.
-    const page = await web.inject({ method: 'GET', url: `/auth/verify?token=${'a'.repeat(64)}` });
-    expect(page.statusCode, page.body).toBe(503);
+    // A session cookie is checked with the realm's cookie key too: one that
+    // cannot be checked is not answered as an invalid one.
+    const jar = await signInWithPassword(role('web+signer'), 'no-signer@example.test');
+    const unchecked = await web.inject({
+      method: 'GET',
+      url: '/consents',
+      headers: { cookie: jar.header() as string },
+    });
+    expect(unchecked.statusCode, unchecked.body).toBe(503);
     expect((await web.inject({ method: 'GET', url: '/consents' })).statusCode).toBe(401);
     expectNoPermissionError();
   });

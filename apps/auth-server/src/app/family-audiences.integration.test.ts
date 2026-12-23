@@ -7,7 +7,7 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   decodeJwtClaims,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -543,15 +543,9 @@ describe('one audience per API family and a guard for each (#509, real container
   });
 
   describe("the developer portal's token", () => {
-    async function signInPortal(email: string): Promise<{ userId: string; token: string }> {
+    async function portalUser(email: string): Promise<{ userId: string; token: string }> {
       const userId = await registerPasswordAccount(app(), email);
-      const response = await app().inject({
-        method: 'POST',
-        url: '/auth/login',
-        payload: { email, password: E2E_PASSWORD },
-      });
-      expect(response.statusCode).toBe(200);
-      return { userId, token: response.json<{ access_token: string }>().access_token };
+      return { userId, token: await developerPortalToken(app(), userId) };
     }
 
     async function systemClientAudience(): Promise<unknown> {
@@ -564,34 +558,26 @@ describe('one audience per API family and a guard for each (#509, real container
     // Expand, then contract (ADR-018 §5): #509 accepted the developer
     // audience, and #524 mints it.
     it('carries the developer audience, which the system client row lists', async () => {
-      const { userId, token } = await signInPortal('portal-now@example.com');
+      const { userId, token } = await portalUser('portal-now@example.com');
       expect(decodeJwtClaims(token)).toMatchObject({
         aud: API_FAMILY_AUDIENCES.developer,
         client_id: 'system',
         sub: userId,
       });
-      expect(await systemClientAudience()).toEqual([[API_FAMILY_AUDIENCES.developer]]);
 
       const clients = await call('/api/clients', token);
       expect(clients.statusCode).toBe(200);
       expect(clients.json()).toMatchObject({ clients: [] });
+      // The management API's first call creates the system client.
+      expect(await systemClientAudience()).toEqual([[API_FAMILY_AUDIENCES.developer]]);
       expect((await call('/developer/v1-rc.0/consents', token)).statusCode).toBe(200);
       expect((await call('/oauth/userinfo', token)).json()).toEqual({ sub: userId });
       expect((await call(probePath('developer'), token)).statusCode).toBe(200);
       expect((await call(probePath('account'), token)).statusCode).toBe(401);
-
-      // A sign-out through it ends the session.
-      const logout = await app().inject({
-        method: 'POST',
-        url: '/auth/logout',
-        headers: { authorization: `Bearer ${token}` },
-      });
-      expect(logout.statusCode).toBe(200);
-      expect(logout.json()).toMatchObject({ success: true });
     });
 
-    it('of before #524, with the system client id as audience, is refused everywhere but at sign-out', async () => {
-      const { userId } = await signInPortal('portal-before@example.com');
+    it('of before #524, with the system client id as audience, is refused everywhere', async () => {
+      const { userId } = await portalUser('portal-before@example.com');
       const before = await app().jwtUtils.signAccessToken(
         { id: await realmId() },
         { sub: userId, clientId: 'system', aud: 'system' }
@@ -600,15 +586,6 @@ describe('one audience per API family and a guard for each (#509, real container
       for (const path of ['/api/clients', probePath('developer')]) {
         expect((await call(path, before)).statusCode, path).toBe(401);
       }
-      // For this release a live one still signs out, so a developer whose
-      // portal session began before the upgrade keeps no tokens (ADR-018 §5).
-      // Remove with the grace in the next release.
-      const logout = await app().inject({
-        method: 'POST',
-        url: '/auth/logout',
-        headers: { authorization: `Bearer ${before}` },
-      });
-      expect(logout.statusCode).toBe(200);
     });
   });
 

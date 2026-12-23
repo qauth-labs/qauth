@@ -16,6 +16,7 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { SIGNER_LISTENER, SIGNER_SERVICE } from '../testing/service-role-env';
+import { SESSION_COOKIE } from '../testing/session-cookie-value';
 import { SERVICE_ROLE_NAMES } from './service-roles';
 
 /**
@@ -204,8 +205,9 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
 
 /**
  * The routes removed since: the metrics moved to the internal listener
- * (#500), the account API replaced the old consent routes (#691), and the
- * ceremony app serves every page under `/ui/` (#709).
+ * (#500), the account API replaced the old consent routes (#691), the
+ * ceremony app serves every page under `/ui/` (#709), and the hosted pages
+ * replaced the password routes under `/auth/` (#711).
  */
 const DEFAULT_ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'GET /metrics',
@@ -218,6 +220,13 @@ const DEFAULT_ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'POST /ui/consent',
   'POST /ui/login',
   'POST /ui/verify',
+  'GET /auth/verify',
+  'POST /auth/login',
+  'POST /auth/logout',
+  'POST /auth/register',
+  'POST /auth/resend-verification',
+  'POST /auth/verify',
+  'POST /auth/verify/form',
 ]);
 
 /**
@@ -343,13 +352,17 @@ describe('service roles (#495)', () => {
     // A browser route runs with the plugins and repositories web loads.
     const consents = await app.inject({ method: 'GET', url: '/consents' });
     expect(consents.statusCode).toBe(401);
-    // A page that sets a signed cookie needs the realm's cookie key (#493),
-    // which a process without the signer gets from the signer service, not
-    // built yet (#497): it fails closed, and sets no cookie signed with
-    // anything else.
-    const page = await app.inject({ method: 'GET', url: `/auth/verify?token=${'a'.repeat(64)}` });
-    expect(page.statusCode).toBe(503);
-    expect(page.headers['set-cookie']).toBeUndefined();
+    // A session cookie is checked with the realm's cookie key (#493), which a
+    // process without the signer gets from the signer service (#497). With
+    // none reachable it fails closed: the cookie is not answered as an
+    // invalid one, and none is set.
+    const unchecked = await app.inject({
+      method: 'GET',
+      url: '/consents',
+      headers: { cookie: `${SESSION_COOKIE}=cookie-key.payload.${'a'.repeat(43)}` },
+    });
+    expect(unchecked.statusCode, unchecked.body).toBe(503);
+    expect(unchecked.headers['set-cookie']).toBeUndefined();
   });
 
   it.each(['all', ...SERVICE_ROLE_NAMES])(

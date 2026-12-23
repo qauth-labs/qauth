@@ -98,8 +98,6 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
-        // Each case registers its own account from one address.
-        REGISTRATION_RATE_LIMIT: '10000',
       },
       {
         // Imported from the module registry the booted app loaded (the

@@ -7,7 +7,6 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   decodeJwtClaims,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -286,13 +285,12 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
 
   /**
    * The user's refresh token of one kind, with its times in epoch ms: the
-   * native app's first (the code exchange's) or rotated one, or the one the
-   * legacy `/auth/login` gave the system client.
+   * native app's first (the code exchange's) or rotated one.
    */
   async function refreshRow(
     app: FastifyInstance,
     userId: string,
-    kind: 'exchanged' | 'rotated' | 'signed-in'
+    kind: 'exchanged' | 'rotated'
   ): Promise<{ familyCreatedAt: number; expiresAt: number }> {
     const { rows } = await app.dbPool.query<{
       client_id: string;
@@ -305,10 +303,9 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
        WHERE r.user_id = $1`,
       [userId]
     );
-    const matching = rows.filter((row) =>
-      kind === 'signed-in'
-        ? row.client_id !== NATIVE_ID
-        : row.client_id === NATIVE_ID && (row.previous_token_hash !== null) === (kind === 'rotated')
+    const matching = rows.filter(
+      (row) =>
+        row.client_id === NATIVE_ID && (row.previous_token_hash !== null) === (kind === 'rotated')
     );
     expect(matching, kind).toHaveLength(1);
     return {
@@ -378,7 +375,7 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     expect(signedLifetime(productionInBeta.claims)).toBe(SEEDED.access);
   });
 
-  it("gives a refresh token the realm's refresh lifetime: at the code exchange, at each rotation, and at /auth/login", async () => {
+  it("gives a refresh token the realm's refresh lifetime: at the code exchange and at each rotation", async () => {
     const app = server();
     const defaultId = await realmIdOf(app, E2E_REALM_NAME);
     await updatePolicies(app, defaultId, { tokens: { refreshTokenLifespanSeconds: 3_600 } });
@@ -405,19 +402,6 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     const rotatedAccess = refreshed.json<{ access_token: string; expires_in: number }>();
     expect(rotatedAccess.expires_in).toBe(SEEDED.access);
     expect(signedLifetime(decodeJwtClaims(rotatedAccess.access_token))).toBe(SEEDED.access);
-
-    // The legacy sign-in starts a family of its own, under the same lifetimes.
-    const login = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email: 'lifetime-owner@example.test', password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    const loginBody = login.json<{ access_token: string; expires_in: number }>();
-    expect(loginBody.expires_in).toBe(SEEDED.access);
-    expect(signedLifetime(decodeJwtClaims(loginBody.access_token))).toBe(SEEDED.access);
-    const signedIn = await refreshRow(app, userId, 'signed-in');
-    expect(signedIn.expiresAt - signedIn.familyCreatedAt).toBe(3_600_000);
   });
 
   it("signs an ID token with the realm's access lifetime", async () => {

@@ -11,7 +11,7 @@ import {
   type BootedAuthServer,
   CookieJar,
   decodeJwtClaims,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -34,7 +34,8 @@ import { sessionIdOfCookie } from '../testing/session-cookie-value';
  * the session, the exchange signs its id into the ID token as `sid`, and the
  * session records the client in `session_clients`, the registry back-channel
  * logout will read. The access token, the introspection response and the
- * refresh row never carry it. The headless Bearer hand-off, which gave a code
+ * refresh row never carry it. That a sign-out deletes the session's registry
+ * rows is `end-session.integration.test.ts`'s. The headless Bearer hand-off, which gave a code
  * with no browser session, is retired (#524): a request with only a Bearer
  * token signs in first and gets no code.
  *
@@ -348,13 +349,7 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     const app = server();
     const userId = await registerPasswordAccount(app, 'headless@example.test');
     await seedClient(app, [userId]);
-    const login = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email: 'headless@example.test', password: E2E_PASSWORD },
-    });
-    expect(login.statusCode).toBe(200);
-    const bearer = login.json<{ access_token: string }>().access_token;
+    const bearer = await developerPortalToken(app, userId);
 
     const response = await app.inject({
       method: 'GET',
@@ -394,33 +389,5 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
 
     expect(await codeSession(app, grant.code)).toBeNull();
     expect(await registryOf(app, sid)).toEqual([]);
-  });
-
-  it('deletes the session’s registry rows when the user signs out', async () => {
-    const app = server();
-    const userId = await registerPasswordAccount(app, 'leaving@example.test');
-    const clientRowId = await seedClient(app, [userId]);
-    const jar = await signInWithPassword(app, 'leaving@example.test');
-    const sid = cookieSessionId(jar);
-    await browserCodeFlow(app, jar);
-    expect(await registryOf(app, sid)).toEqual([{ oauth_client_id: clientRowId }]);
-
-    const login = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email: 'leaving@example.test', password: E2E_PASSWORD },
-    });
-    const logout = await app.inject({
-      method: 'POST',
-      url: '/auth/logout',
-      headers: { authorization: `Bearer ${login.json<{ access_token: string }>().access_token}` },
-    });
-    expect(logout.statusCode).toBe(200);
-
-    expect(await registryOf(app, sid)).toEqual([]);
-    const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
-    expect(await app.repositories.sessions.findById(realm?.id as string, sid)).toMatchObject({
-      revokedReason: 'sign_out_everywhere',
-    });
   });
 });

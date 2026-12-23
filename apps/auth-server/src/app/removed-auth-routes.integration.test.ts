@@ -97,7 +97,7 @@ describe('the removed password routes (#711, real containers)', () => {
     const client = await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: CLIENT_ID,
-      clientSecretHash: null,
+      clientSecretHash: 'unused-public-client',
       tokenEndpointAuthMethod: 'none',
       name: 'Removed routes app',
       redirectUris: [REDIRECT_URI],

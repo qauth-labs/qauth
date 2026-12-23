@@ -229,9 +229,7 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     return bootAuthServer(
       {
         ...baseEnvironment(infra, jwt),
-        // Each test registers its account and runs several authorization
-        // requests from one address.
-        REGISTRATION_RATE_LIMIT: '10000',
+        // Each test runs several authorization requests from one address.
         AUTHORIZE_RATE_LIMIT: '10000',
         AUTHORIZE_RATE_LIMIT_LENIENT: '10000',
         ...extra,

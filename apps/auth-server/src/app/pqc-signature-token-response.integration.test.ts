@@ -33,7 +33,7 @@ import {
  * With hybrid signing on, each body that hands out an access token carries
  * `access_token_pqc_signature`, its detached ML-DSA-87 signature: the token
  * endpoint for the client credentials, authorization code, refresh token and
- * token exchange (RFC 8693) grants, and `/auth/login`. Each signature
+ * token exchange (RFC 8693) grants. Each signature
  * verifies over its own access token with the ML-DSA-87 key the realm's JWKS
  * publishes under the token's `pqc_kid`, is the one the reference endpoint
  * serves for the token, and is set in no cookie, URL or other header. The ID
@@ -80,18 +80,17 @@ const AGENT: TestClient = {
   redirectUri: 'https://agent.example.com/callback',
 };
 
-/** The grants and the route whose answers hand out an access token. */
+/** The grants whose answers hand out an access token. */
 const ANSWERED_BY = [
   'client_credentials',
   'authorization_code',
   'refresh_token',
   'token-exchange',
-  '/auth/login',
 ] as const;
 
 type AnsweredBy = (typeof ANSWERED_BY)[number];
 
-/** Each answer that hands out an access token, by the grant or route that gave it. */
+/** Each answer that hands out an access token, by the grant that gave it. */
 type Answers = Readonly<Record<AnsweredBy, LightMyRequestResponse>>;
 
 describe('the token response carries the access token signature beside it (#1233)', () => {
@@ -240,7 +239,7 @@ describe('the token response carries the access token signature beside it (#1233
 
   /**
    * A new user signs in, consents to the app and the agent, and every grant
-   * and route that hands out an access token answers once.
+   * that hands out an access token answers once.
    */
   async function answers(email: string): Promise<Answers> {
     const realm = await realmId();
@@ -284,18 +283,11 @@ describe('the token response carries the access token signature beside it (#1233
       scope: 'notes:read',
     });
 
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-
     return {
       client_credentials: clientCredentials,
       authorization_code: authorizationCode,
       refresh_token: refreshed,
       'token-exchange': exchanged,
-      '/auth/login': login,
     };
   }
 

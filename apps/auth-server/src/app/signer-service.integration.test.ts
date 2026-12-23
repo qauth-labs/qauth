@@ -11,7 +11,6 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -32,6 +31,7 @@ import {
   writeTlsFiles,
 } from '../testing/internal-pki';
 import { METRICS_PEER } from '../testing/service-role-env';
+import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
 import { createInternalClient, InternalClientError } from './internal/client';
 
 /**
@@ -375,12 +375,10 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
   });
 
   it('answers 503 to token issuance while the signer is stopped, keeps the JWKS, userinfo and introspection, and recovers when it is back', async () => {
-    // A person registers and verifies the address on api (its failure ladder
-    // keyed with a key the signer derives from the cookie key, which api may
-    // not hold), signs in on web (its cookies signed with the cookie key from
-    // the signer) and the api role redeems the code: all through the signer.
+    // A person signs in on web (its cookies signed with the cookie key from
+    // the signer) and the api role redeems the code: both through the signer.
     const web = app('web');
-    await registerPasswordAccount(app('api'), EMAIL);
+    const userId = await registerPasswordAccount(app('api'), EMAIL);
     const jar = await signInWithPassword(web, EMAIL);
     const pkce = pkcePair();
     const authorize = await web.inject({
@@ -419,7 +417,10 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
       }),
     });
     expect(redeemed.statusCode, redeemed.body).toBe(200);
-    const accessToken = redeemed.json<{ access_token: string }>().access_token;
+    const { access_token: accessToken, id_token: idToken } = redeemed.json<{
+      access_token: string;
+      id_token: string;
+    }>();
     const jwksBefore = (await api.inject({ method: 'GET', url: '/.well-known/jwks.json' })).json();
 
     // Stop the signer.
@@ -457,24 +458,40 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     const secrets = await app('web').signer.getCookieSecrets('web', realm.id);
     expect(secrets.current.secret.length).toBeGreaterThanOrEqual(32);
 
-    // api signs the person in and out: the login's failure ladder through a
-    // derived key, and the browser's session cookie checked by the signer,
-    // so the logout clears it.
-    const login = await api.inject({
+    // The password change on api counts on the failure ladder, keyed with a key
+    // the signer derives from the cookie key, which api may not hold.
+    const accountToken = await api.jwtUtils.signAccessToken(
+      { id: realm.id },
+      {
+        sub: userId,
+        clientId: 'account-console',
+        aud: API_FAMILY_AUDIENCES.account,
+        scope: `${API_FAMILY_SCOPES.account.read} ${API_FAMILY_SCOPES.account.write}`,
+        authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
+        amr: ['pwd'],
+      }
+    );
+    const changed = await api.inject({
       method: 'POST',
-      url: '/auth/login',
-      payload: { email: EMAIL, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    const logout = await api.inject({
-      method: 'POST',
-      url: '/auth/logout',
-      headers: {
-        authorization: `Bearer ${login.json<{ access_token: string }>().access_token}`,
-        cookie: jar.header() as string,
+      url: '/account/v1-rc.1/password/change',
+      headers: { authorization: `Bearer ${accountToken}` },
+      payload: {
+        currentPassword: 'not-the-password-of-this-account',
+        newPassword: 'Copper-Heron-Lattice-Orchard-81',
       },
     });
-    expect(logout.statusCode, logout.body).toBe(200);
+    expect(changed.statusCode, changed.body).toBe(400);
+    expect(changed.json()).toMatchObject({ code: 'invalid_current_password' });
+    expect(await api.redis.keys('sign-in-ladder:*:password')).toHaveLength(1);
+
+    // web signs the person out: the browser's session cookie is checked with
+    // the signer's cookie key, so the logout clears it.
+    const logout = await web.inject({
+      method: 'GET',
+      url: `/oauth/end-session?${form({ id_token_hint: idToken })}`,
+      headers: { cookie: jar.header() as string },
+    });
+    expect(logout.statusCode, logout.body).toBe(303);
     expect(String(logout.headers['set-cookie'])).toMatch(/__Host-qauth_session=;[^,]*Max-Age=0/);
   }, 120_000);
 });
