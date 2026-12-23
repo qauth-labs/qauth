@@ -150,7 +150,7 @@ actions:
   RefreshToken.rotate:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the presented token is revoked and its successor stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3039
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3046
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]

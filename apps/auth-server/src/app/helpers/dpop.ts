@@ -1,7 +1,11 @@
 import { DpopProofError, type DpopRejectionReason } from '@qauth-labs/fastify-plugin-dpop';
 import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
-import { InvalidDpopProofError, JWTInvalidError } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import {
+  InvalidDpopProofError,
+  JWTInvalidError,
+  UseDpopNonceError,
+} from '@qauth-labs/shared-errors';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { withEventReason } from './user-events';
 
@@ -23,8 +27,25 @@ export function dpopEventReason(reason: DpopRejectionReason): string {
 }
 
 /**
+ * What a refused proof is answered with at an endpoint that authenticates a
+ * client: `use_dpop_nonce` with the nonce to use (RFC 9449 §8), or
+ * `invalid_dpop_proof` (§5). Both are 400, and neither says which check
+ * failed.
+ */
+export function dpopRefusalError(
+  refusal: DpopProofError
+): InvalidDpopProofError | UseDpopNonceError {
+  return refusal.error === 'use_dpop_nonce' && refusal.nonce !== undefined
+    ? new UseDpopNonceError(refusal.nonce)
+    : new InvalidDpopProofError();
+}
+
+/**
  * Check the `DPoP` proof of a token request (RFC 9449 §5) and return the
  * thumbprint of its key, the `cnf.jkt` of the tokens the request is issued.
+ * The authorization challenge endpoint checks a round's proof with it too
+ * (FiPA §9.5.1, #716), and binds the round's code and `auth_session` to the
+ * key.
  *
  * A proof is checked when the request carries a `DPoP` header, and required
  * when the client is registered with `dpop_bound_access_tokens` (§5.2): such a
@@ -32,23 +53,34 @@ export function dpopEventReason(reason: DpopRejectionReason): string {
  * always while DPoP is off, there is nothing to check and the tokens are
  * Bearer tokens.
  *
+ * A proof from a `native_backend` client must carry a nonce of its realm
+ * (RFC 9449 §8, #716): one without, or with an old one, is refused with
+ * `use_dpop_nonce`, and one that passes sets the next nonce on `reply`, as the
+ * `DPoP-Nonce` header of whatever the request is answered (§8.2). Every other
+ * client's proof is checked without a nonce, and such a client is handed none,
+ * so §11.3's downgrade cannot happen.
+ *
  * At the token endpoint the proof carries no `ath` and is checked against no
  * expected key: a code or refresh token bound to a key is compared with the
  * returned thumbprint by its grant handler.
  *
  * @throws DpopProofError when the proof fails a check (the caller answers
- *   `invalid_dpop_proof`, §5)
+ *   {@link dpopRefusalError})
  */
 export async function verifyTokenRequestProof(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  client: { dpopBoundAccessTokens?: boolean }
+  reply: Pick<FastifyReply, 'header'>,
+  client: { dpopBoundAccessTokens?: boolean; firstPartyProfile?: string | null }
 ): Promise<string | undefined> {
   if (!fastify.dpop) return undefined;
   if (request.headers.dpop === undefined && client.dpopBoundAccessTokens !== true) {
     return undefined;
   }
-  const { thumbprint } = await fastify.dpop.verifyRequest(request);
+  const { thumbprint, nextNonce } = await fastify.dpop.verifyRequest(request, {
+    requireNonce: client.firstPartyProfile === 'native_backend',
+  });
+  if (nextNonce !== undefined) reply.header('DPoP-Nonce', nextNonce);
   return thumbprint;
 }
 

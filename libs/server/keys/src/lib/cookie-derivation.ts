@@ -11,10 +11,11 @@ import { hkdfSync } from 'node:crypto';
  * - **A derived key** (`getCookieDerivedKey`): HKDF-SHA-256 (RFC 5869) of the
  *   realm's active cookie secret, with no salt and a label of
  *   {@link COOKIE_DERIVED_KEY_LABELS} as its `info`, 32 bytes. The failure
- *   ladder's identifier and end-user IP digests and the emailed code's digest
- *   are HMACs under such keys, so every process of a realm keys an account
- *   the same way, while the derived key makes no cookie: HKDF is one-way, and
- *   a cookie's MAC is made with the secret itself.
+ *   ladder's identifier and end-user IP digests, the emailed code's digest and
+ *   the realm's DPoP nonces are HMACs under such keys, so every process of a
+ *   realm keys an account the same way and takes the nonces of the others,
+ *   while the derived key makes no cookie: HKDF is one-way, and a cookie's MAC
+ *   is made with the secret itself.
  * - **A cookie's MAC, checked** (`verifyCookieMac`): the signer computes it
  *   over {@link cookieMacInput} and compares it in constant time, so the role
  *   learns whether a cookie is the realm's without the key that made it.
@@ -31,6 +32,8 @@ export const COOKIE_DERIVED_KEY_LABELS = Object.freeze([
   'urn:qauth:key-use:end-user-ip-hmac:v1-rc.0',
   // An emailed code's keyed HMAC, as the sign-in transaction holds it.
   'urn:qauth:key-use:email-code-hmac:v1-rc.0',
+  // The realm's DPoP nonces (RFC 9449 §8, #716): each is an HMAC of its period.
+  'urn:qauth:key-use:dpop-nonce-hmac:v1-rc.0',
 ] as const);
 
 /** A label of {@link COOKIE_DERIVED_KEY_LABELS}. */

@@ -124,7 +124,7 @@ states:
       CLAIMS:
         target: listingMappers
         say: 'a grant decided its own claims, or userinfo verified its token'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1683
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1690
 
   listingMappers:
     title: Read the mappers of the client and of the granted scopes
@@ -145,7 +145,7 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:520
+        source: apps/auth-server/src/app/plugins/error-handler.ts:521
 
   readingAccount:
     title: Read what the mappers need, and nothing more
@@ -163,7 +163,7 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the database or the realm policy store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:520
+        source: apps/auth-server/src/app/plugins/error-handler.ts:521
 
   checkingMapper:
     title: Check the stored mapper again
@@ -218,7 +218,7 @@ states:
       - guard: "grant in ['exchange', 'jwtBearer', 'userinfo']"
         target: nothing_added
         say: 'this grant adds no audience'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3593
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3600
       - guard: "resourceFit == 'resourceNamed'"
         target: nothing_added
         say: 'the token is for the resources its request named, which the consent named too'
@@ -240,7 +240,7 @@ states:
   claims_added:
     type: final
     title: Issue the token with the mapped claim
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1718
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1725
 
   server_error.store:
     type: final
@@ -248,12 +248,12 @@ states:
     description: >-
       Nothing was signed yet, so nothing is issued: the grant's code, device code or refresh token is not spent.
       The error handler answers 500 in the endpoint's own form.
-    source: apps/auth-server/src/app/plugins/error-handler.ts:520
+    source: apps/auth-server/src/app/plugins/error-handler.ts:521
 
   audience_added:
     type: final
     title: Issue the access token with the resource in its audience
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1690
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1697
 
 assertions:
   - id: a-failing-mapper-adds-nothing

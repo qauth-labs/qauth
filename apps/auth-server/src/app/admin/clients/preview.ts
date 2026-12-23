@@ -7,9 +7,9 @@ import {
 import type { PreviewedChange } from '../change-preview';
 import {
   applyClientPatch,
-  changedClientFields,
   classificationOfClientChange,
-  directionOfClientField,
+  directionOfClientChange,
+  reviewedClientFields,
 } from './fields';
 import { CLIENT_OPERATION_IDS } from './operations';
 import type { AdminClient } from './representation';
@@ -21,12 +21,13 @@ import type { AdminClient } from './representation';
  * the shape every preview answers (`AdminChangePreview`, #589).
  *
  * - The changes are the fields the patched client (`applyClientPatch`)
- *   holds differently, in the order of the field table.
+ *   holds differently, in the order of the field table, and DPoP where a
+ *   client becomes `native_backend` without it (`declinesDpopDefault`).
  * - Each change needs what the update's rules give it
  *   (`classificationOfClientChange`): its entry of the table, a scope that
  *   widens what `client_credentials` issues, and any change of a client that
  *   holds an admin scope. It moves the way its entry says
- *   (`directionOfClientField`).
+ *   (`directionOfClientChange`).
  * - The patch as a whole needs what the pipeline would classify it as:
  *   `classifyRequest` over the registry's `clients.update`, its `classify`
  *   and fail-closed rules included, against the version read.
@@ -87,11 +88,11 @@ export function previewClientPatch(
   );
   return {
     classification,
-    changes: changedClientFields(state, client).map((name) => ({
+    changes: reviewedClientFields(state, client).map((name) => ({
       path: name,
       before: state[name],
       after: client[name],
-      direction: directionOfClientField(name, state[name], client[name]),
+      direction: directionOfClientChange(name, state, client),
       classification: classificationOfClientChange(name, state, client),
       secret: false,
       environmentBound: isEnvironmentBound(name, state[name], client[name]),

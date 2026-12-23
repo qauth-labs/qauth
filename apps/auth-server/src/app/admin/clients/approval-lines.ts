@@ -1,7 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { RenderedField } from '../../helpers/admin-operations';
-import { CLIENT_FIELDS, type ClientFieldName, type ClientFieldProblem } from './fields';
+import {
+  CLIENT_FIELDS,
+  type ClientFieldName,
+  type ClientFieldProblem,
+  declinesDpopDefault,
+  reviewedClientFields,
+} from './fields';
 import type { AdminClient } from './representation';
 
 /**
@@ -125,7 +131,9 @@ function presenceLine(name: ClientFieldName, before: unknown, after: unknown): R
  * The lines of a change from `state` to `client`, after `headerLines` lines
  * that name the client: each changed field in the order of the field table;
  * a list as the entries it removes and adds, a key set as its keys, any
- * other field beside the value it replaces.
+ * other field beside the value it replaces. A client that becomes
+ * `native_backend` without the DPoP that profile has by default says so, even
+ * where the stored value stays `false` (`declinesDpopDefault`).
  */
 export function clientChangeLines(
   state: AdminClient,
@@ -133,11 +141,17 @@ export function clientChangeLines(
   headerLines: number
 ): ClientChangeLines {
   const lines = new LineCollector();
-  for (const name of Object.keys(CLIENT_FIELDS) as ClientFieldName[]) {
-    if (CLIENT_FIELDS[name].class === 'read-only') continue;
+  for (const name of reviewedClientFields(state, client)) {
     const before = state[name];
     const after = client[name];
-    if (isDeepStrictEqual(before, after)) continue;
+    if (name === 'dpopBoundAccessTokens' && declinesDpopDefault(state, client)) {
+      lines.add(name, {
+        label: name,
+        before: shownValue(before),
+        value: `${shownValue(after)}: off, though a native_backend client has it on by default`,
+      });
+      continue;
+    }
     if (LIST_FIELDS.has(name) || name === 'jwks') {
       const entries = name === 'jwks' ? keysOf : listOf;
       const label = name === 'jwks' ? 'jwks key' : name;

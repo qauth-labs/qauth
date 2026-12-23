@@ -21,6 +21,7 @@ import {
   TooManyRequestsError,
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
+  UseDpopNonceError,
 } from '@qauth-labs/shared-errors';
 import {
   type EventDataOf,
@@ -226,6 +227,7 @@ const OAUTH_CODE_ERRORS = [
   InvalidTargetError,
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
+  UseDpopNonceError,
 ] as const;
 
 /** A `snake_case` code, the form an event's `error` and `reason` take. */

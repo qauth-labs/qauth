@@ -1,9 +1,11 @@
 import { normalizeIP } from '@fastify/rate-limit';
+import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
 import {
   INTERACTION_TYPES_SUPPORTED_MAX_BYTES,
   readInteractionTypesSupported,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
+  InvalidDpopProofError,
   InvalidRequestError,
   TemporarilyUnavailableError,
   UnauthorizedClientError,
@@ -43,6 +45,7 @@ import { type OAuthClientLike, withoutClientAuthenticationReason } from '../../h
 import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { isCimdClient } from '../../helpers/client-kind';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
+import { dpopRefusalError, verifyTokenRequestProof } from '../../helpers/dpop';
 import { type EndUserIpRefusal, readEndUserIp } from '../../helpers/end-user-ip';
 import { resolveEnvironmentPolicy } from '../../helpers/environment-policy';
 import { type FirstPartyGateRefusal, firstPartyGateRefusal } from '../../helpers/first-party-gate';
@@ -76,9 +79,10 @@ export { firstPartyGateRefusal } from '../../helpers/first-party-gate';
  * users, never a browser. Every request, in this order:
  *
  * 1. Refused with 400 `invalid_request`, and audited, when it carries
- *    `Origin` or `Sec-Fetch-Site` (a browser sent it, ADR-017 Decision 1), a
- *    `DPoP` or `OAuth-Client-Attestation` header (the endpoint cannot bind
- *    either yet, Decision 3) or a body that is not
+ *    `Origin` or `Sec-Fetch-Site` (a browser sent it, ADR-017 Decision 1), an
+ *    `OAuth-Client-Attestation` header (the endpoint cannot bind it yet,
+ *    Decision 3), a `DPoP` header while `DPOP_ENABLED` is off (nothing could
+ *    be bound to its key) or a body that is not
  *    `application/x-www-form-urlencoded` (FiPA §5.1): all three before the
  *    body is read. Then a repeated parameter, the same way. The body is at
  *    most 16 KiB (413 beyond) and `client_assertion` at most 8192 characters;
@@ -105,6 +109,14 @@ export { firstPartyGateRefusal } from '../../helpers/first-party-gate';
  *    authorization-request parameter: they are frozen at round 0
  *    (Decision 3). One that does is refused with 400 `invalid_request`,
  *    audited, before its handle is taken, so the transaction stays live.
+ *    Then, while `DPOP_ENABLED` is on, the round's DPoP proof (FiPA §9.5.1,
+ *    #716): required of a client whose tokens are DPoP-bound, the default of
+ *    `native_backend`, and checked whenever one comes. It carries a nonce of
+ *    the realm: one without, or with an old one, is 400 `use_dpop_nonce` with
+ *    `DPoP-Nonce`, and every answer past a proof that passes carries the next
+ *    nonce. Any other refused proof is 400 `invalid_dpop_proof`, and a
+ *    failure of the proof store 503. All are audited, and leave the
+ *    transaction live.
  * 7. The `auth_session` of a later round (Decision 6, #647): it is taken
  *    once, only by the client it is bound to (`helpers/auth-session.ts`). A handle QAuth does not hold, one bound
  *    to another client (whose transaction lives on), one used already (a
@@ -113,12 +125,17 @@ export { firstPartyGateRefusal } from '../../helpers/first-party-gate';
  *    `invalid_session`, audited by reason. A round from another end-user
  *    address than the round before is audited, and goes on. A failure of
  *    the store is 503 `temporarily_unavailable`, audited (Decision 7, fail
- *    closed).
+ *    closed). A transaction whose round 0 proved a DPoP key is bound to it
+ *    (FiPA §9.6.1): a round without a proof, or with one of another key, is
+ *    400 `invalid_dpop_proof`, audited, and takes nothing. One started
+ *    without a proof is bound to none, so a round that brings one is 400
+ *    `invalid_session`: the client starts again with its proof.
  * 8. One round of the sign-in engine (#665,
  *    `helpers/authorization-challenge-round.ts`): round 0 reads and freezes
  *    the authorization request and the client's `interaction_types_supported`
  *    and may carry an eager answer; a later round answers a step the last
- *    403 offered. The answer is the code (200), the next step (403
+ *    403 offered. The answer is the code (200), bound to the DPoP key the
+ *    round proved, the next step (403
  *    `insufficient_authorization` with a new `auth_session`), a browser (403
  *    `redirect_to_web`), a throttle (429 with `Retry-After`), a store outage
  *    (503), or a refusal with its own code (ADR-017 Decision 3's status
@@ -140,12 +157,12 @@ export const AUTHORIZE_CHALLENGE_BODY_LIMIT = 16 * 1024;
 const BROWSER_HEADERS = ['origin', 'sec-fetch-site'] as const;
 
 /**
- * The headers of proofs the endpoint cannot bind yet: a `DPoP` proof until
- * the code and the `auth_session` are bound to its key (ADR-017 phase F3),
- * and the attestation headers until attested clients (phase F4), so no
- * client believes its code is bound when it is not (ADR-017 Decision 3).
+ * The headers of proofs the endpoint cannot bind yet, the attestation headers
+ * until attested clients (ADR-017 phase F4), so no client believes its code is
+ * bound when it is not (Decision 3). A `DPoP` header is one of them while
+ * `DPOP_ENABLED` is off.
  */
-const UNBINDABLE_HEADERS = ['dpop', 'oauth-client-attestation', 'oauth-client-attestation-pop'];
+const UNBINDABLE_HEADERS = ['oauth-client-attestation', 'oauth-client-attestation-pop'];
 
 /** The only media type of a request body (FiPA §5.1). */
 const FORM_MEDIA_TYPE = 'application/x-www-form-urlencoded';
@@ -273,12 +290,17 @@ type RequestRefusalReason =
   | EndUserIpRefusal
   | 'frozen_parameter'
   | 'unsupported_parameter'
-  | 'session_store_unavailable';
+  | 'dpop_missing_proof'
+  | 'dpop_proof_refused'
+  | 'dpop_key_mismatch'
+  | 'dpop_nonce_required'
+  | 'session_store_unavailable'
+  | 'sign_in_unavailable';
 
 /**
- * Authorization-request parameters the endpoint cannot honour: `dpop_jkt`
- * until it binds codes to a DPoP key (F3), and a request object, by value or
- * by reference, which it does not read.
+ * Authorization-request parameters the endpoint does not honour: `dpop_jkt`,
+ * since the round's `DPoP` proof names the key and proves it (FiPA §9.5.1),
+ * and a request object, by value or by reference, which it does not read.
  */
 const UNSUPPORTED_PARAMETERS = ['dpop_jkt', 'request', 'request_uri'] as const;
 
@@ -508,7 +530,7 @@ export default async function (fastify: FastifyInstance) {
       bodyLimit: AUTHORIZE_CHALLENGE_BODY_LIMIT,
       schema: {
         description:
-          "Experimental (ADR-017): the authorization challenge endpoint of OAuth 2.0 for First-Party Applications, for an operator-flagged native_backend client, server to server. Every request carries client authentication; a private_key_jwt assertion lives at most 60 seconds, carries iat and names the end user's address in qauth_end_user_ip. Round 0 carries the authorization request and the steps the client can render (interaction_types_supported), and may answer the first step eagerly; each later round presents the auth_session of the round before and answers the step it offered. The answer is 200 with authorization_code, 403 insufficient_authorization with the next step and a new auth_session, 403 redirect_to_web for what only a browser can do, 429 with Retry-After for a throttle, or an OAuth error. Registered only while FIRST_PARTY_LOGIN_ENABLED is on.",
+          "Experimental (ADR-017): the authorization challenge endpoint of OAuth 2.0 for First-Party Applications, for an operator-flagged native_backend client, server to server. Every request carries client authentication; a private_key_jwt assertion lives at most 60 seconds, carries iat and names the end user's address in qauth_end_user_ip. While DPOP_ENABLED is on, a DPoP-bound client, the default for native_backend, also sends a DPoP proof with a nonce of the realm in every request; the code and the auth_session are bound to its key, a refused proof is answered invalid_dpop_proof, and one without a current nonce use_dpop_nonce with the DPoP-Nonce header. Round 0 carries the authorization request and the steps the client can render (interaction_types_supported), and may answer the first step eagerly; each later round presents the auth_session of the round before and answers the step it offered. The answer is 200 with authorization_code, 403 insufficient_authorization with the next step and a new auth_session, 403 redirect_to_web for what only a browser can do, 429 with Retry-After for a throttle, or an OAuth error. Registered only while FIRST_PARTY_LOGIN_ENABLED is on.",
         tags: ['OAuth', 'First-party login'],
         'x-qauth-stability': 'experimental',
         'x-qauth-errors': [400, 401, 403, 429, 503],
@@ -549,7 +571,8 @@ export default async function (fastify: FastifyInstance) {
         if (BROWSER_HEADERS.some((header) => request.headers[header] !== undefined)) {
           await refuseRequest(request, realm, 'browser_origin', new InvalidRequestError());
         }
-        if (UNBINDABLE_HEADERS.some((header) => request.headers[header] !== undefined)) {
+        const unbindable = fastify.dpop ? UNBINDABLE_HEADERS : ['dpop', ...UNBINDABLE_HEADERS];
+        if (unbindable.some((header) => request.headers[header] !== undefined)) {
           await refuseRequest(request, realm, 'unsupported_header', new InvalidRequestError());
         }
         if (!isFormRequest(request)) {
@@ -653,9 +676,10 @@ export default async function (fastify: FastifyInstance) {
         });
       }
 
-      // 6. No parameter the endpoint cannot honour, on any round: a client
-      //    must not believe its code bound to a DPoP key, or its request
-      //    taken from a request object, when it is not (ADR-017 Decision 3).
+      // 6. No parameter the endpoint does not honour, on any round: a client
+      //    must not believe its code bound to the key `dpop_jkt` names, or its
+      //    request taken from a request object, when it is not (ADR-017
+      //    Decision 3).
       //    Then a later round carries no authorization-request parameter:
       //    both refused before its handle is taken, so the transaction stays
       //    live.
@@ -672,8 +696,44 @@ export default async function (fastify: FastifyInstance) {
         });
       }
 
+      //    The round's DPoP proof (FiPA §9.5.1, #716), before the handle is
+      //    taken too: a client told to use a nonce, or to send another proof,
+      //    sends the same handle again.
+      let dpopJkt: string | undefined;
+      try {
+        dpopJkt = await verifyTokenRequestProof(fastify, request, reply, client);
+      } catch (err) {
+        const who = { clientId: client.clientId, endUserIp: endUser.ip };
+        if (!(err instanceof DpopProofError) || err.reason === 'replay-store-unavailable') {
+          // Fail closed (ADR-017 Decision 7): the signer whose key the nonces
+          // are made with, or the store of the used proofs, cannot answer.
+          request.log.error({ err }, 'A DPoP proof could not be checked');
+          return refuseRequest(
+            request,
+            realm,
+            'sign_in_unavailable',
+            new TemporarilyUnavailableError(STORE_RETRY_SECONDS, { reason: 'sign_in_unavailable' }),
+            who
+          );
+        }
+        // Which check failed goes to the operator's log, never to the wire: it
+        // would help tune a forged proof.
+        request.log.warn({ reason: err.reason }, 'authorization challenge: DPoP proof refused');
+        return refuseRequest(
+          request,
+          realm,
+          err.error === 'use_dpop_nonce'
+            ? 'dpop_nonce_required'
+            : err.reason === 'missing-proof'
+              ? 'dpop_missing_proof'
+              : 'dpop_proof_refused',
+          dpopRefusalError(err),
+          who
+        );
+      }
+
       // 7. The auth_session of a later round (ADR-017 Decision 6): taken
-      //    once, by the client it is bound to.
+      //    once, by the client it is bound to, with the DPoP key it is bound to.
       let taken: AuthSessionState | null = null;
       if (body.auth_session !== undefined) {
         const audited = { realmId: realm.id, clientId: client.clientId, actor: 'client' as const };
@@ -687,6 +747,7 @@ export default async function (fastify: FastifyInstance) {
               clientId: client.clientId,
               handle: body.auth_session,
               endUserIp: endUser.ip,
+              ...(dpopJkt === undefined ? {} : { dpopJkt }),
             },
             request.log
           );
@@ -705,11 +766,22 @@ export default async function (fastify: FastifyInstance) {
           );
         }
         if (!take.taken) {
+          const { reason } = take;
+          // The session is bound to a DPoP key and the round did not prove it
+          // (FiPA §9.6.1). With DPoP switched off since, no proof can be
+          // checked: the session is refused instead, and the client starts
+          // again.
+          if (reason === 'dpop_key_mismatch' || (reason === 'dpop_missing_proof' && fastify.dpop)) {
+            return refuseRequest(request, realm, reason, new InvalidDpopProofError(), {
+              clientId: client.clientId,
+              endUserIp: endUser.ip,
+            });
+          }
           await emitUserEvent(
             request,
             'urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0',
             {
-              reason: take.reason,
+              reason: reason === 'dpop_missing_proof' ? 'dpop_disabled' : reason,
               ...(take.transactionId === undefined ? {} : { transactionId: take.transactionId }),
               ...addresses,
             },
@@ -750,6 +822,7 @@ export default async function (fastify: FastifyInstance) {
         environment,
         receivedAt: startTime,
         taken,
+        dpopJkt: dpopJkt ?? null,
       });
       count(request, answer.outcome, answer.step);
       if (answer.retryAfter !== undefined) {

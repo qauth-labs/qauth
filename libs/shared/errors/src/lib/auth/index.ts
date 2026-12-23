@@ -18,4 +18,5 @@ export * from './token-already-used.error';
 export * from './token-expired.error';
 export * from './unauthorized-client.error';
 export * from './unsupported-grant-type.error';
+export * from './use-dpop-nonce.error';
 export * from './weak-password.error';

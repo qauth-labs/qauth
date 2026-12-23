@@ -170,7 +170,7 @@
     {
       "clientId": "consent-native",
       "name": "Consent replay native app backend",
-      "description": "The consent graph's native_backend first-party client (ADR-017 Decision 9): its every request counts as prompt=login. Replay fixture: never seed it into a deployment that serves real users.",
+      "description": "The consent graph's native_backend first-party client (ADR-017 Decision 9): its every request counts as prompt=login. DPoP is switched off for it, so a replay needs no proof. Replay fixture: never seed it into a deployment that serves real users.",
       "redirectUris": ["https://consent-native.example/callback"],
       "postLogoutRedirectUris": [],
       "backchannelLogoutUri": null,

@@ -1090,11 +1090,28 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
    * fields `resolveFirstPartyProfile` reads, so the caller names only a
    * client whose profile resolves. Never called with a value from a request.
    */
-  findPkceWaivingClients(limit: number, tx?: DbClient): Promise<PkceWaivingClient[]>;
+  findPkceWaivingClients(limit: number, tx?: DbClient): Promise<NativeBackendClient[]>;
+
+  /**
+   * The `native_backend` clients whose access tokens are not DPoP-bound
+   * (ADR-017 Decision 10, question 24; #716), for the boot warning that names
+   * each: those with `dpop_bound_access_tokens` false, or every one while
+   * `dpopEnabled` (`DPOP_ENABLED`) is false, since no client is DPoP-bound
+   * then. Every realm's, in realm name then client id order, at most `limit`
+   * of them, with the fields `resolveFirstPartyProfile` reads. Never called
+   * with a value from a request.
+   */
+  findBearerNativeBackendClients(
+    options: { readonly dpopEnabled: boolean; readonly limit: number },
+    tx?: DbClient
+  ): Promise<NativeBackendClient[]>;
 }
 
-/** A client {@link OAuthClientsRepository.findPkceWaivingClients} found. */
-export interface PkceWaivingClient {
+/**
+ * A client {@link OAuthClientsRepository.findPkceWaivingClients} or
+ * {@link OAuthClientsRepository.findBearerNativeBackendClients} found.
+ */
+export interface NativeBackendClient {
   realmName: string;
   clientId: string;
   firstPartyProfile: string | null;

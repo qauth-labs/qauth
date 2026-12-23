@@ -807,8 +807,14 @@ export const oauthClients = pgTable(
      * `DPoP` proof is refused with `invalid_dpop_proof`, whatever the grant.
      * While it is off, no client is DPoP-bound and the column is not read.
      *
+     * On by default for a `native_backend` client (ADR-017 question 24, #716):
+     * the manifest, an import and the admin API write `true` unless the operator
+     * says otherwise, and the boot names each such client left `false`. The
+     * column's own default is every other client's.
+     *
      * OPERATOR-SET, NOT SELF-ASSERTED, like `max_agent_mode`: only the
-     * `db:seed-oauth-clients` manifest writes it. Dynamic registration, CIMD
+     * `db:seed-oauth-clients` manifest, an import and the admin API (a security
+     * operation to switch off) write it. Dynamic registration, CIMD
      * materialisation and `/api/clients` never name it, so their clients keep
      * the `false` default, and `UpdateOAuthClient` excludes it. A client that
      * could clear it could ask for bearer tokens its operator meant to refuse.

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/authorize_challenge.request_rejected.v1-rc.0.json",
   "title": "urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0",
-  "description": "The authorize_challenge.request_rejected event, v1-rc.0. The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).",
+  "description": "The authorize_challenge.request_rejected event, v1-rc.0. The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its DPoP proof was missing, not valid or of another key than its `auth_session` is bound to (`invalid_dpop_proof`) or carried no current nonce (`use_dpop_nonce`), its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).",
   "type": "object",
   "properties": {
     "id": {
@@ -155,7 +155,7 @@
         },
         "reason": {
           "type": "string",
-          "description": "Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `unsupported_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `resource_not_approved`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.",
+          "description": "Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `unsupported_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), its DPoP proof (`dpop_missing_proof`, `dpop_proof_refused`, `dpop_key_mismatch`, `dpop_nonce_required`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `resource_not_approved`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.",
           "x-extensible-enum": [
             "browser_origin",
             "unsupported_header",
@@ -190,7 +190,11 @@
             "audience_algorithm_conflict",
             "reserved_audience_not_listed",
             "sign_in_unavailable",
-            "resource_not_approved"
+            "resource_not_approved",
+            "dpop_missing_proof",
+            "dpop_proof_refused",
+            "dpop_key_mismatch",
+            "dpop_nonce_required"
           ]
         },
         "ipSource": {

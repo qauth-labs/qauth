@@ -330,7 +330,7 @@ states:
   validation_error.body:
     type: final
     title: Refuse a body the schema does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:269
+    source: apps/auth-server/src/app/plugins/error-handler.ts:270
     response:
       status: 400
       body:

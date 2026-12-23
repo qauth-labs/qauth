@@ -2,11 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  logPkceWaivingClients,
-  PKCE_WAIVER_CLIENTS_NAMED,
-  PKCE_WAIVER_WAIT_MS,
-  pkceWaiverWarning,
-} from './pkce-waiver-warning';
+  NATIVE_BACKEND_CLIENTS_NAMED,
+  NATIVE_BACKEND_WARNING_WAIT_MS,
+} from './native-backend-boot-warning';
+import { logPkceWaivingClients, pkceWaiverWarning } from './pkce-waiver-warning';
 
 type PkceWaivingClient = Awaited<
   ReturnType<FastifyInstance['repositories']['oauthClients']['findPkceWaivingClients']>
@@ -51,7 +50,7 @@ describe('logPkceWaivingClients (ADR-017 Decision 2, #664)', () => {
     await done;
 
     // One more than it names, to know whether there are more.
-    expect(findPkceWaivingClients).toHaveBeenCalledWith(PKCE_WAIVER_CLIENTS_NAMED + 1);
+    expect(findPkceWaivingClients).toHaveBeenCalledWith(NATIVE_BACKEND_CLIENTS_NAMED + 1);
     expect(warn.mock.calls).toEqual([
       [
         { realm: 'master', clientId: 'notes-backend' },
@@ -90,15 +89,15 @@ describe('logPkceWaivingClients (ADR-017 Decision 2, #664)', () => {
   });
 
   it('says there are more when the read found more than it names', async () => {
-    const clients = Array.from({ length: PKCE_WAIVER_CLIENTS_NAMED + 1 }, (_, index) =>
+    const clients = Array.from({ length: NATIVE_BACKEND_CLIENTS_NAMED + 1 }, (_, index) =>
       waiving(`client-${String(index).padStart(3, '0')}`)
     );
     const { done, warn } = run(clients);
     await done;
-    expect(warn).toHaveBeenCalledTimes(PKCE_WAIVER_CLIENTS_NAMED + 1);
+    expect(warn).toHaveBeenCalledTimes(NATIVE_BACKEND_CLIENTS_NAMED + 1);
     expect(warn.mock.calls.at(-1)).toEqual([
-      { named: PKCE_WAIVER_CLIENTS_NAMED },
-      `more clients have pkce_required false than the ${PKCE_WAIVER_CLIENTS_NAMED} the boot read and named`,
+      { named: NATIVE_BACKEND_CLIENTS_NAMED },
+      `more clients have pkce_required false than the ${NATIVE_BACKEND_CLIENTS_NAMED} the boot read and named`,
     ]);
   });
 
@@ -137,11 +136,11 @@ describe('logPkceWaivingClients (ADR-017 Decision 2, #664)', () => {
   it('stops waiting for a read that hangs, such as on a migration’s lock, and lets the boot go on', async () => {
     vi.useFakeTimers();
     const { done, warn } = run(new Promise<never>(() => undefined));
-    await vi.advanceTimersByTimeAsync(PKCE_WAIVER_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(NATIVE_BACKEND_WARNING_WAIT_MS);
     await expect(done).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledExactlyOnceWith(
-      { waitedMs: PKCE_WAIVER_WAIT_MS },
-      `the boot's check of which clients have pkce_required false did not finish within ${PKCE_WAIVER_WAIT_MS} ms`
+      { waitedMs: NATIVE_BACKEND_WARNING_WAIT_MS },
+      `the boot's check of which clients have pkce_required false did not finish within ${NATIVE_BACKEND_WARNING_WAIT_MS} ms`
     );
   });
 });

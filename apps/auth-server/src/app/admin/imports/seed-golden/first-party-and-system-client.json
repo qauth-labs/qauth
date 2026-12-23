@@ -24,7 +24,7 @@
       "jwks": null,
       "jwksUri": "https://notes.example.com/.well-known/jwks.json",
       "webauthnAllowedOrigins": [],
-      "dpopBoundAccessTokens": false,
+      "dpopBoundAccessTokens": true,
       "verifiedDomain": null,
       "firstPartyProfile": "native_backend",
       "firstPartyPolicy": {

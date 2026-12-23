@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 
 import { SsfRequestError } from '@qauth-labs/fastify-plugin-ssf';
 import * as sharedErrors from '@qauth-labs/shared-errors';
-import { InvalidDpopProofError } from '@qauth-labs/shared-errors';
+import { InvalidDpopProofError, UseDpopNonceError } from '@qauth-labs/shared-errors';
 
 import { ApprovalRequiredError } from '../helpers/approval-required';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
@@ -41,6 +41,8 @@ function instanceOf(errorClass: ErrorClass): Error {
     // route meets it at a resource, where it is a 401 (RFC 9449 §7.1).
     return new InvalidDpopProofError(undefined, { atResource: true });
   }
+  // Always thrown with the nonce to answer (RFC 9449 §8).
+  if (errorClass === UseDpopNonceError) return new UseDpopNonceError('a-nonce');
   return new (errorClass as new () => Error)();
 }
 

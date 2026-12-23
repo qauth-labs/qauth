@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/authorize_challenge.session_rejected.v1-rc.0.json",
   "title": "urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0",
-  "description": "The authorize_challenge.session_rejected event, v1-rc.0. The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, or the sign-in ended the transaction. The handle itself is never recorded.",
+  "description": "The authorize_challenge.session_rejected event, v1-rc.0. The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, the sign-in ended the transaction, or its binding to a DPoP key does not fit the round. The handle itself is never recorded.",
   "type": "object",
   "properties": {
     "id": {
@@ -148,7 +148,7 @@
       "properties": {
         "reason": {
           "type": "string",
-          "description": "`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch` or `transaction_ended`. The set may grow in a minor release.",
+          "description": "`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch`, `transaction_ended`, `dpop_not_bound` or `dpop_disabled`. The set may grow in a minor release.",
           "x-extensible-enum": [
             "unknown",
             "client_mismatch",
@@ -157,7 +157,9 @@
             "rounds_exhausted",
             "failures_exhausted",
             "subject_mismatch",
-            "transaction_ended"
+            "transaction_ended",
+            "dpop_not_bound",
+            "dpop_disabled"
           ]
         },
         "transactionId": {

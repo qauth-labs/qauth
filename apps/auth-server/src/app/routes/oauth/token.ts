@@ -16,9 +16,10 @@ import {
   TemporarilyUnavailableError,
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
+  UseDpopNonceError,
 } from '@qauth-labs/shared-errors';
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
@@ -76,7 +77,7 @@ import {
 } from '../../helpers/device-authorization';
 import { DeviceGrantError } from '../../helpers/device-grant-error';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
-import { dpopEventReason, verifyTokenRequestProof } from '../../helpers/dpop';
+import { dpopEventReason, dpopRefusalError, verifyTokenRequestProof } from '../../helpers/dpop';
 import { resolveEmailClaimsForScopes } from '../../helpers/email-claims';
 import {
   type EnvironmentPolicy,
@@ -386,6 +387,7 @@ export default async function (fastify: FastifyInstance) {
           const responseBody = await handleWorkloadTokenExchange(
             fastify,
             request as FastifyRequest,
+            reply,
             realm,
             body as TokenExchangeTokenExchangeBody
           );
@@ -485,11 +487,15 @@ export default async function (fastify: FastifyInstance) {
         // client with a wrong secret never reaches the replay store (a public
         // client proves nothing but its `client_id`). While DPoP is off no
         // header is read and every access token is a Bearer token, as before.
+        // A `native_backend` client's proof must also carry a nonce of the
+        // realm (§8, #716): one without is answered `use_dpop_nonce` with a
+        // fresh one, before the grant is read, so its code is not spent.
         let dpopThumbprint: string | undefined;
         try {
           dpopThumbprint = await verifyTokenRequestProof(
             fastify,
             request as FastifyRequest,
+            reply,
             client
           );
         } catch (err) {
@@ -506,12 +512,12 @@ export default async function (fastify: FastifyInstance) {
             TOKEN_REQUEST_FAILED,
             {
               grantType: body.grant_type,
-              error: 'invalid_dpop_proof',
+              error: err.error,
               reason: dpopEventReason(err.reason),
             },
             { realmId: realm.id, clientId: client.clientId, actor: 'client' }
           );
-          throw new InvalidDpopProofError();
+          throw dpopRefusalError(err);
         }
 
         // ADR-008 §5/§7 (#197): resolve the effective environment policy ONCE,
@@ -634,6 +640,7 @@ export default async function (fastify: FastifyInstance) {
           error instanceof UnsupportedGrantTypeError ||
           error instanceof UnauthorizedClientError ||
           error instanceof InvalidDpopProofError ||
+          error instanceof UseDpopNonceError ||
           error instanceof TemporarilyUnavailableError ||
           error instanceof DeviceGrantError
         ) {
@@ -3710,6 +3717,7 @@ function isWorkloadTokenExchange(
 async function handleWorkloadTokenExchange(
   fastify: FastifyInstance,
   request: FastifyRequest,
+  reply: Pick<FastifyReply, 'header'>,
   realm: RealmRow,
   body: TokenExchangeTokenExchangeBody
 ): Promise<TokenExchangeResponse> {
@@ -3748,7 +3756,7 @@ async function handleWorkloadTokenExchange(
   }
   let dpopThumbprint: string | undefined;
   try {
-    dpopThumbprint = await verifyTokenRequestProof(fastify, request, {
+    dpopThumbprint = await verifyTokenRequestProof(fastify, request, reply, {
       dpopBoundAccessTokens: true,
     });
   } catch (err) {
@@ -3757,8 +3765,8 @@ async function handleWorkloadTokenExchange(
       { reqId: request.id, grantType: body.grant_type, reason: err.reason },
       'token endpoint: DPoP proof refused'
     );
-    await refuse('invalid_dpop_proof', dpopEventReason(err.reason));
-    throw new InvalidDpopProofError();
+    await refuse(err.error, dpopEventReason(err.reason));
+    throw dpopRefusalError(err);
   }
   if (dpopThumbprint === undefined) {
     // Unreachable while DPoP is on: a proof is required above.

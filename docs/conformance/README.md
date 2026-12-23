@@ -368,10 +368,9 @@ The rows cover what the endpoint owes: client authentication on every request
 (§4.1), the first-party gate (§5), `response_type` and a matching `client_id`
 (§5.1), the error answers and their 403s (§5.2, §5.2.2.1), no `request_uri` in
 `redirect_to_web` (§5.2.2.1.1), the `auth_session` handle (§5.3.1), the
-discovery member (§8) and the per-transaction budgets (§9.3). Two rows are
-waived, both with ADR-017 as the decision: tokens are not sender-constrained
-(§9.5) and the `auth_session` is not bound to a DPoP key (§9.6.1) until F3
-(#716), and the endpoint refuses a `DPoP` header until then.
+discovery member (§8) and the per-transaction budgets (§9.3). Until #716 two
+rows were waived: tokens were not sender-constrained (§9.5) and the
+`auth_session` was not bound to a DPoP key (§9.6.1). Increment 11 covers both.
 
 §8 defines `authorization_challenge_endpoint` without a keyword; its row carries
 §4.1's SHOULD, which points to §8 for the member, and is proven by the
@@ -380,4 +379,24 @@ route, the round, the request check, the `auth_session` store, the client
 assertion and discovery. The container-backed suite
 (`apps/auth-server/src/app/authorize-challenge.integration.test.ts`) proves
 the same behaviour end to end, but integration suites are not in the reports
+the gate reads.
+
+## Scope of increment 11 — DPoP at the authorization challenge endpoint (#716)
+
+Registered, unsealed: **RFC 9449**. The rows cover what the authorization
+challenge endpoint, and the token endpoint for its codes, owe a proof: the
+checks of the one shared verifier (§4.3), `token_type: DPoP` (§5), the server's
+nonces (§8) and that no proof goes around them (§11.3).
+
+The FiPA draft's rows on DPoP are proven with them: the tokens are
+sender-constrained by default (§9.5), and the code and the `auth_session` are
+bound to the key round 0 proved (§9.5.1, §9.6.1). One row stays waived, with
+ADR-017 as the decision: §9.5 again, for a `native_backend` client whose
+operator switched DPoP off, and for every one while `DPOP_ENABLED` is off. Its
+`revisit` is `never`, since the operator may always choose it; each boot names
+the clients it is true of.
+
+The rows are proven by the unit tests of the verifier, its nonces, the error
+handler, the two routes and the `auth_session` store. The container-backed
+suites prove the same end to end, but integration suites are not in the reports
 the gate reads.

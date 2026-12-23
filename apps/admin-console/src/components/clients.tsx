@@ -1044,6 +1044,20 @@ export function offeredGrants(
   });
 }
 
+/**
+ * The draft once `profile` is chosen. DPoP is on by default for a native app's backend (ADR-017
+ * question 24, #716): choosing that profile ticks it, and the admin may untick it, a security
+ * change the approval shows.
+ */
+export function withFirstPartyProfile(draft: AccessDraft, profile: string): AccessDraft {
+  const becomesNative = profile === 'native_backend' && draft.firstPartyProfile !== profile;
+  return {
+    ...draft,
+    firstPartyProfile: profile,
+    ...(becomesNative ? { dpopBoundAccessTokens: true } : {}),
+  };
+}
+
 /** The patch the Access tab's draft makes: only what it changes. */
 export function accessPatchOf(
   client: AdminSchemas.AdminClient,
@@ -1075,10 +1089,14 @@ export function accessPatchOf(
     patch['clientCredentialsScopes'] = machineScopes;
   }
   if (draft.requirePkce !== client.requirePkce) patch['requirePkce'] = draft.requirePkce;
-  if (draft.dpopBoundAccessTokens !== client.dpopBoundAccessTokens) {
+  const profile = draft.firstPartyProfile === '' ? null : draft.firstPartyProfile;
+  // A client that becomes `native_backend` gets DPoP unless the patch names it (#716), so the
+  // patch always names what the form shows.
+  const becomesNative =
+    profile === 'native_backend' && client.firstPartyProfile !== 'native_backend';
+  if (becomesNative || draft.dpopBoundAccessTokens !== client.dpopBoundAccessTokens) {
     patch['dpopBoundAccessTokens'] = draft.dpopBoundAccessTokens;
   }
-  const profile = draft.firstPartyProfile === '' ? null : draft.firstPartyProfile;
   if (profile !== client.firstPartyProfile) patch['firstPartyProfile'] = profile;
   const reason =
     profile === null || draft.firstPartyReason.trim() === '' ? null : draft.firstPartyReason.trim();
@@ -1230,7 +1248,7 @@ export function ClientAccessForm({
           <SelectControl
             field={field}
             value={draft.firstPartyProfile}
-            onChange={(value) => set('firstPartyProfile', value)}
+            onChange={(value) => setDraft((current) => withFirstPartyProfile(current, value))}
             disabled={locked}
             options={[
               { value: '', label: t('admin.clients.first-party.none') },

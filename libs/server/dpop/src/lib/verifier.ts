@@ -116,9 +116,17 @@ export interface DpopProofCheck {
   /**
    * Require a server-provided nonce (RFC 9449 §8, §9). A proof without one, or
    * with one the nonce source does not accept, is refused with
-   * `use_dpop_nonce` and a fresh nonce. Needs {@link DpopVerifierOptions.nonces}.
+   * `use_dpop_nonce` and a fresh nonce. Needs a nonce source: {@link nonces}
+   * of the call, or {@link DpopVerifierOptions.nonces}.
    */
   readonly requireNonce?: boolean;
+  /**
+   * The nonce source of this request, for a process that serves several
+   * servers through one verifier, such as one authorization server per realm:
+   * a nonce is accepted only by the server that issued it (RFC 9449 §9).
+   * Default {@link DpopVerifierOptions.nonces}.
+   */
+  readonly nonces?: DpopNonceSource;
 }
 
 /** A proof that passed every check. */
@@ -280,7 +288,7 @@ export function createDpopVerifier(options: DpopVerifierOptions): DpopVerifier {
   if (!Number.isFinite(replayStoreTimeoutMs) || replayStoreTimeoutMs <= 0) {
     throw new TypeError('replayStoreTimeoutMs must be a positive number of milliseconds');
   }
-  const { replayStore, nonces } = options;
+  const { replayStore } = options;
   const now = options.now ?? Date.now;
 
   /**
@@ -310,7 +318,7 @@ export function createDpopVerifier(options: DpopVerifierOptions): DpopVerifier {
   }
 
   async function freshNonce(): Promise<string | undefined> {
-    return nonces === undefined ? undefined : await nonces.current();
+    return options.nonces === undefined ? undefined : await options.nonces.current();
   }
 
   async function verify(check: DpopProofCheck): Promise<VerifiedDpopProof> {
@@ -321,6 +329,7 @@ export function createDpopVerifier(options: DpopVerifierOptions): DpopVerifier {
       throw new TypeError('The URL to check a DPoP proof against must be an absolute http(s) URL');
     }
     const plainPath = hasPlainPath(check.url);
+    const nonces = check.nonces ?? options.nonces;
     if (check.requireNonce && nonces === undefined) {
       throw new TypeError('A DPoP verifier without a nonce source cannot require a nonce');
     }

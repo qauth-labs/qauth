@@ -4,16 +4,16 @@ import {
   NotFoundError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { and, asc, count, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, lt, or, type SQL, sql } from 'drizzle-orm';
 
 import type {
   AdminUpdateOAuthClient,
   ImportUpdateOAuthClient,
   KeysetPage,
+  NativeBackendClient,
   NewOAuthClient,
   OAuthClient,
   OAuthClientsRepository,
-  PkceWaivingClient,
   RealmClientFilter,
   UnshowableRedirectUriScan,
   UnshowableRedirectUriScanOptions,
@@ -172,6 +172,35 @@ function cimdBackchannelLogout(data: NewOAuthClient) {
     backchannelLogoutUriSource: uri === null ? null : ('client' as const),
     backchannelLogoutSessionRequired: data.backchannelLogoutSessionRequired ?? false,
   };
+}
+
+/**
+ * The `native_backend` clients `condition` holds for, every realm's, at most
+ * `limit` of them, for a boot warning that names each.
+ */
+function nativeBackendClients(
+  invoker: DbClient,
+  condition: SQL | undefined,
+  limit: number
+): Promise<NativeBackendClient[]> {
+  return invoker
+    .select({
+      realmName: realms.name,
+      clientId: oauthClients.clientId,
+      firstPartyProfile: oauthClients.firstPartyProfile,
+      firstPartyPolicy: oauthClients.firstPartyPolicy,
+      tokenEndpointAuthMethod: oauthClients.tokenEndpointAuthMethod,
+      grantTypes: oauthClients.grantTypes,
+      developerId: oauthClients.developerId,
+      isAgent: oauthClients.isAgent,
+      dynamicRegisteredAt: oauthClients.dynamicRegisteredAt,
+      metadata: oauthClients.metadata,
+    })
+    .from(oauthClients)
+    .innerJoin(realms, eq(realms.id, oauthClients.realmId))
+    .where(and(eq(oauthClients.firstPartyProfile, 'native_backend'), condition))
+    .orderBy(asc(realms.name), asc(oauthClients.clientId))
+    .limit(limit);
 }
 
 /**
@@ -795,31 +824,28 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      * boot warning names each. The JSON boolean `false` only; a policy that
      * says anything else keeps PKCE, as `firstPartyPolicySchema` reads it.
      */
-    async findPkceWaivingClients(limit: number, tx?: DbClient): Promise<PkceWaivingClient[]> {
-      const invoker = tx ?? defaultDb;
-      return invoker
-        .select({
-          realmName: realms.name,
-          clientId: oauthClients.clientId,
-          firstPartyProfile: oauthClients.firstPartyProfile,
-          firstPartyPolicy: oauthClients.firstPartyPolicy,
-          tokenEndpointAuthMethod: oauthClients.tokenEndpointAuthMethod,
-          grantTypes: oauthClients.grantTypes,
-          developerId: oauthClients.developerId,
-          isAgent: oauthClients.isAgent,
-          dynamicRegisteredAt: oauthClients.dynamicRegisteredAt,
-          metadata: oauthClients.metadata,
-        })
-        .from(oauthClients)
-        .innerJoin(realms, eq(realms.id, oauthClients.realmId))
-        .where(
-          and(
-            eq(oauthClients.firstPartyProfile, 'native_backend'),
-            sql`${oauthClients.firstPartyPolicy} -> 'pkce_required' = 'false'::jsonb`
-          )
-        )
-        .orderBy(asc(realms.name), asc(oauthClients.clientId))
-        .limit(limit);
+    async findPkceWaivingClients(limit: number, tx?: DbClient): Promise<NativeBackendClient[]> {
+      return nativeBackendClients(
+        tx ?? defaultDb,
+        sql`${oauthClients.firstPartyPolicy} -> 'pkce_required' = 'false'::jsonb`,
+        limit
+      );
+    },
+
+    /**
+     * The `native_backend` clients whose tokens are not DPoP-bound (ADR-017
+     * Decision 10; #716), every realm's, at most `limit`: those the operator
+     * switched DPoP off for, or every one while `DPOP_ENABLED` is off.
+     */
+    async findBearerNativeBackendClients(
+      { dpopEnabled, limit }: { readonly dpopEnabled: boolean; readonly limit: number },
+      tx?: DbClient
+    ): Promise<NativeBackendClient[]> {
+      return nativeBackendClients(
+        tx ?? defaultDb,
+        dpopEnabled ? eq(oauthClients.dpopBoundAccessTokens, false) : undefined,
+        limit
+      );
     },
   };
 }

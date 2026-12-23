@@ -995,12 +995,13 @@ client on `/oauth/authorize`. Set the profile on the client's entry in the
 }
 ```
 
-| Manifest field        | Meaning                                                                                                                                                                                                                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `first_party_profile` | `web_redirect`: a web front-end on the redirect flow; it earns only the consent waiver at `/oauth/authorize`. `native_backend`: the backend of a native app, for the authorization challenge endpoint; at `/oauth/authorize` it gets the same waiver, and every request of it counts as `prompt=login`. |
-| `first_party_policy`  | `native_backend` only: `flows` (a non-empty set of `login`, `register`, `reset`; default `["login"]`), `email_code_after_password` (default `false`) and `pkce_required` (default `true`). No other member is accepted.                                                                                 |
-| `first_party_reason`  | Required with a profile, refused without one: why the app is first party. It is stored with the client and recorded in the change's event.                                                                                                                                                              |
-| `system_client`       | The developer portal's system client, as the migration runner provisions it: `redirect_uris`, `jwks` or `jwks_uri`, and optionally `client_id` (by default the seed's `SYSTEM_CLIENT_ID` when it is set, else `system`: the auth server's id) and `first_party_reason`. It always converges.            |
+| Manifest field             | Meaning                                                                                                                                                                                                                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `first_party_profile`      | `web_redirect`: a web front-end on the redirect flow; it earns only the consent waiver at `/oauth/authorize`. `native_backend`: the backend of a native app, for the authorization challenge endpoint; at `/oauth/authorize` it gets the same waiver, and every request of it counts as `prompt=login`. |
+| `first_party_policy`       | `native_backend` only: `flows` (a non-empty set of `login`, `register`, `reset`; default `["login"]`), `email_code_after_password` (default `false`) and `pkce_required` (default `true`). No other member is accepted.                                                                                 |
+| `dpop_bound_access_tokens` | Whether the client's access tokens are DPoP-bound while `DPOP_ENABLED` is on. Default `true` for `native_backend`, `false` for every other client.                                                                                                                                                      |
+| `first_party_reason`       | Required with a profile, refused without one: why the app is first party. It is stored with the client and recorded in the change's event.                                                                                                                                                              |
+| `system_client`            | The developer portal's system client, as the migration runner provisions it: `redirect_uris`, `jwks` or `jwks_uri`, and optionally `client_id` (by default the seed's `SYSTEM_CLIENT_ID` when it is set, else `system`: the auth server's id) and `first_party_reason`. It always converges.            |
 
 - A profile needs `token_endpoint_auth_method: "private_key_jwt"` and is refused
   on an agent. `native_backend` also needs `jwks` or `jwks_uri`, the
@@ -1012,6 +1013,9 @@ client on `/oauth/authorize`. Set the profile on the client's entry in the
   operator's to ensure.
 - With `pkce_required: false` the seed prints a warning naming the client. PKCE
   stays required on the redirect flow for every client.
+- With `dpop_bound_access_tokens: false` on a `native_backend` client the seed
+  prints a warning naming it: its access tokens are Bearer tokens
+  ([DPoP, the default](/integrate/first-party-login/#dpop-the-default)).
 - A `--rotate` or `--sync` entry for a client a developer, dynamic
   registration or a CIMD document created, or a service account's, is refused
   by name before anything is written for it, and that client is left

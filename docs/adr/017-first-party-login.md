@@ -366,6 +366,29 @@
 >   it does for a registration's session.
 >
 > Decision 9's consent bullet, Decision 10 and Decision 12's wire table are edited in place.
+>
+> **Amended 2026-12-23** with #716, which builds F3: DPoP at the authorization challenge endpoint
+> and at the token endpoint for its codes, on by default for `native_backend` clients (question 24).
+> What the text left open:
+>
+> - A proof of a `native_backend` client always carries a nonce of the realm, at both endpoints (RFC
+>   9449 §8), whether or not its operator switched DPoP off; no other client is asked for one or
+>   handed one, so §11.3's downgrade cannot happen. The nonces are HMACs under a key the signer
+>   derives from the realm's cookie key, so no new secret is configured and every replica takes the
+>   nonce of another.
+> - The proof is checked after the client and its address and before a handle is taken, so a
+>   `use_dpop_nonce` or an `invalid_dpop_proof` leaves the transaction live. The retry needs a new
+>   client assertion too: the `jti` of the first is spent.
+> - A transaction is bound to a key at round 0 or not at all. A proof on a round of an unbound
+>   transaction is `invalid_session`, and so is a bound transaction once `DPOP_ENABLED` is off.
+> - `dpop_jkt` stays refused at the endpoint: the round's proof names the key and proves it.
+> - The default is applied where an operator writes a client: the seed manifest, an import and the
+>   admin API. No migration changes a stored client; one on Bearer tokens stays so, and the boot
+>   warning names it.
+> - Switching DPoP off or on for a `native_backend` client writes `client.first_party_changed`, with
+>   the written reason stored for its profile, as a change of `pkce_required` does.
+>
+> Decisions 3, 6 and 10, the metadata table and the Phasing status table are edited in place.
 
 > **As implemented 2026-12-23 (#711).** F1c is built. `/auth/login`, `/auth/logout`, `/auth/register`,
 > `/auth/verify` and `/auth/resend-verification` are removed directly, with no freeze phase, and
@@ -697,10 +720,11 @@ exists, or which factors an account has.
 | any repeated parameter                    | 400 `invalid_request` (RFC 6749 §3.1 "Authorization Endpoint")                                                                                                                                                                                                                                                            |
 
 The authorization-request parameters are frozen at round 0: an intermediate request that carries one
-gets 400 `invalid_request`, and the transaction stays live. A `DPoP` header is refused with 400
-`invalid_request` until the endpoint implements FiPA §9.5.1 "DPoP: Demonstrating
-Proof-of-Possession" code binding and §9.6.1 "Auth Session DPoP Binding" (F3), and
-`OAuth-Client-Attestation` headers until F4, so no client believes its code is bound when it is not.
+gets 400 `invalid_request`, and the transaction stays live. From F3 the endpoint takes a `DPoP`
+header and implements FiPA §9.5.1 "DPoP: Demonstrating Proof-of-Possession" code binding and §9.6.1
+"Auth Session DPoP Binding". While `DPOP_ENABLED` is off it refuses the header with 400
+`invalid_request`, and `OAuth-Client-Attestation` headers until F4, so no client believes its code
+is bound when it is not.
 
 | QAuth member                      | Where       | Meaning                                                                                                                                                                                                                                                                |
 | --------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1056,7 +1080,8 @@ that transaction and is audited as a replay.
   state.
 - Binding: the authenticated client must equal the recorded client on every round. From F3 a session
   with a DPoP key needs a valid proof for it on every round (FiPA §9.6.1 "Auth Session DPoP
-  Binding"); from F4 it is bound to the attested instance key. An end-user IP change within a
+  Binding"); a round without one is refused before the handle is taken, and the session stays live;
+  from F4 it is bound to the attested instance key. An end-user IP change within a
   transaction is a risk signal, not a failure. It is audited and never ends the transaction. In F1
   it changes no response. From F1b it counts as a soft threshold for the bot challenge (step 5 of
   the order in Decision 4).
@@ -1630,8 +1655,8 @@ here produces `acr`; an authenticator-strength `acr` is an ADR-010 amendment.
 
 From F3, DPoP is on by default for every `native_backend` client (question 24, decided 2026-10-09).
 It binds the access tokens, the code and the `auth_session` to the backend's DPoP key. The seed
-manifest sets `dpop_bound_access_tokens` for such a client unless the operator switches it off. A
-switched-off client keeps Bearer access tokens. QAuth logs a warning at boot that names it, and the
+manifest, an import and the admin API set `dpop_bound_access_tokens` for such a client unless the
+operator switches it off. A switched-off client keeps Bearer access tokens. QAuth logs a warning at boot that names it, and the
 FiPA §9.5 deviation is recorded for that client. While `DPOP_ENABLED` is off, no client is
 DPoP-bound, and QAuth logs the same warning for every `native_backend` client.
 
@@ -1657,19 +1682,19 @@ response".
 accept and every reject writes an `audit_logs` row without secrets, with identifiers as keyed
 HMACs.**
 
-| Discovery member (`buildAuthorizationServerMetadata`, `helpers/discovery.ts`)                                                                                                                                                                                                                                                                     | When                                                                                                                                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `authorization_challenge_endpoint`                                                                                                                                                                                                                                                                                                                | `FIRST_PARTY_LOGIN_ENABLED` (FiPA §8 "Authorization Server Metadata")                                                                                                                             |
-| `private_key_jwt` in `revocation_endpoint_auth_methods_supported` and `introspection_endpoint_auth_methods_supported`, with `revocation_endpoint_auth_signing_alg_values_supported` and `introspection_endpoint_auth_signing_alg_values_supported` from the same constant as the token endpoint's list (`ASSERTION_SIGNING_ALG_VALUES_SUPPORTED`) | F0, when those endpoints accept it (RFC 8414 §2 "Authorization Server Metadata": MUST when `private_key_jwt` is listed)                                                                           |
-| `end_session_endpoint`                                                                                                                                                                                                                                                                                                                            | F0, once the browser end-session route exists (OpenID Connect RP-Initiated Logout 1.0 §2.1 "OpenID Provider Discovery Metadata")                                                                  |
-| `backchannel_logout_supported`                                                                                                                                                                                                                                                                                                                    | F0, once back-channel logout ships (OpenID Connect Back-Channel Logout 1.0 §2.1 "Indicating OP Support for Back-Channel Logout")                                                                  |
-| `amr` and `auth_time` in `claims_supported`                                                                                                                                                                                                                                                                                                       | Since #662, whatever the switch (amended 2026-11-06)                                                                                                                                              |
-| `qauth_upstream` in `claims_supported`                                                                                                                                                                                                                                                                                                            | Since #1176, whatever the switch (amended 2026-12-15)                                                                                                                                             |
-| `prompt_values_supported` listing every supported prompt value, `create` included                                                                                                                                                                                                                                                                 | F1's release, when both endpoints honour it (F2a ships in the same train)                                                                                                                         |
-| `dpop_signing_alg_values_supported`                                                                                                                                                                                                                                                                                                               | `DPOP_ENABLED` (RFC 9449 §5.1 "Authorization Server Metadata"); its algorithms apply at the token endpoint and, from F3, at the authorization challenge endpoint, which refuses `DPoP` until then |
-| `attest_jwt_client_auth_dpop` in `token_endpoint_auth_methods_supported`; the attestation algorithm members                                                                                                                                                                                                                                       | F4 (attestation -11 §8 "Authorization Server and Resource Server Metadata")                                                                                                                       |
-| `acr_values_supported`                                                                                                                                                                                                                                                                                                                            | not published; an ADR-010 amendment that makes both endpoints honour `acr_values` would add it (RFC 9470 §7 "Authorization Server Metadata")                                                      |
-| `challenge_endpoint` of attestation -11 §6.3 "Providing Challenges through the Challenge Endpoint"                                                                                                                                                                                                                                                | never: combined mode takes freshness from DPoP nonces, and the name collides                                                                                                                      |
+| Discovery member (`buildAuthorizationServerMetadata`, `helpers/discovery.ts`)                                                                                                                                                                                                                                                                     | When                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authorization_challenge_endpoint`                                                                                                                                                                                                                                                                                                                | `FIRST_PARTY_LOGIN_ENABLED` (FiPA §8 "Authorization Server Metadata")                                                                                                                                          |
+| `private_key_jwt` in `revocation_endpoint_auth_methods_supported` and `introspection_endpoint_auth_methods_supported`, with `revocation_endpoint_auth_signing_alg_values_supported` and `introspection_endpoint_auth_signing_alg_values_supported` from the same constant as the token endpoint's list (`ASSERTION_SIGNING_ALG_VALUES_SUPPORTED`) | F0, when those endpoints accept it (RFC 8414 §2 "Authorization Server Metadata": MUST when `private_key_jwt` is listed)                                                                                        |
+| `end_session_endpoint`                                                                                                                                                                                                                                                                                                                            | F0, once the browser end-session route exists (OpenID Connect RP-Initiated Logout 1.0 §2.1 "OpenID Provider Discovery Metadata")                                                                               |
+| `backchannel_logout_supported`                                                                                                                                                                                                                                                                                                                    | F0, once back-channel logout ships (OpenID Connect Back-Channel Logout 1.0 §2.1 "Indicating OP Support for Back-Channel Logout")                                                                               |
+| `amr` and `auth_time` in `claims_supported`                                                                                                                                                                                                                                                                                                       | Since #662, whatever the switch (amended 2026-11-06)                                                                                                                                                           |
+| `qauth_upstream` in `claims_supported`                                                                                                                                                                                                                                                                                                            | Since #1176, whatever the switch (amended 2026-12-15)                                                                                                                                                          |
+| `prompt_values_supported` listing every supported prompt value, `create` included                                                                                                                                                                                                                                                                 | F1's release, when both endpoints honour it (F2a ships in the same train)                                                                                                                                      |
+| `dpop_signing_alg_values_supported`                                                                                                                                                                                                                                                                                                               | `DPOP_ENABLED` (RFC 9449 §5.1 "Authorization Server Metadata"); its algorithms apply at the token endpoint and, from F3, at the authorization challenge endpoint, which refuses `DPoP` while the switch is off |
+| `attest_jwt_client_auth_dpop` in `token_endpoint_auth_methods_supported`; the attestation algorithm members                                                                                                                                                                                                                                       | F4 (attestation -11 §8 "Authorization Server and Resource Server Metadata")                                                                                                                                    |
+| `acr_values_supported`                                                                                                                                                                                                                                                                                                                            | not published; an ADR-010 amendment that makes both endpoints honour `acr_values` would add it (RFC 9470 §7 "Authorization Server Metadata")                                                                   |
+| `challenge_endpoint` of attestation -11 §6.3 "Providing Challenges through the Challenge Endpoint"                                                                                                                                                                                                                                                | never: combined mode takes freshness from DPoP nonces, and the name collides                                                                                                                                   |
 
 Audit goes through `emitUserEvent` (the event store, #458; before it,
 `fastify.repositories.auditLogs.create`) under the rule of
@@ -2206,23 +2231,24 @@ on. A phase whose target is the train ships no later than F1's release.
   OpenID Connect Native SSO. The breached-password corpus left F5: ADR-018 and ADR-020 put it in
   1.0 on 2026-10-10. `amr` on browser logins left it with #662 on 2026-11-06.
 
-| What the first release refuses                                           | Answer                                  | Lifted in                             |
-| ------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------- |
-| Public client (`none`)                                                   | 400 `unauthorized_client`               | F4                                    |
-| Secret-based client; DCR, CIMD or agent client; `web_redirect` profile   | 400 `unauthorized_client`               | never                                 |
-| `DPoP` or `OAuth-Client-Attestation` headers                             | 400 `invalid_request`                   | when the endpoint binds them (F3, F4) |
-| Browser-originated request (`Origin`, `Sec-Fetch-Site`)                  | 400 `invalid_request`                   | never                                 |
-| Missing `qauth_end_user_ip` claim                                        | 400 `invalid_request`                   | never for `native_backend`            |
-| A frozen authorization-request parameter on a later round                | 400 `invalid_request`                   | never                                 |
-| `acr_values`                                                             | 400 `unmet_authentication_requirements` | with an ADR-010 amendment             |
-| `prompt=none`                                                            | 400 `login_required`                    | F5, with established sessions         |
-| `prompt=consent`, dangerous scopes                                       | 403 `redirect_to_web`                   | not planned                           |
-| Reset or registration under `max_age` or `prompt=login`                  | 403 `redirect_to_web`                   | never                                 |
-| No `interaction_types_supported`                                         | 403 `redirect_to_web`                   | never                                 |
-| Passkey, TOTP and bot-challenge steps                                    | not offered                             | F2b, F2c, F1b                         |
-| Passwordless email-code sign-in                                          | not offered                             | never (question 2)                    |
-| `request_uri` in `redirect_to_web`                                       | never returned                          | F5                                    |
-| `auth_session` after a code; token-endpoint `insufficient_authorization` | `invalid_session`; never emitted        | F5                                    |
+| What the first release refuses                                           | Answer                                  | Lifted in                     |
+| ------------------------------------------------------------------------ | --------------------------------------- | ----------------------------- |
+| Public client (`none`)                                                   | 400 `unauthorized_client`               | F4                            |
+| Secret-based client; DCR, CIMD or agent client; `web_redirect` profile   | 400 `unauthorized_client`               | never                         |
+| `DPoP` header while `DPOP_ENABLED` is off                                | 400 `invalid_request`                   | F3, with the switch on        |
+| `OAuth-Client-Attestation` headers                                       | 400 `invalid_request`                   | F4                            |
+| Browser-originated request (`Origin`, `Sec-Fetch-Site`)                  | 400 `invalid_request`                   | never                         |
+| Missing `qauth_end_user_ip` claim                                        | 400 `invalid_request`                   | never for `native_backend`    |
+| A frozen authorization-request parameter on a later round                | 400 `invalid_request`                   | never                         |
+| `acr_values`                                                             | 400 `unmet_authentication_requirements` | with an ADR-010 amendment     |
+| `prompt=none`                                                            | 400 `login_required`                    | F5, with established sessions |
+| `prompt=consent`, dangerous scopes                                       | 403 `redirect_to_web`                   | not planned                   |
+| Reset or registration under `max_age` or `prompt=login`                  | 403 `redirect_to_web`                   | never                         |
+| No `interaction_types_supported`                                         | 403 `redirect_to_web`                   | never                         |
+| Passkey, TOTP and bot-challenge steps                                    | not offered                             | F2b, F2c, F1b                 |
+| Passwordless email-code sign-in                                          | not offered                             | never (question 2)            |
+| `request_uri` in `redirect_to_web`                                       | never returned                          | F5                            |
+| `auth_session` after a code; token-endpoint `insufficient_authorization` | `invalid_session`; never emitted        | F5                            |
 
 ## Consequences
 

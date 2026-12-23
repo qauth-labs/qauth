@@ -23,6 +23,7 @@ import {
   settingsPatchOf,
   settingsProblemsOf,
   useClientFieldLabel,
+  withFirstPartyProfile,
 } from './clients';
 import { StepUpOutcome } from './step-up';
 
@@ -277,12 +278,12 @@ describe('the Access form', () => {
   it('sends a first-party native app’s policy with its profile and reason', () => {
     expect(
       accessPatchOf(CLIENT, {
-        ...accessDraftOf(CLIENT),
-        firstPartyProfile: 'native_backend',
+        ...withFirstPartyProfile(accessDraftOf(CLIENT), 'native_backend'),
         firstPartyReason: ' Our own app ',
         flows: ['register', 'login'],
       })
     ).toEqual({
+      dpopBoundAccessTokens: true,
       firstPartyProfile: 'native_backend',
       firstPartyReason: 'Our own app',
       firstPartyPolicy: {
@@ -291,6 +292,25 @@ describe('the Access form', () => {
         pkceRequired: true,
       },
     });
+  });
+});
+
+describe('DPoP and the first-party profile (#716)', () => {
+  it('ticks DPoP for a native app’s backend, and says so when the admin unticks it', () => {
+    const native = withFirstPartyProfile(accessDraftOf(CLIENT), 'native_backend');
+    expect(native.dpopBoundAccessTokens).toBe(true);
+    // Named although the client holds the same value: the server's default is on.
+    expect(accessPatchOf(CLIENT, { ...native, dpopBoundAccessTokens: false })).toMatchObject({
+      firstPartyProfile: 'native_backend',
+      dpopBoundAccessTokens: false,
+    });
+  });
+
+  it('leaves DPoP as it is for any other profile, and for a client that has the profile', () => {
+    const draft = accessDraftOf(CLIENT);
+    expect(withFirstPartyProfile(draft, 'web_redirect').dpopBoundAccessTokens).toBe(false);
+    const native = { ...draft, firstPartyProfile: 'native_backend' };
+    expect(withFirstPartyProfile(native, 'native_backend').dpopBoundAccessTokens).toBe(false);
   });
 });
 

@@ -51,6 +51,12 @@ import { REDIS_KEYS } from '../constants';
  * - **The user.** Once a transaction knows whom it signs in, a per-user
  *   index lists it, so a password reset ends every live transaction of the
  *   account ({@link endUserAuthSessions}, ADR-017 Decision 8).
+ * - **The DPoP key.** A transaction whose round 0 carried a DPoP proof is
+ *   bound to the proof's key for its whole life (FiPA -04 §9.6.1, #716): the
+ *   binding beside each handle names the key's thumbprint, and a round that
+ *   proves no key, or another one, is refused before anything is taken, so
+ *   the owner's transaction lives on. A transaction started without a proof
+ *   is never bound later: a round that brings one is refused the same way.
  * - **The end user's address.** A round from another address than the
  *   round before is a risk signal: the round reports the previous address,
  *   and the transaction counts the changes, which the bot challenge reads as
@@ -90,6 +96,9 @@ const EMAIL_CODE_STEP = stepUrn('email_code');
  */
 const AUTH_SESSION_MAX_TTL_MS = FIRST_PARTY_AUTH_SESSION_TTL_MAX_SECONDS * 1000;
 
+/** A DPoP key's thumbprint: a base64url RFC 7638 SHA-256 hash (RFC 9449 §6.1). */
+const DPOP_JKT_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
 /** The state format. A state of another version reads as absent. */
 export const AUTH_SESSION_STATE_VERSION = 1;
 
@@ -111,6 +120,8 @@ export const authSessionStateSchema = z.strictObject({
   endUserIp: z.union([z.ipv4(), z.ipv6()]),
   ipChanges: z.number().int().nonnegative(),
   userId: z.uuid().optional(),
+  /** The thumbprint of the DPoP key round 0 proved; absent when it proved none (#716). */
+  dpopJkt: z.string().regex(DPOP_JKT_PATTERN).optional(),
   /**
    * What the endpoint keeps of the sign-in between rounds (#665): the
    * engine's transaction, the step it offered, the client's listing and the
@@ -122,10 +133,11 @@ export const authSessionStateSchema = z.strictObject({
 
 export type AuthSessionState = Readonly<z.infer<typeof authSessionStateSchema>>;
 
-/** What a handle was bound to: its transaction and its client. */
+/** What a handle was bound to: its transaction, its client and its DPoP key, if any. */
 const handleBindingSchema = z.strictObject({
   transactionId: z.uuid(),
   clientId: z.string().min(1).max(2048),
+  dpopJkt: z.string().regex(DPOP_JKT_PATTERN).optional(),
 });
 
 /** A live transaction: its current handle's hash and the user it signs in, once known. */
@@ -135,7 +147,8 @@ const transactionRecordSchema = z.strictObject({
 });
 
 /**
- * Why a round's `auth_session` was refused with `invalid_session`:
+ * Why a round's `auth_session` was refused, with `invalid_session` unless
+ * said otherwise:
  *
  * - `unknown`: no handle QAuth holds: never issued, malformed, or past its
  *   transaction's absolute expiry;
@@ -150,7 +163,13 @@ const transactionRecordSchema = z.strictObject({
  * - `subject_mismatch`: a round named or proved another user than the one
  *   the transaction signs in ({@link attachAuthSessionUser} refuses it), and
  *   the caller ended the transaction (ADR-017 Decision 4, "One subject per
- *   transaction"). A take never answers it.
+ *   transaction"). A take never answers it;
+ * - `dpop_missing_proof`, `dpop_key_mismatch`: the transaction is bound to a
+ *   DPoP key and the round proved none, or another one (FiPA -04 §9.6.1,
+ *   #716); the caller answers `invalid_dpop_proof`, and the transaction lives
+ *   on;
+ * - `dpop_not_bound`: the round proved a DPoP key and the transaction started
+ *   without one, so its code could not be bound from round 0 on; it lives on.
  */
 export type AuthSessionRejection =
   | 'unknown'
@@ -159,7 +178,10 @@ export type AuthSessionRejection =
   | 'ended'
   | 'rounds_exhausted'
   | 'failures_exhausted'
-  | 'subject_mismatch';
+  | 'subject_mismatch'
+  | 'dpop_missing_proof'
+  | 'dpop_key_mismatch'
+  | 'dpop_not_bound';
 
 /** What {@link takeAuthSession} found. */
 export type TakenAuthSession =
@@ -243,7 +265,13 @@ async function bindHandle(
     })
   );
   const stateKey = REDIS_KEYS.AUTH_SESSION(state.realmId, handleHash);
-  const binding = JSON.stringify({ transactionId: state.transactionId, clientId: state.clientId });
+  const binding = JSON.stringify(
+    handleBindingSchema.parse({
+      transactionId: state.transactionId,
+      clientId: state.clientId,
+      ...(state.dpopJkt === undefined ? {} : { dpopJkt: state.dpopJkt }),
+    })
+  );
   const [bound] = assertExecuted(
     await redis
       .multi()
@@ -287,8 +315,10 @@ async function bindHandle(
  * already (the FiPA mapper's `newAuthSession`); one is minted otherwise.
  * `userId`, when round 0 already knows whom it signs in, lists the
  * transaction in the user's index first, as {@link attachAuthSessionUser}
- * does. `signIn` is kept with the state, and `failures` counts the failed
- * answers round 0 took already (an eager answer refused).
+ * does. `dpopJkt` is the thumbprint of the DPoP key round 0 proved: every
+ * later round must prove the same one. `signIn` is kept with the state, and
+ * `failures` counts the failed answers round 0 took already (an eager answer
+ * refused).
  */
 export async function startAuthSession(
   redis: Redis,
@@ -300,6 +330,7 @@ export async function startAuthSession(
     readonly now?: number;
     readonly handle?: string;
     readonly userId?: string;
+    readonly dpopJkt?: string;
     readonly signIn?: Readonly<Record<string, unknown>>;
     readonly failures?: Readonly<Record<string, number>>;
   }
@@ -325,6 +356,7 @@ export async function startAuthSession(
     failures: { ...input.failures },
     endUserIp: input.endUserIp,
     ipChanges: 0,
+    ...(input.dpopJkt === undefined ? {} : { dpopJkt: input.dpopJkt }),
     ...(input.signIn === undefined ? {} : { signIn: input.signIn }),
   });
   const started =
@@ -342,7 +374,11 @@ export async function startAuthSession(
  * in this order:
  *
  * 1. The binding: a handle QAuth does not hold is `unknown`, one bound to
- *    another client is `client_mismatch`, and neither takes anything.
+ *    another client is `client_mismatch`, and neither takes anything. Nor
+ *    does a round whose DPoP key, `dpopJkt`, is not the one the transaction
+ *    is bound to (`dpop_missing_proof`, `dpop_key_mismatch`,
+ *    `dpop_not_bound`): whoever holds the handle without the key can neither
+ *    use it nor end the transaction with it.
  * 2. The transaction: one no longer live (completed, expired, ended) is
  *    `ended`, with no replay alarm. One whose current handle is another
  *    has burned this one: a `replay`, which ends it.
@@ -368,6 +404,8 @@ export async function takeAuthSession(
     readonly clientId: string;
     readonly handle: string;
     readonly endUserIp: string;
+    /** The thumbprint of the DPoP key this round proved; absent when it proved none. */
+    readonly dpopJkt?: string;
     readonly now?: number;
   },
   logger: Pick<FastifyBaseLogger, 'warn'>
@@ -385,6 +423,15 @@ export async function takeAuthSession(
   const { transactionId } = binding;
   if (binding.clientId !== input.clientId) {
     return { taken: false, reason: 'client_mismatch', transactionId };
+  }
+  if (binding.dpopJkt !== input.dpopJkt) {
+    const reason =
+      binding.dpopJkt === undefined
+        ? 'dpop_not_bound'
+        : input.dpopJkt === undefined
+          ? 'dpop_missing_proof'
+          : 'dpop_key_mismatch';
+    return { taken: false, reason, transactionId };
   }
 
   /** End the transaction, and answer `reason`, or `ended` when another request ended it first. */
@@ -411,7 +458,8 @@ export async function takeAuthSession(
     state === null ||
     state.transactionId !== transactionId ||
     state.realmId !== input.realmId ||
-    state.clientId !== input.clientId
+    state.clientId !== input.clientId ||
+    state.dpopJkt !== binding.dpopJkt
   ) {
     logger.warn({ transactionId }, 'An auth_session state could not be read; its transaction ends');
     return end('ended');

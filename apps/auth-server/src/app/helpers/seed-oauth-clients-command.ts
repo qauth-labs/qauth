@@ -266,6 +266,24 @@ function warnPkceOff(file: RealmFile, io: SeedIo): void {
   }
 }
 
+/**
+ * ADR-017 question 24: DPoP is on for a `native_backend` client unless the
+ * operator switches it off for that client. Say so, by name, every time the
+ * file does.
+ */
+function warnDpopOff(file: RealmFile, io: SeedIo): void {
+  for (const entry of file.clients ?? []) {
+    const stored = storedClientOf(entry);
+    if (stored.first_party_profile === 'native_backend' && !stored.dpop_bound_access_tokens) {
+      io.err(
+        `WARNING: ${entry.client_id}: dpop_bound_access_tokens is false. Its access tokens ` +
+          'will be Bearer tokens, not bound to a key of its backend (FiPA §9.5 says they ' +
+          'should be).'
+      );
+    }
+  }
+}
+
 /** The refused entries, on stderr; whether there was one. */
 function reportRefusals(result: SeedResult, io: SeedIo): boolean {
   const { refused } = result.selection;
@@ -518,6 +536,7 @@ export function reportSeed(result: SeedResult, file: RealmFile, io: SeedIo): num
     reportDryRun(result, file, io);
     refused = reportRefusals(result, io);
     warnPkceOff(file, io);
+    warnDpopOff(file, io);
     return refused ? SEED_EXIT.failed : SEED_EXIT.done;
   }
   const realm = result.realm.name;
@@ -531,6 +550,7 @@ export function reportSeed(result: SeedResult, file: RealmFile, io: SeedIo): num
   if ((file.clients?.length ?? 0) > 0) reportClients(result, io);
   refused = reportRefusals(result, io) || refused;
   warnPkceOff(file, io);
+  warnDpopOff(file, io);
   refused = reportCimdGrants(realm, result.cimdGrants, io) || refused;
   reportResources(realm, result.resources, io);
   if (result.systemClient !== undefined) {

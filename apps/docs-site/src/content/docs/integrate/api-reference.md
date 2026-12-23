@@ -400,9 +400,14 @@ Key contract facts:
   (`cnf.jkt` in the token, `token_type: "DPoP"` in the response), whatever the
   grant. Send `dpop_jkt` on the authorization request to bind the code to the
   key too. A public client's refresh token is bound to the key and needs a
-  proof under it on every refresh; a confidential client's is not. A client the
-  operator marked `dpop_bound_access_tokens` in the seed manifest must send a
-  proof on every token request, or gets `400 invalid_dpop_proof`. Discovery
+  proof under it on every refresh; a confidential client's is not. A client
+  marked `dpop_bound_access_tokens` must send a
+  proof on every token request, or gets `400 invalid_dpop_proof`: the default of
+  a first-party `native_backend` client, and what the operator sets for any
+  other. A `native_backend` client's proof also carries a nonce of the server:
+  without a current one the answer is `400 use_dpop_nonce`, with the nonce to use
+  in `DPoP-Nonce`
+  ([First-party login](/integrate/first-party-login/#dpop-the-default)). Discovery
   then lists the accepted proof algorithms in `dpop_signing_alg_values_supported`.
   A resource server built on `@qauth-labs/resource-guard` accepts a bound token
   once its `dpop` option is `accept` or `required` (#667): the token comes under

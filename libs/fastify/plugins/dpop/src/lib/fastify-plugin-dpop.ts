@@ -3,6 +3,7 @@ import {
   createDpopVerifier,
   createRedisDpopReplayStore,
   type DpopAlgorithm,
+  type DpopNonceSource,
   type DpopRedisClient,
   dpopRequestUrl,
   type VerifiedDpopProof,
@@ -35,6 +36,13 @@ export interface DpopRequestCheck {
    * the proof's key must have it.
    */
   readonly expectedThumbprint?: string;
+  /**
+   * Require a nonce this server provided (RFC 9449 §8). A proof without one,
+   * or with an old one, is refused with `use_dpop_nonce` and a fresh nonce; a
+   * proof that passes comes back with the `nextNonce` for the response's
+   * `DPoP-Nonce` header. Needs {@link DpopServiceOptions.nonces}.
+   */
+  readonly requireNonce?: boolean;
 }
 
 /** The DPoP proof checks of one server. */
@@ -71,6 +79,8 @@ export interface DpopPluginOptions extends FastifyPluginOptions {
    * either; a base it returns is checked when the proof is.
    */
   readonly baseUrl: string | ((request: FastifyRequest) => string);
+  /** Where the nonces of a request's server come from, as {@link DpopServiceOptions.nonces}. */
+  readonly nonces?: (request: FastifyRequest) => DpopNonceSource;
   /** The allowlist; default the verifier's `DEFAULT_DPOP_ALGORITHMS`. */
   readonly algorithms?: readonly DpopAlgorithm[];
   /** The clock, in epoch milliseconds. Defaults to `Date.now`. */
@@ -115,6 +125,13 @@ export const DPOP_REPLAY_KEY_PREFIX = 'dpop-jti:';
 export interface DpopServiceOptions {
   /** The base URL of the requests, as {@link DpopPluginOptions.baseUrl}. */
   readonly baseUrl: string | ((request: FastifyRequest) => string);
+  /**
+   * Where the nonces of the server a request was sent to come from (RFC 9449
+   * §8), asked only when a check requires one. A server with several issuers
+   * gives each its own source, since a nonce is accepted only by the server
+   * that issued it.
+   */
+  readonly nonces?: (request: FastifyRequest) => DpopNonceSource;
   /** The allowlist; default the verifier's `DEFAULT_DPOP_ALGORITHMS`. */
   readonly algorithms?: readonly DpopAlgorithm[];
   /**
@@ -168,6 +185,12 @@ export function createDpopService(
         ...(check.expectedThumbprint === undefined
           ? {}
           : { expectedThumbprint: check.expectedThumbprint }),
+        ...(check.requireNonce === true
+          ? {
+              requireNonce: true,
+              ...(options.nonces === undefined ? {} : { nonces: options.nonces(request) }),
+            }
+          : {}),
       });
     },
   };
@@ -191,6 +214,7 @@ export const dpopPlugin = fp<DpopPluginOptions>(
       // command the store sends.
       createDpopService(fastify.redis as unknown as DpopRedisClient, {
         baseUrl: options.baseUrl,
+        ...(options.nonces ? { nonces: options.nonces } : {}),
         ...(options.algorithms ? { algorithms: options.algorithms } : {}),
         ...(options.now ? { now: options.now } : {}),
       })

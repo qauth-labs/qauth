@@ -1,6 +1,6 @@
 {
   "specId": "oauth-first-party-apps",
-  "note": "Hand-authored, partial: the authorization challenge endpoint of ADR-017 (#646, #647, #665, #666). `quote` is verbatim from the kramdown source of draft-ietf-oauth-first-party-apps-04 (the tag of that name in the OAuth working group's draft repository; the revision docs/spec-pin-log.md pins), with line wrapping and the markdown code backticks removed and nothing else changed. A sentence that holds an {{xref}} keeps it as the source writes it; the §8 quote keeps the source's definition-list colon. Section numbers follow the draft's heading order. Unsealed: the client-side obligations, §4.1's https and parameter MUSTs and the rest of §9 have no row yet.",
+  "note": "Hand-authored, partial: the authorization challenge endpoint of ADR-017 (#646, #647, #665, #666, #716). `quote` is verbatim from the kramdown source of draft-ietf-oauth-first-party-apps-04 (the tag of that name in the OAuth working group's draft repository; the revision docs/spec-pin-log.md pins), with line wrapping and the markdown code backticks removed and nothing else changed. A sentence that holds an {{xref}} keeps it as the source writes it; the §8 quote keeps the source's definition-list colon. Section numbers follow the draft's heading order. Unsealed: the client-side obligations, §4.1's https and parameter MUSTs and the rest of §9 have no row yet.",
   "requirements": [
     {
       "id": "oauth-first-party-apps-4_1-client-authentication",
@@ -88,7 +88,7 @@
       "section": "5.3.1",
       "level": "SHOULD",
       "quote": "To mitigate the risk of session hijacking, the auth_session SHOULD be bound to the device, and the authorization server SHOULD reject an auth_session if it is presented from a different device than the one it was bound to.",
-      "applies": "The device is the first-party backend that calls the endpoint (ADR-017 Decision 6): a handle is bound to the client that authenticated its round 0, and another client's handle is refused `invalid_session` without ending the owner's transaction. DPoP binding (§9.6.1) is waived below.",
+      "applies": "The device is the first-party backend that calls the endpoint (ADR-017 Decision 6): a handle is bound to the client that authenticated its round 0, and another client's handle is refused `invalid_session` without ending the owner's transaction. The DPoP binding (§9.6.1) has its own rows below.",
       "status": "covered",
       "evidenceMatch": "another client's handle"
     },
@@ -133,22 +133,74 @@
       "section": "9.5",
       "level": "SHOULD",
       "quote": "Tokens issued in response to an authorization challenge request SHOULD be sender-constrained to mitigate the risk of token theft and replay.",
-      "applies": "Tokens from a code the endpoint issued to a `native_backend` client.",
+      "applies": "Tokens from a code the endpoint issued to a `native_backend` client, while `DPOP_ENABLED` is on: DPoP is on by default for the profile (ADR-017 Decision 10, #716), so the access token carries `cnf.jkt` and `token_type` is `DPoP`. The refresh token is bound to the client.",
+      "status": "covered",
+      "evidenceMatch": "token_type DPoP"
+    },
+    {
+      "id": "oauth-first-party-apps-9_5-switched-off",
+      "section": "9.5",
+      "level": "SHOULD",
+      "quote": "Tokens issued in response to an authorization challenge request SHOULD be sender-constrained to mitigate the risk of token theft and replay.",
+      "applies": "A `native_backend` client whose operator set `dpop_bound_access_tokens: false`, and every one while `DPOP_ENABLED` is off, its default.",
       "status": "waived",
-      "reason": "Until ADR-017 F3 (#716) the tokens are Bearer, kept on the first-party backend, with short-lived access tokens and refresh tokens bound to the client: a knowing deviation ADR-017 Decision 10 records. From F3, DPoP is on by default for `native_backend` clients, and the deviation remains only for a client whose operator switched it off.",
+      "reason": "The access tokens of such a client are Bearer tokens, kept on the first-party backend and short-lived, with refresh tokens bound to the client: a knowing deviation ADR-017 Decision 10 allows the operator (question 24). Switching DPoP off is a security operation, `client.first_party_changed` records it with the written reason the client's first-party trust holds, and each boot names the client.",
       "decision": "docs/adr/017-first-party-login.md",
-      "revisit": "2027-02-28"
+      "revisit": "never"
+    },
+    {
+      "id": "oauth-first-party-apps-9_5_1-check-proof",
+      "section": "9.5.1",
+      "level": "MUST",
+      "quote": "The authorization server MUST check the DPoP proof JWT that was included in the DPoP header as defined in {{Section 4.3 of RFC9449}}.",
+      "applies": "POST /oauth/authorize-challenge, every round, through the verifier the token endpoint uses (`@qauth-labs/server-dpop`).",
+      "status": "covered",
+      "evidenceMatch": "a proof that fails a check"
+    },
+    {
+      "id": "oauth-first-party-apps-9_5_1-same-key-rounds",
+      "section": "9.5.1",
+      "level": "MUST",
+      "quote": "The authorization server MUST ensure that the same key is used in all subsequent Authorization Challenge Requests and in the eventual token request.",
+      "applies": "The rounds after round 0: the `auth_session` records the key round 0 proved, and a round without a proof of it takes nothing.",
+      "status": "covered",
+      "evidenceMatch": "only with a proof of its key"
+    },
+    {
+      "id": "oauth-first-party-apps-9_5_1-same-key-token",
+      "section": "9.5.1",
+      "level": "MUST",
+      "quote": "The authorization server MUST reject subsequent Authorization Challenge Requests, or the eventual token request, unless a DPoP proof for the same key presented in the original Authorization Challenge Request is provided.",
+      "applies": "POST /oauth/token: the code records the key as `dpop_jkt`, and a proof of another key, or none, is refused with the code unspent.",
+      "status": "covered",
+      "evidenceMatch": "refuses it with a proof of another key"
     },
     {
       "id": "oauth-first-party-apps-9_6_1-auth-session-dpop-binding",
       "section": "9.6.1",
       "level": "SHOULD",
       "quote": "If the client and authorization server are using DPoP binding of access tokens and/or authorization codes, then the auth_session value SHOULD be protected as well. The authorization server SHOULD associate the auth_session value with the DPoP public key.",
-      "applies": "POST /oauth/authorize-challenge, a later round.",
-      "status": "waived",
-      "reason": "The endpoint does not bind codes or sessions to DPoP yet: it refuses a `DPoP` header and the `dpop_jkt` parameter with 400 `invalid_request`, so no client believes its code or session bound when it is not (ADR-017 Decision 3 and the Phasing status table). The `auth_session` is bound to the authenticated client instead (§5.3.1). ADR-017 F3 (#716) binds the code and the `auth_session` to the backend's DPoP key and ends the refusal.",
-      "decision": "docs/adr/017-first-party-login.md",
-      "revisit": "2027-02-28"
+      "applies": "`startAuthSession` (apps/auth-server/src/app/helpers/auth-session.ts): the state and the handle's binding hold the thumbprint of the key round 0 proved.",
+      "status": "covered",
+      "evidenceMatch": "binds the auth_session to the DPoP key"
+    },
+    {
+      "id": "oauth-first-party-apps-9_6_1-same-key",
+      "section": "9.6.1",
+      "level": "MUST",
+      "quote": "MUST check that the same DPoP public key is being used when the client presents the DPoP proof.",
+      "applies": "`takeAuthSession`: compared before the handle is taken; another key is `invalid_dpop_proof`, and the transaction stays live.",
+      "status": "covered",
+      "evidenceMatch": "lets only the key round 0 proved"
+    },
+    {
+      "id": "oauth-first-party-apps-9_6_1-verify-proof",
+      "section": "9.6.1",
+      "level": "MUST",
+      "quote": "MUST verify the DPoP proof to ensure the client controls the corresponding private key whenever the client includes the auth_session in an Authorization Challenge Request as described in {{challenge-request}}.",
+      "applies": "POST /oauth/authorize-challenge, a later round: a bound `auth_session` without a proof is `invalid_dpop_proof`, also for a client whose operator switched DPoP off since.",
+      "status": "covered",
+      "evidenceMatch": "refuses a bound auth_session without a proof"
     }
   ]
 }

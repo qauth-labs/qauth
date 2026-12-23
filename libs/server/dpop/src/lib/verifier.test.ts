@@ -623,6 +623,31 @@ describe('the server-provided nonce (RFC 9449 §8, §9, §11.3)', () => {
     await expect(verifier({ nonces: nonces() }).verify(check(value))).resolves.toBeDefined();
   });
 
+  it('takes the nonce source of the call over its own, so each server accepts only its nonces', async () => {
+    const own = nonces();
+    const other = createHmacDpopNonceSource({ secret: Buffer.alloc(32, 9), now: () => clock });
+    const dpop = verifier({ nonces: own });
+
+    const refused = await expectRefused(
+      dpop.verify(
+        check(await proof({ claims: { nonce: own.current() } }), {
+          requireNonce: true,
+          nonces: other,
+        })
+      ),
+      'nonce-invalid'
+    );
+    expect(refused.nonce).toBe(other.current());
+
+    const accepted = await dpop.verify(
+      check(await proof({ claims: { nonce: other.current() } }), {
+        requireNonce: true,
+        nonces: other,
+      })
+    );
+    expect(accepted.nextNonce).toBe(other.current());
+  });
+
   it('hands out a nonce for a response without a proof', async () => {
     const source = nonces();
     await expect(verifier({ nonces: source }).nonce()).resolves.toBe(source.current());

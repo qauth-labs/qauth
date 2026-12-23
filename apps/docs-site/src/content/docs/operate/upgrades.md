@@ -3444,6 +3444,33 @@ After the upgrade:
   [per-account failure ladder](/operate/observability/#per-account-failure-ladder) and the round
   limits, which are not configurable.
 
+### First-party native backends use DPoP by default
+
+With `DPOP_ENABLED=true`, the authorization challenge endpoint now takes a `DPoP`
+proof and binds the sign-in, the code and the access tokens to its key
+([#716](https://github.com/qauth-labs/qauth/issues/716),
+[DPoP, the default](/integrate/first-party-login/#dpop-the-default)). Until now it
+refused the header. With `DPOP_ENABLED` off, nothing changes but a boot warning
+that names every `native_backend` client, since none of them is DPoP-bound.
+
+- **A client already stored keeps its setting.** No migration changes a row, so a
+  `native_backend` client that holds `dpop_bound_access_tokens: false` keeps its
+  Bearer tokens, and each boot names it. Switch DPoP on for it once its backend
+  sends proofs.
+- **A manifest or a realm file that does not name `dpop_bound_access_tokens` now
+  means `true` for a `native_backend` client.** The next `--sync`, `--rotate` or
+  import of such a file switches DPoP on for the client, and with `DPOP_ENABLED`
+  on its token requests without a proof are then refused. Write
+  `"dpop_bound_access_tokens": false` in the file before that, for a backend that
+  sends none yet.
+- **A `native_backend` client that already sends proofs to `/oauth/token`** needs a
+  nonce in them from this release. It gets `400 use_dpop_nonce` with the nonce in
+  `DPoP-Nonce`, and must retry with a new proof and a new client assertion.
+- **Upgrade every node before a backend sends proofs.** A node of the previous
+  release refuses a `DPoP` header at the endpoint. When the signer runs as a
+  process of its own, upgrade it first: it derives the key of the nonces, and a
+  signer of the previous release refuses to.
+
 There is no migration.
 
 ## Upgrading within 1.x

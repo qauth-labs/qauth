@@ -44,7 +44,9 @@ import { createServerDigests } from './helpers/password-attempts';
  *   registered, agent or `web_redirect` client is 400 `unauthorized_client`;
  *   an assertion for the token endpoint's URL, one that lives too long, a
  *   replayed one and one with no end-user address are refused; a browser's
- *   request, a `DPoP` or attestation header and a body that is not a form
+ *   request, a `DPoP` header while `DPOP_ENABLED` is off
+ *   (`first-party-dpop.integration.test.ts` turns it on), an attestation
+ *   header and a body that is not a form
  *   are refused and audited; a CIMD client is refused, its document unfetched.
  * - A first-party backend listed in `FIRST_PARTY_BACKEND_PEERS` counts under
  *   its own cap at this endpoint, `/oauth/token` and `/oauth/revoke`; any other

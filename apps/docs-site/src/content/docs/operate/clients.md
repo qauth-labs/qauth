@@ -3,7 +3,7 @@ title: Clients
 description: How an admin lists, registers, changes, suspends and deletes any client of a realm through the admin API, and which changes need an approval.
 sidebar:
   order: 15
-lastVerified: '2026-12-14'
+lastVerified: '2026-12-23'
 ---
 
 The admin API manages every client of a realm, whoever owns it: a
@@ -78,7 +78,9 @@ suspending it.
 
 A member the patch does not name is left as stored, even where the rules of
 a new registration would write it otherwise. A member the patch names may
-change another: removing first-party trust clears its policy and reason.
+change another: removing first-party trust clears its policy and reason, and
+making a client `native_backend` switches DPoP on for it unless the patch says
+`dpopBoundAccessTokens: false`.
 Each such change is judged as its own. The generated
 [security operations](/reference/security-operations/) page lists each
 operation's effects.

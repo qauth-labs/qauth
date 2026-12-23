@@ -178,6 +178,13 @@ export const PROBLEM_CODES = {
     title: 'Invalid redirect URI',
     description: 'A redirect URI is not valid or not allowed (RFC 7591 §3.2.2).',
   },
+  use_dpop_nonce: {
+    status: 400,
+    type: 'use-dpop-nonce',
+    title: 'Use DPoP nonce',
+    description:
+      'The DPoP proof carries no nonce, or an old one (RFC 9449 §8). The `DPoP-Nonce` header holds the nonce the next proof must carry.',
+  },
   invalid_cursor: {
     status: 400,
     type: 'invalid-cursor',

@@ -34,6 +34,7 @@ import {
   UnauthorizedClientError,
   UniqueConstraintError,
   UnsupportedGrantTypeError,
+  UseDpopNonceError,
   WeakPasswordError,
 } from '@qauth-labs/shared-errors';
 
@@ -266,6 +267,7 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
     code: 'unsupported_grant_type',
     oauthError: 'unsupported_grant_type',
   },
+  { errorClass: UseDpopNonceError, code: 'use_dpop_nonce', oauthError: 'use_dpop_nonce' },
   { errorClass: WeakPasswordError, code: 'weak_password', oauthError: 'invalid_request' },
 ];
 

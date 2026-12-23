@@ -361,6 +361,38 @@ describe('reportSeed', () => {
     expect(err.join('\n')).toContain('client_credentials_scopes');
   });
 
+  // ADR-017 questions 11 and 24: each deviation the file asks for is said, by name.
+  it('names the native_backend clients the file switches PKCE or DPoP off for', () => {
+    const backend = (client_id: string, more: Record<string, unknown> = {}) => ({
+      client_id,
+      name: 'Notes',
+      grant_types: ['authorization_code'],
+      redirect_uris: ['com.example.notes:/callback'],
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: 'https://notes.example.com/jwks.json',
+      first_party_profile: 'native_backend',
+      first_party_policy: { flows: ['login'] },
+      first_party_reason: 'The operator ships the app.',
+      ...more,
+    });
+    const file = parseRealmFile({
+      realm: 'master',
+      clients: [
+        backend('default'),
+        backend('bearer', { dpop_bound_access_tokens: false }),
+        backend('no-pkce', { first_party_policy: { flows: ['login'], pkce_required: false } }),
+        // Not a native_backend client: Bearer tokens are its default.
+        { ...CLIENT, dpop_bound_access_tokens: false },
+      ],
+    });
+    const { err, io } = captured();
+    reportSeed(resultOf(), file, io);
+    expect(err.filter((line) => line.startsWith('WARNING'))).toEqual([
+      expect.stringContaining('no-pkce: first_party_policy.pkce_required is false'),
+      expect.stringContaining('bearer: dpop_bound_access_tokens is false'),
+    ]);
+  });
+
   it('prints the plan of a dry run and says nothing changed', () => {
     const { out, io } = captured();
     expect(

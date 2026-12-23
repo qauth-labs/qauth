@@ -1,5 +1,9 @@
 import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
-import { InvalidDpopProofError, JWTInvalidError } from '@qauth-labs/shared-errors';
+import {
+  InvalidDpopProofError,
+  JWTInvalidError,
+  UseDpopNonceError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +12,7 @@ vi.mock('../../config/env', () => ({ env: {} }));
 
 import {
   dpopEventReason,
+  dpopRefusalError,
   readAuthorizationDpopJkt,
   verifyResourceRequestProof,
   verifyTokenRequestProof,
@@ -36,10 +41,32 @@ describe('dpopEventReason', () => {
   });
 });
 
+describe('dpopRefusalError', () => {
+  it('answers a nonce refusal with use_dpop_nonce and the nonce, any other with invalid_dpop_proof', () => {
+    for (const reason of ['nonce-required', 'nonce-invalid'] as const) {
+      const refused = dpopRefusalError(new DpopProofError(reason, 'fresh'));
+      expect(refused).toBeInstanceOf(UseDpopNonceError);
+      expect(refused).toMatchObject({ message: 'use_dpop_nonce', statusCode: 400, nonce: 'fresh' });
+    }
+    const refused = dpopRefusalError(new DpopProofError('replayed'));
+    expect(refused).toBeInstanceOf(InvalidDpopProofError);
+    expect(refused).toMatchObject({ message: 'invalid_dpop_proof', statusCode: 400 });
+  });
+});
+
 describe('verifyTokenRequestProof (RFC 9449 §5)', () => {
+  /** A reply that records the headers set on it. */
+  function replyWith() {
+    const headers: Record<string, unknown> = {};
+    const header = vi.fn((name: string, value: unknown) => {
+      headers[name] = value;
+    });
+    return { headers, header } as unknown as { headers: typeof headers; header: never };
+  }
+
   it('reads no header while DPoP is off, even for a DPoP-bound client', async () => {
     await expect(
-      verifyTokenRequestProof(fastifyWith(), requestWith({ dpop: 'x' }), {
+      verifyTokenRequestProof(fastifyWith(), requestWith({ dpop: 'x' }), replyWith(), {
         dpopBoundAccessTokens: true,
       })
     ).resolves.toBeUndefined();
@@ -48,7 +75,7 @@ describe('verifyTokenRequestProof (RFC 9449 §5)', () => {
   it('checks nothing when the request has no proof and the client is not DPoP-bound', async () => {
     const verifyRequest = vi.fn();
     await expect(
-      verifyTokenRequestProof(fastifyWith(verifyRequest), requestWith(), {})
+      verifyTokenRequestProof(fastifyWith(verifyRequest), requestWith(), replyWith(), {})
     ).resolves.toBeUndefined();
     expect(verifyRequest).not.toHaveBeenCalled();
   });
@@ -56,11 +83,16 @@ describe('verifyTokenRequestProof (RFC 9449 §5)', () => {
   it('checks a proof the request carries and returns its key thumbprint', async () => {
     const verifyRequest = vi.fn(async () => ({ thumbprint: JKT }));
     const request = requestWith({ dpop: 'proof' });
-    await expect(verifyTokenRequestProof(fastifyWith(verifyRequest), request, {})).resolves.toBe(
-      JKT
-    );
-    // No access token and no expected key at the token endpoint.
-    expect(verifyRequest).toHaveBeenCalledWith(request);
+    const reply = replyWith();
+    await expect(
+      verifyTokenRequestProof(fastifyWith(verifyRequest), request, reply, {
+        firstPartyProfile: null,
+      })
+    ).resolves.toBe(JKT);
+    // No access token and no expected key at the token endpoint; no nonce for
+    // a client that is not native_backend, and none handed out (RFC 9449 §11.3).
+    expect(verifyRequest).toHaveBeenCalledWith(request, { requireNonce: false });
+    expect(reply.headers).toEqual({});
   });
 
   it('requires a proof from a DPoP-bound client: the verifier refuses the missing one', async () => {
@@ -68,11 +100,27 @@ describe('verifyTokenRequestProof (RFC 9449 §5)', () => {
       throw new DpopProofError('missing-proof');
     });
     await expect(
-      verifyTokenRequestProof(fastifyWith(verifyRequest), requestWith(), {
+      verifyTokenRequestProof(fastifyWith(verifyRequest), requestWith(), replyWith(), {
         dpopBoundAccessTokens: true,
       })
     ).rejects.toMatchObject({ reason: 'missing-proof' });
     expect(verifyRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a nonce of a native_backend client, switched off or not, and answers the next one', async () => {
+    const verifyRequest = vi.fn(async () => ({ thumbprint: JKT, nextNonce: 'next' }));
+    for (const dpopBoundAccessTokens of [true, false]) {
+      const request = requestWith({ dpop: 'proof' });
+      const reply = replyWith();
+      await expect(
+        verifyTokenRequestProof(fastifyWith(verifyRequest), request, reply, {
+          dpopBoundAccessTokens,
+          firstPartyProfile: 'native_backend',
+        })
+      ).resolves.toBe(JKT);
+      expect(verifyRequest).toHaveBeenLastCalledWith(request, { requireNonce: true });
+      expect(reply.headers).toEqual({ 'DPoP-Nonce': 'next' });
+    }
   });
 });
 

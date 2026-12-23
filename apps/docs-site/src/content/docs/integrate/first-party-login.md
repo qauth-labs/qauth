@@ -3,7 +3,7 @@ title: First-party login (FiPA)
 description: The experimental authorization challenge endpoint, POST /oauth/authorize-challenge, for a native app's backend — who may call it, the checks every request passes, a sign-in round by round, what each answer means and the settings that govern it.
 sidebar:
   order: 11
-lastVerified: '2026-12-19'
+lastVerified: '2026-12-23'
 experimental: true
 ---
 
@@ -48,13 +48,14 @@ unknown route.
 
 In this order:
 
-1. **The request itself.** No browser headers, no `DPoP` or
-   `OAuth-Client-Attestation` header (the endpoint cannot bind either yet, so no
-   client believes its code is bound when it is not) and an
-   `application/x-www-form-urlencoded` body, all checked before the body is
-   read; then no parameter repeated. A failure is `400 invalid_request`. The
-   body is at most 16 KiB, `413` beyond, and `client_assertion` at most 8192
-   characters; each of these refusals is recorded too.
+1. **The request itself.** No browser headers, no `OAuth-Client-Attestation`
+   header (the endpoint cannot bind it yet, so no client believes its code is
+   bound when it is not), no `DPoP` header while `DPOP_ENABLED` is off, for the
+   same reason, and an `application/x-www-form-urlencoded` body, all checked
+   before the body is read; then no parameter repeated. A failure is
+   `400 invalid_request`. The body is at most 16 KiB, `413` beyond, and
+   `client_assertion` at most 8192 characters; each of these refusals is
+   recorded too.
 2. **Client authentication, on every request**, of a stored client, as at
    [`/oauth/token`](/integrate/oauth-flow/#3-exchange-the-code-for-tokens), with
    three stricter rules for the assertion: `aud` is the issuer as its sole value
@@ -71,15 +72,70 @@ In this order:
    the backend derives it from its own peer address or a proxy chain it
    operates. QAuth never reads a forwarded header for it.
 5. **The frozen request.** No request may carry `dpop_jkt`, `request` or
-   `request_uri`: the endpoint does not bind codes to a DPoP key yet, nor
-   read a request object, so no client believes it does. A request that
-   presents an `auth_session` may not carry a parameter of the authorization
-   request (below) either. Both are `400 invalid_request`, and the sign-in
-   goes on with the same handle.
-6. **The `auth_session`**, when the request presents one: see below.
-7. **The round itself**: the sign-in engine's limits first, then the
+   `request_uri`: the `DPoP` proof names the key and proves it, and the endpoint
+   does not read a request object. A request that presents an `auth_session` may
+   not carry a parameter of the authorization request (below) either. Both are
+   `400 invalid_request`, and the sign-in goes on with the same handle.
+6. **The DPoP proof**, while `DPOP_ENABLED` is on: see
+   [DPoP](#dpop-the-default) below. A refused proof is `400 invalid_dpop_proof`
+   or `400 use_dpop_nonce`, and the sign-in goes on with the same handle.
+7. **The `auth_session`**, when the request presents one: see below.
+8. **The round itself**: the sign-in engine's limits first, then the
    authorization request's checks, then the step. A throttled round is `429`,
    whatever the request asks for.
+
+## DPoP, the default
+
+With `DPOP_ENABLED=true`, a `native_backend` client proves a key of its own on
+every request ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)). The backend
+makes one key pair, keeps it, and sends a fresh `DPoP` proof with every request to
+this endpoint and to `/oauth/token`. A proof's `htm` is `POST` and its `htu` the
+address of the endpoint it is sent to. QAuth binds to that key:
+
+- **the `auth_session`**: a round without a proof of the key that round 0 proved
+  is refused, and the handle stays good for the right one;
+- **the code**: only a token request with a proof of the same key redeems it;
+- **the access token**: it carries `cnf.jkt`, the response's `token_type` is
+  `DPoP`, and a resource server that checks proofs takes it only with one.
+
+The refresh token stays bound to the client, which authenticates on every
+refresh (RFC 9449 §5). A refresh needs a proof too, and the new access token is
+bound to the key of that proof, so a backend can move to a new key at a refresh.
+
+**The nonce.** A proof of a `native_backend` client carries a nonce of QAuth
+(RFC 9449 §8), here and at `/oauth/token`. A proof without one, or with an old
+one, is `400 use_dpop_nonce`, and the answer's `DPoP-Nonce` header holds the one
+to use. Every answer after a proof that passes carries the next one there. A
+nonce is good for one to two minutes, on every node of the realm, so a backend
+keeps the last one it was given and sees the error about once per quiet period.
+**The retry needs a new client assertion as well as a new proof**: the `jti` of
+each is single use, and the client authenticated before its proof was checked.
+The retry sends the same `auth_session`, or the same code, again.
+
+```http
+HTTP/1.1 400 Bad Request
+Cache-Control: no-store
+DPoP-Nonce: 8Jm0xLwT3o1vXy6cQhRkZ2uNfE9sPaD4bGiKtWqHrMY
+
+{ "error": "use_dpop_nonce", "iss": "https://auth.example.com" }
+```
+
+**Switching it off.** The operator may set `dpop_bound_access_tokens: false` for
+one client, in the manifest or through the admin API, where it needs
+`qauth:admin:security` and a fresh passkey approval, as `pkce_required: false`
+does. Such a client may call without a proof and gets Bearer tokens; one it
+sends all the same is checked and binds as above. FiPA §9.5 asks for
+sender-constrained tokens, so this is a deviation: `client.first_party_changed`
+records it with the client's written reason, and each boot of the server logs a
+warning naming the client. **While `DPOP_ENABLED` is off, no client is
+DPoP-bound**, and each boot names every `native_backend` client.
+
+A sign-in is bound at round 0 or not at all. A proof that comes with the
+`auth_session` of a sign-in started without one is `400 invalid_session`, and so
+is a bound sign-in once `DPOP_ENABLED` is off: the app starts a new one.
+
+DPoP proves that the same key goes on. It does not prove which app runs: a public
+client is still refused.
 
 ## A sign-in, round by round
 
@@ -201,6 +257,9 @@ rules:
 - **One client.** A handle answers only for the client it was issued to. Another
   client that presents it gets `400 invalid_session`, and the owner's sign-in
   goes on.
+- **One DPoP key.** A handle of a sign-in whose round 0 proved a DPoP key answers
+  only with a proof of that key: `400 invalid_dpop_proof` otherwise, and the
+  sign-in goes on.
 - **A replay ends the sign-in.** A spent handle presented again by its own client
   while the sign-in is in progress ends it: the round in flight issues no code,
   and the user starts over. After the sign-in completed or expired, a spent
@@ -222,7 +281,8 @@ An end user who connects from another address in the middle of a sign-in is
 recorded, and the sign-in goes on. A refusal of a round that took its handle
 ends the sign-in; a throttle answers with a new handle. What is refused before
 the handle is taken (client authentication, the first-party gate, the end
-user's address, a frozen or unsupported parameter) leaves the sign-in live.
+user's address, a frozen or unsupported parameter, the DPoP proof) leaves the
+sign-in live.
 
 ## The answer
 
@@ -237,6 +297,8 @@ cookie and sends no `error_description`.
 | Continue in a browser                                                                                                                                                                             | 403  | `redirect_to_web`                                                                              |
 | Browser origin, unbindable header or parameter, not a form, repeated or frozen parameter, malformed input or `auth_session`, PKCE missing where required, an answer not offered, missing IP claim | 400  | `invalid_request`                                                                              |
 | `auth_session` unknown, expired, spent, replayed, another client's, over budget, or its sign-in ended                                                                                             | 400  | `invalid_session`                                                                              |
+| DPoP proof missing, not valid, or of another key than the sign-in's                                                                                                                               | 400  | `invalid_dpop_proof`                                                                           |
+| DPoP proof without a current nonce                                                                                                                                                                | 400  | `use_dpop_nonce`, with `DPoP-Nonce`                                                            |
 | Client authentication failed                                                                                                                                                                      | 401  | `invalid_client`                                                                               |
 | Not first party, wrong profile, no `code` response type, flow not allowed, registration or reset no longer allowed                                                                                | 400  | `unauthorized_client`                                                                          |
 | An agent-mode scope; `response_type` not `code`                                                                                                                                                   | 400  | `invalid_scope`; `unsupported_response_type`                                                   |
@@ -268,6 +330,9 @@ A finished sign-in ends in a code, which the backend redeems at
   boot of the server logs a warning naming every such client, and once the
   operator sets `pkce_required` back to `true`, a code minted without PKCE is
   refused.
+- **The DPoP proof** is one of the key the challenge requests proved, with a
+  nonce ([above](#dpop-the-default)). A missing one, or one of another key, is
+  `400 invalid_dpop_proof`, and the code stays unspent.
 - **The tokens** carry the sign-in's `amr` (`["pwd"]` for a password) and
   `auth_time`, in the ID token and the JWT access token, and keep them across
   refreshes. The tokens of a registration or a password reset carry neither.
@@ -308,6 +373,7 @@ signs out everywhere:
 | `FIRST_PARTY_BACKEND_PEERS`           | empty   | The first-party backends' egress addresses, IP addresses and CIDR ranges, which get their own per-minute cap at this endpoint, `/oauth/token` and `/oauth/revoke`. |
 | `FIRST_PARTY_BACKEND_PEER_RATE_LIMIT` | unset   | The requests per minute one listed address may make to each of those three routes. Set together with the list.                                                     |
 | `FIRST_PARTY_AUTH_SESSION_TTL`        | `600`   | How long one sign-in's `auth_session` lives, in seconds, from its first request: 60 to 900.                                                                        |
+| `DPOP_ENABLED`                        | `false` | Bind the sign-in, the code and the access tokens of a `native_backend` client to its DPoP key, unless its operator switched that off.                              |
 
 Every user of a native app reaches QAuth from its backend's few addresses, so a
 per-address cap sized for one caller would throttle the whole app. A request
@@ -327,6 +393,8 @@ Each answer is an event ([Reading events](/integrate/reading-events/)):
   `client_authentication_failed`,
   `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`,
   `session_store_unavailable`, `frozen_parameter`, `unsupported_parameter`,
+  `dpop_nonce_required` (a client that needs a nonce, no attack by itself),
+  `dpop_missing_proof`, `dpop_proof_refused`, `dpop_key_mismatch`,
   `answer_not_offered`,
   `interaction_type_missing`, `invalid_answer`, `sign_in_unavailable`, or the
   authorization request's own: `unsupported_response_type`, `pkce_missing`,
@@ -348,7 +416,7 @@ Each answer is an event ([Reading events](/integrate/reading-events/)):
 - `authorize_challenge.session_rejected` — an `auth_session` refused with
   `invalid_session`, with the `reason` (`unknown`, `client_mismatch`, `replay`,
   `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch`,
-  `transaction_ended`) and the sign-in's
+  `transaction_ended`, `dpop_not_bound`, `dpop_disabled`) and the sign-in's
   `transactionId`, an id QAuth gives the sign-in: never the handle. A `replay`
   is the one to alert on;
 - `authorize_challenge.end_user_ip_changed` — a round came from another end-user

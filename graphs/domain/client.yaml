@@ -143,7 +143,7 @@ actions:
   Client.registerDynamic:
     # internal: the write core.registration-dcr ends with. POST /oauth/register, drawn there, is open to anyone the realm
     # lets register; the policy above says what a developer's token adds
-    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:194
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:223
     body:
       type: object
       required:
@@ -195,7 +195,7 @@ actions:
 
   Client.upsertFromMetadataDocument:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:614
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:643
     body:
       type: object
       required:

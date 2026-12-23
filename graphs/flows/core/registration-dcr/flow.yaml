@@ -292,20 +292,20 @@ states:
       JSON, or a form, of 1 MiB at most, Fastify's own limit. text/plain is read too, by the parser Fastify brings, and
       the schema refuses the string it gives, as it refuses a request with no body. These refusals come before RFC
       7591's own, so they are the invalid_request of any OAuth endpoint.
-    source: apps/auth-server/src/app/app.ts:1567
+    source: apps/auth-server/src/app/app.ts:1581
     always:
       - guard: "gate == 'unsupportedMedia'"
         target: invalid_request.unsupported_media_type
         say: 'the server has no parser for the media type of the body'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:377
+        source: apps/auth-server/src/app/plugins/error-handler.ts:378
       - guard: "gate == 'bodyTooLarge'"
         target: invalid_request.body_too_large
         say: 'the body is over 1 MiB'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:377
+        source: apps/auth-server/src/app/plugins/error-handler.ts:378
       - guard: "gate == 'bodyMalformed'"
         target: invalid_request.malformed_body
         say: 'the body says it is JSON, and is not'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:377
+        source: apps/auth-server/src/app/plugins/error-handler.ts:378
       - target: validatingSchema
         say: 'the request has its metadata'
         source: apps/auth-server/src/app/routes/oauth/register.ts:55
@@ -584,7 +584,7 @@ states:
       FAIL.server:
         target: server_error.primary
         say: 'the database fails; nothing is written'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:654
+        source: apps/auth-server/src/app/plugins/error-handler.ts:660
 
   decidingOwner:
     title: Ask the proof of the primary identity's kind
@@ -632,7 +632,7 @@ states:
       FAIL.server:
         target: server_error.provider
         say: 'the database fails; nothing is written'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:654
+        source: apps/auth-server/src/app/plugins/error-handler.ts:660
 
   decidingProvider:
     title: Count an upstream identity only while its provider vouches for it
@@ -707,7 +707,7 @@ states:
       FAIL.server:
         target: server_error.client_store
         say: 'the database fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:654
+        source: apps/auth-server/src/app/plugins/error-handler.ts:660
 
   recordingCreated:
     title: Record the registration
@@ -728,7 +728,7 @@ states:
       FAIL.server:
         target: server_error.event
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:654
+        source: apps/auth-server/src/app/plugins/error-handler.ts:660
 
   # Exits
 
@@ -808,7 +808,7 @@ states:
   invalid_request.unsupported_media_type:
     type: final
     title: Refuse a body of a media type the server does not read
-    source: apps/auth-server/src/app/plugins/error-handler.ts:414
+    source: apps/auth-server/src/app/plugins/error-handler.ts:415
     response:
       status: 415
       headers:
@@ -820,7 +820,7 @@ states:
   invalid_request.body_too_large:
     type: final
     title: Refuse a body over 1 MiB
-    source: apps/auth-server/src/app/plugins/error-handler.ts:414
+    source: apps/auth-server/src/app/plugins/error-handler.ts:415
     response:
       status: 413
       headers:
@@ -832,7 +832,7 @@ states:
   invalid_request.malformed_body:
     type: final
     title: Refuse a JSON body that does not parse
-    source: apps/auth-server/src/app/plugins/error-handler.ts:414
+    source: apps/auth-server/src/app/plugins/error-handler.ts:415
     response:
       status: 400
       headers:

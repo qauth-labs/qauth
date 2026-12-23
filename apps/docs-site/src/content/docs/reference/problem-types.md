@@ -97,6 +97,12 @@ A client metadata value is not valid or not allowed (RFC 7591 §3.2.2).
 
 A redirect URI is not valid or not allowed (RFC 7591 §3.2.2).
 
+## `use-dpop-nonce`
+
+**Code** `use_dpop_nonce` · **Status** 400 · **Title** Use DPoP nonce
+
+The DPoP proof carries no nonce, or an old one (RFC 9449 §8). The `DPoP-Nonce` header holds the nonce the next proof must carry.
+
 ## `invalid-cursor`
 
 **Code** `invalid_cursor` · **Status** 400 · **Title** Invalid cursor

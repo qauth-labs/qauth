@@ -233,6 +233,66 @@ describe('a round', () => {
   });
 });
 
+describe('the DPoP key (FiPA draft-04 §9.6.1, #716)', () => {
+  const KEY_A = 'A'.repeat(43);
+  const KEY_B = 'B'.repeat(43);
+
+  function startBound(dpopJkt: string) {
+    return startAuthSession(redis, {
+      realmId: REALM,
+      clientId: OWNER,
+      endUserIp: END_USER_IP,
+      ttlSeconds: TTL_SECONDS,
+      dpopJkt,
+    });
+  }
+
+  function takeWith(handle: string, dpopJkt?: string, clientId = OWNER) {
+    return takeAuthSession(
+      redis,
+      {
+        realmId: REALM,
+        clientId,
+        handle,
+        endUserIp: END_USER_IP,
+        ...(dpopJkt === undefined ? {} : { dpopJkt }),
+      },
+      logger
+    );
+  }
+
+  it('lets only the key round 0 proved take a handle, on every round', async () => {
+    const { handle } = await startBound(KEY_A);
+    const first = await takeWith(handle, KEY_A);
+    if (!first.taken) throw new Error('expected the handle to be taken');
+    expect(first.state.dpopJkt).toBe(KEY_A);
+
+    const next = await bindAuthSession(redis, first.state);
+    if (next === null) throw new Error('expected a next handle');
+    expect(await takeWith(next, KEY_B)).toMatchObject({
+      taken: false,
+      reason: 'dpop_key_mismatch',
+    });
+    expect(await takeWith(next)).toMatchObject({ taken: false, reason: 'dpop_missing_proof' });
+    // Neither refusal took anything: the right key goes on with the same handle.
+    expect(await takeWith(next, KEY_A)).toMatchObject({ taken: true });
+  });
+
+  it('refuses a proof for a session started without one, and leaves the session live', async () => {
+    const { handle } = await start();
+    expect(await takeWith(handle, KEY_A)).toMatchObject({ taken: false, reason: 'dpop_not_bound' });
+    expect(await takeWith(handle)).toMatchObject({ taken: true });
+  });
+
+  it("answers another client's proof as another client, whatever its key", async () => {
+    const { handle } = await startBound(KEY_A);
+    expect(await takeWith(handle, KEY_A, STRANGER)).toMatchObject({
+      taken: false,
+      reason: 'client_mismatch',
+    });
+  });
+});
+
 describe('the lifetime', () => {
   it('is absolute from round 0: a round never extends it', async () => {
     const { handle, state } = await start();

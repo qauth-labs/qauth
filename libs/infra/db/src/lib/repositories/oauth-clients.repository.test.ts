@@ -410,3 +410,37 @@ describe('createOAuthClientsRepository.findPkceWaivingClients', () => {
     expect(queries[0].values).toEqual(['native_backend', 51]);
   });
 });
+
+// #716 (ADR-017 Decision 10): the boot warning's read of the native_backend
+// clients whose tokens are not DPoP-bound, every realm's, bounded and read only.
+describe('createOAuthClientsRepository.findBearerNativeBackendClients', () => {
+  it('reads the native_backend clients the operator switched DPoP off for while DPOP_ENABLED is on', async () => {
+    const { db, queries } = createRecordingDb();
+
+    const found = await createOAuthClientsRepository(db).findBearerNativeBackendClients({
+      dpopEnabled: true,
+      limit: 51,
+    });
+
+    expect(found).toEqual([]);
+    expect(queries).toHaveLength(1);
+    const sql = queries[0].text.toLowerCase();
+    expect(sql.startsWith('select ')).toBe(true);
+    expect(sql).toContain('inner join "realms" on "realms"."id" = "oauth_clients"."realm_id"');
+    expect(sql).toContain('"oauth_clients"."dpop_bound_access_tokens" = $2');
+    expect(sql).toContain('order by "realms"."name" asc, "oauth_clients"."client_id" asc');
+    expect(queries[0].values).toEqual(['native_backend', false, 51]);
+  });
+
+  it('reads every native_backend client while DPOP_ENABLED is off: none is DPoP-bound', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createOAuthClientsRepository(db).findBearerNativeBackendClients({
+      dpopEnabled: false,
+      limit: 51,
+    });
+
+    expect(queries[0].text.toLowerCase()).not.toContain('dpop_bound_access_tokens');
+    expect(queries[0].values).toEqual(['native_backend', 51]);
+  });
+});

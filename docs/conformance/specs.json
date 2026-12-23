@@ -193,7 +193,16 @@
       "aliases": ["FiPA draft-04", "draft-ietf-oauth-first-party-apps-04"],
       "increment": 10,
       "sealed": false,
-      "scopeNote": "The authorization challenge endpoint of ADR-017 (#666): client authentication (§4.1), the first-party gate (§5), `response_type` and `client_id` (§5.1), the error answers and their 403s (§5.2, §5.2.2.1), no `request_uri` (§5.2.2.1.1), the `auth_session` handle (§5.3.1), the discovery member (§8), the per-session budgets (§9.3), and the waived DPoP rows (§9.5, §9.6.1). Registered under its draft revision because section numbers move between drafts: a test cites `FiPA draft-04 §…`, and the bare `FiPA` token is a foreign anchor, so a citation without the revision neither proves nor orphans. Client-side sentences and the rest of §4.1 and §9 have no row yet, so the spec stays unsealed. Re-pinning to a later draft is a pass over these rows and the citing titles (docs/spec-pin-log.md)."
+      "scopeNote": "The authorization challenge endpoint of ADR-017 (#666, #716): client authentication (§4.1), the first-party gate (§5), `response_type` and `client_id` (§5.1), the error answers and their 403s (§5.2, §5.2.2.1), no `request_uri` (§5.2.2.1.1), the `auth_session` handle (§5.3.1), the discovery member (§8), the per-session budgets (§9.3), the sender-constrained tokens (§9.5, waived where an operator left a client on Bearer tokens) and the DPoP binding of the code and the `auth_session` (§9.5.1, §9.6.1). Registered under its draft revision because section numbers move between drafts: a test cites `FiPA draft-04 §…`, and the bare `FiPA` token is a foreign anchor, so a citation without the revision neither proves nor orphans. Client-side sentences and the rest of §4.1 and §9 have no row yet, so the spec stays unsealed. Re-pinning to a later draft is a pass over these rows and the citing titles (docs/spec-pin-log.md)."
+    },
+    {
+      "id": "rfc9449",
+      "name": "RFC 9449 — OAuth 2.0 Demonstrating Proof of Possession (DPoP)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9449",
+      "aliases": ["RFC 9449"],
+      "increment": 11,
+      "sealed": false,
+      "scopeNote": "DPoP at the authorization challenge endpoint and at the token endpoint for its codes (#716): the proof's checks (§4.3), the token response (§5), the authorization server's nonces (§8) and no way around them (§11.3). The protected resources (§7, §9), the client's sentences and the metadata (§5.1, §5.2) have no row yet, so the spec stays unsealed."
     }
   ]
 }

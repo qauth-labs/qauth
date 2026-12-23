@@ -539,7 +539,9 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
           msg: expect.stringContaining(`the client "${PKCE_OFF_ID}"`),
         }),
       ]);
-      expect(lines.join('\n')).not.toContain(`"${NATIVE_ID}"`);
+      // DPOP_ENABLED is off here, so the DPoP warning names both clients (#716).
+      const others = lines.filter((line) => !line.includes('is not DPoP-bound'));
+      expect(others.join('\n')).not.toContain(`"${NATIVE_ID}"`);
     });
   });
 });

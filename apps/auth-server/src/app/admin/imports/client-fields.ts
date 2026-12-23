@@ -15,6 +15,7 @@ import type { ChangeDirection } from '../change-preview';
 import {
   classificationOfClientChange,
   type ClientFieldName,
+  declinesDpopDefault,
   holdsAdminScope,
   listDirection,
 } from '../clients/fields';
@@ -341,7 +342,10 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
   },
   dpop_bound_access_tokens: {
     admin: 'dpopBoundAccessTokens',
-    stored: (entry) => entry.dpop_bound_access_tokens ?? false,
+    // DPoP is on by default for a `native_backend` client (ADR-017 question
+    // 24, #716), and off for any other: the operator writes the other value.
+    stored: (entry) =>
+      entry.dpop_bound_access_tokens ?? entry.first_party_profile === 'native_backend',
     direction: requirementDirection,
   },
   verified_domain: {
@@ -477,7 +481,9 @@ export interface ClientFieldChange {
 /**
  * The members `after` stores differently from `before`, in table order, each
  * with its direction and the classification of the single operation it
- * equals.
+ * equals; and `dpop_bound_access_tokens` where a client becomes
+ * `native_backend` without it, though the stored value may stay `false`
+ * (`declinesDpopDefault`).
  */
 export function clientFieldChanges(before: StoredClient, after: StoredClient): ClientFieldChange[] {
   const state = adminViewOf(before);
@@ -487,12 +493,13 @@ export function clientFieldChanges(before: StoredClient, after: StoredClient): C
     const field: ImportClientField = IMPORT_CLIENT_FIELDS[name];
     const was = before[name];
     const now = after[name];
-    if (isDeepStrictEqual(was, now)) continue;
+    const declined = name === 'dpop_bound_access_tokens' && declinesDpopDefault(state, client);
+    if (isDeepStrictEqual(was, now) && !declined) continue;
     changes.push({
       name,
       before: was,
       after: now,
-      direction: field.direction(was, now),
+      direction: declined ? 'loosening' : field.direction(was, now),
       classification:
         field.admin === undefined
           ? unmappedClassification(name, before, after)

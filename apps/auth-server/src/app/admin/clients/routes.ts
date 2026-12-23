@@ -422,12 +422,13 @@ function clientEventOptions(
   };
 }
 
-/** The flows and PKCE member a `native_backend` client's event carries. */
+/** The flows, PKCE and DPoP members a `native_backend` client's event carries. */
 function policyMembersOf(client: AdminClient) {
   return client.firstPartyProfile === 'native_backend' && client.firstPartyPolicy !== null
     ? {
         flows: [...client.firstPartyPolicy.flows],
         pkceRequired: client.firstPartyPolicy.pkceRequired,
+        dpopBound: client.dpopBoundAccessTokens,
       }
     : {};
 }
@@ -435,8 +436,8 @@ function policyMembersOf(client: AdminClient) {
 /**
  * Record what a write did to the client's trust: removing a first-party
  * profile revokes every refresh token of the client (#631), and a change of
- * first-party trust or of the verified domain writes its own event, in the
- * call's transaction.
+ * first-party trust, of a `native_backend` client's DPoP binding (#716) or of
+ * the verified domain writes its own event, in the call's transaction.
  */
 async function recordTrustChanges(
   request: FastifyRequest,
@@ -450,7 +451,9 @@ async function recordTrustChanges(
   const firstPartyChanged =
     before.firstPartyProfile !== after.firstPartyProfile ||
     before.firstPartyReason !== after.firstPartyReason ||
-    JSON.stringify(before.firstPartyPolicy) !== JSON.stringify(after.firstPartyPolicy);
+    JSON.stringify(before.firstPartyPolicy) !== JSON.stringify(after.firstPartyPolicy) ||
+    (after.firstPartyProfile === 'native_backend' &&
+      before.dpopBoundAccessTokens !== after.dpopBoundAccessTokens);
   if (firstPartyChanged) {
     const revokedTokenCount =
       before.firstPartyProfile !== null && after.firstPartyProfile === null
