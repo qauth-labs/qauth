@@ -22,8 +22,15 @@ import { answerStep, postAsPage, STEPS } from '../../helpers/interaction';
 
 const { mailUrl } = wireConfig();
 
-/** Answer the new-password step with `password`, which it must refuse and ask again: the reasons. */
-async function reasonsOf(open: OpenInteraction, password: string): Promise<unknown> {
+/**
+ * Answer the new-password step with `password`, which it must refuse and ask
+ * again: the reasons, and the sign-up at the step asked again, whose CSRF value
+ * is a new one.
+ */
+async function refused(
+  open: OpenInteraction,
+  password: string
+): Promise<{ reasons: unknown; open: OpenInteraction }> {
   const answered = await answerStep(open.browser.jar, open.origin, open.id, open.view, {
     new_password: password,
   });
@@ -32,7 +39,10 @@ async function reasonsOf(open: OpenInteraction, password: string): Promise<unkno
   }
   expect(answered.interaction.step).toBe(STEPS.newPassword);
   expect(answered.interaction.error).toBe('password_rejected');
-  return answered.interaction.params[STEPS.newPassword]?.['reasons'];
+  return {
+    reasons: answered.interaction.params[STEPS.newPassword]?.['reasons'],
+    open: { ...open, view: answered.interaction },
+  };
 }
 
 describe.skipIf(mailUrl === undefined)(
@@ -42,13 +52,16 @@ describe.skipIf(mailUrl === undefined)(
       const open = await signUpAtNewPassword(uniqueEmail(), mailUrl as string);
 
       // A strong password of 14 characters, one below the default minimum.
-      expect(await reasonsOf(open, 'Kx9#mQ2$vL7!pR')).toEqual(['too_short']);
+      const short = await refused(open, 'Kx9#mQ2$vL7!pR');
+      expect(short.reasons).toEqual(['too_short']);
       // A common one: its length first, then the list, then its score.
-      expect(await reasonsOf(open, 'password')).toEqual(['too_short', 'blocklisted', 'too_weak']);
+      const common = await refused(short.open, 'password');
+      expect(common.reasons).toEqual(['too_short', 'blocklisted', 'too_weak']);
 
+      const { view } = common.open;
       const tooLong = await postAsPage(open.browser.jar, open.origin, open.id, 'answer', {
-        type: open.view.step,
-        csrf: open.view.csrf,
+        type: view.step,
+        csrf: view.csrf,
         new_password: 'a'.repeat(257),
       });
       await expectProblem(tooLong, { status: 400, code: 'invalid_answer' });

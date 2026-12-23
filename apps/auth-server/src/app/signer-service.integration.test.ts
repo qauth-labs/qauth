@@ -491,7 +491,8 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
       url: `/oauth/end-session?${form({ id_token_hint: idToken })}`,
       headers: { cookie: jar.header() as string },
     });
-    expect(logout.statusCode, logout.body).toBe(303);
+    // No return address was named, so it ends on the signed-out page.
+    expect(logout.statusCode, logout.body).toBe(200);
     expect(String(logout.headers['set-cookie'])).toMatch(/__Host-qauth_session=;[^,]*Max-Age=0/);
   }, 120_000);
 });

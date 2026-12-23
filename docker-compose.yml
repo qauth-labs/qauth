@@ -213,8 +213,9 @@ services:
       # Optional and not read since 0.2.0: mail links start at the realm's
       # issuer. Blank when unset, which the schema reads as unset.
       EMAIL_BASE_URL: ${EMAIL_BASE_URL:-}
-      EMAIL_VERIFICATION_TOKEN_EXPIRY: ${EMAIL_VERIFICATION_TOKEN_EXPIRY:-86400}
-      EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND: ${EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND:-true}
+      # No effect since #711; set, each logs a warning at boot.
+      EMAIL_VERIFICATION_TOKEN_EXPIRY:
+      EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND:
       # Resend provider (only needed if EMAIL_PROVIDER=resend)
       # RESEND_API_KEY: ${RESEND_API_KEY}
       # SMTP provider (only needed if EMAIL_PROVIDER=smtp)
