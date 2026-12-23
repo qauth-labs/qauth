@@ -208,8 +208,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // `api` redeems codes and refreshes), written by the admin API and, for a
   // developer's own (#605), by the developer API on `api`.
   protected_resources: { web: S, api: SIUD, admin: SIUD },
-  // Each realm's AuthMethod plugins (#600): enabled and configured by admin.
-  realm_auth_method_plugins: { web: S, admin: SIU },
+  // Each realm's AuthMethod plugins (#600): enabled and configured by admin,
+  // which also deletes a plugin's state when it deletes the provider the
+  // plugin is in the realm (#714).
+  realm_auth_method_plugins: { web: S, admin: SIUD },
   // Each realm's brand logos (#695): the admin API stores, lists, reads and
   // deletes them. Nothing else reads them yet; the ceremony app and the mail
   // that show a logo will need their own read.
@@ -285,6 +287,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // Only `admin` writes them: its mapper operations (#704), each a security
   // operation behind an approval.
   token_mappers: { web: S, api: S, admin: SIUD },
+  // The uploaded icons of a realm's upstream providers (#714): `web` serves
+  // them on the realm's origin to its sign-in page; only the admin API's
+  // provider operations write them.
+  upstream_provider_icons: { web: S, admin: SIUD },
   // The mappers of a realm's upstream providers (#713): the upstream sign-in,
   // on `web`, reads the ones of the provider a person came back from. Only
   // `admin` writes them: the operations `upstreamProviders.mappers.*`, each a
@@ -577,6 +583,11 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // holds no write on `user_credentials`.
   '"users_link_id_jag_subject"(uuid, uuid, text, text)': ['admin'],
   '"users_unlink_id_jag_subject"(uuid, uuid, uuid)': ['admin'],
+  // The end of every link to an upstream provider the admin API deletes or
+  // points at another issuer or key set (migration 0122, #714): upstream
+  // identities of that provider alone. `admin` still holds no write on
+  // `user_credentials`.
+  '"upstream_provider_end_links"(uuid, text)': ['admin'],
   // The set-up step a set-up link opens (migration 0101, #1388): whether a
   // token may still be redeemed, read when the link is opened, and its one
   // redemption, in the transaction that stores the account's first password

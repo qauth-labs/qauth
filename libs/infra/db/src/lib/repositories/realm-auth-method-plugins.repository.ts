@@ -58,11 +58,35 @@ export interface RealmAuthMethodPlugin {
   readonly assertionIssuer: string | null;
   /** The algorithm of the key registered with the provider, or `null`. */
   readonly assertionAlgorithm: string | null;
+  /** The name of its button the realm set; `null` for the plugin's own (#714). */
+  readonly displayName: string | null;
+  /** Its place in the sign-in page's list, lowest first (#714). */
+  readonly displayOrder: number;
+  /** Whether the sign-in page leaves it out (#714). */
+  readonly hidden: boolean;
+  /** Whether an account created through it counts as verified (#714). */
+  readonly marksVerified: boolean;
+  /** Its built-in icon, by name (#714); `null` for none or an uploaded one. */
+  readonly iconName: string | null;
+  /** The SHA-256 of its uploaded icon (#714); `null` for none or a built-in one. */
+  readonly iconSha256: string | null;
   /** Raised by one with every write. */
   readonly version: number;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
+
+/**
+ * What the realm sets of a plugin as a provider of its sign-in page (#714):
+ * a write of the plugin's state keeps them, and a write of them keeps the
+ * state.
+ */
+export type RealmAuthMethodPluginDisplayChanges = Partial<
+  Pick<
+    RealmAuthMethodPlugin,
+    'displayName' | 'displayOrder' | 'hidden' | 'marksVerified' | 'iconName' | 'iconSha256'
+  >
+>;
 
 /**
  * Whose client the signer signs a plugin's client assertions for (#1073):
@@ -132,6 +156,33 @@ export interface RealmAuthMethodPluginsRepository {
     expectedVersion: RealmAuthMethodPluginExpectedVersion,
     tx?: DbClient
   ): Promise<RealmAuthMethodPlugin | undefined>;
+  /**
+   * Change what the realm shows of the plugin and its verified switch (#714),
+   * and raise the row's version by one, while the row is at
+   * `expectedVersion`. Answers the written row, or `undefined` when the row
+   * is at another version or does not exist.
+   */
+  updateDisplay(
+    realmId: string,
+    pluginId: string,
+    changes: RealmAuthMethodPluginDisplayChanges,
+    expectedVersion: number,
+    tx?: DbClient
+  ): Promise<RealmAuthMethodPlugin | undefined>;
+  /**
+   * Delete the realm's state of the plugin, its config and secrets, its claim
+   * mappers and its icon (#714), while the row is at `expectedVersion`. The
+   * plugin stays installed, off in the realm. Its links stay: end them first,
+   * in the same transaction (`RealmUpstreamProvidersRepository.endLinks`).
+   *
+   * @returns whether a row was deleted
+   */
+  delete(
+    realmId: string,
+    pluginId: string,
+    expectedVersion: number,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * The assertion clients of the realm's enabled plugin states of the
    * AuthMethod `type` (#1073): what the signer signs a plugin's client
@@ -265,6 +316,41 @@ export function createRealmAuthMethodPluginsRepository(
         )
         .returning();
       return updated;
+    },
+
+    async updateDisplay(realmId, pluginId, changes, expectedVersion, tx) {
+      if (!isKey(realmId, pluginId)) return undefined;
+      const [updated] = await (tx ?? defaultDb)
+        .update(realmAuthMethodPlugins)
+        .set({
+          ...changes,
+          version: sql`${realmAuthMethodPlugins.version} + 1`,
+          updatedAt: EPOCH_MS_NOW,
+        })
+        .where(
+          and(
+            eq(realmAuthMethodPlugins.realmId, realmId),
+            eq(realmAuthMethodPlugins.pluginId, pluginId),
+            eq(realmAuthMethodPlugins.version, expectedVersion)
+          )
+        )
+        .returning();
+      return updated;
+    },
+
+    async delete(realmId, pluginId, expectedVersion, tx) {
+      if (!isKey(realmId, pluginId)) return false;
+      const deleted = await (tx ?? defaultDb)
+        .delete(realmAuthMethodPlugins)
+        .where(
+          and(
+            eq(realmAuthMethodPlugins.realmId, realmId),
+            eq(realmAuthMethodPlugins.pluginId, pluginId),
+            eq(realmAuthMethodPlugins.version, expectedVersion)
+          )
+        )
+        .returning({ pluginId: realmAuthMethodPlugins.pluginId });
+      return deleted.length > 0;
     },
 
     async listAssertionClients(realmId, type, tx) {

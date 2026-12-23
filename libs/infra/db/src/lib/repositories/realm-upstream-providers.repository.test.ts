@@ -75,8 +75,55 @@ describe('realmUpstreamProviders (#639)', () => {
     await expect(repo.find('nope', 'oidc_corp')).resolves.toBeUndefined();
     await expect(repo.update('nope', 'oidc_corp', { enabled: false })).resolves.toBeUndefined();
     await expect(repo.delete('nope', 'oidc_corp')).resolves.toBe(false);
+    await expect(repo.countLinks('nope', 'oidc_corp')).resolves.toBe(0);
+    await expect(repo.endLinks('nope', 'oidc_corp', db)).resolves.toEqual([]);
 
     expect(queries).toEqual([]);
+  });
+
+  it('raises the version with every update, and writes only the version it expects (#714)', async () => {
+    const { db, queries } = createRecordingDb();
+    const repo = createRealmUpstreamProvidersRepository(db);
+
+    await repo.update(REALM_ID, 'oidc_corp', { hidden: true });
+    await repo.update(REALM_ID, 'oidc_corp', { hidden: true }, { expectedVersion: 7 });
+    await repo.delete(REALM_ID, 'oidc_corp', { expectedVersion: 8 });
+
+    expect(queries[0].text).toMatch(/"version" = "realm_upstream_providers"\."version" \+ 1/);
+    expect(queries[0].text).not.toMatch(/where .*"version" = \$/);
+    expect(queries[1].text).toMatch(/where .*"realm_upstream_providers"\."version" = \$\d+/);
+    expect(queries[1].values).toContain(7);
+    expect(queries[2].text).toMatch(/^delete .*"realm_upstream_providers"\."version" = \$\d+/);
+    expect(queries[2].values).toContain(8);
+  });
+
+  it('locks a provider’s trust per realm and type, shared to use it and alone to change it (#714)', async () => {
+    const { db, queries } = createRecordingDb();
+    const repo = createRealmUpstreamProvidersRepository(db);
+
+    await repo.lockTrust(REALM_ID, 'oidc_corp', 'use', db);
+    await repo.lockTrust(REALM_ID.toUpperCase(), 'oidc_corp', 'change', db);
+    await repo.lockTrust(REALM_ID, 'oidc_other', 'change', db);
+
+    expect(queries.map(({ text }) => text)).toEqual([
+      'select pg_advisory_xact_lock_shared(hashtextextended($1::text, 0))',
+      'select pg_advisory_xact_lock(hashtextextended($1::text, 0))',
+      'select pg_advisory_xact_lock(hashtextextended($1::text, 0))',
+    ]);
+    expect(queries[0].values).toEqual(queries[1].values);
+    expect(queries[2].values).not.toEqual(queries[1].values);
+  });
+
+  it('ends a provider’s links through the definer function, and answers them (#714)', async () => {
+    const { db, queries } = createRecordingDb([
+      [{ credential_id: 'credential', user_id: 'user' }] as unknown as unknown[][],
+    ]);
+
+    await expect(
+      createRealmUpstreamProvidersRepository(db).endLinks(REALM_ID, 'oidc_corp', db)
+    ).resolves.toEqual([{ credentialId: 'credential', userId: 'user' }]);
+    expect(queries[0].text).toContain('"upstream_provider_end_links"($1::uuid, $2::text)');
+    expect(queries[0].values).toEqual([REALM_ID, 'oidc_corp']);
   });
 
   it('says whether a delete removed a row', async () => {

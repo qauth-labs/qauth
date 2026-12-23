@@ -17,6 +17,7 @@ import { createRealmUpstreamProvidersRepository } from './realm-upstream-provide
 import { createRefreshTokensRepository } from './refresh-tokens.repository';
 import { createRolesRepository } from './roles.repository';
 import { createSessionsRepository } from './sessions.repository';
+import { createUpstreamProviderIconsRepository } from './upstream-provider-icons.repository';
 import { createUpstreamProviderMappersRepository } from './upstream-provider-mappers.repository';
 import { createUserCredentialsRepository } from './user-credentials.repository';
 import { createUserRecoveryCodesRepository } from './user-recovery-codes.repository';
@@ -349,6 +350,47 @@ const CALLS: readonly RealmScopedCall[] = [
   [
     'realmUpstreamProviders.delete',
     (db) => createRealmUpstreamProvidersRepository(db).delete(REALM_ID, 'oidc_google'),
+  ],
+  [
+    'realmUpstreamProviders.countLinks',
+    (db) => createRealmUpstreamProvidersRepository(db).countLinks(REALM_ID, 'oidc_google'),
+  ],
+  [
+    'realmAuthMethodPlugins.updateDisplay',
+    (db) =>
+      createRealmAuthMethodPluginsRepository(db).updateDisplay(
+        REALM_ID,
+        'corp',
+        { hidden: true },
+        1
+      ),
+  ],
+  [
+    'realmAuthMethodPlugins.delete',
+    (db) => createRealmAuthMethodPluginsRepository(db).delete(REALM_ID, 'corp', 1),
+  ],
+  [
+    'upstreamProviderIcons.find',
+    (db) =>
+      createUpstreamProviderIconsRepository(db).find(REALM_ID, { providerType: 'oidc_google' }),
+  ],
+  [
+    'upstreamProviderIcons.findImage',
+    (db) =>
+      createUpstreamProviderIconsRepository(db).findImage(
+        REALM_ID,
+        { providerType: 'oidc_google' },
+        'a'.repeat(64)
+      ),
+  ],
+  [
+    'upstreamProviderIcons.delete',
+    (db) =>
+      createUpstreamProviderIconsRepository(db).delete(
+        REALM_ID,
+        { providerType: 'oidc_google' },
+        db
+      ),
   ],
   [
     'upstreamProviderMappers.listByProvider',

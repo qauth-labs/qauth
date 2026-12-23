@@ -9,6 +9,7 @@ import {
   text,
   uniqueIndex,
   uuid,
+  varchar,
 } from 'drizzle-orm/pg-core';
 
 import { realms } from './core';
@@ -41,6 +42,13 @@ import { EPOCH_MS_NOW } from './sql-helpers';
  *   never stored in the clear. The database library does not import that
  *   package, so the column is typed as a plain object here and the package
  *   parses what it reads.
+ * - `icon_name` and `icon_sha256` are the provider's icon (#714), at most one
+ *   of them set: a built-in icon by its name, or an uploaded one by the
+ *   SHA-256 of the PNG `upstream_provider_icons` keeps, so listing the
+ *   providers of a sign-in page reads no image. Neither, and the button shows
+ *   the name alone.
+ * - `version` rises by one with every write: the admin API's entity tag
+ *   (#714), so two admins cannot overwrite each other's change unseen.
  *
  * Deleting the realm deletes its rows.
  */
@@ -67,6 +75,12 @@ export const realmUpstreamProviders = pgTable(
     marksVerified: boolean('marks_verified').notNull().default(true),
     /** The provider's stored config, its client secret sealed. */
     config: jsonb('config').$type<Record<string, unknown>>().notNull(),
+    /** The built-in icon of its button, by name; NULL for none or an uploaded one. */
+    iconName: varchar('icon_name', { length: 32 }),
+    /** The SHA-256 of its uploaded icon (`upstream_provider_icons`); NULL for none or a built-in one. */
+    iconSha256: varchar('icon_sha256', { length: 64 }),
+    /** Raised by one with every write. */
+    version: integer('version').notNull().default(1),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
   },
@@ -82,6 +96,11 @@ export const realmUpstreamProviders = pgTable(
       sql`char_length(${t.displayName}) BETWEEN 1 AND 64`
     ),
     check('realm_upstream_providers_config_object', sql`jsonb_typeof(${t.config}) = 'object'`),
+    check(
+      'realm_upstream_providers_icon_form',
+      sql`num_nonnulls(${t.iconName}, ${t.iconSha256}) <= 1 AND (${t.iconName} IS NULL OR ${t.iconName} ~ '^[a-z][a-z0-9-]{0,31}$') AND (${t.iconSha256} IS NULL OR ${t.iconSha256} ~ '^[0-9a-f]{64}$')`
+    ),
+    check('realm_upstream_providers_version_positive', sql`${t.version} > 0`),
   ]
 );
 

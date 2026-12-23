@@ -26,7 +26,9 @@ describe('realm_upstream_providers (#639)', () => {
     expect(config.checks.map((check) => check.name).sort()).toEqual([
       'realm_upstream_providers_config_object',
       'realm_upstream_providers_display_name_length',
+      'realm_upstream_providers_icon_form',
       'realm_upstream_providers_type_form',
+      'realm_upstream_providers_version_positive',
     ]);
   });
 });

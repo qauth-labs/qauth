@@ -3,9 +3,18 @@ import {
   isUniqueConstraintError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { and, asc, eq, type InferInsertModel, type InferSelectModel } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  type InferInsertModel,
+  type InferSelectModel,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
+import { userCredentials } from '../schema/identity';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 import { realmUpstreamProviders } from '../schema/upstream-providers';
 
@@ -18,6 +27,12 @@ import { realmUpstreamProviders } from '../schema/upstream-providers';
  * sealed by the caller with the realm's `data_at_rest` key, and its shape is
  * the upstream OIDC package's to check. The table's CHECKs refuse a type, a
  * display name or a config of the wrong form.
+ *
+ * A provider's links (the accounts whose `user_credentials` name its type)
+ * stand on what it trusts: its issuer and, set by hand, its keys and token
+ * endpoint. {@link RealmUpstreamProvidersRepository.lockTrust} keeps a link
+ * written by a sign-in apart from a change of that trust, and
+ * {@link RealmUpstreamProvidersRepository.endLinks} ends the links with it.
  */
 
 /** One provider of a realm. */
@@ -30,9 +45,27 @@ export type NewRealmUpstreamProvider = InferInsertModel<typeof realmUpstreamProv
 export type RealmUpstreamProviderChanges = Partial<
   Pick<
     NewRealmUpstreamProvider,
-    'displayName' | 'displayOrder' | 'hidden' | 'enabled' | 'marksVerified' | 'config'
+    | 'displayName'
+    | 'displayOrder'
+    | 'hidden'
+    | 'enabled'
+    | 'marksVerified'
+    | 'config'
+    | 'iconName'
+    | 'iconSha256'
   >
 >;
+
+/** The version a write replaces: left out, the row at any version. */
+export interface RealmUpstreamProviderWriteOptions {
+  readonly expectedVersion?: number;
+}
+
+/** One link {@link RealmUpstreamProvidersRepository.endLinks} ended. */
+export interface EndedUpstreamLink {
+  readonly credentialId: string;
+  readonly userId: string;
+}
 
 /** The upstream provider repository (#639). */
 export interface RealmUpstreamProvidersRepository {
@@ -48,22 +81,57 @@ export interface RealmUpstreamProvidersRepository {
    */
   create(data: NewRealmUpstreamProvider, tx?: DbClient): Promise<RealmUpstreamProvider>;
   /**
-   * Change the realm's provider of the type and stamp `updated_at`.
+   * Change the realm's provider of the type, raise its version by one and
+   * stamp `updated_at`.
    *
-   * @returns the row as written, or `undefined` when the realm has none.
+   * @returns the row as written, or `undefined` when the realm has none, or
+   *   has it at another version than `expectedVersion`: the admin API answers
+   *   412.
    */
   update(
     realmId: string,
     type: string,
     changes: RealmUpstreamProviderChanges,
+    options?: RealmUpstreamProviderWriteOptions,
     tx?: DbClient
   ): Promise<RealmUpstreamProvider | undefined>;
   /**
-   * Delete the realm's provider of the type.
+   * Delete the realm's provider of the type, with its claim mappers and its
+   * icon. Its links stay: call {@link endLinks} before it, in the same
+   * transaction, or a later provider of the type signs their accounts in.
    *
-   * @returns whether a row was deleted.
+   * @returns whether a row was deleted: `false` when the realm has none, or
+   *   has it at another version than `expectedVersion`.
    */
-  delete(realmId: string, type: string, tx?: DbClient): Promise<boolean>;
+  delete(
+    realmId: string,
+    type: string,
+    options?: RealmUpstreamProviderWriteOptions,
+    tx?: DbClient
+  ): Promise<boolean>;
+  /**
+   * Hold the trust of the realm's provider of the type until the transaction
+   * ends (#714): `use`, shared, for a sign-in that is about to write a link
+   * on what the provider proved; `change`, alone, for a write that changes
+   * what the provider trusts or deletes it. The sign-in reads the provider
+   * again once it holds the lock, so it never writes a link under a trust
+   * that ended, and a change ends every link a sign-in wrote before it.
+   *
+   * Take it before any row lock, so the two cannot deadlock. The type is an
+   * AuthMethod plugin's as well as a generic provider's.
+   */
+  lockTrust(realmId: string, type: string, mode: 'use' | 'change', tx: DbClient): Promise<void>;
+  /** How many accounts of the realm are linked to its provider of the type (#714). */
+  countLinks(realmId: string, type: string, tx?: DbClient): Promise<number>;
+  /**
+   * Delete every link to the realm's provider of the type (#714), through
+   * `upstream_provider_end_links` (migration 0122): the admin role holds no
+   * `DELETE` on `user_credentials`. Upstream identities alone, and only of a
+   * provider, generic or a plugin, the realm still has.
+   *
+   * @returns the links it deleted
+   */
+  endLinks(realmId: string, type: string, tx: DbClient): Promise<EndedUpstreamLink[]>;
   /**
    * Whose client the signer signs the realm's provider's client assertions
    * for (#1073): the client id and the algorithm its config names when it
@@ -101,6 +169,17 @@ export function createRealmUpstreamProvidersRepository(
 ): RealmUpstreamProvidersRepository {
   const inRealm = (realmId: string, type: string) =>
     and(eq(realmUpstreamProviders.realmId, realmId), eq(realmUpstreamProviders.type, type));
+  const atVersion = (
+    realmId: string,
+    type: string,
+    { expectedVersion }: RealmUpstreamProviderWriteOptions
+  ) =>
+    and(
+      inRealm(realmId, type),
+      expectedVersion === undefined
+        ? undefined
+        : eq(realmUpstreamProviders.version, expectedVersion)
+    );
 
   return {
     async listByRealm(realmId, tx) {
@@ -164,23 +243,53 @@ export function createRealmUpstreamProvidersRepository(
       }
     },
 
-    async update(realmId, type, changes, tx) {
+    async update(realmId, type, changes, options = {}, tx) {
       if (!isRealmId(realmId)) return undefined;
       const [row] = await (tx ?? defaultDb)
         .update(realmUpstreamProviders)
-        .set({ ...changes, updatedAt: EPOCH_MS_NOW })
-        .where(inRealm(realmId, type))
+        .set({
+          ...changes,
+          version: sql`${realmUpstreamProviders.version} + 1`,
+          updatedAt: EPOCH_MS_NOW,
+        })
+        .where(atVersion(realmId, type, options))
         .returning();
       return row;
     },
 
-    async delete(realmId, type, tx) {
+    async delete(realmId, type, options = {}, tx) {
       if (!isRealmId(realmId)) return false;
       const deleted = await (tx ?? defaultDb)
         .delete(realmUpstreamProviders)
-        .where(inRealm(realmId, type))
+        .where(atVersion(realmId, type, options))
         .returning({ id: realmUpstreamProviders.id });
       return deleted.length > 0;
+    },
+
+    async lockTrust(realmId, type, mode, tx) {
+      const key = sql`hashtextextended(${`upstream-provider:${realmId.toLowerCase()}:${type}`}::text, 0)`;
+      await tx.execute(
+        mode === 'use'
+          ? sql`select pg_advisory_xact_lock_shared(${key})`
+          : sql`select pg_advisory_xact_lock(${key})`
+      );
+    },
+
+    async countLinks(realmId, type, tx) {
+      if (!isRealmId(realmId)) return 0;
+      const [row] = await (tx ?? defaultDb)
+        .select({ links: count() })
+        .from(userCredentials)
+        .where(and(eq(userCredentials.realmId, realmId), eq(userCredentials.providerType, type)));
+      return row?.links ?? 0;
+    },
+
+    async endLinks(realmId, type, tx) {
+      if (!isRealmId(realmId)) return [];
+      const { rows } = await tx.execute<{ credential_id: string; user_id: string }>(
+        sql`select "credential_id", "user_id" from "upstream_provider_end_links"(${realmId}::uuid, ${type}::text)`
+      );
+      return rows.map((row) => ({ credentialId: row.credential_id, userId: row.user_id }));
     },
   };
 }
