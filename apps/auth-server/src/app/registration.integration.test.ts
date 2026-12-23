@@ -391,6 +391,27 @@ describe('registration through prompt=create (#640, real containers)', () => {
     expect(toExisting.code).toMatch(/^[0-9]{8}$/);
   });
 
+  it('stores Argon2id for a new password written like an imported PBKDF2 hash (#1342)', async () => {
+    // Only the import takes a hash. Anywhere else such text is a password.
+    const password =
+      '$pbkdf2-sha256$i=10000$BwcHBwcHBwcHBwcHBwcHBw$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g';
+    const jar = new CookieJar();
+    const { id, code } = await atCode(jar);
+    await answer(jar, id, EMAIL_CODE, { otp: code });
+    expect((await read(id)).step).toBe(NEW_PASSWORD);
+    const registered = await answer(jar, id, NEW_PASSWORD, { new_password: password });
+    expect(registered.statusCode, registered.body).toBe(303);
+
+    const [credential] = await query<{ hash: string }>(
+      "SELECT credential_data->>'password_hash' AS hash FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
+      [NEW_EMAIL]
+    );
+    expect(credential?.hash).toMatch(/^\$argon2id\$/);
+    expect(await server().passwordHasher.verifyPassword(credential?.hash ?? '', password)).toBe(
+      true
+    );
+  });
+
   it('creates the account only after the code and the new password, verified, and its code carries no amr or auth_time', async () => {
     const usersBefore = await userCount();
     const jar = new CookieJar();

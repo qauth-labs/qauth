@@ -1,3 +1,4 @@
+import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -34,6 +35,11 @@ import {
  * - A record that is not imported is in the report, and an address registered
  *   here before is never mapped to a source subject.
  * - One import runs in a realm at a time.
+ * - A PBKDF2 hash, and an Argon2id one below the server's cost, is replaced at
+ *   the first sign-in, once, with one `user.password_rehashed` event that holds
+ *   no hash; a hash at the server's cost is not (#1342).
+ * - `--retire-imported-hashes` leaves no PBKDF2 hash in the realm. The reset of
+ *   such an account is in `password-reset.integration.test.ts`.
  *
  * Every test names addresses of its own, so one realm serves them all.
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
@@ -51,6 +57,20 @@ const OPERATOR = Object.freeze({
 /** A password with a decomposed `é`: its NFC form is other bytes. */
 const DECOMPOSED_PASSWORD = 'Cafe\u0301-Correct-Horse-42!';
 const BCRYPT = '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW';
+/** Another provider's Argon2id hash: less memory and more passes than QAuth's. */
+const LIGHTER_ARGON2ID_PASSWORD = 'correct horse';
+const LIGHTER_ARGON2ID =
+  '$argon2id$v=19$m=7168,t=5,p=1$BwcHBwcHBwcHBwcHBwcHBw$fa+qNNUDrXo/TV/DkEjqECMpAe2xRAMFzKBvIhZP5ns';
+/** What the server writes at its default cost. */
+const SERVER_ARGON2ID = /^\$argon2id\$v=19\$m=65536,t=3,p=4\$/;
+
+/** A PBKDF2 hash of `password` as an import file holds it (#1342). */
+function pbkdf2Hash(password: string, digest: 'sha1' | 'sha256' | 'sha512' = 'sha256'): string {
+  const unpadded = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
+  const salt = randomBytes(16);
+  const derived = pbkdf2Sync(password, salt, 10_000, 32, digest);
+  return `$pbkdf2-${digest}$i=10000$${unpadded(salt)}$${unpadded(derived)}`;
+}
 
 interface AccountRow {
   readonly user_id: string;
@@ -150,6 +170,48 @@ describe('db:import-users (#648)', () => {
       [realmId, subs]
     );
     return rows;
+  }
+
+  /** The events of `type` about each of `subs`. */
+  async function eventsAbout(type: string, subs: readonly string[]): Promise<EventRow[]> {
+    const { rows } = await app().dbPool.query<EventRow>(
+      `SELECT subject_id, category, actor_type, actor_id, data
+         FROM events
+        WHERE realm_id = $1 AND type = $2 AND subject_id = ANY($3)`,
+      [realmId, `urn:qauth:event:${type}:v1-rc.0`, subs]
+    );
+    return rows;
+  }
+
+  /** The stored password hash of `email`. */
+  async function hashOf(email: string): Promise<string> {
+    const [account] = await accountsOf(email);
+    return String(account?.credential_data['password_hash']);
+  }
+
+  /** Retire the realm's imported hashes as an operator does, over batches of two. */
+  async function retire(...flags: string[]): Promise<{ code: number; output: string }> {
+    if (!infra) throw new Error('infrastructure not started');
+    const { runImportProcess } = await import('./helpers/import-users-command');
+    const output: string[] = [];
+    const print = (line: string) => output.push(line);
+    const code = await runImportProcess(
+      [`--realm=${E2E_REALM_NAME}`, '--retire-imported-hashes', ...flags],
+      { DATABASE_URL: infra.postgres.connectionString },
+      { out: print, err: print },
+      { operator: () => OPERATOR, batchSize: 2 }
+    );
+    return { code, output: output.join('\n') };
+  }
+
+  /** How many PBKDF2 hashes the realm holds. */
+  async function pbkdf2Hashes(): Promise<number> {
+    const { rows } = await app().dbPool.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM user_credentials
+        WHERE realm_id = $1 AND credential_data->>'password_hash' LIKE '$pbkdf2-%'`,
+      [realmId]
+    );
+    return rows[0]?.count ?? -1;
   }
 
   /** How many rows the import could have written. */
@@ -469,5 +531,184 @@ describe('db:import-users (#648)', () => {
 
     expect(await run()).toEqual({ code: 0, err: '' });
     expect(await accountsOf('locked@import.example')).toHaveLength(1);
+  });
+
+  describe('an imported hash weaker than the server’s own (#1342)', () => {
+    it('replaces a PBKDF2 hash with Argon2id at the first sign-in, with one event that holds no hash', async () => {
+      const email = 'pbkdf2@import.example';
+      const imported = pbkdf2Hash(DECOMPOSED_PASSWORD);
+      const { code, report } = await importRecords([
+        { email, identity_proved: true, password_hash: imported },
+      ]);
+      expect(code).toBe(0);
+      const sub = subOf(report[0]);
+
+      // A wrong password proves nothing, and counts as any other does.
+      const failures = () => app().redis.keys('sign-in-ladder:*:password');
+      const before = (await failures()).length;
+      await expect(signInWithPassword(app(), email, 'Another-Password-42!')).rejects.toThrow();
+      expect(await failures()).toHaveLength(before + 1);
+      expect(await hashOf(email)).toBe(imported);
+
+      await signInWithPassword(app(), email, DECOMPOSED_PASSWORD);
+      const [account] = await accountsOf(email);
+      expect(account?.credential_data).toEqual({
+        password_hash: expect.stringMatching(SERVER_ARGON2ID),
+        // The new hash is of the NFC form, and says so.
+        password_normalization: 'nfc',
+        email_verified: true,
+      });
+      const replaced = await hashOf(email);
+
+      // From now on either spelling signs in, on the Argon2id hash.
+      await signInWithPassword(app(), email, DECOMPOSED_PASSWORD);
+      await signInWithPassword(app(), email, DECOMPOSED_PASSWORD.normalize('NFC'));
+      expect(await hashOf(email)).toBe(replaced);
+
+      expect(await eventsAbout('user.password_rehashed', [sub])).toEqual([
+        {
+          subject_id: sub,
+          category: 'user',
+          actor_type: 'user',
+          actor_id: sub,
+          data: { previousFormat: 'pbkdf2-sha256' },
+        },
+      ]);
+      const { rows } = await app().dbPool.query<{ row: string }>(
+        `SELECT events::text AS row FROM events WHERE type LIKE '%:user.password_rehashed:%'`
+      );
+      for (const { row } of rows) {
+        expect(row).not.toMatch(/\$pbkdf2|\$argon2|import\.example/);
+      }
+    });
+
+    it('replaces an Argon2id hash below the server’s cost, and leaves one at its cost', async () => {
+      const own = await app().passwordHasher.hashPassword('Old-Password-42!');
+      const { report } = await importRecords([
+        {
+          email: 'lighter@import.example',
+          identity_proved: true,
+          password_hash: LIGHTER_ARGON2ID,
+        },
+        { email: 'own-cost@import.example', identity_proved: true, password_hash: own },
+      ]);
+      await signInWithPassword(app(), 'lighter@import.example', LIGHTER_ARGON2ID_PASSWORD);
+      await signInWithPassword(app(), 'own-cost@import.example', 'Old-Password-42!');
+
+      expect(await hashOf('lighter@import.example')).toMatch(SERVER_ARGON2ID);
+      expect(await hashOf('own-cost@import.example')).toBe(own);
+      const events = await eventsAbout('user.password_rehashed', report.map(subOf));
+      expect(events.map(({ subject_id, data }) => [subject_id, data])).toEqual([
+        [subOf(report[0]), { previousFormat: 'argon2id' }],
+      ]);
+    });
+
+    it('leaves one Argon2id hash and one event after two first sign-ins at once', async () => {
+      const email = 'concurrent@import.example';
+      const password = 'Old-Password-42!';
+      const { report } = await importRecords([
+        { email, identity_proved: true, password_hash: pbkdf2Hash(password, 'sha512') },
+      ]);
+      await Promise.all([
+        signInWithPassword(app(), email, password),
+        signInWithPassword(app(), email, password),
+      ]);
+
+      expect(await accountsOf(email)).toHaveLength(1);
+      expect(await hashOf(email)).toMatch(SERVER_ARGON2ID);
+      expect(await eventsAbout('user.password_rehashed', [subOf(report[0])])).toHaveLength(1);
+      await signInWithPassword(app(), email, password);
+    });
+
+    it('refuses a PBKDF2 hash of too few or too many iterations, in the report', async () => {
+      const hash = pbkdf2Hash('Old-Password-42!');
+      const { code, report } = await importRecords([
+        {
+          email: 'few@import.example',
+          identity_proved: true,
+          password_hash: hash.replace('i=10000', 'i=9999'),
+        },
+        {
+          email: 'many@import.example',
+          identity_proved: true,
+          password_hash: hash.replace('i=10000', 'i=2000001'),
+        },
+      ]);
+      expect(code).toBe(1);
+      expect(report).toEqual([
+        { line: 1, status: 'refused', reason: 'hash_out_of_limits', email: 'few@import.example' },
+        { line: 2, status: 'refused', reason: 'hash_out_of_limits', email: 'many@import.example' },
+      ]);
+      expect(await accountsOf('few@import.example')).toEqual([]);
+    });
+
+    it('retires every PBKDF2 hash that is left, and records each', async () => {
+      const password = 'Old-Password-42!';
+      const names = ['a', 'b', 'c'];
+      const own = await app().passwordHasher.hashPassword(password);
+      const { report } = await importRecords([
+        ...names.map((name, index) => ({
+          email: `retired-${name}@import.example`,
+          identity_proved: index !== 2,
+          password_hash: pbkdf2Hash(password, index === 0 ? 'sha1' : 'sha256'),
+        })),
+        { email: 'kept@import.example', identity_proved: true, password_hash: own },
+      ]);
+      const subs = report.slice(0, 3).map(subOf);
+      const held = await pbkdf2Hashes();
+      expect(held).toBeGreaterThanOrEqual(3);
+
+      const dry = await retire('--dry-run');
+      expect(dry.code).toBe(0);
+      expect(dry.output).toContain(`${held} would be retired.`);
+      expect(await pbkdf2Hashes()).toBe(held);
+
+      const { code, output } = await retire();
+      expect(code).toBe(0);
+      expect(output).toContain(`${held} retired.`);
+      expect(output).not.toMatch(/\$|import\.example/);
+      expect(await pbkdf2Hashes()).toBe(0);
+      expect(await hashOf('kept@import.example')).toBe(own);
+
+      const hashes = await Promise.all(
+        names.map((name) => hashOf(`retired-${name}@import.example`))
+      );
+      // Each its own, at the server's cost: a sign-in takes the time of any other.
+      expect(new Set(hashes).size).toBe(3);
+      for (const hash of hashes) expect(hash).toMatch(SERVER_ARGON2ID);
+      await expect(
+        signInWithPassword(app(), 'retired-a@import.example', password)
+      ).rejects.toThrow();
+      // The address keeps the proof the import gave it, or did not.
+      expect((await accountsOf('retired-a@import.example'))[0]?.attribute_verified).toBe(true);
+      expect((await accountsOf('retired-c@import.example'))[0]?.attribute_verified).toBe(false);
+
+      const events = await eventsAbout('user.imported_password_retired', subs);
+      expect(new Map(events.map((event) => [event.subject_id, event]))).toEqual(
+        new Map(
+          subs.map((sub, index) => [
+            sub,
+            {
+              subject_id: sub,
+              category: 'admin',
+              actor_type: 'operator_cli',
+              actor_id: OPERATOR.name,
+              data: { format: index === 0 ? 'pbkdf2-sha1' : 'pbkdf2-sha256' },
+            },
+          ])
+        )
+      );
+      expect(events).toHaveLength(3);
+      await expect(app().repositories.events.verifyChain(realmId)).resolves.toMatchObject({
+        ok: true,
+      });
+
+      // Nothing is left: a second run changes nothing.
+      expect(await retire()).toMatchObject({
+        code: 0,
+        output: expect.stringContaining('No PBKDF2 hash is left.'),
+      });
+      expect(await eventsAbout('user.imported_password_retired', subs)).toHaveLength(3);
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
@@ -75,7 +75,7 @@ interface ListedUser {
   id: string;
   enabled: boolean;
   firstName: string | null;
-  credentials: { type: string }[];
+  credentials: { type: string; importedHashFormat: string | null }[];
   invitation: { address: string; usedAt: string | null } | null;
 }
 
@@ -383,6 +383,41 @@ describe('the admin API account operations (#1322, real containers)', () => {
     expect((await send('GET', usersPath(realm.id), viewer.token)).statusCode).toBe(200);
     const refused = await send('POST', usersPath(realm.id), viewer.token, { firstName: 'No' });
     expect(refused.statusCode).toBe(403);
+  });
+
+  it('says which accounts still hold an imported password hash, until their first sign-in (#1342)', async () => {
+    const realm = await defaultRealm();
+    const viewer = await adminWith('viewer', 'qauth:admin:read');
+    const password = 'Old-Password-Of-Ada-42!';
+    const email = `imported-${randomUUID().slice(0, 8)}@example.com`;
+    const userId = await registerPasswordAccount(app(), email);
+    const unpadded = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
+    const salt = randomBytes(16);
+    const derived = pbkdf2Sync(password, salt, 10_000, 64, 'sha512');
+    await app().dbPool.query(
+      `UPDATE user_credentials
+          SET credential_data = jsonb_build_object('password_hash', $2::text, 'email_verified', true)
+        WHERE user_id = $1 AND provider_type = 'password'`,
+      [userId, `$pbkdf2-sha512$i=10000$${unpadded(salt)}$${unpadded(derived)}`]
+    );
+    /** The format the list and the read say, which must agree, and the account's version. */
+    const readFormat = async () => {
+      const list = await send('GET', `${usersPath(realm.id)}?q=${email}`, viewer.token);
+      const read = await send('GET', accountPath(realm.id, userId), viewer.token);
+      expect(list.statusCode, list.body).toBe(200);
+      expect(read.statusCode, read.body).toBe(200);
+      expect(list.body + read.body).not.toContain('$pbkdf2');
+      const [listed] = list.json<{ items: ListedUser[] }>().items;
+      const format = read.json<ListedUser>().credentials[0]?.importedHashFormat;
+      expect(listed?.credentials[0]?.importedHashFormat).toBe(format);
+      return { format, etag: read.headers['etag'] };
+    };
+
+    const before = await readFormat();
+    expect(before.format).toBe('pbkdf2-sha512');
+    await signInWithPassword(app(), email, password);
+    // The sign-in replaced the hash, and no admin's change is refused for it.
+    expect(await readFormat()).toEqual({ format: null, etag: before.etag });
   });
 
   it('invites with no password: one set-up mail to the contact address alone, and the link in no answer, event, audit row or log line', async () => {
