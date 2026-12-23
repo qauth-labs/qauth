@@ -259,23 +259,18 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
   });
 
   // Acceptance criterion: a plugin with a wrong contract version fails boot.
+  // Its manifest says so (#950), which is read before any of its code runs.
   it('fails the boot for a plugin written against another contract version', async () => {
     await expect(
       boot(
         { AUTH_METHOD_PLUGINS: THIRD_PARTY, PLUGIN_API_ENABLED: 'true' },
-        {
-          ...fixturePluginPackages({
-            [THIRD_PARTY]: {
-              authMethod: fixturePluginMethod({
-                type: 'corp_sso',
-                contract: 'qauth-auth-method/0-rc.9',
-              }),
-            },
-          }),
-        }
+        fixturePluginPackages(
+          { [THIRD_PARTY]: {} },
+          { [THIRD_PARTY]: { contract: 'qauth-auth-method/0-rc.9' } }
+        )
       )
     ).rejects.toThrow(
-      `The AuthMethod plugin package ${THIRD_PARTY} cannot be loaded:\n- it is written against the contract qauth-auth-method/0-rc.9, and this server implements qauth-auth-method/1-rc.0`
+      `The AuthMethod plugin package ${THIRD_PARTY} cannot be loaded:\n- it is written against the contract qauth-auth-method/0-rc.9, and this server implements qauth-auth-method/1-rc.1`
     );
   });
 
@@ -295,7 +290,7 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
     await expect(
       boot(
         { AUTH_METHOD_PLUGINS: '@example/not-installed', PLUGIN_API_ENABLED: 'true' },
-        { ...fixturePluginPackages({}) }
+        fixturePluginPackages({})
       )
     ).rejects.toThrow(/@example\/not-installed cannot be loaded:\n- it is not installed/);
   });
