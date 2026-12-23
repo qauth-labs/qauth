@@ -180,7 +180,7 @@ describe('account policies read from the realm row (#528, real containers)', () 
     email: string
   ): Promise<(password: string) => Promise<LightMyRequestResponse>> {
     if (!(await app.repositories.oauthClients.findByClientId(realmId, CLIENT_ID))) {
-      await app.repositories.oauthClients.create({
+      const client = await app.repositories.oauthClients.create({
         realmId,
         clientId: CLIENT_ID,
         clientSecretHash: 'unused-public-client',
@@ -192,9 +192,13 @@ describe('account policies read from the realm row (#528, real containers)', () 
         enabled: true,
         requirePkce: true,
         provisionedByOperator: true,
-        // The operator lets this client register accounts (#640).
-        hostedFlows: ['register'],
       });
+      // The operator lets this client register accounts (#640): no create or
+      // update of the repository writes it.
+      await app.dbPool.query(
+        `UPDATE oauth_clients SET hosted_flows = '["register"]'::jsonb WHERE id = $1`,
+        [client.id]
+      );
     }
     const send = browserAt(app, host);
     const jar = new CookieJar();

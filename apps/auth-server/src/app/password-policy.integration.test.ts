@@ -70,7 +70,7 @@ describe('the one password policy (real containers, #634)', () => {
     // A client whose sign-in may register an account (#640).
     const realm = await repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
-    await repositories.oauthClients.create({
+    const client = await repositories.oauthClients.create({
       realmId: realm.id,
       clientId: CLIENT_ID,
       clientSecretHash: 'unused-public-client',
@@ -82,8 +82,12 @@ describe('the one password policy (real containers, #634)', () => {
       enabled: true,
       requirePkce: true,
       provisionedByOperator: true,
-      hostedFlows: ['register'],
     });
+    // Operator-set: no create or update of the repository writes it.
+    await booted.app.dbPool.query(
+      `UPDATE oauth_clients SET hosted_flows = '["register"]'::jsonb WHERE id = $1`,
+      [client.id]
+    );
   }, 240_000);
 
   afterAll(async () => {

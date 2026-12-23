@@ -641,7 +641,8 @@ describe('user events go to the event store (real containers)', () => {
           `SELECT count(*)::int AS n FROM users`
         );
         const refused = await registerOnHostedPages(app, 'events-register-rollback@example.test');
-        expect(refused.statusCode, refused.body).toBe(500);
+        // The sign-in engine could not write: the page may try again.
+        expect(refused.statusCode, refused.body).toBe(503);
         const { rows: after } = await app.dbPool.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM users`
         );
