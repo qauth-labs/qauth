@@ -2975,6 +2975,312 @@
       },
       "description": "The realm's token mappers (ADR-020 §2 E): each one attached to a client the operator manages, by client_id, or to a scope of the catalog, by scope, with its name and its definition in the mapper language, matched by what it is attached to and its name. No script mappers; a mapper of a client no realm file names is never in a file."
     },
+    "identityProviders": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_]{0,57}$",
+            "description": "The provider's alias, unique in the realm: 1 to 58 lower-case letters, digits and _. Its type, oidc_ and the alias, is the routing id (qauth_upstream) and part of the redirect URI to register at the provider.",
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?!\\s)[^\\p{Cc}\\u2028\\u2029]+(?<!\\s)$",
+            "description": "The name on its button of the sign-in page: 1 to 64 characters of one line, with no white space around it.",
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "icon": {
+            "description": "The built-in icon of its button, by name. Left out: none, but a provider keeps an icon an admin uploaded, which a file never holds.",
+            "type": "string",
+            "enum": [
+              "briefcase",
+              "building",
+              "globe",
+              "graduation-cap",
+              "key",
+              "landmark",
+              "shield",
+              "users"
+            ],
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "order": {
+            "description": "Its place among the realm's providers, lowest first. Left out: 0.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "hidden": {
+            "description": "Whether the sign-in page leaves it out. An authorization request still reaches it with qauth_upstream. Left out: false.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Whether anyone can sign in through it. Left out: true.",
+            "type": "boolean"
+          },
+          "marks_verified": {
+            "description": "The verified switch: whether an account created through the provider counts as verified. It marks no email address or other attribute verified. Left out: true.",
+            "type": "boolean"
+          },
+          "issuer": {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^https:\\/\\/[^/?#\\s\\\\]+(?:\\/[^?#\\s]*)?$",
+            "description": "The provider's issuer identifier, exactly as it writes it. Describes the environment: a promotion from a sandbox holds it back unless it is selected.",
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "The client id QAuth is registered under at the provider. Describes the environment, as the issuer does.",
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "token_endpoint_auth_method": {
+            "type": "string",
+            "enum": [
+              "client_secret_basic",
+              "client_secret_post",
+              "private_key_jwt"
+            ],
+            "description": "How QAuth authenticates at the provider's token endpoint. The client secret of client_secret_basic and client_secret_post is never in a file: an import names it in secretsToSet, and an admin sets it on the realm.",
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "token_endpoint_auth_signing_alg": {
+            "description": "The algorithm of the assertions of private_key_jwt, and of no other method.",
+            "type": "string",
+            "enum": [
+              "RS256",
+              "ES256",
+              "EdDSA"
+            ],
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "scopes": {
+            "description": "The scopes to ask for, openid among them. Left out: openid, email and profile.",
+            "minItems": 1,
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[\\x21\\x23-\\x5b\\x5d-\\x7e]{1,128}$",
+              "not": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+              }
+            }
+          },
+          "endpoints": {
+            "description": "The provider's endpoints, set by hand. Left out: those of the issuer's discovery document. They describe the environment, as the issuer does.",
+            "type": "object",
+            "properties": {
+              "authorization": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https:\\/\\/[^/?#\\s\\\\]+(?:[/?][^#\\s]*)?$",
+                "description": "The provider's authorization endpoint.",
+                "not": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                }
+              },
+              "token": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https:\\/\\/[^/?#\\s\\\\]+(?:[/?][^#\\s]*)?$",
+                "description": "The provider's token endpoint.",
+                "not": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                }
+              },
+              "jwks": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https:\\/\\/[^/?#\\s\\\\]+(?:[/?][^#\\s]*)?$",
+                "description": "The provider's key set, which signs its ID tokens.",
+                "not": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                }
+              },
+              "userinfo": {
+                "description": "The provider's userinfo endpoint, needed when fetch_userinfo is true.",
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https:\\/\\/[^/?#\\s\\\\]+(?:[/?][^#\\s]*)?$",
+                "not": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                }
+              },
+              "iss_parameter_supported": {
+                "description": "Whether the provider sends iss in its authorization response (RFC 9207): a response without it is then refused. Left out: false.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "authorization",
+              "token",
+              "jwks"
+            ],
+            "additionalProperties": false
+          },
+          "response_mode": {
+            "description": "How the provider sends its authorization response back. Left out: query.",
+            "type": "string",
+            "enum": [
+              "query",
+              "form_post"
+            ],
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "id_token_signing_algorithms": {
+            "description": "The algorithms an ID token may be signed with. Left out: RS256, PS256, ES256 and EdDSA.",
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "RS256",
+                "RS384",
+                "RS512",
+                "PS256",
+                "PS384",
+                "PS512",
+                "ES256",
+                "ES384",
+                "ES512",
+                "EdDSA"
+              ],
+              "not": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+              }
+            }
+          },
+          "fetch_userinfo": {
+            "description": "Whether to read the userinfo endpoint after the code exchange. Left out: false.",
+            "type": "boolean"
+          },
+          "mappers": {
+            "description": "The mappers of the provider, in the order they apply: of two that write one attribute, the first that gives a value wins. The whole list: a mapper the realm has and the list leaves out is removed. Left out: none but the default ones.",
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^(?!\\s)[^\\p{Cc}\\u2028\\u2029]+(?<!\\s)$",
+                  "description": "What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its provider.",
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                },
+                "definition": {
+                  "type": "object",
+                  "properties": {
+                    "claim": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "not": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                        }
+                      },
+                      "description": "Where the value is in the claims the provider sends: the names from the outermost object to the claim."
+                    },
+                    "attribute": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "description": "The attribute it is copied to: a field of the realm's user profile schema once the file is applied. Never sub, email, a role, a group or a verified flag.",
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    "transform": {
+                      "description": "How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is.",
+                      "type": "string",
+                      "enum": [
+                        "trim",
+                        "lowercase",
+                        "uppercase",
+                        "first"
+                      ],
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    }
+                  },
+                  "required": [
+                    "claim",
+                    "attribute"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "definition"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "alias",
+          "display_name",
+          "issuer",
+          "client_id",
+          "token_endpoint_auth_method"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The realm's generic OpenID Connect providers (ADR-020 §3): each one's issuer, client id, authentication method, scopes and endpoints, its button's name, built-in icon and place, whether it is on, hidden and marks accounts verified, and its mappers, matched by alias. Never a client secret or an uploaded icon; no plugin, whose config is its own."
+    },
     "system_client": {
       "type": "object",
       "properties": {

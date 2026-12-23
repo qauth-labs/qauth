@@ -1,0 +1,12 @@
+{
+  "realm": "master",
+  "identityProviders": [
+    {
+      "alias": "acme",
+      "display_name": "Acme SSO",
+      "issuer": "http://login.acme.example",
+      "client_id": "qauth",
+      "token_endpoint_auth_method": "client_secret_basic"
+    }
+  ]
+}

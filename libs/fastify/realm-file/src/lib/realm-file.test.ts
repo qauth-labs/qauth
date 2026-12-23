@@ -143,7 +143,7 @@ describe('the top-level keys', () => {
   // Acceptance criterion: a section unknown to this server version is
   // rejected with the section name. The growth rules name the sections a
   // later release may add; none is skipped.
-  it.each(['identityProviders', 'agentTypes', 'brand'])(
+  it.each(['agentTypes', 'brand'])(
     'refuse a section of a later release, %s, naming it',
     (section) => {
       const issues = issuesOf({ realm: 'master', [section]: [] });
@@ -520,6 +520,7 @@ describe('natural keys', () => {
       roles: 'role',
       groups: 'group',
       mappers: 'name',
+      identityProviders: 'alias',
       system_client: 'client_id',
     });
   });
@@ -899,5 +900,110 @@ describe('realmNameWarning', () => {
 describe('realmFileClientSchema', () => {
   it('is strict, as the manifest client is', () => {
     expect(realmFileClientSchema.safeParse({ ...client, unknown: 1 }).success).toBe(false);
+  });
+});
+
+describe('the identityProviders section (#714)', () => {
+  const acme = {
+    alias: 'acme',
+    display_name: 'Acme SSO',
+    issuer: 'https://login.acme.example',
+    client_id: 'qauth',
+    token_endpoint_auth_method: 'client_secret_basic',
+  };
+  const endpoints = {
+    authorization: 'https://login.acme.example/auth',
+    token: 'https://login.acme.example/token',
+    jwks: 'https://login.acme.example/certs',
+  };
+  const provider = (members: Record<string, unknown>) => ({
+    realm: 'master',
+    identityProviders: [{ ...acme, ...members }],
+  });
+  const refusedAt = (members: Record<string, unknown>) =>
+    issuesOf(provider(members)).map(({ pointer }) => pointer);
+
+  it('takes a provider with its required members alone, and fills no default', () => {
+    expect(parseRealmFile(provider({})).identityProviders).toEqual([acme]);
+  });
+
+  it('matches a provider by its alias, which one file names once', () => {
+    expect(
+      issuesOf({ realm: 'master', identityProviders: [acme, { ...acme, display_name: 'Two' }] })
+    ).toEqual([
+      expect.objectContaining({
+        path: ['identityProviders', 1, 'alias'],
+        message: expect.stringContaining('alias "acme" is listed at identityProviders.0 already'),
+      }),
+    ]);
+  });
+
+  it.each(['client_secret', 'clientSecret'])('refuses %s and never repeats it', (member) => {
+    const issues = issuesOf(provider({ [member]: 'hunter2' }));
+    expect(issues).toEqual([
+      expect.objectContaining({
+        pointer: `/identityProviders/0/${member}`,
+        message: expect.stringContaining('secretsToSet'),
+      }),
+    ]);
+    expect(JSON.stringify(issues)).not.toContain('hunter2');
+  });
+
+  it('refuses an address that is no https URL, an issuer with a query and one with credentials', () => {
+    for (const issuer of [
+      'http://login.acme.example',
+      'https://login.acme.example?tenant=1',
+      'https://login.acme.example#top',
+      'login.acme.example',
+      'https://user:pass@login.acme.example',
+    ]) {
+      expect(refusedAt({ issuer })).toEqual(['/identityProviders/0/issuer']);
+    }
+    expect(refusedAt({ endpoints: { ...endpoints, token: 'http://login.acme.example' } })).toEqual([
+      '/identityProviders/0/endpoints/token',
+    ]);
+    expect(
+      safeParseRealmFile(
+        provider({ endpoints: { ...endpoints, token: 'https://login.acme.example/token?x=1' } })
+      )
+    ).toMatchObject({ success: true });
+  });
+
+  it('refuses what the settings of a provider cannot hold together', () => {
+    expect(refusedAt({ scopes: ['email'] })).toEqual(['/identityProviders/0/scopes']);
+    expect(refusedAt({ scopes: ['openid', 'openid'] })).toEqual(['/identityProviders/0/scopes/1']);
+    expect(refusedAt({ token_endpoint_auth_signing_alg: 'ES256' })).toEqual([
+      '/identityProviders/0/token_endpoint_auth_signing_alg',
+    ]);
+    expect(refusedAt({ fetch_userinfo: true, endpoints })).toEqual([
+      '/identityProviders/0/endpoints/userinfo',
+    ]);
+    expect(refusedAt({ id_token_signing_algorithms: ['HS256'] })).toEqual([
+      '/identityProviders/0/id_token_signing_algorithms/0',
+    ]);
+    expect(refusedAt({ icon: 'my-logo' })).toEqual(['/identityProviders/0/icon']);
+  });
+
+  it('holds each mapper to the mapper language, and a name to one mapper of its provider', () => {
+    const definition = { claim: ['department'], attribute: 'department' };
+    expect(
+      refusedAt({
+        mappers: [
+          { name: 'Department', definition },
+          { name: 'Department', definition },
+          { name: 'Groups', definition: { claim: ['groups'], attribute: 'groups' } },
+        ],
+      })
+    ).toEqual([
+      '/identityProviders/0/mappers/2/definition/attribute',
+      '/identityProviders/0/mappers/1/name',
+    ]);
+  });
+
+  it('holds at most 32 providers', () => {
+    const many = Array.from({ length: 33 }, (_, index) => ({ ...acme, alias: `p${index}` }));
+    expect(issuesOf({ realm: 'master', identityProviders: many })[0]?.pointer).toBe(
+      '/identityProviders'
+    );
   });
 });

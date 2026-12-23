@@ -88,6 +88,14 @@ function unknownClientMember(parent: readonly (string | number)[], key: string):
   }
 }
 
+/** Why the member `key` of the `identityProviders` entry at `parent` is not in a realm file. */
+function unknownProviderMember(parent: readonly (string | number)[], key: string): string {
+  if (/^client_?secret$/i.test(key)) {
+    return `${dotted([...parent, key])} is a secret: a realm file never holds a secret value, and a provider's client secret is set on the target realm, never copied (secretsToSet)`;
+  }
+  return `"${key}" is not a field of an identityProviders entry`;
+}
+
 /** Why the member `key` of the object at `parent` is not in a realm file. */
 function unknownMember(parent: readonly (string | number)[], key: string): string {
   if (parent.length === 0) return unknownSection(key);
@@ -95,6 +103,9 @@ function unknownMember(parent: readonly (string | number)[], key: string): strin
   const entryDepth = parent[0] === 'system_client' ? 1 : 2;
   if (CLIENT_SECTIONS.has(String(parent[0])) && parent.length === entryDepth) {
     return unknownClientMember(parent, key);
+  }
+  if (parent[0] === 'identityProviders' && parent.length === 2) {
+    return unknownProviderMember(parent, key);
   }
   return `"${key}" is not a field of ${dotted(parent)}`;
 }

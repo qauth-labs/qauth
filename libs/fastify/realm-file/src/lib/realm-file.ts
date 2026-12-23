@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import { URL_CREDENTIALS_MESSAGE, urlCredentialPaths } from './credentials';
 import { REALM_FILE_FORMAT } from './format';
+import { IDENTITY_PROVIDERS_MAX, realmFileIdentityProviderSchema } from './identity-providers';
 import { jsonPointer, type RealmFileIssue, realmFileIssues } from './issues';
 import {
   REALM_FILE_SECTIONS,
@@ -41,8 +42,9 @@ import {
  * client by its `client_id`, a protected resource by its `resource`, a scope
  * of the catalog by its value, a role
  * by its name and client (`roleKeyOf`), a group by its name, a token mapper
- * by what it is attached to and its name (`mapperKeyOf`). Which account
- * holds a role or belongs to a group is never in a file.
+ * by what it is attached to and its name (`mapperKeyOf`), an identity
+ * provider by its alias. Which account holds a role, belongs to a group or is
+ * linked to an identity provider is never in a file.
  */
 
 /** A `clients` entry, as parsed. */
@@ -60,6 +62,9 @@ export type RealmFileGroup = z.output<typeof realmFileGroupSchema>;
 /** A `mappers` entry (#704), as parsed. */
 export type RealmFileMapper = z.output<typeof realmFileMapperSchema>;
 
+/** An `identityProviders` entry (#714), as parsed. */
+export type RealmFileIdentityProvider = z.output<typeof realmFileIdentityProviderSchema>;
+
 /** A `resources` entry (#1087), as a parsed file holds it. */
 export type RealmFileResource = ResourceSpec;
 
@@ -75,6 +80,7 @@ export interface RealmFile {
   readonly roles?: readonly RealmFileRole[];
   readonly groups?: readonly RealmFileGroup[];
   readonly mappers?: readonly RealmFileMapper[];
+  readonly identityProviders?: readonly RealmFileIdentityProvider[];
   readonly system_client?: SystemClientSpec;
 }
 
@@ -146,6 +152,10 @@ function buildSchema(policies: z.ZodType<RealmPolicies>) {
       roles: z.array(realmFileRoleSchema).optional(),
       groups: z.array(realmFileGroupSchema).optional(),
       mappers: z.array(realmFileMapperSchema).optional(),
+      identityProviders: z
+        .array(realmFileIdentityProviderSchema)
+        .max(IDENTITY_PROVIDERS_MAX)
+        .optional(),
       system_client: realmFileSystemClientSchema.optional(),
     })
     .superRefine(uniqueNaturalKeys);
