@@ -94,8 +94,8 @@ The server creates a sandbox in one transaction: the realm and its primary host 
 choose, the pairing and the `staging` ceiling, its policies with the test mail transport, and its
 keys. Either all of it is stored, or none of it.
 
-An operator-realm admin creates it through the admin API, on the live realm's path, with its name
-and its issuer:
+An operator-realm admin creates it on the live realm's page of the admin console (`/realms/<id>`),
+or through the admin API, on the live realm's path, with its name and its issuer:
 
 ```json
 POST /admin/v1-rc.0/realms/{liveRealmId}/sandbox
@@ -119,8 +119,8 @@ enabled, with `sandbox: null` for a live realm without one. The admin API's real
 (`realms.get`) shows the pairing as two read-only fields too: `sandboxOf`, the live realm's id on a
 sandbox, and `sandbox`, the sandbox's id on a live realm; each is `null` otherwise.
 
-A sandbox is deleted as any realm is, with `realms.delete`, and a live realm only once its sandbox
-is gone ([Admin API](/reference/admin-api/#realms)).
+A sandbox is deleted as any realm is, on its page of the admin console or with `realms.delete`, and
+a live realm only once its sandbox is gone ([Admin API](/reference/admin-api/#realms)).
 
 ## Promotion
 
