@@ -35,6 +35,8 @@
     "scopes.security",
     "mappers.read",
     "mappers.security",
+    "upstreamProviders.mappers.read",
+    "upstreamProviders.mappers.security",
     "roles.read",
     "roles.write",
     "roles.security",
@@ -461,6 +463,34 @@
       }
     },
     "mappers.security": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "security"
+          ]
+        }
+      }
+    },
+    "upstreamProviders.mappers.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
+          ]
+        }
+      }
+    },
+    "upstreamProviders.mappers.security": {
       "type": "object",
       "required": [
         "class"
