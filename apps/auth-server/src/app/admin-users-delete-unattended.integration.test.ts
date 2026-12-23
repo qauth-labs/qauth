@@ -463,9 +463,11 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     const jar = await signInWithPassword(app(), email);
     const cookie = jar.header() as string;
     const notes = await notesApp(realm.id);
-    const signedIn = String((await authorize(notes, cookie)).headers['location']);
-    expect(signedIn.startsWith(`${REDIRECT_URI}?`), signedIn).toBe(true);
-    expect(new URL(signedIn).searchParams.get('code')).toEqual(expect.any(String));
+    // The session signs the browser in: only the new app's consent is asked for.
+    const signedIn = await authorize(notes, cookie);
+    expect(
+      (await readInteractionStep(app(), interactionIdOf(signedIn, 'the authorize request'))).step
+    ).toBe(stepUrn('consent'));
     const { sid: otherDevice } = await app().sessionService.create({
       realmId: realm.id,
       userId,

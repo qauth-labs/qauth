@@ -170,7 +170,9 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
    * The body is the error format of the route `url` names (#513): an OAuth
    * protocol endpoint answers the RFC 6749 body, every other route a problem
    * document. A problem document's `instance` echoes the path the caller sent,
-   * which is not realm data, so it is left out of the leak check.
+   * which is not realm data, so it is left out of the leak check. The
+   * Interaction API's documents carry neither `instance` nor `detail`: its
+   * paths hold the interaction id, a secret.
    */
   function expectMisdirected(
     response: Awaited<ReturnType<FastifyInstance['inject']>>,
@@ -189,8 +191,9 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
         type: expect.any(String),
         title: expect.any(String),
         status: 421,
-        detail: expect.any(String),
-        instance: path,
+        ...(path.startsWith(`${INTERACTION_API_PREFIX}/`)
+          ? {}
+          : { detail: expect.any(String), instance: path }),
         code: 'misdirected_request',
         trace_id: expect.any(String),
       });

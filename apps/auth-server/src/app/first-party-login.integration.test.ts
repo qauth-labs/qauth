@@ -10,7 +10,7 @@ import {
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
   type ClientAssertionKey,
@@ -63,8 +63,8 @@ import { createServerDigests } from './helpers/password-attempts';
  * - The abuse controls: 200 parallel wrong passwords, the client's failure
  *   ratio counting each account once, its absolute failure budget, a third
  *   party spending the send tiers up to the address's ceiling across three
- *   apps, the disable ceiling while its hard action is unarmed (the hosted
- *   pages are off here; `mailed-pass.integration.test.ts` proves it armed),
+ *   apps, the disable ceiling while its hard action is unarmed (no mail can
+ *   reach the owner there; `mailed-pass.integration.test.ts` proves it armed),
  *   and an MFA policy that needs a second factor.
  * - The first mailbox proof of an unclaimed account through the endpoint.
  *
@@ -972,6 +972,9 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     const ownerIp = '198.51.100.88';
     const userId = await registerPasswordAccount(server(), ACCOUNT);
     expectCode(await signIn(ACCOUNT, E2E_PASSWORD, ownerIp));
+    // A deployment that can send no mail: the owner could not be told.
+    const canSend = vi.spyOn(server().emailService, 'canSend').mockResolvedValue(false);
+    onTestFinished(() => canSend.mockRestore());
 
     // A run of 99 counted failures, as a slow campaign leaves one: the next is the 100th.
     const identifierHmac = await createServerDigests(server()).identifierDigest({
@@ -987,7 +990,7 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
 
     // The ceiling is reached, and the password stays usable: the hard action
     // is armed only while the owner has a way back a third party cannot stop,
-    // the hosted reset, and this suite runs without the hosted pages.
+    // and the notice that starts it cannot be sent.
     expect(log).toContainEqual(
       expect.objectContaining({
         level: WARN,
