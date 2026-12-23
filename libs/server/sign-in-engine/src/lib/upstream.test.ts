@@ -12,6 +12,7 @@ import {
   FakePolicy,
   passwordAccount,
   recordingAudit,
+  signInPolicy,
 } from '../testing/fakes';
 import { createMemoryPasskeys, fakeAssertion, fakeRegistration } from '../testing/memory-passkeys';
 import { createMemoryRecoveryCodes } from '../testing/memory-recovery-codes';
@@ -529,7 +530,7 @@ describe('the upstream provider’s callback (#639)', () => {
 
   it('applies the MFA policy as after any first factor', async () => {
     const built = build();
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
     const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
     // No second factor is bound and none can be set up here: the sign-in cannot complete.
@@ -544,7 +545,7 @@ describe('the upstream provider’s callback (#639)', () => {
       totp,
       recoveryCodes: createMemoryRecoveryCodes(clock.now),
     });
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
     const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
     // The set-up proves a password first (ADR-017 Decision 8): an account

@@ -37,7 +37,9 @@ import { startInteraction } from '../../helpers/interaction';
 import { passkeyFirstStarter } from '../../helpers/passkey-first';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
 import { createPromptRefusal } from '../../helpers/registration';
+import { passkeysAllowed } from '../../helpers/sign-in-policy';
 import {
+  allowedUpstreamProvider,
   type RealmUpstreamProviderOf,
   upstreamProviderCatalog,
 } from '../../helpers/upstream-providers';
@@ -163,7 +165,7 @@ export default async function (fastify: FastifyInstance) {
         listsAccountAudience:
           unlistedReservedAudiences(target.client, API_FAMILY_AUDIENCES.account).length === 0,
       },
-      fastify.passkeySignIn === true
+      query.qauth_action !== undefined && (await passkeysAllowed(fastify, target.realm.id))
     );
     if (refusedAction !== null) return refuse(request, reply, target, query, refusedAction);
 
@@ -235,8 +237,14 @@ export default async function (fastify: FastifyInstance) {
         }
         if (outcome.kind === 'sign_in' && query.qauth_upstream !== undefined) {
           // The request routes to an upstream provider (#639): one the realm
-          // has on, hidden or not, starts at once; any other value is ignored.
-          const routed = await upstreamProviders.find(target.realm.id, query.qauth_upstream);
+          // has on, hidden or not, starts at once, while the realm allows
+          // upstream sign-in (#1504); any other value is ignored.
+          const routed = await allowedUpstreamProvider(
+            fastify,
+            upstreamProviders,
+            target.realm.id,
+            query.qauth_upstream
+          );
           if (routed !== undefined) {
             return startUpstream(request, reply, target, query, outcome, browserSession, routed);
           }
@@ -284,7 +292,8 @@ export default async function (fastify: FastifyInstance) {
    * The provider `qauth_link` names (#670), when the request may link one:
    * the client is an operator-flagged first-party one (ADR-017 Decision 2),
    * as the account console is, and the realm has the provider on, hidden or
-   * not. Otherwise the parameter is ignored.
+   * not, and allows upstream sign-in (#1504). Otherwise the parameter is
+   * ignored.
    */
   const linkedProviderOf = async (
     target: AuthorizationTarget,
@@ -292,7 +301,7 @@ export default async function (fastify: FastifyInstance) {
   ): Promise<RealmUpstreamProviderOf | undefined> => {
     if (query.qauth_link === undefined) return undefined;
     if (resolveFirstPartyProfile(target.client) === null) return undefined;
-    return upstreamProviders.find(target.realm.id, query.qauth_link);
+    return allowedUpstreamProvider(fastify, upstreamProviders, target.realm.id, query.qauth_link);
   };
 
   /**
@@ -386,12 +395,16 @@ export default async function (fastify: FastifyInstance) {
     // `login_hint` starts at the engine's first round, the passkey asked for
     // and the identifier step beside it. A sign-in asked for again that
     // pre-selects the signed-in account (#619) starts at the identifier step,
-    // as one with a `login_hint` does.
+    // as one with a `login_hint` does, while the realm allows passwords.
     const first =
-      outcome.kind === 'sign_in' &&
-      passkeyFirst !== undefined &&
-      start.personal?.['login_hint'] === undefined
-        ? await passkeyFirst(request, reply, target.realm, held)
+      outcome.kind === 'sign_in' && passkeyFirst !== undefined
+        ? await passkeyFirst(
+            request,
+            reply,
+            target.realm,
+            held,
+            held.login_hint !== undefined || start.personal?.['login_hint'] !== undefined
+          )
         : null;
     const started = await startInteraction(request, reply, {
       request: held,
@@ -457,7 +470,9 @@ export default async function (fastify: FastifyInstance) {
     const browserSession = await resolveBrowserSession(fastify, request, reply);
     const held = withoutUpstreamRoute(query);
     const first =
-      passkeyFirst !== undefined ? await passkeyFirst(request, reply, target.realm, held) : null;
+      passkeyFirst !== undefined
+        ? await passkeyFirst(request, reply, target.realm, held, held.login_hint !== undefined)
+        : null;
     const started = await startInteraction(request, reply, {
       request: held,
       ...registrationInteractionStart(held, browserSession),

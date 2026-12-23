@@ -16,19 +16,25 @@ import { isClientUsable } from './client-status';
  * unread.
  */
 
-/** The realm's sign-up policy: its `accounts.allowSignUp` (`accountPoliciesOf`). */
+/**
+ * The realm's sign-up policy (`accountPoliciesOf`): its `accounts.allowSignUp`,
+ * and whether it allows a method a registration can create an account with
+ * (#1504).
+ */
 export interface RealmSignUp {
   readonly allowSignUp: boolean;
+  readonly allowsRegistrationMethod: boolean;
 }
 
 /**
- * Whether the realm offers sign-up at all: its `accounts.allowSignUp`, served
+ * Whether the realm offers sign-up at all: its `accounts.allowSignUp`, while
+ * it allows a password or a passkey to register with (#1504), served
  * by the Interaction API. Discovery lists `create` among the
  * `prompt_values_supported` only while this holds (OpenID Connect Prompt
  * Create 1.0 §4.2).
  */
 export function realmOffersRegistration(realm: RealmSignUp): boolean {
-  return realm.allowSignUp;
+  return realm.allowSignUp && realm.allowsRegistrationMethod;
 }
 
 /**

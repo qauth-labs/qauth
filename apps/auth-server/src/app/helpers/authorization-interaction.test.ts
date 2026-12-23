@@ -40,9 +40,9 @@ vi.mock('./interaction', () => ({ continueInteraction }));
 vi.mock('./session-side-record', () => ({ readSessionSideRecord }));
 vi.mock('./user-events', () => ({ emitUserEvent }));
 
-import { testPolicyStore } from '../../testing/realm-policies';
+import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
-import { MINT_TRANSACTION, STEP_UP_FRESH_AUTH_WINDOW_MS } from '../constants';
+import { MINT_TRANSACTION } from '../constants';
 import {
   authorizationInteractionStart,
   cancelAuthorization,
@@ -1331,7 +1331,8 @@ describe('a registration (#640)', () => {
  */
 describe('finishConsent', () => {
   const NOW_FRESH = () => Date.now() - 5_000;
-  const STALE = () => Date.now() - STEP_UP_FRESH_AUTH_WINDOW_MS - 60_000;
+  /** Past the default step-up window, two minutes. */
+  const STALE = () => Date.now() - 180_000;
 
   /** The live session the consent is for, signed in at `authTime`. */
   function liveSession(authTime: number) {
@@ -1736,6 +1737,27 @@ describe('finishConsent', () => {
       ]);
       expectNothingGranted();
       expectSignInInteraction(raw, true);
+    });
+
+    it("holds a dangerous scope to the realm's own window (#1504)", async () => {
+      const dangerous = () =>
+        answered({
+          query: { scope: 'openid write:notes' },
+          step: stepFor(['openid', 'write:notes']),
+        });
+      const at = (freshSignInSeconds: number, authTime: number) => {
+        fastify.signInPolicy = testSignInPolicy({ stepUp: { freshSignInSeconds } });
+        return decide(dangerous(), { authTime });
+      };
+      try {
+        // Fresh for the default window, too old for a realm that asks for a minute.
+        expectSignInInteraction((await at(60, Date.now() - 90_000)).raw, true);
+        // Too old for the default window, fresh for a realm that allows ten minutes.
+        const { location } = await at(600, Date.now() - 300_000);
+        expect(location.searchParams.get('code')).toBe('c0de');
+      } finally {
+        delete (fastify as { signInPolicy?: unknown }).signInPolicy;
+      }
     });
 
     it('mints a harmless scope on a stale sign-in: no over-gating', async () => {

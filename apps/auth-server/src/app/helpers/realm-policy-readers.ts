@@ -72,10 +72,15 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // `helpers/passkey-sign-in.ts`, #1083), read on the round that would make
   // it.
   'passkeys.offerAfterSignIn',
-  // The MFA policy (`realmMfaPolicyReader` in `helpers/mfa-policy.ts`,
-  // #696), which no environment key seeds: read by the sign-in engines on
-  // every round, and by a credential removal.
+  // The sign-in policy (`realmSignInPolicyReader` in
+  // `helpers/sign-in-policy.ts`, #696, #1504), which no environment key
+  // seeds: read by the sign-in engines on every round, and wherever a method
+  // is offered, bound or removed outside them. The step-up window
+  // (`stepUpWindowMs`) is read by the flows that ask for a fresh sign-in.
+  'signIn.methods',
   'signIn.mfa',
+  'signIn.passkeyFirst',
+  'signIn.stepUp.freshSignInSeconds',
   // The window of a factor bound after a password-only sign-in
   // (`newFactorWindowOf` in `helpers/new-factors.ts`, #1064), read at the
   // binding.

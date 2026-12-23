@@ -3,7 +3,7 @@ import { resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
-import { MINT_TRANSACTION, STEP_UP_FRESH_AUTH_WINDOW_MS } from '../constants';
+import { MINT_TRANSACTION } from '../constants';
 import type { AuthorizeQuery } from '../schemas/oauth';
 import {
   accessTokenAlgorithmOf,
@@ -60,6 +60,7 @@ import {
 import { realmIssuer } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
+import { stepUpWindowMs } from './sign-in-policy';
 import { evaluateStepUp, parsePromptMode, stepUpErrorForPromptNone } from './step-up';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
@@ -587,7 +588,7 @@ export async function decideAuthorization(
   // `prompt=login` does, whatever its own `prompt` says (`prompt=none` is
   // answered below): the backend builds that URL, and QAuth does not rely
   // on the parameter arriving intact. Its browser leg then completes only
-  // on a sign-in within STEP_UP_FRESH_AUTH_WINDOW_MS, the window
+  // on a sign-in within the realm's step-up window, the one
   // `prompt=login` gives every client, never on an older live session. The
   // request's own `prompt` stays as sent, so `prompt=consent` still shows
   // the consent screen.
@@ -605,7 +606,7 @@ export async function decideAuthorization(
     maxAgeSeconds: query.max_age ?? null,
     authTimeMs: subjectAuthTimeMs(session),
     nowMs: Date.now(),
-    freshAuthWindowMs: STEP_UP_FRESH_AUTH_WINDOW_MS,
+    freshAuthWindowMs: await stepUpWindowMs(fastify, realm.id),
     // ADR-008 §5 (#197): relax the automatic dangerous-scope fresh-login
     // for a development client; explicit prompt/max_age still enforced.
     // Never for a registration (#640), which no sign-in authenticated.

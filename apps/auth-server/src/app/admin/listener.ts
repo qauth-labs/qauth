@@ -363,6 +363,9 @@ export async function installAdminApi(
   // admin asks an account for a passkey only where a sign-in can register
   // one (#700).
   admin.decorate('passkeySignIn', source.passkeySignIn === true);
+  // The realm's sign-in policy (#1504): an admin asks an account for a
+  // passkey only where the realm allows them too.
+  admin.decorate('signInPolicy', source.signInPolicy);
   // The realms' mail sender, which mails the invitation of an account an
   // admin creates (#1322). A process with the admin role registers it.
   if (source.hasDecorator('emailService')) {

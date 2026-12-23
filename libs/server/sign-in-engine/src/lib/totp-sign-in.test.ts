@@ -17,6 +17,7 @@ import {
   FakePolicy,
   passwordAccount,
   recordingAudit,
+  signInPolicy,
 } from '../testing/fakes';
 import { createMemoryLadder, memoryLadderSubject } from '../testing/memory-ladder';
 import {
@@ -488,7 +489,7 @@ function base32Decode(text: string): Uint8Array {
 describe('the TOTP set-up under an MFA policy', () => {
   it('gives an account with no second factor the set-up step, never a code', async () => {
     const built = await build();
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
     const offered = await signIn(built, ctx);
     expect(offered).toMatchObject({
@@ -513,7 +514,7 @@ describe('the TOTP set-up under an MFA policy', () => {
 
   it('binds a verified password-only account’s first TOTP where the realm cannot send mail either (#1051)', async () => {
     const built = await build({ deliverable: false });
-    built.policy.policy = { realm: 'off', client: 'required' };
+    built.policy.policy = signInPolicy({ mfa: 'off' }, 'required');
     const ctx = context(built);
     const offered = await signIn(built, ctx);
     const bound = await firstCode(built, offered, ctx);
@@ -524,7 +525,7 @@ describe('the TOTP set-up under an MFA policy', () => {
 
   it('binds a verified account’s TOTP after a first valid code, with no mailed code, and shows the first set of recovery codes', async () => {
     const built = await build();
-    built.policy.policy = { realm: 'off', client: 'required' };
+    built.policy.policy = signInPolicy({ mfa: 'off' }, 'required');
     const ctx = context(built);
     const offered = await signIn(built, ctx);
     const secret = String(personalOf(offered).secret);
@@ -569,7 +570,7 @@ describe('the TOTP set-up under an MFA policy', () => {
 
   it('verifies an unclaimed account’s address first, which proves the mailbox: no second code', async () => {
     const built = await build({ account: { verified: false } });
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
     const verifying = await signIn(built, ctx);
     expect(verifying).toMatchObject({
@@ -592,7 +593,7 @@ describe('the TOTP set-up under an MFA policy', () => {
 
   it('ends the transaction when the binding finds the account unclaimed', async () => {
     const built = await build();
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     built.totp.bindRefusal = 'account_unclaimed';
     const ctx = context(built);
     const offered = await signIn(built, ctx);
@@ -609,7 +610,7 @@ describe('the TOTP set-up under an MFA policy', () => {
 
   it('binds nothing once the factor is more than 5 minutes old: the transaction ends', async () => {
     const built = await build();
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
     const offered = await signIn(built, ctx);
     built.clock.advance(TOTP_BINDING_MAX_AUTH_AGE_MS + MINUTE);
@@ -626,7 +627,7 @@ describe('the TOTP set-up under an MFA policy', () => {
 
   it('sends a FiPA client to the hosted pages, with no secret drawn', async () => {
     const built = await build();
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const result = await signIn(built, context(built, { serves: FIPA_STEP_NAMES }));
     expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
     expect(built.totp.sealed).toEqual([]);
@@ -635,7 +636,7 @@ describe('the TOTP set-up under an MFA policy', () => {
 
   it('rebinds after a recovery code stood in for a disabled TOTP, and the new one replaces it', async () => {
     const built = await build({ totp: 'disabled' });
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const { set } = built;
     const ctx = context(built);
     const offered = await signIn(built, ctx);
@@ -665,7 +666,7 @@ describe('the TOTP set-up under an MFA policy', () => {
 
   it('asks an account that holds a TOTP for it, not for a new one', async () => {
     const built = await build({ totp: 'bound' });
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const offered = await signIn(built);
     expect(stepOf(offered)).toBe('totp');
     expect(built.totp.sealed).toHaveLength(1);
@@ -673,7 +674,7 @@ describe('the TOTP set-up under an MFA policy', () => {
 
   it('shows the same secret on every round that offers the step again', async () => {
     const built = await build();
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
     const offered = await signIn(built, ctx);
     built.clock.advance(STEP_MS);
@@ -693,7 +694,7 @@ describe('the TOTP set-up under an MFA policy', () => {
         },
       },
     });
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
     const offered = await signIn(built, ctx);
     expect(stepOf(offered)).toBe('totp_setup');

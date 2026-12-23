@@ -31,6 +31,7 @@ import { env } from '../../config/env';
 import { sealOid4vpResponseKey } from './oid4vp-response-key';
 import { buildRealmUrl, type RealmUrlSource } from './realm-url';
 import type { RealmRow } from './request-realm';
+import { signInMethodAllowed } from './sign-in-policy';
 import { provisionedVerifierMaterial, verifierSigningMaterial } from './verifier-identity';
 import { storeWalletRequestObject } from './wallet-login-flow';
 
@@ -313,8 +314,9 @@ export function resolveWalletLoginCapability(
 
 /**
  * Decide whether the request realm can serve a wallet login (#546): the
- * deployment's capability ({@link resolveWalletLoginCapability}) and, when its
- * profile signs requests, an active `oid4vp_request_signing` key in the
+ * deployment's capability ({@link resolveWalletLoginCapability}), the realm's
+ * sign-in policy, which must allow wallets (`signIn.methods`, #1504), and, when
+ * the profile signs requests, an active `oid4vp_request_signing` key in the
  * realm's key store that the configured certificate chain names.
  *
  * The chain is the deployment's, and the key boot step imports its key into
@@ -327,14 +329,18 @@ export function resolveWalletLoginCapability(
  * @param fastify - server instance, for the signer and logging.
  * @param realm - the realm the browser's request was resolved to.
  * @returns the capability, or `undefined` when this realm may not offer a
- * wallet flow. Never throws: a key list that cannot be read answers
- * `undefined`, logged.
+ * wallet flow. A key list that cannot be read answers `undefined`, logged.
+ * @throws when the realm's sign-in policy cannot be read.
  */
-export function resolveWalletLoginCapabilityIn(
+export async function resolveWalletLoginCapabilityIn(
   fastify: FastifyInstance,
   realm: Pick<RealmRow, 'id'>
 ): Promise<WalletLoginCapability | undefined> {
-  return walletLoginCapabilityInRealm(fastify, resolveWalletLoginCapability(fastify), realm);
+  const capability = resolveWalletLoginCapability(fastify);
+  // A deployment that serves no wallet flow reads no policy.
+  if (capability === undefined) return undefined;
+  if (!(await signInMethodAllowed(fastify, realm.id, 'wallet'))) return undefined;
+  return walletLoginCapabilityInRealm(fastify, capability, realm);
 }
 
 /**

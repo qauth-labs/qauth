@@ -17,6 +17,7 @@ import {
   FakePolicy,
   passwordAccount,
   recordingAudit,
+  signInPolicy,
 } from '../testing/fakes';
 import { createMemoryLadder, memoryLadderSubject } from '../testing/memory-ladder';
 import {
@@ -264,7 +265,7 @@ describe('a recovery code in place of a lost factor', () => {
   it('is offered after the factor’s own step, and the factor may still be answered', async () => {
     const totp = fakeTotp();
     const built = build(totpAccount(), { steps: [totp.handler] });
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     await issued(built);
     const offered = await signIn(built);
     expect(offered).toMatchObject({
@@ -304,7 +305,7 @@ describe('a recovery code under an MFA policy', () => {
     // in this engine, that is a redirect; the TOTP held is never asked for.
     const totp = fakeTotp();
     const built = build(totpAccount(), { steps: [totp.handler] });
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const set = await issued(built);
     const offered = await signIn(built);
     const after = await built.engine.advance(
@@ -321,7 +322,7 @@ describe('a recovery code under an MFA policy', () => {
     const totp = fakeTotp();
     // The account's TOTP is disabled: only the code goes on.
     const built = build(totpAccount(true), { steps: [totp.handler] });
-    built.policy.policy = { realm: 'off', client: 'required' };
+    built.policy.policy = signInPolicy({ mfa: 'off' }, 'required');
     const set = await issued(built);
     const offered = await signIn(built);
     expect(offered).toMatchObject({
@@ -439,7 +440,7 @@ describe('a new set of recovery codes, shown once', () => {
   function enrolled(serves: readonly StepName[] = STEP_NAMES) {
     const totp = fakeTotp();
     const built = build(totpAccount(), { steps: [totp.handler] });
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context({ serves });
     return { built, ctx };
   }

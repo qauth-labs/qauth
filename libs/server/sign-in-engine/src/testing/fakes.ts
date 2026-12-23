@@ -19,12 +19,12 @@ import type {
   BreachedPasswordCheck,
   EmailCodeDigest,
   IdentifierDigest,
-  MfaPolicy,
-  MfaPolicyReader,
+  MfaMode,
   NewPasswordCheck,
   PasswordReplacement,
   PasswordUpdates,
   PasswordVerifier,
+  RealmSignInPolicy,
   RequiredAction,
   RequiredActionSource,
   RequiredActionStore,
@@ -32,10 +32,13 @@ import type {
   SignInAccount,
   SignInAuditRecord,
   SignInCandidate,
+  SignInPolicy,
+  SignInPolicyReader,
   UnclaimedAccountEnd,
   UnclaimedAccountOutcome,
   UnclaimedAccounts,
 } from '../lib/ports';
+import { DEFAULT_SIGN_IN_POLICY } from '../lib/ports';
 import type { EmailCodeSender, EmailCodeSendOutcome } from '../lib/round';
 import type { MemoryPasskey } from './memory-passkeys';
 
@@ -262,13 +265,21 @@ export class FakeRequiredActions implements RequiredActionStore {
   }
 }
 
+/** The default sign-in policy with `realm`'s members in place of its own, and the client's MFA mode. */
+export function signInPolicy(
+  realm: Partial<RealmSignInPolicy> = {},
+  clientMfa: MfaMode = 'off'
+): SignInPolicy {
+  return { realm: { ...DEFAULT_SIGN_IN_POLICY.realm, ...realm }, client: { mfa: clientMfa } };
+}
+
 /** A policy reader that returns `policy`, counting its reads. */
-export class FakePolicy implements MfaPolicyReader {
+export class FakePolicy implements SignInPolicyReader {
   reads = 0;
 
-  constructor(public policy: MfaPolicy = { realm: 'off', client: 'off' }) {}
+  constructor(public policy: SignInPolicy = signInPolicy()) {}
 
-  async read(): Promise<MfaPolicy> {
+  async read(): Promise<SignInPolicy> {
     this.reads += 1;
     return this.policy;
   }

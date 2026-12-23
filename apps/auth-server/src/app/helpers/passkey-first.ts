@@ -15,6 +15,7 @@ import { EVENT_CLIENT_ID_MAX_LENGTH } from './interaction-record';
 import { ladderEndUserIp } from './password-attempts';
 import type { RealmRow } from './request-realm';
 import { roundEnvironment } from './round-limits';
+import { signInMethodAllowed } from './sign-in-policy';
 import { emitUserEvent } from './user-events';
 
 /** What a passkey-first start puts in the interaction in place of the identifier step. */
@@ -27,18 +28,28 @@ export type PasskeyFirstStarter = (
   request: FastifyRequest,
   reply: FastifyReply,
   realm: RealmRow,
-  query: AuthorizeQuery
+  query: AuthorizeQuery,
+  /**
+   * Whether the identifier step would come with an address in it: the
+   * request's `login_hint`, or the signed-in account a sign-in asked for
+   * again pre-selects (#619).
+   */
+  prefilled: boolean
 ) => Promise<PasskeyFirstStart | null>;
 
 /**
  * Passkey-first on the hosted pages (#651; ADR-017 Decision 4): while
- * passkey sign-in is on, an authorization request's sign-in with no
- * `login_hint` starts at the sign-in engine's first round, not at the
+ * passkey sign-in is on, an authorization request's sign-in with no address
+ * to fill in starts at the sign-in engine's first round, not at the
  * identifier step every sign-in otherwise starts at. That round reads no
  * account: it asks for a discoverable passkey (`webauthn_get`, whose
  * ceremony it holds in the engine's transaction) and offers the password,
  * the identifier and the realm's upstream providers beside it. Like every
  * round it waits the engine's timing floor.
+ *
+ * The realm's sign-in policy decides what that round asks for (#1504): a
+ * realm with `signIn.passkeyFirst` off gets the identifier step with the
+ * passkey beside it, and one that does not allow a method is not offered it.
  *
  * A registration (`prompt=create`, #655) with no `login_hint` starts at the
  * same first round, as a registration's: it offers a passkey to create the
@@ -46,10 +57,12 @@ export type PasskeyFirstStarter = (
  * asks for a passkey set-up (`qauth_action`, #1108) starts at a fresh
  * sign-in's first round, with no switch to a registration.
  *
- * With a `login_hint`, or with passkey sign-in off, the answer is `null`: the
- * identifier step, the hint as its prefill, from which the engine asks for
- * the password and offers the passkey beside it, the same for every account
- * (a registration goes on with the address). So is a first round that could
+ * With an address to fill in, or with passkey sign-in off, the answer is
+ * `null`: the identifier step, the address as its prefill, from which the
+ * engine asks for the password and offers the passkey beside it, the same for
+ * every account (a registration goes on with the address). A realm that does
+ * not allow passwords (#1504) has no use for an address, so its first round
+ * is the engine's then too. `null` is also the answer to a first round that could
  * not offer a step (a store it needs failed): the interaction still starts,
  * without the passkey first.
  *
@@ -61,8 +74,9 @@ export function passkeyFirstStarter(
   tasks: BackgroundTasks
 ): PasskeyFirstStarter {
   let engines: InteractionEngines | undefined;
-  return async (request, reply, realm, query) => {
-    if (fastify.passkeySignIn !== true || query.login_hint !== undefined) return null;
+  return async (request, reply, realm, query, prefilled) => {
+    if (fastify.passkeySignIn !== true) return null;
+    if (prefilled && (await signInMethodAllowed(fastify, realm.id, 'password'))) return null;
     engines ??= createInteractionEngines(fastify, { tasks });
     const built = engines;
     const clientId = query.client_id;

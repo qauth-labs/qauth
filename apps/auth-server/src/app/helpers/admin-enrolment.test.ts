@@ -4,7 +4,7 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { testPolicyStore } from '../../testing/realm-policies';
+import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import {
   ADMIN_ENROLMENT_STEP,
@@ -236,6 +236,26 @@ describe('startAdminEnrolment (#621)', () => {
     ).toEqual({ kind: 'refused' });
     expect(repositories.adminEnrolments.findRedeemable).not.toHaveBeenCalled();
     expect(startAdminEnrolmentInteraction).not.toHaveBeenCalled();
+  });
+
+  it('refuses every start while the realm allows no passkey, and logs why (#1504)', async () => {
+    const { fastify, request, repositories } = fakeServer();
+    fastify.signInPolicy = testSignInPolicy({ methods: ['password', 'upstream'] });
+    expect(
+      await startAdminEnrolment(
+        fastify,
+        request,
+        {} as FastifyReply,
+        TOKEN,
+        fakeProvider() as never
+      )
+    ).toEqual({ kind: 'refused' });
+    expect(repositories.adminEnrolments.findRedeemable).not.toHaveBeenCalled();
+    expect(startAdminEnrolmentInteraction).not.toHaveBeenCalled();
+    expect(request.log.warn).toHaveBeenCalledWith(
+      { adminEnrolmentRefused: 'passkeys_off' },
+      expect.stringContaining('signIn.methods')
+    );
   });
 
   it('refuses a token that is not text, without reading the store', async () => {

@@ -20,6 +20,7 @@ vi.mock('./session-side-record', () => ({
   deleteSessionSideRecord: vi.fn(async () => undefined),
 }));
 
+import { testSignInPolicy } from '../../testing/realm-policies';
 import { removeCredential } from './account-credentials';
 import { regenerateRecoveryCodes } from './account-factors';
 import type { EngineMailer } from './engine-mail';
@@ -79,6 +80,8 @@ function server(
   rows: Row[],
   options: {
     mfa?: 'off' | 'optional' | 'required' | 'required_for_admins';
+    /** The realm's `signIn.methods` (#1504); every method when absent. */
+    methods?: ('password' | 'passkey' | 'wallet' | 'upstream')[];
     admin?: boolean;
     sessionRow?: { userId: string; recoveryCodeUsed: boolean; newCredentialIds?: string[] };
     /**
@@ -102,9 +105,13 @@ function server(
   });
   const fastify = {
     db: { transaction: async (fn: (tx: unknown) => unknown) => fn('tx') },
-    signInMfaPolicy: {
-      read: async () => ({ realm: options.mfa ?? 'optional', client: 'optional' }),
-    },
+    signInPolicy: testSignInPolicy(
+      {
+        mfa: options.mfa ?? 'optional',
+        ...(options.methods === undefined ? {} : { methods: options.methods }),
+      },
+      'optional'
+    ),
     log: { error: vi.fn() },
     repositories: {
       userCredentials: {
@@ -251,6 +258,32 @@ describe('removeCredential (#844)', () => {
     expect(off.deleteById).not.toHaveBeenCalled();
     // The identity of a provider that is on is one.
     const on = server([passkey, upstream('oidc_on')]);
+    expect(
+      await removeCredential(
+        on.fastify,
+        REQUEST,
+        session(['pop']),
+        { type: 'passkey', id: passkey.id },
+        MAILER
+      )
+    ).toEqual({ kind: 'removed' });
+  });
+
+  it('counts no credential of a method the realm turned off as a way in (#1504)', async () => {
+    const passkey = credential('webauthn');
+    const off = server([passkey, credential('password')], { methods: ['passkey', 'upstream'] });
+    expect(
+      await removeCredential(
+        off.fastify,
+        REQUEST,
+        session(['pop']),
+        { type: 'passkey', id: passkey.id },
+        MAILER
+      )
+    ).toEqual({ kind: 'last_credential' });
+    expect(off.deleteById).not.toHaveBeenCalled();
+    // The passkey itself is none in a realm that signs in with passwords: it may go.
+    const on = server([passkey, credential('password')], { methods: ['password'] });
     expect(
       await removeCredential(
         on.fastify,

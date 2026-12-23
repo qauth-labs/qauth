@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fixturePluginMethod } from '../../testing/auth-method-plugins';
+import { testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import { flowBindingOf, mintFlowSecret } from './flow-cookie';
 import { InteractionExpiredError } from './interaction-expired';
@@ -350,6 +351,49 @@ describe('upstreamRouteHost (#639)', () => {
       );
     }
   );
+
+  it('refuses a proof that comes back once the realm allows no upstream sign-in, finding no account (#1504)', async () => {
+    // The host's `engines` throws in this file: a proof that reached the
+    // account lookup or a round would fail the test.
+    const server = {
+      redis,
+      log: { error: vi.fn(), warn: vi.fn() },
+      policyStore,
+      signInPolicy: testSignInPolicy({ methods: ['password', 'passkey'] }),
+    };
+    const off = upstreamRouteHost(server as never, {
+      catalog,
+      engines: () => {
+        throw new Error('no engine in this test');
+      },
+    });
+    const secret = mintFlowSecret();
+    park(secret);
+    const request = callback(secret);
+    await off.takeTransaction(method, request, BINDING);
+    const { reply: answer, redirect } = reply();
+
+    const proved = {
+      ...method,
+      verify: async () => ({
+        externalSub: 'corp-user-1',
+        assuranceLevel: 'low' as const,
+        rawClaims: { iss: 'https://idp.example', sub: 'corp-user-1' },
+      }),
+    };
+    await off.complete(proved, { kind: 'result', result: {} }, request, answer);
+
+    expect(decided).toMatchObject([
+      { kind: 'step', step: { name: stepUrn('upstream'), error: 'provider_unavailable' } },
+    ]);
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(CEREMONY_PAGE, 303);
+    expect(vi.mocked(emitUserEvent)).toHaveBeenCalledWith(
+      expect.anything(),
+      'urn:qauth:event:user.sign_in_failed:v1-rc.0',
+      { method: 'upstream', reason: 'upstream_unavailable' },
+      expect.objectContaining({ realmId: REALM.id })
+    );
+  });
 
   it("finds the realm's provider for a copy of its method, as a plugin's routes are mounted from", async () => {
     // The provider registry mounts a plugin's routes from a frozen snapshot of

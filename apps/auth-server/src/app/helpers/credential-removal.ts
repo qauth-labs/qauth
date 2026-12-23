@@ -242,14 +242,15 @@ export async function removeAccountCredential(
   const credential = held.find((candidate) => isRemovalTarget(candidate, target));
   if (credential === undefined) return { kind: 'not_found' };
   // What the account keeps that still signs in: a marked credential is
-  // none, nor the identity of a provider switched off.
+  // none, nor one of a method the realm turned off (#1504), nor the identity
+  // of a provider switched off.
   const others = held.filter((candidate) => candidate.id !== credential.id && isLive(candidate));
   // An authenticator app is no way in on its own: removing one never leaves
   // the account fewer ways to sign in than it has.
   if (
     rules.lastWayIn &&
     credential.providerType !== TOTP_PROVIDER_TYPE &&
-    !(await signsInNow(fastify, realmId, others))
+    !(await signsInNow(fastify, realmId, others, tx))
   ) {
     return { kind: 'last_credential' };
   }

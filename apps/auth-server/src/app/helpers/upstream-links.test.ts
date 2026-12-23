@@ -2,6 +2,7 @@ import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { testSignInPolicy } from '../../testing/realm-policies';
 import type { EngineMailer } from './engine-mail';
 import {
   linkUpstreamIdentity,
@@ -269,6 +270,29 @@ describe('linkUpstreamIdentity (#670)', () => {
     });
 
     expect(result).toEqual({ kind: 'linked', credentialId: 'cred-upstream', created: true });
+  });
+
+  it('attaches nothing once the realm allows no upstream sign-in (#1504)', async () => {
+    const { server, calls } = recordingServer({
+      'userCredentials.lockUser': async () => true,
+      'users.findById': async () => ({ id: OWNER, enabled: true }),
+    });
+    server.signInPolicy = testSignInPolicy({ methods: ['password', 'passkey'] });
+    const { mailer: notices, sendUncounted } = mailer();
+
+    expect(
+      await linkUpstreamIdentity(server, request, {
+        realm: REALM,
+        userId: OWNER,
+        identity: IDENTITY,
+        providerName: 'Corp',
+        clientId: 'portal',
+        mailer: notices,
+      })
+    ).toEqual({ kind: 'refused', reason: 'account_unavailable' });
+
+    expect(calls.some((call) => call.name === 'userCredentials.create')).toBe(false);
+    expect(sendUncounted).not.toHaveBeenCalled();
   });
 
   it('answers linked, with nothing written or mailed, when the account already holds the identity', async () => {

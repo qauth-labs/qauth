@@ -1,7 +1,6 @@
 import { createHmac } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
-import type { MfaPolicyReader } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import * as contract from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -21,6 +20,7 @@ import {
 import { REDIS_KEYS } from './constants/redis-keys';
 import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
+import type { MfaPolicySource } from './helpers/sign-in-policy';
 
 /**
  * THE ACCOUNT API'S AUTHENTICATOR APP AND RECOVERY CODES (#1109; ADR-017
@@ -55,10 +55,10 @@ const STEP_MS = 30_000;
 /** A recovery code as the contract shows it. */
 const RECOVERY_CODE = /^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/;
 const POLICY_OFF = Object.freeze({ realm: 'off', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicyReader['read']>
+  ReturnType<MfaPolicySource['read']>
 >;
 const POLICY_REQUIRED = Object.freeze({ realm: 'required', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicyReader['read']>
+  ReturnType<MfaPolicySource['read']>
 >;
 /** The background tasks of the ports this suite builds: run now, failures dropped. */
 const TASKS: BackgroundTasks = {

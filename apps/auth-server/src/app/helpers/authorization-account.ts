@@ -2,7 +2,6 @@ import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
 import { JWTInvalidError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { STEP_UP_FRESH_AUTH_WINDOW_MS } from '../constants';
 import type { AuthorizeQuery } from '../schemas/oauth';
 import {
   type AccountCandidate,
@@ -15,6 +14,7 @@ import type { AuthorizationTarget } from './authorization-request';
 import { type BrowserAccounts, listBrowserAccounts, selectBrowserAccount } from './browser-session';
 import { tokenRealm } from './realm-url';
 import { readSessionSideRecord } from './session-side-record';
+import { stepUpWindowMs } from './sign-in-policy';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -189,11 +189,12 @@ export async function authorizationAccount(
   const accounts = await listBrowserAccounts(fastify, request, reply);
   const prompt = accountPromptOf(query.prompt);
   const matching = accounts.sessions.length > 0 && prompt !== 'select_account';
-  const [candidates, idTokenHint] = await Promise.all([
+  const [candidates, idTokenHint, freshAuthWindowMs] = await Promise.all([
     candidatesOf(fastify, accounts.sessions, matching && query.login_hint !== undefined),
     matching
       ? verifiedIdTokenHint(fastify, request, target, query.id_token_hint)
       : Promise.resolve(null),
+    stepUpWindowMs(fastify, target.realm.id),
   ]);
   const decision = decideAccount({
     sessions: candidates,
@@ -203,7 +204,7 @@ export async function authorizationAccount(
     idTokenHint,
     maxAge: query.max_age ?? null,
     nowMs: Date.now(),
-    freshAuthWindowMs: STEP_UP_FRESH_AUTH_WINDOW_MS,
+    freshAuthWindowMs,
   });
 
   // Under `prompt=none`, the account a `login_hint` picked (an

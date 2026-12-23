@@ -50,7 +50,7 @@ const DANGEROUS_SCOPE = 'write:notes';
 
 /**
  * How long a sign-in counts as fresh for `prompt=login` and a dangerous scope
- * (the auth server's `STEP_UP_FRESH_AUTH_WINDOW_MS`), with a margin.
+ * (the realm's `signIn.stepUp.freshSignInSeconds`, two minutes by default), with a margin.
  */
 const STALE_AFTER_MS = 2 * 60_000 + 5_000;
 

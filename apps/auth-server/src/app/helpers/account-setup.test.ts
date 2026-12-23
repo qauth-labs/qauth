@@ -3,7 +3,7 @@ import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { testPolicyStore } from '../../testing/realm-policies';
+import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import {
   ACCOUNT_SETUP_STEP,
@@ -246,6 +246,76 @@ describe('opening a set-up link (startAccountSetup)', () => {
     expect(Object.keys(input.step.params)).toEqual(['password']);
     expect(input.request['ceremony']).toBeUndefined();
   });
+
+  it.each([
+    ['a password, while the realm allows no passkey', ['password'], ['password']],
+    ['a passkey, while the realm allows no password', ['passkey', 'upstream'], ['options']],
+  ] as const)('offers only %s (#1504)', async (_, methods, offered) => {
+    const { fastify, request } = fakeServer();
+    fastify.signInPolicy = testSignInPolicy({ methods });
+
+    await startAccountSetup(fastify, request, reply, TOKEN, {
+      passwords: fakePasswords(),
+      provider: fakeProvider() as never,
+    });
+
+    const input = startAccountSetupInteraction.mock.calls[0]?.[2] as {
+      step: { params: Record<string, unknown> };
+    };
+    expect(Object.keys(input.step.params)).toEqual(offered);
+  });
+
+  it('opens nothing while the realm allows neither, nor a reset while it allows no password (#1504)', async () => {
+    const neither = fakeServer();
+    neither.fastify.signInPolicy = testSignInPolicy({ methods: ['upstream'] });
+    expect(
+      await startAccountSetup(neither.fastify, neither.request, reply, TOKEN, {
+        passwords: fakePasswords(),
+        provider: fakeProvider() as never,
+      })
+    ).toEqual({ kind: 'refused' });
+
+    const reset = fakeServer({ delivery: 'copy' });
+    reset.fastify.signInPolicy = testSignInPolicy({ methods: ['passkey'] });
+    reset.repositories.userCredentials.findAllByUserId.mockResolvedValue([
+      { realmId: REALM_ID, providerType: 'password', externalSub: ADDRESS },
+    ]);
+    expect(
+      await startAccountSetup(reset.fastify, reset.request, reply, TOKEN, {
+        passwords: fakePasswords(),
+      })
+    ).toEqual({ kind: 'refused' });
+    expect(startAccountSetupInteraction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a password', ['passkey'], { new_password: GOOD_PASSWORD }, {}],
+    ['a passkey', ['password'], { webauthn_response: '{}' }, {}],
+    ['a reset', ['passkey'], { new_password: GOOD_PASSWORD }, { reset: true }],
+  ] as const)(
+    'stores nothing for %s the realm turned off since the link was opened, and leaves the link unspent (#1504)',
+    async (_, methods, answer, held) => {
+      const { fastify, request, repositories } = fakeServer();
+      fastify.signInPolicy = testSignInPolicy({ methods });
+      const provider = fakeProvider();
+      const answered = vi.fn();
+      const resets = { resetThroughLink: vi.fn() };
+
+      expect(
+        await decideAccountSetup(fastify, request, stateOf(held), answer, answered, {
+          passwords: fakePasswords(),
+          provider: provider as never,
+          resets: resets as never,
+        })
+      ).toEqual({ kind: 'finished' });
+
+      expect(answered).toHaveBeenCalledExactlyOnceWith({ kind: 'refused' });
+      expect(provider.finishRegistration).not.toHaveBeenCalled();
+      expect(resets.resetThroughLink).not.toHaveBeenCalled();
+      expect(repositories.userCredentials.create).not.toHaveBeenCalled();
+      expect(repositories.users.redeemSetupLink).not.toHaveBeenCalled();
+    }
+  );
 
   it('offers only a passkey when another account signs in with the address', async () => {
     const { fastify, request, repositories } = fakeServer();

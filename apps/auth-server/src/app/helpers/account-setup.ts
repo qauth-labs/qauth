@@ -56,6 +56,7 @@ import {
   relyingPartyNameOf,
 } from './passkey-sign-in';
 import { type RealmRow, requestRealm } from './request-realm';
+import { passkeysAllowed, signInMethodAllowed } from './sign-in-policy';
 import { emitUserEvent, type EventTransaction } from './user-events';
 import { passkeyCeremonyOrigins } from './webauthn-relying-party';
 
@@ -412,6 +413,10 @@ export async function startAccountSetup(
     if (link.delivery === 'mail' && (await mailboxMayNotReset(fastify, realmId, link.userId))) {
       return refused('stronger_factor');
     }
+    // A reset sets a password, which the realm must allow (#1504).
+    if (!(await signInMethodAllowed(fastify, realmId, 'password'))) {
+      return refused('nothing_offered');
+    }
     return open({
       linkId: link.id,
       userId: link.userId,
@@ -427,6 +432,14 @@ export async function startAccountSetup(
   // A password signs in with the link's address, unless another account of
   // the realm already signs in with it: then only a passkey is offered.
   let address = link.address ?? undefined;
+  // Only what the realm allows is offered (#1504).
+  if (address !== undefined && !(await signInMethodAllowed(fastify, realmId, 'password'))) {
+    request.log.info(
+      { accountSetupPassword: 'not_allowed' },
+      'a set-up link offers no password: the realm does not allow password sign-in'
+    );
+    address = undefined;
+  }
   if (address !== undefined) {
     const holder = await fastify.repositories.userCredentials.findByRealmProviderSub(
       realmId,
@@ -449,7 +462,7 @@ export async function startAccountSetup(
       address = undefined;
     }
   }
-  const passkeys = fastify.passkeySignIn === true;
+  const passkeys = await passkeysAllowed(fastify, realmId);
   if (address === undefined && !passkeys) return refused('nothing_offered');
 
   return open({
@@ -540,6 +553,19 @@ export async function decideAccountSetup(
   }
   const deps = withDefaults(fastify, dependencies);
   const realm = await currentRealm(fastify, requestRealm(request).id);
+  // The realm turned the method off since the step was shown (#1504): nothing
+  // is stored, and the link, still unspent, offers what is left when it is
+  // opened again.
+  if (
+    !(await signInMethodAllowed(fastify, realm.id, password === undefined ? 'passkey' : 'password'))
+  ) {
+    request.log.info(
+      { realmId: realm.id },
+      'an account set-up ended: the realm no longer allows the method it answered with'
+    );
+    answered({ kind: 'refused' });
+    return { kind: 'finished' };
+  }
   const again = async (refusal: StepRefusal, reason: string): Promise<InteractionDecision> => {
     request.log.info({ realmId: realm.id, reason }, 'an account set-up answer was refused');
     const next = await setupStep(fastify, deps, realm, held, refusal);
@@ -721,6 +747,15 @@ async function decideReset(
   const { resets } = dependencies;
   if (resets === undefined) throw new Error('a reset through a link without the reset write');
   const realm = await currentRealm(fastify, requestRealm(request).id);
+  const refused = (reason: string): InteractionDecision => {
+    request.log.info({ realmId: realm.id }, reason);
+    answered({ kind: 'refused' });
+    return { kind: 'finished' };
+  };
+  // The realm turned passwords off since the link was opened (#1504).
+  if (!(await signInMethodAllowed(fastify, realm.id, 'password'))) {
+    return refused('a reset through a link ended: the realm no longer allows password sign-in');
+  }
   const verdict = await checkNewPassword(dependencies.passwords, {
     realmId: realm.id,
     identifier: address,
@@ -742,11 +777,6 @@ async function decideReset(
       { realmId: realm.id, userId: held.userId, actor: 'user' }
     );
   }
-  const refused = (reason: string): InteractionDecision => {
-    request.log.info({ realmId: realm.id }, reason);
-    answered({ kind: 'refused' });
-    return { kind: 'finished' };
-  };
   // Read again right before the write, as the engine's reset reads the
   // account again: a factor bound since the link was opened stops a mailed
   // link.

@@ -35,6 +35,7 @@ import { storePasskeyEnrolment } from './passkey-enrolment';
 import { createRedisWebAuthnChallenges, relyingPartyNameOf } from './passkey-sign-in';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
+import { passkeysAllowed } from './sign-in-policy';
 import { uiStylesheetLink } from './ui-assets';
 import { emitUserEvent } from './user-events';
 import { passkeyCeremonyOrigins } from './webauthn-relying-party';
@@ -221,17 +222,20 @@ export async function startAdminEnrolment(
     return { kind: 'refused' };
   };
   // An account whose one credential is a passkey could not sign in while
-  // passkeys are off (`WEBAUTHN_ENABLED`): the token is not read, and stays
-  // usable once they are on. The operator's log says why.
-  if (fastify.passkeySignIn !== true) {
+  // passkeys are off (`WEBAUTHN_ENABLED`) or the realm does not allow them
+  // (#1504): the token is not read, and stays usable once they are on. The
+  // operator's log says why.
+  const realmId = requestRealm(request).id;
+  if (!(await passkeysAllowed(fastify, realmId))) {
     request.log.warn(
       { adminEnrolmentRefused: 'passkeys_off' satisfies StartRefusal },
-      'an admin enrolment start was refused: passkey sign-in is off (WEBAUTHN_ENABLED)'
+      fastify.passkeySignIn === true
+        ? 'an admin enrolment start was refused: the realm does not allow passkey sign-in (signIn.methods)'
+        : 'an admin enrolment start was refused: passkey sign-in is off (WEBAUTHN_ENABLED)'
     );
     return { kind: 'refused' };
   }
   if (typeof token !== 'string') return refused('malformed');
-  const realmId = requestRealm(request).id;
   const enrolment = await fastify.repositories.adminEnrolments.findRedeemable(
     realmId,
     token,

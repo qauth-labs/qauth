@@ -16,6 +16,7 @@ import {
   FakePolicy,
   passwordAccount,
   recordingAudit,
+  signInPolicy,
 } from '../testing/fakes';
 import { createMemoryLadder } from '../testing/memory-ladder';
 import { createMemoryRoundLimits } from '../testing/memory-round-limits';
@@ -35,7 +36,7 @@ import {
 import { PASSWORD_LADDER_POLICY } from './ladder';
 import {
   type Clock,
-  type MfaPolicy,
+  type MfaMode,
   type PasswordHardAction,
   type SignInAccount,
   SYSTEM_CLOCK,
@@ -431,7 +432,7 @@ describe('the timing floor', () => {
       policy: {
         read: async () => {
           slow.clock.advance(700);
-          return { realm: 'off', client: 'off' };
+          return signInPolicy({ mfa: 'off' });
         },
       },
     });
@@ -621,7 +622,7 @@ describe('the MFA policy, read on every round', () => {
 
   it('refuses the round when the policy names a mode the engine does not know', async () => {
     const built = build(undefined, {
-      policy: { read: async () => ({ realm: 'sometimes', client: 'off' }) as unknown as MfaPolicy },
+      policy: { read: async () => signInPolicy({ mfa: 'sometimes' as unknown as MfaMode }) },
     });
     const result = await built.engine.advance(
       null,
@@ -634,14 +635,14 @@ describe('the MFA policy, read on every round', () => {
 
   it('reads the policy on every round and keeps none of it in the transaction', async () => {
     const built = build();
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context({ loginHint: IDENTIFIER });
     const first = await built.engine.advance(null, null, ctx);
     expect(first).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
     expect(JSON.stringify(first.transaction)).not.toMatch(/required|policy|mfa/);
     // A policy change reaches the live transaction on its next round: the
     // password alone completes once the policy is off.
-    built.policy.policy = { realm: 'off', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'off' });
     const second = await built.engine.advance(
       first.transaction as SignInTransaction,
       passwordAnswer(PASSWORD),
@@ -661,7 +662,7 @@ describe('the MFA policy, read on every round', () => {
       },
       { steps: [totp] }
     );
-    built.policy.policy = { realm: 'off', client: 'required' };
+    built.policy.policy = signInPolicy({ mfa: 'off' }, 'required');
     const { second } = await signIn(built, PASSWORD);
     const third = await built.engine.advance(
       second.transaction as SignInTransaction,
@@ -673,10 +674,10 @@ describe('the MFA policy, read on every round', () => {
 
   it('never completes without a second factor the policy requires; with no step for it, redirects', async () => {
     for (const policy of [
-      { realm: 'required', client: 'off' },
-      { realm: 'off', client: 'required' },
-      { realm: 'required_for_admins', client: 'off' },
-    ] as MfaPolicy[]) {
+      signInPolicy({ mfa: 'required' }),
+      signInPolicy({ mfa: 'off' }, 'required'),
+      signInPolicy({ mfa: 'required_for_admins' }),
+    ]) {
       const built = build({ [IDENTIFIER]: passwordAccount(USER, PASSWORD, { admin: true }) });
       built.policy.policy = policy;
       const { second } = await signIn(built, PASSWORD);
@@ -686,7 +687,7 @@ describe('the MFA policy, read on every round', () => {
       });
     }
     const notAdmin = build();
-    notAdmin.policy.policy = { realm: 'required_for_admins', client: 'optional' };
+    notAdmin.policy.policy = signInPolicy({ mfa: 'required_for_admins' }, 'optional');
     expect((await signIn(notAdmin, PASSWORD)).second.kind).toBe('complete');
   });
 });
@@ -820,7 +821,7 @@ describe('try another way', () => {
       },
       { steps: [passkey, totp] }
     );
-    mfa.policy.policy = { realm: 'required', client: 'off' };
+    mfa.policy.policy = signInPolicy({ mfa: 'required' });
     const proved = await mfa.engine.advance(
       null,
       answer('webauthn_get', { webauthn_response: WEBAUTHN_RESPONSE }),
@@ -837,7 +838,7 @@ describe('try another way', () => {
       others: [{ type: 'totp', disabled: false }],
     });
     const built = build({ [IDENTIFIER]: account }, { steps: [passkey, totp] });
-    built.policy.policy = { realm: 'required', client: 'off' };
+    built.policy.policy = signInPolicy({ mfa: 'required' });
     const result = await built.engine.advance(
       null,
       passwordAnswer(PASSWORD, IDENTIFIER),
@@ -887,10 +888,9 @@ describe('audit records', () => {
     for (const identifier of Object.keys(accounts)) {
       const typed = identifier.toUpperCase();
       for (const password of [PASSWORD, WRONG]) {
-        built.policy.policy = {
-          realm: identifier.startsWith('second') ? 'required' : 'off',
-          client: 'off',
-        };
+        built.policy.policy = signInPolicy({
+          mfa: identifier.startsWith('second') ? 'required' : 'off',
+        });
         const first = await built.engine.advance(null, null, ctx(typed));
         const second = await built.engine.advance(
           first.transaction as SignInTransaction,

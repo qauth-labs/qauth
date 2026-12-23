@@ -80,7 +80,7 @@ import {
   browserSessionsCookie,
   createBrowserSessionFixture,
 } from '../../../testing/browser-sessions';
-import { OAUTH_OPAQUE_PARAM_MAX_LENGTH, STEP_UP_FRESH_AUTH_WINDOW_MS } from '../../constants';
+import { OAUTH_OPAQUE_PARAM_MAX_LENGTH } from '../../constants';
 import { buildAuthorizationServerMetadata } from '../../helpers/discovery';
 import type { StartInteractionInput } from '../../helpers/interaction';
 import { readSessionCookie } from '../../helpers/session-cookie';
@@ -3211,7 +3211,7 @@ describe('GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization res
     const { state } = await run({
       client: { ...CLIENT, clientId: 'app-danger', scopes: ['read:foo', 'write:foo', 'email'] },
       query: { client_id: 'app-danger', scope: 'write:foo', prompt: 'none' },
-      session: { authTime: Date.now() - STEP_UP_FRESH_AUTH_WINDOW_MS * 10 },
+      session: { authTime: Date.now() - 1_200_000 },
       consent: { scopes: ['read:foo', 'write:foo', 'email'], revokedAt: null },
     });
     expect(state.redirected).toContain('error=login_required');

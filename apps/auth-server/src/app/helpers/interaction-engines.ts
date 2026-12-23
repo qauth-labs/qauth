@@ -10,7 +10,6 @@ import {
   createRepositoryAccountResets,
   createRepositoryAddressVerifier,
   type EmailCodeSender,
-  NO_SECOND_FACTOR_POLICY,
   REGISTRATION_NOT_ALLOWED,
   type RepositoryAccountResets,
   type RepositoryRecoveryCodes,
@@ -53,6 +52,7 @@ import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
 import { createServerPasswordUpdates } from './server-passwords';
+import { signInPolicyReaderOf } from './sign-in-policy';
 import { createServerUnclaimedAccounts } from './unclaimed-accounts';
 import { upstreamProviderDirectory } from './upstream-providers';
 import { emitUserEvent, type EventTransaction } from './user-events';
@@ -563,9 +563,8 @@ export function createInteractionEngines(
         { hardActionArmed: ladder.hardActionArmed }
       ),
       passwords: createArgon2PasswordVerifier(fastify.passwordHasher, fastify.log),
-      // No MFA policy is stored yet (Foundations): none is required, but for
-      // a suite's test switch.
-      policy: fastify.signInMfaPolicy ?? NO_SECOND_FACTOR_POLICY,
+      // The realm's `signIn` group (#696, #1504), read on every round.
+      policy: signInPolicyReaderOf(fastify),
       identifierDigest: ladder.identifierDigest,
       requireVerifiedAccount,
       emailCodes,
