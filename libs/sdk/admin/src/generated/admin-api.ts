@@ -124,6 +124,11 @@ import type {
   AdminTokenMapperDryRunRequestInput,
   AdminTokenMapperPage,
   AdminTokenMapperPatchInput,
+  AdminUpstreamProviderMapper,
+  AdminUpstreamProviderMapperCreateRequestInput,
+  AdminUpstreamProviderMapperDeleteRequestInput,
+  AdminUpstreamProviderMapperPage,
+  AdminUpstreamProviderMapperPatchInput,
   AdminUser,
   AdminUserConsent,
   AdminUserConsentDeleteRequestInput,
@@ -1579,6 +1584,50 @@ export interface AdminOperations {
     request: { path: { realmId: string }; body: AdminTokenMapperDryRunRequestInput };
     data: AdminTokenMapperDryRun;
     security: false;
+  };
+  /** List the mappers of an upstream provider */
+  'upstreamProviders.mappers.list': {
+    request: {
+      path: { realmId: string; provider: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: AdminUpstreamProviderMapperPage;
+    security: false;
+  };
+  /** Add a mapper to an upstream provider */
+  'upstreamProviders.mappers.create': {
+    request: {
+      path: { realmId: string; provider: string };
+      body: AdminUpstreamProviderMapperCreateRequestInput;
+    };
+    data: AdminUpstreamProviderMapper;
+    security: true;
+  };
+  /** Read a mapper of an upstream provider */
+  'upstreamProviders.mappers.get': {
+    request: { path: { realmId: string; provider: string; mapperId: string } };
+    data: AdminUpstreamProviderMapper;
+    security: false;
+  };
+  /** Change a mapper of an upstream provider */
+  'upstreamProviders.mappers.update': {
+    request: {
+      path: { realmId: string; provider: string; mapperId: string };
+      headers: { 'if-match': string };
+      body: AdminUpstreamProviderMapperPatchInput;
+    };
+    data: AdminUpstreamProviderMapper;
+    security: true;
+  };
+  /** Remove a mapper of an upstream provider */
+  'upstreamProviders.mappers.delete': {
+    request: {
+      path: { realmId: string; provider: string; mapperId: string };
+      headers: { 'if-match': string };
+      body?: AdminUpstreamProviderMapperDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
   };
   /** List the roles of a realm */
   'roles.list': {
@@ -3722,6 +3771,97 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'upstreamProviders.mappers.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers',
+    pathParameters: ['realmId', 'provider'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'upstreamProviders.mappers.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers',
+    pathParameters: ['realmId', 'provider'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'upstreamProviders.mappers.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}',
+    pathParameters: ['realmId', 'provider', 'mapperId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+      mapperId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'upstreamProviders.mappers.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}',
+    pathParameters: ['realmId', 'provider', 'mapperId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+      mapperId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'upstreamProviders.mappers.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}',
+    pathParameters: ['realmId', 'provider', 'mapperId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      provider: '^[a-z][a-z0-9_]{0,62}$',
+      mapperId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
   'roles.list': {
     method: 'GET',
     path: '/admin/v1-rc.0/realms/{realmId}/roles',
@@ -5427,6 +5567,51 @@ export function operationFunctions(call: OperationCaller) {
        */
       dryRun: (request: AdminOperations['mappers.dryRun']['request'], init?: CallInit) =>
         call('mappers.dryRun', request, init),
+    },
+    upstreamProviders: {
+      mappers: {
+        /**
+         * List the mappers of an upstream provider: `upstreamProviders.mappers.list`.
+         */
+        list: (
+          request: AdminOperations['upstreamProviders.mappers.list']['request'],
+          init?: CallInit
+        ) => call('upstreamProviders.mappers.list', request, init),
+        /**
+         * Add a mapper to an upstream provider: `upstreamProviders.mappers.create`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        create: (
+          request: AdminOperations['upstreamProviders.mappers.create']['request'],
+          init?: SecurityCallInit
+        ) => call('upstreamProviders.mappers.create', request, init),
+        /**
+         * Read a mapper of an upstream provider: `upstreamProviders.mappers.get`.
+         */
+        get: (
+          request: AdminOperations['upstreamProviders.mappers.get']['request'],
+          init?: CallInit
+        ) => call('upstreamProviders.mappers.get', request, init),
+        /**
+         * Change a mapper of an upstream provider: `upstreamProviders.mappers.update`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        update: (
+          request: AdminOperations['upstreamProviders.mappers.update']['request'],
+          init?: SecurityCallInit
+        ) => call('upstreamProviders.mappers.update', request, init),
+        /**
+         * Remove a mapper of an upstream provider: `upstreamProviders.mappers.delete`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        delete: (
+          request: AdminOperations['upstreamProviders.mappers.delete']['request'],
+          init?: SecurityCallInit
+        ) => call('upstreamProviders.mappers.delete', request, init),
+      },
     },
     roles: {
       /**

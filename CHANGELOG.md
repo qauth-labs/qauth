@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Identity-provider mappers** ([#713], ADR-020 §2 E, ADR-019 Decision
+  7). A realm copies the claims an upstream provider sends into the
+  attributes of the accounts that sign in through it, with the language
+  of the token mappers in the other direction: a claim path, an
+  attribute and one transform of the fixed list
+  (`upstream_provider_mappers`, migration 0121). Every provider starts
+  with mappers for `name`, `given_name`, `family_name`, `picture` and
+  `locale`. They apply at each sign-in, a new account's, a known one's
+  and that of an account the identity joins: a mapped value is stored
+  under the provider's type as its source, never verified, and only
+  where the realm's user profile schema takes it, so it replaces no
+  value of the person, an admin or another provider. No mapper writes
+  `sub`, `email`, a role, a group or a verified flag, and no mapped
+  value finds an account. The admin API lists, reads, adds, changes and
+  removes the mappers of a provider (`upstreamProviders.mappers.*`):
+  each change is a security operation with the effect `credential-path`,
+  which needs `qauth:admin:security`, the new permission
+  `upstreamProviders.mappers.security` and an approval. Each is recorded
+  as `admin.change_applied`, whose `operation` now takes a camelCase id,
+  as the permission catalog does. The providers' own operations, the
+  console screens and the realm file's section come with [#714].
 - **Client scopes and protocol mappers in `qauth migrate keycloak`** ([#1340],
   ADR-020 §2 E). The converter fills the realm file's `scopes` and `mappers`,
   and each client's `scopes`. The client scopes of the export become entries of
@@ -9421,6 +9442,7 @@ It adds migrations 0068 and 0069.
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#710]: https://github.com/qauth-labs/qauth/issues/710
 [#711]: https://github.com/qauth-labs/qauth/issues/711
+[#713]: https://github.com/qauth-labs/qauth/issues/713
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#715]: https://github.com/qauth-labs/qauth/issues/715
 [#716]: https://github.com/qauth-labs/qauth/issues/716

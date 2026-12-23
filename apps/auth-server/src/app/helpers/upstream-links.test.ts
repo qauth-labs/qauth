@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EngineMailer } from './engine-mail';
 import {
+  finishHeldUpstreamLink,
   linkUpstreamIdentity,
   unlinkUpstreamIdentity,
   type UpstreamLinkServer,
@@ -296,6 +297,126 @@ describe('linkUpstreamIdentity (#670)', () => {
     expect(calls.some((call) => call.name === 'userCredentials.create')).toBe(false);
     expect(sendUncounted).not.toHaveBeenCalled();
     expect(vi.mocked(emitUserEvent)).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * What the provider's claim mappers gave the sign-in (#713) is written to
+ * the account the identity joined, once it did: a refused link writes
+ * nothing to it.
+ */
+describe('finishHeldUpstreamLink, the mapped attributes (#713)', () => {
+  const field = (name: string) => ({
+    name,
+    label: name,
+    help: null,
+    type: 'text',
+    required: false,
+    editor: 'user',
+    validators: [],
+  });
+  const free = {
+    'userCredentials.lockUser': async () => true,
+    'users.findById': async (_realm: string, id: string) => ({ id, enabled: true }),
+    'userCredentials.findByRealmProviderSub': async (): Promise<unknown> => undefined,
+    'userCredentials.findAllByUserIdAndType': async () => [],
+    'userCredentials.create': async () => ({ id: 'cred-upstream' }),
+    'userCredentials.findByUserIdAndType': async () => undefined,
+    'userAttributes.upsertMany': async (): Promise<unknown> => [],
+  };
+
+  function finish(
+    answers: Record<string, (...args: never[]) => unknown>,
+    mapped?: readonly { readonly attribute: string; readonly value: string }[]
+  ) {
+    const { server, calls } = recordingServer(answers);
+    const error = vi.fn();
+    const outcome = finishHeldUpstreamLink(
+      {
+        ...server,
+        policyStore: {
+          get: async () => ({ policies: { userProfile: { fields: [field('department')] } } }),
+        },
+      } as unknown as Parameters<typeof finishHeldUpstreamLink>[0],
+      { id: 'req-713', log: { error } } as unknown as FastifyRequest,
+      {
+        realm: REALM as never,
+        link: {
+          state: 'signing_in',
+          name: 'Corp',
+          ...IDENTITY,
+          ...(mapped === undefined ? {} : { mapped: [...mapped] }),
+        },
+        transaction: { userId: OWNER },
+        clientId: 'portal',
+        mailer: mailer().mailer,
+      }
+    );
+    const written = () => calls.filter((call) => call.name === 'userAttributes.upsertMany');
+    return { outcome, calls, written, error };
+  }
+
+  const MAPPED = [
+    { attribute: 'department', value: 'Research' },
+    // Left the realm's profile schema since the provider answered.
+    { attribute: 'nickname', value: 'Grace' },
+  ];
+
+  it('writes them to the account the identity joined, those the profile schema still takes', async () => {
+    const { outcome, calls, written } = finish(free, MAPPED);
+    await expect(outcome).resolves.toEqual({ kind: 'linked' });
+    expect(written()).toEqual([
+      {
+        name: 'userAttributes.upsertMany',
+        args: [
+          OWNER,
+          [
+            {
+              source: 'oidc_corp',
+              attrKey: 'department',
+              attrValue: 'Research',
+              verified: false,
+              expiresAt: null,
+              provenance: null,
+            },
+          ],
+          // Outside a transaction: the link is committed.
+          undefined,
+        ],
+      },
+    ]);
+    // After the credential: the account was found by its sign-in alone.
+    expect(calls.at(-1)?.name).toBe('userAttributes.upsertMany');
+  });
+
+  it('writes nothing where the link is refused, or where the mappers gave nothing', async () => {
+    const taken = finish(
+      {
+        ...free,
+        'userCredentials.findByRealmProviderSub': async () => ({ id: 'c', userId: OTHER }),
+      },
+      MAPPED
+    );
+    await expect(taken.outcome).resolves.toMatchObject({ kind: 'refused' });
+    expect(taken.written()).toEqual([]);
+
+    const none = finish(free);
+    await expect(none.outcome).resolves.toEqual({ kind: 'linked' });
+    expect(none.written()).toEqual([]);
+  });
+
+  it('keeps the link where they cannot be written, and logs it', async () => {
+    const { outcome, error } = finish(
+      {
+        ...free,
+        'userAttributes.upsertMany': async () => {
+          throw new Error('no database');
+        },
+      },
+      MAPPED
+    );
+    await expect(outcome).resolves.toEqual({ kind: 'linked' });
+    expect(error).toHaveBeenCalledOnce();
   });
 });
 

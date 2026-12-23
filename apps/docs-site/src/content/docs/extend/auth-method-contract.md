@@ -415,6 +415,8 @@ it again:
 - `plugins.get` and `plugins.list` show it as off, with `configuredBy`, the package and type that
   wrote the state, and `mismatch`, why the state is not this plugin's: `package_changed`,
   `type_changed`, or `package_unrecorded` for a state written before QAuth recorded the package;
+- its [identity-provider mappers](/reference/token-mappers/#identity-provider-mappers) are not
+  found, and the configure below removes the ones the other plugin left;
 - `plugins.enable` is refused with `400`.
 
 A configure (`plugins.update`) under the installed plugin writes the state again for it, off, with

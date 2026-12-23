@@ -143,14 +143,19 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'groups',
       'oauthClients',
       'protectedResources',
+      // The state of an identity-provider mapper change: the provider, a
+      // generic one or a plugin's, and its mappers (#713).
+      'realmAuthMethodPlugins',
       'realmBrandLogos',
       'realmScopes',
+      'realmUpstreamProviders',
       'realms',
       'roles',
       'serviceAccounts',
       // The state of a token mapper change and of a realm-file import that
       // reads the realm's mappers (#704).
       'tokenMappers',
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -244,6 +249,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The provider's claim mappers, at an upstream callback (#713).
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.
@@ -284,6 +291,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The provider's claim mappers, at an upstream callback (#713).
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.
@@ -358,6 +367,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'sessions',
       // The audience mappers the consent step lists (#703).
       'tokenMappers',
+      // The provider's claim mappers, at an upstream callback (#713).
+      'upstreamProviderMappers',
       'userAttributes',
       'userCredentials',
       // The browsers that signed in to each account (#689): device recognition.
@@ -417,6 +428,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // The operation guard (#663): the account's bound factors, and the
       // browser session behind a token for a recovery-code sign-in.
       'sessions',
+      // Reached, never called here: the unlink shares its module with the end
+      // of a link, which writes the provider's mapped attributes (#713).
+      'userAttributes',
       'userCredentials',
       // The sign-in methods' read counts the unused recovery codes, and the
       // password change clears the account's `update_password` (#1107); a

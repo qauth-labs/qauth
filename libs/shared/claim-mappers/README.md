@@ -17,7 +17,7 @@ granted.
 | `lib/transforms.ts`       | `CLAIM_TRANSFORMS`, the fixed list of transforms, and `applyClaimTransform`                           |
 | `lib/token-mappers.ts`    | The five token mapper types and `checkTokenMapper`, the check at save and again at apply              |
 | `lib/apply.ts`            | `applyTokenMappers`, the claims and audiences of one token, and `addMappedClaims`, the only-add merge |
-| `lib/upstream-mappers.ts` | `checkUpstreamClaimMapper` and `applyUpstreamClaimMapper`: an upstream claim to an attribute (#713)   |
+| `lib/upstream-mappers.ts` | The identity-provider mappers (#713): `checkUpstreamClaimMapper`, the defaults, `mapUpstreamClaims`   |
 
 The five token mapper types:
 
@@ -41,3 +41,9 @@ const check = checkTokenMapper(
 Every rule holds at save and again at apply, so a mapper saved before the reserved list grew, or
 naming a resource the realm has since removed, adds nothing. A mapper only adds: a claim the server
 set is never replaced, and no mapper output is used to find or match an account.
+
+An identity-provider mapper is `{ claim, attribute, transform? }`: the claim an upstream provider
+sent, read at a path, written as the account's attribute, a field of the realm's user profile
+schema. It never writes an identifier (`sub`, `email`), a role, a group or a verified flag
+(`isReservedAttribute`). `mapUpstreamClaims` runs a provider's mappers over the claims of one
+sign-in, with `DEFAULT_UPSTREAM_CLAIM_MAPPERS` for the standard claims none of them names.

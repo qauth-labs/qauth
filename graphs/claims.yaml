@@ -111,6 +111,12 @@ operations:
   GET /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
   PATCH /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
   DELETE /admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}: { flow: [mappers] }
+  POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers:
+    { flow: [upstream-mappers] }
+  PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
+    { flow: [upstream-mappers] }
+  DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}:
+    { flow: [upstream-mappers] }
   DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}: { flow: [unlink-upstream] }
   # account.addresses.get, account.addressChange.create and account.addressChange.confirm, as the account console
   # calls them (#690).
