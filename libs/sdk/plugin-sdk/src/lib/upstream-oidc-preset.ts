@@ -460,8 +460,10 @@ export const MAX_UPSTREAM_CLIENT_ASSERTIONS = 8;
  * the preset's `upstreamConfig`. So a preset whose client authenticates with
  * `private_key_jwt` or {@link UPSTREAM_SIGNED_CLIENT_SECRET} says it here too,
  * and both must say the same: the server refuses a config for which they
- * differ, where it parses it, and the preset kit finds it on the sample
- * configs.
+ * differ at every sign-in, and the preset kit finds it on the sample configs.
+ * The admin side reads the members as the admin sent them, with the defaults
+ * of the schema, so give them no transform (`.trim()`, `.toLowerCase()`): a
+ * config one changes is refused at sign-in too.
  *
  * @experimental
  */

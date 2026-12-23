@@ -4,9 +4,11 @@ import type {
 } from '@qauth-labs/fastify-plugin-db';
 import {
   type AuthMethod,
+  AuthMethodConfigError,
   type AuthMethodContext,
   createAuthMethodContext,
   createUpstreamOidcPresetMethod,
+  declaredUpstreamAssertionClient,
   describeAuthMethodPlugins,
   type DescribedAuthMethodPlugin,
   type ImportAuthMethodPlugin,
@@ -469,7 +471,9 @@ export class AuthMethodPluginDisabledError extends Error {
  * @throws AuthMethodPluginDisabledError when the method is no loaded plugin's,
  *   the realm has not enabled it, or its state was written by another
  *   package or under another type (#949)
- * @throws AuthMethodConfigError when the stored config fails the schema
+ * @throws AuthMethodConfigError when the stored config fails the schema, or
+ *   names another client for the signer's assertions once it is parsed than
+ *   the one stored beside it
  */
 export async function authMethodPluginContext(
   fastify: AuthMethodPluginServer & Pick<FastifyInstance, 'egress'>,
@@ -492,7 +496,7 @@ export async function authMethodPluginContext(
     );
   }
   const { config, secrets } = await authMethodPluginConfig(fastify, plugin, row);
-  return createAuthMethodContext(plugin.method, {
+  const context = createAuthMethodContext(plugin.method, {
     config,
     secrets,
     // The routes answer on the realm's host, at its root.
@@ -505,4 +509,32 @@ export async function authMethodPluginContext(
     signer: fastify.signer,
     log: request.log.child({ authMethodPlugin: plugin.id }),
   });
+  requireStoredAssertionClient(plugin, row, context.config);
+  return context;
+}
+
+/**
+ * Refuse a config whose client the signer would not sign for (#950). The
+ * admin API stored that client from the config as the admin sent it, and runs
+ * none of the plugin's code, so a schema that transforms the client id gives
+ * another one here. The provider would refuse the assertion with no word of
+ * why.
+ */
+function requireStoredAssertionClient(
+  plugin: InstalledAuthMethodPlugin,
+  row: RealmAuthMethodPlugin,
+  config: unknown
+): void {
+  const named = declaredUpstreamAssertionClient(plugin.clientAssertions ?? [], config);
+  if (
+    named === undefined ||
+    (named.clientId === row.assertionClientId &&
+      (named.assertionIssuer ?? null) === row.assertionIssuer &&
+      named.algorithm === row.assertionAlgorithm)
+  ) {
+    return;
+  }
+  throw new AuthMethodConfigError(plugin.type, [
+    'the client stored for the signer is not the one the parsed config names: configure the plugin again, with a client id its schema does not change',
+  ]);
 }

@@ -37,6 +37,11 @@ import {
   writeSdkPresetPackage,
   type WrittenSdkPresetPackage,
 } from '../../testing/sdk-preset-package';
+import {
+  SIGNED_SECRET_PRESET_ID,
+  SIGNED_SECRET_PRESET_PACKAGE,
+  signedSecretPresetPackage,
+} from '../../testing/signed-secret-preset';
 import { pluginConfigBodySchema, pluginResource } from '../admin/plugins/routes';
 import {
   AUTH_METHOD_PLUGIN_SIGNER_CALLER,
@@ -574,6 +579,60 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
         'does not open'
       );
     }
+  });
+});
+
+// #1073, #950: the admin API stored the client from the config as it was sent,
+// and the signer signs for that one.
+describe("a preset's stored assertion client", () => {
+  const CONFIG = { servicesId: 'com.example.signin', teamId: 'TEAM123456' };
+  const STORED = {
+    assertionClientId: CONFIG.servicesId,
+    assertionIssuer: CONFIG.teamId,
+    assertionAlgorithm: 'ES256',
+  } as const;
+
+  /** The context of the signed-secret preset for a realm whose row is `row`. */
+  async function contextOf(row: Partial<RealmAuthMethodPlugin>) {
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
+      silent(),
+      {
+        packages: [SIGNED_SECRET_PRESET_PACKAGE],
+        pluginApiEnabled: true,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
+      fixturePluginPackages({ [SIGNED_SECRET_PRESET_PACKAGE]: signedSecretPresetPackage() })
+    );
+    const plugin = runtime.find(SIGNED_SECRET_PRESET_ID);
+    if (plugin === undefined) throw new Error('the preset did not load');
+    const { fastify, request } = await server({
+      pluginId: plugin.id,
+      pluginPackage: plugin.package,
+      pluginType: plugin.type,
+      config: CONFIG,
+      secrets: {},
+      ...row,
+    });
+    Object.assign(fastify, { authMethodPlugins: runtime });
+    return authMethodPluginContext(fastify, request, plugin.method);
+  }
+
+  it('is the one its parsed config names', async () => {
+    await expect(contextOf(STORED)).resolves.toMatchObject({ config: CONFIG });
+  });
+
+  it.each([
+    ['another client id', { ...STORED, assertionClientId: ` ${CONFIG.servicesId}` }],
+    ['another assertion issuer', { ...STORED, assertionIssuer: null }],
+    ['another algorithm', { ...STORED, assertionAlgorithm: 'RS256' as const }],
+    ['none', { assertionClientId: null, assertionIssuer: null, assertionAlgorithm: null }],
+  ])('refuses the config when the row holds %s', async (_case, row) => {
+    const error = await contextOf(row).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(AuthMethodConfigError);
+    expect((error as AuthMethodConfigError).issues).toEqual([
+      'the client stored for the signer is not the one the parsed config names: configure the plugin again, with a client id its schema does not change',
+    ]);
   });
 });
 

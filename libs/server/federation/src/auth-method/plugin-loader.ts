@@ -8,6 +8,7 @@ import {
   AuthMethodContractError,
   type AuthMethodPluginKind,
   UPSTREAM_OIDC_PRESET_EXPORT,
+  type UpstreamClientAssertion,
   type UpstreamOidcPreset,
   upstreamOidcPresetProblems,
 } from '@qauth-labs/plugin-sdk';
@@ -117,6 +118,8 @@ export interface InstalledAuthMethodPlugin {
    * `responseMembers`. None for an `authMethod`.
    */
   readonly responseMembers: readonly string[];
+  /** The preset's `clientAssertions`, as its manifest names them (#950). */
+  readonly clientAssertions?: readonly UpstreamClientAssertion[];
 }
 
 /** The export `name` of a module, or `undefined`. */
@@ -295,6 +298,9 @@ async function loadPackage(
     secretPaths: Object.freeze([...secretPaths]),
     kind,
     responseMembers,
+    ...(described.clientAssertions === undefined
+      ? {}
+      : { clientAssertions: described.clientAssertions }),
   });
 }
 
