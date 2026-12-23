@@ -186,3 +186,58 @@ for (const width of PHONE_WIDTHS) {
     });
   });
 }
+
+// #1505: the admin console's realm screens at 360 and 320 px, as no address opens them: the
+// deletion's typed confirmation, a new realm's review, and the two screens in simple mode, read as
+// the admin whose grant names the operator realm alone. Nothing is saved.
+const CONSOLE_NEW_REALM = TARGETS.find((target) => target.id === 'admin-console/new-realm');
+const CONSOLE_REALM_SANDBOX = TARGETS.find((target) => target.id === 'admin-console/realm/sandbox');
+for (const width of PHONE_WIDTHS) {
+  test(`admin-console/realm, the deletion’s confirmation at ${width} px`, async ({ page }) => {
+    test.skip(
+      CONSOLE_REALM_SANDBOX === undefined,
+      'the admin console is not among the apps checked'
+    );
+    const shown = CONSOLE_REALM_SANDBOX as NonNullable<typeof CONSOLE_REALM_SANDBOX>;
+    await checkPhone(page, shown.url, width, {
+      id: shown.id,
+      prepare: async (loaded) => {
+        await loaded.getByRole('button', { name: 'Delete realm', exact: true }).click();
+        await expect(
+          loaded.getByRole('alertdialog', { name: 'Delete the realm Acme sandbox?' })
+        ).toBeVisible();
+      },
+    });
+  });
+
+  test(`admin-console/new-realm, its review at ${width} px`, async ({ page }) => {
+    test.skip(CONSOLE_NEW_REALM === undefined, 'the admin console is not among the apps checked');
+    const shown = CONSOLE_NEW_REALM as NonNullable<typeof CONSOLE_NEW_REALM>;
+    await checkPhone(page, shown.url, width, {
+      id: shown.id,
+      prepare: async (loaded) => {
+        const form = loaded.getByRole('form', { name: 'Name and issuer' });
+        await form.getByLabel('Name', { exact: true }).fill('Initech');
+        await form.getByLabel('Issuer', { exact: true }).fill('https://initech.example');
+        await form.getByRole('button', { name: 'Review the change' }).click();
+        await expect(
+          loaded.getByRole('table', { name: 'The changes this save makes' })
+        ).toBeVisible();
+      },
+    });
+  });
+
+  test(`admin-console, the realm screens in simple mode at ${width} px`, async ({ page }) => {
+    test.skip(CONSOLE_NEW_REALM === undefined, 'the admin console is not among the apps checked');
+    const { origin } = new URL((CONSOLE_NEW_REALM as NonNullable<typeof CONSOLE_NEW_REALM>).url);
+    const signIn = `${origin}/__checks/sign-in?as=6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f`;
+    expect((await page.request.post(signIn)).status()).toBe(204);
+    for (const path of ['/realms', '/realms/new']) {
+      await checkPhone(page, `${origin}${path}`, width, {
+        prepare: async (loaded) => {
+          await expect(loaded.locator('[data-split-first]')).toBeVisible();
+        },
+      });
+    }
+  });
+}
