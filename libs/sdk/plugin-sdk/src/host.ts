@@ -11,7 +11,10 @@
  * - the context a method is handed for one realm (`createAuthMethodContext`),
  *   over the host's egress client, signer and logger;
  * - the parameters a route handler sees (`authMethodParameters`);
- * - the registry's snapshot and route checks.
+ * - the registry's snapshot and route checks;
+ * - what the server does with a plugin's manifest in place of its code
+ *   (#950): its checks, the config checked against its JSON Schema, and the
+ *   secret members of a config.
  *
  * EXPERIMENTAL, like the contract. A plugin does not import this entry point:
  * it needs only the main one and `@qauth-labs/plugin-sdk/testing`.
@@ -19,9 +22,22 @@
  * @packageDocumentation
  */
 
+export * from './lib/config-json-schema.js';
 export * from './lib/context.js';
 export * from './lib/engine.js';
+export { authMethodPluginManifestProblems } from './lib/manifest.js';
 export { authMethodParameters } from './lib/parameters.js';
+export {
+  AUTH_METHOD_SECRET_SEGMENT_PATTERN,
+  type AuthMethodSecretPath,
+  authMethodSecretPaths,
+  configMemberAt,
+  configSpellsMemberOf,
+  MAX_AUTH_METHOD_SECRET_LENGTH,
+  MAX_AUTH_METHOD_SECRET_MEMBERS,
+  withConfigMembers,
+  withoutConfigMembers,
+} from './lib/secret-members.js';
 export {
   authMethodSnapshot,
   authMethodTypeProblems,

@@ -1,5 +1,7 @@
-import { type AuthMethod, AuthMethodContractError } from '@qauth-labs/plugin-sdk';
 import { z } from 'zod';
+
+import type { AuthMethod } from './auth-method.js';
+import { AuthMethodContractError } from './errors.js';
 
 /**
  * The secret members of a method's config (#600, EXPERIMENTAL): the members
@@ -365,6 +367,31 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
   const result = emptyWalk();
   walk(document.root, [], new Set(), result);
   return result;
+}
+
+/**
+ * The members of a config as the JSON Schema of a plugin's manifest holds
+ * them (#950), by path: what the manifest's own paths are checked against.
+ * `secretMembers` are those the schema itself marks `writeOnly`, on the input
+ * side, and `problems` what the reader of a method's schema refuses too, such
+ * as a mark inside a list.
+ *
+ * @param schema a schema without `configJsonSchemaProblems`
+ * @experimental
+ */
+export function configSchemaMembers(schema: Readonly<Record<string, unknown>>): {
+  readonly members: readonly string[];
+  readonly stringMembers: readonly string[];
+  readonly secretMembers: readonly string[];
+  readonly problems: readonly string[];
+} {
+  const { members, stringPaths, paths, problems } = walkDocument(schemaDocument(schema));
+  return {
+    members: [...members],
+    stringMembers: stringPaths,
+    secretMembers: paths,
+    problems,
+  };
 }
 
 /** How many objects of a config schema's tree {@link foreignMarkOf} reads at most. */

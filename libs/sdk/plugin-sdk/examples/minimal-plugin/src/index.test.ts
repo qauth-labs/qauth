@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 
-import { AUTH_METHOD_PLUGIN_EXPORT } from '@qauth-labs/plugin-sdk';
+import { AUTH_METHOD_PLUGIN_EXPORT, authMethodPluginManifest } from '@qauth-labs/plugin-sdk';
 import { checkAuthMethod } from '@qauth-labs/plugin-sdk/testing';
 
 import { scenario } from './fake-provider.js';
@@ -13,6 +13,14 @@ import * as plugin from './index.js';
 test('the package exports its method as authMethod', () => {
   if (!(AUTH_METHOD_PLUGIN_EXPORT in plugin)) {
     throw new Error(`the package must export ${AUTH_METHOD_PLUGIN_EXPORT}`);
+  }
+});
+
+test('the package has a manifest that names its secret', () => {
+  // Throws an AuthMethodContractError that lists what the manifest cannot say.
+  const { secretPaths } = authMethodPluginManifest(plugin);
+  if (secretPaths.join() !== 'clientSecret') {
+    throw new Error(`the secret members are ${secretPaths.join(', ')}`);
   }
 });
 

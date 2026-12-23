@@ -1,6 +1,6 @@
 /**
  * `@qauth-labs/plugin-sdk` — what a QAuth sign-in method plugin is written
- * against: the AuthMethod contract (`qauth-auth-method/1-rc.0`).
+ * against: the AuthMethod contract (`qauth-auth-method/1-rc.1`).
  *
  * EXPERIMENTAL. The contract is QAuth's plugin API, the experimental item
  * `plugin-api` (ADR-018 §4): public and documented, but outside the 1.0
@@ -12,8 +12,9 @@
  *
  * - this one: the `AuthMethod` interface and the types it uses, the contract's
  *   constants, its errors and the static checks the server's registry runs;
- *   and the shape of an upstream OpenID Connect preset, a plugin the server
- *   builds on its own OpenID Connect client (`defineUpstreamOidcPreset`);
+ *   the shape of an upstream OpenID Connect preset, a plugin the server
+ *   builds on its own OpenID Connect client (`defineUpstreamOidcPreset`); and
+ *   the manifest a plugin's build writes (`authMethodPluginManifest`);
  * - `@qauth-labs/plugin-sdk/testing`: the contract test kit,
  *   `checkAuthMethod`, and the preset kit, `checkUpstreamOidcPreset`, for a
  *   plugin's own tests;
@@ -41,6 +42,15 @@ export {
   AuthMethodContractError,
   AuthMethodFaultError,
 } from './lib/errors.js';
+
+// The manifest a plugin package ships beside its code (#950), and the
+// function its build makes it with.
+export type { AuthMethodPluginKind, AuthMethodPluginManifest } from './lib/manifest.js';
+export {
+  AUTH_METHOD_PLUGIN_MANIFEST_FILE,
+  AUTH_METHOD_PLUGIN_MANIFEST_FORMAT,
+  authMethodPluginManifest,
+} from './lib/manifest.js';
 
 // The static checks the server's registry and loader run on a method.
 export { assertAuthMethod, authMethodProblems, isAuthMethod } from './lib/validate.js';

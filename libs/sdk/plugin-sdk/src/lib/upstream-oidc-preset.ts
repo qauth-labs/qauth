@@ -8,7 +8,13 @@ import {
   UPSTREAM_OIDC_METHOD_ID,
 } from './contract.js';
 import { AuthMethodContractError } from './errors.js';
-import { authMethodTypeProblems, contractProblems, displayProblems } from './validate.js';
+import { configMemberAt } from './secret-members.js';
+import {
+  authMethodTypeProblems,
+  contractProblems,
+  displayProblems,
+  secretDestinationMemberProblems,
+} from './validate.js';
 
 /**
  * A PRESET PLUGIN on QAuth's generic upstream OpenID Connect client (#951,
@@ -437,6 +443,88 @@ export const UPSTREAM_STANDARD_ATTRIBUTES: readonly UpstreamClaimAttribute[] = O
 ]);
 
 /**
+ * The most entries a preset's `clientAssertions` holds.
+ *
+ * @experimental
+ */
+export const MAX_UPSTREAM_CLIENT_ASSERTIONS = 8;
+
+/**
+ * Whose client the assertions the signer role signs for a preset speak for
+ * (#950, #1073), as data: which members of the preset's config hold the
+ * client id and the assertion issuer, and the algorithm of the key registered
+ * with the provider.
+ *
+ * The signer sets `iss` and `sub` from the realm's stored record, never from
+ * a signing request, and the admin side writes that record without running
+ * the preset's `upstreamConfig`. So a preset whose client authenticates with
+ * `private_key_jwt` or {@link UPSTREAM_SIGNED_CLIENT_SECRET} says it here too,
+ * and both must say the same: the server refuses a config for which they
+ * differ, where it parses it, and the preset kit finds it on the sample
+ * configs.
+ *
+ * @experimental
+ */
+export interface UpstreamClientAssertion {
+  /**
+   * The configs this entry is for: members by path, each with the value it
+   * must hold, `null` for one that is not set. Every config unless given. A
+   * secret member may only be `null` here.
+   *
+   * ```ts
+   * { 'clientAuthentication.method': 'private_key_jwt' }
+   * ```
+   */
+  readonly when?: Readonly<Record<string, string | boolean | null>>;
+  /** The path of the string member that holds the client id at the provider. */
+  readonly clientIdMember: string;
+  /**
+   * The path of the string member that holds the `assertionIssuer` of a
+   * signed client secret. A config that leaves it out names none.
+   */
+  readonly assertionIssuerMember?: string;
+  /** The `signingAlgorithm` of the client authentication, its default included. */
+  readonly algorithm: UpstreamAssertionAlgorithm;
+}
+
+/**
+ * What the entry of `assertions` for `config` names, or `undefined` when none
+ * is for it: a config whose client authenticates with a client secret, for
+ * which the signer signs nothing. The first entry that fits counts. The
+ * members are read as `config` holds them: `clientId` is `undefined` when
+ * that member holds no string.
+ *
+ * @experimental
+ */
+export function upstreamClientAssertionOf(
+  assertions: readonly UpstreamClientAssertion[],
+  config: unknown
+):
+  | {
+      readonly clientId: string | undefined;
+      readonly assertionIssuer?: string;
+      readonly algorithm: UpstreamAssertionAlgorithm;
+    }
+  | undefined {
+  const entry = assertions.find(({ when }) =>
+    Object.entries(when ?? {}).every(
+      ([path, value]) => (configMemberAt(config, path) ?? null) === value
+    )
+  );
+  if (entry === undefined) return undefined;
+  const text = (path: string | undefined): string | undefined => {
+    const value = path === undefined ? undefined : configMemberAt(config, path);
+    return typeof value === 'string' ? value : undefined;
+  };
+  const assertionIssuer = text(entry.assertionIssuerMember);
+  return {
+    clientId: text(entry.clientIdMember),
+    ...(assertionIssuer === undefined ? {} : { assertionIssuer }),
+    algorithm: entry.algorithm,
+  };
+}
+
+/**
  * What a preset author writes ({@link defineUpstreamOidcPreset}).
  *
  * @typeParam TConfig - the preset's parsed config, the output of `configSchema`
@@ -492,6 +580,23 @@ export interface UpstreamOidcPresetOptions<TConfig> {
   readonly identityClaims?: UpstreamIdentityClaims<TConfig>;
   /** The attributes the claims map to; {@link UPSTREAM_STANDARD_ATTRIBUTES} unless set. */
   readonly attributes?: readonly UpstreamClaimAttribute[];
+  /**
+   * The config members that shape the issuer or the token endpoint
+   * `upstreamConfig` makes, by path: a tenant, a region, an endpoint. A
+   * configure that changes one must send the client secret again (the
+   * AuthMethod contract's `secretDestinationMembers`). `[]` for a provider at
+   * one fixed place. Without it, every member counts, so a changed client id
+   * asks for the secret again too.
+   */
+  readonly secretDestinationMembers?: readonly string[];
+  /**
+   * Whose client the signer's assertions speak for
+   * ({@link UpstreamClientAssertion}): required for a config whose client
+   * authenticates with `private_key_jwt` or
+   * {@link UPSTREAM_SIGNED_CLIENT_SECRET}, at most
+   * {@link MAX_UPSTREAM_CLIENT_ASSERTIONS} entries.
+   */
+  readonly clientAssertions?: readonly UpstreamClientAssertion[];
 }
 
 /**
@@ -554,6 +659,12 @@ export function defineUpstreamOidcPreset<TConfig>(
     ...(options.attributes === undefined
       ? {}
       : { attributes: Object.freeze([...options.attributes]) }),
+    ...(options.secretDestinationMembers === undefined
+      ? {}
+      : { secretDestinationMembers: Object.freeze([...options.secretDestinationMembers]) }),
+    ...(options.clientAssertions === undefined
+      ? {}
+      : { clientAssertions: Object.freeze([...options.clientAssertions]) }),
   }) as UpstreamOidcPreset<TConfig>;
 }
 
@@ -573,7 +684,8 @@ export function isUpstreamOidcPreset(value: unknown): value is UpstreamOidcPrese
  * {@link MAX_UPSTREAM_OIDC_PRESET_ORIGINS} bare `https` origins), a Zod config
  * schema, `upstreamConfig` and `identityClaims` functions, its response
  * members (one to {@link MAX_UPSTREAM_RESPONSE_MEMBERS} lower-case names,
- * none a protocol parameter, each a function) and its attribute rules.
+ * none a protocol parameter, each a function), its attribute rules, its
+ * `secretDestinationMembers` and its `clientAssertions`.
  *
  * These checks need no server. What only the server can check, the provider
  * config `upstreamConfig` makes for a config, it checks where it parses the
@@ -626,7 +738,57 @@ export function upstreamOidcPresetProblems(value: unknown): string[] {
   }
   problems.push(...responseMemberProblems(preset['responseMembers']));
   problems.push(...attributeRuleProblems(preset['attributes']));
+  problems.push(...secretDestinationMemberProblems(preset['secretDestinationMembers']));
+  problems.push(...clientAssertionProblems(preset['clientAssertions']));
   return problems;
+}
+
+/**
+ * The problems of `assertions` as a preset's `clientAssertions`: none when it
+ * has none. That each path names a member of the config schema is checked
+ * where the plugin's manifest is made.
+ *
+ * @experimental
+ */
+export function clientAssertionProblems(assertions: unknown): string[] {
+  if (assertions === undefined) return [];
+  if (!Array.isArray(assertions) || assertions.length > MAX_UPSTREAM_CLIENT_ASSERTIONS) {
+    return [`clientAssertions must list at most ${MAX_UPSTREAM_CLIENT_ASSERTIONS} entries`];
+  }
+  const isPath = (value: unknown) => typeof value === 'string' && value.length > 0;
+  return assertions.flatMap((entry: unknown, index) => {
+    const at = `clientAssertions[${index}]`;
+    if (typeof entry !== 'object' || entry === null) return [`${at} must be an object`];
+    const { when, clientIdMember, assertionIssuerMember, algorithm, ...rest } = entry as Record<
+      string,
+      unknown
+    >;
+    const problems: string[] = [];
+    if (Object.keys(rest).length > 0) {
+      problems.push(`${at} takes only when, clientIdMember, assertionIssuerMember and algorithm`);
+    }
+    if (!isPath(clientIdMember)) {
+      problems.push(`${at}.clientIdMember must be the path of a config member`);
+    }
+    if (assertionIssuerMember !== undefined && !isPath(assertionIssuerMember)) {
+      problems.push(`${at}.assertionIssuerMember must be the path of a config member`);
+    }
+    if (!(UPSTREAM_ASSERTION_ALGORITHMS as readonly unknown[]).includes(algorithm)) {
+      problems.push(`${at}.algorithm must be one of ${UPSTREAM_ASSERTION_ALGORITHMS.join(', ')}`);
+    }
+    if (
+      when !== undefined &&
+      (typeof when !== 'object' ||
+        when === null ||
+        Array.isArray(when) ||
+        !Object.values(when).every(
+          (value) => value === null || typeof value === 'string' || typeof value === 'boolean'
+        ))
+    ) {
+      problems.push(`${at}.when must give each member a string, a boolean or null`);
+    }
+    return problems;
+  });
 }
 
 /** The problems of a preset's origins: one to eight bare `https` origins. */

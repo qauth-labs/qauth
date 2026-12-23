@@ -1,8 +1,8 @@
-import { AuthMethodContractError } from '@qauth-labs/plugin-sdk';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { createSampleAuthMethod } from '../../testing/sample-auth-method.fixture';
+import { AuthMethodContractError } from './errors.js';
 import {
   authMethodSecretPaths,
   configMemberAt,
@@ -10,7 +10,7 @@ import {
   MAX_AUTH_METHOD_SECRET_MEMBERS,
   withConfigMembers,
   withoutConfigMembers,
-} from './secret-members';
+} from './secret-members.js';
 
 /** A method with `configSchema`, for the reader; the rest is the sample's. */
 const withSchema = (configSchema: z.ZodType) => ({ type: 'oidc_corp', configSchema });
@@ -192,7 +192,8 @@ describe('authMethodSecretPaths (#600)', () => {
     );
   });
 
-  it('fails closed on a schema it cannot read whole for foreign marks', () => {
+  // It builds a schema of 20,001 members: past the default 5 s on a busy host.
+  it('fails closed on a schema it cannot read whole for foreign marks', { timeout: 30_000 }, () => {
     const unreadable = /cannot be read whole for its secret marks/;
 
     // A lazy part whose getter throws on the last call of a read: the mark

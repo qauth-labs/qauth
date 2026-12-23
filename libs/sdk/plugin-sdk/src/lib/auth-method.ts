@@ -72,7 +72,7 @@ import type { CredentialProvider } from './credential-provider.js';
 export interface AuthMethod<TConfig = unknown, TTransaction = unknown> extends CredentialProvider {
   /**
    * The contract version the method is written against:
-   * `qauth-auth-method/1-rc.0`. Its presence is what makes a registered
+   * `qauth-auth-method/1-rc.1`. Its presence is what makes a registered
    * provider an AuthMethod.
    */
   readonly contract: typeof AUTH_METHOD_CONTRACT;
@@ -105,29 +105,25 @@ export interface AuthMethod<TConfig = unknown, TTransaction = unknown> extends C
     context: AuthMethodContext<TConfig>
   ): Promise<UpstreamStart<TTransaction>>;
   /**
-   * Where the config's secret members are sent, as a stable string: equal
-   * for two configs that send them to the same place, and different when
-   * the place changes. An upstream OpenID Connect method names its issuer
-   * and a token endpoint set by hand, for example, as a digest. Optional.
+   * The config members that shape where the secret members are sent, by path
+   * (`tenant`, `endpoints.token`): a tenant in the issuer's path, a token
+   * endpoint. Optional.
    *
-   * An admin API that keeps a stored secret across a configure compares it
-   * for the stored config and for the new one: when they differ, the secret
-   * must be sent again, so it never follows a destination it was not set
-   * for. It adds to the host's own rule, which holds every method and
-   * never lifts: that rule reads only the URLs among the plain members and
+   * The admin API keeps a stored secret across a configure only while none
+   * of these members changes; when one does, the secret must be sent again,
+   * so it never follows a destination it was not set for. A secret member
+   * may be one: the other secrets are then sent again when it is replaced.
+   *
+   * It adds to the host's own rule, which holds every method and never
+   * lifts: that rule reads only the URLs among the plain members and
    * compares their origins, so a method whose destination depends on any
-   * other member (a tenant that shapes the issuer's path) or on a URL's
-   * path needs the hook.
-   *
-   * The host calls it with a config `configSchema` parsed, its secret
-   * members in place, and never logs, stores or answers the result, which
-   * still should not hold a secret's value. It must be pure and must not
-   * throw for a parsed config; a call that throws or answers anything but
-   * a string counts as a new destination.
+   * other member or on a URL's path names it here. Leave none out: the host
+   * runs no code of the method to find one, and compares each as the admin
+   * wrote it.
    *
    * @experimental
    */
-  secretDestination?(config: TConfig): string;
+  readonly secretDestinationMembers?: readonly string[];
 }
 
 /**

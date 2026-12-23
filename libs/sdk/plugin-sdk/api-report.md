@@ -5,7 +5,7 @@ list with the entry points and fails when they differ, so a change to the
 plugin API always changes this file in the same pull request. A name marked
 `(type)` exists only for TypeScript.
 
-The package is the AuthMethod contract, `qauth-auth-method/1-rc.0`, and it is
+The package is the AuthMethod contract, `qauth-auth-method/1-rc.1`, and it is
 experimental (ADR-018 §4). A breaking change to any name below, or to what it
 means, raises `AUTH_METHOD_CONTRACT_VERSION`: the server refuses a plugin
 written against another version, so a plugin built for the old one fails the
@@ -14,7 +14,8 @@ boot instead of running against a contract it does not know.
 ## `@qauth-labs/plugin-sdk`
 
 What a plugin imports (`src/index.ts`): the `AuthMethod` interface and the
-types it uses, the contract's constants, its errors and the static checks.
+types it uses, the contract's constants, its errors, the static checks and the
+package's manifest (#950).
 
 - `assertAuthMethod`
 - `AssuranceLevel` (type)
@@ -28,6 +29,8 @@ types it uses, the contract's constants, its errors and the static checks.
 - `AUTH_METHOD_ICON_MEDIA_TYPES`
 - `AUTH_METHOD_ID_PATTERN`
 - `AUTH_METHOD_PLUGIN_EXPORT`
+- `AUTH_METHOD_PLUGIN_MANIFEST_FILE`
+- `AUTH_METHOD_PLUGIN_MANIFEST_FORMAT`
 - `AUTH_METHOD_ROUTE_PATH_PATTERN`
 - `AUTH_METHOD_ROUTE_ROOT`
 - `AUTH_METHOD_STEP_URNS`
@@ -49,6 +52,9 @@ types it uses, the contract's constants, its errors and the static checks.
 - `AuthMethodIcon` (type)
 - `AuthMethodLogger` (type)
 - `AuthMethodParameters` (type)
+- `AuthMethodPluginKind` (type)
+- `authMethodPluginManifest`
+- `AuthMethodPluginManifest` (type)
 - `authMethodProblems`
 - `AuthMethodRoute` (type)
 - `AuthMethodRouteBase` (type)
@@ -82,12 +88,15 @@ types it uses, the contract's constants, its errors and the static checks.
 
 The shape of an upstream OpenID Connect preset (#671), a plugin the server
 builds on its own OpenID Connect client: its types, its constants, the helper
-that defines one, the loader's static checks of it, and the generic client's
+that defines one, the loader's static checks of it, whose client the signer's
+assertions speak for (#950), and the generic client's
 id and type namespace, which no plugin may take.
 
+- `clientAssertionProblems`
 - `defineUpstreamOidcPreset`
 - `isUpstreamOidcPreset`
 - `MAX_UPSTREAM_ASSERTION_ISSUER_LENGTH`
+- `MAX_UPSTREAM_CLIENT_ASSERTIONS`
 - `MAX_UPSTREAM_OIDC_PRESET_ORIGINS`
 - `MAX_UPSTREAM_RESPONSE_MEMBER_LENGTH`
 - `MAX_UPSTREAM_RESPONSE_MEMBERS`
@@ -107,6 +116,8 @@ id and type namespace, which no plugin may take.
 - `UpstreamAssertionAlgorithm` (type)
 - `UpstreamClaimAttribute` (type)
 - `upstreamClaimIsTrue`
+- `UpstreamClientAssertion` (type)
+- `upstreamClientAssertionOf`
 - `UpstreamIdentityClaims` (type)
 - `UpstreamIdTokenAlgorithm` (type)
 - `UpstreamOidcClientAuthentication` (type)
@@ -121,21 +132,33 @@ id and type namespace, which no plugin may take.
 ## `@qauth-labs/plugin-sdk/host`
 
 The host's half (`src/host.ts`): what QAuth's server runs around a method,
-and the test kit runs the same way. A plugin does not import it.
+and the test kit runs the same way, and what it does with a plugin's manifest
+in place of its code (#950). A plugin does not import it.
 
 - `AUTH_METHOD_LOG_FIELDS_KEY`
 - `AUTH_METHOD_LOG_REDACTED_FIELDS`
+- `AUTH_METHOD_SECRET_SEGMENT_PATTERN`
 - `AuthMethodContextParts` (type)
 - `AuthMethodHostEgress` (type)
 - `AuthMethodHostSigner` (type)
 - `authMethodParameters`
+- `authMethodPluginManifestProblems`
+- `AuthMethodSecretPath` (type)
+- `authMethodSecretPaths`
 - `authMethodSnapshot`
 - `authMethodTypeProblems`
 - `completeUpstreamStep`
+- `configJsonSchemaIssues`
+- `configJsonSchemaProblems`
+- `configMemberAt`
+- `configSpellsMemberOf`
+- `configWithSchemaDefaults`
 - `createAuthMethodContext`
 - `declaresAuthMethodContract`
 - `DEFAULT_UPSTREAM_MAX_ASSURANCE`
 - `MAX_AUTH_METHOD_CLIENT_ASSERTION_LIFETIME_SECONDS`
+- `MAX_AUTH_METHOD_SECRET_LENGTH`
+- `MAX_AUTH_METHOD_SECRET_MEMBERS`
 - `parseAuthMethodConfig`
 - `presentedUpstreamBinding`
 - `routeProblems`
@@ -146,6 +169,8 @@ and the test kit runs the same way. A plugin does not import it.
 - `UpstreamStepCompletion` (type)
 - `UpstreamStepCompletionOptions` (type)
 - `UpstreamStepFailureReason` (type)
+- `withConfigMembers`
+- `withoutConfigMembers`
 
 ## `@qauth-labs/plugin-sdk/testing`
 
