@@ -206,24 +206,24 @@ states:
         guard: "entry == 'qauthLink'"
         target: checkingLinkRequest
         say: 'an authorization request names the provider with qauth_link'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:233
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:231
 
   checkingLinkRequest:
     title: Decide whether the request may link an account
     description: >-
       Only an operator-flagged first-party client (ADR-017 Decision 2), as the account console is, and a provider the realm has on, hidden or
       not. Otherwise the parameter is ignored and the request goes on as one without it.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:290
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:288
     always:
       - guard: linkNotAllowed
         target: link_ignored.authorization_request
         say: 'qauth_link is ignored'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:296
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:294
       - target: startingProvider
         say: >-
           the request is decided as one with no session, whatever session the browser holds: its interaction starts
           with a link requested for the provider
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:234
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:232
 
   startingProvider:
     title: Start the provider for the requested link

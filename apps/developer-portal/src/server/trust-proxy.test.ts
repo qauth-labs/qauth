@@ -97,7 +97,7 @@ async function throughPortal(
         json: () => Promise.resolve({}),
       } as Response);
       global.fetch = upstream;
-      await authServerClient.register('dev@example.com', 'pw');
+      await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
       const [, init] = upstream.mock.calls[0] as [string, RequestInit];
       const sent = (init.headers ?? {}) as Record<string, string>;
       seen = { forwardedFor: sent['X-Forwarded-For'], url: request.url };

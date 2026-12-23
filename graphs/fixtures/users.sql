@@ -1,13 +1,11 @@
--- The accounts the replay of the password sign-in for tokens starts from (graphs/flows/core/sign-in-token; its
--- binding.yaml names each account). Replay fixture: never load it into a
--- database that serves real users.
+-- The accounts the replay of the authorization flow starts from (graphs/flows/core/authorization; its binding.yaml
+-- signs them in). Replay fixture: never load it into a database that serves real users.
 --
--- Written as SQL on the host because the server has no API that makes a verified account without reading a mailbox
--- (POST /auth/verify needs the token the verification mail carries), and none that disables one. Each account is the
--- rows POST /auth/register and POST /auth/verify would leave: a users row, a password credential and the email
--- attribute, its verified flag mirroring the credential's email_verified.
+-- Written as SQL on the host because the server has no API that makes a verified account without reading a mailbox:
+-- the hosted sign-up mails a code. Each account is the rows that sign-up would leave: a users row, a password
+-- credential and the email attribute, its verified flag mirroring the credential's email_verified.
 --
--- Every password is the bindings' data.password, replay-sign-in-throwaway-2026. Its hash is Argon2id at the server's
+-- Every password is the binding's vars.password, replay-sign-in-throwaway-2026. Its hash is Argon2id at the server's
 -- default cost (m=65536, t=3, p=4), computed once with @node-rs/argon2; a hash records its own parameters, so the
 -- server verifies it whatever cost it hashes new passwords with.
 --
@@ -22,10 +20,7 @@ FROM realms r
 CROSS JOIN (
   VALUES
     ('0199fa20-5e1a-7000-8000-000000000001'::uuid, true), -- verified@sign-in.example
-    ('0199fa20-5e1a-7000-8000-000000000002'::uuid, true), -- unverified@sign-in.example
-    ('0199fa20-5e1a-7000-8000-000000000003'::uuid, false), -- disabled@sign-in.example
-    ('0199fa20-5e1a-7000-8000-000000000004'::uuid, false), -- disabled-unverified@sign-in.example
-    ('0199fa20-5e1a-7000-8000-000000000005'::uuid, true) -- lockout@sign-in.example
+    ('0199fa20-5e1a-7000-8000-000000000005'::uuid, true) -- second@sign-in.example
 ) AS a (id, enabled)
 WHERE r.name = 'master'
 ON CONFLICT (id) DO NOTHING;
@@ -41,14 +36,8 @@ CROSS JOIN (
   VALUES
     ('0199fa20-5e1a-7000-8000-000000000101'::uuid, '0199fa20-5e1a-7000-8000-000000000001'::uuid,
       'verified@sign-in.example', true),
-    ('0199fa20-5e1a-7000-8000-000000000102'::uuid, '0199fa20-5e1a-7000-8000-000000000002'::uuid,
-      'unverified@sign-in.example', false),
-    ('0199fa20-5e1a-7000-8000-000000000103'::uuid, '0199fa20-5e1a-7000-8000-000000000003'::uuid,
-      'disabled@sign-in.example', true),
-    ('0199fa20-5e1a-7000-8000-000000000104'::uuid, '0199fa20-5e1a-7000-8000-000000000004'::uuid,
-      'disabled-unverified@sign-in.example', false),
     ('0199fa20-5e1a-7000-8000-000000000105'::uuid, '0199fa20-5e1a-7000-8000-000000000005'::uuid,
-      'lockout@sign-in.example', true)
+      'second@sign-in.example', true)
 ) AS a (id, user_id, email, email_verified)
 WHERE r.name = 'master'
 ON CONFLICT (id) DO NOTHING;
@@ -56,7 +45,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO user_attributes (user_id, source, attr_key, attr_value, verified)
 SELECT c.user_id, 'self_reported', 'email', c.external_sub, (c.credential_data ->> 'email_verified')::boolean
 FROM user_credentials c
-WHERE c.id BETWEEN '0199fa20-5e1a-7000-8000-000000000101' AND '0199fa20-5e1a-7000-8000-000000000105'
+WHERE c.id IN ('0199fa20-5e1a-7000-8000-000000000101', '0199fa20-5e1a-7000-8000-000000000105')
 ON CONFLICT (user_id, source, attr_key) DO NOTHING;
 
 -- Fail, and roll everything back, when the realm is missing or another row holds one of these addresses.
@@ -66,8 +55,8 @@ BEGIN
     SELECT count(*)
     FROM user_credentials c
     JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
-    WHERE c.id BETWEEN '0199fa20-5e1a-7000-8000-000000000101' AND '0199fa20-5e1a-7000-8000-000000000105'
-  ) <> 5 THEN
+    WHERE c.id IN ('0199fa20-5e1a-7000-8000-000000000101', '0199fa20-5e1a-7000-8000-000000000105')
+  ) <> 2 THEN
     RAISE EXCEPTION 'graphs/fixtures/users.sql: the realm master is missing, or one of its addresses is taken';
   END IF;
 END

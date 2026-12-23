@@ -3835,6 +3835,57 @@ test.describe('the developer portal’s resource server registration', () => {
   });
 });
 
+// #711: "Create account" on the developer portal's sign-in page, in a browser that is signed in
+// nowhere (the front's `ui_checks_session=signed-out`). While the realm offers sign-up the link is
+// there, and following it reaches the realm's authorization endpoint with `prompt=create` and every
+// protection of a sign-in (state, nonce, PKCE with S256); the fake realm answers at once, and the
+// new developer lands in the portal. On a portal whose realm offers none (`sign-up-off`) there is
+// no link, and an old bookmark of `/register` leads to the sign-in page.
+const PORTAL_CLIENTS = TARGETS.find((target) => target.id === 'developer-portal/clients');
+
+test.describe('the developer portal’s sign-up link', () => {
+  test.skip(PORTAL_CLIENTS === undefined, 'the developer portal is not among the apps checked');
+  const portalUrl = (path: string) =>
+    new URL(path, (PORTAL_CLIENTS as NonNullable<typeof PORTAL_CLIENTS>).url).href;
+  const asBrowser = (page: Page, session: string) =>
+    page.context().addCookies([{ name: 'ui_checks_session', value: session, url: portalUrl('/') }]);
+
+  test('leads to the realm’s hosted sign-up while the realm offers one', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await asBrowser(page, 'signed-out');
+    await page.goto(portalUrl('/login'), { waitUntil: 'networkidle' });
+    const link = page.getByRole('link', { name: 'Create account' });
+    await expect(link).toBeVisible();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+
+    const authorization = page.waitForRequest(
+      (request) => new URL(request.url()).pathname === '/oauth/authorize'
+    );
+    await link.click();
+    const asked = new URL((await authorization).url());
+    expect(asked.origin).not.toBe(new URL(portalUrl('/')).origin);
+    expect(asked.searchParams.get('prompt')).toBe('create');
+    expect(asked.searchParams.get('response_type')).toBe('code');
+    expect(asked.searchParams.get('code_challenge_method')).toBe('S256');
+    for (const name of ['code_challenge', 'state', 'nonce']) {
+      expect(asked.searchParams.get(name), name).toBeTruthy();
+    }
+    await expect(page).toHaveURL(portalUrl('/dashboard'));
+  });
+
+  test('is not there while the realm offers no sign-up', async ({ page }) => {
+    await asBrowser(page, 'sign-up-off');
+    await page.goto(portalUrl('/login'), { waitUntil: 'networkidle' });
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Create account' })).toHaveCount(0);
+
+    await page.goto(portalUrl('/register'), { waitUntil: 'networkidle' });
+    await expect(page).toHaveURL(portalUrl('/login'));
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  });
+});
+
 // #685: the account console's sign-in and security page, with JavaScript on, under the console's
 // own policy. The person the checks server signed in to the fake realm has a password alone,
 // `violet-anchor-meadow-41` (apps/account-console/src/testing/fake-account-realm.ts), and the

@@ -15,9 +15,17 @@
  *   console's exchange, #715). A request with the cookie
  *   `ui_checks_session=flow-test` goes with a second developer session, so
  *   the check that runs a flow keeps its run apart from every other check.
+ *   One with `ui_checks_session=signed-out` goes with the browser's own
+ *   cookies, so it reads the sign-in page and signs up as a new browser does
+ *   (#711); with `ui_checks_session=sign-up-off` it goes so to the second
+ *   portal below.
  * - `127.0.0.1:4463`, the fake realm (`src/testing/fake-realm.ts`): its
  *   OpenID endpoints, which check the system client's key, PKCE and the code
- *   as QAuth does.
+ *   as QAuth does. It offers sign-up.
+ * - `127.0.0.1:4465`, a second fake realm, which offers no sign-up, and
+ *   `127.0.0.1:4464`, a second process of the same portal build that signs in
+ *   there: the portal keeps a realm's discovery document for minutes, so one
+ *   portal cannot show both.
  * - `127.0.0.1:4462`, the stub developer API the portal reads
  *   (`AUTH_SERVER_URL`): it answers only a live access token of the realm,
  *   which the portal's server sends from the session. A developer with no
@@ -74,9 +82,13 @@ const FRONT_PORT = 4460;
 const PORTAL_PORT = 4461;
 const API_PORT = 4462;
 const REALM_PORT = 4463;
+const CLOSED_PORTAL_PORT = 4464;
+const CLOSED_REALM_PORT = 4465;
 const FRONT = `http://${HOST}:${FRONT_PORT}`;
 const PORTAL = `http://${HOST}:${PORTAL_PORT}`;
 const REALM = `http://${HOST}:${REALM_PORT}`;
+/** The realm that offers no sign-up (#711). */
+const CLOSED_REALM = `http://${HOST}:${CLOSED_REALM_PORT}`;
 const DEVELOPER = '/developer/v1-rc.0';
 /** The session cookie on a plain-http loopback origin (`src/server/portal-auth.ts`). */
 const SESSION_COOKIE = 'qauth_portal_session';
@@ -89,6 +101,10 @@ const FLOW_TEST_CALLBACK = `${FRONT}/flow-test/callback`;
  * run in it.
  */
 const FLOW_SESSION_MARKER = 'ui_checks_session=flow-test';
+/** The cookie of a check that reads the portal with no session of this script's (#711). */
+const SIGNED_OUT_MARKER = 'ui_checks_session=signed-out';
+/** The same, on the portal whose realm offers no sign-up (#711). */
+const SIGN_UP_OFF_MARKER = 'ui_checks_session=sign-up-off';
 const DIST = join(import.meta.dirname, '../../../dist/apps/developer-portal');
 
 /**
@@ -253,7 +269,9 @@ const realm = await createFakeRealm({
   issuer: REALM,
   clientKey: publicJwk,
   testClients: [CLIENTS.flowtest.client.client_id],
+  signUp: true,
 });
+const closedRealm = await createFakeRealm({ issuer: CLOSED_REALM, clientKey: publicJwk });
 
 type StubClient = (typeof CLIENTS)[keyof typeof CLIENTS];
 
@@ -696,17 +714,20 @@ async function requestOf(incoming: IncomingMessage, origin: string): Promise<Req
   });
 }
 
-const realmServer = createServer((incoming, response) => {
-  requestOf(incoming, REALM)
-    .then((request) => realm.handle(request))
-    .then(async (answer) => {
-      response.writeHead(answer.status, Object.fromEntries(answer.headers));
-      response.end(Buffer.from(await answer.arrayBuffer()));
-    })
-    .catch(() => {
-      response.writeHead(500).end();
-    });
-});
+const realmServerOf = (served: typeof realm, origin: string) =>
+  createServer((incoming, response) => {
+    requestOf(incoming, origin)
+      .then((request) => served.handle(request))
+      .then(async (answer) => {
+        response.writeHead(answer.status, Object.fromEntries(answer.headers));
+        response.end(Buffer.from(await answer.arrayBuffer()));
+      })
+      .catch(() => {
+        response.writeHead(500).end();
+      });
+  });
+const realmServer = realmServerOf(realm, REALM);
+const closedRealmServer = realmServerOf(closedRealm, CLOSED_REALM);
 
 // ── The sign-in this script does, and the front ─────────────────────────────
 
@@ -742,6 +763,8 @@ async function signIn(): Promise<string> {
 async function signInOnceUp(): Promise<void> {
   for (let attempt = 0; attempt < 600; attempt += 1) {
     try {
+      // The second portal answers before a check may ask for it (#711).
+      await fetch(`http://${HOST}:${CLOSED_PORTAL_PORT}/login`);
       flowSessionCookie = await signIn();
       sessionCookie = await signIn();
       return;
@@ -773,13 +796,24 @@ const front = createServer((request, response) => {
     request.resume();
     return;
   }
-  const flowCheck = (request.headers.cookie ?? '').split(/;\s*/).includes(FLOW_SESSION_MARKER);
-  const headers = {
-    ...request.headers,
-    cookie: flowCheck && flowSessionCookie !== undefined ? flowSessionCookie : sessionCookie,
-  };
+  const markers = (request.headers.cookie ?? '').split(/;\s*/);
+  const flowCheck = markers.includes(FLOW_SESSION_MARKER);
+  const signUpOff = markers.includes(SIGN_UP_OFF_MARKER);
+  const ownCookies = signUpOff || markers.includes(SIGNED_OUT_MARKER);
+  const headers = ownCookies
+    ? request.headers
+    : {
+        ...request.headers,
+        cookie: flowCheck && flowSessionCookie !== undefined ? flowSessionCookie : sessionCookie,
+      };
   const upstream = httpRequest(
-    { host: HOST, port: PORTAL_PORT, method: request.method, path: request.url, headers },
+    {
+      host: HOST,
+      port: signUpOff ? CLOSED_PORTAL_PORT : PORTAL_PORT,
+      method: request.method,
+      path: request.url,
+      headers,
+    },
     (answer) => {
       const chunks: Buffer[] = [];
       answer.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -794,7 +828,8 @@ const front = createServer((request, response) => {
           testTokens.length > 0 &&
           (request.method !== 'POST' || testTokens.some((token) => shownTestTokens.has(token)));
         for (const token of testTokens) shownTestTokens.add(token);
-        if (tokensIn(realm.issuedTokens(), answer.headers, body).length > 0 || testTokensRefused) {
+        const issued = [...realm.issuedTokens(), ...closedRealm.issuedTokens()];
+        if (tokensIn(issued, answer.headers, body).length > 0 || testTokensRefused) {
           process.stderr.write(`The portal's answer to ${request.url} carries a token.\n`);
           response.writeHead(500).end();
           process.exitCode = 1;
@@ -814,22 +849,26 @@ const front = createServer((request, response) => {
 });
 
 realmServer.listen(REALM_PORT, HOST);
+closedRealmServer.listen(CLOSED_REALM_PORT, HOST);
 api.listen(API_PORT, HOST);
 front.listen(FRONT_PORT, HOST);
 
-const portal = spawn(process.execPath, ['../../dist/apps/developer-portal/server/index.mjs'], {
-  cwd: join(import.meta.dirname, '..'),
-  env: {
-    ...process.env,
-    PORT: String(PORTAL_PORT),
-    HOST,
-    AUTH_SERVER_URL: `http://${HOST}:${API_PORT}`,
-    PORTAL_ISSUER: REALM,
-    PORTAL_CLIENT_KEY_FILE: keyFile,
-    PORTAL_URL: FRONT,
-  },
-  stdio: ['ignore', 'inherit', 'inherit'],
-});
+const startPortal = (port: number, issuer: string) =>
+  spawn(process.execPath, ['../../dist/apps/developer-portal/server/index.mjs'], {
+    cwd: join(import.meta.dirname, '..'),
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST,
+      AUTH_SERVER_URL: `http://${HOST}:${API_PORT}`,
+      PORTAL_ISSUER: issuer,
+      PORTAL_CLIENT_KEY_FILE: keyFile,
+      PORTAL_URL: FRONT,
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
+const portal = startPortal(PORTAL_PORT, REALM);
+const closedPortal = startPortal(CLOSED_PORTAL_PORT, CLOSED_REALM);
 
 function stop(): void {
   portal.kill('SIGTERM');
@@ -837,11 +876,20 @@ function stop(): void {
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
 portal.on('exit', (code, signal) => {
+  closedPortal.kill('SIGTERM');
   rmSync(keyDirectory, { recursive: true, force: true });
   realmServer.close();
+  closedRealmServer.close();
   api.close();
   front.close();
   process.exitCode ||= code ?? (signal === 'SIGTERM' ? 0 : 1);
+});
+// The second portal ends with the first; on its own it takes the run with it.
+closedPortal.on('exit', () => {
+  if (portal.exitCode === null && portal.signalCode === null) {
+    process.exitCode = 1;
+    stop();
+  }
 });
 
 void signInOnceUp();

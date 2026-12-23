@@ -1,9 +1,7 @@
 # RP-initiated logout (#675; OpenID Connect RP-Initiated Logout 1.0; ADR-017 phase F0, ADR-018 §3, ADR-019 Decision 4):
 # the browser's sign-out. An app sends the person to QAuth's end-session route to sign out, and QAuth sends them back
 # to a URL the app registered. Written before the code (status: proposed), as ADR-021 Decision 4 asks of a new core
-# flow, so it carries no source anchors. It replaces the baseline that #674 captured here: that graph, of the
-# portal's POST /auth/logout, is now graphs/flows/core/logout-token, and keeps its own rules until ADR-017 F1c removes
-# the route.
+# flow, so it carries no source anchors.
 #
 # - The walk runs from GET or POST /oauth/end-session through the confirm step (logout_confirm) of the Interaction API
 #   to the response, and covers the sign-out status page the step ends on when the app registered nowhere to return.
@@ -66,9 +64,9 @@ scope:
       delivery role sends to each client that registered a backchannel_logout_uri as a logout token. The event
       user.signed_out carries the session's sid, so its CAEP session-revoked SET names the user and the session
       together"
-    - 'refresh tokens: this route revokes none of a browser session (an app revokes its own at /oauth/revoke before
+    - "refresh tokens: this route revokes none of a browser session (an app revokes its own at /oauth/revoke before
       it sends the browser here, ADR-017 F0); a logout-only session the hint names (#1144) takes the refresh families
-      session_refresh_families links to it; POST /auth/logout, core.logout-token, still revokes every one of the user'
+      session_refresh_families links to it; the account API's sign-out everywhere revokes every one of the user's"
     - 'the realm resolver and the rate limit of the status page, which refuse as those of the end-session route do'
     - 'a store failure while the request is checked (the client, the session, the user) answers 500 before anything is
       ended, and a failure to record the event of a refusal turns that refusal into a 500'

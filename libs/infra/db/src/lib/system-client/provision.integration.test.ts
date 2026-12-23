@@ -3,8 +3,9 @@
  * #631).
  *
  * A new deployment gets a `private_key_jwt` `web_redirect` client with the
- * portal's callback, the scopes and audience of the portal's redirect sign-in
- * and its sign-in page as the post-logout redirect URI (#710); an existing
+ * portal's callback, the scopes and audience of the portal's redirect sign-in,
+ * its sign-in page as the post-logout redirect URI (#710) and the hosted
+ * sign-up (#711); an existing
  * secret-based row, as an earlier auth server created it, is re-provisioned in
  * place, keeping its id, its name and the operator's suspension; a second run
  * changes nothing; and a row the
@@ -105,6 +106,8 @@ describe('provisionSystemClient (real Postgres)', () => {
       // What the portal's redirect sign-in asks for and comes back to (#710).
       scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
       postLogoutRedirectUris: ['https://portal.example.com/login'],
+      // The portal may start the realm's hosted sign-up (#711).
+      hostedFlows: ['register'],
       tokenEndpointAuthMethod: 'private_key_jwt',
       jwks: JWKS,
       jwksUri: null,
@@ -174,6 +177,7 @@ describe('provisionSystemClient (real Postgres)', () => {
       audience: ['urn:qauth:aud:developer:v1-rc.0'],
       scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
       postLogoutRedirectUris: ['https://portal.example.com/login'],
+      hostedFlows: ['register'],
       // Left as they were.
       name: 'System Client',
       suspended: true,
@@ -192,6 +196,23 @@ describe('provisionSystemClient (real Postgres)', () => {
 
     expect(again).toMatchObject({ status: 'unchanged', firstPartyChanged: false });
     expect(await systemRow(realmId)).toEqual(first);
+    expect(await recorded(realmId)).toHaveLength(1);
+  });
+
+  // #711: a deployment provisioned before the portal used the hosted sign-up.
+  it('gives a row provisioned without hosted flows its sign-up on the next run, with no profile event', async () => {
+    const realmId = await realm('master');
+    await provisionSystemClient(db(), 'master', SPEC);
+    const first = await systemRow(realmId);
+    await db().update(oauthClients).set({ hostedFlows: null }).where(eq(oauthClients.id, first.id));
+
+    const again = await provisionSystemClient(db(), 'master', SPEC);
+
+    expect(again).toMatchObject({ status: 'updated', id: first.id, firstPartyChanged: false });
+    expect(await systemRow(realmId)).toEqual({
+      ...first,
+      updatedAt: expect.any(Number) as number,
+    });
     expect(await recorded(realmId)).toHaveLength(1);
   });
 

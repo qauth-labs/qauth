@@ -887,7 +887,8 @@ export const oauthClients = pgTable(
      *
      * OPERATOR-SET, NEVER SELF-ASSERTED, like the first-party profile: the
      * `db:seed-oauth-clients` manifest writes it, and later a
-     * `qauth:admin:security` operation (ADR-019 Decision 7). The repository's
+     * `qauth:admin:security` operation (ADR-019 Decision 7); the migration
+     * runner writes `register` for the system client (#711). The repository's
      * `create` and `upsertCimdClient` write NULL whatever they are given, and
      * `UpdateOAuthClient` excludes it, so no route can set it. A list, never
      * another JSON type (CHECK `oauth_clients_hosted_flows_array`).

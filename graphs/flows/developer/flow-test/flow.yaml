@@ -621,7 +621,7 @@ states:
       SIGN_OUT:
         target: signed_out.run_dropped
         say: "the developer presses Log out in the portal's header"
-        source: apps/developer-portal/src/server/portal-auth.ts:336
+        source: apps/developer-portal/src/server/portal-auth.ts:408
 
   atRealm:
     title: The browser at the realm
@@ -643,7 +643,7 @@ states:
         target: atRealm
         effect: [dropRun]
         say: "a new sign-in to the portal replaces the session meanwhile, as in another tab: the old session's run is dropped"
-        source: apps/developer-portal/src/server/portal-auth.ts:309
+        source: apps/developer-portal/src/server/portal-auth.ts:381
 
   # The realm's answer: GET /flow-test/callback.
 
@@ -835,7 +835,7 @@ states:
       SIGN_OUT:
         target: signed_out.run_dropped
         say: "the developer presses Log out in the portal's header"
-        source: apps/developer-portal/src/server/portal-auth.ts:336
+        source: apps/developer-portal/src/server/portal-auth.ts:408
 
   secretMissing:
     title: Ask for the client secret
@@ -983,7 +983,7 @@ states:
       SIGN_OUT:
         target: signed_out.run_dropped
         say: "the developer presses Log out in the portal's header"
-        source: apps/developer-portal/src/server/portal-auth.ts:336
+        source: apps/developer-portal/src/server/portal-auth.ts:408
 
   runFinished:
     title: Show a finished run, whose tokens were shown once
@@ -998,7 +998,7 @@ states:
       SIGN_OUT:
         target: signed_out.run_dropped
         say: "the developer presses Log out in the portal's header"
-        source: apps/developer-portal/src/server/portal-auth.ts:336
+        source: apps/developer-portal/src/server/portal-auth.ts:408
 
   runStopped:
     title: Show where the run stopped, and why
@@ -1015,7 +1015,7 @@ states:
       SIGN_OUT:
         target: signed_out.run_dropped
         say: "the developer presses Log out in the portal's header"
-        source: apps/developer-portal/src/server/portal-auth.ts:336
+        source: apps/developer-portal/src/server/portal-auth.ts:408
 
   discarding:
     title: Drop the session's run, and open the client again
@@ -1121,7 +1121,7 @@ states:
     description: >-
       The portal's sign-out drops the session's run before it ends the session, and answers as
       flows/developer/portal-sign-in draws it.
-    source: apps/developer-portal/src/server/portal-auth.ts:506
+    source: apps/developer-portal/src/server/portal-auth.ts:578
     response:
       status: 303
       headers:
