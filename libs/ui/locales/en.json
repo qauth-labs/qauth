@@ -9416,7 +9416,7 @@
     "description": "The heading of the email settings page."
   },
   "admin.email.body": {
-    "message": "How {realm} sends its mail: verification links, codes and notices.",
+    "message": "How {realm} sends its mail: codes, password reset links and notices.",
     "description": "Under the heading of the email settings page. {realm} is the realm's name."
   },
   "admin.email.security": {
