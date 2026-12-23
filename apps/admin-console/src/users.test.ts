@@ -498,13 +498,18 @@ describe('deleting an account', () => {
 });
 
 describe('the step-up function’s writes', () => {
-  it('are the users and client screens’ writes, a new role and a sealed secret alone: any other write is still refused', async () => {
+  it('are the users, client and realm screens’ writes, a new role and a sealed secret alone: any other write is still refused', async () => {
     expect([...WRITE_OPERATIONS].sort()).toEqual([
       // One of a client's refresh families revoked, its part of one session ended (#701).
       'clients.refreshFamilies.delete',
       'clients.sessions.delete',
       // An action required of every member of a group (#700).
       'groups.requiredActionJobs.create',
+      // A realm disabled or enabled again, an endpoint host added or removed (#1505).
+      'realms.disable',
+      'realms.enable',
+      'realms.hosts.add',
+      'realms.hosts.remove',
       'roles.create',
       // A secret sealed for a realm policy, which sets nothing until the policy update runs (#695).
       'secrets.seal',
@@ -521,7 +526,7 @@ describe('the step-up function’s writes', () => {
     ]);
     const { post, realm } = await signedIn();
     const sent = realm.requests.length;
-    for (const operation of ['realms.hosts.add', 'users.list', 'users.get']) {
+    for (const operation of ['realms.imports.plan', 'users.list', 'users.get']) {
       expect(
         (
           await post({
