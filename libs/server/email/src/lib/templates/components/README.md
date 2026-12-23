@@ -33,7 +33,7 @@ Each file carries the same provenance header. The only edits made to the
 upstream sources are import-path adjustments, those headers, and formatting
 applied by the repository's Prettier configuration. The verification email
 renders byte-for-byte identically before and after the migration in both HTML
-and `plainText` modes; `components.test.tsx` and `verification-email.test.tsx`
+and `plainText` modes; `components.test.tsx` and `engine-mail/registry.test.ts`
 pin the markup so a later edit to these files cannot change it silently.
 
 ## Licence
