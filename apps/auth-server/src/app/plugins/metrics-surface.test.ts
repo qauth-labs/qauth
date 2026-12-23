@@ -36,7 +36,6 @@ type Family = readonly [name: string, type: MetricType, labels: readonly string[
 const DEFAULT_LABEL = 'app';
 
 const QAUTH_FAMILIES: readonly Family[] = [
-  ['qauth_login_attempts_total', 'counter', ['result', 'reason']],
   ['qauth_tokens_issued_total', 'counter', ['type', 'grant_type']],
   ['qauth_client_secret_checks_shed_total', 'counter', []],
   ['qauth_job_runs_total', 'counter', ['job', 'result']],
@@ -205,7 +204,6 @@ async function buildFullApp(telemetry: EventTelemetry): Promise<FastifyInstance>
 
   // One series of every labelled family, with all its labels.
   delivery.attempt('webhook', 'delivered');
-  app.metrics.loginAttempts.inc({ result: 'failure', reason: 'invalid_credentials' });
   app.metrics.tokensIssued.inc({ type: 'access', grant_type: 'authorization_code' });
   app.metrics.jobRuns.inc({ job: 'purge-expired', result: 'success' });
   app.metrics.eventsRetentionDeleted.inc({ category: 'user' });

@@ -53,8 +53,9 @@ import { registerApiKeyRoutes } from './api-keys';
  * Auth model
  * ----------
  * Every endpoint requires the developer-portal management token via
- * `createRequireManagementJwt` (Bearer JWT): the access token `/auth/login`
- * mints for the system client. The guard runs `fastify.requireJwt`
+ * `createRequireManagementJwt` (Bearer JWT): the access token the portal gets
+ * as the system client at `/oauth/authorize` (#710), or that of a client the
+ * operator listed (#656). The guard runs `fastify.requireJwt`
  * (signature, issuer, revocation) and then `assertManagementToken`, which
  * rejects a token issued to any other client, bound to any other audience, or
  * carrying an `act` claim. Both throw `JWTInvalidError` (HTTP 401), so

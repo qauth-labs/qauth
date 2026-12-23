@@ -119,8 +119,8 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
   },
   api: {
     summary:
-      'token, introspection, revocation, userinfo, registration, discovery, JWKS, the OID4VP endpoints, the account and developer APIs, SSF and the legacy /auth routes',
-    // Its mail sender (registration, a resent verification link) reads a
+      'token, introspection, revocation, userinfo, registration, discovery, JWKS, the OID4VP endpoints, the account and developer APIs and SSF',
+    // Its mail sender (the engine's codes and notices) reads a
     // realm transport's secret through the realm secret store (#529).
     plugins: [],
     repositories: ['realmSecrets'],

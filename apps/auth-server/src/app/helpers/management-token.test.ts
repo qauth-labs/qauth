@@ -50,7 +50,7 @@ const cliClient = {
 const UNLISTED_CLIENT_ID = 'other-cli';
 
 /**
- * The claims `/auth/login` puts on the developer-portal token: the developer
+ * The claims of the developer portal's token: the developer
  * audience since #524, both developer scopes since #933.
  */
 function portalClaims(overrides: Record<string, unknown> = {}) {
@@ -235,38 +235,6 @@ describe('assertManagementToken', () => {
     ).rejects.toBeInstanceOf(JWTInvalidError);
   });
 
-  it('lets a caller that only ends access sign out with a token of a suspended system client (#1111)', async () => {
-    systemClient.notValidBefore = Date.now() - 60_000;
-    systemClient.suspended = true;
-    await expect(
-      assertManagementToken(
-        fastify,
-        REALM,
-        portalClaims({ iat: Math.floor((Date.now() - 120_000) / 1000) }),
-        { requireActiveUser: false }
-      )
-    ).resolves.toBeUndefined();
-  });
-
-  it('skips the enabled check for a caller that only ends access (logout)', async () => {
-    users.findById.mockResolvedValue({ id: USER_ID, enabled: false, realmId: REALM.id });
-
-    await expect(
-      assertManagementToken(fastify, REALM, portalClaims(), { requireActiveUser: false })
-    ).resolves.toBeUndefined();
-    // No user lookup at all: the caller looks the subject up in its realm (#489).
-    expect(users.findById).not.toHaveBeenCalled();
-  });
-
-  it('leaves a subject that names no user to a caller that only ends access', async () => {
-    users.findById.mockResolvedValue(undefined);
-
-    await expect(
-      assertManagementToken(fastify, REALM, portalClaims(), { requireActiveUser: false })
-    ).resolves.toBeUndefined();
-    expect(users.findById).not.toHaveBeenCalled();
-  });
-
   describe('the realm of the request (#487)', () => {
     it('reads the system client of the request realm', async () => {
       await assertManagementToken(fastify, REALM, portalClaims());
@@ -289,17 +257,6 @@ describe('assertManagementToken', () => {
       expect(otherRealmUser).toEqual(unknownUser);
       expect(otherRealmUser.message).toBe(inactiveSubjectError().message);
     });
-
-    it("leaves another realm's user to a caller that only ends access, which looks it up in its realm (#489)", async () => {
-      // Logout refuses a subject that names no user of its realm itself
-      // (logout.test.ts); this check reads no user for it.
-      userOfOtherRealmOnly(false);
-
-      await expect(
-        assertManagementToken(fastify, REALM, portalClaims(), { requireActiveUser: false })
-      ).resolves.toBeUndefined();
-      expect(users.findById).not.toHaveBeenCalled();
-    });
   });
 
   // #524, the contract step after #509's expand (ADR-018 §5): the portal
@@ -309,46 +266,6 @@ describe('assertManagementToken', () => {
       await expect(
         assertManagementToken(fastify, REALM, portalClaims({ aud: 'system' }))
       ).rejects.toThrow(JWTInvalidError);
-      // Expired tokens reach the check at sign-out: refused there too.
-      await expect(
-        assertManagementToken(fastify, REALM, portalClaims({ aud: 'system' }), {
-          requireActiveUser: false,
-        })
-      ).rejects.toThrow(JWTInvalidError);
-    });
-
-    // The rolling-upgrade grace of this release: a live pre-#524 portal token
-    // still signs out. Remove with the grace in the next release.
-    it("accepts the system client's id as the whole audience only where the caller asks for it", async () => {
-      await expect(
-        assertManagementToken(fastify, REALM, portalClaims({ aud: 'system' }), {
-          requireActiveUser: false,
-          acceptPreDeveloperAudience: true,
-        })
-      ).resolves.toBeUndefined();
-      // Not beside another audience, and not from another client.
-      await expect(
-        assertManagementToken(
-          fastify,
-          REALM,
-          portalClaims({ aud: ['system', 'https://mcp.example.com'] }),
-          { requireActiveUser: false, acceptPreDeveloperAudience: true }
-        )
-      ).rejects.toThrow(JWTInvalidError);
-      await expect(
-        assertManagementToken(
-          fastify,
-          REALM,
-          portalClaims({ clientId: 'third-party-app', aud: 'system' }),
-          { requireActiveUser: false, acceptPreDeveloperAudience: true }
-        )
-      ).rejects.toThrow(JWTInvalidError);
-    });
-
-    it('accepts it for a sign-out too', async () => {
-      await expect(
-        assertManagementToken(fastify, REALM, portalClaims(), { requireActiveUser: false })
-      ).resolves.toBeUndefined();
     });
 
     it('refuses it beside another audience, as the developer family does', async () => {
@@ -427,11 +344,6 @@ describe('assertManagementToken and the management API allowlist (#656)', () => 
     await expect(
       assertManagementToken(fastify, REALM, cliClaims({ act: { sub: 'agent-client' } }))
     ).rejects.toThrow('A delegated access token cannot use the management API');
-    await expect(
-      assertManagementToken(fastify, REALM, cliClaims({ act: { sub: 'agent-client' } }), {
-        requireActiveUser: false,
-      })
-    ).rejects.toThrow(JWTInvalidError);
   });
 
   it("still requires exactly the developer API's audience", async () => {
@@ -441,20 +353,13 @@ describe('assertManagementToken and the management API allowlist (#656)', () => 
       [DEVELOPER_AUDIENCE, 'https://mcp.example.com'],
       'urn:qauth:aud:account:v1-rc.0',
       CLI_CLIENT_ID,
+      'system',
     ]) {
       await expect(
         assertManagementToken(fastify, REALM, cliClaims({ aud })),
         JSON.stringify(aud)
       ).rejects.toThrow('Access token audience does not match the management API');
     }
-    // The pre-#524 grace is the system client's alone, also where a caller
-    // asks for it.
-    await expect(
-      assertManagementToken(fastify, REALM, cliClaims({ aud: 'system' }), {
-        requireActiveUser: false,
-        acceptPreDeveloperAudience: true,
-      })
-    ).rejects.toThrow(JWTInvalidError);
   });
 
   it('still requires an active subject of the realm', async () => {
@@ -489,22 +394,6 @@ describe('assertManagementToken and the management API allowlist (#656)', () => 
     ).rejects.toThrow(JWTInvalidError);
     await expect(
       assertManagementToken(fastify, REALM, cliClaims({ iat: Math.floor(Date.now() / 1000) }))
-    ).resolves.toBeUndefined();
-  });
-
-  it("takes the system client's token alone where the caller asks for it (sign-out everywhere)", async () => {
-    await expect(
-      assertManagementToken(fastify, REALM, cliClaims(), {
-        requireActiveUser: false,
-        systemClientOnly: true,
-      })
-    ).rejects.toThrow('Access token was not issued for the management API');
-    expect(oauthClients.findByClientId).not.toHaveBeenCalled();
-    await expect(
-      assertManagementToken(fastify, REALM, portalClaims(), {
-        requireActiveUser: false,
-        systemClientOnly: true,
-      })
     ).resolves.toBeUndefined();
   });
 

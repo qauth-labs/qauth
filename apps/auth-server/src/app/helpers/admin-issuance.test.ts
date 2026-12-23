@@ -8,7 +8,6 @@ vi.mock('../../config/env', () => ({ env: {} }));
 import { API_FAMILY_AUDIENCES } from '../api-conventions/families';
 import type { LiveAdminGrant } from './admin-authority';
 import { adminIssuance } from './admin-issuance';
-import { withoutAdminAudience } from './admin-scopes';
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const OPERATOR = '01900000-0000-7000-8000-00000000000a';
@@ -754,15 +753,5 @@ describe('adminIssuance and the passkey sign-in (#623)', () => {
       passkeyMissing: false,
     });
     expect(none.repositories.userCredentials.findAllByUserIdAndType).not.toHaveBeenCalled();
-  });
-});
-
-describe('withoutAdminAudience', () => {
-  it("drops the admin API's audience, and falls back to the client id", () => {
-    expect(withoutAdminAudience([ADMIN, 'https://api.example.com'], 'system')).toBe(
-      'https://api.example.com'
-    );
-    expect(withoutAdminAudience(ADMIN, 'system')).toBe('system');
-    expect(withoutAdminAudience(['a', 'b'], 'system')).toEqual(['a', 'b']);
   });
 });

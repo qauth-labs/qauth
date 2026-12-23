@@ -122,8 +122,8 @@ function announcedMethod(request: FastifyRequest): string | undefined {
  * it. OAuth 2.1 (draft-ietf-oauth-v2-1-17 §3.1) says CORS MUST NOT be
  * supported at the authorization endpoint, since the client does not call it:
  * it sends the user agent there. The other browser routes, the Interaction API
- * and its browser legs, `/consents`, `/auth/link/wallet` and the verification
- * page `GET /auth/verify`, are reached the same way or called from the ceremony
+ * and its browser legs, `/consents`, `/auth/link/wallet` and the mailed pass's
+ * page `GET /auth/pass`, are reached the same way or called from the ceremony
  * app's pages, on the realm's own origin. No cross-origin caller needs
  * them: a page is navigated to, and a call the session cookie authorizes
  * could not be made cross-origin before either, since the CORS answers never
@@ -149,8 +149,7 @@ function announcedMethod(request: FastifyRequest): string | undefined {
  *   preflight gets where CORS is off. It matches the request path against the
  *   patterns of the app's routes: a path a `browser` route serves gets no
  *   preflight answer, whatever method it announces, unless a route of another
- *   surface serves that path and method, as the JSON `POST /auth/verify` does
- *   beside the verification page. A preflight it fails to match is still
+ *   surface serves that path and method. A preflight it fails to match is still
  *   harmless: the answer to the request itself carries no
  *   `Access-Control-Allow-Origin`, so the browser does not hand it to the
  *   calling page.

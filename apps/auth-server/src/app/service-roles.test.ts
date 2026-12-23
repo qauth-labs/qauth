@@ -226,8 +226,6 @@ describe('what each role loads (the boot-time list)', () => {
 
   it('keeps the API-only stores out of web', () => {
     const web = repositoriesFor(['web']);
-    // `emailVerificationTokens` is web's too: the verification page posts to
-    // `/auth/verify/form` (#885).
     for (const name of ['apiKeys', 'eventDeliveries', 'eventRetention', 'ssfStreams'] as const) {
       expect(web).not.toContain(name);
     }

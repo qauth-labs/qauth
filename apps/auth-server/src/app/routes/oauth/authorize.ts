@@ -93,10 +93,9 @@ function withoutUpstreamRoute(query: AuthorizeQuery): AuthorizeQuery {
  * A `native_backend` client's request is treated as `prompt=login` whatever
  * it says, so its browser leg always meets a visible login.
  *
- * The legacy Bearer path, which authenticated the user from the developer
- * portal's access token with no sign-in and no consent screen, is retired
- * (#524): an `Authorization` header authenticates no one here, and a request
- * with only that header is treated as one without a session.
+ * An `Authorization` header authenticates no one here: a request with only
+ * that header is treated as one without a session, and one with a session is
+ * decided by the session alone.
  */
 export default async function (fastify: FastifyInstance) {
   const upstreamProviders = upstreamProviderCatalog(fastify);
@@ -177,9 +176,8 @@ export default async function (fastify: FastifyInstance) {
     // with no session, so it signs in.
     const linkTo = await linkedProviderOf(target, query);
 
-    // User authentication: the browser session cookie. The legacy Bearer
-    // path is retired (#524), so an `Authorization` header counts for
-    // nothing: without a session the user signs in first. A set-up
+    // User authentication: the browser session cookie. An `Authorization`
+    // header counts for nothing: without a session the user signs in first. A set-up
     // (`qauth_action`, #1108) takes a fresh sign-in whatever session the
     // browser has, as a link does: decided as a request with no session.
     let browserSession: BrowserSession | null;

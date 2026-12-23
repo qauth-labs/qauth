@@ -1,11 +1,7 @@
 import { pqcHbsSignatureMemberOf, pqcSignatureMemberOf } from '@qauth-labs/core-crypto';
 import { z } from 'zod';
 
-import {
-  EMAIL_MAX_LENGTH,
-  OAUTH_CLIENT_ID_MAX_LENGTH,
-  OAUTH_URI_PARAM_MAX_LENGTH,
-} from '../constants/security';
+import { OAUTH_CLIENT_ID_MAX_LENGTH, OAUTH_URI_PARAM_MAX_LENGTH } from '../constants/security';
 
 /** An ASCII tab, line feed or carriage return. */
 const TAB_OR_NEWLINE = /[\t\n\r]/;
@@ -95,19 +91,6 @@ export const clientIdParamSchema = z
   .regex(CLIENT_ID_CHARACTERS, { message: 'client_id must be printable ASCII' });
 
 /**
- * An email address in a request body: `z.email()`, at most
- * {@link EMAIL_MAX_LENGTH} (254) characters, the length checked first.
- *
- * `z.email()` alone has no length bound, and its format check runs before any
- * `.max()` chained onto it. A refused sign-in writes the address to
- * `audit_logs`, and resend-verification counts it in Redis, both before any
- * account lookup, so the address was stored at whatever size the caller chose.
- */
-export function boundedEmail(message?: string) {
-  return z.string().max(EMAIL_MAX_LENGTH, { abort: true }).check(z.email(message));
-}
-
-/**
  * Bound a request array to `max` elements, checking its length BEFORE any of
  * its elements.
  *
@@ -137,9 +120,9 @@ export function boundedArray<T extends z.ZodArray>(array: T, max: number) {
 
 /**
  * The member that carries a hybrid access token's detached signature beside
- * `access_token` (ADR-022 §3, #1233), for the response schema of every route
+ * `access_token` (ADR-022 §3, #1233), for the response schema of the route
  * that hands an access token out in a body: the token endpoint, for every
- * grant, and `/auth/login`. Spread it into the schema's object.
+ * grant. Spread it into the schema's object.
  *
  * Optional: present exactly when the access token is hybrid, absent for a
  * classical one. A client that does not know it ignores it (RFC 6749 §5.1).

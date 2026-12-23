@@ -423,9 +423,9 @@ describe('GET /oauth/authorize resource binding (RFC 8707)', () => {
   it('never binds a resource the querystring schema did not see (`??resource=`)', async () => {
     // Fastify's parser names this key `?resource`, which the schema strips as
     // unknown; `URLSearchParams` drops the leading `?` and names it `resource`.
-    // `system` was the audience of the first-party token `/auth/login` minted
-    // before #524, so binding it handed a third-party client a token the
-    // retired Bearer path accepted.
+    // `system` was the audience of the developer portal's token before #524,
+    // so binding it handed a third-party client a token the retired Bearer
+    // path accepted.
     const { response, createCode } = await injectWithSession(
       `/oauth/authorize??resource=system&${QUERY}`
     );

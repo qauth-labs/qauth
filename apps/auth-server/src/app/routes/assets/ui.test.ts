@@ -27,8 +27,8 @@ async function buildApp(options: { readonly globalMax?: number } = {}): Promise<
     });
   }
   app.setNotFoundHandler(async (_request, reply) => reply.code(404).send({ code: 'not_found' }));
-  // A page on the global bucket, as `GET /auth/verify` is.
-  app.get('/auth/verify', async () => 'page');
+  // A page on the global bucket, as `GET /auth/pass` is.
+  app.get('/auth/pass', async () => 'page');
   await app.register(assetRoutes, { prefix: '/assets' });
   await app.ready();
   return app;
@@ -123,9 +123,9 @@ describe('the asset route’s rate-limit bucket (#472)', () => {
       expect(response.statusCode).toBe(200);
     }
     // The page still has its whole budget of two.
-    expect((await app.inject({ method: 'GET', url: '/auth/verify' })).statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/auth/verify' })).statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/auth/verify' })).statusCode).toBe(429);
+    expect((await app.inject({ method: 'GET', url: '/auth/pass' })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/auth/pass' })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/auth/pass' })).statusCode).toBe(429);
   });
 
   it('keeps a bucket of its own, refused past its ceiling', async () => {

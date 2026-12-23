@@ -38,33 +38,34 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   'registration.dynamicRegistrationEnabled',
   // `resolveEnvironmentPolicy` (ADR-008): the realm's environment ceiling.
   'posture.maxEnvironmentLaxity',
-  // The token endpoint and the legacy `/auth/login` (`tokenLifetimesOf`,
-  // #527): access, ID and refresh token lifetimes.
+  // The token endpoint (`tokenLifetimesOf`, #527): access, ID and refresh
+  // token lifetimes.
   'tokens.accessTokenLifespanSeconds',
   'tokens.developmentAccessTokenLifespanSeconds',
   'tokens.refreshTokenLifespanSeconds',
   // The token endpoint: the ceiling of a token for the admin API (ADR-019
   // Decision 7), which no environment key seeds.
   'tokens.adminAccessTokenLifespanSeconds',
-  // The password sign-in `/auth/login` and the email verification
-  // (`accountPoliciesOf` in `helpers/account-policies.ts`,
-  // #528): the verified-account gate and the failed-login lockout.
-  // Registration: the password policy's minimum length (#634) and lowest
-  // score.
+  // The sign-in engine (`accountPoliciesOf` in `helpers/account-policies.ts`,
+  // #528): the verified-account gate, and for every new password the
+  // policy's minimum length (#634) and lowest score.
   'accounts.requireVerifiedAccount',
   'password.minLength',
   'password.minScore',
+  // Read by nothing: only the password routes that #711 removed applied the
+  // lockout, the verification link's lifetime and the resend rule. They are
+  // here because the server applies no environment key for them either, so
+  // the boot step must not say that it still does.
   'bruteForce.enabled',
   'bruteForce.maxAttempts',
   'bruteForce.windowSeconds',
   'bruteForce.lockoutSeconds',
+  'mail.verificationTokenExpirySeconds',
+  'mail.invalidateExistingTokensOnResend',
   // The realm's mail sender (`helpers/realm-secrets.ts`, #529): its
   // transport and sender, read for every mail. The SMTP password and the
   // Resend API key are secrets, seeded once into the realm's secret store,
-  // not listed here. The verification link's lifetime and the resend rule
-  // (`mail.verificationTokenExpirySeconds`,
-  // `mail.invalidateExistingTokensOnResend`) are still read from the
-  // environment.
+  // not listed here.
   'mail.provider',
   'mail.fromAddress',
   'mail.fromName',

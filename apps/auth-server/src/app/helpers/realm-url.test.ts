@@ -33,8 +33,8 @@ describe('buildRealmUrl', () => {
     expect(buildRealmUrl({ issuer: 'https://b.example.com' }, '/oauth/token')).toBe(
       'https://b.example.com/oauth/token'
     );
-    expect(buildRealmUrl({ issuer: 'https://b.example.com' }, '/auth/verify?token=abc')).toBe(
-      'https://b.example.com/auth/verify?token=abc'
+    expect(buildRealmUrl({ issuer: 'https://b.example.com' }, '/auth/pass?pass=abc')).toBe(
+      'https://b.example.com/auth/pass?pass=abc'
     );
   });
 

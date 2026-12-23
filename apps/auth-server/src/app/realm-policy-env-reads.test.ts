@@ -94,7 +94,7 @@ function sourceFiles(dir: string): string[] {
 describe('environment keys of policies read from the realm row (#528, #534)', () => {
   const keys = keysReadFromRealmRow();
 
-  it("covers the verified-account, password and brute-force keys (#528), the old name of the gate's key included", () => {
+  it("covers the verified-account, password and brute-force keys (#528) and those of the verification mail (#711), the old name of the gate's key included", () => {
     for (const [key, path] of [
       ['REQUIRE_VERIFIED_ACCOUNT', 'accounts.requireVerifiedAccount'],
       ['REQUIRE_EMAIL_VERIFIED', 'accounts.requireVerifiedAccount'],
@@ -103,6 +103,8 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
       ['FAILED_LOGIN_MAX_ATTEMPTS', 'bruteForce.maxAttempts'],
       ['FAILED_LOGIN_WINDOW', 'bruteForce.windowSeconds'],
       ['FAILED_LOGIN_LOCKOUT_DURATION', 'bruteForce.lockoutSeconds'],
+      ['EMAIL_VERIFICATION_TOKEN_EXPIRY', 'mail.verificationTokenExpirySeconds'],
+      ['EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND', 'mail.invalidateExistingTokensOnResend'],
     ]) {
       expect(keys.get(key), key).toBe(path);
     }
@@ -161,8 +163,8 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
   it('is read nowhere in apps/auth-server/src but where a read is allowed', () => {
     const files = sourceFiles(SOURCE_ROOT);
     // The walk found the server's code, the handlers included.
-    expect(files).toContain(join(SOURCE_ROOT, 'app/routes/auth/login.ts'));
-    expect(files).toContain(join(SOURCE_ROOT, 'app/helpers/failed-login.ts'));
+    expect(files).toContain(join(SOURCE_ROOT, 'app/routes/oauth/token.ts'));
+    expect(files).toContain(join(SOURCE_ROOT, 'app/helpers/account-policies.ts'));
     expect(files).toContain(join(SOURCE_ROOT, 'app/routes/oauth/register.ts'));
     expect(files).toContain(join(SOURCE_ROOT, 'app/helpers/cimd.ts'));
 

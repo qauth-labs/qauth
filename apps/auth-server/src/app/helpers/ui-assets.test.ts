@@ -110,7 +110,7 @@ describe('the /ui pages’ asset set (#472)', () => {
 
   it('serves them outside /ui/, which the ceremony app holds once a proxy splits the two', () => {
     // ADR-019 Decision 5: `/ui/*`, `/ui/assets/` with it, goes to the ceremony
-    // app, and pages outside `/ui/` (GET /auth/verify) link these files too.
+    // app, and pages outside `/ui/` (GET /auth/pass) link these files too.
     expect(UI_STYLESHEET_URL.startsWith('/assets/ui/')).toBe(true);
     expect(UI_STYLESHEET_URL.startsWith('/ui/')).toBe(false);
   });

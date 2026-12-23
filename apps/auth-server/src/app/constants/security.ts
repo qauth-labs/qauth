@@ -47,17 +47,6 @@ export const STEP_UP_FRESH_AUTH_WINDOW_MS = 2 * 60 * 1000;
  * Used in authentication endpoints to prevent user enumeration
  */
 export const MIN_RESPONSE_TIME_MS = {
-  /** Login endpoint minimum response time (500ms) */
-  LOGIN: 500,
-  /** Resend verification endpoint minimum response time (200ms) */
-  RESEND_VERIFICATION: 200,
-  /**
-   * Registration endpoint minimum response time (500ms). Both outcomes, a new
-   * account and an address that already has one, hash the password and run
-   * the same insert transaction (the second rolls back), so this pads the
-   * remaining difference: the extra inserts and the commit of a new account.
-   */
-  REGISTRATION: 500,
   /** Refresh endpoint minimum response time (300ms) */
   REFRESH: 300,
   /** Token endpoint minimum response time (300ms) */
@@ -132,16 +121,6 @@ export const OAUTH_URI_PARAM_MAX_LENGTH = 2048;
  * path, so it is bounded before either happens.
  */
 export const OAUTH_CLIENT_ID_MAX_LENGTH = 2048;
-
-/**
- * Longest email address accepted in a request: 254 characters.
- *
- * RFC 5321 §4.5.3.1.3 caps a path at 256 octets including its angle brackets,
- * so no deliverable mailbox is longer. The address reaches `audit_logs` when a
- * sign-in is refused and a Redis key on resend-verification, both before any
- * account lookup, so it is bounded before either happens.
- */
-export const EMAIL_MAX_LENGTH = 254;
 
 /**
  * Per-route body limit for `POST /oauth/authorize` (OIDC Core §3.1.2.1).

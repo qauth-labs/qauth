@@ -916,13 +916,13 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       await app.register(errorHandler);
       await app.register(rateLimit, { max: 1, timeWindow: 60_000 });
       app.post('/oauth/token', OAUTH, async () => ({ ok: true }));
-      app.post('/auth/login', async () => ({ ok: true }));
+      app.post('/api/clients', async () => ({ ok: true }));
 
-      for (const url of ['/oauth/token', '/auth/login']) {
+      for (const url of ['/oauth/token', '/api/clients']) {
         await app.inject({ method: 'POST', url });
       }
       const oauth = await app.inject({ method: 'POST', url: '/oauth/token' });
-      const problem = await app.inject({ method: 'POST', url: '/auth/login' });
+      const problem = await app.inject({ method: 'POST', url: '/api/clients' });
       await app.close();
 
       expect(oauth.statusCode).toBe(429);

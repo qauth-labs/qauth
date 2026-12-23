@@ -663,14 +663,9 @@ async function registerEmail(
       allowPlaintext: env.SMTP_ALLOW_PLAINTEXT,
       allowedHosts: env.SMTP_ALLOWED_HOSTS,
     },
-    serviceConfig: {
-      // No link base here: a mail's links start at the issuer of the realm
-      // the account belongs to, passed with each mail (ADR-019 Decision 1,
-      // #490). EMAIL_BASE_URL is no longer read.
-      // Same value the send routes use to compute `expiresAt`, so the copy in
-      // the email cannot drift from the lifetime actually enforced (#334).
-      verificationTokenExpiry: env.EMAIL_VERIFICATION_TOKEN_EXPIRY,
-    },
+    // No link base here: a mail's links start at the issuer of the realm the
+    // account belongs to, passed with each mail (ADR-019 Decision 1, #490).
+    // EMAIL_BASE_URL is no longer read.
   });
 
   // A realm whose stored smtp transport the switches above now refuse (a
@@ -948,8 +943,8 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
 
   // The developer portal's token carries the developer API's audience since
   // #524: every realm's system client gets it as the process boots, after
-  // the default realm's step. A process that does not sign developers in
-  // (`/auth/login` is an `api` route) reads no client.
+  // the default realm's step. A process without the token endpoint (an `api`
+  // route) mints no such token, so it reads no client.
   if (defaultRealmBoot && roles.includes('api')) {
     fastify.addHook('onReady', async () => {
       const changed = await giveSystemClientsTheDeveloperAudience(fastify);
@@ -1252,13 +1247,14 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     });
   }
 
-  // The per-account failure ladder (#615, ADR-017 Decision 7): the legacy
-  // login routes reserve each attempt on it before a password is read, over
+  // The per-account failure ladder (#615, ADR-017 Decision 7): the account
+  // API's password change reserves each attempt on it before the current
+  // password is read, over
   // the cache plugin's Redis, keyed on HMACs derived from the realm's cookie
   // key. Any error of it refuses the attempt before a credential is checked.
   // Its hard action writes `userCredentials`, and its notice to the owner
-  // (#637) reads `users` and `realms`, which every login route that needs the
-  // plugin reads anyway (the route manifest lists them). The notice goes
+  // (#637) reads `users` and `realms`, which every route module that needs
+  // the plugin reads anyway (the route manifest lists them). The notice goes
   // through the engine's mail, which reads the mail service when it sends:
   // the plugin brings the email plugin with it (`service-roles.ts`).
   if (plugins.has('failureLadder')) {
@@ -1342,7 +1338,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // route is added, so routes already registered by the time this plugin loads
   // are simply never seen. Moving it after the routes would not throw, warn
   // or fail a boot check; it would silently drop every per-route limit,
-  // including the brute-force ceiling on /auth/login and the
+  // including the ceiling on /oauth/token and the
   // `config: { rateLimit: false }` exemption of /health and /ready, which
   // count in the process's memory instead (#500).
   await fastify.register(rateLimitPlugin);
