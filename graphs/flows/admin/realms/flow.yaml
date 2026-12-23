@@ -195,13 +195,13 @@ states:
       Before the fields, what the admin is told before saving: the issuer host is permanent and cannot be changed after
       the realm is created, and DNS and TLS are theirs to set up, since QAuth does neither. Then the name and the
       issuer, each with its help. Back from a review, the form holds what the admin typed.
-    source: apps/admin-console/src/components/realms.tsx:296
+    source: apps/admin-console/src/components/realms.tsx:302
     on:
       REVIEW:
         - guard: entryInvalid
           target: entryRefused
           say: 'the admin presses Review the change with an entry the form refuses'
-          source: apps/admin-console/src/components/realms.tsx:333
+          source: apps/admin-console/src/components/realms.tsx:341
         - target: reviewing
           say: 'the admin presses Review the change'
           source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:147
@@ -216,17 +216,17 @@ states:
       Under each field that does not pass, why: no name; no issuer, or one that is no URL, not https, more than an
       origin, a wildcard or an IP address. The first of them takes the focus. Nothing is sent, so no passkey is asked for
       a realm the admin API would refuse.
-    source: apps/admin-console/src/components/realms.tsx:280
+    source: apps/admin-console/src/components/realms.tsx:286
     on:
       TYPE:
         target: creating
         effect: [fixEntry]
         say: 'the admin corrects the entry, and its error goes'
-        source: apps/admin-console/src/components/realms.tsx:320
+        source: apps/admin-console/src/components/realms.tsx:328
       REVIEW:
         target: entryRefused
         say: 'the admin presses Review the change again, with the same entry'
-        source: apps/admin-console/src/components/realms.tsx:333
+        source: apps/admin-console/src/components/realms.tsx:341
       NAVIGATE:
         target: left
         say: 'the admin leaves the page: nothing is sent'
@@ -266,11 +266,11 @@ states:
         say: >-
           the admin API refuses the issuer (422, with its reason), or says that a realm has the name, the issuer or the
           host already (409), so the review closes
-        source: apps/admin-console/src/components/realms.tsx:167
+        source: apps/admin-console/src/components/realms.tsx:168
       FAIL.splitFirst:
         target: splitAsked
         say: 'the operator realm is the only realm of the deployment (409), so the review closes'
-        source: apps/admin-console/src/components/realms.tsx:185
+        source: apps/admin-console/src/components/realms.tsx:186
       FAIL.notRun:
         target: notCreated
         say: >-
@@ -284,12 +284,12 @@ states:
       The form again, with what the admin typed: under the issuer, the admin API's own reason, or that another realm has
       this host or name; or under the name, that a realm the admin sees has it. The field is marked invalid and takes the
       focus.
-    source: apps/admin-console/src/components/realms.tsx:280
+    source: apps/admin-console/src/components/realms.tsx:286
     on:
       TYPE:
         target: creating
         say: 'the admin corrects the entry, and its error goes'
-        source: apps/admin-console/src/components/realms.tsx:320
+        source: apps/admin-console/src/components/realms.tsx:328
       REVIEW:
         target: reviewing
         say: 'the admin presses Review the change again, with the same entry'
@@ -303,7 +303,7 @@ states:
     description: >-
       The form again, with what the admin typed, under an error alert: while the operator realm is the deployment's only
       realm no second one can be created, so split it first, with qauth realm split.
-    source: apps/admin-console/src/components/realms.tsx:353
+    source: apps/admin-console/src/components/realms.tsx:363
     on:
       REVIEW:
         target: reviewing
@@ -332,7 +332,7 @@ states:
   created:
     type: final
     title: Say the realm was created, on its page
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:522
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:524
     response:
       body:
         outcome: >-
@@ -371,7 +371,7 @@ assertions:
   - id: nothing-sent-for-a-refused-entry
     never: "state in ['reviewing', 'creatingRealm', 'refusedOnField', 'splitAsked', 'notCreated', 'created'] and entry == 'invalid'"
     say: 'A realm is reviewed, and created, only from an entry that passes the form’s checks'
-    source: apps/admin-console/src/components/realms.tsx:334
+    source: apps/admin-console/src/components/realms.tsx:343
   - id: split-explained-before-a-second-realm
     never: "state == 'listShown' and alone"
     say: 'While the operator realm is the only realm listed, the list explains the split'

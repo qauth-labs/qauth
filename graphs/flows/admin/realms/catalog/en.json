@@ -11,7 +11,7 @@
   "Realms.listHeading": "Realms of this deployment",
   "Realms.realmName": "{realm}",
   "Realms.splitHeading": "Split the operator realm first",
-  "Realms.splitBody": "{realm} is the only realm listed. While it is the only realm of this deployment, it is also the operator realm, whose admins administer every realm, and no second realm can be created. Split it first: this command creates an operator realm of its own, on a host of its own. {realm} keeps its host, issuer, accounts and clients, and you sign in to the admin console at the new operator realm from then on.",
+  "Realms.splitBody": "{realm} is the only realm listed. While it is the only realm of this deployment, it is also the operator realm, whose admins administer every realm, and no second realm can be created. Split it first: this command creates an operator realm of its own, on a host of its own that is permanent, so put your own name and issuer in it. {realm} keeps its host, issuer, accounts and clients. Its admins then administer it alone, its service accounts must be created again, and the command prints, once, the link that enrols the new operator realm's first admin.",
   "Realms.splitCommand": "qauth realm split --realm {realmId} \\\n  --name operator --new-issuer https://admin.example.com --wait \\\n  --reason \"Give the operator realm a host of its own\"",
   "Realms.splitGuide": "How the split works, step by step",
   "Realms.formAnyway": "Create a realm anyway",

@@ -66,7 +66,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:215
+    source: apps/admin-console/src/components/console-shell.tsx:220
   realmSelect:
     type: field
     component: Select
@@ -74,7 +74,7 @@ nodes:
     text: { key: ServerInfo.realmLabel }
     when: "realms == 'several'"
     in: [server_info_page.shown, server_info_page.refused, server_info_page.failed]
-    source: apps/admin-console/src/components/console-shell.tsx:326
+    source: apps/admin-console/src/components/console-shell.tsx:335
   realmSwitch:
     type: action
     component: Button
@@ -85,7 +85,7 @@ nodes:
     emits: NAVIGATE
     when: "realms == 'several'"
     in: [server_info_page.shown, server_info_page.refused, server_info_page.failed]
-    source: apps/admin-console/src/components/console-shell.tsx:338
+    source: apps/admin-console/src/components/console-shell.tsx:347
   signedInAs:
     type: text
     component: Text
@@ -95,7 +95,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:352
+    source: apps/admin-console/src/components/console-shell.tsx:361
   signOut:
     type: action
     component: Button
@@ -109,7 +109,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:356
+    source: apps/admin-console/src/components/console-shell.tsx:365
   navigation:
     type: list
     component: List
@@ -120,7 +120,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:236
+    source: apps/admin-console/src/components/console-shell.tsx:245
   navOverview:
     type: action
     component: LinkButton
@@ -133,7 +133,7 @@ nodes:
       - server_info_page.operator_only
       - server_info_page.refused
       - server_info_page.failed
-    source: apps/admin-console/src/components/console-shell.tsx:239
+    source: apps/admin-console/src/components/console-shell.tsx:248
   # Only an operator-realm admin's navigation lists it.
   navServerInfo:
     type: action
@@ -143,7 +143,7 @@ nodes:
     text: { key: ServerInfo.nav.serverInfo }
     emits: NAVIGATE
     in: [server_info_page.shown, server_info_page.refused, server_info_page.failed]
-    source: apps/admin-console/src/components/console-shell.tsx:239
+    source: apps/admin-console/src/components/console-shell.tsx:248
 
   # The page.
   heading:

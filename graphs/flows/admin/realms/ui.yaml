@@ -215,13 +215,13 @@ nodes:
     component: Text
     text: { key: Realms.beforePermanent }
     in: [creating, entryRefused, refusedOnField, splitAsked]
-    source: apps/admin-console/src/components/realms.tsx:349
+    source: apps/admin-console/src/components/realms.tsx:359
   beforeDnsTls:
     type: text
     component: Text
     text: { key: Realms.beforeDnsTls }
     in: [creating, entryRefused, refusedOnField, splitAsked]
-    source: apps/admin-console/src/components/realms.tsx:350
+    source: apps/admin-console/src/components/realms.tsx:360
   splitAlert:
     type: alert
     component: Alert
@@ -229,7 +229,7 @@ nodes:
     tone: danger
     text: { key: Realms.splitFirst }
     in: [splitAsked]
-    source: apps/admin-console/src/components/realms.tsx:353
+    source: apps/admin-console/src/components/realms.tsx:363
   nameField:
     type: field
     component: TextField
@@ -237,7 +237,7 @@ nodes:
     text: { key: Realms.name }
     value: { literal: '' }
     in: [creating, entryRefused, refusedOnField, splitAsked]
-    source: apps/admin-console/src/components/realms.tsx:355
+    source: apps/admin-console/src/components/realms.tsx:365
   issuerField:
     type: field
     component: TextField
@@ -245,13 +245,13 @@ nodes:
     text: { key: Realms.issuer }
     value: { literal: '' }
     in: [creating, entryRefused, refusedOnField, splitAsked]
-    source: apps/admin-console/src/components/realms.tsx:365
+    source: apps/admin-console/src/components/realms.tsx:374
   issuerHelp:
     type: text
     component: Text
     text: { key: Realms.issuerHelp }
     in: [creating, entryRefused, refusedOnField, splitAsked]
-    source: apps/admin-console/src/components/realms.tsx:366
+    source: apps/admin-console/src/components/realms.tsx:375
   # Under the field: what the form found, or the admin API's reason.
   fieldError:
     type: text
@@ -270,13 +270,13 @@ nodes:
           ],
       }
     in: [entryRefused]
-    source: apps/admin-console/src/components/realms.tsx:280
+    source: apps/admin-console/src/components/realms.tsx:286
   refusedError:
     type: text
     component: Text
     text: { oneOf: [Realms.nameTaken, Realms.issuerTaken, Realms.apiReason] }
     in: [refusedOnField]
-    source: apps/admin-console/src/components/realms.tsx:280
+    source: apps/admin-console/src/components/realms.tsx:286
   reviewButton:
     type: action
     component: Button
@@ -286,7 +286,7 @@ nodes:
     text: { key: Realms.review }
     emits: REVIEW
     in: [creating, entryRefused, refusedOnField, splitAsked]
-    source: apps/admin-console/src/components/realms.tsx:376
+    source: apps/admin-console/src/components/realms.tsx:384
 
   # The review, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -348,7 +348,7 @@ nodes:
     tone: success
     text: { key: Realms.doneCreated }
     in: [created]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:523
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:525
   # An admin of another realm.
   notTheirsNote:
     type: status

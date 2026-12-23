@@ -269,13 +269,13 @@ states:
         target: realmShown
         effect: [giveHost]
         say: 'the admin types a host, and the error of the last one goes'
-        source: apps/admin-console/src/components/realms.tsx:429
+        source: apps/admin-console/src/components/realms.tsx:441
       ADD_HOST:
         - guard: hostEmpty
           target: realmShown
           effect: [sayHost]
           say: 'the admin presses Review the change with no host given: the field says one is needed, and nothing is sent'
-          source: apps/admin-console/src/components/realms.tsx:407
+          source: apps/admin-console/src/components/realms.tsx:417
         - target: reviewing
           effect: [chooseAddHost]
           say: 'the admin presses Review the change with an endpoint host given'
@@ -285,19 +285,19 @@ states:
         guard: listsHost
         effect: [chooseRemoveHost]
         say: 'the admin presses Remove beside an endpoint host'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:401
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:403
       TYPE_ENTRY:
         target: realmShown
         guard: takesSandbox
         effect: [fixEntry]
         say: "the admin types the sandbox's name and issuer, and the errors of the last ones go"
-        source: apps/admin-console/src/components/realms.tsx:320
+        source: apps/admin-console/src/components/realms.tsx:328
       CREATE_SANDBOX:
         - guard: entryRefused
           target: realmShown
           effect: [saySandbox]
           say: 'the admin presses Review the change with an entry the form refuses: its fields say why, and nothing is sent'
-          source: apps/admin-console/src/components/realms.tsx:333
+          source: apps/admin-console/src/components/realms.tsx:341
         - guard: takesSandbox
           target: reviewing
           effect: [chooseSandbox]
@@ -308,28 +308,28 @@ states:
         guard: notOperatorRealm
         effect: [chooseSwitch]
         say: 'the admin presses Disable realm, or Enable realm on a disabled one'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:467
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:469
       DELETE:
         target: confirmingDelete
         guard: deletable
         effect: [chooseDelete]
         say: 'the admin presses Delete realm'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:493
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:495
       RELOAD:
         target: realmShown
         guard: realmMoved
         effect: [readAgain]
         say: 'the admin follows Load the page again: the page reads the realm as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:320
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:322
       OPEN_PAIR:
         target: pairOpened
         guard: hasPair
         say: 'the admin follows the link to the other realm of the pair'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:441
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:443
       OPEN_CONSOLE:
         target: consoleOpened
         say: 'the admin follows Open its users, clients and settings'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:340
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:342
       NAVIGATE:
         target: left
         say: 'the admin goes back to the realms, or leaves by the navigation'
@@ -342,7 +342,7 @@ states:
       name, which says the deletion removes its accounts, clients, keys, sessions, roles, settings and secrets at once,
       frees its hosts and cannot be undone, while its events and audit log stay; and a field for the phrase, the realm's
       name. Review the deletion stays disabled until the field holds it.
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:504
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:506
     on:
       TYPE:
         target: confirmingDelete
@@ -354,12 +354,12 @@ states:
         guard: phraseTyped
         effect: [reviewDelete]
         say: 'the admin presses Review the deletion with the name typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:508
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:510
       CANCEL:
         target: realmShown
         effect: [chooseNone]
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:509
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:511
 
   reviewing:
     title: Review the change of the realm before saving it
@@ -368,7 +368,7 @@ states:
       sandbox's name, issuer, permanent issuer host and live realm; the state, from enabled to disabled or back; or the
       realm, from its name to none. A sandbox and a deletion are security operations, so the page says they need the
       step-up; the others save at once. The page's other controls are disabled while the review is open.
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:326
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:328
     on:
       SAVE:
         - guard: needsApproval
@@ -382,16 +382,16 @@ states:
         target: realmShown
         effect: [chooseNone]
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:330
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:332
       OPEN_PAIR:
         target: pairOpened
         guard: hasPair
         say: 'the admin follows the link to the other realm of the pair: the change is not made'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:441
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:443
       OPEN_CONSOLE:
         target: consoleOpened
         say: 'the admin follows Open its users, clients and settings: the change is not made'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:340
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:342
       NAVIGATE:
         target: left
         say: 'the admin leaves the page: the change is not made'
@@ -417,16 +417,16 @@ states:
         - guard: isEnabled
           target: disabled
           say: 'the realm was disabled: the console loads the page again with ?done=disabled'
-          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:251
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:253
         - target: enabled
           say: 'the realm was enabled: the console loads the page again with ?done=enabled'
-          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:251
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:253
       FAIL.refusedHost:
         - guard: addingHost
           target: realmShown
           effect: [sayHost]
           say: 'the review closes, and the field says why the admin API refuses the host: a wildcard or no bare host (422), or a host a realm has (409)'
-          source: apps/admin-console/src/components/realms.tsx:193
+          source: apps/admin-console/src/components/realms.tsx:194
         - target: notMade
           say: 'the admin API refuses another write so: the review says it, with the code'
           source: apps/admin-console/src/components/administration.tsx:161
@@ -454,13 +454,13 @@ states:
           source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:227
         - target: deleted
           say: 'the realm was deleted: the console loads the realm list with ?done=deleted'
-          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:276
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:278
       FAIL.refusedEntry:
         - guard: creatingSandbox
           target: realmShown
           effect: [saySandbox]
           say: 'the review closes, and the field says why: the admin API refuses the issuer (422), or a realm has the name, the issuer or the host already (409)'
-          source: apps/admin-console/src/components/realms.tsx:167
+          source: apps/admin-console/src/components/realms.tsx:168
         - target: notMade
           say: 'the admin API refuses the deletion so: the review says it, with the code'
           source: apps/admin-console/src/components/administration.tsx:161
@@ -469,7 +469,7 @@ states:
           target: realmShown
           effect: [saySandbox]
           say: 'the review closes, and the form says why: the realm has a sandbox already, or takes none (409)'
-          source: apps/admin-console/src/components/realms.tsx:185
+          source: apps/admin-console/src/components/realms.tsx:186
         - target: realmShown
           effect: [sayNotDeleted]
           say: 'the review closes, and the page says why: the realm has a sandbox, or is the last one beside the operator realm (409)'
@@ -509,16 +509,16 @@ states:
         target: realmShown
         effect: [chooseNone]
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:330
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:332
       OPEN_PAIR:
         target: pairOpened
         guard: hasPair
         say: 'the admin follows the link to the other realm of the pair: the change is not made'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:441
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:443
       OPEN_CONSOLE:
         target: consoleOpened
         say: 'the admin follows Open its users, clients and settings: the change is not made'
-        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:340
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:342
       NAVIGATE:
         target: left
         say: 'the admin leaves the page: the change is not made'
@@ -529,14 +529,14 @@ states:
   hostAdded:
     type: final
     title: Say the endpoint host was added
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:526
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:528
     response:
       body: { outcome: 'host added: the page loads again with ?done=host-added and lists the host' }
 
   hostRemoved:
     type: final
     title: Say the endpoint host was removed
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:528
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:530
     response:
       body:
         { outcome: 'host removed: the page loads again with ?done=host-removed, without the host' }
@@ -544,7 +544,7 @@ states:
   disabled:
     type: final
     title: Say the realm was disabled
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:530
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:532
     response:
       body:
         outcome: >-
@@ -554,14 +554,14 @@ states:
   enabled:
     type: final
     title: Say the realm was enabled
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:532
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:534
     response:
       body: { outcome: 'enabled: the page loads again with ?done=enabled and offers Disable realm' }
 
   sandboxCreated:
     type: final
     title: Say the sandbox was created and paired, on its page
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:524
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:526
     response:
       body:
         outcome: >-
@@ -631,7 +631,7 @@ assertions:
   - id: operator-realm-never-disabled-or-deleted
     never: "kind == 'operatorRealm' and (change in ['sandbox', 'switch', 'delete'] or state == 'confirmingDelete')"
     say: "The operator realm's page offers no sandbox, no disable and no delete"
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:418
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:420
   - id: never-deletes-untyped
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'deleted'] and change == 'delete' and not typed"
     say: "A realm's deletion is reviewed, and run, only once the realm's name is typed"
@@ -639,17 +639,17 @@ assertions:
   - id: sandbox-deleted-first
     never: "change == 'delete' and kind == 'pairedLive'"
     say: 'The page offers no deletion of a live realm while its sandbox exists'
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:478
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:480
   - id: no-deletion-without-the-realms-version
     never: "change == 'delete' and (version == 'none' or moved)"
     say: 'No deletion is asked while the page holds no current version of the realm to name in If-Match'
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:485
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:487
   - id: nothing-sent-for-a-refused-entry
     never: >-
       state in ['reviewing', 'saving', 'steppingUp', 'notMade'] and ((change == 'sandbox' and entry == 'invalid') or
       (change == 'addHost' and host == 'empty'))
     say: 'A sandbox is reviewed only from an entry that passes the form’s checks, and a host only once one is given'
-    source: apps/admin-console/src/components/realms.tsx:334
+    source: apps/admin-console/src/components/realms.tsx:343
   - id: security-operations-through-the-step-up
     never: "(state == 'saving' and change in ['sandbox', 'delete']) or (state == 'steppingUp' and change not in ['sandbox', 'delete'])"
     say: 'A sandbox and a deletion run only through the step-up and its approval; only the writes are saved at once'
