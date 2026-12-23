@@ -2,7 +2,6 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { createTestEgressClient } from '@qauth-labs/fastify-plugin-egress';
 import {
@@ -36,6 +35,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { type CliRuntime, KEYCLOAK_EXPORTS, loadCli, type RunCli } from '../testing/qauth-cli';
 import { ageAdminAccount } from '../testing/two-admin';
 
 /**
@@ -53,34 +53,11 @@ import { ageAdminAccount } from '../testing/two-admin';
  * (`requireDockerOrSkip`).
  */
 
-const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
 const APPLY = 'realms.imports.apply';
 const WORKLOAD_AUDIENCE = 'https://auth.example.com/ci';
 const WORKLOAD_SUBJECT = 'repo:acme/realms:ref:refs/heads/main';
 /** A client secret hash the seeded client stores. */
 const SECRET_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${'c2FsdC1vZi10aGUtdGVzdA'}$seeded`;
-
-/** The CLI's runtime (`apps/cli/src/runtime.ts`). */
-interface CliRuntime {
-  readonly env: Readonly<Record<string, string | undefined>>;
-  readonly fetch: typeof fetch;
-  readonly stdout: (text: string) => void;
-  readonly stderr: (text: string) => void;
-  readonly stdoutIsTerminal: boolean;
-  readonly now: () => number;
-  readonly sleep: (ms: number) => Promise<void>;
-}
-
-type RunCli = (argv: readonly string[], runtime: CliRuntime) => Promise<number>;
-
-/** `runCli` of `apps/cli/src/cli.ts`, loaded by its path: no project imports an application. */
-async function loadCli(): Promise<RunCli> {
-  const path = join(REPO_ROOT, 'apps', 'cli', 'src', 'cli.ts');
-  const module = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
-    runCli: RunCli;
-  };
-  return module.runCli;
-}
 
 /** A free TCP port on this host. */
 async function freePort(): Promise<number> {
@@ -738,15 +715,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       const sa = await serviceAccount(realm.id, 'viewer');
       const out = join(mkdtempSync(join(tmpdir(), 'qauth-cli-migrate-')), 'out');
       const converted = await run(
-        [
-          'migrate',
-          'keycloak',
-          join(REPO_ROOT, 'apps', 'cli', 'fixtures', 'keycloak', source),
-          '--realm',
-          'acme',
-          '--out',
-          out,
-        ],
+        ['migrate', 'keycloak', join(KEYCLOAK_EXPORTS, source), '--realm', 'acme', '--out', out],
         {}
       );
       expect(converted.code, converted.stderr).toBe(0);
