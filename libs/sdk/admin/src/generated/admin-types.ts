@@ -485,14 +485,14 @@ export interface AdminRealmPolicyPatchInput {
     newFactorWindowDays?: unknown;
   };
   signIn?: {
-    /** The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; one left out is neither offered nor accepted, and an account with no other method cannot sign in. null gives it its default; the merged value is checked against the policy schema (422). */
     methods?: unknown;
     /** Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round. null gives it its default; the merged value is checked against the policy schema (422). */
     mfa?: unknown;
-    /** Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether the hosted sign-in asks for a passkey first, with the address and password beside it, while passkeys are allowed; when off, it starts at the address, with the passkey beside it. null gives it its default; the merged value is checked against the policy schema (422). */
     passkeyFirst?: unknown;
     stepUp?: {
-      /** How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds. null gives it its default; the merged value is checked against the policy schema (422). */
+      /** How many seconds, 60 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; an older one is sent to sign in again. null gives it its default; the merged value is checked against the policy schema (422). */
       freshSignInSeconds?: unknown;
     };
   };

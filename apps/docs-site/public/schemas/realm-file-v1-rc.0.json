@@ -280,7 +280,7 @@
                   "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
                 }
               },
-              "description": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered.",
+              "description": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; one left out is neither offered nor accepted, and an account with no other method cannot sign in.",
               "uniqueItems": true,
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
@@ -329,7 +329,7 @@
             "passkeyFirst": {
               "default": true,
               "type": "boolean",
-              "description": "Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first.",
+              "description": "Whether the hosted sign-in asks for a passkey first, with the address and password beside it, while passkeys are allowed; when off, it starts at the address, with the passkey beside it.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
                 "seedEnv": null,
@@ -349,9 +349,9 @@
                 "freshSignInSeconds": {
                   "default": 120,
                   "type": "integer",
-                  "minimum": 0,
+                  "minimum": 60,
                   "maximum": 3600,
-                  "description": "How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds.",
+                  "description": "How many seconds, 60 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; an older one is sent to sign in again.",
                   "x-qauth-policy": {
                     "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
                     "seedEnv": null,

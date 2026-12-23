@@ -32,13 +32,18 @@ export const SIGN_IN_MFA_MODES = Object.freeze([
 ] as const);
 export type SignInMfaMode = (typeof SIGN_IN_MFA_MODES)[number];
 
+/**
+ * The shortest a sign-in may count as fresh for a step-up, in seconds: a
+ * minute. The person signs in, returns to the authorization request and may
+ * answer the consent page inside it; a window shorter than that way sends
+ * every sign-in back to another one.
+ */
+export const STEP_UP_FRESH_SIGN_IN_MIN_SECONDS = 60;
+
 /** The longest a sign-in may count as fresh for a step-up, in seconds: an hour. */
 export const STEP_UP_FRESH_SIGN_IN_MAX_SECONDS = 3600;
 
-/**
- * The window a step-up's fresh sign-in has today, in seconds: the auth
- * server's `STEP_UP_FRESH_AUTH_WINDOW_MS` (two minutes).
- */
+/** The window a step-up's fresh sign-in has unless the realm sets another, in seconds: two minutes. */
 export const STEP_UP_FRESH_SIGN_IN_DEFAULT_SECONDS = 120;
 
 /** Whether a list names each of its entries once. */
@@ -55,11 +60,11 @@ const distinct = (values: readonly string[]) => new Set(values).size === values.
  * as fresh each change which credentials can authenticate an account, or
  * authenticate it for a step-up.
  *
- * The engine reads `mfa` (the MFA policy reader of the auth server). The
- * methods, passkey-first and the step-up window are stored and shown, and
- * their defaults are what the server does today; the engine reads them in a
- * later release, and until then a change of them changes nothing a sign-in
- * does. Each field's explanation says so, and the admin console shows it.
+ * The auth server reads all of it (`helpers/sign-in-policy.ts`, #1504). A
+ * method the realm does not allow is neither offered nor accepted, on any
+ * transport, and an account with no other method cannot sign in until the
+ * realm allows it again: nothing is deleted. The step-up window is read at
+ * the authorization endpoint, the consent and the device flow.
  *
  * A client's own sign-in policy, which can only be stricter, lives on the
  * client (ADM-15, ADM-16).
@@ -81,7 +86,7 @@ export const SIGN_IN_POLICY_GROUP = {
       environmentBound: false,
       doc: {
         summary:
-          'The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered.',
+          'The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; one left out is neither offered nor accepted, and an account with no other method cannot sign in.',
         link,
       },
     }
@@ -110,13 +115,17 @@ export const SIGN_IN_POLICY_GROUP = {
     environmentBound: false,
     doc: {
       summary:
-        'Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first.',
+        'Whether the hosted sign-in asks for a passkey first, with the address and password beside it, while passkeys are allowed; when off, it starts at the address, with the passkey beside it.',
       link,
     },
   }),
   stepUp: {
     freshSignInSeconds: policyField(
-      z.number().int().min(0).max(STEP_UP_FRESH_SIGN_IN_MAX_SECONDS),
+      z
+        .number()
+        .int()
+        .min(STEP_UP_FRESH_SIGN_IN_MIN_SECONDS)
+        .max(STEP_UP_FRESH_SIGN_IN_MAX_SECONDS),
       {
         seedEnv: null,
         default: STEP_UP_FRESH_SIGN_IN_DEFAULT_SECONDS,
@@ -127,7 +136,7 @@ export const SIGN_IN_POLICY_GROUP = {
         environmentBound: false,
         doc: {
           summary:
-            'How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds.',
+            'How many seconds, 60 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; an older one is sent to sign in again.',
           link,
         },
       }
