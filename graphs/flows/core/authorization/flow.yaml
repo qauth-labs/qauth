@@ -1031,8 +1031,8 @@ states:
     description: >-
       Under prompt=none, whatever refuses the account a login_hint names, the client gets the login_required an account
       the browser is not signed in to gives (#548): short of a code, a client that sends guesses learns nothing of
-      which accounts the browser holds. The event of the refusal says which it was. An id_token_hint names only an account that signed in
-      to this client before, so its request gets the refusal's own error.
+      which accounts the browser holds. The event of the refusal says which it was. An id_token_hint names only an
+      account that signed in to this client before, so its request gets the refusal's own error.
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:223
     always:
       - guard: operatorClient
