@@ -128,6 +128,15 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it("lets the mail senders of web and api read a realm's secrets, never write one (#529, #711)", () => {
+    expect(TABLE_GRANTS['realm_secrets']).toEqual({
+      web: ['SELECT'],
+      api: ['SELECT'],
+      admin: ['SELECT', 'INSERT', 'UPDATE'],
+      signer: ['SELECT', 'INSERT', 'UPDATE'],
+    });
+  });
+
   it('gives realm_keys to the signer alone', () => {
     expect(TABLE_GRANTS['realm_keys']).toEqual({
       signer: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],

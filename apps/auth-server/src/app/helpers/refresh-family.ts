@@ -18,8 +18,8 @@ import { isNativeAppRedirectUri } from './oauth-redirect';
  * session end), so no token outlives the SSO session that granted it, as with
  * an SSO session maximum: a silent re-authorization just before the session's
  * end starts a family that ends with the session. A family no browser session
- * started (`/auth/login`, the legacy Bearer path #524 retired) has only its start plus the
- * limit. Both caps apply only when the realm sets `sso_max_lifespan`, but
+ * started (a registration's or a password reset's, and one a route QAuth has
+ * since removed started) has only its start plus the limit. Both caps apply only when the realm sets `sso_max_lifespan`, but
  * for a family the administrative consent started (#958, ADR-017 Decision 9),
  * which no consent row stands for: the session's end caps it always.
  *

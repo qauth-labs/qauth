@@ -164,7 +164,7 @@ describe('event store lag gauge (#457)', () => {
     expect(res.statusCode).toBe(200);
     // The client writes NaN as `Nan`; Prometheus reads either spelling.
     expect(res.body).toMatch(/^qauth_events_oldest_unread_age_seconds\{app="auth-server"\} nan$/im);
-    expect(res.body).toContain('qauth_login_attempts_total');
+    expect(res.body).toContain('qauth_tokens_issued_total');
 
     await app.close();
   });
@@ -336,25 +336,22 @@ describe('metrics + request-id', () => {
     const app = await buildApp();
 
     // Drive the counters so they appear in the output.
-    app.metrics.loginAttempts.inc({ result: 'success' });
-    app.metrics.loginAttempts.inc({ result: 'failure', reason: 'invalid_credentials' });
-    app.metrics.tokensIssued.inc({ type: 'access', grant_type: 'password' });
-    app.metrics.tokensIssued.inc({ type: 'refresh', grant_type: 'password' });
+    app.metrics.tokensIssued.inc({ type: 'access', grant_type: 'authorization_code' });
+    app.metrics.tokensIssued.inc({ type: 'refresh', grant_type: 'authorization_code' });
     app.metrics.jobRuns.inc({ job: 'purge-expired', result: 'success' });
 
     const res = await app.inject({ method: 'GET', url: '/metrics' });
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/plain');
-    expect(res.body).toContain('qauth_login_attempts_total');
     expect(res.body).toContain('qauth_tokens_issued_total');
     expect(res.body).toContain('result="success"');
     expect(res.body).toContain('type="access"');
-    expect(res.body).toContain('grant_type="password"');
+    expect(res.body).toContain('grant_type="authorization_code"');
     expect(res.body).toContain('qauth_job_runs_total{job="purge-expired",result="success"');
     // HELP/TYPE lines prove Prometheus exposition format.
-    expect(res.body).toContain('# HELP qauth_login_attempts_total');
-    expect(res.body).toContain('# TYPE qauth_login_attempts_total counter');
+    expect(res.body).toContain('# HELP qauth_tokens_issued_total');
+    expect(res.body).toContain('# TYPE qauth_tokens_issued_total counter');
 
     await app.close();
   });

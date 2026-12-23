@@ -178,16 +178,16 @@ async function buildServer() {
   });
   app.post('/send', async (request) => {
     try {
-      const result = await app.emailService.sendVerificationEmail(
+      const result = await app.emailService.sendEngineMail(
         REALM_ID,
         'user@example.com',
-        'token',
+        { template: 'password_changed' },
         { baseUrl: 'https://auth.example.com' }
       );
-      if (!result.success) request.log.error({ result }, 'Failed to send verification email');
+      if (!result.success) request.log.error({ result }, 'Failed to send the mail');
       return { sent: result.success };
     } catch (error) {
-      request.log.error(error, 'Failed to send verification email');
+      request.log.error(error, 'Failed to send the mail');
       return { sent: false };
     }
   });
@@ -317,7 +317,7 @@ describe('realm mail secrets stay out of logs, errors and diffs (#529)', () => {
 
     await app.close();
     const log = captured.join('');
-    expect(log).toContain('Failed to send verification email');
+    expect(log).toContain('Failed to send the mail');
     expect(log).toContain('mail.resend.apiKey');
     expect(leaksIn(log)).toEqual([]);
   });

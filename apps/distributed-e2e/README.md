@@ -12,7 +12,9 @@ operators run it, checks it from outside and removes it:
 
 The suites use the deployment's own files and scripts unchanged. `compose.e2e.yml` adds what a
 test needs (Mailpit, published ports, raised rate limits, a dangerous scope a client may ask for),
-and `compose.rotation.yml` the short rotation windows.
+and `compose.rotation.yml` the short rotation windows. Once the deployment is up, the suite seeds
+`seed/clients.json` with the auth-server image's seed command: one public client that may start a
+sign-up and get a developer API token.
 
 ## Run it
 
@@ -66,3 +68,6 @@ route of the web role goes to the web nodes.
 ceremony app's pages by posting their own forms, and follows the page the last answer leaves the
 realm from. The pages always come through the proxy. The auth server's paths go where the suite
 says: to one web node, when it checks which node serves what, or to the proxy.
+
+An account comes from the hosted sign-up (`prompt=create`), with the code Mailpit received. The
+server mails at most ten codes an hour for one address, so a suite makes one account and shares it.

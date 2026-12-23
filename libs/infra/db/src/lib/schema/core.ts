@@ -893,7 +893,8 @@ export const oauthClients = pgTable(
      *
      * OPERATOR-SET, NEVER SELF-ASSERTED, like the first-party profile: the
      * `db:seed-oauth-clients` manifest writes it, and later a
-     * `qauth:admin:security` operation (ADR-019 Decision 7). The repository's
+     * `qauth:admin:security` operation (ADR-019 Decision 7); the migration
+     * runner writes `register` for the system client (#711). The repository's
      * `create` and `upsertCimdClient` write NULL whatever they are given, and
      * `UpdateOAuthClient` excludes it, so no route can set it. A list, never
      * another JSON type (CHECK `oauth_clients_hosted_flows_array`).
@@ -920,8 +921,8 @@ export const oauthClients = pgTable(
      * allowlist `assertManagementToken` reads. `true` lists the client; NULL
      * (every row no operator listed) or `false` leaves it off. It is meant for
      * an operator-listed public CLI client that signs a developer in with the
-     * code flow, PKCE and a loopback redirect, so scripts get management
-     * tokens once `/auth/login` is gone. Its tokens still need the developer
+     * code flow, PKCE and a loopback redirect, which is how scripts get
+     * management tokens. Its tokens still need the developer
      * API's audience as their only audience, no `act` claim, the developer
      * scope of each operation and an active subject.
      *

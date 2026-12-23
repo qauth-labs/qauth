@@ -174,8 +174,10 @@ const NOTHING_ELSE = {
  *   included), but no logout token. It never gets the cookie secrets, which
  *   would let it make a browser session cookie: it gets the keys derived from
  *   them for the failure ladder's and the emailed codes' digests
- *   (`getCookieDerivedKey`), and has the signer check the session cookie
- *   `/auth/logout` reads (`verifyCookieMac`), #497. It signs
+ *   (`getCookieDerivedKey`). It may have the signer check a cookie's MAC
+ *   (`verifyCookieMac`, #497): no node of this release asks, since #711
+ *   removed the route that did, but one of the previous release still does
+ *   during a rolling upgrade. REMOVE THE OPERATION IN THE NEXT RELEASE. It signs
  *   client assertions toward upstream providers (#547), and encrypts with the
  *   `data_at_rest` key. It decrypts only five kinds of stored secret: a
  *   realm's mail transport secret ({@link REALM_MAIL_SECRET_CONTEXT_PREFIX}),

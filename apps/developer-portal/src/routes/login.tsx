@@ -1,5 +1,5 @@
 import { Button } from '@qauth-labs/ui';
-import { createFileRoute, Link, redirect } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
 import { currentUserFn } from '../server/actions/current-user';
 import { signInStateFn } from '../server/actions/sign-in-state';
@@ -10,8 +10,9 @@ import { signInStateFn } from '../server/actions/sign-in-state';
  * did not finish lands (`?failed=true`). Its one control starts the sign-in on
  * the realm's sign-in page (`GET /auth/login`): the portal takes no password
  * itself. It is a form, not a link, because it leads to a route of the
- * server, not a page. The "Create account" link stays until the realm hosts
- * its own sign-up (ADR-017 phase F2a). A portal whose sign-in is not set up
+ * server, not a page. The "Create account" link leads to the realm's hosted
+ * sign-up through `GET /register` (#711), and shows only while the realm
+ * offers sign-up. A portal whose sign-in is not set up
  * says so instead, and offers no sign-in.
  */
 export const Route = createFileRoute('/login')({
@@ -32,12 +33,20 @@ export const SIGN_IN_RETURN_TO = '/dashboard';
 
 function LoginPage() {
   const { failed } = Route.useSearch();
-  const { setUp } = Route.useLoaderData();
-  return <SignInPanel setUp={setUp} failed={failed === true} />;
+  const { setUp, signUp } = Route.useLoaderData();
+  return <SignInPanel setUp={setUp} signUp={signUp} failed={failed === true} />;
 }
 
 /** The sign-in page's panel, apart from the route so a test renders it alone. */
-export function SignInPanel({ setUp, failed }: { setUp: boolean; failed: boolean }) {
+export function SignInPanel({
+  setUp,
+  signUp,
+  failed,
+}: {
+  setUp: boolean;
+  signUp: boolean;
+  failed: boolean;
+}) {
   return (
     <main className="bg-background flex min-h-screen items-center justify-center px-4">
       <div className="rounded-surface border-border bg-card w-full max-w-md space-y-6 border p-8">
@@ -68,12 +77,15 @@ export function SignInPanel({ setUp, failed }: { setUp: boolean; failed: boolean
           </>
         )}
 
-        <p className="text-muted-foreground text-center text-sm">
-          Don&apos;t have an account?{' '}
-          <Link to="/register" className="text-primary-text underline-offset-4 hover:underline">
-            Create account
-          </Link>
-        </p>
+        {setUp && signUp ? (
+          <p className="text-muted-foreground text-center text-sm">
+            Don&apos;t have an account?{' '}
+            {/* A plain link: `/register` is a route of the server, not a page of the router. */}
+            <a href="/register" className="text-primary-text underline-offset-4 hover:underline">
+              Create account
+            </a>
+          </p>
+        ) : null}
       </div>
     </main>
   );

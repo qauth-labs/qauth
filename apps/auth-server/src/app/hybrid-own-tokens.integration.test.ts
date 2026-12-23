@@ -25,7 +25,11 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { API_FAMILY_AUDIENCES } from './api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_PREFIXES,
+  API_FAMILY_SCOPES,
+} from './api-conventions/families';
 import { REDIS_KEYS } from './constants/redis-keys';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
@@ -35,8 +39,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  *
  * With HYBRID_SIGNING_ENABLED on, every place where the server checks an
  * access token it issued requires the token's ML-DSA-87 half: introspection,
- * revocation, logout, token exchange (`subject_token` and `actor_token`) and
- * the admin API's authority check. A token that verifies under its classical
+ * revocation, the developer API, token exchange (`subject_token` and
+ * `actor_token`) and the admin API's authority check. A token that verifies under its classical
  * key alone is refused on each of them, in each of the four forms a downgrade
  * takes:
  *
@@ -242,12 +246,10 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
   }
 
   /**
-   * A signed-in user with their consent to the agent, the user's access token
-   * for the agent from the code flow (a `subject_token` the agent may
-   * exchange), and the first-party token `/auth/login` mints (which
-   * `/auth/logout` takes).
+   * The access token of a signed-in user for the agent, which has their
+   * consent, from the code flow: a `subject_token` the agent may exchange.
    */
-  async function signedInUser(email: string): Promise<{ agentToken: string; loginToken: string }> {
+  async function agentTokenOf(email: string): Promise<string> {
     const userId = await registerPasswordAccount(app(), email);
     const jar = await signInWithPassword(app(), email, E2E_PASSWORD);
     const realmId = (await realm()).id;
@@ -290,16 +292,17 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
       }).toString(),
     });
     expect(exchanged.statusCode, exchanged.body).toBe(200);
+    return exchanged.json<{ access_token: string }>().access_token;
+  }
 
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
+  /** The claims of the developer portal's token of a new account. */
+  async function portalClaims(email: string): Promise<AccessTokenClaims> {
+    const { read, write } = API_FAMILY_SCOPES.developer;
     return {
-      agentToken: exchanged.json<{ access_token: string }>().access_token,
-      loginToken: login.json<{ access_token: string }>().access_token,
+      sub: await registerPasswordAccount(app(), email),
+      clientId: 'system',
+      aud: API_FAMILY_AUDIENCES.developer,
+      scope: `${read} ${write}`,
     };
   }
 
@@ -407,10 +410,11 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
     return isJtiRevoked(app(), jtiOf(token));
   }
 
-  function logout(token: string): Promise<LightMyRequestResponse> {
+  /** The developer API's client list, as the developer portal reads it with `token`. */
+  function listClients(token: string): Promise<LightMyRequestResponse> {
     return app().inject({
-      method: 'POST',
-      url: '/auth/logout',
+      method: 'GET',
+      url: `${API_FAMILY_PREFIXES.developer}/clients`,
       headers: { authorization: `Bearer ${token}` },
     });
   }
@@ -469,20 +473,20 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
       expect(await introspect(real)).toEqual({ active: false });
     }, 60_000);
 
-    it('logout refuses each downgrade, and signs out with a real hybrid token', async () => {
-      const { loginToken } = await signedInUser('own-token-logout@example.test');
-      expect(decodeProtectedHeader(loginToken)).toMatchObject({ pqc_alg: 'ML-DSA-87' });
-
-      for (const { name, token } of await downgradesOf(claimsOf(loginToken))) {
-        const refused = await logout(token);
+    it('the developer API refuses each downgrade, and takes a real hybrid portal token', async () => {
+      const claims = await portalClaims('own-token-developer@example.test');
+      for (const { name, token } of await downgradesOf(claims)) {
+        const refused = await listClients(token);
         expect(refused.statusCode, `${name}: ${refused.body}`).toBe(401);
       }
-      const response = await logout(loginToken);
+      const real = await issued(claims);
+      expect(decodeProtectedHeader(real)).toMatchObject({ pqc_alg: 'ML-DSA-87' });
+      const response = await listClients(real);
       expect(response.statusCode, response.body).toBe(200);
     }, 60_000);
 
     it('token exchange refuses each downgrade as subject_token or actor_token, and takes real hybrid tokens', async () => {
-      const { agentToken } = await signedInUser('own-token-exchange@example.test');
+      const agentToken = await agentTokenOf('own-token-exchange@example.test');
       const actor = await machineToken();
 
       for (const { name, token } of await downgradesOf(claimsOf(agentToken))) {
@@ -531,13 +535,15 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
       expect(await introspect(machine)).toMatchObject({ active: true, client_id: MACHINE_ID });
       expect(await revoke(machine)).toBe(true);
 
-      const { agentToken, loginToken } = await signedInUser('own-token-classical@example.test');
+      const agentToken = await agentTokenOf('own-token-classical@example.test');
       const subject = await ed25519Only(claimsOf(agentToken));
       const actor = await ed25519Only(claimsOf(await machineToken()));
       const delegated = await exchange(subject, actor);
       expect(delegated.statusCode, delegated.body).toBe(200);
 
-      const response = await logout(await ed25519Only(claimsOf(loginToken)));
+      const response = await listClients(
+        await ed25519Only(await portalClaims('own-token-portal@example.test'))
+      );
       expect(response.statusCode, response.body).toBe(200);
 
       const admin = await probe(await ed25519Only(await adminClaims()));

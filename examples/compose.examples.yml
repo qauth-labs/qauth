@@ -11,9 +11,9 @@
 #   admin CI example. A production server serves it over plain http only on
 #   loopback, so it listens on 127.0.0.1 inside the container and the
 #   admin-relay service publishes it.
-# - Sign-up without a verified address, so the BFF example's user can sign in
-#   at once: register-then-login then tells a free address from a taken one,
-#   which is why a deployment keeps REQUIRE_VERIFIED_ACCOUNT on.
+# - Sign-up, with Mailpit as the mail server: the BFF example's user makes an
+#   account on the hosted pages, which mail a code to the address. Mailpit
+#   delivers nothing and shows every mail on a page of its own.
 # - Access tokens that live a minute, so the BFF's session refreshes its token
 #   on each use (the SDK refreshes one within 60 s of its expiry).
 # - The addresses the services trust each other by, set here rather than taken
@@ -21,9 +21,9 @@
 #   under its own QAUTH_NETWORK_PREFIX, does not have.
 # - Raised rate limits: every request comes from one address.
 # - Ports on 127.0.0.1 only; the end-to-end test picks free ones
-#   (QAUTH_EXAMPLES_ISSUER_PORT, QAUTH_EXAMPLES_ADMIN_PORT) and runs the stack
-#   under a Compose project name of its own, so the fixed container names of
-#   docker-compose.yml are dropped.
+#   (QAUTH_EXAMPLES_ISSUER_PORT, QAUTH_EXAMPLES_ADMIN_PORT,
+#   QAUTH_EXAMPLES_MAIL_PORT) and runs the stack under a Compose project name
+#   of its own, so the fixed container names of docker-compose.yml are dropped.
 #
 # Set KEK and SESSION_COOKIE_SECRET in the environment or in .env first:
 # a production boot refuses to start without a KEK (operate/keys).
@@ -40,8 +40,22 @@ services:
   migration-runner:
     container_name: !reset null
 
+  mailpit:
+    image: axllent/mailpit:v1.27.11
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: '1'
+      MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+    ports:
+      - 127.0.0.1:${QAUTH_EXAMPLES_MAIL_PORT:-8025}:8025
+    networks:
+      - qauth-network
+    restart: unless-stopped
+
   auth-server:
     container_name: !reset null
+    depends_on:
+      mailpit:
+        condition: service_started
     environment:
       JWT_ISSUER: http://localhost:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}
       EMAIL_BASE_URL: http://localhost:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}
@@ -50,7 +64,15 @@ services:
       # Firefox take over plain http on localhost.
       SESSION_COOKIE_SECURE: 'true'
       ALLOW_SIGN_UP: 'true'
-      REQUIRE_VERIFIED_ACCOUNT: 'false'
+      # Plain SMTP to a container of this network, which a deployment never needs.
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      SMTP_SECURE: 'false'
+      SMTP_USER: examples
+      SMTP_PASSWORD: examples
+      SMTP_ALLOW_PLAINTEXT: 'true'
+      SMTP_ALLOWED_HOSTS: mailpit
       DPOP_ENABLED: 'true'
       ADMIN_API_ENABLED: 'true'
       ADMIN_API_HOST: 127.0.0.1
@@ -65,11 +87,9 @@ services:
       LOGIN_RATE_LIMIT: '100'
       TOKEN_RATE_LIMIT: '1000'
       REFRESH_RATE_LIMIT: '1000'
-      LOGOUT_RATE_LIMIT: '1000'
       AUTHORIZE_RATE_LIMIT: '1000'
       INTROSPECT_RATE_LIMIT: '1000'
       USERINFO_RATE_LIMIT: '1000'
-      VERIFICATION_RATE_LIMIT: '100'
       REGISTER_CLIENT_RATE_LIMIT: '100'
     ports: !override # The admin relay's port: it shares this container's network.
       - 127.0.0.1:${QAUTH_EXAMPLES_ADMIN_PORT:-3003}:3003

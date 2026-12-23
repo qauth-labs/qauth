@@ -62,11 +62,10 @@ images install every development dependency, this one included.
 pnpm nx run graphs:check
 ```
 
-runs `delurio check graphs --strict --baseline graphs/bindings-baseline.sarif` from the repository
+runs `delurio check graphs --strict` from the repository
 root: every directory under `graphs/` that holds a `flow.yaml` or a `nav.yaml` is loaded and
 checked, and every `flow.yaml`, `ui.yaml`, `nav.yaml`, `binding.yaml` and `catalog/*.json` is
-checked against its kind's JSON Schema (the `schema` rule; the baseline holds the bindings'
-findings, see [Bindings](#bindings)). The
+checked against its kind's JSON Schema (the `schema` rule). The
 `kind: domain` files of `domain/` are read as one domain, `qauth`, merged key by key, and checked
 against the domain schema; a plain value or a list, such as an entity's `examples`, is given in one
 file only. It needs no server, no database and no network. It does read the code the graphs cite:
@@ -126,8 +125,7 @@ Where the effect invokes a domain action, delurio holds each code to that action
 `session_ended` from `AuthorizationCode.mint`, or one of the transport codes `network`, `timeout`
 and `5xx`. A store error that the action throws rather than answers is `5xx`:
 `savingConsent: { from: Consent.grant, server: [5xx] }`. A refusal is never folded into `5xx`
-when the code answers it otherwise: `User.updateLastLogin`'s `NOT_FOUND` is answered with its own
-404, so the sign-in flows give it a class of its own, `gone`, to `not_found.account_gone`. An
+when the code answers it otherwise: give it a class of its own, to the exit that answers it. An
 `external` effect is not held to the domain, and its class names the error the endpoint answers,
 such as `server_error`.
 
@@ -136,21 +134,24 @@ the code answers like one of the successes still has its own transition, to that
 error after a password reset committed changes nothing for the person, so `endingSessions` of
 `flows/core/password-reset` has `FAIL.store` to `recovered`.
 
-From `flows/core/sign-in-token`, without its `title`, `description`, `say` and `source` lines:
+From `flows/core/logout`, without its `title`, `description`, `say` and `source` lines:
 
 ```yaml
-recordingSignIn:
+recordingNoSession:
   invoke: { external: eventStore }
   on:
     DONE:
-      target: updatingLastLogin
+      - guard: canReturn
+        target: nothing_to_end.returned
+      - target: nothing_to_end.page
     FAIL.server:
-      target: server_error.store
-      effect: [waitFloor]
+      target: server_error.event_store
 
 failures:
-  recordingSignIn: { from: eventStore, server: [server_error] }
+  recordingNoSession: { from: eventStore, server: [server_error] }
 ```
+
+(Two of the four `DONE` transitions are left out.)
 
 ### Protocol exits
 
@@ -158,7 +159,7 @@ A protocol flow, one that an HTTP endpoint answers, ends in the response a calle
 response is a final state of its own, so a test can reach every error:
 
 - An error exit is named `<error>` or `<error>.<cause>`, where `<cause>` says why, such as
-  `unauthorized_client.disabled` or `invalid_token.dpop_bound`. `<error>` is the error the caller
+  `unauthorized_client.disabled` or `invalid_token.expired`. `<error>` is the error the caller
   reads where the response carries one: the OAuth `error`, the problem document's `code`, or the
   `error` of a `WWW-Authenticate` challenge. Some exits are named after the error they stand for
   instead: a 500 is `server_error.<cause>` though its problem code is `internal_error`; a 401 with
@@ -168,10 +169,11 @@ response is a final state of its own, so a test can reach every error:
   the same error: a client cannot tell them apart, a test must.
 - A success exit is named after what happened, such as `signed_out` or `code_issued`, with a cause
   when two successes answer differently (`signed_out.cookie_cleared`).
-- Two exits may give the caller the same response, and sometimes must: the password sign-ins
-  answer an unknown address, a wrong password, an unconfirmed account and a disabled one alike, so
-  that nobody can tell which addresses have accounts. They are still four exits, because they are
-  four causes, and a test that sees one answer differently names the cause that changed. What
+- Two exits may give the caller the same response, and sometimes must: the developer portal
+  answers every sign-in it cannot finish with the same redirect to `/login?failed=true`, so that
+  the page says nothing of the cause. They are still separate `sign_in_failed.<cause>` exits,
+  because the causes differ, and a test that sees one answer differently names the cause that
+  changed. What
   makes two exits one is the same response for the same cause: the same status, error and cause,
   where the error and the cause are read from the exit's name.
 
@@ -204,13 +206,13 @@ words (`the request id`); a value a client branches on is written exactly. Each 
 response out in full, even where another exit's is the same: delurio reads YAML without anchors,
 aliases or tags (its SPEC.md §1), and a graph that uses one does not load.
 
-From `flows/core/logout-token`, with three of its body fields left out:
+From `flows/developer/token-inspection`, with one of its body fields added:
 
 ```yaml
-invalid_token.missing_token:
+unauthorized.token:
   type: final
-  title: Refuse a header that holds no single token
-  source: apps/auth-server/src/app/routes/auth/logout.ts:79
+  title: Refuse a request without an access token
+  source: apps/auth-server/src/app/helpers/family-token.ts:264
   response:
     status: 401
     headers:
@@ -270,19 +272,6 @@ chooses the answer. QAuth fetches a document from a public address over a verifi
 no other way, so the job that starts QAuth (#568) gives the machine a public address nobody else
 answers at, makes a CA for the run and trusts it with `NODE_EXTRA_CA_CERTS`. The binding's header
 has the commands.
-
-The other two `binding.yaml` files under `flows/` are #565's drafts of delurio's HTTP replay.
-delurio holds a binding to its binding schema since 0.12.0, and the drafts were written before that
-schema had a form for a flow with no screen (0.23.0). Its 0.26.0 takes much of what they ask for,
-such as a scenario's `walks` and `request`, and they still do not meet the rest. `graphs:check`
-reads their schema findings from `bindings-baseline.sarif` and fails every other finding; #565
-rewrites those two and deletes the file.
-
-`delurio.baseline.sarif` holds the same 53 findings for delurio's panel. The panel checks a folder
-with `--strict` before it makes a draft from it, and it reads that file as the folder's baseline, as
-`delurio check --baseline` does. `@delurio/cli` 0.28.0 wrote it with
-`delurio check graphs --strict --no-app --format sarif --output graphs/delurio.baseline.sarif`, so
-it also lists that version's 3 warnings. #565 deletes it too.
 
 ## Writing a graph
 

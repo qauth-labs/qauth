@@ -3,7 +3,7 @@ title: Accounts
 description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, what ends an unclaimed account, how an admin deletes an account, and what goes when a person deletes their own.
 sidebar:
   order: 13
-lastVerified: '2026-12-22'
+lastVerified: '2026-12-23'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -41,14 +41,13 @@ it, rather than at its next use:
 - every live refresh token of the account is revoked, as `account_disabled`;
 - every authorization code of the account not yet redeemed is spent.
 
-Neither reaches the access tokens already issued. Each stays valid
-until it expires (15 minutes by default) unless it is revoked by value, at
-`/oauth/revoke` or as the token presented to `/auth/logout`, or by a replay of
-the grant it came from. QAuth's own endpoints refuse one all the same, as
-above. A resource server that verifies access tokens itself, without
-introspection, accepts one until it expires, unless it acts on the account's
-signals: `account-disabled` and the `session-revoked` of each session
-([Token checks at resource servers](/operate/token-checks/)).
+Neither reaches the access tokens already issued. Each stays valid until it
+expires (15 minutes by default) unless it is revoked by value, at
+`/oauth/revoke`, or by a replay of the grant it came from. QAuth's own endpoints
+refuse one all the same, as above. A resource server that verifies access tokens
+itself, without introspection, accepts one until it expires, unless it acts on
+the account's signals: `account-disabled` and the `session-revoked` of each
+session ([Token checks at resource servers](/operate/token-checks/)).
 
 The account keeps its credentials, consents and clients. Signing out still
 works.
@@ -684,8 +683,7 @@ Some accounts are never ended this way, whatever their address's proof:
 
 Until its address is proved, no passkey and no authenticator app binds to an
 unclaimed account. The owner signs in and enters the code mailed
-to the address, which confirms the account and claims it, or verifies the
-address by its link. A sign-in mails that code only while the realm requires
+to the address, which confirms the account and claims it. A sign-in mails that code only while the realm requires
 verified accounts (`accounts.requireVerifiedAccount`, on by default); in a
 realm that does not, an operator [verifies](#verify-an-account) the accounts
 to keep.

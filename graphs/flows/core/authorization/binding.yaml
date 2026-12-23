@@ -1,5 +1,5 @@
 # core.authorization bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the
-# binding schema, so it adds nothing to bindings-baseline.sarif. Nothing replays it yet, and three things come first:
+# binding schema. Nothing replays it yet, and three things come first:
 #
 # - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
 #   issuer; `issuer`, the same address, which the Interaction API takes answers from; and `databaseUrl` and `cacheUrl`,
@@ -8,8 +8,7 @@
 #   sign-up on in the realm (accounts.allowSignUp), and sets AUTHORIZE_RATE_LIMIT to `authorizeRateLimit` below,
 #   LOGIN_RATE_LIMIT above the walks' sign-ins, DPOP_ENABLED=true and WEBAUTHN_ENABLED=false, its default. The realm
 #   starts with no error page (CEREMONY_APP_ERROR_PAGE unset). The server, its database and its cache are throwaway
-#   ones: the scenarios change the realm master. core.sign-in-token's replay locks lockout@sign-in.example, which
-#   silentTwoAccounts signs in, so the cache is emptied between the two flows.
+#   ones: the scenarios change the realm master.
 # - The flow has a ui.yaml: the four pages of the error page. delurio replays a flow over HTTP when it has no screen
 #   and refuses one with screens whose scenarios `open` no page, so the replay needs that rule lifted for a flow with
 #   both, or the pages moved to a flow of their own.
@@ -837,7 +836,7 @@ scenarios:
           json:
             type: 'urn:qauth:ia:identifier:v1-rc.0'
             csrf: '{csrf}'
-            login_hint: 'lockout@sign-in.example'
+            login_hint: 'second@sign-in.example'
       - request: { url: '/interaction/v1-rc.0/{interaction}' }
         keep: { csrf: body.csrf }
       - request:

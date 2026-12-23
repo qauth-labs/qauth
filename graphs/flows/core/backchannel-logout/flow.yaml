@@ -19,8 +19,8 @@ status: proposed
 domain: qauth
 title: Tell each app a browser session signed in to that the session ended
 summary: >-
-  A browser session ends: the person signs out at an app (RP-initiated logout) or at POST /auth/logout, an admin
-  revokes it, a key is retired in an emergency, or it lapses. Every caller ends sessions through the session service,
+  A browser session ends: the person signs out at an app (RP-initiated logout) or everywhere at the account API, an
+  admin revokes it, a key is retired in an emergency, or it lapses. Every caller ends sessions through the session service,
   and in the transaction that marks a session revoked and takes the clients it served, QAuth writes one
   user.client_session_ended event per client with a backchannel_logout_uri to the event store: the notices cannot be
   lost once the end commits,
@@ -38,8 +38,7 @@ scope:
     token to one app, from the fan-out through every attempt to its last
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
-    - "who ends a session and what the caller answers: RP-initiated logout (core.logout), POST /auth/logout
-      (core.logout-token), the expiry sweep (idle and expired sessions), and the account's sign out everywhere, an
+    - "who ends a session and what the caller answers: RP-initiated logout (core.logout), the expiry sweep (idle and expired sessions), and the account's sign out everywhere, an
       admin's revocation and the emergency retirement of a key once their routes land; each ends sessions through
       the session service, and each pairs it with the token revocation it owes"
     - "the delivery role's own mechanics (#460): the poll, the lease of a claimed row, a node that stops mid-attempt

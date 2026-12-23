@@ -214,7 +214,15 @@ export function refreshTarget(html: string): string | undefined {
 }
 
 /** A ceremony page the user answers. */
-export type CeremonyPage = 'identifier' | 'password' | 'consent';
+export type CeremonyPage = 'identifier' | 'password' | 'email_code' | 'new_password' | 'consent';
+
+/** The person before the browser. */
+export interface User {
+  readonly email: string;
+  readonly password: string;
+  /** The code mailed to {@link email}, for a sign-up; its new password is {@link password}. */
+  readonly mailedCode?: () => Promise<string>;
+}
 
 /** A page's own form, filled in by the user. */
 export interface PageAnswer {
@@ -225,15 +233,13 @@ export interface PageAnswer {
 }
 
 /**
- * How `user` answers a ceremony page: the address, the password, or "Allow",
- * in the form whose hidden `type` names that step. A page's other forms ("Not
- * you?", "Forgot password?") name a step too, without its field. Undefined for
- * a page that asks for none of the three.
+ * How `user` answers a ceremony page: the address, the password, "Allow", or
+ * the mailed code and a new password of a sign-up, in the form whose hidden
+ * `type` names that step. A page's other forms ("Not you?", "Resend code") name
+ * a step too, without its field. Undefined for a page that asks for something
+ * else, or that signs up a user without `mailedCode`.
  */
-export function answerPage(
-  html: string,
-  user: { readonly email: string; readonly password: string }
-): PageAnswer | undefined {
+export async function answerPage(html: string, user: User): Promise<PageAnswer | undefined> {
   const forms = parseForms(html).filter((form) => form.method === 'post');
   const formOf = (page: CeremonyPage, answers: (form: HtmlForm) => boolean) =>
     forms.find(
@@ -261,6 +267,24 @@ export function answerPage(
       action: password.action,
       body: formBody(password, { password: user.password }),
     };
+  }
+  if (user.mailedCode !== undefined) {
+    const code = formOf('email_code', takes('otp'));
+    if (code !== undefined) {
+      return {
+        page: 'email_code',
+        action: code.action,
+        body: formBody(code, { otp: await user.mailedCode() }),
+      };
+    }
+    const newPassword = formOf('new_password', takes('new_password'));
+    if (newPassword !== undefined) {
+      return {
+        page: 'new_password',
+        action: newPassword.action,
+        body: formBody(newPassword, { new_password: user.password }),
+      };
+    }
   }
   const consent = formOf('consent', (form) =>
     form.buttons.some(({ name, value }) => name === allow.name && value === allow.value)

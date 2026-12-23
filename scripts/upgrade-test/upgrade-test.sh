@@ -32,10 +32,11 @@
 #   stop baseline    stop the baseline server
 #   migrate          THE upgrade: run this checkout's migration runner. Nothing
 #                    else runs between the two servers.
-#   start head       start this checkout's server and wait for /health
+#   start head       start this checkout's server, wait for /health and seed
+#                    the client the test signs up and signs in with
 #   verify           check the baseline's data on the new server
 #   smoke            the version-agnostic smoke tests on the running server
-#   wire-suite       seed the wire-suite client and run apps/wire-suite
+#   wire-suite       seed the wire-suite clients and run apps/wire-suite
 #   stop head        stop the new server
 #   start rolling    start the BASELINE server on the migrated database
 #   smoke            again, now against the baseline server
@@ -200,16 +201,30 @@ server_image() {
   esac
 }
 
+# Provision a manifest's clients with the operator seed command from this
+# checkout, and print what it printed. The realm row first: the command
+# provisions clients into an existing realm only.
+seed_clients() {
+  run docker exec "$POSTGRES" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
+    -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING" >/dev/null
+  (cd "$REPO_ROOT" && DATABASE_URL="$HOST_DATABASE_URL" pnpm --dir apps/auth-server exec tsx \
+    src/seed-oauth-clients.ts --manifest="$REPO_ROOT/$1")
+}
+
 start_server() {
   local role="$1" image container redis_db=0
   image="$(server_image "$role")"
   [ "$role" = head ] || require_baseline
   container="$PREFIX-server-$role"
   # The rolling leg runs after the wire suite, whose rate-limit file spends the
-  # registration budget of this address on purpose. A Redis database of its
-  # own keeps that budget from refusing the leg's registrations; the leg is
-  # about the migrated schema, and Redis holds no schema.
+  # sign-up budget of this address on purpose. A Redis database of its own
+  # keeps that budget from refusing the leg's registrations; the leg is about
+  # the migrated schema, and Redis holds no schema.
   [ "$role" = rolling ] && redis_db=1
+  # The limit of POST /auth/verify, which #711 removed with the route: the
+  # baseline reads it, and this checkout refuses to start with it.
+  local baseline_only=()
+  [ "$role" = head ] || baseline_only=(-e VERIFICATION_RATE_LIMIT=100)
   load_secrets
   docker rm -f "$container" >/dev/null 2>&1 || true
   # The same configuration for every server of the run, as the wire-suite CI
@@ -219,9 +234,10 @@ start_server() {
   # only verified accounts, and the mock provider delivers no verification mail.
   # Mailpit is a plaintext relay on the private Docker network, which a release
   # from 0.2 reaches only with SMTP_ALLOW_PLAINTEXT and SMTP_ALLOWED_HOSTS; an
-  # earlier release ignores both keys. Sign-up is open (ALLOW_SIGN_UP): the
-  # scenario makes its accounts through POST /auth/register, which a realm's
-  # closed sign-up refuses from 0.2.1; an earlier release ignores the key.
+  # earlier release ignores both keys. Sign-up is open (ALLOW_SIGN_UP): a
+  # realm's closed sign-up refuses the scenario's accounts from 0.2.1, whether
+  # they come from the baseline's POST /auth/register or from the hosted
+  # steps; an earlier release ignores the key.
   # Hybrid signing is off (HYBRID_SIGNING_ENABLED, on by default from 0.2.11,
   # #1195): every server signs with the Ed25519 key of JWT_PRIVATE_KEY, which
   # a baseline from before the key store (#485) holds only there, and a key a
@@ -241,8 +257,8 @@ start_server() {
     -e EMAIL_FROM_ADDRESS=noreply@qauth.dev -e EMAIL_BASE_URL="$BASE_URL" -e ALLOW_SIGN_UP=true \
     -e RATE_LIMIT_MAX=10000 -e REGISTRATION_RATE_LIMIT=100 -e LOGIN_RATE_LIMIT=100 \
     -e TOKEN_RATE_LIMIT=1000 -e AUTHORIZE_RATE_LIMIT=1000 -e INTROSPECT_RATE_LIMIT=1000 \
-    -e USERINFO_RATE_LIMIT=1000 -e VERIFICATION_RATE_LIMIT=100 -e REGISTER_CLIENT_RATE_LIMIT=100 \
-    "$image" >/dev/null
+    -e USERINFO_RATE_LIMIT=1000 -e REGISTER_CLIENT_RATE_LIMIT=100 \
+    "${baseline_only[@]}" "$image" >/dev/null
   local body=''
   for _ in $(seq 1 90); do
     if [ "$(docker inspect -f '{{.State.Running}}' "$container")" != "true" ]; then
@@ -258,6 +274,7 @@ start_server() {
     case "$body" in
       *'"status":"ok"'*)
         say "The $role server ($image) is healthy at $BASE_URL."
+        [ "$role" != head ] || seed_clients apps/upgrade-test/seed/clients.json >&2
         return 0
         ;;
     esac
@@ -288,16 +305,13 @@ upgrade_step() {
 }
 
 # The wire suite against the upgraded database, seeded and run as the
-# wire-suite CI job does: realm first, then the manifest's client through the
-# operator seed command from this checkout, its secret handed over in the
-# environment and masked in CI. The suite signs accounts in, and verifies each
-# one through the mail the server delivered to Mailpit.
+# wire-suite CI job does: realm first, then the manifest's clients through the
+# operator seed command from this checkout, the confidential one's secret
+# handed over in the environment and masked in CI. The suite signs its account
+# up with the code the server mailed to Mailpit.
 wire_suite() {
   local output secret
-  run docker exec "$POSTGRES" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
-    -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING" >/dev/null
-  output="$(cd "$REPO_ROOT" && DATABASE_URL="$HOST_DATABASE_URL" pnpm --dir apps/auth-server exec tsx \
-    src/seed-oauth-clients.ts --manifest="$REPO_ROOT/apps/wire-suite/seed/clients.json")"
+  output="$(seed_clients apps/wire-suite/seed/clients.json)"
   secret="$(printf '%s\n' "$output" \
     | awk '/^  wire-confidential$/ { found = 1; next } found && $1 == "secret:" { print $2; exit }')"
   if [ -z "$secret" ]; then

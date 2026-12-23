@@ -83,8 +83,8 @@ import { randomBytes } from 'node:crypto';
 import { passwordForVerification } from '@qauth-labs/shared-validation';
 
 // A decoy Argon2id hash of a random secret nobody holds, made by the
-// configured hasher so it costs what a stored hash costs (as QAuth's
-// apps/auth-server/src/app/helpers/decoy-hash.ts does). Made before the server
+// configured hasher so it costs what a stored hash costs (as the password
+// verifier of `@qauth-labs/fastify-plugin-sign-in-engine` does). Made before the server
 // takes requests, so the first miss only verifies, as every hit does.
 let decoyHash: Promise<string> | undefined;
 const makeDecoyHash = () => fastify.passwordHasher.hashPassword(randomBytes(32).toString('hex'));
@@ -476,8 +476,8 @@ function sanitizeUser<T extends Record<string, unknown>>(user: T): Omit<T, 'prim
 }
 
 // A decoy Argon2id hash of a random secret nobody holds, made by the
-// configured hasher so it costs what a stored hash costs (as QAuth's
-// apps/auth-server/src/app/helpers/decoy-hash.ts does). Made before the server
+// configured hasher so it costs what a stored hash costs (as the password
+// verifier of `@qauth-labs/fastify-plugin-sign-in-engine` does). Made before the server
 // takes requests, so the first miss only verifies, as every hit does.
 let decoyHash: Promise<string> | undefined;
 const makeDecoyHash = () => fastify.passwordHasher.hashPassword(randomBytes(32).toString('hex'));
@@ -498,7 +498,7 @@ async function verifyAgainstDecoyHash(password: string): Promise<void> {
 }
 
 // Registration route
-fastify.post('/auth/register', async (request, reply) => {
+fastify.post('/accounts', async (request, reply) => {
   const { email, password } = request.body as { email: string; password: string };
 
   // Check the password against the realm's password policy
@@ -535,7 +535,7 @@ fastify.post('/auth/register', async (request, reply) => {
 });
 
 // Login route
-fastify.post('/auth/login', async (request, reply) => {
+fastify.post('/sign-in', async (request, reply) => {
   const { email, password } = request.body as { email: string; password: string };
 
   // `users.findByEmail()` no longer exists (ADR-002 / #230) — look the account

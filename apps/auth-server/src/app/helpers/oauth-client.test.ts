@@ -77,8 +77,8 @@ describe('getOrCreateSystemClient', () => {
     expect(row.redirectUris).toEqual([]);
   });
 
-  // #524, the contract step after #509 (ADR-018 §5): the portal token
-  // `/auth/login` mints from this client carries the developer audience.
+  // #524, the contract step after #509 (ADR-018 §5): the token the portal
+  // gets as this client carries the developer audience.
   it('creates the system client with the developer audience', async () => {
     const fastify = makeFastify(undefined);
 

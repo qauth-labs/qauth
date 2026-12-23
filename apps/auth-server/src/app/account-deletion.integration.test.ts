@@ -74,9 +74,6 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      // Each case registers its own accounts from one address.
-      REGISTRATION_RATE_LIMIT: '10000',
-      VERIFICATION_RATE_LIMIT: '10000',
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);

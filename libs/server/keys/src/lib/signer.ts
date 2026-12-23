@@ -196,6 +196,10 @@ export interface Signer {
    * for one, and is `false` when it still names neither. A role that holds no
    * cookie key checks a cookie with it, and can make none.
    *
+   * No caller of this release has a use for it since #711; the nodes of the
+   * previous release call it during a rolling upgrade. Remove it in the next
+   * release, with its wire path and its grants.
+   *
    * @throws SignerKeyNotFoundError when the realm has no active `cookie_hmac` key
    * @throws SignerRequestRefusedError (`INVALID_COOKIE`) when a field is not
    *   of the signed cookie's format

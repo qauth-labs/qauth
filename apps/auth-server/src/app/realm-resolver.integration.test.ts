@@ -50,7 +50,6 @@ const REALM_ROUTES: readonly (InjectOptions & { readonly url: string })[] = [
   { method: 'GET', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}` },
   { method: 'GET', url: '/consents' },
   { method: 'GET', url: '/api/clients' },
-  { method: 'POST', url: '/auth/login', payload: { email: 'a@example.com', password: 'x' } },
 ];
 
 /** The OAuth protocol endpoints above, which answer the RFC 6749 error body (#513). */
@@ -68,7 +67,6 @@ const BROWSER_ROUTES: readonly InjectOptions[] = [
   { method: 'GET', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}` },
   { method: 'POST', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}/answer`, payload: {} },
   { method: 'GET', url: `${INTERACTION_API_PREFIX}/account/status?result=closed` },
-  { method: 'GET', url: `/auth/verify?token=${'a'.repeat(64)}` },
   { method: 'GET', url: '/consents' },
 ];
 

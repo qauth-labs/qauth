@@ -150,6 +150,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // registers, marks seen, removes and lists itself through the functions of
   // migration 0077 (FUNCTION_GRANTS below).
   deployment_nodes: {},
+  // Since #711 `api` purges the expired rows and nothing writes one. `web` and
+  // `api` keep the rest for this release: nodes of the previous one still
+  // write here during a rolling upgrade. Narrow it to `{ api: SD }` in the next.
   email_verification_tokens: { web: SIU, api: SIUD },
   // The retention job's anchor of each realm's admin chain (#536).
   event_chain_anchors: { delivery: SIU },
@@ -227,8 +230,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // by the trigger `realms_seed_system_scopes`, as the table's owner.
   realm_scopes: { web: S, api: S, admin: SIUD },
   // The realms' secret policy values, as ciphertext (#529): the signer seeds
-  // them, admin writes them, `api`'s mail sender reads them.
-  realm_secrets: { api: S, admin: SIU, signer: SIU },
+  // them, admin writes them, and the mail senders of `web`, which mails the
+  // hosted pages' codes, and `api` read them (#711).
+  realm_secrets: { web: S, api: S, admin: SIU, signer: SIU },
   // Each realm's generic upstream OIDC providers (#639): `web` lists them on
   // the sign-in pages and loads one at the upstream callback; `admin` adds,
   // changes and removes them (#714). `api` serves no sign-in page and reads
@@ -333,7 +337,7 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // lookup and the sign-in engine read it. Nothing deletes a row but the
   // user's or the realm's cascade.
   user_session_epochs: { web: SIU, api: SIU },
-  // `api` creates accounts; `web` and `api` record sign-ins; `admin` finds
+  // `web` and `api` create accounts and record sign-ins; `admin` finds
   // the account behind an admin token, lists and reads a realm's accounts
   // (#1322), and records an operator's verification of one only through
   // `users_record_operator_verification` (`users.verify`, #1052). No role

@@ -411,7 +411,6 @@ function createFastifyStub() {
       error: vi.fn(),
     },
     metrics: {
-      loginAttempts: { inc: vi.fn() },
       tokensIssued: { inc: vi.fn() },
     },
   };

@@ -157,7 +157,6 @@ async function writeWalletAttributes(
       attrValue: attr.attrValue,
       verified: attr.verified,
       // The federation contract speaks `Date`; the schema speaks epoch-ms.
-      // Identical conversion to `routes/auth/register.ts`, deliberately.
       expiresAt: attr.expiresAt ? attr.expiresAt.getTime() : null,
       provenance,
     }))

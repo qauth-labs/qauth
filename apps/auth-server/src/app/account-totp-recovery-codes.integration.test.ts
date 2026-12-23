@@ -143,8 +143,6 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
-        // Each case registers its own account from one address.
-        REGISTRATION_RATE_LIMIT: '10000',
       },
       {
         mfaPolicy: { read: async () => policy },
@@ -403,23 +401,10 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
 
     // An account nobody verified binds no factor (ADR-017 Decision 8).
     const email = `unclaimed-${++accounts}-${Date.now()}@example.com`;
-    const registered = await app().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email, password: 'Correct-Horse-Battery-Staple-42!' },
+    const unclaimedId = await registerPasswordAccount(app(), email, undefined, {
+      emailVerified: false,
     });
-    expect(registered.statusCode, registered.body).toBe(202);
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      realmId,
-      'password',
-      email
-    );
-    if (credential === undefined) throw new Error('no registered account');
-    const unclaimed = await call(
-      'POST',
-      '/totp/enrollment',
-      await passwordToken(credential.userId)
-    );
+    const unclaimed = await call('POST', '/totp/enrollment', await passwordToken(unclaimedId));
     expect(unclaimed.statusCode, unclaimed.body).toBe(409);
     expect(unclaimed.json()).toMatchObject({ code: 'conflict' });
   });

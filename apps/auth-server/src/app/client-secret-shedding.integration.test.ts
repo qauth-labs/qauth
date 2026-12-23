@@ -8,7 +8,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -201,16 +201,9 @@ describe('client-secret checks under a burst (real containers)', () => {
     });
   }
 
-  /** A user's access token from the first-party login, addressed to userinfo. */
+  /** The developer portal's access token of a user, which userinfo takes. */
   async function userAccessToken(app: FastifyInstance): Promise<string> {
-    await registerPasswordAccount(app, USER_EMAIL);
-    const login = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email: USER_EMAIL, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode).toBe(200);
-    return (login.json() as { access_token: string }).access_token;
+    return developerPortalToken(app, await registerPasswordAccount(app, USER_EMAIL));
   }
 
   function userinfo(app: FastifyInstance, accessToken: string): Promise<LightMyRequestResponse> {

@@ -43,8 +43,6 @@ import { type SoftPasskey, softPasskey } from '../testing/soft-passkey';
  *   `amr: ["pwd","pop","mfa"]`.
  * - The first answer, the identifier, is the same for an account with a
  *   passkey and one without, in body and in timing.
- * - `/auth/login` refuses a passkey-bound account as it refuses a wrong
- *   password.
  *
  * The FiPA endpoint (#646) is not in this server yet: the engine's tests
  * prove it answers `redirect_to_web` to a client that lists no
@@ -101,8 +99,6 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      // Each test registers its accounts through POST /auth/register.
-      REGISTRATION_RATE_LIMIT: '10000',
       WEBAUTHN_ENABLED: 'true',
     });
   }, 240_000);
@@ -422,28 +418,5 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     expect(passkeyElapsed).toBeGreaterThanOrEqual(SIGN_IN_MIN_RESPONSE_TIME_MS - 5);
     expect(plainElapsed).toBeGreaterThanOrEqual(SIGN_IN_MIN_RESPONSE_TIME_MS - 5);
     expect(Math.abs(passkeyElapsed - plainElapsed)).toBeLessThan(250);
-  });
-
-  it('/auth/login refuses a passkey-bound account as it refuses a wrong password', async () => {
-    await account(PASSKEY_EMAIL, softPasskey(RP_ID));
-
-    const login = (password: string) =>
-      server().inject({
-        method: 'POST',
-        url: '/auth/login',
-        payload: { email: PASSKEY_EMAIL, password },
-      });
-    const correct = await login(E2E_PASSWORD);
-    const wrong = await login('Wrong-Horse-Battery-Staple-42!');
-
-    expect(correct.statusCode).toBe(401);
-    expect(wrong.statusCode).toBe(401);
-    // The problem document, without its `trace_id`, the one member that differs per request.
-    const problem = (response: LightMyRequestResponse) => {
-      const { trace_id: traceId, ...rest } = response.json() as Record<string, unknown>;
-      expect(typeof traceId).toBe('string');
-      return rest;
-    };
-    expect(problem(correct)).toEqual(problem(wrong));
   });
 });

@@ -75,12 +75,7 @@ const SAFARI_ON_IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 
 /** The variables this suite sets beyond the harness's, removed when it ends. */
-const SUITE_KEYS = [
-  'REGISTRATION_RATE_LIMIT',
-  'VERIFICATION_RATE_LIMIT',
-  'TRUST_PROXY',
-  'DEVICE_LOCATION_DB_PATH',
-];
+const SUITE_KEYS = ['TRUST_PROXY', 'DEVICE_LOCATION_DB_PATH'];
 
 const AUTHORIZE_REQUEST = {
   response_type: 'code' as const,
@@ -297,9 +292,6 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
         // The browsers come through the loopback hop, each with its address.
         TRUST_PROXY: 'loopback',
         DEVICE_LOCATION_DB_PATH: locationDb,
-        // Sized for humans; a test registers several accounts from one address.
-        REGISTRATION_RATE_LIMIT: '1000',
-        VERIFICATION_RATE_LIMIT: '1000',
       },
       { routes: startRoute }
     );

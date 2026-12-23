@@ -1,7 +1,7 @@
 # The hand-written overlay of User, the users table: the identity anchor, which holds no credential and no address
 # (ADR-002). The entity and its fields are generated from the Drizzle schema (#563); an overlay only adds to them
-# (#564). This one adds the examples and the internal actions the password sign-in for tokens (core.sign-in-token)
-# invokes.
+# (#564). This one adds the examples and the internal actions on the row: the read of an account and the record of its
+# last sign-in. No flow draws either as an action yet.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -9,7 +9,7 @@ id: qauth
 entities:
   User:
     examples:
-      # an enabled user who has never signed in: the account /auth/register created and /auth/verify confirmed
+      # an enabled user who has never signed in: the account the hosted sign-up created
       - id: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
         realmId: 0199f99e-4a5b-7c6d-8e7f-8091a2b3c4d5
         enabled: true
@@ -42,7 +42,8 @@ entities:
 
 actions:
   User.findById:
-    # internal: invoked by core.sign-in-token, with no route and no actor policy
+    # internal: read by the auth server's admin and account routes, which no flow draws as this action, with no route
+    # and no actor policy
     source: libs/infra/db/src/lib/repositories/users.repository.ts:253
     body:
       type: object
@@ -53,11 +54,11 @@ actions:
     result: { returns: User }
     note: >-
       It answers no user, without querying, for an id that is not a UUID, and no user for an id with no row in the
-      realm, which includes a user of another realm (#489). The sign-in reads the row only after the password
-      checked out, for its enabled flag.
+      realm, which includes a user of another realm (#489).
 
   User.updateLastLogin:
-    # internal: invoked by core.sign-in-token, with no route and no actor policy
+    # internal: called by the record of a completed sign-in (helpers/sign-in-record.ts), which no flow draws as an
+    # action, with no route and no actor policy
     source: libs/infra/db/src/lib/repositories/users.repository.ts:323
     body:
       type: object
@@ -69,8 +70,8 @@ actions:
     refusals:
       NOT_FOUND:
         note: >-
-          the id is not a UUID, or names no row in the realm, as for a user deleted after the sign-in read it; the
-          sign-in answers it with the 404 NotFoundError declares
+          the id is not a UUID, or names no row in the realm, as for a user deleted while signing in; NotFoundError
+          declares a 404
         source: libs/infra/db/src/lib/repositories/users.repository.ts:340
     sideEffects:
       - 'the User gets lastLoginAt = now and updatedAt = now'

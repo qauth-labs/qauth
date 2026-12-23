@@ -261,8 +261,8 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
     let tokens: Tokens;
 
     beforeAll(async () => {
-      // Registration, verification, the developer's sign-in and the client all
-      // go through the proxy, to the api nodes (a POST to /auth/verify too).
+      // The sign-up, the developer's sign-in and the client all go through the
+      // proxy, which picks the web and api nodes.
       const proxy = deployment().proxy();
       account = await newVerifiedAccount(proxy, deployment().mailUrl());
       client = await createClient(proxy, await managementToken(proxy, account));

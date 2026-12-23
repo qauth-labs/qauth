@@ -6,7 +6,6 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -455,34 +454,6 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       expect.objectContaining({ revoked: true, revoked_reason: 'family_expired' }),
     ]);
     expect(await tokenFailureReasons(app)).toEqual(['refresh_family_expired']);
-  });
-
-  it('caps a /auth/login family at its start plus the limit, with no session end', async () => {
-    const app = server();
-    await setRealmLimit(app, 3600);
-    const email = 'first-party@example.test';
-    await registerPasswordAccount(app, email);
-
-    const login = await app.inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode).toBe(200);
-
-    const { rows } = await app.dbPool.query<RefreshRow>(
-      `SELECT family_created_at, family_session_expires_at, expires_at, revoked, revoked_reason
-       FROM refresh_tokens`
-    );
-    expect(rows).toEqual([
-      {
-        family_created_at: rows[0].family_created_at,
-        family_session_expires_at: null,
-        expires_at: String(Number(rows[0].family_created_at) + 60 * MINUTE),
-        revoked: false,
-        revoked_reason: null,
-      },
-    ]);
   });
 
   describe('a browser-based client’s family ends with its first token (RFC 10017 §6.3.2.3, #928)', () => {

@@ -10,6 +10,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  developerPortalToken,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
@@ -52,8 +53,6 @@ import { softPasskey } from '../testing/soft-passkey';
  */
 
 const RP_ID = 'auth.example.com';
-const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
-const DEVELOPER_SCOPES = 'qauth:developer:read qauth:developer:write';
 const REFUSED = 'urn:qauth:event:user.agent_ownership_refused:v1-rc.0';
 const UPSTREAM_TYPE = 'oidc_corp';
 const UPSTREAM_ISSUER = 'https://idp.example.com';
@@ -84,9 +83,7 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
       // seeds the default realm's policy, and the rule never reads it.
       REQUIRE_VERIFIED_ACCOUNT: 'false',
       WEBAUTHN_ENABLED: 'true',
-      // A test registers several accounts and clients from one address.
-      REGISTRATION_RATE_LIMIT: '10000',
-      VERIFICATION_RATE_LIMIT: '10000',
+      // A test registers several clients from one address.
       REGISTER_CLIENT_RATE_LIMIT: '10000',
     });
   }, 240_000);
@@ -120,41 +117,17 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
     return `owner-${++accounts}-${Date.now()}@example.com`;
   }
 
-  /** The token `/auth/login` gives the developer portal. */
-  async function portalToken(email: string): Promise<string> {
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    return login.json<{ access_token: string }>().access_token;
-  }
-
-  /** The portal's token for an account with no password. */
-  async function developerToken(userId: string): Promise<string> {
-    return app().jwtUtils.signAccessToken(
-      { id: await realmId() },
-      { sub: userId, clientId: 'system', aud: DEVELOPER_AUDIENCE, scope: DEVELOPER_SCOPES }
-    );
+  /** The token the developer portal holds for an account. */
+  function developerToken(userId: string): Promise<string> {
+    return developerPortalToken(app(), userId);
   }
 
   /** A password account whose address was never confirmed. */
   async function unverifiedPasswordAccount(): Promise<{ userId: string; token: string }> {
-    const email = address();
-    const registered = await app().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email, password: E2E_PASSWORD },
+    const userId = await registerPasswordAccount(app(), address(), E2E_PASSWORD, {
+      emailVerified: false,
     });
-    expect(registered.statusCode, registered.body).toBe(202);
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      await realmId(),
-      'password',
-      email
-    );
-    if (!credential) throw new Error('registration left no password credential');
-    return { userId: credential.userId, token: await portalToken(email) };
+    return { userId, token: await developerToken(userId) };
   }
 
   /**
@@ -268,10 +241,9 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
 
   describe("Decision 8's table, row by row", () => {
     it('password: a verified owner once the mailbox code was entered', async () => {
-      const email = address();
-      const userId = await registerPasswordAccount(app(), email);
+      const userId = await registerPasswordAccount(app(), address());
 
-      const response = await registerClient(await portalToken(email));
+      const response = await registerClient(await developerToken(userId));
 
       expect(response.statusCode, response.body).toBe(201);
       expect(response.json<{ is_agent?: boolean }>().is_agent).toBe(true);

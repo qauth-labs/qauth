@@ -213,7 +213,7 @@ export default async function (fastify: FastifyInstance) {
         // OID4VP 1.0 uses (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
         // IP-scoped rate limit, in the shape every other unauthenticated surface
-        // in this app uses (/oauth/token, /oauth/register, /auth/login).
+        // in this app uses (/oauth/token, /oauth/register).
         // Mandatory here for the same reason the rejections are uniform: the
         // endpoint is unauthenticated by construction, so this cap is what bounds
         // how fast an anonymous caller can throw candidate `state` values — and

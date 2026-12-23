@@ -22,7 +22,9 @@
  *   ({@link SYSTEM_CLIENT_SIGN_IN_SCOPES}), the developer API's audience
  *   (#524), and a post-logout redirect URI on each callback's origin, the
  *   portal's sign-in page ({@link PORTAL_SIGNED_OUT_PATH}), where the realm's
- *   end-session endpoint sends the browser back.
+ *   end-session endpoint sends the browser back;
+ * - `hosted_flows` naming `register` ({@link SYSTEM_CLIENT_HOSTED_FLOWS}), so
+ *   the portal's "Create account" may start the realm's hosted sign-up (#711).
  *
  * It never changes the row's name, description, `enabled` or `suspended`, so
  * an operator's suspension survives a run. A row that the profile's CHECKs
@@ -36,6 +38,7 @@
 import {
   authorizationResponseParameterIn,
   DEVELOPER_API_AUDIENCE,
+  type HostedFlow,
   isLoopbackHost,
   redirectTarget,
 } from '@qauth-labs/shared-validation';
@@ -84,6 +87,14 @@ export const SYSTEM_CLIENT_SIGN_IN_SCOPES: readonly string[] = Object.freeze([
   'qauth:developer:read',
   'qauth:developer:write',
 ]);
+
+/**
+ * The hosted flows the portal may start beyond sign-in (#711): registration,
+ * with `prompt=create`. The realm decides whether anybody can sign up at all
+ * (`accounts.allowSignUp`, off by default); without this the authorization
+ * endpoint refuses the portal's request with `unauthorized_client`.
+ */
+export const SYSTEM_CLIENT_HOSTED_FLOWS: readonly HostedFlow[] = Object.freeze(['register']);
 
 /**
  * The portal's page a sign-out ends on (`apps/developer-portal`, its sign-in
@@ -217,12 +228,17 @@ export function webRedirectColumns(spec: {
 
 /**
  * The columns an operator-provisioned client owns: the {@link webRedirectColumns}
- * and, for a client that names them, its audience, scopes and post-logout
- * redirect URIs. Each run writes them all, and a row that holds them is left
+ * and, for a client that names them, its audience, scopes, post-logout
+ * redirect URIs and hosted flows. Each run writes them all, and a row that holds them is left
  * as it is.
  */
 export type OperatorClientColumns = ReturnType<typeof webRedirectColumns> &
-  Partial<Pick<typeof oauthClients.$inferInsert, 'audience' | 'scopes' | 'postLogoutRedirectUris'>>;
+  Partial<
+    Pick<
+      typeof oauthClients.$inferInsert,
+      'audience' | 'scopes' | 'postLogoutRedirectUris' | 'hostedFlows'
+    >
+  >;
 
 /** What a row the provisioner creates starts with, beside the columns it owns. */
 export interface OperatorClientCreation {
@@ -246,7 +262,8 @@ function refusalOf(row: {
  * The columns a run writes on the system client, from its spec: the
  * {@link webRedirectColumns}, and what the portal's redirect sign-in needs
  * (#710): its scopes, the developer API's audience, and the portal's sign-in
- * page on each callback's origin as a post-logout redirect URI.
+ * page on each callback's origin as a post-logout redirect URI; and the hosted
+ * sign-up it may start (#711).
  */
 export function systemClientColumns(spec: SystemClientSpec): OperatorClientColumns {
   const signedOut = [
@@ -257,6 +274,7 @@ export function systemClientColumns(spec: SystemClientSpec): OperatorClientColum
     postLogoutRedirectUris: signedOut,
     audience: [DEVELOPER_API_AUDIENCE],
     scopes: [...SYSTEM_CLIENT_SIGN_IN_SCOPES],
+    hostedFlows: [...SYSTEM_CLIENT_HOSTED_FLOWS],
   };
 }
 

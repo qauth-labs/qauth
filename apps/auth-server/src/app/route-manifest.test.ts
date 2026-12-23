@@ -52,7 +52,6 @@ const DECORATOR_PLUGINS: Readonly<Record<string, RolePlugin>> = {
   pkceUtils: 'pkce',
   providerRegistry: 'federation',
   emailService: 'email',
-  emailVerificationTokenUtils: 'email',
   sessionService: 'sessions',
   sessionEpochs: 'sessions',
   ssf: 'ssf',

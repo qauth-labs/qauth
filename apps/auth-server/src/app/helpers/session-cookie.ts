@@ -15,8 +15,8 @@ import { requestRealm } from './request-realm';
 
 /**
  * The auth server's signed cookies (ADR-019 Decision 3 and Decision 9, issue
- * #493): the session cookie, the login-CSRF cookie, the wallet-flow cookie
- * and the device cookie (#689).
+ * #493): the session cookie, the wallet-flow cookie and the device cookie
+ * (#689).
  *
  * ## Format
  *
@@ -31,11 +31,8 @@ import { requestRealm } from './request-realm';
  *   the payload, NUL-separated.
  *
  * The keys are the realm's `cookie_hmac` keys, which the signer hands the
- * `web` role (`getCookieSecrets`; see `cookie-keys.ts`). A process that does
- * not hold them, `api` at `/auth/logout` (#497), has the signer check a
- * session cookie's MAC instead ({@link verifySessionCookieAtSigner}). The MAC
- * input is the signer library's (`cookieMacInput`), so both checks are one
- * format. A new cookie is signed with
+ * `web` role (`getCookieSecrets`; see `cookie-keys.ts`). The MAC input is the
+ * signer library's (`cookieMacInput`). A new cookie is signed with
  * the realm's current key; one presented is verified with the key its `kid`
  * names, the current or the previous one, and the MAC is compared in constant
  * time. The cookie's name in the MAC keeps one cookie from passing for
@@ -316,54 +313,6 @@ export async function verifySessionCookie(
   return (await readSessionCookie(fastify, realmId, cookieValue))?.activeSessionId ?? null;
 }
 
-/** What {@link verifySessionCookieAtSigner} needs of the Fastify instance: its signer. */
-export interface CookieMacChecker {
-  readonly signer: Pick<FastifyInstance['signer'], 'verifyCookieMac'>;
-}
-
-/**
- * {@link verifySessionCookie} with the MAC checked by the signer
- * (`verifyCookieMac`, #497), for a process that does not hold the realm's
- * cookie keys: `api`, which serves `/auth/logout`, may not, as whoever holds
- * them can make a session cookie. The signer checks the MAC with the key the
- * `kid` names, the realm's current or previous one, in constant time, and
- * says only whether it holds.
- *
- * The value's shape is checked here first, so a value that cannot be a
- * cookie this realm signed makes no signer call. One of a key the signer
- * holds no more, or never held, is `null`, as here.
- *
- * @throws the signer's error when the signer cannot be reached
- */
-export async function verifySessionCookieAtSigner(
-  fastify: CookieMacChecker,
-  realmId: string,
-  cookieValue: string | undefined | null
-): Promise<string | null> {
-  return (await readSessionCookieAtSigner(fastify, realmId, cookieValue))?.activeSessionId ?? null;
-}
-
-/**
- * {@link verifySessionCookieAtSigner}, returning every session the cookie
- * lists (#548) rather than the active one alone.
- *
- * @throws the signer's error when the signer cannot be reached
- */
-export async function readSessionCookieAtSigner(
-  fastify: CookieMacChecker,
-  realmId: string,
-  cookieValue: string | undefined | null
-): Promise<SessionCookieContents | null> {
-  const parts = splitCookieValue(cookieValue);
-  if (parts === null) return null;
-  const valid = await fastify.signer.verifyCookieMac('local', {
-    realmId,
-    cookieName: SESSION_COOKIE_NAME,
-    ...parts,
-  });
-  return valid ? decodeSessionPayload(parts.payload) : null;
-}
-
 /**
  * The signed value of a session cookie that names `session` alone, signed
  * with the current cookie key of the session's realm.
@@ -608,44 +557,6 @@ export function csrfTokensEqual(a: string | undefined, b: string | undefined): b
 }
 
 /**
- * Cookie carrying the CSRF token of the emailed verification link's form
- * (`GET /auth/verify`, `POST /auth/verify/form`), the one form the auth server
- * still draws for a browser that may hold no session.
- *
- * There is no session to bind a token to, so it is a SIGNED double-submit
- * cookie: this `__Host-`-prefixed cookie holds the HMAC-signed CSRF token, and
- * the form's hidden field holds the same raw token. On POST the server verifies
- * the cookie signature (so an attacker who cannot read the victim's cookie
- * cannot forge a matching pair) and timing-compares the cookie token against
- * the submitted one, without any server-side state. The cookie keeps the name
- * of the sign-in form it was made for (#150), which the ceremony app replaced
- * (#709); it goes with link verification (#644).
- */
-export const LOGIN_CSRF_COOKIE_NAME = '__Host-qauth_login_csrf';
-
-/**
- * Emit the signed login-CSRF cookie for the realm. `Secure` follows the same
- * global default as the session cookie (`env.SESSION_COOKIE_SECURE`);
- * `__Host-` requires it in production. SameSite=Lax + HttpOnly mirror the
- * session cookie. The value is `<kid>.<token>.<mac>`, signed with the realm's
- * cookie key as the session cookie is.
- *
- * @throws the signer's error when the realm's cookie keys cannot be read
- */
-export async function setLoginCsrfCookie(
-  fastify: CookieKeyHolder,
-  reply: FastifyReply,
-  realmId: string,
-  token: string
-): Promise<void> {
-  const value = await signCookieValue(fastify, LOGIN_CSRF_COOKIE_NAME, realmId, token);
-  reply.header(
-    'Set-Cookie',
-    cookieHeader(LOGIN_CSRF_COOKIE_NAME, value, env.SESSION_COOKIE_TTL, env.SESSION_COOKIE_SECURE)
-  );
-}
-
-/**
  * Cookie that lets QAuth recognise a browser at its next sign-in (#689,
  * ADR-020 §3): it holds a random device id, signed with the realm's cookie
  * key as every cookie of this module is, so a value QAuth did not set never
@@ -799,7 +710,7 @@ function pruneWalletFlowBindings(bindings: readonly WalletFlowBinding[]): Wallet
 /**
  * Emit the signed wallet-flow binder cookie of the realm carrying `bindings`,
  * or clear it when none of them are still live. Attributes mirror the
- * login-CSRF cookie; `Max-Age` is the longest remaining flow lifetime rather
+ * session cookie; `Max-Age` is the longest remaining flow lifetime rather
  * than the session TTL, so the cookie cannot outlive every flow it binds.
  *
  * @throws the signer's error when the realm's cookie keys cannot be read
@@ -843,7 +754,7 @@ export function clearWalletFlowCookie(reply: FastifyReply): void {
 /**
  * Verify the signed wallet-flow cookie for the realm and return the bindings
  * it carries. Same `<kid>.<payload>.<mac>` scheme and timing-safe verification
- * as {@link verifyLoginCsrfCookie}, applied to the whole payload — so a
+ * as {@link readSessionCookie}, applied to the whole payload — so a
  * binding cannot be added, edited or reordered without the realm's cookie key.
  *
  * An absent, unsigned or tampered cookie yields an EMPTY list rather than a
@@ -914,20 +825,4 @@ export async function dropWalletFlowBinding(
     realmId,
     bindings.filter((binding) => binding.handle !== handle)
   );
-}
-
-/**
- * Verify the signed login-CSRF cookie value for the realm and return the
- * embedded token if the signature is valid, otherwise null. Same
- * `<kid>.<payload>.<mac>` scheme and timing-safe verification as the session
- * cookie ({@link readSessionCookie}).
- *
- * @throws the signer's error when the realm's cookie keys cannot be read
- */
-export function verifyLoginCsrfCookie(
-  fastify: CookieKeyHolder,
-  realmId: string,
-  cookieValue: string | undefined | null
-): Promise<string | null> {
-  return verifyCookieValue(fastify, LOGIN_CSRF_COOKIE_NAME, realmId, cookieValue);
 }

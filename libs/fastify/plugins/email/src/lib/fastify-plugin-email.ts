@@ -1,9 +1,5 @@
 import {
-  constantTimeCompare,
   createRealmMailService,
-  generateVerificationToken,
-  hashToken,
-  isValidTokenFormat,
   normalizeSmtpHost,
   type RealmEmailService,
 } from '@qauth-labs/server-email';
@@ -11,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 
 import packageJson from '../../package.json';
-import type { EmailPluginOptions, EmailVerificationTokenUtils } from '../types';
+import type { EmailPluginOptions } from '../types';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -20,14 +16,13 @@ declare module 'fastify' {
      * goes out through that realm's transport, from its sender.
      */
     emailService: RealmEmailService;
-    emailVerificationTokenUtils: EmailVerificationTokenUtils;
   }
 }
 
 /**
  * Fastify plugin for the email service. Decorates the instance with
  * `emailService`, the mail service of every realm (ADR-019 Decision 10,
- * #529), and `emailVerificationTokenUtils`.
+ * #529).
  *
  * Each realm's mail goes through the transport its policies select
  * (`mail.provider`: `mock`, `smtp` or `resend`), from the sender they name,
@@ -40,13 +35,15 @@ declare module 'fastify' {
  * ```typescript
  * await fastify.register(emailPlugin, {
  *   source: { read: (realmId) => readRealmMailPolicies(realmId) },
- *   serviceConfig: { verificationTokenExpiry: 86400 },
  * });
  *
- * // Use in routes; the link starts at the issuer of the account's realm
- * await fastify.emailService.sendVerificationEmail(realm.id, 'user@example.com', token, {
- *   baseUrl: 'https://auth.example.com',
- * });
+ * // Use in routes; every link starts at the issuer of the account's realm
+ * await fastify.emailService.sendEngineMail(
+ *   realm.id,
+ *   'user@example.com',
+ *   { template: 'password_changed' },
+ *   { baseUrl: 'https://auth.example.com' }
+ * );
  * ```
  */
 export const emailPlugin = fp<EmailPluginOptions>(
@@ -68,12 +65,6 @@ export const emailPlugin = fp<EmailPluginOptions>(
         },
       })
     );
-    fastify.decorate('emailVerificationTokenUtils', {
-      generateVerificationToken,
-      hashToken,
-      isValidTokenFormat,
-      constantTimeCompare,
-    });
 
     fastify.log.debug('Email plugin registered: each realm sends through its own transport');
   },

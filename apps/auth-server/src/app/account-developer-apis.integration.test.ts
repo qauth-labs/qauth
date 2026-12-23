@@ -13,8 +13,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  decodeJwtClaims,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -43,8 +42,8 @@ import {
  *   and is recorded; another user's consent as one that does not exist; and
  *   the consent routes it replaced, gone;
  * - the system client of a fresh database, and of an older one at boot,
- *   with the developer audience; the token `/auth/login` mints carrying it
- *   and both developer scopes (#933);
+ *   with the developer audience, and the portal's token taken on both paths
+ *   (the sign-in that mints it is `developer-portal-sign-in`'s);
  * - a developer-audience token with only the read scope refused on every
  *   write operation and admitted on every read (#933);
  * - the developer portal's own server code (`auth-server-client.ts`) end to
@@ -120,9 +119,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
     environment = {
       ...baseEnvironment(infra, jwt),
       JWT_ISSUER: origin,
-      // Every case registers and signs in its own developers, and creates
-      // clients, from one address.
-      REGISTRATION_RATE_LIMIT: '10000',
+      // Every case creates its own clients from one address.
       REGISTER_CLIENT_RATE_LIMIT: '10000',
     };
     booted = await bootAuthServer(environment);
@@ -156,21 +153,15 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
   interface Developer {
     readonly email: string;
     readonly userId: string;
-    /** The token `/auth/login` gives the developer portal. */
+    /** The access token the developer portal holds for the account. */
     readonly token: string;
   }
 
-  /** A verified account, signed in through `/auth/login` as the portal signs in. */
+  /** A verified account, with the developer portal's token for it. */
   async function developer(): Promise<Developer> {
     const email = `dev-${++accounts}-${Date.now()}@example.com`;
     const userId = await registerPasswordAccount(app(), email);
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    return { email, userId, token: login.json<{ access_token: string }>().access_token };
+    return { email, userId, token: await developerPortalToken(app(), userId) };
   }
 
   /** A token for the account API, as the account console's backend holds it. */
@@ -262,28 +253,23 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
   }
 
   describe('the system client and the portal token', () => {
-    it('creates the system client of a fresh database with the developer audience, and mints it', async () => {
+    it('takes the portal token on both paths, and creates the system client of a fresh database with the developer audience', async () => {
       const dev = await developer();
 
+      // The developer family's guard admits it, and so does the deprecated
+      // path's, which creates the system client when no operator has.
+      expect((await call('GET', `${DEVELOPER}/clients`, dev.token)).statusCode).toBe(200);
+      expect((await call('GET', '/api/clients', dev.token)).statusCode).toBe(200);
       const { rows } = await app().dbPool.query<{ audience: string[] | null }>(
         `SELECT audience FROM oauth_clients WHERE client_id = 'system'`
       );
       expect(rows).toEqual([{ audience: [DEVELOPER_AUDIENCE] }]);
-      expect(decodeJwtClaims(dev.token)).toMatchObject({
-        aud: DEVELOPER_AUDIENCE,
-        client_id: 'system',
-        sub: dev.userId,
-        // Both developer scopes, so the portal reads and writes (#933).
-        scope: `${DEVELOPER_READ} ${DEVELOPER_WRITE}`,
-      });
-      // The developer family's guard admits it, and so does the deprecated
-      // path's.
-      expect((await call('GET', `${DEVELOPER}/clients`, dev.token)).statusCode).toBe(200);
-      expect((await call('GET', '/api/clients', dev.token)).statusCode).toBe(200);
     });
 
     it("gives every realm's system client without it the developer audience when a node boots", async () => {
-      await developer();
+      // The first management call creates the default realm's system client.
+      const dev = await developer();
+      expect((await call('GET', '/api/clients', dev.token)).statusCode).toBe(200);
       // A second realm's system client, as a release before #524 created it.
       const { realm: beta } = await app().repositories.realms.createWithPrimaryHost(
         { name: 'beta', issuer: 'https://beta.example.com', enabled: true },
@@ -318,7 +304,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       }
     });
 
-    it("refuses a portal token minted before #524, whose audience was the system client's id, but at sign-out", async () => {
+    it("refuses a portal token minted before #524, whose audience was the system client's id", async () => {
       const dev = await developer();
       const legacy = await app().jwtUtils.signAccessToken(
         { id: await realmId() },
@@ -328,10 +314,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       for (const url of ['/api/clients', `${DEVELOPER}/clients`]) {
         expect((await call('GET', url, legacy)).statusCode, url).toBe(401);
       }
-      // Sign-out still takes a live one for this release (the rolling-upgrade
-      // grace; remove it in the next release).
-      const logout = await call('POST', '/auth/logout', legacy);
-      expect(logout.statusCode).toBe(200);
     });
 
     it('no longer takes the portal token as a sign-in at /oauth/authorize', async () => {

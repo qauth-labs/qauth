@@ -34,11 +34,10 @@ export interface WireConfig {
   readonly ssfTransmitter: boolean;
   /**
    * The HTTP API of the mail sink the target delivers to
-   * (`QAUTH_WIRE_MAIL_URL`, a Mailpit instance), or undefined. When set, every
-   * account the suite signs in is verified first, the way a person verifies
-   * it: the token from the mail, then `POST /auth/verify`. Leave it unset only
-   * for a target that signs in unverified accounts
-   * (`REQUIRE_VERIFIED_ACCOUNT=false`).
+   * (`QAUTH_WIRE_MAIL_URL`, a Mailpit instance), or undefined. The suite signs
+   * its account up on the hosted steps, which mail a code to the address, and
+   * reads the code there. Without it the run has no account, and every test
+   * that signs in fails and says so.
    */
   readonly mailUrl: string | undefined;
 }

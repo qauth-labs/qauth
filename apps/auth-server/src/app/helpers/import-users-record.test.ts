@@ -142,6 +142,7 @@ describe('parseImportRecord (#648)', () => {
   it.each<[string, Record<string, unknown>, string[]]>([
     ['no address', { email: undefined }, ['email']],
     ['an address that is none', { email: 'ada' }, ['email']],
+    ['an address too long', { email: `ada@${'example.'.repeat(31)}com` }, ['email']],
     // The verified state of an account is never guessed.
     ['no word on the proof', { identity_proved: undefined }, ['identity_proved']],
     ['a proof that is no boolean', { identity_proved: 'true' }, ['identity_proved']],

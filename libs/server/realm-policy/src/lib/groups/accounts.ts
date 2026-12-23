@@ -63,7 +63,7 @@ export const ACCOUNTS_POLICY_GROUP = {
     environmentBound: false,
     doc: {
       summary:
-        "Whether the legacy login route (`POST /auth/login`) refuses an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says.",
+        'Whether a sign-in verifies an unverified account before it completes: it mails a code after the password, and refuses the account with the answer a wrong password gets where no mail can reach it; with this off, the account signs in unverified.',
       link: groupDocsLink('accounts'),
     },
   }),
@@ -77,7 +77,7 @@ export const ACCOUNTS_POLICY_GROUP = {
     environmentBound: false,
     doc: {
       summary:
-        'Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`), or through the legacy `POST /auth/register` (since 0.2.1; it answers 403 while this is off).',
+        'Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`).',
       link: groupDocsLink('accounts'),
     },
   }),

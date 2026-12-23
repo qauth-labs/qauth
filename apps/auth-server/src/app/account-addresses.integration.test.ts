@@ -7,13 +7,16 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  CookieJar,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  type InteractionAnswerResult,
+  interactionIdOf,
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
@@ -52,8 +55,6 @@ const CONFIRM = `${contract.ACCOUNT_API_PREFIX}/address-change/confirm`;
 const SIGN_IN_METHODS = `${contract.ACCOUNT_API_PREFIX}/sign-in-methods`;
 const IDENTIFIER_CHANGED = 'urn:qauth:event:user.identifier_changed:v1-rc.0';
 const REFUSED = 'urn:qauth:event:request.account_operation_refused:v1-rc.0';
-/** The variables this suite sets beyond the harness's, removed when it ends. */
-const SUITE_KEYS = ['REGISTRATION_RATE_LIMIT', 'VERIFICATION_RATE_LIMIT'];
 
 /** A passkey's `credential_data`, as an enrolment stores it. */
 function passkeyData(n: number): Record<string, unknown> {
@@ -95,9 +96,6 @@ describe('the account API’s addresses and their change (#690, real containers)
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      // Each case registers its own accounts from one address.
-      REGISTRATION_RATE_LIMIT: '10000',
-      VERIFICATION_RATE_LIMIT: '10000',
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
@@ -110,7 +108,6 @@ describe('the account API’s addresses and their change (#690, real containers)
   afterAll(async () => {
     await booted?.close();
     await infra?.teardown();
-    for (const key of SUITE_KEYS) delete process.env[key];
   });
 
   beforeEach(async (ctx) => {
@@ -293,14 +290,15 @@ describe('the account API’s addresses and their change (#690, real containers)
     );
   }
 
-  /** Whether the legacy password sign-in takes `email` with the account's password. */
+  /** Whether the hosted sign-in takes `email` with the account's password. */
   async function signsIn(email: string): Promise<boolean> {
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    return login.statusCode === 200;
+    const jar = new CookieJar();
+    const opened = await app().inject({ method: 'GET', url: '/device' });
+    jar.absorb(opened.headers['set-cookie']);
+    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+    const answered = await answerPasswordSignIn(app(), browser, email);
+    expect(answered.statusCode, answered.body).toBe(200);
+    return answered.json<InteractionAnswerResult>().result === 'redirect';
   }
 
   // ── The read ───────────────────────────────────────────────────────────

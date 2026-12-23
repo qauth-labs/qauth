@@ -269,11 +269,11 @@ migration runner, and every run provisions it once the migrations are applied:
 - The runner rewrites only the authentication method, the keys, the redirect
   URI, the `authorization_code` and `refresh_token` grants, PKCE, the profile,
   and what the portal's sign-in needs: the sign-out page, the developer API's
-  audience and the portal's scopes. The row keeps its id, name and an
-  operator's suspension. Its audience becomes the developer API's alone: the
-  one the portal's tokens carried before, so those stay valid, while any other
-  audience an operator gave the row is dropped. A second run with the same
-  values changes nothing.
+  audience, the portal's scopes and the hosted sign-up (`hosted_flows` naming
+  `register`). The row keeps its id, name and an operator's suspension. Its
+  audience becomes the developer API's alone: the one the portal's tokens
+  carried before, so those stay valid, while any other audience an operator gave
+  the row is dropped. A second run with the same values changes nothing.
 - A new deployment has no realm yet when the runner first runs: the auth server
   creates it at its first boot. The runner reports that and still exits `0`;
   run it once more after that boot, or provision through the seed manifest's
@@ -286,7 +286,10 @@ migration runner, and every run provisions it once the migrations are applied:
 The runner also gives the system client the portal's sign-out page,
 `<origin>/login` of each callback's origin, the developer API's audience
 (`urn:qauth:aud:developer:v1-rc.0`) and the scopes the portal signs in with
-(`openid`, `email`, `qauth:developer:read`, `qauth:developer:write`).
+(`openid`, `email`, `qauth:developer:read`, `qauth:developer:write`). It sets
+`hosted_flows` to `["register"]`, so the portal's "Create account" may start the
+realm's [hosted sign-up](#clients-that-may-start-a-registration-hosted_flows)
+while the realm allows sign-up.
 
 The portal signs in as the system client only once it is provisioned and the
 portal has its sign-in settings (see [Developer Portal](#developer-portal-1)
@@ -438,9 +441,10 @@ forms post to the origin of the page.
 
 ### Developer Portal
 
-The TanStack Start web UI for user registration, email verification, login, and
-OAuth consent management. It renders server-side and calls the auth-server only
-from its server functions — tokens never reach the browser.
+The TanStack Start web UI where a developer manages OAuth clients and consents.
+Sign-in and sign-up happen on the realm's hosted pages. It renders server-side
+and calls the auth-server only from its server functions — tokens never reach
+the browser.
 
 - **Port**: 3001 (mapped to host)
 - **Health Check**: a raw TCP connect check on port 3001
@@ -474,9 +478,10 @@ separate `pnpm deploy` step is needed (`apps/developer-portal/Dockerfile`).
 
 Open the portal at `http://localhost:3001` once the stack is up. Without its
 sign-in settings it starts with sign-in not set up (see Environment
-Variables). A developer who signs up there can sign in only after confirming
-the address from the emailed link, so the stack needs a mail provider that
-delivers (see the note under Environment Variables).
+Variables). Its sign-in page links to the realm's hosted sign-up while the realm
+allows sign-up (`accounts.allowSignUp`, off by default). A sign-up needs the
+code mailed to the address, so the stack needs a mail provider that delivers
+(see the note under Environment Variables).
 
 ## Common Operations
 
@@ -576,21 +581,21 @@ See `.env.docker.example` for all available variables. Key variables:
 | `JWT_ISSUER`                   | No       | JWT issuer URL (default: http://localhost:3000). At first boot it becomes the default realm's permanent issuer; a later boot with another value refuses to start |
 | `DEFAULT_REALM_ENDPOINT_HOSTS` | No       | Names server-side callers reach the auth-server by (default: `auth-server`, the developer portal's)                                                              |
 | `EMAIL_PROVIDER`               | No       | Email provider of a new realm: mock, resend, smtp (default: mock); the realm row decides afterwards                                                              |
-| `REQUIRE_VERIFIED_ACCOUNT`     | No       | Refuse password login until the account is verified (`true`), in a new realm; the realm row decides afterwards                                                   |
+| `REQUIRE_VERIFIED_ACCOUNT`     | No       | Ask an unverified account for a mailed code before its sign-in completes (`true`), in a new realm; the realm row decides afterwards                              |
 | `NODE_ENV`                     | No       | `production` (default) or `development` for dev                                                                                                                  |
 | `LOG_LEVEL`                    | No       | `info` (default); use `debug` for development                                                                                                                    |
 
-> **The `mock` email provider delivers nothing, and a new account cannot sign in
-> until its address is verified.** `REQUIRE_VERIFIED_ACCOUNT` defaults to `true`
-> since 2026-10-19: with it off, registering an address and then logging in
-> with the chosen password would tell a free address from a registered one. A
-> stack on `EMAIL_PROVIDER=mock` therefore cannot complete a sign-up. Point
-> `smtp` at a real server or a local mail catcher. For a throwaway local trial
-> only, `REQUIRE_VERIFIED_ACCOUNT=false` in `.env` before the first start lets
-> unverified accounts sign in, and gives that answer back. It seeds the default
-> realm's `accounts.requireVerifiedAccount` when the realm is created: on a stack
-> that already started once, the realm keeps its stored value, so remove the
-> volumes (`docker-compose down -v`, which deletes all data) to start over with it.
+> **The `mock` email provider delivers nothing, and a sign-up needs the code
+> mailed to its address.** The hosted pages create an account only once that
+> code is entered, whatever `REQUIRE_VERIFIED_ACCOUNT` says, so a stack on
+> `EMAIL_PROVIDER=mock` cannot complete a sign-up. Point `smtp` at a real
+> server or a local mail catcher. `REQUIRE_VERIFIED_ACCOUNT` (`true` by
+> default) is about an account that exists and is not verified yet, such as
+> one an earlier release registered: with it on, its sign-in asks for a mailed
+> code too. It seeds the default realm's `accounts.requireVerifiedAccount`
+> when the realm is created: on a stack that already started once, the realm
+> keeps its stored value, so remove the volumes (`docker-compose down -v`,
+> which deletes all data) to start over with it.
 
 #### Developer Portal
 
@@ -1070,7 +1075,8 @@ Registration is off unless two operators' switches both allow it:
 
 - A client cannot set its own list. Dynamic registration, `POST /api/clients`
   and a CIMD document never write `hosted_flows`, so no client can turn on its
-  own sign-up. A client with no list, or an empty one, starts no registration.
+  own sign-up. The developer portal's client gets `register` when it is
+  provisioned. A client with no list, or an empty one, starts no registration.
 - `hosted_flows` needs the `authorization_code` grant: a registration ends in
   an authorization code.
 - The seed skips a client that already exists. `--sync` and `--rotate` write the
@@ -1133,8 +1139,7 @@ Its entry in the `db:seed-oauth-clients` manifest:
 - `management_api_access: true` lets the routes `assertManagementToken`
   guards take the client's tokens as well: the deprecated `/api/clients`, and
   the developer a dynamic registration is attributed
-  to. Left out or `false`, they refuse its tokens. `POST /auth/logout` takes
-  only the system client's tokens either way.
+  to. Left out or `false`, they refuse its tokens.
 - Every other check stays: the token's only audience is the developer API's
   (`urn:qauth:aud:developer:v1-rc.0`), it carries no `act` claim (a delegated
   token of token exchange is refused), its user is enabled, and the client is
@@ -1399,54 +1404,51 @@ This Docker setup is designed for **local development**. For production:
 3. **Use managed Redis** (ElastiCache, Memorystore) for high availability
 4. **Add reverse proxy** (nginx, Traefik) with TLS termination, and set
    `TRUST_PROXY` to the addresses allowed to report the client address. Every
-   per-IP rate limit and the failed-login lockout key on the client address.
-   With a proxy that `TRUST_PROXY` does not name, the auth-server sees every request as coming from the
-   proxy, so all users share one bucket and one caller can lock everyone out.
-   The developer portal counts as a proxy too: it forwards one address, the
-   client of the connection it is serving. List only the addresses of the
-   proxies in front of the auth-server and of the developer portal, never a
-   range that clients can connect from. A broad private range such as
-   `uniquelocal`, or the whole Docker network, also covers the bridge gateway,
-   which host-local and published-port clients appear from. In this Compose
-   stack the portal has a fixed address, `172.30.80.10`, and the `realm-origin`
-   service has `172.30.80.30`, the default. Name the portal and the proxy in
-   front of the auth-server, such as `TRUST_PROXY=172.30.80.10,172.30.80.20`. `TRUST_PROXY=true` and hop counts are rejected,
-   because they would let any caller choose its own address.
-   With a TLS proxy in front of the portal, set `PORTAL_TRUST_PROXY` on the
-   portal to that proxy's address, so the portal forwards each visitor's
-   address rather than the proxy's, and set `TRUST_PROXY` on the auth-server to
-   the portal's fixed address, plus the proxy's if the auth-server is behind it
-   too. Every reverse proxy named in `PORTAL_TRUST_PROXY` or `TRUST_PROXY` must
-   append the address it accepted the connection from to `X-Forwarded-For`
-   (for example, nginx:
-   `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), so the
-   last entry is always one it wrote; the portal sets the header itself. The
-   first hop, the proxy clients connect to, may instead replace the header
-   with that address, as the reference configuration does; a proxy behind
-   another trusted hop must append. Use
-   single addresses in both, never a client range; on the Compose network,
-   give the proxy a fixed address below `<prefix>.128`, such as
-   `172.30.80.20`. If `172.30.80.0/24` overlaps a network on your host, set
-   `QAUTH_NETWORK_PREFIX` to the first three octets of a free `/24`; the
-   portal is then `<prefix>.10`.
-   The proxy must also pass the host the client asked for. The auth-server
-   answers a request only on the realm host, the host of `JWT_ISSUER`, and on
-   the names in `DEFAULT_REALM_ENDPOINT_HOSTS`; any other host gets
-   `421 Misdirected Request`, and only `/health` and `/ready` answer on every
-   host. Keep
-   the client's `Host` header (nginx: `proxy_set_header Host $host;`), or send
-   it as `X-Forwarded-Host` from an address listed in `TRUST_PROXY`; from any
-   other address that header is ignored. A proxy listed in `TRUST_PROXY` must
-   set `X-Forwarded-Host` itself or remove it (nginx:
-   `proxy_set_header X-Forwarded-Host $host;`), because the auth-server
-   believes the value it forwards, and one passed through from the client
-   would let the client pick the realm. An endpoint host answers the API
-   routes only: the sign-in pages, `/oauth/authorize` and `/consents` answer
-   421 there. [Run QAuth behind a reverse proxy](/operate/reverse-proxy/) lists
+   per-IP rate limit, the sign-in's round limits among them, keys on the client
+   address. With a proxy that `TRUST_PROXY` does not name, the auth-server sees
+   every request as coming from the proxy, so all users share one bucket and one
+   caller can lock everyone out. The developer portal counts as a proxy too: it
+   forwards one address, the client of the connection it is serving. List only
+   the addresses of the proxies in front of the auth-server and of the developer
+   portal, never a range that clients can connect from. A broad private range
+   such as `uniquelocal`, or the whole Docker network, also covers the bridge
+   gateway, which host-local and published-port clients appear from. In this
+   Compose stack the portal has a fixed address, `172.30.80.10`, and the
+   `realm-origin` service has `172.30.80.30`, the default. Name the portal and
+   the proxy in front of the auth-server, such as
+   `TRUST_PROXY=172.30.80.10,172.30.80.20`. `TRUST_PROXY=true` and hop counts
+   are rejected, because they would let any caller choose its own address. With
+   a TLS proxy in front of the portal, set `PORTAL_TRUST_PROXY` on the portal to
+   that proxy's address, so the portal forwards each visitor's address rather
+   than the proxy's, and set `TRUST_PROXY` on the auth-server to the portal's
+   fixed address, plus the proxy's if the auth-server is behind it too. Every
+   reverse proxy named in `PORTAL_TRUST_PROXY` or `TRUST_PROXY` must append the
+   address it accepted the connection from to `X-Forwarded-For` (for example,
+   nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), so
+   the last entry is always one it wrote; the portal sets the header itself. The
+   first hop, the proxy clients connect to, may instead replace the header with
+   that address, as the reference configuration does; a proxy behind another
+   trusted hop must append. Use single addresses in both, never a client range;
+   on the Compose network, give the proxy a fixed address below `<prefix>.128`,
+   such as `172.30.80.20`. If `172.30.80.0/24` overlaps a network on your host,
+   set `QAUTH_NETWORK_PREFIX` to the first three octets of a free `/24`; the
+   portal is then `<prefix>.10`. The proxy must also pass the host the client
+   asked for. The auth-server answers a request only on the realm host, the host
+   of `JWT_ISSUER`, and on the names in `DEFAULT_REALM_ENDPOINT_HOSTS`; any
+   other host gets `421 Misdirected Request`, and only `/health` and `/ready`
+   answer on every host. Keep the client's `Host` header (nginx:
+   `proxy_set_header Host $host;`), or send it as `X-Forwarded-Host` from an
+   address listed in `TRUST_PROXY`; from any other address that header is
+   ignored. A proxy listed in `TRUST_PROXY` must set `X-Forwarded-Host` itself
+   or remove it (nginx: `proxy_set_header X-Forwarded-Host $host;`), because the
+   auth-server believes the value it forwards, and one passed through from the
+   client would let the client pick the realm. An endpoint host answers the API
+   routes only: the sign-in pages, `/oauth/authorize` and `/consents` answer 421
+   there. [Run QAuth behind a reverse proxy](/operate/reverse-proxy/) lists
    every rule the proxy follows, and the reference nginx configuration that
    implements them, which `docker-compose.yml` runs as the `proxy` service
-   (`docker compose --profile proxy up -d`,
-   [With Docker Compose](/operate/reverse-proxy/#with-docker-compose)).
+   (`docker compose --profile proxy up -d`, [With Docker
+   Compose](/operate/reverse-proxy/#with-docker-compose)).
 5. **Configure resource limits** in Docker/Kubernetes. `docker-compose.yml`
    caps the auth-server at 1 GiB and the developer portal at 512 MiB and
    restarts both after a crash (`restart: unless-stopped`); size the limits to

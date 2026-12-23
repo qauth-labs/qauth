@@ -1,6 +1,7 @@
 # The hand-written overlay of AuthorizationCode, the authorization_codes table. The entity and its fields are generated
 # from the Drizzle schema (#563); an overlay only adds to them (#564). This one marks the code a credential, and adds the
-# examples and the internal actions core.logout-token, core.authorization, core.consent and core.token invoke.
+# examples, the internal actions core.authorization, core.consent and core.token invoke, and the sweep of a user's
+# unredeemed codes.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -70,7 +71,8 @@ entities:
 
 actions:
   AuthorizationCode.invalidateForUser:
-    # internal: invoked by core.logout-token, with no route and no actor policy
+    # internal: called by the account API's sign-out everywhere, the password and address changes and the admin routes,
+    # which no flow draws as an action, with no route and no actor policy
     source: libs/infra/db/src/lib/repositories/authorization-codes.repository.ts:154
     body:
       type: object

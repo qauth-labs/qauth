@@ -143,7 +143,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
-        // Each test registers its accounts through POST /auth/register.
+        // Several registrations start from one address.
         REGISTRATION_RATE_LIMIT: '10000',
       },
       { routes: spendRoute }

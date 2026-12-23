@@ -104,8 +104,7 @@ export interface CookieKeyRingOptions {
  * server; the signer service (#497) takes the caller's role from its client
  * certificate instead, and hands the cookie keys to `web` only: on any other
  * process without the signer a read answers 503. What `api` needs of them it
- * gets without them: the digests' derived keys (`cookie-derived-keys.ts`) and
- * a session cookie checked by the signer (`verifySessionCookieAtSigner`).
+ * gets without them: the digests' derived keys (`cookie-derived-keys.ts`).
  */
 const SIGNER_CALLER = 'local';
 

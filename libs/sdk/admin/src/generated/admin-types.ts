@@ -473,9 +473,9 @@ export interface AdminRealmPolicyPatchInput {
     idleTimeoutSeconds?: unknown;
   };
   accounts?: {
-    /** Whether the legacy login route (`POST /auth/login`) refuses an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether a sign-in verifies an unverified account before it completes: it mails a code after the password, and refuses the account with the answer a wrong password gets where no mail can reach it; with this off, the account signs in unverified. null gives it its default; the merged value is checked against the policy schema (422). */
     requireVerifiedAccount?: unknown;
-    /** Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`), or through the legacy `POST /auth/register` (since 0.2.1; it answers 403 while this is off). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`). null gives it its default; the merged value is checked against the policy schema (422). */
     allowSignUp?: unknown;
     /** Whether a person may change the address their account signs in with through the account API, after a fresh sign-in and a code mailed to the new address; off, only an admin changes it, and a contact address stays the person's to change. null gives it its default; the merged value is checked against the policy schema (422). */
     allowIdentifierChange?: unknown;
@@ -487,7 +487,7 @@ export interface AdminRealmPolicyPatchInput {
   signIn?: {
     /** The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered. null gives it its default; the merged value is checked against the policy schema (422). */
     methods?: unknown;
-    /** Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` refuses the password of an account it asks one of. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round. null gives it its default; the merged value is checked against the policy schema (422). */
     mfa?: unknown;
     /** Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first. null gives it its default; the merged value is checked against the policy schema (422). */
     passkeyFirst?: unknown;
@@ -505,17 +505,17 @@ export interface AdminRealmPolicyPatchInput {
     breachListSource?: unknown;
   };
   bruteForce?: {
-    /** Whether repeated failed password checks for one identifier lock it out for a while at `POST /auth/login` and at the email verification; the browser sign-in is not under this lock, and always counts failures on the per-account failure ladder instead. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Has no effect now, because the lockout it switched ran on the removed password routes alone; every sign-in counts failures on the per-account failure ladder, whatever this says. null gives it its default; the merged value is checked against the policy schema (422). */
     enabled?: unknown;
-    /** How many failed sign-ins within the window lock an identifier out, at most 100 (the floor). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Has no effect now, as `bruteForce.enabled` says: how many failed sign-ins within the window locked an identifier out, at most 100 (the floor). null gives it its default; the merged value is checked against the policy schema (422). */
     maxAttempts?: unknown;
-    /** The window, in seconds, over which failed sign-ins are counted, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Has no effect now, as `bruteForce.enabled` says: the window, in seconds, over which failed sign-ins were counted, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
     windowSeconds?: unknown;
-    /** How long, in seconds, a locked-out identifier is refused before any password check, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Has no effect now, as `bruteForce.enabled` says: how long, in seconds, a locked-out identifier was refused, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
     lockoutSeconds?: unknown;
   };
   botChallenge?: {
-    /** Whether every `prompt=create` registration passes the bot challenge before its address is asked for, whatever the client; it then needs JavaScript, a client that cannot serve the challenge cannot register, and the legacy `POST /auth/register` ignores it. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Whether every `prompt=create` registration passes the bot challenge before its address is asked for, whatever the client; it then needs JavaScript, and a client that cannot serve the challenge cannot register. null gives it its default; the merged value is checked against the policy schema (422). */
     requiredAtSignUp?: unknown;
     /** How many leading zero bits the built-in proof of work asks for; each one doubles the work of the page that solves it, and 18 takes a browser a second or two. null gives it its default; the merged value is checked against the policy schema (422). */
     difficulty?: unknown;
@@ -581,9 +581,9 @@ export interface AdminRealmPolicyPatchInput {
       /** Whether mail.resend.apiKey is set, as the representation shows it; it sets and clears nothing. */
       apiKeySet?: boolean;
     };
-    /** How long a verification link is valid, in seconds, at least one hour. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Has no effect now, because the server mails no verification link and a sign-in proves an address with an emailed code; it set how long a link was valid, in seconds, at least one hour. null gives it its default; the merged value is checked against the policy schema (422). */
     verificationTokenExpirySeconds?: unknown;
-    /** Whether sending a new verification link makes the earlier ones invalid, so only the latest works. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** Has no effect now, because the server mails no verification link; it set whether a new link made the earlier ones invalid. null gives it its default; the merged value is checked against the policy schema (422). */
     invalidateExistingTokensOnResend?: unknown;
   };
   posture?: {

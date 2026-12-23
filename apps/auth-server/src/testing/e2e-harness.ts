@@ -1,6 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import type { DeliveryRoute } from '@qauth-labs/fastify-plugin-event-delivery';
+import {
+  buildPasswordCredentialData,
+  EMAIL_ATTR_KEY,
+  PASSWORD_PROVIDER_TYPE,
+  SELF_REPORTED_SOURCE,
+} from '@qauth-labs/fastify-plugin-federation';
 import { bootRealmKeysWithKekEnv } from '@qauth-labs/fastify-plugin-signer';
 import {
   prepublishRealmTokenKeys,
@@ -29,6 +35,11 @@ import {
   startRedisContainer,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
+import {
+  normalizeEmail,
+  normalizePassword,
+  PASSWORD_NORMALIZATION_NFC,
+} from '@qauth-labs/shared-validation';
 import Fastify, {
   type FastifyInstance,
   type InjectOptions,
@@ -356,9 +367,9 @@ export function baseEnvironment(infra: E2eInfrastructure, jwt: PemKeyPair): Reco
     LOGIN_RATE_LIMIT: '10000',
     OID4VP_RESPONSE_RATE_LIMIT: '10000',
     RATE_LIMIT_MAX: '10000',
-    // Sign-up open (`accounts.allowSignUp`, off by default): most suites make
-    // their accounts through `POST /auth/register`, which the switch closes
-    // too. A suite about a closed realm sets `ALLOW_SIGN_UP: 'false'`.
+    // Sign-up open (`accounts.allowSignUp`, off by default), for the suites
+    // that register at the hosted flow. A suite about a closed realm sets
+    // `ALLOW_SIGN_UP: 'false'`.
     ALLOW_SIGN_UP: 'true',
   };
 }
@@ -1338,83 +1349,95 @@ async function resultOf(
   return progressOf(app, browser, answered);
 }
 
-/** The password every E2E password account is registered with. */
+/** The password every E2E password account is created with. */
 export const E2E_PASSWORD = 'Correct-Horse-Battery-Staple-42!';
 
+/** The realm a harness account belongs to: that of `host`, or the default realm. */
+async function harnessRealmId(app: FastifyInstance, host: string | undefined): Promise<string> {
+  const realm =
+    host === undefined
+      ? await app.repositories.realms.findByName(E2E_REALM_NAME)
+      : (await app.repositories.realms.findByHost(host))?.realm;
+  if (!realm) throw new Error(`no realm at ${host ?? E2E_REALM_NAME}`);
+  return realm.id;
+}
+
 /**
- * Register a password account through the real `POST /auth/register` route and
- * verify it through the real `POST /auth/verify`, as its owner would from the
- * mailed link.
+ * Create a password account as a hosted registration leaves it
+ * (`createRepositoryAccountRegistrations`): the user with its password
+ * credential, the address proved, and the verified self-reported `email`
+ * attribute, in one transaction. Written through the server's own
+ * repositories, with no request: it is where a suite starts, not what it
+ * tests. A suite about registration runs the hosted flow (`prompt=create`).
  *
- * Since ANT-2026-SPEMY9GU registration answers every address with the same
- * `202` and no user id, and a realm requires verified accounts by default, so an
- * unverified account cannot sign in. The verification token is read from the
- * mail the server hands its provider (the mail goes out off the request path),
- * and the id from the account's password credential.
- *
- * `options.host` registers the account in the realm of that host (#487); by
- * default the requests go to the default realm's host.
+ * It mails nothing and records no event. `options.host` puts the account in
+ * the realm of that host (#487), by default the default realm;
+ * `options.emailVerified: false` leaves the address unproved, as an account
+ * the realm's verified-account gate refuses.
  *
  * @returns the new account's `users.id`.
- * @throws Error when registration, the mail or the verification fails.
  */
 export async function registerPasswordAccount(
   app: FastifyInstance,
   email: string,
   password = E2E_PASSWORD,
+  options: { readonly host?: string; readonly emailVerified?: boolean } = {}
+): Promise<string> {
+  const realmId = await harnessRealmId(app, options.host);
+  const address = normalizeEmail(email);
+  const emailVerified = options.emailVerified ?? true;
+  const passwordHash = await app.passwordHasher.hashPassword(normalizePassword(password));
+  return app.db.transaction(async (tx) => {
+    const user = await app.repositories.users.create(
+      { realmId },
+      {
+        providerType: PASSWORD_PROVIDER_TYPE,
+        externalSub: address,
+        credentialData: buildPasswordCredentialData(
+          passwordHash,
+          emailVerified,
+          PASSWORD_NORMALIZATION_NFC
+        ),
+      },
+      tx
+    );
+    await app.repositories.userAttributes.upsertMany(
+      user.id,
+      [
+        {
+          source: SELF_REPORTED_SOURCE,
+          attrKey: EMAIL_ATTR_KEY,
+          attrValue: address,
+          verified: emailVerified,
+          expiresAt: null,
+        },
+      ],
+      tx
+    );
+    return user.id;
+  });
+}
+
+/**
+ * The access token the developer portal holds for `userId`: issued to the
+ * realm's system client, for the developer API, with both developer scopes
+ * (#710). Signed directly, for a suite about what the token reaches; the
+ * portal's sign-in itself has its own (`developer-portal-*`).
+ */
+export async function developerPortalToken(
+  app: FastifyInstance,
+  userId: string,
   options: { readonly host?: string } = {}
 ): Promise<string> {
-  const headers = options.host === undefined ? {} : { host: options.host };
-  const emailService = app.emailService;
-  const original = emailService.sendVerificationEmail;
-  const tokens: string[] = [];
-  emailService.sendVerificationEmail = async (realmId, to, token, link, options) => {
-    if (to === email) tokens.push(token);
-    return original.call(emailService, realmId, to, token, link, options);
-  };
-  try {
-    const response = await app.inject({
-      method: 'POST',
-      url: '/auth/register',
-      headers,
-      payload: { email, password },
-    });
-    if (response.statusCode !== 202) {
-      throw new Error(`POST /auth/register answered ${response.statusCode}: ${response.body}`);
+  return app.jwtUtils.signAccessToken(
+    { id: await harnessRealmId(app, options.host) },
+    {
+      sub: userId,
+      clientId: 'system',
+      aud: 'urn:qauth:aud:developer:v1-rc.0',
+      scope: 'qauth:developer:read qauth:developer:write',
     }
-    const deadline = Date.now() + 5_000;
-    while (tokens.length === 0 && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  } finally {
-    emailService.sendVerificationEmail = original;
-  }
-  const token = tokens.at(-1);
-  if (token === undefined) {
-    throw new Error(`registration of ${email} sent no verification mail`);
-  }
-
-  const verified = await app.inject({
-    method: 'POST',
-    url: '/auth/verify',
-    headers,
-    payload: { token, password },
-  });
-  if (verified.statusCode !== 200) {
-    throw new Error(`POST /auth/verify answered ${verified.statusCode}: ${verified.body}`);
-  }
-
-  const realm =
-    options.host === undefined
-      ? await app.repositories.realms.findByName(E2E_REALM_NAME)
-      : (await app.repositories.realms.findByHost(options.host))?.realm;
-  const credential =
-    realm &&
-    (await app.repositories.userCredentials.findByRealmProviderSub(realm.id, 'password', email));
-  if (!credential) {
-    throw new Error(`registration of ${email} left no password credential`);
-  }
-  return credential.userId;
+  );
 }
 
 /** What a step answer leads to: the interaction's next step, or where the browser goes. */

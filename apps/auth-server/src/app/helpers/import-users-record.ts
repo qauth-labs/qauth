@@ -2,8 +2,6 @@ import { scanValues } from '@qauth-labs/shared-events';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
-import { boundedEmail } from '../schemas/common';
-
 /**
  * ONE LINE OF AN IMPORT FILE (`db:import-users`, issue #648; ADR-017 Decision
  * 12): a JSON object that says who the account was at the source, and what
@@ -85,10 +83,17 @@ const PLAIN_TEXT = /^[^\p{Cc}\p{Cs}]+$/u;
 /** Text shaped like a password hash (`$argon2id$…`, `$2b$…`), such as a column read by mistake. */
 const PASSWORD_HASH_SHAPE = /^\$[0-9A-Za-z-]+\$/;
 
+/** The most characters of an address, as the account API takes a new one. */
+const EMAIL_MAX_LENGTH = 254;
+
 const importRecordSchema = z
   .strictObject({
-    /** The address, which becomes the account's sign-in identifier (ADR-002). */
-    email: boundedEmail(),
+    /**
+     * The address, which becomes the account's sign-in identifier (ADR-002).
+     * Its length is checked first: the format check of `z.email()` runs before
+     * a `.max()` chained onto it.
+     */
+    email: z.string().max(EMAIL_MAX_LENGTH, { abort: true }).check(z.email()),
     /** Whether the source proved the account's primary identity (ADR-017 Decision 12). */
     identity_proved: z.boolean(),
     password_hash: z.string(),

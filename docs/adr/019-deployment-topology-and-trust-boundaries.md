@@ -472,6 +472,9 @@ How it is deployed:
 > **As implemented (#709).** The auth server's sign-in, consent, resume and account pages are gone,
 > and it answers `404` for every `/ui/*` path. The emailed verification link's form moved from
 > `POST /ui/verify` to `POST /auth/verify/form`.
+>
+> **As implemented (#711).** The emailed verification link, its page and that form are gone. A mailed
+> code on the ceremony app's pages verifies an address.
 
 The ceremony app is part of the realm's trusted computing base, whether it is the reference app or
 a replacement. It shares the realm origin, so it sees every credential typed into it, and script it

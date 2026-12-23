@@ -571,11 +571,7 @@ export default fp(async function (fastify: FastifyInstance, options: ErrorHandle
       // The offending constraint name can be an enumeration oracle (a
       // duplicate-email registration once reached the wire with the
       // credentials index in it), so it is logged for operators and never
-      // returned: neither format sends the message of this class. `POST
-      // /auth/register` no longer gets here at all: there the status alone
-      // told a registered address from a free one, so the route answers a
-      // duplicate with the same 202 as any address (ANT-2026-SPEMY9GU). The
-      // `url` is censored for the reason given above.
+      // returned: neither format sends the message of this class. The `url` is censored for the reason given above.
       if (error instanceof UniqueConstraintError) {
         fastify.log.warn(
           { constraint: error.constraint, url: redactLoggedUrl(request.url) },

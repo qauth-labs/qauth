@@ -21,6 +21,7 @@ import {
   type E2eInfrastructure,
   generateJwtPem,
   pkcePair,
+  registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -31,8 +32,8 @@ import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
  * Decision 8, PRO-17), end to end against real Postgres and Redis.
  *
  * An unclaimed account is one its password created and whose address nobody
- * proved: `/auth/register` leaves one until its owner follows the mailed
- * link. Whoever proves the address's mailbox first, in a registration or a
+ * proved: the registration route removed in #711 left one until its owner
+ * followed the mailed link. Whoever proves the address's mailbox first, in a registration or a
  * reset in the browser, ends it and registers the address anew: the
  * account is ended once their new password passes, just before the new one
  * is written, so whoever leaves before it loses nothing.
@@ -178,25 +179,30 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
   // ── Accounts ──────────────────────────────────────────────────────────
 
   /**
-   * An unclaimed account of `email`: registered through `/auth/register`,
-   * whose mailed link nobody followed.
+   * An unclaimed account of `email`: a password nobody proved the address of,
+   * and the `user.registered` event its registration recorded.
    */
   async function unclaimedAccount(email: string): Promise<string> {
-    const response = await server().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email, password: E2E_PASSWORD },
+    const app = server();
+    const userId = await registerPasswordAccount(app, email, E2E_PASSWORD, {
+      emailVerified: false,
     });
-    expect(response.statusCode, response.body).toBe(202);
-    const [row] = await query<{ user_id: string; data: Record<string, unknown>; primary: boolean }>(
-      `SELECT user_id::text AS user_id, credential_data AS data, is_primary AS primary
+    const user = { type: 'user', id: userId } as const;
+    await app.repositories.events.emitInOwnTransaction({
+      type: 'urn:qauth:event:user.registered:v1-rc.0',
+      realm: realmId,
+      actor: user,
+      subject: user,
+      data: { method: 'password' },
+    });
+    const [row] = await query<{ data: Record<string, unknown>; primary: boolean }>(
+      `SELECT credential_data AS data, is_primary AS primary
          FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1`,
       [email]
     );
     expect(row?.data).toMatchObject({ email_verified: false });
     expect(row?.primary).toBe(true);
-    mails.clear();
-    return row?.user_id as string;
+    return userId;
   }
 
   /** What the old account holds, beside its user row: each a row the end must remove. */

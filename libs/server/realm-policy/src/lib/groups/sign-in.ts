@@ -96,7 +96,7 @@ export const SIGN_IN_POLICY_GROUP = {
     environmentBound: false,
     doc: {
       summary:
-        'Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` refuses the password of an account it asks one of.',
+        'Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round.',
       link,
     },
   }),

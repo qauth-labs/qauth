@@ -43,8 +43,6 @@ scope:
     - "the action route's checks and its renewal of the console's sign-in (flows/account/console-fresh-authentication)"
     - "the account API's own checks and what an end does: the session's row and cache, each app's back-channel logout,
       every refresh-token family of the account for an end-all, another person's session refused as not found (#1110)"
-    - "the developer portal's sign-out everywhere through the management API (POST /auth/logout), which ends the same
-      sessions and families (flows/core/logout-token)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
 context:

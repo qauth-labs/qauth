@@ -3,7 +3,7 @@ title: Testing
 description: The five tiers — unit, testcontainers integration, the repo-wide coverage gate, the documentation invariants, and the black-box wire suite — what each can and cannot catch, how to run them, and the two caching lessons this repo learned the hard way.
 sidebar:
   order: 4
-lastVerified: '2026-11-14'
+lastVerified: '2026-12-23'
 ---
 
 QAuth has three test tiers, a fourth that guards this documentation site, and a fifth that tests
@@ -36,9 +36,9 @@ do not list it themselves.
 ### The honest limitation
 
 **`apps/auth-server`'s route tests do not boot the app.** Read one before you trust one — take
-`apps/auth-server/src/app/routes/auth/login.test.ts`. It mocks the environment module wholesale
-(`apps/auth-server/src/app/routes/auth/login.test.ts:10`) and builds a hand-written stand-in for
-the Fastify instance (`apps/auth-server/src/app/routes/auth/login.test.ts:59`) whose
+`apps/auth-server/src/app/routes/oauth/revoke.test.ts`. It mocks the environment module wholesale
+(`apps/auth-server/src/app/routes/oauth/revoke.test.ts:38`) and builds a hand-written stand-in for
+the Fastify instance (`apps/auth-server/src/app/routes/oauth/revoke.test.ts:73`) whose
 `withTypeProvider().post()` simply captures the handler function so the test can call it directly.
 Repositories, the password hasher, and the JWT utilities are all `vi.fn()` stubs.
 

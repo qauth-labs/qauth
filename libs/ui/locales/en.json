@@ -8852,7 +8852,7 @@
     "description": "The name of the setting accounts.requireVerifiedAccount on the login settings page and in its diff."
   },
   "admin.login.require-verified-text": {
-    "message": "Refuse the password of an account that is not verified yet",
+    "message": "Verify an account that is not verified yet before its sign-in completes",
     "description": "Beside the checkbox of the verified-account setting: what ticking it does."
   },
   "admin.login.deletion-section": {
@@ -9124,8 +9124,8 @@
     "description": "The heading of the section of the brute-force page that holds the thresholds."
   },
   "admin.brute-force.section-body": {
-    "message": "A threshold past the floor is refused. Raising the attempts or shortening the window or the lockout is a security change: after the review, your passkey approves it. The other way saves at once.",
-    "description": "Under the heading of the failed sign-ins section: the floor and what each kind of change needs."
+    "message": "These have no effect now: every failed sign-in counts on the failure ladder below. A threshold past the floor is refused. Raising the attempts or shortening the window or the lockout is a security change: after the review, your passkey approves it. The other way saves at once.",
+    "description": "Under the heading of the failed sign-ins section: that the thresholds have no effect now, the floor and what each kind of change needs."
   },
   "admin.brute-force.enabled": {
     "message": "Lockout",
@@ -9416,7 +9416,7 @@
     "description": "The heading of the email settings page."
   },
   "admin.email.body": {
-    "message": "How {realm} sends its mail: verification links, codes and notices.",
+    "message": "How {realm} sends its mail: codes, password reset links and notices.",
     "description": "Under the heading of the email settings page. {realm} is the realm's name."
   },
   "admin.email.security": {

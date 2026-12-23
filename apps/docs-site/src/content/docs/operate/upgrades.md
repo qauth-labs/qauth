@@ -871,8 +871,9 @@ come from the row:
   lockout ([#528](https://github.com/qauth-labs/qauth/issues/528)):
   `REQUIRE_VERIFIED_ACCOUNT`, `PASSWORD_MIN_SCORE` and the four
   `FAILED_LOGIN_*` keys apply to a realm only while it has no policies, and
-  each realm's own `accounts`, `password` and `bruteForce` policies apply once
-  it has them. In particular, on a deployment that already ran this release,
+  each realm's own `accounts` and `password` policies apply once it has them
+  (the `bruteForce` policies have
+  [no effect any more](#the-password-routes-under-auth-are-gone)). In particular, on a deployment that already ran this release,
   setting `REQUIRE_VERIFIED_ACCOUNT=false` no longer lets unverified accounts
   of the existing realms sign in; change the realm's stored policy instead.
 - The mail transport and sender
@@ -3075,9 +3076,10 @@ sessions, and revoking all of an account's or a client's, need neither grant.
 
 ### Scripts move to an operator-listed CLI client
 
-`POST /auth/login` is removed before 1.0
-([ADR-017 Decision 12](/reference/records/adr/017-first-party-login/)). A
-script that gets its developer token from it moves now: list a public client
+`POST /auth/login` is gone in this release
+([below](#the-password-routes-under-auth-are-gone),
+[ADR-017 Decision 12](/reference/records/adr/017-first-party-login/)). A
+script that got its developer token from it moves with the upgrade: list a public client
 with `management_api_access` in the seed manifest
 ([A client for scripts' management tokens](/operate/docker/#a-client-for-scripts-management-tokens-management_api_access))
 and sign the script in through it
@@ -3093,7 +3095,8 @@ runner commits.
 
 During a rolling upgrade, a node of the old version refuses the CLI client's
 tokens at `/api/clients`, and a dynamic registration
-that carries one (`401`). List the client and move scripts to it once the
+that carries one (`401`), and a new node no longer answers `/auth/login`. List
+the client right after the migration, and expect a script to fail until the
 last old node is gone.
 
 ### The authorization challenge endpoint runs the sign-in engine on `api`
@@ -3312,11 +3315,10 @@ Before the upgrade:
   now defaults to the service's address there: a list of your own must name every proxy in use.
 - **Remove `INTERACTION_UI_ENABLED` and `CEREMONY_APP_DEPLOYED`** from the environment, whatever
   their value, `false` included. The server does not start while either is set, and names it.
-- **Send `POST /auth/verify/form` to the nodes that hold `web`**, if your proxy splits the auth
-  server's roles by path. It is the form of the emailed verification link, which was
-  `POST /ui/verify`. `/interaction/v1-rc.0/*` goes there too, now with the start of an upstream
-  provider (`/interaction/v1-rc.0/upstream/{type}/start`) and the page a sign-in no app asked for
-  ends on (`/interaction/v1-rc.0/account/status`).
+- **Send `/interaction/v1-rc.0/*` to the nodes that hold `web`**, if your proxy splits the auth
+  server's roles by path. It now has the start of an upstream provider
+  (`/interaction/v1-rc.0/upstream/{type}/start`) and the page a sign-in no app asked for ends on
+  (`/interaction/v1-rc.0/account/status`).
 
 During the upgrade:
 
@@ -3325,9 +3327,8 @@ During the upgrade:
   app. A node of that release does not finish what a new one started. In a rolling
   upgrade, send the browser traffic to the new nodes only as soon as the first one is up. Sessions,
   consents and tokens are untouched.
-- **A verification page opened before the upgrade answers `404` when it is submitted.** Its form
-  posts to the old path. Opening the emailed link again fixes it: the link itself has not changed,
-  and nothing was spent.
+- **An emailed verification link stops working**, and so does a page opened from one before the
+  upgrade ([The password routes under `/auth/` are gone](#the-password-routes-under-auth-are-gone)).
 
 A deployment that had `INTERACTION_UI_ENABLED` off, the default until now, meets these for the first
 time:
@@ -3343,8 +3344,8 @@ time:
   hid the box then and counted the approval as remembered
   ([An AI agent client](/integrate/hosted-ui/#an-ai-agent-client));
 - the realm's `bruteForce` policy no longer covers the browser sign-in, which counts failures on the
-  per-account failure ladder alone. The policy still covers `POST /auth/login`, `POST /auth/verify`
-  and `POST /auth/verify/form`;
+  per-account failure ladder alone. The policy has no effect any more
+  ([below](#the-password-routes-under-auth-are-gone));
 - the realm's MFA policy, required actions and breach list apply to every browser sign-in, and a
   passkey or an authenticator app is asked for;
 - the 100th wrong password in a row disables the password, where the deployment can mail its owner
@@ -3364,6 +3365,84 @@ time:
 A wallet is linked as before, at `/interaction/v1-rc.0/wallet/link`; the account console has no screen
 for that either. The environment policy's `t3SecurityEnforced` is gone with the consent page it
 relaxed: no client changes a page's security headers. There is no migration.
+
+### The password routes under `/auth/` are gone
+
+Sign-in, sign-up and email verification happen on the realm's hosted pages only
+([#711](https://github.com/qauth-labs/qauth/issues/711),
+[ADR-017 Decision 12](/reference/records/adr/017-first-party-login/)). The JSON routes that did them
+answer `404`:
+
+| Gone                             | Use instead                                                                                                                                                                                                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/login`               | For a person, `GET /oauth/authorize` with PKCE and the code at `POST /oauth/token` ([OAuth flow](/integrate/oauth-flow/)). For a script, the [CLI client](#scripts-move-to-an-operator-listed-cli-client), or a service account for the admin API                                                                   |
+| `POST /auth/register`            | `GET /oauth/authorize` with [`prompt=create`](/integrate/oauth-flow/#registration-promptcreate), or "Create account" on the hosted sign-in                                                                                                                                                                          |
+| `POST /auth/verify`              | Nothing to call: the hosted sign-up and sign-in ask for an 8-digit code mailed to the address                                                                                                                                                                                                                       |
+| `GET /auth/verify`               | The same mailed code. No mail carries a verification link any more                                                                                                                                                                                                                                                  |
+| `POST /ui/verify`                | The same mailed code. It was the form of `GET /auth/verify`; a build of `main` between v0.3.1 and this release served it at `POST /auth/verify/form`, which is gone too                                                                                                                                             |
+| `POST /auth/resend-verification` | "Send a new code" on the hosted page                                                                                                                                                                                                                                                                                |
+| `POST /auth/logout`              | To sign a browser out, [`/oauth/end-session`](/integrate/oauth-flow/#rp-initiated-logout). To end every session, "sign out everywhere" in the account console or [`POST /account/v1-rc.1/sessions/end-all`](/integrate/api-reference/#post-accountv1-rc1sessionsend-all). To revoke one token, `POST /oauth/revoke` |
+
+`POST /auth/link/wallet` stays.
+
+Before the upgrade:
+
+- **Unset nine environment keys.** The server does not start while one is set, whatever its value,
+  and names it: `VERIFICATION_RATE_LIMIT`, `VERIFICATION_RATE_WINDOW`,
+  `RESEND_VERIFICATION_RATE_LIMIT`, `RESEND_VERIFICATION_RATE_WINDOW`,
+  `RESEND_VERIFICATION_EMAIL_LIMIT`, `RESEND_VERIFICATION_EMAIL_WINDOW`,
+  `RESEND_VERIFICATION_MIN_INTERVAL`, `LOGOUT_RATE_LIMIT` and `LOGOUT_RATE_WINDOW`. Look in `.env`,
+  which has them if it was copied from `.env.example`, and in the `environment:` of a
+  `docker-compose.yml` you copied: the one of v0.3.1 sets all nine even when `.env` does not. The
+  answers with a mailed code now count under `LOGIN_RATE_LIMIT` and `LOGIN_RATE_WINDOW`, and the
+  caps on mailed codes are fixed ([Send caps](/operate/observability/#per-address-send-caps)).
+- **Move scripts off `/auth/login`** to
+  [the CLI client](#scripts-move-to-an-operator-listed-cli-client).
+- **Replace alerts and dashboards on `qauth_login_attempts_total`.** The metric is gone, with the
+  `authEvent` log lines (`user.login.failure` and the like) and the `password` value of
+  `grant_type` on `qauth_tokens_issued_total`. No metric counts sign-ins: alert on the
+  `urn:qauth:event:user.sign_in_failed:v1-rc.0` event and on two log lines
+  ([Alerting](/operate/observability/#alerting-optional)).
+- **A proxy that splits the auth server's roles sends everything under `/auth/` to the `web`
+  nodes.**
+- **In a split deployment, the `web` role mails the codes**, so its database user reads the realm's
+  encrypted mail secret. A deployment whose migration runner grants the roles' database users
+  ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the
+  one user that owns the tables, needs nothing. One that applies the grants by hand adds this one
+  before the new version starts. Without it no code is sent, and nobody can sign up or reset a
+  password:
+
+  ```sql
+  GRANT SELECT ON TABLE "realm_secrets" TO <web_role>;
+  ```
+
+During the upgrade:
+
+- **A verification link mailed before the upgrade answers `404`.** Its owner signs in with their
+  address and password, and the hosted page mails them a code that verifies the account.
+- In a rolling upgrade, the nodes of the previous release still answer these routes until they are
+  replaced, so a call may succeed on one node and answer `404` on the next.
+
+After the upgrade:
+
+- **To offer sign-up, turn it on.** `POST /auth/register` needed only the realm's
+  `accounts.allowSignUp`. The hosted sign-up needs that and `hosted_flows: ["register"]` on the
+  client that starts it
+  ([Clients that may start a registration](/operate/docker/#clients-that-may-start-a-registration-hosted_flows)).
+- **The developer portal's own client gets that flow from the migration runner**, when it provisions
+  the system client ([The system client](/operate/docker/#the-system-client)).
+  Run this release's runner with the same `SYSTEM_CLIENT_*` variables as before. A runner without
+  `SYSTEM_CLIENT_REDIRECT_URI` leaves the row alone: provision the client through the seed
+  manifest's `system_client` then. Until the row has the flow, the portal's "Create account" ends
+  in `unauthorized_client`. The portal has no registration or verification page of its own any more:
+  `/register` leads to the hosted sign-up, and `/verify` is gone.
+- **These realm policies have no effect any more:** `bruteForce.*`,
+  `mail.verificationTokenExpirySeconds` and `mail.invalidateExistingTokensOnResend`, with the
+  environment keys that seed them. They configured the removed routes alone, and may stay set: the
+  server names each key that is set in a warning at boot.
+  Failed passwords are held back by the
+  [per-account failure ladder](/operate/observability/#per-account-failure-ladder) and the round
+  limits, which are not configurable.
 
 ### First-party native backends use DPoP by default
 

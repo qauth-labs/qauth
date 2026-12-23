@@ -90,195 +90,13 @@
       ]
     },
     {
-      "name": "Auth",
-      "item": [
-        {
-          "name": "Register",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "// The same 202 for every address: the body carries no user data.",
-                  "if (pm.response.code === 202) {",
-                  "    pm.collectionVariables.set('userEmail', JSON.parse(pm.request.body.raw).email);",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"SecurePassword123!\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/register",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "register"]
-            },
-            "description": "Register a password account.\n\nAnswers every address with the same 202 and message, whether it was free or already registered. The next step arrives by email: a verification link for a new account, a notice for an existing one. The account can log in once it is verified (the realm's accounts.requireVerifiedAccount, default true)."
-          }
-        },
-        {
-          "name": "Login",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "if (pm.response.code === 200) {",
-                  "    const response = pm.response.json();",
-                  "    pm.collectionVariables.set('accessToken', response.access_token);",
-                  "    pm.collectionVariables.set('refreshToken', response.refresh_token);",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"SecurePassword123!\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "login"]
-            },
-            "description": "Authenticate user and receive tokens.\n\nReturns:\n- access_token (JWT)\n- refresh_token\n- expires_in (seconds)\n- token_type (Bearer)"
-          }
-        },
-        {
-          "name": "Refresh Token",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "if (pm.response.code === 200) {",
-                  "    const response = pm.response.json();",
-                  "    pm.collectionVariables.set('accessToken', response.access_token);",
-                  "    pm.collectionVariables.set('refreshToken', response.refresh_token);",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/refresh",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "refresh"]
-            },
-            "description": "Exchange refresh token for new access and refresh tokens.\n\nImplements token rotation - old refresh token is invalidated."
-          }
-        },
-        {
-          "name": "Logout",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/auth/logout",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "logout"]
-            },
-            "description": "Logout user and revoke all refresh tokens.\n\nRequires valid access token in Authorization header.\nAllows expired tokens (user is ending session anyway)."
-          }
-        },
-        {
-          "name": "Verify Email",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"token\": \"{{verificationToken}}\",\n  \"password\": \"SecurePassword123!\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/verify",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "verify"]
-            },
-            "description": "Verify user email address using the token from the verification email and the account's password.\n\nToken must be:\n- 64 characters\n- Valid hex string\n- Not expired\n- Not already used\n\nThe password is the one chosen at registration; a wrong one consumes nothing. GET /auth/verify?token=... is the page the emailed link opens in a browser: it verifies nothing by itself."
-          }
-        },
-        {
-          "name": "Resend Verification Email",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"user@example.com\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/auth/resend-verification",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "resend-verification"]
-            },
-            "description": "Request a new verification email.\n\nAlways returns success to prevent email enumeration.\nRate limited per IP and per email address."
-          }
-        }
-      ]
-    },
-    {
       "name": "OAuth",
       "item": [
         {
           "name": "GET /oauth/authorize",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/oauth/authorize?response_type=code&client_id={{oauthClientId}}&redirect_uri={{oauthRedirectUri}}&code_challenge={{oauthCodeChallenge}}&code_challenge_method=S256&state={{oauthState}}",
               "host": ["{{baseUrl}}"],
@@ -310,7 +128,7 @@
                 }
               ]
             },
-            "description": "OAuth 2.1 Authorization Code Flow with PKCE.\n\nRequires Authorization: Bearer <access_token>. Run **Login** first to set `accessToken`.\n\nThe Bearer path cannot show the consent screen: it issues a code only when the user has already approved this client (with \"Remember this decision\") for the requested scopes. Otherwise it redirects with `error=access_denied`; approve the client once through the browser flow first.\n\nPrerequisites:\n- An OAuth client registered with `client_id` (e.g. web-app), `redirect_uri` in whitelist, `authorization_code` grant, `code` response type.\n- Variables: `oauthClientId`, `oauthRedirectUri`, `oauthCodeChallenge`, `oauthState` (collection or environment).\n\n`oauthCodeChallenge` uses RFC 7636 Appendix B example (S256). For real flows, generate a PKCE pair and use that challenge here; use the matching verifier at POST /oauth/token.\n\nOn success: 302 redirect to `redirect_uri?code=...&state=...`. Disable **Follow redirects** to inspect the Location header."
+            "description": "OAuth 2.1 Authorization Code Flow with PKCE.\n\nOpen the request's URL in a browser: the server sends it to the hosted sign-in, then back to the client. Sent from Postman it answers a redirect to the sign-in page, and no code.\n\nPrerequisites:\n- An OAuth client registered with `client_id` (e.g. web-app), `redirect_uri` in whitelist, `authorization_code` grant, `code` response type.\n- Variables: `oauthClientId`, `oauthRedirectUri`, `oauthCodeChallenge`, `oauthState` (collection or environment).\n\n`oauthCodeChallenge` uses RFC 7636 Appendix B example (S256). For real flows, generate a PKCE pair and use that challenge here; use the matching verifier at POST /oauth/token.\n\nOn success the browser ends at `redirect_uri?code=...&state=...`."
           }
         },
         {
@@ -347,7 +165,44 @@
               "host": ["{{baseUrl}}"],
               "path": ["oauth", "token"]
             },
-            "description": "OAuth 2.1 token endpoint. Exchange authorization code for access and refresh tokens (Authorization Code Grant with PKCE, client_secret_post).\n\n**Flow:**\n1. Run **GET /oauth/authorize** (with valid Bearer token).\n2. Copy the `code` from the redirect Location (disable Follow redirects): `redirect_uri?code=...&state=...`.\n3. Set collection variable `authorizationCode` to that code (or paste in body).\n4. Set `oauthClientSecret` for your OAuth client.\n5. Run this request.\n\n**Variables:** `authorizationCode`, `oauthRedirectUri`, `oauthClientId`, `oauthCodeVerifier`, `oauthClientSecret`.\n\nOn success: 200 with `access_token`, `refresh_token`, `expires_in`, `token_type: Bearer`. Tokens are stored in collection variables for subsequent requests."
+            "description": "OAuth 2.1 token endpoint. Exchange authorization code for access and refresh tokens (Authorization Code Grant with PKCE, client_secret_post).\n\n**Flow:**\n1. Open the URL of **GET /oauth/authorize** in a browser, and sign in and allow the client on the hosted pages.\n2. Copy the `code` from the URL the browser is sent back to: `redirect_uri?code=...&state=...`.\n3. Set collection variable `authorizationCode` to that code (or paste in body).\n4. Set `oauthClientSecret` for your OAuth client.\n5. Run this request.\n\n**Variables:** `authorizationCode`, `oauthRedirectUri`, `oauthClientId`, `oauthCodeVerifier`, `oauthClientSecret`.\n\nOn success: 200 with `access_token`, `refresh_token`, `expires_in`, `token_type: Bearer`. Tokens are stored in collection variables for subsequent requests."
+          }
+        },
+        {
+          "name": "POST /oauth/token (refresh)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const response = pm.response.json();",
+                  "    pm.collectionVariables.set('accessToken', response.access_token);",
+                  "    pm.collectionVariables.set('refreshToken', response.refresh_token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"grant_type\": \"refresh_token\",\n  \"refresh_token\": \"{{refreshToken}}\",\n  \"client_id\": \"{{oauthClientId}}\",\n  \"client_secret\": \"{{oauthClientSecret}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/oauth/token",
+              "host": ["{{baseUrl}}"],
+              "path": ["oauth", "token"]
+            },
+            "description": "OAuth 2.1 token endpoint. Refresh the access token (Refresh Token Grant, client_secret_post). The answer carries a new refresh token, and the old one is refused from then on.\n\n**Variables:** `refreshToken`, `oauthClientId`, `oauthClientSecret`.\n\nOn success: 200 with `access_token`, `refresh_token`, `expires_in`, `token_type: Bearer`. Tokens are stored in collection variables for subsequent requests."
           }
         }
       ]

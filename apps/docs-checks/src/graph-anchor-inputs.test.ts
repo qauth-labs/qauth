@@ -72,7 +72,7 @@ describe('the inputs of graphs:check', () => {
   it('reads the anchors of the graphs and the inputs of the check', () => {
     const anchored = anchoredFiles();
     expect(anchored.length).toBeGreaterThan(50);
-    expect(anchored).toContain('apps/auth-server/src/app/routes/auth/logout.ts');
+    expect(anchored).toContain('apps/auth-server/src/app/routes/auth/mail-pass.ts');
     expect(anchored).toContain('libs/infra/db/src/lib/repositories/user-credentials.repository.ts');
     expect(anchored).not.toContain('requester');
     expect(checkInputPatterns()).toContain('graphs/**/*');

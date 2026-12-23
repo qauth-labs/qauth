@@ -9,7 +9,6 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   type CookieJar,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -61,7 +60,7 @@ interface LogLine {
   readonly [key: string]: unknown;
 }
 
-describe('userinfo and logout refuse a token whose subject is not a user (real containers)', () => {
+describe('userinfo refuses a token whose subject is not a user (real containers)', () => {
   let infra: E2eInfrastructure | undefined;
   let jwt: PemKeyPair | undefined;
   let dockerUp = false;
@@ -175,25 +174,13 @@ describe('userinfo and logout refuse a token whose subject is not a user (real c
     return { get, postHeader, postBody };
   }
 
-  /**
-   * RFC 6750 §3.1: 401 with a Bearer challenge naming `invalid_token`.
-   *
-   * Userinfo answers the OAuth error body; `/auth/logout` is no OAuth protocol
-   * endpoint and answers a problem document (#513).
-   */
-  function expectInvalidToken(
-    response: LightMyRequestResponse,
-    format: 'oauth' | 'problem' = 'oauth'
-  ): void {
+  /** RFC 6750 §3.1: 401 with a Bearer challenge naming `invalid_token`. */
+  function expectInvalidToken(response: LightMyRequestResponse): void {
     expect(response.statusCode).toBe(401);
     expect(response.headers['www-authenticate']).toMatch(
       /^Bearer realm="OAuth", error="invalid_token"/
     );
-    if (format === 'oauth') {
-      expect(response.json()).toMatchObject({ error: 'invalid_token' });
-    } else {
-      expect(response.json()).toMatchObject({ status: 401, code: 'invalid_access_token' });
-    }
+    expect(response.json()).toMatchObject({ error: 'invalid_token' });
   }
 
   /** Nothing the server logged was a 500 or a database error. */
@@ -281,7 +268,7 @@ describe('userinfo and logout refuse a token whose subject is not a user (real c
     await withDeployment(async (app, log) => {
       const email = 'userinfo-owner@example.test';
       const userId = await registerPasswordAccount(app, email);
-      const jar = await signInWithPassword(app, email, E2E_PASSWORD);
+      const jar = await signInWithPassword(app, email);
       const accessToken = await codeFlowAccessToken(app, jar, userId);
 
       const { get, postHeader, postBody } = await userinfoThreeWays(app, accessToken);
@@ -296,38 +283,30 @@ describe('userinfo and logout refuse a token whose subject is not a user (real c
   }, 120_000);
 
   /**
-   * `/auth/logout` had the same failure audit: it wrote the token's `sub` into
-   * `audit_logs.user_id` before knowing a user owned it. A first-party token
-   * outlives a deleted account, and its logout then failed the insert with
-   * 23503 and answered 500 instead of the refusal. The event that replaced
-   * the row has no foreign key, and names only a user the lookup confirmed.
+   * An access token outlives a deleted account. Its failure event names only a
+   * user the lookup confirmed, so none here.
    */
-  it("answers 401 invalid_token at /auth/logout, without a database error, once the token's user is deleted", async () => {
+  it("answers 401 invalid_token, without a database error, once the token's user is deleted", async () => {
     await withDeployment(async (app, log) => {
-      const email = 'logout-deleted@example.test';
+      const email = 'userinfo-deleted@example.test';
       const userId = await registerPasswordAccount(app, email);
-      const login = await app.inject({
-        method: 'POST',
-        url: '/auth/login',
-        payload: { email, password: E2E_PASSWORD },
-      });
-      expect(login.statusCode).toBe(200);
-      const accessToken = (login.json() as { access_token: string }).access_token;
+      const jar = await signInWithPassword(app, email);
+      const accessToken = await codeFlowAccessToken(app, jar, userId);
 
       await app.dbPool.query('DELETE FROM users WHERE id = $1', [userId]);
 
-      const logout = await app.inject({
-        method: 'POST',
-        url: '/auth/logout',
-        headers: { authorization: `Bearer ${accessToken}` },
-      });
+      const { get, postHeader, postBody } = await userinfoThreeWays(app, accessToken);
 
-      expectInvalidToken(logout, 'problem');
+      expectInvalidToken(get);
+      expectInvalidToken(postHeader);
+      expectInvalidToken(postBody);
       expectNoDatabaseError(log);
-      const events = await app.dbPool.query<{ subject_id: string | null }>(
-        `SELECT subject_id FROM events WHERE type = 'urn:qauth:event:user.sign_out_failed:v1-rc.0'`
-      );
-      expect(events.rows).toEqual([{ subject_id: null }]);
+      const events = await userinfoFailureEvents(app);
+      expect(events).toHaveLength(3);
+      for (const event of events) {
+        expect(event.subject_id).toBeNull();
+        expect(event.data).toEqual({ error: 'invalid_token', reason: 'subject_not_a_user' });
+      }
     });
   }, 120_000);
 

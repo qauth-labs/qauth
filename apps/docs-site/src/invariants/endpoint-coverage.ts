@@ -48,8 +48,8 @@ const AUTO_PREFIX_RE = /export const autoPrefix\s*=\s*['"]([^'"]+)['"]/;
  * Reply: HealthResponse }>('/health', ...)` in `health.ts`), then a string
  * literal FIRST argument. Requiring the literal is what keeps this from
  * matching unrelated calls that happen to share a method name — e.g.
- * `fastify.redis.get(lastSentKey)` in `auth/resend-verification.ts`, whose
- * first argument is an identifier, not a quoted string.
+ * `fastify.redis.get(key)` in a handler, whose first argument is an
+ * identifier, not a quoted string.
  *
  * That literal requirement is a deliberate tradeoff, not an oversight, and it
  * leaves a KNOWN GAP: a route registered in any other shape —
@@ -78,8 +78,8 @@ function toOpenApiPath(fastifyPath: string): string {
  * Statically extract every route Fastify would register under `routesRoot`,
  * without booting the app. The route manifest (`route-manifest.ts`, #495)
  * registers each module under its DIRECTORY's prefix, as the folder autoload
- * it replaced did, and its test pins that — `routes/auth/login.ts`
- * registering `'/login'` serves `/auth/login` — with one override: a
+ * it replaced did, and its test pins that — `routes/auth/mail-pass.ts`
+ * registering `'/pass'` serves `/auth/pass` — with one override: a
  * directory whose entry file exports `autoPrefix` (see
  * `routes/clients/index.ts`) uses that instead of its directory name, and
  * every file in that directory (including a helper like `api-keys.ts` with

@@ -21,6 +21,8 @@ const CEREMONY_PAGE = /^\/ui\/interaction\/([A-Za-z0-9_-]{43})$/;
 export const STEPS = {
   identifier: 'urn:qauth:ia:identifier:v1-rc.0',
   password: 'urn:qauth:ia:password:v1-rc.0',
+  emailCode: 'urn:qauth:ia:email_code:v1-rc.0',
+  newPassword: 'urn:qauth:ia:new_password:v1-rc.0',
   consent: 'urn:qauth:ia:consent:v1-rc.0',
   logoutConfirm: 'urn:qauth:ia:logout_confirm:v1-rc.0',
 } as const;

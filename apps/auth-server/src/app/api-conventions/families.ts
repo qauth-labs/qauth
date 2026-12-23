@@ -74,7 +74,7 @@ export type FamilyOperationClass = 'read' | 'write';
  * The token endpoint issues one only to a client whose `audience` lists that
  * family's audience, which only an operator sets, for a token that names a
  * user (`helpers/admin-issuance.ts`). The developer portal's token carries
- * both developer scopes (`SYSTEM_CLIENT_SCOPES`). Unlike the admin scopes, no
+ * both developer scopes, which its sign-in asks for. Unlike the admin scopes, no
  * role is intersected with them: the family's operations act on the token's
  * own user, its account or the clients it owns.
  */

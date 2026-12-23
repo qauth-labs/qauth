@@ -546,8 +546,8 @@ export function resolveAudience(client: OAuthClientLike, resource?: string[]): s
  * resources, not the client's defaults. When nothing else is left, the token's
  * `aud` is the client id, as for a client with no audience.
  *
- * The system client keeps its default: `/auth/login` mints the developer
- * portal's token from it without a `resource`. `client_credentials` keeps its
+ * The system client keeps its default: the developer portal signs in as it
+ * without a `resource` (#710). `client_credentials` keeps its
  * default too: no user consents to it.
  */
 export function resolveUserGrantAudience(
@@ -572,8 +572,8 @@ export function userGrantDefaultAudience(
 ): readonly string[] {
   const parsed = audienceSchema.safeParse(client.audience);
   if (!parsed.success) return [];
-  // The system client keeps its default: `/auth/login` mints the developer
-  // portal's token from it without a `resource`.
+  // The system client keeps its default: the developer portal signs in as it
+  // without a `resource` (#710).
   if (client.clientId === systemClientId()) return parsed.data;
   return parsed.data.filter((value) => !isReservedAudience(value));
 }

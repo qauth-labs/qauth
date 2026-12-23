@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
  * Hash a variable-length, externally-influenced key component into a fixed-size
  * hex digest.
  *
- * Used for the resend-verification and ID-JAG namespaces below, whose
- * components are email addresses, URLs and JWT `jti` values: all can be long
+ * Used for the ID-JAG namespaces below, whose components are URLs and JWT
+ * `jti` values: all can be long
  * and can carry Redis-reserved characters, and an unbounded key is a
  * memory-amplification lever on a path an attacker can reach without an
  * account or with a forged assertion. Same technique `cimd.ts` applies to a CIMD
@@ -20,38 +20,6 @@ function digest(value: string): string {
  * Redis key generators for rate limiting and caching
  */
 export const REDIS_KEYS = {
-  /**
-   * Per-address counter of verification-related mails, shared by
-   * `POST /auth/resend-verification` and `POST /auth/register`.
-   *
-   * Both keys are written for EVERY request of either route, account or not,
-   * before any lookup, so the address is {@link digest}ed: a key holding it
-   * verbatim was an hour-long Redis entry as long as the caller's address.
-   *
-   * Keyed per realm (#489): an account is one realm's, so the same address in
-   * two realms is two allowances, and mail asked for in one realm never holds
-   * back another's. Counters written under the old, realm-less names are no
-   * longer read and expire within their window.
-   */
-  RESEND_RATE_LIMIT: (realmId: string, email: string) =>
-    `rate-limit:resend:${realmId}:${digest(email)}`,
-  /**
-   * Last email sent timestamp for minimum interval check, keyed per realm and
-   * digested address, as above (#489)
-   */
-  LAST_EMAIL_SENT: (realmId: string, email: string) =>
-    `last-email-sent:${realmId}:${digest(email)}`,
-  /**
-   * Sliding-window failed-login attempt counter, keyed per realm and identifier
-   * (#115). An account is one realm's, so the same address in two realms is two
-   * accounts with two counters, and a source address is counted per realm, as
-   * the rate limits are (#487).
-   */
-  FAILED_LOGIN_ATTEMPTS: (realmId: string, identifier: string) =>
-    `failed-login:attempts:${realmId}:${identifier}`,
-  /** Active failed-login lockout marker, keyed per realm and identifier (#115, #487) */
-  FAILED_LOGIN_LOCKOUT: (realmId: string, identifier: string) =>
-    `failed-login:lockout:${realmId}:${identifier}`,
   /**
    * Access-token revocation denylist entry, keyed by the token's `jti`
    * (RFC 7009). Stored with a TTL equal to the token's remaining lifetime so

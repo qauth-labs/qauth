@@ -20,6 +20,7 @@ import {
   seedKeyIgnoredWarning,
   seedKeyStillAppliedNote,
   seedKeyStricterWarning,
+  seedKeyWithoutEffectWarning,
 } from './default-realm-boot';
 import type { RealmRow } from './request-realm';
 
@@ -586,6 +587,40 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
     expect(seedKeyStricterWarning('PASSWORD_MIN_SCORE', 'master', 'password.minScore')).toBe(
       'PASSWORD_MIN_SCORE is stricter than the stored password.minScore of the realm "master", and the stored value applies: the environment only seeds. To keep PASSWORD_MIN_SCORE\'s value, store it through the realm\'s policies'
     );
+  });
+
+  it('says that a key whose policy nothing reads has no effect, and never that the stored value applies (#711)', async () => {
+    const { deps, warn } = existingRealm(NOTHING);
+    Object.assign(deps.policies, { ofRealm: vi.fn(() => ({ policies: defaultsFromEnv({}) })) });
+
+    await bootDefaultRealm(deps, {
+      ...settings,
+      seedKeysSet: [
+        {
+          key: 'FAILED_LOGIN_MAX_ATTEMPTS',
+          path: 'bruteForce.maxAttempts',
+          readFromRealmRow: false,
+          withoutEffect: true,
+        },
+      ],
+      // Stricter than the stored 5: a policy the server read would say so.
+      environmentSeeds: defaultsFromEnv({ FAILED_LOGIN_MAX_ATTEMPTS: '3' }),
+    });
+
+    expect(seedKeyLines(warn)).toEqual([
+      [
+        {
+          variable: 'FAILED_LOGIN_MAX_ATTEMPTS',
+          realm: 'master',
+          policy: 'bruteForce.maxAttempts',
+        },
+        seedKeyWithoutEffectWarning(
+          'FAILED_LOGIN_MAX_ATTEMPTS',
+          'master',
+          'bruteForce.maxAttempts'
+        ),
+      ],
+    ]);
   });
 
   it('logs no comparison when the stored and the seeded values agree, or there are no seeds', async () => {

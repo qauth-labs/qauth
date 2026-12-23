@@ -1,6 +1,6 @@
 # Developer Portal
 
-TanStack Start application that lets QAuth users register, verify their email, sign in, and manage their OAuth clients and consent grants.
+TanStack Start application that lets QAuth users sign in, sign up on the realm's hosted page, and manage their OAuth clients and consent grants.
 
 > For the user-facing guide to this app — the session model, every flow, and an honest account of
 > where it's still thin — see the [Portal guide](https://docs.qauth.dev/portal/guide/) on the docs
@@ -16,6 +16,14 @@ profile (ADR-017 phase F0 and Decision 12). It is a backend for frontend
 
 - `GET /auth/login` sends the browser to `/oauth/authorize` with PKCE, `state`
   and `nonce`, taking the endpoint from the realm's discovery document.
+- `GET /register` starts the realm's hosted sign-up the same way, with
+  `prompt=create`. The sign-in page links to it only while the realm offers
+  sign-up: its discovery document lists `create` in `prompt_values_supported`
+  while the realm's `accounts.allowSignUp` is on. The portal reads the document
+  at most every five minutes, so the link follows the switch within that time.
+  While sign-up is off, or discovery cannot be read, there is no link and
+  `/register` leads to `/login`. The email address is verified on the hosted
+  page, so the portal has no page for it.
 - `GET /auth/callback` checks `state` and `iss`, redeems the code at
   `/oauth/token` with a client assertion, keeps the tokens in the server's
   session store and sets `__Host-qauth_portal_session`, an HttpOnly cookie that
@@ -53,7 +61,8 @@ the row does not take the portal's key (another key, another authentication
 method, no such client), the portal refuses to start. The migration runner
 provisions the row (`SYSTEM_CLIENT_REDIRECT_URI` and `SYSTEM_CLIENT_JWKS` or
 `SYSTEM_CLIENT_JWKS_URI`) with the callback, the sign-out page, the developer
-API's audience and the scopes the portal signs in with.
+API's audience, the scopes the portal signs in with and the `register` hosted
+flow, without which the realm refuses the portal's sign-up.
 
 The portal itself listens on **3001**; auth-server is on **3000**. Both URL
 variables point at auth-server, never at the portal.
@@ -73,7 +82,7 @@ All server-only code lives under `src/server/`:
 - `settings.ts` — the sign-in settings and the client key file
 - `portal-auth.ts` — sign-in, callback, sign-out and the server-side session (`@qauth-labs/node`)
 - `startup-check.ts` — the system client's row check before the server listens
-- `sign-in-routes.ts` — answers `/auth/login`, `/auth/callback` and `/auth/logout` (`src/routes/auth/`)
+- `sign-in-routes.ts` — answers `/auth/login`, `/auth/callback` and `/auth/logout` (`src/routes/auth/`), and `/register`
 - `sign-in-limit.ts`, `ip-address.ts` — the per-address limit on starting a sign-in
 - `trust-proxy.ts` — parses `PORTAL_TRUST_PROXY` for the srvx server in `src/node-entry.ts` (an invalid value stops it at startup)
 - `auth-server-client.ts` — typed `fetch` wrappers for each auth-server endpoint, always returning `Result<T>` (never throws)

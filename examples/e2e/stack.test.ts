@@ -45,6 +45,8 @@ describe('the examples’ seed manifest', () => {
     const bff = moved.clients.find((client) => client['client_id'] === 'examples-bff');
     expect(bff?.['redirect_uris']).toEqual(['http://localhost:51001/callback']);
     expect(bff?.['audience']).toEqual(['examples-bff', 'http://localhost:51000']);
+    // Its users make their accounts on the hosted pages.
+    expect(bff?.['hosted_flows']).toEqual(['register']);
     // Token exchange is for agent clients only.
     expect(bff?.['is_agent']).toBe(true);
   });

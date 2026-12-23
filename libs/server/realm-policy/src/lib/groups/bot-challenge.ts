@@ -25,7 +25,7 @@ export const BOT_CHALLENGE_POLICY_GROUP = {
     environmentBound: false,
     doc: {
       summary:
-        'Whether every `prompt=create` registration passes the bot challenge before its address is asked for, whatever the client; it then needs JavaScript, a client that cannot serve the challenge cannot register, and the legacy `POST /auth/register` ignores it.',
+        'Whether every `prompt=create` registration passes the bot challenge before its address is asked for, whatever the client; it then needs JavaScript, and a client that cannot serve the challenge cannot register.',
       link,
     },
   }),

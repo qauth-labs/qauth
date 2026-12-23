@@ -187,8 +187,6 @@ export function userEventFor<Type extends RegisteredEventType>(
  * `admin-security-change.ts`), in the same transaction: an admin it happened
  * to cannot approve for 7 days.
  *
- * The structured log lines of `logAuthEvent` stay: they are logs, not events.
- *
  * @param request - the request that caused the event
  * @param type - a registered event type
  * @param data - the type's payload

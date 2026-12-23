@@ -66,27 +66,30 @@ WHERE realm_id = $realm_id
 Repository method: `userCredentials.findByRealmProviderSub(realmId,
 'password', normalizedEmail)` (unique-indexed). Argon2 verification compares
 the presented plaintext against `credential_data.password_hash`
-(`verifyPasswordCredential` in `apps/auth-server/src/app/helpers/credential-auth.ts`).
+(`libs/fastify/plugins/sign-in-engine/src/lib/password-verifier.ts`).
 `users.findByEmail` no longer exists.
 
-### Registration (`POST /auth/register`)
+### Registration (the hosted pages, `prompt=create`)
 
-One transaction (users insert first — `user_credentials.user_id` FKs it):
+The sign-in engine writes nothing until the code mailed to the address and the
+new password have passed. Then `createRepositoryAccountRegistrations`
+(`libs/fastify/plugins/sign-in-engine/src/lib/account-registrations.ts`) hashes
+the password and writes one transaction (users insert first —
+`user_credentials.user_id` FKs it):
 
 1. `INSERT INTO users (realm_id)` — pure anchor.
 2. `INSERT INTO user_credentials (provider_type='password',
    external_sub=normalized_email, credential_data={password_hash,
-   email_verified: false})` — a duplicate registration surfaces HERE via the
-   credentials unique index. The route catches it and answers the same `202`
-   as for a free address (ANT-2026-SPEMY9GU); the existing owner gets a mail
-   instead. Never let it reach the error handler's `409`.
-3. `user_attributes` upsert from `PasswordProvider.extractAttributes()`.
-4. `INSERT INTO email_verification_tokens (credential_id, token_hash,
-   expires_at)` — the token's ONLY identity link is the credential.
+   email_verified: true})` — an address another account took first surfaces
+   HERE via the credentials unique index and rolls everything back
+   (`conflict`). The pages show the same steps for a free and a held address;
+   never let the difference reach the person before the code.
+3. `user_attributes` upsert of the `(user_id, 'self_reported', 'email')`
+   attribute, `verified = true`.
+4. The account's `user.registered` event.
 
-On email verification (one transaction): mark the token used, set
-`credential_data.email_verified = true` (race-safe `jsonb_set`), and set the
-`(user_id, 'self_reported', 'email')` attribute `verified = true`.
+`email_verification_tokens` has no writer since #711 (the emailed links are
+gone); only the purge job still reads it.
 
 ## OIDC Claims (shipped behaviour — #229, BREAKING)
 
@@ -103,7 +106,7 @@ On email verification (one transaction): mark the token used, set
   `apps/auth-server/src/app/helpers/email-claims.ts`). Additionally (BREAKING):
   the pair is released only when the `email` SCOPE was granted — ID tokens
   since #259, access tokens on every grant since 2026-10-19
-  (ANT-2026-2O0T72HY). The scope-less `/auth/login` token carries none.
+  (ANT-2026-2O0T72HY).
 - `email_verified` — always `true` when `email` is present (presence IS the
   verification signal); omitted together with `email` otherwise. The
   email-present-plus-verified-false shape no longer exists.
@@ -115,8 +118,9 @@ On email verification (one transaction): mark the token used, set
   carry it.
 
 > The login-time `REQUIRE_VERIFIED_ACCOUNT` gate (F-08, default `true`) is a
-> SEPARATE control: it blocks logins by an unverified account pre-token, with
-> the same `401` as a wrong password, and does not affect claim resolution. For a password account it reads `credential_data.email_verified`.
+> SEPARATE control: after the right password, an unverified account must enter a
+> mailed code before its sign-in completes. It does not affect claim resolution.
+> For a password account it reads `credential_data.email_verified`.
 > `REQUIRE_EMAIL_VERIFIED` is its deprecated alias (renamed 2026-10-09).
 
 ## Core Tables (shipped)

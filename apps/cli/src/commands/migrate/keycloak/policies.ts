@@ -150,6 +150,13 @@ function accounts(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['accounts
   };
 }
 
+/**
+ * What a carried-over lockout number is worth. The `bruteForce` policies have
+ * no reader since #711: every sign-in counts on the per-account failure ladder.
+ */
+const NO_EFFECT =
+  'Carried over, but the `bruteForce` policies have no effect now: QAuth’s own delays apply, which no setting changes.';
+
 const BRUTE_FORCE_NUMBERS = [
   'failureFactor',
   'maxDeltaTimeSeconds',
@@ -161,8 +168,8 @@ function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteF
     ledger.add('bruteForceProtected', {
       status: 'changed',
       value: false,
-      target: 'policies.bruteForce',
-      detail: 'Off in Keycloak. QAuth’s protection stays on, with its defaults.',
+      detail:
+        'Off in the export. QAuth’s sign-in slows wrong passwords down in every realm, which no setting changes.',
     });
     for (const member of BRUTE_FORCE_NUMBERS) {
       const value = realm[member];
@@ -170,7 +177,7 @@ function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteF
       ledger.add(member, {
         status: 'dropped',
         value,
-        detail: 'Not in force: Keycloak’s brute force protection is off. QAuth’s default applies.',
+        detail: 'Not in force: the export’s brute force protection is off.',
       });
     }
     return undefined;
@@ -180,7 +187,7 @@ function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteF
     value: true,
     target: 'policies.bruteForce.enabled',
     detail:
-      'The `bruteForce` policies cover `POST /auth/login` and the email verification. QAuth’s hosted sign-in slows wrong answers down by itself, which no setting changes.',
+      'QAuth’s sign-in slows wrong passwords down by itself, which no setting changes. The `bruteForce` policies are carried over, but have no effect now.',
   });
   return {
     enabled: true,
@@ -188,18 +195,19 @@ function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteF
       target: 'bruteForce.maxAttempts',
       min: 1,
       max: MAX_FAILED_LOGIN_ATTEMPTS,
+      changed: NO_EFFECT,
     }),
     windowSeconds: boundedNumber(realm, ledger, 'maxDeltaTimeSeconds', {
       target: 'bruteForce.windowSeconds',
       min: MIN_FAILED_LOGIN_WINDOW_SECONDS,
       max: MAX_FAILED_LOGIN_WINDOW_SECONDS,
+      changed: NO_EFFECT,
     }),
     lockoutSeconds: boundedNumber(realm, ledger, 'maxFailureWaitSeconds', {
       target: 'bruteForce.lockoutSeconds',
       min: MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
       max: MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
-      changed:
-        'Keycloak’s wait grows up to this number. QAuth locks for the whole of it from the first time.',
+      changed: NO_EFFECT,
     }),
   };
 }

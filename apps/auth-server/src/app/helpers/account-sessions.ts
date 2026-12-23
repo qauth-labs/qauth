@@ -25,7 +25,7 @@ import { emitUserEvent } from './user-events';
  * - **Signing out everywhere** ends every session of the account, the
  *   caller's own too unless it asks to keep it, each queuing its back-channel
  *   logouts; then every unredeemed code and every refresh-token family of the
- *   account end, as `POST /auth/logout` ends them (ADR-017 Decision 8).
+ *   account end (ADR-017 Decision 8).
  *
  * Each records `user.signed_out`: with the `sid` of the one session it
  * ended, and without one when every session of the account ended. A sign-out
@@ -260,8 +260,8 @@ export async function endAccountSession(
  * Sign out everywhere (`account.sessions.endAll`): every session of the
  * account ends but `keepSid`, when the caller asks to keep its own, each
  * client a session signed in to is queued a back-channel logout, and every
- * unredeemed code and refresh-token family of the account ends, as
- * `POST /auth/logout` ends them. Recorded as `user.signed_out` without a
+ * unredeemed code and refresh-token family of the account ends. Recorded as
+ * `user.signed_out` without a
  * `sid`, or, when a session was kept, once per session it ended, with its
  * `sid`. A session is kept only when the one asked for is still live after
  * the sweep: a token may name a session that has ended since, and then every

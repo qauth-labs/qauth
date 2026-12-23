@@ -319,7 +319,7 @@ export async function revokeBrowserSession(
 
 /**
  * End every live browser session of `userId` in the realm: "sign out
- * everywhere" (`/auth/logout`). The sessions are found and ended in Postgres,
+ * everywhere". The sessions are found and ended in Postgres,
  * in one transaction, by the session service's `revokeAllForUser` (#550), so
  * `/oauth/authorize` shows the login page again on every node once the
  * cache's tombstones are written. Nothing in Redis decides which sessions

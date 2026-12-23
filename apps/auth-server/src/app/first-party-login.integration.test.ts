@@ -1084,12 +1084,7 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
   it('ends an unclaimed account at the first proof of its mailbox through the endpoint, under a new sub, and queues its back-channel logouts', async () => {
     const email = 'squatted@example.test';
     // Someone registered the address with a password and never proved it.
-    const registered = await server().inject({
-      method: 'POST',
-      url: '/auth/register',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(registered.statusCode, registered.body).toBe(202);
+    await registerPasswordAccount(server(), email, E2E_PASSWORD, { emailVerified: false });
     const [unclaimed] = await query<{ user_id: string; data: Record<string, unknown> }>(
       `SELECT user_id::text AS user_id, credential_data AS data
          FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1`,

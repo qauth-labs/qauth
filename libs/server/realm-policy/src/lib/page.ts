@@ -156,14 +156,16 @@ They are defined once, as a typed schema with a version, in \`${SOURCE_PATH}\`. 
 realm representation, the realm file, the diff of two configurations and the rule that decides
 which changes are security operations all come from it, and so does this page.
 
-Most of them already live on the realm row: the access, development access and refresh token
-lifetimes, the verified-account, password and brute-force policy, the environment ceiling, the
+They live on the realm row: the access, development access and refresh token
+lifetimes, the verified-account and password policy, the environment ceiling, the
 scopes a dynamically registered client may hold, whether and from which hosts the realm accepts a
 Client ID Metadata Document, the mail transport and sender, whether the hosted sign-in offers a
 passkey after a password sign-in, the ceremony app's error page, whether a resource server a
 developer registers waits for an admin's approval, and whether a person may change the address
-their account signs in with or delete their account. The rest are still read from
-the environment, for every realm: the verification link's lifetime and resend rule. The
+their account signs in with or delete their account. Six fields are stored and have no effect:
+the \`bruteForce\` group and the verification link's lifetime and resend rule, which only password
+routes QAuth has removed read
+([The password routes under \`/auth/\` are gone](/operate/upgrades/#the-password-routes-under-auth-are-gone)). The
 \`admin\` group, which no environment key seeds, is read from the realm row as well: the two-admin
 rule reads its operations, and the operator realm's token endpoint its trusted workload issuers,
 whose tokens a CI job exchanges for a service account's admin token

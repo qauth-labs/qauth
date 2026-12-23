@@ -3,7 +3,7 @@ title: Adding a credential provider
 description: The ADR-003 extension point — the CredentialProvider interface, the registry, and createConfiguredProviders as the single registration point, with PasswordProvider as the complete example and WalletProvider as the fail-closed one.
 sidebar:
   order: 5
-lastVerified: '2026-11-01'
+lastVerified: '2026-12-23'
 ---
 
 A **credential provider** is how QAuth learns that a user is who they say they are. Password
@@ -123,20 +123,22 @@ every deployment depends on, never flag-gated. Everything after it sits behind a
 
 ## Why routes never change
 
-The engine resolves a provider by `type` and delegates. Both production call sites look the same:
+A caller resolves a provider by `type` and delegates. The production call sites:
 
-- **Login** — `apps/auth-server/src/app/helpers/credential-auth.ts:80` resolves the provider and
-  `apps/auth-server/src/app/helpers/credential-auth.ts:81` calls `verify()`. It does not call
-  `extractAttributes()`; login reads the attributes that already exist.
-- **Registration** — `apps/auth-server/src/app/routes/auth/register.ts:228` resolves,
-  `apps/auth-server/src/app/routes/auth/register.ts:229` verifies, and
-  `apps/auth-server/src/app/routes/auth/register.ts:234` extracts the attributes, which are then
-  upserted inside the same transaction as the user and credential rows
-  (`apps/auth-server/src/app/routes/auth/register.ts:283`).
+- **An upstream sign-in** — the plugin SDK's engine calls `verify()`
+  (`libs/sdk/plugin-sdk/src/lib/engine.ts:279`) and then `extractAttributes()`
+  (`libs/sdk/plugin-sdk/src/lib/engine.ts:287`), checks what both returned, and hands the identity
+  and its attributes to the sign-in.
+- **A passkey** — `apps/auth-server/src/app/helpers/passkey-sign-in.ts:297` calls the WebAuthn
+  provider's `verify()` for an assertion.
 
-Neither site names a provider implementation. Both name a `type` constant. That is the whole
-property: a new upstream adds a file and one line in `createConfiguredProviders`, and the routes
-above are untouched.
+A password sign-in calls neither method: the sign-in engine checks the secret itself
+([below](#the-precondition-that-surprises-everyone)), and a registration writes the credential and
+its attribute once the mailed code proved the address
+(`libs/fastify/plugins/sign-in-engine/src/lib/account-registrations.ts`).
+
+No route names a provider implementation. That is the whole property: a new upstream adds a file
+and one line in `createConfiguredProviders`, and the routes are untouched.
 
 ## Worked example — `PasswordProvider`
 
@@ -146,7 +148,7 @@ to construct once at bootstrap.
 ### The precondition that surprises everyone
 
 **`verify()` does not check the password.** For `type='password'` the secret comparison happens in
-the route layer — the caller must have already argon2-verified the presented plaintext against
+the caller — it must have already argon2-verified the presented plaintext against
 `credential_data.password_hash` and may only call `verify()` after that succeeded. The module
 JSDoc states it, and the input schema enforces it structurally: the contract is
 `verify({ email, passwordHash, emailVerified })`
@@ -154,11 +156,12 @@ JSDoc states it, and the input schema enforces it structurally: the contract is
 all**, so there is nothing for the provider to compare even if it wanted to.
 
 This is deliberate — it keeps `libs/server/federation` framework-free — and password is the one
-type whose secret check already had a home in the route layer. A wallet or upstream-OIDC provider
+type whose secret check already had a home outside the provider. A wallet or upstream-OIDC provider
 verifies its own cryptography inside `verify()`.
 
-If you are writing a caller: `apps/auth-server/src/app/helpers/credential-auth.ts` is the pattern
-to copy. It parses `credential_data`, calls `verifyPassword`, and only then resolves the provider.
+If you are writing a caller, check the secret first, and only then resolve the provider. The sign-in
+engine's own check is `libs/fastify/plugins/sign-in-engine/src/lib/password-verifier.ts`, which also
+spends the same Argon2id work on an address no account holds.
 
 ### What it actually does
 
@@ -176,7 +179,7 @@ async verify(input: unknown): Promise<VerifiedIdentity> {
 - **Normalizes `externalSub` itself**
   (`libs/server/federation/src/providers/password.provider.ts:118`). `normalizeEmail` is
   idempotent, which guarantees `externalSub === user_credentials.external_sub` regardless of caller
-  discipline. Login asserts that equality and fails closed if it ever diverges.
+  discipline.
 - **Returns `assuranceLevel: 'low'`**
   (`libs/server/federation/src/providers/password.provider.ts:121`) — self-asserted email and
   password is the lowest eIDAS LoA, and `'low'` emits no `acr`.

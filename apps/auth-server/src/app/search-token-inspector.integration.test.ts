@@ -13,7 +13,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -65,7 +65,6 @@ beforeAll(async () => {
     {
       ...baseEnvironment(infra, jwt),
       ...ADMIN_LISTENER_ENVIRONMENT,
-      REGISTRATION_RATE_LIMIT: '10000',
       TOKEN_INSPECT_RATE_LIMIT: '10000',
     },
     {
@@ -177,17 +176,11 @@ describe('the search box and the token inspector (#607, real containers)', () =>
     readonly token: string;
   }
 
-  /** A verified account of the default realm, signed in through `/auth/login` as the portal signs in. */
+  /** A verified account of the default realm, with the token the developer portal holds for it. */
   async function developer(): Promise<Developer> {
     const email = `search-${++accounts}-${Date.now()}@example.com`;
     const userId = await registerPasswordAccount(app(), email);
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    return { userId, token: login.json<{ access_token: string }>().access_token };
+    return { userId, token: await developerPortalToken(app(), userId) };
   }
 
   function developerCall(

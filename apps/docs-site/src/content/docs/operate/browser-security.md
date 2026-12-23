@@ -3,7 +3,7 @@ title: Browser Security Model
 description: The cookies, CSRF protection, and response security headers behind QAuth's browser sign-in.
 sidebar:
   order: 4
-lastVerified: '2026-12-22'
+lastVerified: '2026-12-23'
 ---
 
 A person signs in and consents on the ceremony app's pages under `/ui/*`, whose
@@ -72,7 +72,6 @@ so check the column before integrating:
 | Endpoint                                                      | Token travels as                  | Mechanism                                                        |
 | ------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
 | `POST /interaction/v1-rc.0/{id}/answer`, `/cancel`, `/locale` | `csrf` form field or JSON member  | The step's own value, with the origin check and the flow cookie. |
-| `POST /auth/verify/form`                                      | `csrf_token` form field           | Signed `__Host-qauth_login_csrf` double-submit cookie.           |
 | `POST /auth/link/wallet`                                      | `X-CSRF-Token` **request header** | Per-session `apiCsrfToken`, echoed from `GET /consents/`.        |
 
 `POST /auth/link/wallet` is a JSON API on the same session cookie; it is
@@ -92,21 +91,12 @@ registered only when `WALLET_FEDERATION_ENABLED` is on.
 A foreign origin and a wrong value get one generic `403`, recorded as a
 `request.csrf_rejected` event with `form: interaction`.
 
-### `POST /auth/verify/form` — double-submit cookie
-
-This is the one form the auth server draws itself, on the page the emailed
-verification link opens. That browser has no interaction and may have no
-session, so the form uses a signed double-submit cookie: `GET /auth/verify` sets
-`__Host-qauth_login_csrf` and puts the same value in a hidden `csrf_token`
-field. A missing or different value gets `403` and the form again, with a new
-value; no token is spent.
-
 ### Why the remaining endpoints do not carry a CSRF token
 
-`/auth/login`, `/auth/logout`, `/auth/register`, `/auth/resend-verification`,
-and all `/oauth/*` endpoints authenticate with a **bearer token or client
-credentials**, not the browser session cookie. They carry no ambient-authority
-cookie, so CSRF does not apply.
+The account, developer and admin APIs, `/api/clients`, and the `/oauth/*`
+endpoints an app's server calls (token, introspection, revocation, userinfo)
+authenticate with a **bearer token or client credentials**, not the browser
+session cookie. They carry no ambient-authority cookie, so CSRF does not apply.
 
 ## Response security headers (issue #113)
 

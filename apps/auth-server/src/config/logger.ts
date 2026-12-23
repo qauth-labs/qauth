@@ -106,12 +106,11 @@ export const LOG_REDACT_PATHS = [
  *   a log line outlives both, and a value that must "ensure only the receiver of the
  *   redirect can fetch and process the Authorization Response" has no
  *   business in a log shipper.
- * - `token`: the email verification token in the link a verification mail
- *   carries, `<issuer>/auth/verify?token=…` (#490). Opening the link sends a
- *   GET with the token in the query (`routes/auth/verify-page.ts`), logged by
- *   the request line; with the account's password it verifies the account
- *   until it is used or expires (a day by default). Censored on every path,
- *   so a link pasted onto a wrong path is censored too.
+ * - `token`: a bearer value under its commonest name. No route reads one from
+ *   the query, but a verification link mailed before #711 carries one,
+ *   `<issuer>/auth/verify?token=…`, and opening it is still a logged request,
+ *   now answered 404. Censored on every path, so a link pasted onto a wrong
+ *   path is censored too.
  * - `login_hint`: the identifier a client may name in an authorization request
  *   (OpenID Connect Core 1.0 §3.1.2.1, #628), usually the person's email
  *   address. No bearer value, but personal data: the interaction that offers
@@ -561,12 +560,9 @@ interface SerializedErrorForLog {
  * written, such as a whole interaction record (#592). The `previousErrors`
  * of a failed `MULTI` are serialized the same way, one by one.
  *
- * A duplicate registration was the everyday case: every second
- * `POST /auth/register` for an address fails inside the credential insert,
- * AFTER the password was hashed — and when it is the account holder retrying,
- * the hash in the log verifies against their real password. That route now
- * answers the duplicate itself (ANT-2026-SPEMY9GU) and logs neither the error
- * nor its cause, but any other insert that fails still reaches the handler.
+ * A credential insert that fails is the case that matters: it fails AFTER the
+ * password was hashed, so its parameters hold a hash that verifies against the
+ * person's real password.
  * The SQL text (with its `$n` placeholders) and the PostgreSQL message stay in
  * the line; an operator loses nothing they could not read from the schema.
  *

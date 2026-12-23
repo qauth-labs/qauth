@@ -9,11 +9,11 @@ import {
 import type { HardActionArming } from './password-hard-action';
 
 /**
- * THE FAILURE LADDER FOR THE LEGACY PASSWORD ROUTES (#615). `/auth/login` and
- * the email verification check a password outside the sign-in engine; while they
- * exist they reserve and count on the engine's ladder, beside their own lock,
- * so guesses at one account add up across every surface, and they apply its
- * hard action. The order is the engine's password step's:
+ * THE FAILURE LADDER FOR A PASSWORD CHECKED OUTSIDE THE ENGINE (#615). The
+ * account API checks the current password when a person changes it (#1107).
+ * It reserves and counts on the engine's ladder, so guesses at one account
+ * add up across every surface, and it applies the ladder's hard action. The
+ * order is the engine's password step's:
  *
  * 1. `reserve` before the credential is read: an attempt inside the wait is
  *    refused, neither verified nor counted; any error of the digest or of the
@@ -61,7 +61,7 @@ export type PasswordAttempt =
   | { readonly kind: 'wait'; readonly retryAfterSeconds: number }
   | ReservedPasswordAttempt;
 
-/** The ladder, as the legacy login routes use it. */
+/** The ladder, as a password check outside the engine uses it. */
 export interface PasswordAttempts {
   /**
    * Reserve an attempt at the password of `identifier` (normalised) in the
@@ -79,7 +79,7 @@ export interface PasswordAttempts {
   readonly hardActionArmed: HardActionArming;
 }
 
-/** The legacy login routes' gate onto the failure ladder. */
+/** The gate onto the failure ladder of a password check outside the engine. */
 export function createPasswordAttempts(deps: PasswordAttemptsDependencies): PasswordAttempts {
   const report = (realmId: string, what: string, error: unknown) => {
     try {

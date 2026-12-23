@@ -5,9 +5,8 @@ import { SYSTEM_CLIENT_AUDIENCE, systemClientId } from './oauth-client';
 /**
  * The boot step of #524: give the system client of every realm that has one
  * the developer audience ({@link SYSTEM_CLIENT_AUDIENCE}), so every portal
- * token `/auth/login` mints from now on carries it. A realm without a system
- * client gets none here: `/auth/login` creates it, with the audience, on the
- * realm's first sign-in.
+ * token minted from now on carries it. A realm without a system client gets
+ * none here: the operator provisions it, with the audience.
  *
  * An audience an operator set by hand is replaced too: the developer API
  * accepts no other, so a portal token with another would work nowhere.

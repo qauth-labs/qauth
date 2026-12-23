@@ -297,9 +297,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
       {
         ...baseEnvironment(infra, jwt),
         ALLOW_SIGN_UP: 'true',
-        // Each test registers its accounts and runs several authorization
-        // requests from one address.
-        REGISTRATION_RATE_LIMIT: '10000',
+        // Each test runs several authorization requests from one address.
         AUTHORIZE_RATE_LIMIT: '10000',
         AUTHORIZE_RATE_LIMIT_LENIENT: '10000',
         ...extra,

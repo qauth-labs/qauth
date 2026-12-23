@@ -26,8 +26,8 @@ import { UI_PAGE_CSS } from './ui-page-css';
  * immutable cache.
  *
  * The files are under `/assets/ui/`, outside `/ui/`: the pages that link them
- * are all outside it (`GET /auth/verify`, `GET /auth/pass`, the end-session
- * pages, the authorization-error page), and ADR-019 Decision 5
+ * are all outside it (`GET /auth/pass`, the end-session pages, the
+ * authorization-error page), and ADR-019 Decision 5
  * gives `/ui/*`, `/ui/assets/` with it, to the ceremony app. A reverse proxy
  * that splits the two (`deploy/reference/proxy`) sends this path to the auth
  * server with every other one, and passes its `Cache-Control` through.

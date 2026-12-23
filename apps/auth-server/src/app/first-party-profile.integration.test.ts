@@ -12,7 +12,7 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  E2E_PASSWORD,
+  developerPortalToken,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -32,8 +32,9 @@ import {
  * - The operator provisions the system client through the seed manifest's
  *   `system_client` section (the script itself, run as an operator runs it):
  *   it becomes a `private_key_jwt` client with the `web_redirect` profile and
- *   the portal's callback, in place, and the portal's management tokens from
- *   it, minted before or after, still pass `assertManagementToken`.
+ *   the portal's callback, in place, and the portal's management tokens,
+ *   minted before or after, still pass `assertManagementToken`. The sign-in
+ *   that mints them is `developer-portal-sign-in.integration.test.ts`'s.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -74,19 +75,12 @@ describe('first-party profile write paths and the provisioned system client (rea
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
-    booted = await bootAuthServer({
-      ...baseEnvironment(infra, jwt),
-      // Several accounts register and sign in from one address.
-      REGISTRATION_RATE_LIMIT: '100',
-      LOGIN_RATE_LIMIT: '100',
-    });
+    booted = await bootAuthServer(baseEnvironment(infra, jwt));
   }, 240_000);
 
   afterAll(async () => {
     await booted?.close();
     await infra?.teardown();
-    delete process.env['REGISTRATION_RATE_LIMIT'];
-    delete process.env['LOGIN_RATE_LIMIT'];
   });
 
   beforeEach(async (ctx) => {
@@ -127,20 +121,9 @@ describe('first-party profile write paths and the provisioned system client (rea
       );
   }
 
-  /** The developer-portal token `/auth/login` gives a new, verified account. */
+  /** The developer portal's token of a new account. */
   async function managementToken(email: string): Promise<string> {
-    await registerPasswordAccount(app(), email);
-    return signIn(email);
-  }
-
-  async function signIn(email: string): Promise<string> {
-    const login = await app().inject({
-      method: 'POST',
-      url: '/auth/login',
-      payload: { email, password: E2E_PASSWORD },
-    });
-    expect(login.statusCode, login.body).toBe(200);
-    return login.json<{ access_token: string }>().access_token;
+    return developerPortalToken(app(), await registerPasswordAccount(app(), email));
   }
 
   function listClients(token: string) {
@@ -259,8 +242,9 @@ describe('first-party profile write paths and the provisioned system client (rea
     });
   });
 
-  it('a sign-in before provisioning creates a placeholder that holds no secret and no profile', async () => {
-    await managementToken('early@example.test');
+  it('a management call before provisioning creates a placeholder that holds no secret and no profile', async () => {
+    const early = await listClients(await managementToken('early@example.test'));
+    expect(early.statusCode, early.body).toBe(200);
 
     const { rows } = await app().dbPool.query<{
       token_endpoint_auth_method: string;
@@ -284,8 +268,12 @@ describe('first-party profile write paths and the provisioned system client (rea
   });
 
   it('after provisioning, the system client is private_key_jwt and web_redirect, and its management tokens pass', async () => {
-    // A token minted before provisioning, under the placeholder row.
-    const before = await managementToken('portal-user@example.test');
+    // A token minted before provisioning, whose first call at the management
+    // API creates the placeholder row.
+    const userId = await registerPasswordAccount(app(), 'portal-user@example.test');
+    const before = await developerPortalToken(app(), userId);
+    const early = await listClients(before);
+    expect(early.statusCode, early.body).toBe(200);
     const {
       rows: [placeholder],
     } = await app().dbPool.query<{ id: string }>(
@@ -330,7 +318,7 @@ describe('first-party profile write paths and the provisioned system client (rea
     // provisioning and one minted after both reach the management API.
     const beforeList = await listClients(before);
     expect(beforeList.statusCode, beforeList.body).toBe(200);
-    const after = await signIn('portal-user@example.test');
+    const after = await developerPortalToken(app(), userId);
     const afterList = await listClients(after);
     expect(afterList.statusCode, afterList.body).toBe(200);
 
@@ -347,7 +335,7 @@ describe('first-party profile write paths and the provisioned system client (rea
     ]);
   }, 120_000);
 
-  it('a system client provisioned before any sign-in issues management tokens too', async () => {
+  it('a system client provisioned before any management call takes its management tokens too', async () => {
     const seeded = await runSeed({
       realm: E2E_REALM_NAME,
       system_client: { redirect_uris: [PORTAL_CALLBACK], jwks: PORTAL_JWKS },

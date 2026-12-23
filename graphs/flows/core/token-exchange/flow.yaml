@@ -131,8 +131,7 @@ context:
         its token_use names another use. No request gets this far today: QAuth signs no other token with the typ of an
         access token. The check stands behind the verifier
       revoked: >-
-        its jti is on the denylist: its client revoked it (RFC 7009), its user signed out with it (/auth/logout), or a
-        replay ended the grant behind it
+        its jti is on the denylist: its client revoked it (RFC 7009), or a replay ended the grant behind it
       otherAudience: "its aud does not hold the agent's client_id: it was issued for another"
       dpopOff: 'it is bound to a DPoP key, and DPoP has been turned off since'
       proofMissing: 'it is bound to a DPoP key, and the request has no proof'
@@ -1522,7 +1521,7 @@ states:
     type: final
     title: Fail when the denylist cannot be read
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:664
+    source: apps/auth-server/src/app/plugins/error-handler.ts:660
     response:
       status: 500
       headers:
@@ -1536,7 +1535,7 @@ states:
     type: final
     title: Fail when the token cannot be signed
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:664
+    source: apps/auth-server/src/app/plugins/error-handler.ts:660
     response:
       status: 500
       headers:
@@ -1550,7 +1549,7 @@ states:
     type: final
     title: Fail when the database fails
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:664
+    source: apps/auth-server/src/app/plugins/error-handler.ts:660
     response:
       status: 500
       headers:
