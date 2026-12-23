@@ -90,13 +90,13 @@ export const authEnvSchema = z.object({
   DEFAULT_REALM_ENDPOINT_HOSTS: z.string().default('').transform(parseRealmEndpointHosts),
 
   /**
-   * System OAuth client ID (defaults to "system")
-   * Used for direct login operations (not OAuth flow)
+   * System OAuth client ID (defaults to "system"): the client the developer
+   * portal signs in as (#710)
    */
   SYSTEM_CLIENT_ID: z.string().optional().default('system'),
 
   /**
-   * Require a verified account before password login succeeds: the seed of a
+   * Require a verified account before a sign-in completes: the seed of a
    * new realm's `accounts.requireVerifiedAccount` (#528). The auth server
    * reads each realm's own policy from the realm row; a later change of this
    * key leaves a realm that has its policies as it is.
@@ -105,19 +105,14 @@ export const authEnvSchema = z.object({
    * account. For a password account, the proof is still a confirmed address:
    * the password credential's `credential_data.email_verified`.
    *
-   * Defaults to `true` (maintainer decision of 2026-10-19). A password login
-   * by an unverified account then fails before any token or session is issued,
-   * with the same answer as a wrong password.
+   * Defaults to `true` (maintainer decision of 2026-10-19). A sign-in by an
+   * unverified account then mails it a code after the password, and completes
+   * only once the code is given back; where no mail can reach the account, it
+   * is refused with the same answer as a wrong password.
    *
-   * The default is what keeps registration from revealing whether an address
-   * has an account. Anyone may register any address with a password of their
-   * choice. With the gate off, logging in with that password afterwards
-   * succeeds for an address that was free and fails for one that was taken.
-   * With the gate on, both fail the same way until the mailbox owner verifies.
-   *
-   * Setting `false` lets an unverified account sign in and gives that
-   * register-then-login answer back. Do it only knowingly, for example on a
-   * local development stack whose mail provider delivers nothing.
+   * Setting `false` lets an unverified account sign in unverified. Do it only
+   * knowingly, for example on a local development stack whose mail provider
+   * delivers nothing.
    *
    * Parsed by {@link strictBoolean}, never `z.coerce.boolean()`. Unset and
    * blank mean `true`.
@@ -165,45 +160,6 @@ export const authEnvSchema = z.object({
   REGISTRATION_RATE_WINDOW: z.coerce.number().int().min(1).default(3600),
 
   /**
-   * Maximum email verification attempts per window
-   */
-  VERIFICATION_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
-
-  /**
-   * Email verification rate limit window in seconds (default: 900 = 15 minutes)
-   * Note: Converted to milliseconds in route handlers (value * 1000)
-   */
-  VERIFICATION_RATE_WINDOW: z.coerce.number().int().min(1).default(900),
-
-  /**
-   * Maximum resend verification attempts per window (per-IP)
-   */
-  RESEND_VERIFICATION_RATE_LIMIT: z.coerce.number().int().min(1).default(100),
-
-  /**
-   * Resend verification rate limit window in seconds (default: 60 = 1 minute)
-   * Note: Converted to milliseconds in route handlers (value * 1000)
-   */
-  RESEND_VERIFICATION_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
-
-  /**
-   * Maximum resend verification attempts per email address per window
-   * Prevents inbox bombing attacks
-   */
-  RESEND_VERIFICATION_EMAIL_LIMIT: z.coerce.number().int().min(1).default(3),
-
-  /**
-   * Per-email resend verification rate limit window in seconds (default: 3600 = 1 hour)
-   */
-  RESEND_VERIFICATION_EMAIL_WINDOW: z.coerce.number().int().min(1).default(3600),
-
-  /**
-   * Minimum interval between resend requests to same email in seconds (default: 60)
-   * Prevents rapid repeated requests
-   */
-  RESEND_VERIFICATION_MIN_INTERVAL: z.coerce.number().int().min(1).default(60),
-
-  /**
    * Maximum login attempts per window
    */
   LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(5),
@@ -224,17 +180,6 @@ export const authEnvSchema = z.object({
    * Note: Converted to milliseconds in route handlers (value * 1000)
    */
   REFRESH_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
-
-  /**
-   * Maximum logout attempts per window
-   */
-  LOGOUT_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
-
-  /**
-   * Logout rate limit window in seconds (default: 60 = 1 minute)
-   * Note: Converted to milliseconds in route handlers (value * 1000)
-   */
-  LOGOUT_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
 
   /**
    * Maximum authorize attempts per window. This is the `strict` rate-limit tier

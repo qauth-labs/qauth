@@ -101,40 +101,8 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     '3',
     '3600'
   ),
-  ...rateLimit(
-    'VERIFICATION_RATE_LIMIT',
-    'VERIFICATION_RATE_WINDOW',
-    'email verification attempts',
-    '10',
-    '900'
-  ),
-  ...rateLimit(
-    'RESEND_VERIFICATION_RATE_LIMIT',
-    'RESEND_VERIFICATION_RATE_WINDOW',
-    'verification mail resends per client address',
-    '100',
-    '60'
-  ),
-  ...rateLimit(
-    'RESEND_VERIFICATION_EMAIL_LIMIT',
-    'RESEND_VERIFICATION_EMAIL_WINDOW',
-    'verification mail resends per email address',
-    '3',
-    '3600'
-  ),
-  {
-    name: 'RESEND_VERIFICATION_MIN_INTERVAL',
-    tier: 'advanced',
-    role: 'deployment',
-    digest: 'shared',
-    owner: 'rate-limits',
-    default: '60',
-    since: '0.1.0',
-    docs: 'The shortest time, in seconds, between two verification mail resends to one address.',
-  },
   ...rateLimit('LOGIN_RATE_LIMIT', 'LOGIN_RATE_WINDOW', 'login attempts', '5', '900'),
   ...rateLimit('REFRESH_RATE_LIMIT', 'REFRESH_RATE_WINDOW', 'refresh token requests', '10', '60'),
-  ...rateLimit('LOGOUT_RATE_LIMIT', 'LOGOUT_RATE_WINDOW', 'logout requests', '20', '60'),
   {
     name: 'CEREMONY_APP_PEERS',
     tier: 'advanced',

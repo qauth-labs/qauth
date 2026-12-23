@@ -11,8 +11,7 @@ import { z } from 'zod';
  *
  * - `web`: the browser-session endpoints (the `browser` routes of #486);
  * - `api`: token, introspection, revocation, userinfo, registration,
- *   discovery, JWKS, the account and developer APIs and the legacy `/auth/*`
- *   routes;
+ *   discovery, JWKS and the account and developer APIs;
  * - `admin`: the admin API and key operations, on the internal listener;
  * - `signer`: the signer and the key jobs; the only role that holds the KEK
  *   and the private keys;

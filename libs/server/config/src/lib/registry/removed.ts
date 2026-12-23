@@ -80,6 +80,61 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
     replacement:
       'It acknowledged a ceremony app while INTERACTION_UI_ENABLED could turn one on; every browser sign-in needs one now (operate/reverse-proxy.md), and the auth server no longer asks.',
   },
+  // #711 (ADR-017 Decision 12): the limits of the removed /auth routes.
+  {
+    name: 'VERIFICATION_RATE_LIMIT',
+    removedIn: '0.3.2',
+    replacement:
+      'POST /auth/verify is gone: an address is proved with an emailed code inside the hosted sign-in, whose answers count under LOGIN_RATE_LIMIT and LOGIN_RATE_WINDOW.',
+  },
+  {
+    name: 'VERIFICATION_RATE_WINDOW',
+    removedIn: '0.3.2',
+    replacement:
+      'POST /auth/verify is gone: an address is proved with an emailed code inside the hosted sign-in, whose answers count under LOGIN_RATE_LIMIT and LOGIN_RATE_WINDOW.',
+  },
+  {
+    name: 'RESEND_VERIFICATION_RATE_LIMIT',
+    removedIn: '0.3.2',
+    replacement:
+      'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
+  },
+  {
+    name: 'RESEND_VERIFICATION_RATE_WINDOW',
+    removedIn: '0.3.2',
+    replacement:
+      'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
+  },
+  {
+    name: 'RESEND_VERIFICATION_EMAIL_LIMIT',
+    removedIn: '0.3.2',
+    replacement:
+      'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
+  },
+  {
+    name: 'RESEND_VERIFICATION_EMAIL_WINDOW',
+    removedIn: '0.3.2',
+    replacement:
+      'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
+  },
+  {
+    name: 'RESEND_VERIFICATION_MIN_INTERVAL',
+    removedIn: '0.3.2',
+    replacement:
+      'POST /auth/resend-verification is gone: the hosted sign-in mails a code, and its send caps are fixed per address.',
+  },
+  {
+    name: 'LOGOUT_RATE_LIMIT',
+    removedIn: '0.3.2',
+    replacement:
+      'POST /auth/logout is gone: an app ends its session at the end-session endpoint (/oauth/end-session), and a person signs out everywhere in the account console.',
+  },
+  {
+    name: 'LOGOUT_RATE_WINDOW',
+    removedIn: '0.3.2',
+    replacement:
+      'POST /auth/logout is gone: an app ends its session at the end-session endpoint (/oauth/end-session), and a person signs out everywhere in the account console.',
+  },
 ]);
 
 /**
