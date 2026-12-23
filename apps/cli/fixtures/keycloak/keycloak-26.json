@@ -418,7 +418,7 @@
           "containerId": "acme",
           "attributes": {},
           "composites": {
-            "realm": ["offline_access", "uma_authorization"],
+            "realm": ["offline_access", "uma_authorization", "customer"],
             "client": {
               "account": ["manage-account"]
             }
@@ -427,7 +427,7 @@
         {
           "id": "role-acme-staff",
           "name": "staff",
-          "description": "",
+          "description": "Works at Acme.",
           "composite": false,
           "clientRole": false,
           "containerId": "acme",
@@ -441,6 +441,42 @@
           "clientRole": false,
           "containerId": "acme",
           "attributes": {}
+        },
+        {
+          "id": "role-acme-customer",
+          "name": "customer",
+          "description": "Buys from Acme.",
+          "composite": false,
+          "clientRole": false,
+          "containerId": "acme",
+          "attributes": {}
+        },
+        {
+          "id": "role-acme-manager",
+          "name": "manager",
+          "description": "Leads a team.",
+          "composite": true,
+          "clientRole": false,
+          "containerId": "acme",
+          "attributes": {},
+          "composites": {
+            "realm": ["staff"],
+            "client": {
+              "orders": ["approve"]
+            }
+          }
+        },
+        {
+          "id": "role-acme-director",
+          "name": "director",
+          "description": "Runs Acme.",
+          "composite": true,
+          "clientRole": false,
+          "containerId": "acme",
+          "attributes": {},
+          "composites": {
+            "realm": ["auditor", "manager"]
+          }
         }
       ],
       "client": {
@@ -498,6 +534,20 @@
             "clientRole": true,
             "containerId": "orders",
             "attributes": {}
+          },
+          {
+            "id": "role-orders-manage",
+            "name": "manage",
+            "description": "",
+            "composite": true,
+            "clientRole": true,
+            "containerId": "orders",
+            "attributes": {},
+            "composites": {
+              "client": {
+                "orders": ["approve"]
+              }
+            }
           }
         ],
         "stock-api": [
@@ -515,10 +565,25 @@
     },
     "groups": [
       {
+        "id": "group-customers",
+        "name": "customers",
+        "path": "/customers",
+        "attributes": {
+          "tier": ["standard"]
+        },
+        "realmRoles": [],
+        "clientRoles": {},
+        "subGroups": []
+      },
+      {
         "id": "group-staff",
         "name": "staff",
+        "description": "Everyone who works at Acme.",
         "path": "/staff",
-        "attributes": {},
+        "attributes": {
+          "department": ["operations"],
+          "floor": ["3", "4"]
+        },
         "realmRoles": ["staff"],
         "clientRoles": {},
         "subGroups": [
@@ -529,7 +594,7 @@
             "parentId": "group-staff",
             "subGroups": [],
             "attributes": {},
-            "realmRoles": [],
+            "realmRoles": ["manager"],
             "clientRoles": {}
           }
         ]
@@ -544,6 +609,7 @@
       "containerId": "acme",
       "attributes": {}
     },
+    "defaultGroups": ["/customers"],
     "requiredCredentials": ["password"],
     "passwordPolicy": "length(16) and digits(1) and specialChars(1) and notUsername(undefined) and passwordHistory(3) and hashIterations(210000)",
     "otpPolicyType": "totp",
@@ -601,9 +667,9 @@
         ],
         "disableableCredentialTypes": [],
         "requiredActions": [],
-        "realmRoles": ["default-roles-acme", "staff"],
+        "realmRoles": ["default-roles-acme", "auditor"],
         "notBefore": 0,
-        "groups": ["/staff"]
+        "groups": ["/staff/admins"]
       },
       {
         "id": "user-2",
@@ -618,9 +684,12 @@
         "credentials": [],
         "disableableCredentialTypes": [],
         "requiredActions": ["VERIFY_EMAIL"],
-        "realmRoles": ["default-roles-acme"],
+        "realmRoles": ["default-roles-acme", "director"],
+        "clientRoles": {
+          "orders": ["manage"]
+        },
         "notBefore": 0,
-        "groups": []
+        "groups": ["/customers"]
       },
       {
         "id": "user-3",

@@ -1,0 +1,13 @@
+{
+  "jane": ["auditor", "customer", "manager", "orders/approve", "staff"],
+  "omar": [
+    "auditor",
+    "customer",
+    "director",
+    "manager",
+    "orders/approve",
+    "orders/manage",
+    "staff"
+  ],
+  "lena": ["customer", "staff"]
+}

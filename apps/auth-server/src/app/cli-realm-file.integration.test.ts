@@ -82,6 +82,64 @@ async function loadCli(): Promise<RunCli> {
   return module.runCli;
 }
 
+/** A user of a Keycloak export, as far as their roles go. */
+interface KeycloakPerson {
+  readonly id: string;
+  readonly username?: string;
+  readonly serviceAccountClientId?: string;
+}
+
+/** What `apps/cli` makes of an export (`migrate/keycloak/convert.ts`), as far as the suite reads it. */
+interface KeycloakConversion {
+  readonly file: Readonly<Record<string, unknown>> & {
+    readonly clients?: readonly Record<string, unknown>[];
+  };
+  assignmentsOf(
+    person: KeycloakPerson,
+    options: { readonly federated: boolean }
+  ): {
+    readonly groups: readonly string[];
+    readonly roles: readonly { readonly role: string; readonly client_id?: string }[];
+  };
+}
+
+const KEYCLOAK_FIXTURES = join(REPO_ROOT, 'apps', 'cli', 'fixtures', 'keycloak');
+
+/** The realm `acme` of the Keycloak export `source`, converted by the CLI's own code, loaded by its path. */
+async function convertKeycloakExport(source: string): Promise<KeycloakConversion> {
+  const directory = join(REPO_ROOT, 'apps', 'cli', 'src', 'commands', 'migrate', 'keycloak');
+  const load = (name: string) =>
+    import(/* @vite-ignore */ pathToFileURL(join(directory, name)).href) as Promise<unknown>;
+  const { readKeycloakExport } = (await load('read-export.ts')) as {
+    readKeycloakExport: (path: string, realm: string) => Promise<unknown>;
+  };
+  const { convertKeycloakRealm } = (await load('convert.ts')) as {
+    convertKeycloakRealm: (source: unknown) => Promise<KeycloakConversion>;
+  };
+  return convertKeycloakRealm(await readKeycloakExport(join(KEYCLOAK_FIXTURES, source), 'acme'));
+}
+
+/** The people of the realm `acme` in the export `source`, and whether each is one of a user storage provider. */
+function peopleOf(source: string): [name: string, person: KeycloakPerson, federated: boolean][] {
+  const path = join(KEYCLOAK_FIXTURES, source);
+  const paths = source.endsWith('.json')
+    ? [path]
+    : readdirSync(path).map((name) => join(path, name));
+  return paths
+    .flatMap((file) => [JSON.parse(readFileSync(file, 'utf8'))].flat() as Record<string, unknown>[])
+    .filter((document) => document['realm'] === 'acme')
+    .flatMap((document) =>
+      ['users', 'federatedUsers'].flatMap((member) =>
+        ((document[member] ?? []) as KeycloakPerson[]).map((user) => ({
+          user,
+          federated: member === 'federatedUsers',
+        }))
+      )
+    )
+    .filter(({ user }) => user.serviceAccountClientId === undefined)
+    .map(({ user, federated }) => [user.username ?? user.id.replace(/^.*:/, ''), user, federated]);
+}
+
 /** A free TCP port on this host. */
 async function freePort(): Promise<number> {
   const server = createServer();
@@ -768,6 +826,88 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       };
       const created = changes.filter(({ section, op }) => section === 'clients' && op === 'create');
       expect(created.map(({ key }) => key).sort()).toEqual([...clientIds].sort());
+    }
+  );
+
+  // The integration criterion of #1338. No command imports users with their
+  // roles yet (#1343), so the test gives each person what the converter says.
+  it.each([
+    ['24', 'lima', 'keycloak-24.json', ['jane', 'omar']],
+    ['25', 'mike', 'keycloak-25', ['jane', 'lena', 'omar']],
+    ['26', 'november', 'keycloak-26.json', ['jane', 'omar']],
+  ])(
+    'leaves each person of a Keycloak %s export the roles they have there, once its realm file is imported',
+    async (_, name, source, expected) => {
+      const realm = await tenant(name);
+      const sa = await serviceAccount(realm.id, 'security-admin');
+      const approver = await humanApprover(realm.id);
+      const { file, assignmentsOf } = await convertKeycloakExport(source);
+      // The realm's policies are left out: with them the plan has more lines than
+      // one approval shows, so an operator imports them first. The realms of this
+      // suite have no P-384 key, so no client asks for ES384.
+      const { path } = realmFileAt({
+        realm: file['realm'],
+        clients: (file.clients ?? []).map((client) => ({
+          ...client,
+          id_token_signed_response_alg: undefined,
+        })),
+        roles: file['roles'],
+        groups: file['groups'],
+      });
+
+      const running = qauth(
+        ['realm', 'import', '--realm', realm.id, '--file', path, '--wait', '--print-secrets'],
+        sa.env
+      );
+      await Promise.race([
+        eventually(() => running.stdout().includes('Approve it at: '), 'the approval URL'),
+        // An import the server refuses ends at once: say why, not that time ran out.
+        running.done.then((code) => {
+          throw new Error(`the import ended with ${code}:\n${running.stderr()}`);
+        }),
+      ]);
+      const approved = await approve(realm.id, filedApprovalId(running.stdout()), approver);
+      expect(approved.status).toBe('approved');
+      expect(await running.done, running.stderr()).toBe(0);
+
+      const { users, roles, groups } = app().repositories;
+      const realmRoles = await roles.listByRealm(realm.id);
+      const realmGroups = await groups.listByRealm(realm.id);
+      const roleIdOf = (role: string, clientId: string | null) => {
+        const found = realmRoles.find((row) => row.name === role && row.clientId === clientId);
+        if (found === undefined) throw new Error(`the import made no role ${role}`);
+        return found.id;
+      };
+      const effective: Record<string, string[]> = {};
+      for (const [person, user, federated] of peopleOf(source)) {
+        const { id } = await users.create({ realmId: realm.id }, testPrimaryCredential());
+        const assigned = assignmentsOf(user, { federated });
+        for (const { role, client_id } of assigned.roles) {
+          await roles.assignToUser(realm.id, id, roleIdOf(role, client_id ?? null));
+        }
+        // A new account is in the default groups already, and stays in the person's own alone.
+        expect(realmGroups.map((group) => group.name)).toEqual(
+          expect.arrayContaining([...assigned.groups])
+        );
+        for (const group of realmGroups) {
+          if (assigned.groups.includes(group.name)) {
+            await groups.addMember(realm.id, group.id, id);
+          } else {
+            await groups.removeMember(realm.id, group.id, id);
+          }
+        }
+        const access = await roles.effectiveAccessOf(realm.id, id);
+        effective[person] = access.roles
+          .map((role) => (role.clientId === null ? role.name : `${role.clientId}/${role.name}`))
+          .sort();
+      }
+
+      // Worked out by hand from the fixtures, without Keycloak's own roles.
+      const inKeycloak = JSON.parse(
+        readFileSync(join(KEYCLOAK_FIXTURES, 'effective-roles.json'), 'utf8')
+      ) as Record<string, string[]>;
+      expect(Object.keys(effective).sort()).toEqual(expected);
+      for (const person of expected) expect(effective[person], person).toEqual(inKeycloak[person]);
     }
   );
 });
