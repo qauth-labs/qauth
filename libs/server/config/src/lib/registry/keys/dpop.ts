@@ -17,6 +17,6 @@ export const DPOP_KEYS = defineKeys([
     owner: 'tokens',
     default: 'false',
     since: '0.2.0',
-    docs: 'Turn DPoP-bound tokens on (RFC 9449): the token endpoint binds tokens to the key of a DPoP proof, and refuses a client marked `dpop_bound_access_tokens` that sends none; the authorization challenge endpoint binds the sign-in and its code too. A `native_backend` client is marked by default, and while this is off each boot names every such client.',
+    docs: 'Turn DPoP-bound tokens on (RFC 9449): the token endpoint binds tokens to the key of a DPoP proof, and refuses a client marked `dpop_bound_access_tokens` (the default of a first-party `native_backend` client) that sends none, and the authorization challenge endpoint binds the sign-in and its code too; while it is off, that endpoint refuses a `DPoP` header and each boot names every `native_backend` client.',
   },
 ]);

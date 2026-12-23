@@ -144,7 +144,7 @@
       "quote": "Tokens issued in response to an authorization challenge request SHOULD be sender-constrained to mitigate the risk of token theft and replay.",
       "applies": "A `native_backend` client whose operator set `dpop_bound_access_tokens: false`, and every one while `DPOP_ENABLED` is off, its default.",
       "status": "waived",
-      "reason": "The access tokens of such a client are Bearer tokens, kept on the first-party backend and short-lived, with refresh tokens bound to the client: a knowing deviation ADR-017 Decision 10 allows the operator (question 24). Switching DPoP off is a security operation with a written reason, `client.first_party_changed` records it, and each boot names the client.",
+      "reason": "The access tokens of such a client are Bearer tokens, kept on the first-party backend and short-lived, with refresh tokens bound to the client: a knowing deviation ADR-017 Decision 10 allows the operator (question 24). Switching DPoP off is a security operation, `client.first_party_changed` records it with the written reason the client's first-party trust holds, and each boot names the client.",
       "decision": "docs/adr/017-first-party-login.md",
       "revisit": "never"
     },
