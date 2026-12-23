@@ -3336,7 +3336,7 @@ test.describe('the admin console’s realm screens', () => {
     }
     await field.fill(`auth-${run}.internal`);
     await addHost.getByRole('button', { name: 'Review the change' }).click();
-    await expect(diff.locator('tr[data-path="host"]')).toHaveAttribute('data-class', 'neutral');
+    await expect(diff.locator('tr[data-path="host"]')).toHaveAttribute('data-class', 'write');
     await save('host-added');
     await expect(page.locator(`[data-host="auth-${run}.internal"]`)).toBeVisible();
 
