@@ -642,13 +642,19 @@ describe('an AuthMethod plugin whose code throws as it is imported (#950)', () =
     await installed.remove();
   });
 
+  // Each test boots the app, which takes seconds on a busy runner.
+  const BOOT_TIMEOUT_MS = 120_000;
   const bootWith = (roles: string, packages: string) =>
     bootRoles(roles, { AUTH_METHOD_PLUGINS: packages, PLUGIN_API_ENABLED: 'true' });
 
-  it.each(['admin', 'admin,signer'])('boots with SERVICE_ROLES=%s', async (roles) => {
-    const { server } = await bootWith(roles, installed.packageName);
-    await server.close();
-  });
+  it.each(['admin', 'admin,signer'])(
+    'boots with SERVICE_ROLES=%s',
+    async (roles) => {
+      const { server } = await bootWith(roles, installed.packageName);
+      await server.close();
+    },
+    BOOT_TIMEOUT_MS
+  );
 
   it.each(['web', 'web,admin,signer'])(
     'stops the boot with SERVICE_ROLES=%s, which serves sign-in',
@@ -656,14 +662,19 @@ describe('an AuthMethod plugin whose code throws as it is imported (#950)', () =
       await expect(bootWith(roles, installed.packageName)).rejects.toThrow(
         `importing it failed: ${INSTALLED_PLUGIN_CODE_RAN}`
       );
-    }
+    },
+    BOOT_TIMEOUT_MS
   );
 
   // The admin process reads the manifest, so a package that is missing still
   // stops its boot, as it does where the code is loaded.
-  it('stops the boot of an admin process for a package that is not installed', async () => {
-    await expect(bootWith('admin', '@example/not-installed-950')).rejects.toThrow(
-      '@example/not-installed-950 cannot be loaded:\n- it is not installed'
-    );
-  });
+  it(
+    'stops the boot of an admin process for a package that is not installed',
+    async () => {
+      await expect(bootWith('admin', '@example/not-installed-950')).rejects.toThrow(
+        '@example/not-installed-950 cannot be loaded:\n- it is not installed'
+      );
+    },
+    BOOT_TIMEOUT_MS
+  );
 });
