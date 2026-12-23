@@ -58,7 +58,8 @@ The shell (`src/components/console-shell.tsx`) carries the navigation by section
 accounts and the server info only for an operator-realm admin), the realm selector of an operator-realm admin, the
 Sandbox/Live switch (ADM-06, #707: on a live realm paired with a sandbox, or on the sandbox, an operator-realm admin's Live
 and Sandbox links to the same section for each realm of the pair, and Promote to live; `environmentSwitch` puts another in
-its place), who is signed in and the sign-out form. Each
+its place), who is signed in and the sign-out form. A realm's page acts on the realm its address names, so its shell has
+neither the selector nor the switch (`ownRealm`). Each
 control is a native link, button or select in a form: it works by keyboard alone and without
 JavaScript.
 

@@ -5456,7 +5456,7 @@
     "description": "The heading of the next step shown while the operator realm is the only realm listed."
   },
   "admin.realms.split.body": {
-    "message": "{realm} is the only realm listed. While it is the only realm of this deployment, it is also the operator realm, whose admins administer every realm, and no second realm can be created. Split it first: this command creates an operator realm of its own, on a host of its own. {realm} keeps its host, issuer, accounts and clients, and you sign in to the admin console at the new operator realm from then on.",
+    "message": "{realm} is the only realm listed. While it is the only realm of this deployment, it is also the operator realm, whose admins administer every realm, and no second realm can be created. Split it first: this command creates an operator realm of its own, on a host of its own that is permanent, so put your own name and issuer in it. {realm} keeps its host, issuer, accounts and clients. Its admins then administer it alone, its service accounts must be created again, and the command prints, once, the link that enrols the new operator realm's first admin.",
     "description": "What the operator-realm split is and why it comes first. {realm} is the operator realm's name."
   },
   "admin.realms.split.snippet": {
@@ -5724,11 +5724,11 @@
     "description": "The error of the endpoint host field when the admin API refused it and gave no message."
   },
   "admin.realms.host.add-review": {
-    "message": "Review the new endpoint host",
-    "description": "The heading of the review of a new endpoint host."
+    "message": "Review the new endpoint host of {realm}",
+    "description": "The heading of the review of a new endpoint host. {realm} is the realm's name."
   },
   "admin.realms.host.add-effect": {
-    "message": "The realm answers its API on this host once it is saved. Point its DNS at this deployment and serve TLS for it.",
+    "message": "The realm answers its API on this host once it is saved. Keep the host on your internal network, for the servers that call the realm.",
     "description": "Above the diff of a new endpoint host: what adding it does."
   },
   "admin.realms.host.remove": {
@@ -5740,8 +5740,8 @@
     "description": "The name screen readers give the button that removes an endpoint host. {host} is the host."
   },
   "admin.realms.host.remove-review": {
-    "message": "Review the removal of the endpoint host",
-    "description": "The heading of the review of an endpoint host's removal."
+    "message": "Review the removal of an endpoint host from {realm}",
+    "description": "The heading of the review of an endpoint host's removal. {realm} is the realm's name."
   },
   "admin.realms.host.remove-effect": {
     "message": "Servers that call the realm by this host are refused, on every node within 30 seconds. A host that DEFAULT_REALM_ENDPOINT_HOSTS lists comes back when the server starts: take it out there too.",
@@ -5800,7 +5800,7 @@
     "description": "The heading of the part of an enabled realm's page that disables it."
   },
   "admin.realms.disable.effect": {
-    "message": "A disabled realm answers no request: nobody signs in, no application gets a token, and its own admins cannot sign in to the admin console. Its accounts, clients, keys and settings are kept, and enabling it restores them.",
+    "message": "A disabled realm answers no request: nobody signs in, no application gets a token, and its own admins cannot sign in to the admin console. This pauses the realm and ends nothing: enabling it brings back its accounts, clients, keys and settings, and every session and token that has not expired. Until it expires, an access token already issued may still be accepted by a service that verifies it without asking QAuth.",
     "description": "What disabling a realm does: on its page and above its diff."
   },
   "admin.realms.disable.open": {
@@ -5808,15 +5808,15 @@
     "description": "The button that opens the review of disabling a realm."
   },
   "admin.realms.disable.review": {
-    "message": "Review disabling the realm",
-    "description": "The heading of the review of disabling a realm."
+    "message": "Review disabling {realm}",
+    "description": "The heading of the review of disabling a realm. {realm} is the realm's name."
   },
   "admin.realms.enable.heading": {
     "message": "Enable the realm",
     "description": "The heading of the part of a disabled realm's page that enables it."
   },
   "admin.realms.enable.effect": {
-    "message": "The realm answers requests again, with its accounts, clients, keys and settings as they were when it was disabled.",
+    "message": "The realm answers requests again, with its accounts, clients, keys and settings as they were when it was disabled. Its sessions and tokens that have not expired work again.",
     "description": "What enabling a realm does: on its page and above its diff."
   },
   "admin.realms.enable.open": {
@@ -5824,15 +5824,15 @@
     "description": "The button that opens the review of enabling a realm."
   },
   "admin.realms.enable.review": {
-    "message": "Review enabling the realm",
-    "description": "The heading of the review of enabling a realm."
+    "message": "Review enabling {realm}",
+    "description": "The heading of the review of enabling a realm. {realm} is the realm's name."
   },
   "admin.realms.delete.heading": {
     "message": "Delete the realm",
     "description": "The heading of the part of a realm's page that deletes it."
   },
   "admin.realms.delete.body": {
-    "message": "Deleting a realm removes its accounts, clients, keys, sessions, roles, settings and secrets at once, and frees its hosts. It cannot be undone. Its events and audit log stay.",
+    "message": "Deleting a realm removes its accounts, clients, keys, sessions, roles, settings and secrets at once, and frees its hosts. A service that verifies its tokens without asking QAuth stops accepting them once it reads the realm's keys again. It cannot be undone. Its events and audit log stay.",
     "description": "What deleting a realm does: on its page, in its confirmation and above its diff."
   },
   "admin.realms.delete.sandbox-first": {

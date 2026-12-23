@@ -3356,6 +3356,7 @@ test.describe('the admin console’s realm screens', () => {
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('button', { name: 'Delete realm', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Disable realm', exact: true }).click();
+    await expect(page.getByRole('heading', { name: `Review disabling ${name}` })).toBeVisible();
     await expect(diff.locator('tr[data-path="enabled"]')).toContainText('Disabled');
     await save('disabled');
     await expect(page.locator('section[data-realm]')).toHaveAttribute('data-enabled', 'false');

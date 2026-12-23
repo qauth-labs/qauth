@@ -70,7 +70,7 @@ function RealmPage() {
   const view = useConsoleView();
   const data = Route.useLoaderData();
   return (
-    <ConsoleShell view={view} current="realms">
+    <ConsoleShell view={view} current="realms" ownRealm>
       <div className="flex flex-col gap-6">
         <p>
           <Link href={usersHref(view, '/realms')}>{t('admin.realms.back')}</Link>
@@ -185,7 +185,7 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
 
   const reviewAddHost = (host: string) =>
     open({
-      heading: t('admin.realms.host.add-review'),
+      heading: t('admin.realms.host.add-review', { realm: held.name }),
       note: t('admin.realms.host.add-effect'),
       next: after('host-added'),
       host,
@@ -202,7 +202,7 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
 
   const reviewRemoveHost = (host: string) =>
     open({
-      heading: t('admin.realms.host.remove-review'),
+      heading: t('admin.realms.host.remove-review', { realm: held.name }),
       note: t('admin.realms.host.remove-effect'),
       next: after('host-removed'),
       change: describedChange('realms.hosts.remove', { path: { ...path, host } }, data.security, [
@@ -246,7 +246,9 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
 
   const reviewSwitch = () =>
     open({
-      heading: held.enabled ? t('admin.realms.disable.review') : t('admin.realms.enable.review'),
+      heading: held.enabled
+        ? t('admin.realms.disable.review', { realm: held.name })
+        : t('admin.realms.enable.review', { realm: held.name }),
       note: held.enabled ? t('admin.realms.disable.effect') : t('admin.realms.enable.effect'),
       next: after(held.enabled ? 'disabled' : 'enabled'),
       change: describedChange(
