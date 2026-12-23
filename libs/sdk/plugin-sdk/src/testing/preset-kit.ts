@@ -2,10 +2,15 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { z } from 'zod';
 
-import { configWithSchemaDefaults } from '../lib/config-json-schema.js';
+import { configWithSchemaDefaults, resolveRef } from '../lib/config-json-schema.js';
 import { AUTH_METHOD_TYPE_PATTERN } from '../lib/contract.js';
 import { AuthMethodContractError } from '../lib/errors.js';
-import { configMemberAt, configSchemaMembers, withConfigMembers } from '../lib/secret-members.js';
+import {
+  configMemberAt,
+  configSchemaMembers,
+  withConfigMembers,
+  withoutConfigMembers,
+} from '../lib/secret-members.js';
 import {
   MAX_UPSTREAM_ASSERTION_ISSUER_LENGTH,
   MAX_UPSTREAM_RESPONSE_MEMBER_LENGTH,
@@ -41,9 +46,9 @@ import { configWriteOnlyValues, manifestProblems } from './contract-kit.js';
  * 5. what the admin side reads in place of `upstreamConfig` (#950):
  *    `clientAssertions` names the client, the assertion issuer and the
  *    algorithm of each provider config the signer signs for, and none for
- *    another; and no member outside `secretDestinationMembers` moves the
- *    issuer or the token endpoint, tried on each plain member of the sample
- *    configs with another value the schema takes;
+ *    another; and no plain member outside `secretDestinationMembers` moves the
+ *    issuer or the token endpoint when the kit leaves it out of a sample
+ *    config or gives it another value the schema takes;
  * 6. the response members: each map takes the scenario's value without
  *    throwing, makes a value of at most 1024 characters or none, and gives
  *    its own output back unchanged, as the callback maps the value the bounce
@@ -416,18 +421,19 @@ function secretDestinationOf(provider: unknown): readonly unknown[] {
 
 /**
  * The plain members outside `secretDestinationMembers` that move the client
- * secret: each is given another value the schema takes, and `upstreamConfig`
- * must make the same issuer and token endpoint. It finds what the sample
- * configs show, no more. A preset without the list needs none: every member
- * counts then.
+ * secret: each is given other values the schema takes ({@link otherValues}),
+ * and is left out, and `upstreamConfig` must make the same issuer and token
+ * endpoint. It finds what the sample configs and those values show, no more:
+ * a member no value of it fits is not reported. A preset without the list
+ * needs none: every member counts then.
  */
 function destinationProblems(preset: UpstreamOidcPreset, sent: unknown, made: unknown): string[] {
   const declared = preset.secretDestinationMembers;
   if (declared === undefined || typeof sent !== 'object' || sent === null) return [];
+  const sample = sent as Readonly<Record<string, unknown>>;
   const schema = configJsonSchema(preset);
-  const { stringMembers, secretMembers } = configSchemaMembers(schema);
-  const moves = (path: string, value: string): boolean => {
-    const config = withConfigMembers(sent as Record<string, unknown>, new Map([[path, value]]));
+  const { members, secretMembers } = configSchemaMembers(schema);
+  const moves = (config: Readonly<Record<string, unknown>>): boolean => {
     const parsed = preset.configSchema.safeParse(config);
     if (!parsed.success) return false;
     try {
@@ -439,14 +445,16 @@ function destinationProblems(preset: UpstreamOidcPreset, sent: unknown, made: un
       return false;
     }
   };
-  return [...new Set(stringMembers)]
+  return members
     .filter((path) => !secretMembers.includes(path))
     .filter((path) => !declared.some((other) => path === other || path.startsWith(`${other}.`)))
     .filter((path) => {
-      const value = configMemberAt(sent, path);
-      const others = enumOf(schema, path).filter((other) => other !== value);
-      const changed = typeof value === 'string' ? [`${value}x`, `x${value}`] : [];
-      return [...others, ...changed].some((other) => moves(path, other));
+      const values = otherValues(schema, path, configMemberAt(sample, path), preset.origins);
+      return [
+        withoutConfigMembers(sample, [path]),
+        // The values are of any type, and the copy holds each as it is.
+        ...values.map((value) => withConfigMembers(sample, new Map([[path, value as string]]))),
+      ].some(moves);
     })
     .map(
       (path) =>
@@ -454,14 +462,66 @@ function destinationProblems(preset: UpstreamOidcPreset, sent: unknown, made: un
     );
 }
 
-/** The values the schema lists for the string member at `path`, if it lists any. */
-function enumOf(schema: Readonly<Record<string, unknown>>, path: string): string[] {
-  let node: unknown = schema;
-  for (const segment of path.split('.')) {
-    node = configMemberAt(configMemberAt(node, 'properties'), segment);
-  }
-  const values = configMemberAt(node, 'enum');
-  return Array.isArray(values) ? values.filter((value) => typeof value === 'string') : [];
+/**
+ * Values to give the member at `path` in place of `value`: each one its schema
+ * lists, both booleans, a number beside it, and for a string a change at
+ * either end and of its last character (for a pattern of a fixed length), or,
+ * when the sample leaves it out, a word and a URL of each of the preset's
+ * `origins`. The preset's own schema refuses those that do not fit.
+ */
+function otherValues(
+  schema: Readonly<Record<string, unknown>>,
+  path: string,
+  value: unknown,
+  origins: readonly string[]
+): unknown[] {
+  const parts = schemaPartsAt(schema, path);
+  const types = new Set(parts.flatMap((part) => part['type']));
+  const listed = parts.flatMap((part) => [
+    ...(Array.isArray(part['enum']) ? (part['enum'] as unknown[]) : []),
+    ...('const' in part ? [part['const']] : []),
+  ]);
+  const near = typeof value === 'number' ? [value + 1, value - 1] : [0, 1, 443];
+  const text =
+    typeof value === 'string'
+      ? [
+          `${value}x`,
+          `x${value}`,
+          ...['0', '1', 'a', 'b', 'A', 'B'].map((last) => `${value.slice(0, -1)}${last}`),
+        ]
+      : ['kit', ...origins.map((origin) => `${origin}/kit`)];
+  return [
+    ...listed,
+    ...(types.has('boolean') ? [true, false] : []),
+    ...(types.has('number') || types.has('integer') ? near : []),
+    ...(types.has('string') ? text : []),
+  ].filter((other) => !isDeepStrictEqual(other, value));
+}
+
+/** The parts of `schema` that describe the member at `path`, those of a union's branches included. */
+function schemaPartsAt(
+  schema: Readonly<Record<string, unknown>>,
+  path: string
+): Readonly<Record<string, unknown>>[] {
+  type Part = Readonly<Record<string, unknown>>;
+  const partsOf = (value: unknown, depth: number): Part[] => {
+    if (typeof value !== 'object' || value === null || depth > 16) return [];
+    const part = value as Part;
+    return [
+      part,
+      ...[
+        ...('$ref' in part ? [resolveRef(schema, part['$ref'])] : []),
+        ...['anyOf', 'oneOf', 'allOf'].flatMap((keyword) => (part[keyword] ?? []) as unknown[]),
+      ].flatMap((inner) => partsOf(inner, depth + 1)),
+    ];
+  };
+  return path
+    .split('.')
+    .reduce<Part[]>(
+      (parts, segment) =>
+        parts.flatMap((part) => partsOf(configMemberAt(part['properties'], segment), 0)),
+      partsOf(schema, 0)
+    );
 }
 
 /** Every string of `value`, with its path. */

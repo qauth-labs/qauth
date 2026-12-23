@@ -258,6 +258,58 @@ describe('checkUpstreamOidcPreset (#671)', () => {
     ).toEqual([moves('region')]);
   });
 
+  // Each is a member the sample configs show with one value, or not at all.
+  it.each<[string, z.ZodType, unknown, (value: never) => string]>([
+    ['a boolean', z.boolean(), false, (sandbox: boolean) => (sandbox ? '/sandbox' : '')],
+    ['a boolean left out', z.boolean().optional(), undefined, (on?: boolean) => (on ? '/on' : '')],
+    ['a number', z.int().min(1), 2, (version: number) => `/v${version}`],
+    ['a string left out', z.string().optional(), undefined, (tenant = 'common') => `/${tenant}`],
+    ['a string set', z.string().default('common'), 'common', (tenant: string) => `/${tenant}`],
+    [
+      'a string of a fixed length',
+      z.string().regex(/^[0-9a-f]{8}$/),
+      '0123abcd',
+      (tenant: string) => `/${tenant}`,
+    ],
+    [
+      'a member of a union',
+      z.union([z.object({ name: z.literal('eu') }), z.object({ name: z.literal('us') })]),
+      { name: 'eu' },
+      (region: { name: string }) => `/${region.name}`,
+    ],
+    [
+      'a token endpoint left out',
+      z.url().optional(),
+      undefined,
+      (endpoint = 'https://idp.example.com') => new URL(endpoint).pathname,
+    ],
+  ])('finds %s that moves the secret', (_case, member, value, pathOf) => {
+    const configSchema = z.strictObject({
+      clientId: z.string().min(1),
+      clientSecret: z.string().min(1).meta({ writeOnly: true }),
+      place: member,
+    });
+    const upstreamConfig = (config: z.output<typeof configSchema>) => ({
+      issuer: `https://idp.example.com${pathOf(config.place as never)}`,
+      clientId: config.clientId,
+      clientAuthentication: {
+        method: 'client_secret_post' as const,
+        clientSecret: config.clientSecret,
+      },
+    });
+    const { tenant: _tenant, ...sample } = SCENARIO.configs[0] as Record<string, unknown>;
+    const problems = (secretDestinationMembers: readonly string[]) =>
+      kitProblems({ configSchema, upstreamConfig, secretDestinationMembers } as never, {
+        configs: [{ ...sample, ...(value === undefined ? {} : { place: value }) }],
+      });
+    expect(problems([])).toEqual([
+      expect.stringMatching(
+        /^configs\[0\]: place(\.name)? moves the issuer or the token endpoint, and secretDestinationMembers does not list it/
+      ),
+    ]);
+    expect(problems(['place'])).toEqual([]);
+  });
+
   it('refuses a client secret taken from a plain member, and a secret anywhere else', () => {
     expect(
       kitProblems({
