@@ -43,6 +43,10 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * - The sign-in engine reads the realm's MFA policy (`signIn.mfa`) on every
  *   round: a change saved between two rounds of one sign-in decides the
  *   next one.
+ * - The operator realm keeps passkeys among its sign-in methods (#1504): its
+ *   admins sign in with nothing else. Every other realm may turn them off.
+ *   How the sign-in follows the methods, passkey-first and the step-up window
+ *   is `realm-sign-in-methods.integration.test.ts`'s.
  * - The CIMD lists and the dynamic registration scope ceiling are stored on
  *   the realm row, never in the environment; the denylist refuses a host
  *   the trust policy accepts, and a realm that switched dynamic
@@ -305,6 +309,41 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
       bruteForce: { maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 60 },
       password: { minLength: 8 },
     });
+  });
+
+  // ── The sign-in methods (#1504) ──────────────────────────────────────────
+
+  it('keeps passkeys in the operator realm, and lets any other realm turn them off', async () => {
+    const operator = await operatorRealm();
+    const withoutPasskeys = { signIn: { methods: ['password', 'wallet', 'upstream'] } };
+    const operatorSecurity = await adminWith(operator.id, 'security-admin');
+    const before = await row(operator.id);
+
+    // Its admins sign in and approve with passkeys only: refused before any
+    // approval, and by the preview, with nothing stored.
+    const refused = await patch(operator.id, operatorSecurity.token, withoutPasskeys);
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(refused.json()).toMatchObject({ code: 'unprocessable_content' });
+    expect(pointers(refused)).toEqual(['/signIn/methods']);
+    const previewed = await send(
+      'POST',
+      `${realmPath(operator.id)}/policies/preview`,
+      operatorSecurity.token,
+      JSON.stringify(withoutPasskeys),
+      { 'content-type': MERGE_PATCH }
+    );
+    expect(previewed.statusCode, previewed.body).toBe(422);
+    expect(pointers(previewed)).toEqual(['/signIn/methods']);
+    expect(await row(operator.id)).toEqual(before);
+
+    const realm = await tenant('gamma');
+    const editor = await adminWith(realm.id, 'editor');
+    const saved = await patch(realm.id, editor.token, withoutPasskeys);
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect((await row(realm.id)).policies.signIn?.['methods']).toEqual(
+      expect.arrayContaining(['password', 'wallet', 'upstream'])
+    );
+    expect((await row(realm.id)).policies.signIn?.['methods']).not.toContain('passkey');
   });
 
   // ── The MFA policy, read on every round ──────────────────────────────────
