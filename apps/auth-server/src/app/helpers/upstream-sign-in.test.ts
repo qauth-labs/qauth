@@ -742,7 +742,12 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
         at.request,
         {} as unknown as FastifyReply,
         {
-          engine: { advance: async () => FIRST_STEP },
+          engine: {
+            completeUpstream: async (...input: unknown[]) => {
+              at.completions.push(input);
+              return COMPLETE;
+            },
+          },
           state: {
             purpose: 'authorization',
             step: { name: stepUrn('upstream_link'), params: {}, alternatives: [] },
@@ -759,6 +764,7 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
           decision: 'create',
           receivedAt: 1,
           context: () => ({}),
+          signedIn: () => undefined,
           catalog: { offered: async () => [], find: async () => provider },
         } as unknown as UpstreamLinkChoice
       );
