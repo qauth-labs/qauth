@@ -16,8 +16,9 @@ import { IDENTIFIER_STEP, offers, UPSTREAM_STEP } from '../sign-in/steps';
  * It stands under the address form of the sign-in's first page, after an
  * "or", and on the page of the `upstream` step itself (`upstream-screen.tsx`).
  * The list is the same for every account. A provider's name is the
- * operator's, shown as text. The contract's `icon` is not drawn: nothing
- * supplies one yet (#714).
+ * operator's, shown as text. Its icon (#714), when it has one, stands before
+ * the name as decoration: the name says all it says. The page loader made it a
+ * path of the page's own host (`provider-icons.ts`).
  */
 export function UpstreamControl({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
@@ -33,7 +34,7 @@ export function UpstreamControl({ interactionId, interaction }: ScreenProps) {
         interaction={{ step: UPSTREAM_STEP, csrf: interaction.csrf }}
         className="flex flex-col gap-2"
       >
-        {providers.map(({ provider, name }) => (
+        {providers.map(({ provider, name, icon }) => (
           <Button
             key={provider}
             type="submit"
@@ -42,6 +43,9 @@ export function UpstreamControl({ interactionId, interaction }: ScreenProps) {
             variant="outline"
             className="w-full wrap-anywhere"
           >
+            {icon === undefined ? null : (
+              <img src={icon} alt="" width={20} height={20} className="size-5 object-contain" />
+            )}
             {t('ceremony.upstream.sign-in', { provider: name })}
           </Button>
         ))}
