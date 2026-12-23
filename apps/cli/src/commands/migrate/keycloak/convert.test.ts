@@ -20,6 +20,13 @@ async function convert(members: Record<string, unknown>): Promise<Conversion> {
   return convertKeycloakRealm(await readKeycloakExport(path, 'acme'));
 }
 
+/** The public half of a 1024-bit RSA key made for this test, whose private half nobody kept. */
+const SHORT_RSA_KEY = [
+  'MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDLNJW16149g3MABdTtjfEo0AoVWF5i0fIboZj9',
+  'cxB2Z1oUIqssf0eAZVwfVy459i2qls8rg6tyWzyJgu4wXoP2nd4bBsxw+7ExfeZBAq3oNEOIU3EK',
+  '5N5W+H6xfAcCxtIQSiU2SP5UV8rHU2JHij+lgd2rXRJCt3qsr8u3ULVPFQIDAQAB',
+].join('');
+
 /** Convert one client, `app`: confidential, with the code flow and one redirect URI unless `members` says otherwise. */
 async function convertClient(members: Record<string, unknown>) {
   const { file, report } = await convert({
@@ -569,7 +576,6 @@ describe('how a client signs in', () => {
 
   it('leaves out a client whose key it cannot use', async () => {
     const { generateKeyPairSync } = await import('node:crypto');
-    const short = generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey;
     const usable = generateKeyPairSync('ed25519')
       .publicKey.export({ type: 'spki', format: 'der' })
       .toString('base64');
@@ -578,9 +584,7 @@ describe('how a client signs in', () => {
       [{ 'jwt.credential.certificate': 'bm9uZQ==' }, 'attributes["jwt.credential.certificate"]'],
       [
         {
-          'jwt.credential.public.key': short
-            .export({ type: 'spki', format: 'der' })
-            .toString('base64'),
+          'jwt.credential.public.key': SHORT_RSA_KEY,
         },
         'attributes["jwt.credential.public.key"]',
       ],
