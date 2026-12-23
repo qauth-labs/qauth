@@ -428,6 +428,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // The operation guard (#663): the account's bound factors, and the
       // browser session behind a token for a recovery-code sign-in.
       'sessions',
+      // Reached, never called here: the unlink shares its module with the end
+      // of a link, which writes the provider's mapped attributes (#713).
+      'userAttributes',
       'userCredentials',
       // The sign-in methods' read counts the unused recovery codes, and the
       // password change clears the account's `update_password` (#1107); a
