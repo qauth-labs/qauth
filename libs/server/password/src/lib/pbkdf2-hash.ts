@@ -18,11 +18,14 @@ import { promisify } from 'node:util';
  * `pad`.
  */
 
-/** The PBKDF2 formats, by the name a stored hash starts with, and the digest of each. */
+/**
+ * The PBKDF2 formats, by the name a stored hash starts with: the digest of
+ * each, and the bytes it gives.
+ */
 const PBKDF2_DIGESTS = Object.freeze({
-  'pbkdf2-sha1': 'sha1',
-  'pbkdf2-sha256': 'sha256',
-  'pbkdf2-sha512': 'sha512',
+  'pbkdf2-sha1': Object.freeze({ digest: 'sha1', bytes: 20 }),
+  'pbkdf2-sha256': Object.freeze({ digest: 'sha256', bytes: 32 }),
+  'pbkdf2-sha512': Object.freeze({ digest: 'sha512', bytes: 64 }),
 });
 
 /** A PBKDF2 format of a stored password hash. */
@@ -80,16 +83,24 @@ const derive = promisify(pbkdf2);
  * as it was typed, in UTF-8: the provider that wrote the hash did not
  * normalise it. It runs on the libuv thread pool, one thread for the whole
  * derivation, so the caller takes a slot for it.
+ *
+ * Only the key's first block, as long as the digest, is derived and compared.
+ * PBKDF2 runs every iteration again for each further block, so a 64-byte key
+ * of SHA-1 costs four times its iterations, and a wrong password would hold a
+ * thread for all of them. The first block says as much: whoever guesses a
+ * password offline needs no other one either.
+ *
+ * A password that ends in U+0000 never matches. HMAC fills a short key with
+ * zeros, so it has the hash of the password without them, and the Argon2id
+ * hash that then takes this one's place would be of a password its owner
+ * never set.
  */
 export async function verifyPbkdf2(stored: Pbkdf2Hash, password: string): Promise<boolean> {
   // `padEnd` counts UTF-16 code units, as Java's `String.length()` does.
   const input = stored.pad === undefined ? password : password.padEnd(stored.pad, '\0');
-  const derived = await derive(
-    input,
-    stored.salt,
-    stored.iterations,
-    stored.hash.length,
-    PBKDF2_DIGESTS[stored.format]
-  );
-  return timingSafeEqual(derived, stored.hash);
+  const { digest, bytes } = PBKDF2_DIGESTS[stored.format];
+  const block = stored.hash.subarray(0, bytes);
+  const derived = await derive(input, stored.salt, stored.iterations, block.length, digest);
+  // Derived either way, so the refusal takes the time of any wrong password.
+  return timingSafeEqual(derived, block) && !password.endsWith('\0');
 }

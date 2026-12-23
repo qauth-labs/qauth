@@ -143,12 +143,16 @@ Both follow the [PHC string format](https://github.com/P-H-C/phc-string-format/b
 the salt and the hash are base64 without padding. Of a PBKDF2 hash:
 
 - The digest is `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`.
-- The key length is the length of the hash.
+- The key length is the length of the hash. Of a key longer than the digest only
+  the first block is derived and compared: each further one would cost all the
+  iterations again and prove nothing more.
 - `pad` says that a shorter password was padded with U+0000 to that many
   characters before it was hashed, as a provider in FIPS mode does (e.g.
   Keycloak's `max-padding-length`). Leave it out when nothing was padded.
 - The password is hashed as it was typed, in UTF-8. It is not normalised, since
   the provider that wrote the hash did not.
+- A password that ends in U+0000 never matches: HMAC fills a short key with
+  zeros, so it would verify as the password without them.
 
 `passwordHashFormat(storedHash)` names the format (`argon2id`, `pbkdf2-sha1`,
 `pbkdf2-sha256` or `pbkdf2-sha512`), or answers `undefined` for a hash the

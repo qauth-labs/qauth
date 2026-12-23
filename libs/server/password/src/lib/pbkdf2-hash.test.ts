@@ -78,6 +78,26 @@ describe('verifyPassword of a PBKDF2 hash (#1342)', () => {
     await expect(hasher.verifyPassword(stored, PASSWORD)).resolves.toBe(true);
   });
 
+  it('matches no password that ends in U+0000, whose HMAC key is the same', async () => {
+    for (const stored of [...Object.values(IMPORTED), PADDED, PADDED_WITHIN_A_BLOCK]) {
+      await expect(hasher.verifyPassword(stored, `${PASSWORD}\0`)).resolves.toBe(false);
+      await expect(hasher.verifyPassword(stored, PASSWORD.padEnd(14, '\0'))).resolves.toBe(false);
+    }
+  });
+
+  it('derives the first block of a longer key only', async () => {
+    const tail = (stored: string, last: string) => `${stored.slice(0, -last.length)}${last}`;
+    // 64 bytes of SHA-1 are four blocks, and of SHA-256 two; of SHA-512 they are one.
+    const [sha1, sha256, sha512] = [
+      tail(IMPORTED['pbkdf2-sha1'], 'AAAA'),
+      tail(IMPORTED['pbkdf2-sha256'], 'AAAA'),
+      tail(IMPORTED['pbkdf2-sha512'], 'AAAA'),
+    ];
+    await expect(hasher.verifyPassword(sha1, PASSWORD)).resolves.toBe(true);
+    await expect(hasher.verifyPassword(sha256, PASSWORD)).resolves.toBe(true);
+    await expect(hasher.verifyPassword(sha512, PASSWORD)).resolves.toBe(false);
+  });
+
   it('hashes the password as typed, without normalising it', async () => {
     await expect(hasher.verifyPassword(DECOMPOSED, 'Zu\u0308rich-42')).resolves.toBe(true);
     await expect(hasher.verifyPassword(DECOMPOSED, 'Z\u00FCrich-42')).resolves.toBe(false);

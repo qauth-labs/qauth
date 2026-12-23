@@ -151,7 +151,8 @@ export const DEFAULT_PASSWORD_CONFIG: PasswordHashConfig = {
 /**
  * Upper bound on password-hash jobs run at once: Argon2 through
  * `@node-rs/argon2`, and the verification of an imported PBKDF2 hash through
- * `node:crypto` (#1342), which costs about as much and holds a thread as long.
+ * `node:crypto` (#1342), which holds a thread as long as its iterations take;
+ * the import limits them.
  *
  * Every job occupies one libuv thread-pool thread for the whole derivation
  * (~100 ms at the default cost). That pool, 4 threads unless
