@@ -82,6 +82,99 @@
         "flows": ["login"]
       },
       "first_party_reason": "Replay fixture: the consent graph's native app backend, operated by this deployment."
+    },
+    {
+      "client_id": "authorization-no-code-grant",
+      "name": "Authorization replay client without the code grant",
+      "description": "The authorization graph's client that is not registered for the authorization_code grant (graphs/flows/core/authorization): a device client with a redirect URI. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["urn:ietf:params:oauth:grant-type:device_code"],
+      "response_types": ["code"],
+      "scopes": ["openid", "profile"],
+      "redirect_uris": ["https://authorization-no-code-grant.example/callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "none"
+    },
+    {
+      "client_id": "authorization-no-code-response",
+      "name": "Authorization replay client without the code response type",
+      "description": "The authorization graph's client that is not registered for the code response type. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["authorization_code"],
+      "response_types": [],
+      "scopes": ["openid", "profile"],
+      "redirect_uris": ["https://authorization-no-code-response.example/callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "none"
+    },
+    {
+      "client_id": "authorization-sign-up",
+      "name": "Authorization replay sign-up client",
+      "description": "The authorization graph's client that may start a registration with prompt=create, where the realm offers sign-up. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["authorization_code"],
+      "response_types": ["code"],
+      "scopes": ["openid", "profile"],
+      "redirect_uris": ["https://authorization-sign-up.example/callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "none",
+      "hosted_flows": ["register"]
+    },
+    {
+      "client_id": "authorization-resources",
+      "name": "Authorization replay client of two resource servers",
+      "description": "The authorization graph's client whose audience lists two resources whose access tokens take different signing algorithms. Replay fixture: never seed it into a deployment that serves real users.",
+      "grant_types": ["authorization_code"],
+      "response_types": ["code"],
+      "scopes": ["openid", "profile"],
+      "redirect_uris": ["https://authorization-resources.example/callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "none",
+      "audience": [
+        "https://authorization-rs256.example/mcp",
+        "https://authorization-ml-dsa.example/mcp"
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "resource": "https://authorization-withheld.example/mcp",
+      "scopes": [
+        {
+          "scope": "authorization-withheld:read",
+          "text": {
+            "en": "Read the notes of the replay's withheld resource"
+          }
+        }
+      ],
+      "clients": "any_client",
+      "name": "Authorization replay resource, not approved",
+      "status": "pending"
+    },
+    {
+      "resource": "https://authorization-rs256.example/mcp",
+      "scopes": [
+        {
+          "scope": "authorization-rs256:read",
+          "text": {
+            "en": "Read the notes of the replay's RS256 resource"
+          }
+        }
+      ],
+      "clients": "any_client",
+      "name": "Authorization replay resource with RS256 tokens",
+      "access_token_signing_alg": "RS256"
+    },
+    {
+      "resource": "https://authorization-ml-dsa.example/mcp",
+      "scopes": [
+        {
+          "scope": "authorization-ml-dsa:read",
+          "text": {
+            "en": "Read the notes of the replay's ML-DSA resource"
+          }
+        }
+      ],
+      "clients": "any_client",
+      "name": "Authorization replay resource with ML-DSA tokens",
+      "access_token_signing_alg": "ML-DSA-65"
     }
   ]
 }
