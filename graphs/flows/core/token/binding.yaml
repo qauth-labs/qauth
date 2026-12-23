@@ -1,0 +1,3409 @@
+# core.token bound to a running QAuth, for delurio's replay over HTTP (SPEC.md §7; #565, #568). It meets the binding
+# schema, so it adds nothing to bindings-baseline.sarif.
+#
+# Never run it against a deployment that serves real users: its setups give clients a secret, and an account an admin
+# role, and the secret, that account's password and the clients' signing key are all public.
+#
+# Nothing replays it yet, and two things come first:
+#
+# - #565's shared server binding, which this file extends, gives the app a path from `/` is opened on, the realm's
+#   issuer; `issuer`, the same address, which a client assertion names as its audience and a DPoP proof in its htu; and
+#   `databaseUrl` and `cacheUrl`, how a command reaches the server's stores.
+# - The job that starts the server (#568) loads graphs/fixtures/seed-manifest.json and graphs/fixtures/users.sql, and
+#   sets TOKEN_RATE_LIMIT to `tokenRateLimit` below and DPOP_ENABLED=true. Hybrid signing is on, its default. The
+#   server, its database and its cache are throwaway ones: the scenarios change the realm master, and a walk that breaks
+#   off leaves its changes there.
+#
+# What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
+# Each event is one request, by the grant it is for; a scenario changes it with `request`. A code or a refresh token is
+# written straight into the store by the scenario's setup, as the endpoint that issues it would leave it, so a scenario
+# says what is wrong with it by the `code…` and `refresh…` vars; the setup first deletes the row an earlier walk left.
+# What a second use of either revokes is seen by sending the newest refresh token afterwards; that the access tokens are
+# refused too is not seen here, as this endpoint takes none.
+# A secret is written the same way, since the seed gives each client a random one. A change of a client is undone in
+# the teardown.
+#
+# No scenario reaches these exits:
+# - what fails once the checks have passed: the signer (FAIL.busy, FAIL.unreachable, FAIL.server of signingTokens), the
+#   stores (server_error.store), and the two lost races (FAIL.lostRace), which end as the scenarios usedCode and
+#   rotatedToken do;
+# - those whose scenario says why it is skipped.
+schema: delurio-graph/0
+kind: binding
+flow: core.token
+extends: ../../../bindings/server.binding.yaml # written by #565
+
+vars:
+  tokenRateLimit: 1000
+  client: token-web
+  redirectUri: https://token-web.example/callback
+  pkce:
+    # a throwaway pair, for replays only: the challenge is S256 of the verifier
+    verifier: graphs-replay-throwaway-code-verifier-of-the-authorization-flow
+    challenge: eHjlZd1PoQz_FXGhEdro7UsIOqVFomh6hcmwmydTL20
+  # the secret of token-basic, token-post and token-agent, once a setup has written it: the password of the accounts of
+  # graphs/fixtures/users.sql, whose Argon2id hash is there too. A throwaway, for replays only
+  secret: replay-sign-in-throwaway-2026
+  basic: # base64 of <client_id>:<secret>
+    tokenBasic: dG9rZW4tYmFzaWM6cmVwbGF5LXNpZ24taW4tdGhyb3dhd2F5LTIwMjY=
+    tokenAgent: dG9rZW4tYWdlbnQ6cmVwbGF5LXNpZ24taW4tdGhyb3dhd2F5LTIwMjY=
+    wrongSecret: dG9rZW4tYmFzaWM6bm90LXRoZS1zZWNyZXQ= # token-basic:not-the-secret
+    unknownClient: dG9rZW4tbm9ib2R5Om5vdC10aGUtc2VjcmV0 # token-nobody:not-the-secret
+    publicClient: dG9rZW4td2ViOm5vdC10aGUtc2VjcmV0 # token-web:not-the-secret
+  assertionType: urn:ietf:params:oauth:client-assertion-type:jwt-bearer
+  # the example key of RFC 8037, both halves published with it: the key of token-assertion, token-admin and
+  # consent-native
+  exampleKey:
+    x: 11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo
+    d: nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A
+  # the thumbprint of a DPoP key no request holds
+  someKey: graphs-replay-thumbprint-of-a-key-nobody-ha
+  adminApi: urn:qauth:aud:admin:v1-rc.0
+
+  # the code a setup writes: unused, five minutes to live, of token-web, for the redirect URI and the challenge above
+  code: graphs-replay-throwaway-authorization-code
+  codeClient: token-web
+  codeUser: 0199fa20-5e1a-7000-8000-000000000001 # verified@sign-in.example
+  codeVia: authorize
+  codeRedirectUri: "'{redirectUri}'"
+  codeChallenge: "'{pkce.challenge}'"
+  codeMethod: "'S256'"
+  codeScopes: '["openid", "profile"]'
+  codeResources: '[]'
+  codeKey: 'NULL'
+  codeSignIn: 'NULL, NULL' # auth_time, amr
+  codeMillisLeft: 300000
+  codeUsed: false
+
+  # the refresh token a setup writes: active, a week to live, of token-web, under the user's own consent
+  refreshToken: 6772617068732d7265706c61792d7468726f77617761792d726566726573682d
+  refreshClient: token-web
+  refreshUser: 0199fa20-5e1a-7000-8000-000000000001 # verified@sign-in.example
+  refreshScopes: '["openid", "profile"]'
+  refreshResources: '[]'
+  refreshKey: 'NULL'
+  refreshBasis: user
+  refreshSessionEnd: 'NULL'
+  refreshMillisLeft: 604800000
+  refreshSignIn: 'NULL, NULL' # auth_time, amr
+
+  # what a setup and a teardown write, in the realm master, the fixtures' own
+  sql:
+    code: >-
+      DELETE FROM authorization_codes WHERE code = '{code}';
+      INSERT INTO authorization_codes (code, oauth_client_id, user_id, issued_via, redirect_uri, code_challenge,
+      code_challenge_method, scopes, resource, dpop_jkt, auth_time, amr, expires_at, used, used_at, created_at)
+      SELECT '{code}', c.id, '{codeUser}', '{codeVia}', {codeRedirectUri}, {codeChallenge}, {codeMethod},
+      '{codeScopes}', '{codeResources}', {codeKey}, {codeSignIn}, t.now + {codeMillisLeft}, {codeUsed},
+      CASE WHEN {codeUsed} THEN t.now END, t.now - 60000
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
+      CROSS JOIN (SELECT (extract(epoch FROM now()) * 1000)::bigint AS now) t WHERE c.client_id = '{codeClient}'
+    refreshToken: >-
+      DELETE FROM refresh_tokens WHERE token_hash = encode(sha256('{refreshToken}'), 'hex');
+      INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_created_at, family_session_expires_at,
+      consent_basis, scopes, resource, expires_at, auth_time, amr, cnf_jkt, created_at)
+      SELECT encode(sha256('{refreshToken}'), 'hex'), '{refreshUser}', c.id, t.now - 60000, {refreshSessionEnd},
+      '{refreshBasis}', '{refreshScopes}', '{refreshResources}', t.now + {refreshMillisLeft}, {refreshSignIn},
+      {refreshKey},
+      t.now - 60000
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
+      CROSS JOIN (SELECT (extract(epoch FROM now()) * 1000)::bigint AS now) t WHERE c.client_id = '{refreshClient}'
+    secret: >-
+      INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
+      SELECT c.realm_id, c.id, 1, '$argon2id$v=19$m=65536,t=3,p=4$b/uZByz+llD+EJHaD4mzAw$oO14P12F5Ajc/KPHYG6KdOCPjkG3ss4XAcDFiXOE74E',
+      'replay' FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
+      WHERE c.client_id IN ('token-basic', 'token-post', 'token-agent')
+      ON CONFLICT (client_id, slot) DO UPDATE SET secret_hash = excluded.secret_hash
+    consent: >-
+      INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
+      SELECT '0199fa20-5e1a-7000-8000-000000000001', c.id, c.realm_id, '["openid", "profile"]'
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master' WHERE c.client_id = 'token-web'
+      ON CONFLICT (user_id, oauth_client_id) WHERE revoked_at IS NULL DO NOTHING
+    noConsent: >-
+      DELETE FROM oauth_consents WHERE oauth_client_id IN (SELECT id FROM oauth_clients WHERE client_id = 'token-web')
+    disabled: UPDATE oauth_clients SET enabled = false WHERE client_id = '{changedClient}'
+    enabled: UPDATE oauth_clients SET enabled = true WHERE client_id = '{changedClient}'
+    proofRequired: UPDATE oauth_clients SET dpop_bound_access_tokens = true WHERE client_id = 'token-basic'
+    proofOptional: UPDATE oauth_clients SET dpop_bound_access_tokens = false WHERE client_id = 'token-basic'
+    keysElsewhere: >-
+      UPDATE oauth_clients SET jwks = NULL, jwks_uri = 'https://token-keys.invalid/jwks.json'
+      WHERE client_id = 'token-assertion'
+    keysBack: >-
+      UPDATE oauth_clients SET jwks_uri = NULL, jwks = jsonb_build_object('keys', jsonb_build_array(
+      jsonb_build_object('kty', 'OKP', 'crv', 'Ed25519', 'x', '{exampleKey.x}'))) WHERE client_id = 'token-assertion'
+    # disabled and enabled again, suspended and restored: the database keeps when, and only ever moves it on
+    userWasDisabled: >-
+      UPDATE users SET enabled = false WHERE id = '0199fa20-5e1a-7000-8000-000000000002';
+      UPDATE users SET enabled = true WHERE id = '0199fa20-5e1a-7000-8000-000000000002'
+    clientWasSuspended: >-
+      UPDATE oauth_clients SET suspended = true, suspended_at = (extract(epoch FROM now()) * 1000)::bigint
+      WHERE client_id = 'token-suspended';
+      UPDATE oauth_clients SET suspended = false, suspended_at = NULL WHERE client_id = 'token-suspended'
+    serviceAccount: >-
+      DELETE FROM service_accounts WHERE name = 'token-replay';
+      INSERT INTO service_accounts (realm_id, name, user_id, client_id, enabled)
+      SELECT c.realm_id, 'token-replay', '0199fa20-5e1a-7000-8000-000000000004', c.id, false
+      FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
+      WHERE c.client_id = '{changedClient}'
+    noServiceAccount: DELETE FROM service_accounts WHERE name = 'token-replay'
+    adminAudience: >-
+      UPDATE oauth_clients SET audience = '["urn:qauth:aud:admin:v1-rc.0"]' WHERE client_id = 'token-web'
+    noAudience: UPDATE oauth_clients SET audience = NULL WHERE client_id = 'token-web'
+    mlDsaIdTokens: UPDATE oauth_clients SET id_token_signed_response_alg = 'ML-DSA-65' WHERE client_id = 'token-web'
+    realmIdTokens: UPDATE oauth_clients SET id_token_signed_response_alg = NULL WHERE client_id = 'token-web'
+    adminGrant: >-
+      INSERT INTO admin_grants (user_id, built_in_role, target_realm_id)
+      SELECT u.id, 'security-admin', u.realm_id FROM users u WHERE u.id = '0199fa20-5e1a-7000-8000-000000000001'
+      ON CONFLICT DO NOTHING
+    noAdminGrant: DELETE FROM admin_grants WHERE user_id = '0199fa20-5e1a-7000-8000-000000000001'
+
+  # node scripts, with no brace in them, as a brace would start a placeholder
+  script:
+    # a client assertion signed with the example key: <client_id> <audience> <x> <d>
+    assertion: >-
+      const [id, aud, x, d] = process.argv.slice(1), c = require('node:crypto'), o = Object.fromEntries, now =
+      Math.floor(Date.now() / 1000), part = (v) => Buffer.from(JSON.stringify(o(v))).toString('base64url'), text =
+      part([['alg', 'EdDSA'], ['typ', 'JWT']]) + '.' + part([['iss', id], ['sub', id], ['aud', aud], ['iat', now],
+      ['exp', now + 60], ['jti', c.randomUUID()]]), key = c.createPrivateKey(o([['format', 'jwk'], ['key', o([['kty',
+      'OKP'], ['crv', 'Ed25519'], ['x', x], ['d', d]])]])); process.stdout.write(text + '.' + c.sign(null,
+      Buffer.from(text), key).toString('base64url'))
+    # a DPoP proof of a new key, for a POST: <htu>
+    proof: >-
+      const c = require('node:crypto'), o = Object.fromEntries, pair = c.generateKeyPairSync('ec', o([['namedCurve',
+      'P-256']])), part = (v) => Buffer.from(JSON.stringify(o(v))).toString('base64url'), text = part([['typ',
+      'dpop+jwt'], ['alg', 'ES256'], ['jwk', pair.publicKey.export(o([['format', 'jwk']]))]]) + '.' + part([['htm',
+      'POST'], ['htu', process.argv[1]], ['iat', Math.floor(Date.now() / 1000)], ['jti', c.randomUUID()]]);
+      process.stdout.write(text + '.' + c.sign('sha256', Buffer.from(text), o([['key', pair.privateKey],
+      ['dsaEncoding', 'ieee-p1363']])).toString('base64url'))
+
+events:
+  REDEEM_CODE:
+    - request:
+        method: POST
+        url: /oauth/token
+        form:
+          grant_type: authorization_code
+          client_id: '{client}'
+          code: '{code}'
+          redirect_uri: '{redirectUri}'
+          code_verifier: '{pkce.verifier}'
+  REQUEST_CLIENT_TOKEN:
+    - request:
+        method: POST
+        url: /oauth/token
+        headers: { Authorization: 'Basic {basic.tokenBasic}' }
+        form:
+          grant_type: client_credentials
+          scope: read:notes
+  REFRESH_TOKEN:
+    - request:
+        method: POST
+        url: /oauth/token
+        form:
+          grant_type: refresh_token
+          client_id: '{client}'
+          refresh_token: '{refreshToken}'
+
+states:
+  # what flow.yaml says in words, as a value the answer is held to
+  too_many_requests.token_limit:
+    response:
+      headers: { Retry-After: '/^[0-9]+$/' }
+      body: { error_description: '/^Rate limit exceeded, retry in .+$/' }
+  invalid_request.malformed_body:
+    response:
+      body: { error_description: '/^Body is not valid JSON/' }
+  invalid_request.schema:
+    response:
+      body: { error_description: '/^\/code_verifier: /' }
+  invalid_scope.code_agent_scope_mode:
+    response:
+      body: { error_description: "agent:exec exceeds the client's agent scope mode" }
+  invalid_scope.client_scope:
+    response:
+      body: { error_description: 'delete:notes not permitted for this client' }
+  invalid_scope.client_agent_scope_mode:
+    response:
+      body: { error_description: "agent:exec exceeds the client's agent scope mode" }
+  invalid_scope.grant_scope:
+    response:
+      body:
+        error_description: write:notes not permitted for this client with the client_credentials grant
+  invalid_scope.wider_scope:
+    response:
+      body: { error_description: email not in original refresh token scope }
+  invalid_scope.refresh_scope:
+    response:
+      body: { error_description: 'read:notes not permitted for this client' }
+  invalid_scope.refresh_agent_scope_mode:
+    response:
+      body: { error_description: "agent:exec exceeds the client's agent scope mode" }
+  invalid_scope.scope_not_issued:
+    response:
+      body: { error_description: 'qauth:admin:read not issued to this account' }
+  code_redeemed.with_id_and_refresh_token:
+    response:
+      body:
+        access_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        access_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        refresh_token: '/^[0-9a-f]+$/'
+        expires_in: '/^[0-9]+$/'
+        scope: openid profile
+        id_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        id_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        id_token_pqc_hbs_signature: '/^[A-Za-z0-9_-]+$/'
+  code_redeemed.with_id_token:
+    response:
+      body:
+        access_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        access_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        expires_in: '/^[0-9]+$/'
+        scope: openid profile
+        id_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        id_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        id_token_pqc_hbs_signature: '/^[A-Za-z0-9_-]+$/'
+  code_redeemed.with_refresh_token:
+    response:
+      body:
+        access_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        access_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        refresh_token: '/^[0-9a-f]+$/'
+        expires_in: '/^[0-9]+$/'
+        scope: profile
+  code_redeemed.with_access_token:
+    response:
+      body:
+        access_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        access_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        expires_in: '/^[0-9]+$/'
+        scope: profile
+  client_token_issued:
+    response:
+      body:
+        access_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        access_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        expires_in: '/^[0-9]+$/'
+        scope: 'read:notes'
+  token_refreshed:
+    response:
+      body:
+        access_token: '/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/'
+        access_token_pqc_signature: '/^[A-Za-z0-9_-]+$/'
+        refresh_token: '/^[0-9a-f]+$/'
+        expires_in: '/^[0-9]+$/'
+        scope: openid profile
+
+scenarios:
+  webCode:
+    # the main story: a public client redeems a code with openid, under a consent it keeps
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  webCodeWithoutConsent:
+    # no stored consent covers the code, so it starts no refresh family
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: withheld
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noConsent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  webCodeWithoutOpenid:
+    # a code without openid, under a consent the client keeps
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: false
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeScopes: '["profile"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  webCodeForAccessAlone:
+    # a code without openid, and no stored consent
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: false
+      family: withheld
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeScopes: '["profile"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noConsent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  basicClient:
+    # a confidential client, by client_secret_basic
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  postClient:
+    # a confidential client, by client_secret_post
+    given:
+      gate: open
+      method: post
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-post
+        client_secret: '{secret}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  assertionClient:
+    # a confidential client, by private_key_jwt
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-assertion,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  activeToken:
+    # a public client refreshes an active token
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    walks: [[REFRESH_TOKEN]]
+
+  unknownHost:
+    # a host that names no realm
+    given:
+      gate: unknownHost
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Host: nobody.invalid }
+    walks: [[REDEEM_CODE]]
+
+  rateLimited:
+    # an address that has used up its requests; its counters are deleted after, so that the next walk starts with its
+    # own
+    given:
+      gate: rateLimited
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - request: { method: POST, url: /oauth/token, form: { grant_type: password } }
+        repeat: '{tokenRateLimit}'
+    teardown:
+      - run:
+          - valkey-cli
+          - -u
+          - '{cacheUrl}'
+          - EVAL
+          - "for _, key in ipairs(redis.call('KEYS', ARGV[1])) do redis.call('DEL', key) end"
+          - '0'
+          - fastify-rate-limit-POST/oauth/token-*
+    walks: [[REDEEM_CODE]]
+
+  otherMediaType:
+    # the form, called something that is neither a form nor JSON
+    given:
+      gate: mediaUnsupported
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Content-Type: text/xml }
+    walks: [[REDEEM_CODE]]
+
+  bodyTooLarge:
+    # a form over 1 MiB
+    given:
+      gate: bodyTooLarge
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [node, --eval, "process.stdout.write('a'.repeat(1024 * 1024 + 1))"]
+        keep: { overTheBound: stdout }
+    request:
+      form:
+        code: '{overTheBound}'
+    walks: [[REDEEM_CODE]]
+
+  malformedBody:
+    # the form, called JSON, which it does not parse as
+    given:
+      gate: bodyMalformed
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Content-Type: application/json }
+    walks: [[REDEEM_CODE]]
+
+  passwordGrant:
+    # a grant the endpoint does not serve
+    given:
+      gate: unsupportedGrant
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      form:
+        grant_type: password
+    walks: [[REDEEM_CODE]]
+
+  missingVerifier:
+    # a code of the redirect flow with no code_verifier, which the schema refuses
+    given:
+      gate: invalidInput
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    request:
+      form:
+        code_verifier: null
+    walks: [[REDEEM_CODE]]
+
+  basicAndAssertion:
+    # a Basic header beside a client assertion
+    given:
+      gate: open
+      method: basic
+      mechanisms: assertionAndSecret
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-assertion,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      form:
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  postAndAssertion:
+    # a client_secret beside a client assertion
+    given:
+      gate: open
+      method: post
+      mechanisms: assertionAndSecret
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-assertion,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-post
+        client_secret: '{secret}'
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  basicAndPost:
+    # a Basic header beside a client_secret
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: inHeaderAndBody
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        client_secret: '{secret}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  halfAssertion:
+    # a client_assertion with no client_assertion_type
+    given:
+      gate: open
+      method: none
+      mechanisms: halfAssertion
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-assertion,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      headers: { Authorization: null }
+      form:
+        client_assertion: '{assertion}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  otherClientIdInBody:
+    # a client_id in the body that is not the one of the Basic header
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: conflictingClientId
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        client_id: token-post
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  unreadableBasic:
+    # a Basic header that is no base64
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: unreadable
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Authorization: 'Basic !' }
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  secretWithoutClientId:
+    # a client_secret with no client_id
+    given:
+      gate: open
+      method: post
+      mechanisms: single
+      secret: unreadable
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Authorization: null }
+      form:
+        client_secret: '{secret}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  unknownClientByBasic:
+    # a client the realm does not have, by a Basic header
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: unknownClient
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Authorization: 'Basic {basic.unknownClient}' }
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  unknownClientByPost:
+    # a client the realm does not have, by a client_secret
+    given:
+      gate: open
+      method: post
+      mechanisms: single
+      secret: unknownClient
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-nobody
+        client_secret: '{secret}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  disabledClientByBasic:
+    # a disabled client with its right secret, by a Basic header
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: disabledClient
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      changedClient: token-basic
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.disabled}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.enabled}']
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  disabledClientByPost:
+    # a disabled client with its right secret, in the body
+    given:
+      gate: open
+      method: post
+      mechanisms: single
+      secret: disabledClient
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      changedClient: token-post
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.disabled}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.enabled}']
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-post
+        client_secret: '{secret}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  publicClientByBasic:
+    # a public client that sends a secret, by a Basic header
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: methodNotRegistered
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Authorization: 'Basic {basic.publicClient}' }
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  publicClientByPost:
+    # a public client that sends a secret, in the body
+    given:
+      gate: open
+      method: post
+      mechanisms: single
+      secret: methodNotRegistered
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-web
+        client_secret: '{secret}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  wrongSecretByBasic:
+    # a wrong secret, by a Basic header
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: wrong
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      headers: { Authorization: 'Basic {basic.wrongSecret}' }
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  wrongSecretByPost:
+    # a wrong secret, in the body
+    given:
+      gate: open
+      method: post
+      mechanisms: single
+      secret: wrong
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-post
+        client_secret: not-the-secret
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  noCredential:
+    # client_credentials from a client that sends its client_id alone
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: confidential
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-basic
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  malformedAssertion:
+    # an assertion that is no JWT
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: malformed
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: not-a-jwt
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  assertionOfUnknownClient:
+    # an assertion of a client the realm does not have
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: unknownClient
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-nobody,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  assertionOfDisabledClient:
+    # a good assertion of a disabled client
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: disabledClient
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      changedClient: token-assertion
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.disabled}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-assertion,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.enabled}']
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  assertionOfSecretClient:
+    # an assertion of a client registered for a secret
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: methodNotRegistered
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-basic,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  assertionOfUnavailableDocument:
+    # an assertion of a client metadata document whose host does not resolve
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: documentUnavailable
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            'https://token-document.invalid/client.json',
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  assertionWithoutKeys:
+    # a client whose jwks_uri does not resolve
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: keysUnavailable
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.keysElsewhere}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-assertion,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.keysBack}']
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  assertionForAnotherServer:
+    # an assertion whose audience is another issuer
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: invalid
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-assertion,
+            https://other-issuer.example,
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  replayedAssertion:
+    # an assertion the setup has used
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: replayed
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-assertion,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: client_credentials
+            scope: read:notes
+            client_assertion: '{assertion}'
+            client_assertion_type: '{assertionType}'
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  noClientId:
+    # a request that names no client
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: unnamed
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    request:
+      form:
+        client_id: null
+    walks: [[REDEEM_CODE]]
+
+  unavailableDocument:
+    # a public client whose metadata document is on a host that does not resolve
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: documentUnavailable
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      client: https://token-document.invalid/client.json
+    walks: [[REDEEM_CODE]]
+
+  unknownPublicClient:
+    # a client_id the realm does not have
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: unknown
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      client: token-nobody
+    walks: [[REDEEM_CODE]]
+
+  disabledPublicClient:
+    # a disabled public client
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: disabled
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      client: consent-disabled
+      changedClient: consent-disabled
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.disabled}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.enabled}']
+    walks: [[REDEEM_CODE]]
+
+  confidentialClientWithoutSecret:
+    # a client registered for a secret that sends its client_id alone
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: confidential
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      client: token-agent
+    walks: [[REDEEM_CODE]]
+
+  noProof:
+    # a client that must send a DPoP proof, and does not
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: missing
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.proofRequired}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.proofOptional}']
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  refusedProof:
+    # a DPoP header that is no JWT
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: refused
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      headers: { DPoP: not-a-proof }
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  codeGrantNotAllowed:
+    # a client that may ask for its own tokens alone sends a code
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: grantNotAllowed
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      headers: { Authorization: 'Basic {basic.tokenBasic}' }
+      form:
+        client_id: null
+    walks: [[REDEEM_CODE]]
+
+  unknownCode:
+    # a code nobody issued
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: unknown
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      code: graphs-replay-code-nobody-issued
+    walks: [[REDEEM_CODE]]
+
+  expiredCode:
+    # an unused code a second past its end
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: expired
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeMillisLeft: -1000
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  codeOfAnotherClient:
+    # a code issued to consent-web
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: otherClient
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeClient: consent-web
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  noRedirectUri:
+    # a code sent without its redirect_uri
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redirectMissing
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    request:
+      form:
+        redirect_uri: null
+    walks: [[REDEEM_CODE]]
+
+  otherRedirectUri:
+    # a code sent with another redirect_uri
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redirectMismatch
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    request:
+      form:
+        redirect_uri: https://token-web.example/other
+    walks: [[REDEEM_CODE]]
+
+  verifierWithoutChallenge:
+    # a verifier for a code minted with no challenge. Only the authorization challenge endpoint mints one
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: pkceDowngrade
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeVia: authorization_challenge
+      codeRedirectUri: 'NULL'
+      codeChallenge: 'NULL'
+      codeMethod: 'NULL'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    request:
+      form:
+        redirect_uri: null
+    walks: [[REDEEM_CODE]]
+
+  withdrawnWaiver:
+    # the same code with no verifier, of a client whose policy does not waive PKCE
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: waiverWithdrawn
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeVia: authorization_challenge
+      codeRedirectUri: 'NULL'
+      codeChallenge: 'NULL'
+      codeMethod: 'NULL'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    request:
+      form:
+        redirect_uri: null
+        code_verifier: null
+    walks: [[REDEEM_CODE]]
+
+  wrongVerifier:
+    # a verifier that is not the one of the challenge
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: wrongVerifier
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    request:
+      form:
+        code_verifier: graphs-replay-throwaway-another-code-verifier-of-the-flow
+    walks: [[REDEEM_CODE]]
+
+  codeWithoutProof:
+    # a code bound to a DPoP key, sent with no proof
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: proofMissing
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeKey: "'{someKey}'"
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  codeWithAnotherKey:
+    # a code bound to a DPoP key, sent with a proof of another
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: keyMismatch
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeKey: "'{someKey}'"
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { proof: stdout }
+    request:
+      headers: { DPoP: '{proof}' }
+    walks: [[REDEEM_CODE]]
+
+  usedCodeWithoutProof:
+    # the same with no proof, once the code is used
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: usedOtherKey
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeKey: "'{someKey}'"
+      codeUsed: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  codeForAnotherResource:
+    # a resource the code was not issued for
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: resourceOutside
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    request:
+      form:
+        resource: https://token-other.example/mcp
+    walks: [[REDEEM_CODE]]
+
+  usedCodeForAnotherResource:
+    # the same, once the code is used
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: usedResourceOutside
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeUsed: true
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    request:
+      form:
+        resource: https://token-other.example/mcp
+    walks: [[REDEEM_CODE]]
+
+  usedCode:
+    # a code the setup has redeemed
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: used
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            client_id: '{client}'
+            code: '{code}'
+            redirect_uri: '{redirectUri}'
+            code_verifier: '{pkce.verifier}'
+    walks: [[REDEEM_CODE]]
+
+  codeOfDisabledUser:
+    # a code of disabled@sign-in.example
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: userDisabled
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeUser: 0199fa20-5e1a-7000-8000-000000000003
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  codeFromBeforeDisablement:
+    # a code of an account that was disabled after it, and is enabled again
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: beforeDisablement
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      codeUser: 0199fa20-5e1a-7000-8000-000000000002
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userWasDisabled}']
+    walks: [[REDEEM_CODE]]
+
+  codeFromBeforeSuspension:
+    # a code of a client that was suspended after it, and is active again
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: beforeSuspension
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      client: token-suspended
+      codeClient: token-suspended
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientWasSuspended}']
+    walks: [[REDEEM_CODE]]
+
+  agentCodeAboveMode:
+    # a code with agent:exec, of an agent whose mode is readonly
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: aboveAgentMode
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    vars:
+      client: token-agent
+      codeClient: token-agent
+      codeScopes: '["openid", "agent:exec"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    request:
+      headers: { Authorization: 'Basic {basic.tokenAgent}' }
+    walks: [[REDEEM_CODE]]
+
+  clientGrantNotAllowed:
+    # a client that signs users in alone asks for a token of its own
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: grantNotAllowed
+      refresh: active
+      issuance: issuable
+    setup:
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  serviceAccountByBasic:
+    # a client of a disabled service account, by a Basic header
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: serviceAccountRefused
+      refresh: active
+      issuance: issuable
+    vars:
+      changedClient: token-basic
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.serviceAccount}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noServiceAccount}']
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  serviceAccountByPost:
+    # the same, with its secret in the body
+    given:
+      gate: open
+      method: post
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: serviceAccountRefused
+      refresh: active
+      issuance: issuable
+    vars:
+      changedClient: token-post
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.serviceAccount}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noServiceAccount}']
+    request:
+      headers: { Authorization: null }
+      form:
+        client_id: token-post
+        client_secret: '{secret}'
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  scopeOfAnother:
+    # a scope outside the allowlist of the client
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: scopeNotAllowed
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        scope: delete:notes
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  agentScopeAboveMode:
+    # agent:exec, for an agent whose mode is readonly
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: aboveAgentMode
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      headers: { Authorization: 'Basic {basic.tokenAgent}' }
+      form:
+        scope: agent:exec
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  scopeForUsersAlone:
+    # a scope the client may have for its users, but not for itself
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: scopeNotForGrant
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        scope: write:notes
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  noScope:
+    # no scope at all
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: noScope
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        scope: null
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  clientResourceOutside:
+    # a resource outside the client's audience
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: resourceOutside
+      refresh: active
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      form:
+        resource: https://token-other.example/mcp
+    walks: [[REQUEST_CLIENT_TOKEN]]
+
+  refreshGrantNotAllowed:
+    # a client without the refresh_token grant sends a refresh token
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: grantNotAllowed
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+    request:
+      headers: { Authorization: 'Basic {basic.tokenBasic}' }
+      form:
+        client_id: null
+    walks: [[REFRESH_TOKEN]]
+
+  unknownToken:
+    # a refresh token nobody issued
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: unknown
+      issuance: issuable
+    vars:
+      refreshToken: 6e6f626f647920697373756564207468697320726566726573682d746f6b656e
+    walks: [[REFRESH_TOKEN]]
+
+  tokenOfAnotherClient:
+    # a refresh token issued to consent-web
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: otherClient
+      issuance: issuable
+    vars:
+      refreshClient: consent-web
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    walks: [[REFRESH_TOKEN]]
+
+  tokenWithoutProof:
+    # a refresh token bound to a DPoP key, sent with no proof
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: proofMissing
+      issuance: issuable
+    vars:
+      refreshKey: "'{someKey}'"
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    walks: [[REFRESH_TOKEN]]
+
+  tokenWithAnotherKey:
+    # a refresh token bound to a DPoP key, sent with a proof of another
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: keyMismatch
+      issuance: issuable
+    vars:
+      refreshKey: "'{someKey}'"
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { proof: stdout }
+    request:
+      headers: { DPoP: '{proof}' }
+    walks: [[REFRESH_TOKEN]]
+
+  rotatedToken:
+    # a refresh token the setup has refreshed with
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: rotated
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: refresh_token
+            client_id: '{client}'
+            refresh_token: '{refreshToken}'
+    walks: [[REFRESH_TOKEN]]
+
+  newestTokenOfReplayedFamily:
+    # the newest token of a family, once an older one of it was used twice: the replay ended the family
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: rotated
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: refresh_token
+            client_id: '{client}'
+            refresh_token: '{refreshToken}'
+        keep: { newestToken: body.refresh_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: refresh_token
+            client_id: '{client}'
+            refresh_token: '{refreshToken}'
+    request:
+      form:
+        refresh_token: '{newestToken}'
+    walks: [[REFRESH_TOKEN]]
+
+  tokenOfReplayedCode:
+    # the refresh token a code gave, once the code was used twice
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: rotated
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            client_id: '{client}'
+            code: '{code}'
+            redirect_uri: '{redirectUri}'
+            code_verifier: '{pkce.verifier}'
+        keep: { startedToken: body.refresh_token }
+      - request:
+          method: POST
+          url: /oauth/token
+          form:
+            grant_type: authorization_code
+            client_id: '{client}'
+            code: '{code}'
+            redirect_uri: '{redirectUri}'
+            code_verifier: '{pkce.verifier}'
+    request:
+      form:
+        refresh_token: '{startedToken}'
+    walks: [[REFRESH_TOKEN]]
+
+  endedFamily:
+    # a token of an administrative family whose session has ended by its time, a minute ago
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: familyEnded
+      issuance: issuable
+    vars:
+      refreshBasis: administrative
+      refreshSessionEnd: t.now - 1000
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    walks: [[REFRESH_TOKEN]]
+
+  expiredToken:
+    # a refresh token a second past its end
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: expired
+      issuance: issuable
+    vars:
+      refreshMillisLeft: -1000
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    walks: [[REFRESH_TOKEN]]
+
+  tokenOfDisabledUser:
+    # a refresh token of disabled@sign-in.example
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: userDisabled
+      issuance: issuable
+    vars:
+      refreshUser: 0199fa20-5e1a-7000-8000-000000000003
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    walks: [[REFRESH_TOKEN]]
+
+  tokenFromBeforeDisablement:
+    # a refresh token of an account that was disabled after it, and is enabled again
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: beforeDisablement
+      issuance: issuable
+    vars:
+      refreshUser: 0199fa20-5e1a-7000-8000-000000000002
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userWasDisabled}']
+    walks: [[REFRESH_TOKEN]]
+
+  tokenFromBeforeSuspension:
+    # a refresh token of a client that was suspended after it, and is active again
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: beforeSuspension
+      issuance: issuable
+    vars:
+      client: token-suspended
+      refreshClient: token-suspended
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientWasSuspended}']
+    walks: [[REFRESH_TOKEN]]
+
+  lapsedConsent:
+    # a token of an administrative family, of a client that has no first-party profile any more
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: consentLapsed
+      issuance: issuable
+    vars:
+      refreshBasis: administrative
+      refreshSessionEnd: t.now + 3600000
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    walks: [[REFRESH_TOKEN]]
+
+  endedSession:
+    # a token of an administrative family of a first-party client, with no browser session behind it
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: sessionEnded
+      issuance: issuable
+    vars:
+      refreshBasis: administrative
+      refreshSessionEnd: t.now + 3600000
+      refreshClient: consent-native
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            consent-native,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REFRESH_TOKEN]]
+
+  tokenForAnotherResource:
+    # a resource the token is not for
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: resourceOutside
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    request:
+      form:
+        resource: https://token-other.example/mcp
+    walks: [[REFRESH_TOKEN]]
+
+  widerScope:
+    # a scope the token does not hold
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: widerScope
+      issuance: issuable
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    request:
+      form:
+        scope: openid email
+    walks: [[REFRESH_TOKEN]]
+
+  scopeTakenAway:
+    # a token with a scope the client may not have any more
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: scopeNotAllowed
+      issuance: issuable
+    vars:
+      refreshScopes: '["openid", "read:notes"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    walks: [[REFRESH_TOKEN]]
+
+  agentTokenAboveMode:
+    # a token with agent:exec, of an agent whose mode is readonly
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: aboveAgentMode
+      issuance: issuable
+    vars:
+      client: token-agent
+      refreshClient: token-agent
+      refreshScopes: '["openid", "agent:exec"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+    request:
+      headers: { Authorization: 'Basic {basic.tokenAgent}' }
+    walks: [[REFRESH_TOKEN]]
+
+  unboundAdminToken:
+    # a token for the admin API that is bound to no DPoP key
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: unboundAdminFamily
+      issuance: issuable
+    vars:
+      refreshClient: token-admin
+      refreshScopes: '["openid"]'
+      refreshResources: '["{adminApi}"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REFRESH_TOKEN]]
+
+  adminScopesOfUnboundToken:
+    # an admin scope alone, with a proof, for a token that is bound to no DPoP key
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminScopesUnbindable
+    vars:
+      refreshClient: token-admin
+      refreshScopes: '["openid", "qauth:admin:read"]'
+      refreshSignIn: t.now - 60000, '["pop"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.refreshToken}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
+        keep: { proof: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+    request:
+      headers: { DPoP: '{proof}' }
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+        scope: qauth:admin:read
+    walks: [[REFRESH_TOKEN]]
+
+  adminAudienceWithoutKey:
+    # the admin API, for a client that lists it and does not sign assertions
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminAudienceWithoutKey
+    vars:
+      codeResources: '["{adminApi}"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminAudience}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAudience}']
+    walks: [[REDEEM_CODE]]
+
+  reservedAudience:
+    # the admin API, for a client that does not list it
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: reservedAudience
+    vars:
+      codeResources: '["{adminApi}"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  withheldResource:
+    # a resource that waits for approval
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: resourceNotApproved
+    vars:
+      codeResources: '["https://authorization-withheld.example/mcp"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  conflictingResources:
+    # two resources with two signing algorithms, of a client that lists both
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: algorithmConflict
+    vars:
+      client: authorization-resources
+      codeClient: authorization-resources
+      codeResources: >-
+        ["https://authorization-rs256.example/mcp", "https://authorization-ml-dsa.example/mcp"]
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  unlistedResource:
+    # a resource with a signing algorithm of its own, of a client that does not list it
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: resourceNotListed
+    vars:
+      codeResources: '["https://authorization-rs256.example/mcp"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  accountWithoutAdminGrant:
+    # the admin API, for an account with no admin grant
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminGrantMissing
+    vars:
+      codeClient: token-admin
+      codeScopes: '["openid"]'
+      codeResources: '["{adminApi}"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    request:
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REDEEM_CODE]]
+
+  adminWithoutPasskey:
+    # the admin API, for an admin whose account has no passkey
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminAudienceNoPasskey
+    vars:
+      codeClient: token-admin
+      codeScopes: '["openid"]'
+      codeResources: '["{adminApi}"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+    request:
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REDEEM_CODE]]
+
+  adminScopesWithoutPasskey:
+    # an admin scope alone, for the same admin
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: false
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminScopesNoPasskey
+    vars:
+      codeClient: token-admin
+      codeScopes: '["qauth:admin:read"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+    request:
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REDEEM_CODE]]
+
+  adminWithoutProof:
+    # the admin API, for an admin who signed in with a passkey, and no DPoP proof
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminProofMissing
+    vars:
+      codeClient: token-admin
+      codeScopes: '["openid"]'
+      codeResources: '["{adminApi}"]'
+      codeSignIn: t.now - 60000, '["pop"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            node,
+            --eval,
+            '{script.assertion}',
+            token-admin,
+            '{issuer}',
+            '{exampleKey.x}',
+            '{exampleKey.d}',
+          ]
+        keep: { assertion: stdout }
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+    request:
+      form:
+        client_id: null
+        client_assertion: '{assertion}'
+        client_assertion_type: '{assertionType}'
+    walks: [[REDEEM_CODE]]
+
+  scopesWithheld:
+    # an admin scope alone, for a client that does not list the admin API
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: false
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: scopesWithheld
+    vars:
+      codeScopes: '["qauth:admin:read"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  resourceWithoutKey:
+    # a resource whose tokens are signed with ML-DSA-65: a realm has no such key until its operator makes one
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: signingKeyMissing
+    vars:
+      client: authorization-resources
+      codeClient: authorization-resources
+      codeResources: '["https://authorization-ml-dsa.example/mcp"]'
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    walks: [[REDEEM_CODE]]
+
+  idTokenWithoutKey:
+    # a client whose ID tokens are signed with ML-DSA-65, which the realm has no key of
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: idTokenKeyMissing
+    setup:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mlDsaIdTokens}']
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+    teardown:
+      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmIdTokens}']
+    walks: [[REDEEM_CODE]]
+
+  fullHashingQueue:
+    given:
+      gate: open
+      method: basic
+      mechanisms: single
+      secret: checkShed
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    skip: >-
+      the queue of the password hasher fills only under a load of concurrent requests, which a walk does not make
+
+  assertionStoreDown:
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: storeUnavailable
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    skip: >-
+      a replay cannot make the cache fail for this check alone
+
+  codeWithoutChallenge:
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: noChallenge
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    skip: >-
+      the database holds no redirect-flow code without a challenge, and the schema refuses a request with no verifier
+      before this check
+
+  codeWithDpopOff:
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: dpopOff
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    skip: >-
+      the server of the replay runs with DPOP_ENABLED=true
+
+  codeOfMissingUser:
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: userMissing
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: issuable
+    skip: >-
+      the database deletes the codes of a user with the user, so only a deletion between two reads of one request gets
+      here
+
+  tokenWithDpopOff:
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: dpopOff
+      issuance: issuable
+    skip: >-
+      the server of the replay runs with DPOP_ENABLED=true
+
+  tokenOfMissingUser:
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: userMissing
+      issuance: issuable
+    skip: >-
+      the database deletes the refresh tokens of a user with the user, so only a deletion between two reads of one
+      request gets here
+
+  serviceAccountForAnotherAudience:
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: notAdminAudience
+      refresh: active
+      issuance: issuable
+    skip: >-
+      no fixture has an active service account: the admin API makes one, with an account of its own
+
+  adminSignedInWithoutPasskey:
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminAudiencePasskeyUnused
+    skip: >-
+      no fixture has an account with a passkey
+
+  adminScopesSignedInWithoutPasskey:
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: false
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminScopesPasskeyUnused
+    skip: >-
+      no fixture has an account with a passkey
+
+  adminApiWithDpopOff:
+    given:
+      gate: open
+      method: assertion
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: active
+      issuance: adminAudienceDpopOff
+    skip: >-
+      the server of the replay runs with DPOP_ENABLED=true
