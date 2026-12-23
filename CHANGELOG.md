@@ -890,6 +890,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `^8.1.0`, so it moves to 9.2.2 and takes the fixed release. The parser
   reaches only the docs site's build, where it reads the repository's own
   Markdown; no QAuth server ships it.
+- **domutils moved to 4.1.2 and es-toolkit to 1.53.2**. domutils 4.1.0 fixes
+  two high-severity denials of service, GHSA-67qx-9g9r-35qr in `getFeed()`
+  and GHSA-42h4-gpjh-8xhf in `removeSubsets()`, and the 3.x line has no fix,
+  so an override takes it across the major. The auth server ships it: its
+  mail templates become plain text through htmlparser2, which calls neither
+  function, so no released version is exposed through QAuth. The docs site's
+  svgo brought it too, through css-select, which moves to 7.0.0, the release
+  for domutils 4. es-toolkit 1.53.1 fixes GHSA-mc5p-3gj7-h877, code injection
+  through its `template()`; only commitlint, development tooling that does
+  not call it, held an older copy.
 
 ## [0.3.1] - 2026-12-17
 
