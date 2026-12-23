@@ -103,23 +103,30 @@ interface Person {
   readonly groups?: string[];
 }
 
-/** The people of the realm `acme` in a fixture, those of a user storage provider too. */
-function peopleOf(fixture: string): [name: string, person: Person][] {
+/** The people of the realm `acme` in a fixture, and whether each is one of a user storage provider. */
+function peopleOf(fixture: string): [name: string, person: Person, federated: boolean][] {
   const documents = textsOf(fixture).flatMap(
     (text) => [JSON.parse(text)].flat() as Record<string, unknown>[]
   );
   return documents
     .filter((document) => document['realm'] === 'acme')
-    .flatMap((document) => [document['users'] ?? [], document['federatedUsers'] ?? []].flat())
-    .map((user) => user as Person)
-    .filter((user) => user.serviceAccountClientId === undefined)
-    .map((user) => [user.username ?? user.id.replace(/^.*:/, ''), user]);
+    .flatMap((document) =>
+      ['users', 'federatedUsers'].flatMap((member) =>
+        ((document[member] ?? []) as Person[]).map((user) => ({
+          user,
+          federated: member === 'federatedUsers',
+        }))
+      )
+    )
+    .filter(({ user }) => user.serviceAccountClientId === undefined)
+    .map(({ user, federated }) => [user.username ?? user.id.replace(/^.*:/, ''), user, federated]);
 }
 
 /**
  * The roles each of them has in Keycloak, worked out by hand from the
  * fixtures: held directly, through a group or one above it, and within a
- * composite or the default role. Left out are Keycloak's own, which have
+ * composite or the default role, which Keycloak adds to a person of a user
+ * storage provider without exporting it. Left out are Keycloak's own, which have
  * nothing in QAuth to open: `offline_access`, `uma_authorization`, the default
  * role itself and the roles of `account`.
  */
@@ -385,8 +392,8 @@ describe.each(EXPORTS)(
 
       const people = peopleOf(fixture);
       expect(people.length).toBeGreaterThanOrEqual(2);
-      for (const [name, person] of people) {
-        const { roles, groups } = assignmentsOf(person);
+      for (const [name, person, federated] of people) {
+        const { roles, groups } = assignmentsOf(person, { federated });
         const carried = (file.groups ?? [])
           .filter(({ group }) => groups.includes(group))
           .flatMap((group) => group.roles ?? []);

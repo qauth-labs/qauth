@@ -75,3 +75,21 @@ export const SECRET_PLACE: Readonly<Record<SecretState, string>> = Object.freeze
 /** The line's words for a text that is left out, since it holds a secret. */
 export const HOLDS_SECRET =
   'It holds a secret, or a URL with a user name or a password, so it stays in the export.';
+
+/** The longest value one line of an approval shows (`DISPLAY_LIMITS.value` in the auth server). */
+const APPROVAL_LINE_MAX = 1000;
+
+/**
+ * Whether one line of an approval shows `text` whole. The server refuses an
+ * import with a line that does not (`fitsLine` in `apps/auth-server`,
+ * `admin/clients/approval-lines.ts`), and this is its rule: a character
+ * outside printable ASCII counts as the longest escape it may be shown as.
+ */
+export function fitsApprovalLine(text: string): boolean {
+  let length = 0;
+  for (const character of text) {
+    if (character === '\\') length += 2;
+    else length += /^[ -~]$/.test(character) ? 1 : 10;
+  }
+  return length <= APPROVAL_LINE_MAX;
+}

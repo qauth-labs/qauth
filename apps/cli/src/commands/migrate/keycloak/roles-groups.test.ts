@@ -327,6 +327,25 @@ describe('the default roles', () => {
     });
     // One without it is not.
     expect(result.assignmentsOf({ realmRoles: ['reader'] }).groups).toEqual([]);
+    // Keycloak exports a person of a user storage provider without it, and gives it to them.
+    expect(result.assignmentsOf({ realmRoles: ['reader'] }, { federated: true })).toEqual({
+      groups: ['default-roles'],
+      roles: [{ role: 'reader' }],
+    });
+    // The database puts an imported account in it as well, and the line says so.
+    expect(realmLine(result, 'defaultRole').detail).toContain('an imported one too');
+  });
+
+  it('has a line that says so when the server would refuse to import it', async () => {
+    const names = Array.from({ length: 60 }, (_, index) => `orders-approve-${index}`);
+    const result = await convert({
+      roles: { realm: [role({ realm: names }), ...names.map((name) => ({ name }))] },
+    });
+    expect(groupOf(result, 'default-roles')?.roles).toHaveLength(60);
+    expect(realmLine(result, 'defaultRole')).toMatchObject({
+      status: 'needs-operator',
+      detail: expect.stringContaining('Leave out some of its roles'),
+    });
   });
 
   it('are found by the name the realm gives, as a renamed realm keeps its old one', async () => {
@@ -513,6 +532,62 @@ describe('a group', () => {
     expect(realmLine(result, 'groups["/full"]').status).toBe('needs-operator');
   });
 
+  it('has a line that says so when the server would refuse to import it', async () => {
+    // An approval shows each value in a line of 1000 characters, and an `ü` may take 10 of them.
+    const names = Array.from({ length: 30 }, (_, index) => `orders-approve-${index}`);
+    const long = ['x'.repeat(100), 'y'.repeat(100)];
+    const result = await convert({
+      roles: { realm: [...names, ...long].map((name) => ({ name })) },
+      groups: [
+        { name: 'fits', realmRoles: names, description: 'ü'.repeat(90) },
+        { name: 'roles', realmRoles: [...names, ...long] },
+        { name: 'described', description: 'ü'.repeat(120) },
+        {
+          name: 'attributed',
+          attributes: Object.fromEntries(
+            ['a', 'b', 'c', 'd'].map((name) => [name, ['x'.repeat(250)]])
+          ),
+        },
+      ],
+    });
+    expect(realmLine(result, 'groups["/fits"]').status).toBe('changed');
+    expect(realmLine(result, 'groups["/roles"]').status).toBe('needs-operator');
+    for (const [path, words] of [
+      ['/described', 'Shorten its description'],
+      ['/attributed', 'Shorten its attributes'],
+    ] as const) {
+      expect(realmLine(result, `groups["${path}"]`), path).toMatchObject({
+        status: 'needs-operator',
+        detail: expect.stringContaining(words),
+      });
+    }
+  });
+
+  it('says that roles are lost when a group above it is left out', async () => {
+    const names = Array.from({ length: 101 }, (_, index) => `r${index}`);
+    const result = await convert({
+      roles: { realm: names.map((name) => ({ name })) },
+      groups: [
+        {
+          name: 'staff',
+          path: '/staff',
+          realmRoles: names,
+          subGroups: [{ name: 'admins', path: '/staff/admins', realmRoles: ['r1'] }],
+        },
+      ],
+      defaultGroups: ['/staff/admins'],
+    });
+    expect(result.file.groups).toEqual([
+      { group: 'staff:admins', default: true, roles: [{ role: 'r1' }] },
+    ]);
+    for (const element of ['groups["/staff/admins"]', 'defaultGroups["/staff/admins"]']) {
+      const line = realmLine(result, element);
+      expect(line, element).toMatchObject({ status: 'needs-operator', value: '/staff' });
+      expect(line.detail, element).toContain('A group above it is not in realm.json');
+      expect(line.detail, element).not.toMatch(/keep the roles|get their roles as/);
+    }
+  });
+
   it('is a default one when Keycloak’s is, with each group above it', async () => {
     const result = await convert({
       roles: ROLES,
@@ -526,7 +601,16 @@ describe('a group', () => {
       target: 'groups["staff:admins"]',
       detail: expect.stringContaining('Each group above it is one too'),
     });
-    expect(realmLine(result, 'defaultGroups["/guests"]').status).toBe('mapped');
+    expect(realmLine(result, 'defaultGroups["/guests"]')).toMatchObject({
+      status: 'mapped',
+      detail: expect.stringContaining('an imported one too'),
+    });
+    // A person of a user storage provider is in them, though no export says so.
+    expect(result.assignmentsOf({}, { federated: true }).groups).toEqual([
+      'guests',
+      'staff',
+      'staff:admins',
+    ]);
     expect(realmLine(result, 'defaultGroups["/bad/name"]').status).toBe('needs-operator');
     expect(realmLine(result, 'defaultGroups["/gone"]').status).toBe('needs-operator');
   });
@@ -562,6 +646,30 @@ describe('a group', () => {
     // The report shows no value, and nothing holds a secret.
     expect(JSON.stringify(result.report)).not.toContain('operations');
     expect(JSON.stringify(result)).not.toMatch(/value-of-a-key|fixture-only-mail/);
+  });
+
+  it('leaves out an attribute whose name says that it is a secret', async () => {
+    const secret = [
+      'db_pwd',
+      'signingKey',
+      'passphrase',
+      'pat',
+      'door.pin',
+      'ssh-key',
+      'authToken',
+    ];
+    const plain = ['patient', 'shipping', 'keyboard', 'pinned'];
+    const result = await convert({
+      groups: [
+        {
+          name: 'staff',
+          attributes: Object.fromEntries([...secret, ...plain].map((name) => [name, ['x']])),
+        },
+      ],
+    });
+    expect(Object.keys(groupOf(result, 'staff')?.attributes ?? {}).sort()).toEqual(
+      [...plain].sort()
+    );
   });
 
   it('keeps at most as many attributes as QAuth takes', async () => {

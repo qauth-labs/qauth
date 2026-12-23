@@ -9,5 +9,5 @@
     "orders/manage",
     "staff"
   ],
-  "lena": ["staff"]
+  "lena": ["customer", "staff"]
 }

@@ -22,7 +22,7 @@ import {
   shownRole,
 } from './role-graph';
 import { isOff, type Ledger, OFF, UNKNOWN_MEMBER } from './rules';
-import { cut, filled, HOLDS_SECRET, holdsSecret } from './values';
+import { cut, filled, fitsApprovalLine, HOLDS_SECRET, holdsSecret } from './values';
 
 /**
  * A realm's roles and groups (#1338) as the realm file's `roles` and
@@ -61,11 +61,22 @@ export interface ConvertedAccess {
    * the default roles through their group, composites with all they reach, and
    * every group on the path of each of the user's groups. A new account joins
    * the default groups by itself, so one that is not to be in them leaves them.
+   *
+   * Say `federated` of one of the export's `federatedUsers`. Keycloak gives
+   * each of them the default roles and groups whenever it reads them, and
+   * exports only what they have besides.
    */
-  assignmentsOf(user: Pick<KeycloakUser, 'realmRoles' | 'clientRoles' | 'groups'>): Assignments;
+  assignmentsOf(
+    user: Pick<KeycloakUser, 'realmRoles' | 'clientRoles' | 'groups'>,
+    options?: { readonly federated?: boolean }
+  ): Assignments;
 }
 
 const SAME = 'The same in QAuth.';
+
+/** Said of each default group, since the database joins every new account to it, whoever makes the account. */
+const JOINED_BY_ALL =
+  'Every account made after the import joins it, an imported one too, whether or not the person has its roles in Keycloak.';
 
 const ADMIN_RIGHTS =
   'It gives the right to administer Keycloak. Give QAuth’s admins their roles in its admin console.';
@@ -80,8 +91,17 @@ const SAME_NAME = `Another group comes to the same name in QAuth, since a \`${PA
 
 const TOO_MANY_ROLES = `With each composite taken apart it carries more than ${GROUP_ROLES_MAX} roles, the most a QAuth group takes. Split it in Keycloak and convert again. Until then nobody gets its roles.`;
 
+/** The values of a group that an import may be refused for, and what to do about each. */
+const TOO_LONG_TO_APPROVE = Object.freeze({
+  description: 'Shorten its description in realm.json.',
+  attributes: 'Shorten its attributes in realm.json, or leave out the ones no app needs.',
+  roles:
+    'Leave out some of its roles in realm.json, and give the group those in QAuth’s admin console after the import.',
+});
+
 /** An attribute whose name says that it is a secret. A group's attributes are anyone's words, so the name is all there is to go by. */
-const SECRET_NAME = /secret|passw(?:or)?d|credential|token|(?:api|private|access)[-_.: ]?key/i;
+const SECRET_NAME =
+  /secret|passw(?:or)?d|passphrase|pwd|credential|token|(?:api|private|access|signing|encryption|client|ssh|master|shared)[-_.: ]?key|(?:^|[-_.: ])(?:pat|pin)(?:$|[-_.: ])/i;
 
 /** The members of the representations whose line, or whose value in `realm.json`, accounts for them. */
 const KNOWN = Object.freeze({
@@ -161,6 +181,24 @@ const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** The roles a group carries, as the realm file names them. */
 const carriedRoles = ({ carried }: RoleExpansion): RoleReference[] =>
   carried.map((reference) => ({ ...reference })).sort((a, b) => byName(shownRole(a), shownRole(b)));
+
+/**
+ * Why the server refuses an import with `entry` in it, if it does. A change of
+ * a group needs an approval, which shows the approver each value whole.
+ */
+function approvalProblems(entry: RealmFileGroup): string[] {
+  const long = (['description', 'attributes', 'roles'] as const).filter(
+    (member) =>
+      entry[member] !== undefined &&
+      !fitsApprovalLine(`${member}: ${JSON.stringify(entry[member])}`)
+  );
+  return long.length === 0
+    ? []
+    : [
+        'The server refuses an import with this group as it is, since an approver must be shown each value whole and it holds one too long for that.',
+        ...long.map((member) => TOO_LONG_TO_APPROVE[member]),
+      ];
+}
 
 /** Where the rules read the realm and record their lines. */
 interface Context {
@@ -294,19 +332,25 @@ function defaultRolesGroup({ realm, ledger, graph }: Context): RealmFileGroup | 
     ledger.add('defaultRole', { status: 'needs-operator', detail: TOO_MANY_ROLES });
     return undefined;
   }
-  ledger.add('defaultRole', {
-    status: 'changed',
-    value: graph.defaultRole,
-    target: elementOf('groups', DEFAULT_ROLES_GROUP),
-    detail: `QAuth’s defaults are groups, so the default roles are the ones of the default group \`${DEFAULT_ROLES_GROUP}\`, which every new account joins.`,
-  });
-  if (missing !== undefined) ledger.add('defaultRole', missing, 'defaultRole.composites');
-  return {
+  const entry: RealmFileGroup = {
     group: DEFAULT_ROLES_GROUP,
     description: 'The default roles of the realm in Keycloak.',
     default: true,
     ...(roles.length === 0 ? {} : { roles }),
   };
+  const problems = approvalProblems(entry);
+  ledger.add('defaultRole', {
+    status: problems.length > 0 ? 'needs-operator' : 'changed',
+    value: graph.defaultRole,
+    target: elementOf('groups', DEFAULT_ROLES_GROUP),
+    detail: [
+      ...problems,
+      `QAuth’s defaults are groups, so the default roles are the ones of the default group \`${DEFAULT_ROLES_GROUP}\`.`,
+      JOINED_BY_ALL,
+    ].join(' '),
+  });
+  if (missing !== undefined) ledger.add('defaultRole', missing, 'defaultRole.composites');
+  return entry;
 }
 
 /** A group of Keycloak's tree. */
@@ -382,7 +426,11 @@ function attributesOf(
     const problem = problemOf(name, values);
     if (problem === undefined) kept.push([name, values[0] ?? '']);
     add(
-      problem ?? { status: 'mapped', target: 'groups', detail: SAME },
+      problem ?? {
+        status: 'mapped',
+        target: 'groups',
+        detail: `${SAME} See that it is no secret: everyone who reads the group sees it.`,
+      },
       `.${elementOf('attributes', name)}`
     );
   }
@@ -431,11 +479,21 @@ class Groups {
   }
 }
 
-/** The entry of a group in `groups`, with its lines; `undefined` when it is not carried over. */
+/** The paths of the groups above `node` that are not in `carried`, for a line's value; `undefined` for none. */
+function lostAbove(node: GroupNode, carried: ReadonlySet<GroupNode>): string | undefined {
+  const lost = node.above.filter((other) => !carried.has(other));
+  return lost.length === 0 ? undefined : lost.map(({ path }) => path).join(', ');
+}
+
+/**
+ * The entry of a group in `groups`, with its lines; `undefined` when it is not
+ * carried over. `carried` has those of the groups above it that are.
+ */
 function groupEntry(
   { ledger, graph, secrets }: Context,
   groups: Groups,
-  node: GroupNode
+  node: GroupNode,
+  carried: ReadonlySet<GroupNode>
 ): RealmFileGroup | undefined {
   const { group, path, name, above } = node;
   const add: AddLine = (finding, suffix = '') =>
@@ -453,15 +511,39 @@ function groupEntry(
     return undefined;
   }
 
+  // The lines of its members, which follow its own.
+  const lines: [finding: Finding, suffix: string][] = [];
+  const addLater: AddLine = (finding, suffix = '') => void lines.push([finding, suffix]);
+  const entry: RealmFileGroup = {
+    group: name,
+    ...descriptionOf(group.description, secrets, addLater),
+    ...(groups.isDefault(node) ? { default: true } : {}),
+    ...attributesOf(group, secrets, addLater),
+    ...(roles.length === 0 ? {} : { roles }),
+  };
+  const lost = lostAbove(node, carried);
+  const problems = [
+    ...(lost === undefined
+      ? []
+      : [
+          'A group above it is not in realm.json, so whoever is in it does not get the roles of that one: see its line.',
+        ]),
+    ...approvalProblems(entry),
+  ];
   const hasBelow = (group.subGroups ?? []).length > 0;
   add({
-    status: 'changed',
+    status: problems.length > 0 ? 'needs-operator' : 'changed',
+    ...(lost === undefined ? {} : { value: lost }),
     target: elementOf('groups', name),
     detail: [
+      ...problems,
       ...(above.length > 0
         ? [
-            `QAuth’s groups are flat, and this one is named by its path, with a \`${PATH_SEPARATOR}\` for each \`/\`. Whoever is in it is in each group above it too, so they keep the roles they have.`,
+            `QAuth’s groups are flat, and this one is named by its path, with a \`${PATH_SEPARATOR}\` for each \`/\`.`,
           ]
+        : []),
+      ...(above.length > 0 && lost === undefined
+        ? ['Whoever is in it is in each group above it too, so they keep the roles they have.']
         : []),
       ...(hasBelow
         ? ['Whoever is in a group below it is in it too, so they keep the roles they have.']
@@ -472,13 +554,49 @@ function groupEntry(
   const missing = missingRoles(expansion);
   if (missing !== undefined) add(missing, '.roles');
   unknownMembers(group, KNOWN.group, add);
-  return {
-    group: name,
-    ...descriptionOf(group.description, secrets, add),
-    ...(groups.isDefault(node) ? { default: true } : {}),
-    ...attributesOf(group, secrets, add),
-    ...(roles.length === 0 ? {} : { roles }),
-  };
+  for (const [finding, suffix] of lines) add(finding, suffix);
+  return entry;
+}
+
+/** What became of a default group: `node`, or a path that is no group of the export's. */
+function defaultGroupFinding(
+  node: GroupNode | undefined,
+  carried: ReadonlySet<GroupNode>
+): Finding {
+  if (node === undefined) {
+    return {
+      status: 'needs-operator',
+      detail: 'The export does not say which group this is, so no new account joins it.',
+    };
+  }
+  if (!carried.has(node)) {
+    return {
+      status: 'needs-operator',
+      detail:
+        'The group is not in realm.json, so no new account joins it: see its line in `groups`.',
+    };
+  }
+  const target = elementOf('groups', node.name);
+  const lost = lostAbove(node, carried);
+  if (lost !== undefined) {
+    return {
+      status: 'needs-operator',
+      value: lost,
+      target,
+      detail: `A default group, as in Keycloak. A group above it is not in realm.json, so no new account gets the roles of that one: see its line in \`groups\`. ${JOINED_BY_ALL}`,
+    };
+  }
+  return node.above.length > 0
+    ? {
+        status: 'changed',
+        target,
+        detail: `A default group, as in Keycloak. Each group above it is one too, so a new account gets their roles as it does now. ${JOINED_BY_ALL}`,
+      }
+    : {
+        status: 'mapped',
+        target,
+        detail: `A default group, as in Keycloak. ${JOINED_BY_ALL}`,
+      };
 }
 
 function convertGroups(context: Context, groups: Groups): RealmFileGroup[] | undefined {
@@ -488,31 +606,20 @@ function convertGroups(context: Context, groups: Groups): RealmFileGroup[] | und
     if (isOff(realm.groups)) ledger.add('groups', OFF);
     else ledger.claim('groups');
   }
-  const entries = groups.nodes.flatMap((node) => groupEntry(context, groups, node) ?? []);
-  const names = new Set(entries.map((entry) => entry.group));
+  const carried = new Set<GroupNode>();
+  const entries: RealmFileGroup[] = [];
+  for (const node of groups.nodes) {
+    const entry = groupEntry(context, groups, node, carried);
+    if (entry === undefined) continue;
+    carried.add(node);
+    entries.push(entry);
+  }
 
   if (defaultGroups !== undefined && isOff(defaultGroups)) ledger.add('defaultGroups', OFF);
   for (const path of defaultGroups ?? []) {
-    const node = groups.find(path);
-    const carried = node !== undefined && names.has(node.name);
-    const nested = node !== undefined && node.above.length > 0;
     ledger.add(
       'defaultGroups',
-      carried
-        ? {
-            status: nested ? 'changed' : 'mapped',
-            target: elementOf('groups', node.name),
-            detail: nested
-              ? 'A default group, as in Keycloak. Each group above it is one too, so a new account gets their roles as it does now.'
-              : 'A default group, as in Keycloak.',
-          }
-        : {
-            status: 'needs-operator',
-            detail:
-              node === undefined
-                ? 'The export does not say which group this is, so no new account joins it.'
-                : 'The group is not in realm.json, so no new account joins it: see its line in `groups`.',
-          },
+      defaultGroupFinding(groups.find(path), carried),
       elementOf('defaultGroups', path)
     );
   }
@@ -544,14 +651,17 @@ export function convertRolesAndGroups(
   return {
     roles,
     groups,
-    assignmentsOf(user) {
-      const held = referencesOf({ realm: user.realmRoles, client: user.clientRoles });
+    assignmentsOf(user, { federated = false } = {}) {
+      const held = referencesOf({
+        realm: [...(user.realmRoles ?? []), ...(federated ? [graph.defaultRole] : [])],
+        client: user.clientRoles,
+      });
       const isDefaultRole = ({ role, client_id }: RoleReference): boolean =>
         client_id === undefined && role === graph.defaultRole;
       const inDefaults = names.has(DEFAULT_ROLES_GROUP) && held.some(isDefaultRole);
       const joined = [
         ...(inDefaults ? [DEFAULT_ROLES_GROUP] : []),
-        ...(user.groups ?? [])
+        ...[...(user.groups ?? []), ...(federated ? (realm.defaultGroups ?? []) : [])]
           .flatMap((path) => tree.on(path))
           .filter((node) => tree.isNamedAlone(node) && names.has(node.name))
           .map((node) => node.name),

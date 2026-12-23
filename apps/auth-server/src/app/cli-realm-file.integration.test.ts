@@ -94,7 +94,10 @@ interface KeycloakConversion {
   readonly file: Readonly<Record<string, unknown>> & {
     readonly clients?: readonly Record<string, unknown>[];
   };
-  assignmentsOf(person: KeycloakPerson): {
+  assignmentsOf(
+    person: KeycloakPerson,
+    options: { readonly federated: boolean }
+  ): {
     readonly groups: readonly string[];
     readonly roles: readonly { readonly role: string; readonly client_id?: string }[];
   };
@@ -116,8 +119,8 @@ async function convertKeycloakExport(source: string): Promise<KeycloakConversion
   return convertKeycloakRealm(await readKeycloakExport(join(KEYCLOAK_FIXTURES, source), 'acme'));
 }
 
-/** The people of the realm `acme` in the export `source`, those of a user storage provider too. */
-function peopleOf(source: string): [name: string, person: KeycloakPerson][] {
+/** The people of the realm `acme` in the export `source`, and whether each is one of a user storage provider. */
+function peopleOf(source: string): [name: string, person: KeycloakPerson, federated: boolean][] {
   const path = join(KEYCLOAK_FIXTURES, source);
   const paths = source.endsWith('.json')
     ? [path]
@@ -125,10 +128,16 @@ function peopleOf(source: string): [name: string, person: KeycloakPerson][] {
   return paths
     .flatMap((file) => [JSON.parse(readFileSync(file, 'utf8'))].flat() as Record<string, unknown>[])
     .filter((document) => document['realm'] === 'acme')
-    .flatMap((document) => [document['users'] ?? [], document['federatedUsers'] ?? []].flat())
-    .map((user) => user as KeycloakPerson)
-    .filter((user) => user.serviceAccountClientId === undefined)
-    .map((user) => [user.username ?? user.id.replace(/^.*:/, ''), user]);
+    .flatMap((document) =>
+      ['users', 'federatedUsers'].flatMap((member) =>
+        ((document[member] ?? []) as KeycloakPerson[]).map((user) => ({
+          user,
+          federated: member === 'federatedUsers',
+        }))
+      )
+    )
+    .filter(({ user }) => user.serviceAccountClientId === undefined)
+    .map(({ user, federated }) => [user.username ?? user.id.replace(/^.*:/, ''), user, federated]);
 }
 
 /** A free TCP port on this host. */
@@ -870,9 +879,9 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
         return found.id;
       };
       const effective: Record<string, string[]> = {};
-      for (const [person, user] of peopleOf(source)) {
+      for (const [person, user, federated] of peopleOf(source)) {
         const { id } = await users.create({ realmId: realm.id }, testPrimaryCredential());
-        const assigned = assignmentsOf(user);
+        const assigned = assignmentsOf(user, { federated });
         for (const { role, client_id } of assigned.roles) {
           await roles.assignToUser(realm.id, id, roleIdOf(role, client_id ?? null));
         }
