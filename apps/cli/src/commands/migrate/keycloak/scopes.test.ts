@@ -222,6 +222,27 @@ describe('a scope of the operator’s own', () => {
     expect(JSON.stringify(result)).not.toContain('pw-in-clear');
   });
 
+  it.each([
+    ['clients', 'Leave out some of its `clients`', 60, 'Read your orders'],
+    // An approval shows each character outside ASCII as an escape.
+    ['text', 'Shorten its text', 1, '注文を読む'.repeat(20)],
+  ])(
+    'says that an import is refused when its %s are too long for an approval',
+    async (_, words, count, text) => {
+      const clients = Array.from({ length: count }, (_, index) => ({
+        ...APP,
+        clientId: `an-app-of-the-shop-${index}`,
+        defaultClientScopes: ['api:read'],
+      }));
+      const { entry, line } = await convertScope({ 'consent.screen.text': text }, { clients });
+      expect(entry?.clients).toHaveLength(count);
+      expect(line).toMatchObject({
+        status: 'needs-operator',
+        detail: expect.stringContaining(words),
+      });
+    }
+  );
+
   it('is open to any client when more have it than a scope can list', async () => {
     const clients = Array.from({ length: 101 }, (_, index) => ({
       ...APP,

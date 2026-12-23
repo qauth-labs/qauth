@@ -83,3 +83,27 @@ export const SECRET_PLACE: Readonly<Record<SecretState, string>> = Object.freeze
   vault: 'It is in Keycloak’s vault.',
   clear: 'It stays in the export.',
 });
+
+/** The longest value one line of an approval shows (`DISPLAY_LIMITS.value` in the auth server). */
+const APPROVAL_LINE_MAX = 1000;
+
+/**
+ * Whether one line of an approval shows `text` whole. The server refuses an
+ * import with a line that does not (`fitsLine` in `apps/auth-server`,
+ * `admin/clients/approval-lines.ts`), and this is its rule: a character
+ * outside printable ASCII counts as the longest escape it may be shown as.
+ */
+export function fitsApprovalLine(text: string): boolean {
+  let length = 0;
+  for (const character of text) {
+    if (character === '\\') length += 2;
+    else length += /^[ -~]$/.test(character) ? 1 : 10;
+  }
+  return length <= APPROVAL_LINE_MAX;
+}
+
+/** The members of `entry` that no line of an approval shows whole, for which the server refuses an import. */
+export const tooLongToApprove = <Entry extends object>(entry: Entry): (keyof Entry)[] =>
+  (Object.keys(entry) as (keyof Entry & string)[]).filter(
+    (member) => !fitsApprovalLine(`${member}: ${JSON.stringify(entry[member])}`)
+  );

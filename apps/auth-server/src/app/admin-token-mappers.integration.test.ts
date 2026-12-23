@@ -1,7 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -23,7 +20,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { KEYCLOAK_EXPORTS, loadCli } from '../testing/qauth-cli';
+import { convertKeycloakExport, peopleOf } from '../testing/keycloak-export';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
@@ -449,66 +446,43 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
 
   // Acceptance criterion of #1340.
   it('gives a person of a converted Keycloak realm the claims Keycloak did, less the reported ones', async () => {
-    const out = join(mkdtempSync(join(tmpdir(), 'qauth-mappers-migrate-')), 'out');
-    const errors: string[] = [];
-    const runCli = await loadCli();
-    const code = await runCli(
-      [
-        'migrate',
-        'keycloak',
-        join(KEYCLOAK_EXPORTS, 'keycloak-26.json'),
-        '--realm',
-        'acme',
-        '--out',
-        out,
-      ],
-      {
-        env: {},
-        fetch: () => Promise.reject(new Error('the conversion called a server')),
-        stdout: () => undefined,
-        stderr: (text) => errors.push(text),
-        stdoutIsTerminal: false,
-        now: () => Date.now(),
-        sleep: () => Promise.resolve(),
-      }
-    );
-    expect(code, errors.join('')).toBe(0);
-    const read = (name: string): unknown => JSON.parse(readFileSync(join(out, name), 'utf8'));
-    const file = read('realm.json') as {
-      policies: { userProfile: unknown };
-      mappers: { client_id?: string; scope?: string; definition: Record<string, unknown> }[];
-    };
-    const report = read('report.json') as {
-      realm: { element: string; status: string }[];
-      clients: { client_id: string; lines: { element: string; status: string }[] }[];
-    };
+    const source = 'keycloak-26.json';
+    const { file, report, assignmentsOf } = await convertKeycloakExport(source);
+    const [, person] = peopleOf(source).find(([name]) => name === 'jane') ?? [];
+    if (person === undefined) throw new Error('the export holds no jane');
 
-    // Jane of the export: in the group /staff, with the realm role `staff`, the
-    // role `approve` of the client `orders`, and two attributes. Users, roles
-    // and groups are not converted yet (#1338, #1341), so the test makes them,
-    // by the names those issues give them.
+    // Jane of the export: in the group /staff/admins, which carries the
+    // composite role `manager`, with the realm role `auditor` and two
+    // attributes. No command imports users yet (#1341, #1343), so the test
+    // gives an account what the converter says she gets.
     const current = await app().policyStore.get(realm.id);
     await app().policyStore.update(
       realm.id,
       { userProfile: file.policies.userProfile },
       { expectedVersion: current?.version ?? 0 }
     );
-    const jane = await accountInGroups(realm.id, ['staff']);
+    const assigned = assignmentsOf(person, { federated: false });
+    const jane = await accountInGroups(realm.id, assigned.groups);
     await app().repositories.userAttributes.upsertMany(jane, [
       { source: 'admin_reported', attrKey: 'department', attrValue: 'logistics', verified: false },
       { source: 'admin_reported', attrKey: 'costCenter', attrValue: '4711', verified: false },
     ]);
     const orders = await createClient(realm.id, 'orders');
-    for (const [name, oauthClientId] of [
-      ['staff', null],
-      ['approve', orders],
-    ] as const) {
+    const held = [
+      ...assigned.roles,
+      ...(file.groups ?? []).flatMap(({ group, roles }) =>
+        assigned.groups.includes(group) ? (roles ?? []) : []
+      ),
+    ];
+    for (const key of new Set(held.map(({ role, client_id }) => `${client_id ?? ''}/${role}`))) {
+      const [client_id, name = ''] = key.split('/');
+      expect(['', 'orders']).toContain(client_id);
       const role = await app().repositories.roles.create(realm.id, {
         name,
         description: null,
-        oauthClientId,
+        oauthClientId: client_id === 'orders' ? orders : null,
       });
-      if (role === undefined) throw new Error(`role ${name} not created`);
+      if (role === undefined) throw new Error(`role ${key} not created`);
       expect(await app().repositories.roles.assignToUser(realm.id, jane, role.id)).toBe(true);
     }
 
@@ -520,7 +494,7 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       accessToken: {},
       idToken: {},
     };
-    const applying = file.mappers.filter(
+    const applying = (file.mappers ?? []).filter(
       ({ client_id, scope }) =>
         client_id === 'orders' || (scope !== undefined && requested.includes(scope))
     );
@@ -538,6 +512,8 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
 
     // What Keycloak 26 put in Jane's tokens for `orders` through its mappers,
     // written from the settings of the mappers in the export.
+    const roles = ['auditor', 'customer', 'manager', 'staff'];
+    const keycloakRoles = [...roles, 'default-roles-acme', 'offline_access', 'uma_authorization'];
     const both = {
       sub: 'user-1',
       acr: '1',
@@ -549,8 +525,8 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       email_verified: true,
       department: 'logistics',
       cost_center: '4711',
-      groups: ['/staff'],
-      roles: ['default-roles-acme', 'offline_access', 'staff', 'uma_authorization'],
+      groups: ['/staff/admins'],
+      roles: keycloakRoles,
       'https://acme.example/tenant': 'acme',
       badge: 'made by a script',
     };
@@ -560,12 +536,7 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
         ...both,
         aud: ['stock-api', 'account'],
         'allowed-origins': ['https://orders.acme.example'],
-        'realm_access/roles': [
-          'default-roles-acme',
-          'offline_access',
-          'staff',
-          'uma_authorization',
-        ],
+        'realm_access/roles': keycloakRoles,
         'resource_access/account/roles': ['manage-account'],
         'resource_access/orders/roles': ['approve'],
         'limits/approval': 500,
@@ -583,6 +554,7 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       lines: orderLines,
       element: `protocolMappers["${mapper}"]`,
     });
+    const groups = ['default-roles', 'staff', 'staff:admins'];
     const reported: Record<
       string,
       { lines: typeof realmLines; element: string; status: string; given?: unknown }
@@ -595,8 +567,8 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       preferred_username: { ...ofScope('profile', 'username'), status: 'needs-operator' },
       email: { ...ofScope('email', 'email'), status: 'dropped' },
       email_verified: { ...ofScope('email', 'email verified'), status: 'dropped' },
-      groups: { ...ofScope('orders:read', 'groups'), status: 'needs-operator', given: ['staff'] },
-      roles: { ...ofOrders('realm roles'), status: 'changed', given: ['staff'] },
+      groups: { ...ofScope('orders:read', 'groups'), status: 'needs-operator', given: groups },
+      roles: { ...ofOrders('realm roles'), status: 'changed', given: roles },
       badge: { ...ofOrders('badge'), status: 'unsupported' },
       aud: { ...ofOrders('orders-audience'), status: 'needs-operator' },
       'allowed-origins': { ...ofScope('web-origins'), status: 'dropped' },

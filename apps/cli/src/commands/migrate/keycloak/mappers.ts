@@ -1,3 +1,4 @@
+import type { RealmFileGroup } from '@qauth-labs/realm-file';
 import {
   checkTokenMapper,
   type ClaimMapper,
@@ -16,6 +17,7 @@ import type { ConvertedClient } from './clients';
 import type { KeycloakClient, KeycloakProtocolMapper, KeycloakRealm } from './export-model';
 import { attributesOf, ProfileFields } from './profile-fields';
 import { elementOf, type Finding, type ReportLine } from './report';
+import { DEFAULT_ROLES_GROUP } from './roles-groups';
 import { type Ledger, OFF } from './rules';
 import {
   type CarriedClient,
@@ -25,7 +27,7 @@ import {
   type ScopeOutcome,
   signsPeopleIn,
 } from './scopes';
-import { cut, elementNamed, filled, holdsSecret, textsOf } from './values';
+import { cut, elementNamed, filled, holdsSecret, textsOf, tooLongToApprove } from './values';
 
 /**
  * The protocol mappers of an export (#1340), of its clients and of its client
@@ -328,16 +330,20 @@ class MapperConversion {
   readonly #hasAttribute: (name: string) => boolean;
   readonly #fields = new ProfileFields();
   readonly #entries: MapperEntry[] = [];
+  /** Whether the realm file has the group of the default roles, which every new account joins. */
+  readonly #hasDefaultRoles: boolean;
   /** The names taken, by what the mapper is on. */
   readonly #names = new Map<string, Set<string>>();
 
   constructor(
     realm: KeycloakRealm,
     clients: readonly CarriedClient[],
+    groups: readonly RealmFileGroup[],
     ofPeople: ReadonlySet<string>,
     secrets: readonly string[]
   ) {
     this.#realm = realm;
+    this.#hasDefaultRoles = groups.some(({ group }) => group === DEFAULT_ROLES_GROUP);
     this.#secrets = secrets;
     this.#clients = new Map(clients.map((client) => [client.entry.client_id, client]));
     this.#hasAttribute = attributesOf(realm, ofPeople);
@@ -441,6 +447,13 @@ class MapperConversion {
         return {
           status: 'needs-operator',
           detail: `QAuth does not take it as it is: \`${problem?.path[0] ?? 'definition'}\` ${problem?.message ?? 'is not valid'}. Write another mapper in \`mappers\`, and change what reads the claim.`,
+        };
+      }
+      if (tooLongToApprove({ definition }).length > 0) {
+        return {
+          status: 'needs-operator',
+          detail:
+            'It stays in the export: the server refuses an import with it, since an approver must be shown each value whole, and this one is too long for that. Write a mapper with a shorter value in `mappers`, or have the app read the value elsewhere.',
         };
       }
       checked.push({ definition: check.mapper, ...(suffix === undefined ? {} : { suffix }) });
@@ -646,7 +659,10 @@ class MapperConversion {
           };
     return {
       definitions: [{ definition: { type: 'group', claim, tokens: [...tokens] } }],
-      finding: { ...finding, target: TARGET, issue: 1338 },
+      finding: noted({ ...finding, target: TARGET }, [
+        this.#hasDefaultRoles &&
+          `The claim also has \`${DEFAULT_ROLES_GROUP}\`, the group of the default roles, which Keycloak has not: every new account is in it.`,
+      ]),
     };
   }
 
@@ -803,18 +819,19 @@ class MapperConversion {
 
 /**
  * Convert the mappers of `clients` and of the client scopes, with their lines.
- * `ofPeople` names the attributes that people of the export have.
+ * `groups` are the ones of the realm file, and `known.ofPeople` names the
+ * attributes that people of the export have.
  */
 export function convertMappers(
   realm: KeycloakRealm,
   clients: readonly ConvertedClient[],
   scopes: readonly ScopeOutcome[],
+  groups: readonly RealmFileGroup[],
   ledger: Ledger,
-  ofPeople: ReadonlySet<string>,
-  secrets: readonly string[]
+  known: { readonly ofPeople: ReadonlySet<string>; readonly secrets: readonly string[] }
 ): ConvertedMappers {
   const carried = clients.filter(isCarried);
-  const conversion = new MapperConversion(realm, carried, ofPeople, secrets);
+  const conversion = new MapperConversion(realm, carried, groups, known.ofPeople, known.secrets);
   for (const client of carried) client.lines.addAll('protocolMappers', conversion.client(client));
   for (const scope of scopes) ledger.addAll('clientScopes', conversion.scope(scope));
   return conversion.result;

@@ -313,6 +313,31 @@ describe('a group mapper', () => {
   });
 });
 
+it('says that a group claim has the group of the default roles too', async () => {
+  const name = 'default-roles-acme';
+  const { line } = await convertMapper(TYPES.group, writes('groups', { 'full.path': 'false' }), {
+    groups: [{ name: 'staff' }],
+    defaultRole: { name },
+    roles: { realm: [{ name, composite: true, composites: { realm: [] } }] },
+  });
+  expect(line).toMatchObject({
+    status: 'changed',
+    detail: expect.stringContaining('The claim also has `default-roles`'),
+  });
+});
+
+it('keeps out a value too long for an approval, which would stop the import', async () => {
+  const convert = (length: number) =>
+    convertMapper(TYPES.constant, writes('plan', { 'claim.value': 'x'.repeat(length) }));
+  expect((await convert(800)).mappers).toHaveLength(1);
+  const { mappers, line } = await convert(1000);
+  expect(mappers).toBeUndefined();
+  expect(line).toMatchObject({
+    status: 'needs-operator',
+    detail: expect.stringContaining('the server refuses an import with it'),
+  });
+});
+
 describe('a client with lightweight access tokens', () => {
   const light = { attributes: { 'client.use.lightweight.access.token.enabled': 'true' } };
   const team = (more: Record<string, string>) =>

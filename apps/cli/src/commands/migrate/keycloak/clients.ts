@@ -33,7 +33,7 @@ import {
  */
 
 /** The clients Keycloak makes in every realm for itself. */
-const BUILT_IN_CLIENTS: ReadonlySet<string> = new Set([
+export const BUILT_IN_CLIENTS: ReadonlySet<string> = new Set([
   'account',
   'account-console',
   'admin-cli',
@@ -88,12 +88,18 @@ export interface ClientContext {
 /** A client of the export, converted but for its scopes and mappers. */
 export interface ConvertedClient {
   readonly client: KeycloakClient;
+  /** Whether it is Keycloak's own: one line accounts for it whole, its roles and settings too. */
+  readonly builtIn: boolean;
   /** Its entry in `realm.json`; `undefined` when it has none. */
   readonly entry: ClientEntry | undefined;
   /** The lines of its members: what converts its scopes and mappers adds those. */
   readonly lines: Ledger;
-  /** Its part of the report, once every line is recorded. */
-  readonly report: () => ClientReport;
+  /**
+   * Its part of the report, once every line is recorded. `more` are the lines
+   * the rest of the realm has for it: its roles, the roles in its scope and its
+   * service account's.
+   */
+  readonly report: (more: readonly ReportLine[]) => ClientReport;
 }
 
 /** The secrets of `client`. */
@@ -748,41 +754,44 @@ function notCarried(line: ReportLine): ReportLine {
 
 /**
  * Convert `client`. `raw` is the client as the export holds it, with every
- * member, `index` its place among the clients, and `more` the lines the rest
- * of the realm has for it: its roles, the roles in its scope and its service
- * account's.
+ * member, and `index` its place among the clients.
  */
 export function convertClient(
   client: KeycloakClient,
   raw: Readonly<Record<string, unknown>>,
   index: number,
-  context: ClientContext,
-  more: readonly ReportLine[]
+  context: ClientContext
 ): ConvertedClient {
   const { secrets } = context;
   // `refusalOf` keeps such a client out of realm.json, and the report must not name it.
   const client_id = holdsCredentials(client.clientId) ? `clients[${index}]` : client.clientId;
   /** One that is not in the file at all, for which `lines` say everything. */
-  const outside = (lines: readonly ReportLine[]): ConvertedClient => ({
+  const outside = (own: readonly ReportLine[], builtIn: boolean): ConvertedClient => ({
     client,
+    builtIn,
     entry: undefined,
     lines: new Ledger(),
-    report: () => ({ client_id, converted: false, lines: lines.map(withholding(secrets)) }),
+    report: (more) => ({
+      client_id,
+      converted: false,
+      lines: (builtIn ? own : [...own, ...more]).map(withholding(secrets)),
+    }),
   });
   const builtIn = builtInFinding(client, context);
   if (builtIn !== undefined) {
-    return outside([{ element: 'clientId', ...builtIn }]);
+    return outside([{ element: 'clientId', ...builtIn }], true);
   }
   const refusal = refusalOf(client);
   if (refusal !== undefined) {
-    return outside([...refusedClient(client, refusal), ...more]);
+    return outside(refusedClient(client, refusal), false);
   }
   const { entry, lines } = new ClientConversion(client, secrets).convert();
   return {
     client,
+    builtIn: false,
     entry,
     lines,
-    report: () => {
+    report: (more) => {
       const settled = lines.settle(raw, clientRule);
       return {
         client_id,

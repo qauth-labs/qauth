@@ -18,9 +18,9 @@ import {
 
 /**
  * `qauth migrate keycloak <export>` (#1337): a Keycloak realm's export as a
- * realm file for `policies`, `scopes`, `clients` and `mappers` (#1340), and a
- * report of what became of each element of the export. It works offline and
- * writes no secret.
+ * realm file for `policies`, `scopes`, `clients`, `mappers`, `roles` and
+ * `groups`, and a report of what became of each element of the export. It works
+ * offline and writes no secret.
  */
 
 const FLAGS = Object.freeze({
@@ -96,7 +96,8 @@ export const keycloakCommand: Command = {
     'Reads the export of a Keycloak realm (Keycloak 24 to 26) and writes three files:',
     '',
     '  realm.json   the realm file: the realm settings as policies, the client scopes,',
-    '               the clients, and the protocol mappers as token mappers',
+    '               the clients, the protocol mappers as token mappers, the roles and',
+    '               the groups',
     '  report.json  what became of each element of the export, for a program',
     '  report.md    the same, for people, grouped by client',
     '',
@@ -104,8 +105,11 @@ export const keycloakCommand: Command = {
     'export from the admin console, which has no users and masks its secrets. The command',
     'calls neither Keycloak nor QAuth.',
     '',
-    'No secret of the export is in what it writes: the report names each one, and the',
-    'export keeps it. A full export holds them in clear, so guard it like a password.',
+    'No client secret, password, hash or private key of the export is in what it writes:',
+    'the report names each one, and the export keeps it. A full export holds them in',
+    'clear, so guard it like a password. A secret that somebody wrote in a text of their',
+    'own, such as an attribute of a group, may be in realm.json: read it before you commit',
+    'it.',
     '',
     '  --realm <name>  the realm to convert, by its name in Keycloak',
     '  --out <dir>     write the files here; made if missing, and no file is replaced',

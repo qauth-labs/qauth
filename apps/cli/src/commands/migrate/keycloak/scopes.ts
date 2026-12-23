@@ -17,7 +17,7 @@ import type {
 } from './export-model';
 import { elementOf, type Finding } from './report';
 import { type Ledger, OFF, UNKNOWN_MEMBER } from './rules';
-import { elementNamed, filled, holdsSecret } from './values';
+import { elementNamed, filled, holdsSecret, tooLongToApprove } from './values';
 
 /**
  * The client scopes of an export (#1340): the realm file's `scopes`, and the
@@ -315,6 +315,29 @@ export function noted(finding: Finding, notes: readonly (string | false)[]): Fin
   return { ...finding, status, detail: [finding.detail, ...said].join(' ') };
 }
 
+/** What to do about each value of a scope that is too long for an approval. */
+const TOO_LONG_TO_APPROVE: Readonly<Record<keyof ScopeEntry, string>> = Object.freeze({
+  scope: 'Shorten its name in Keycloak and convert again.',
+  text: 'Shorten its text in realm.json.',
+  clients:
+    'Leave out some of its `clients` in realm.json, and open the scope to those in QAuth’s admin console after the import.',
+});
+
+/** `finding` of a scope, with what keeps an import from taking its `entry`, if anything does. */
+function approvable(finding: Finding, entry: ScopeEntry | undefined): Finding {
+  const long = entry === undefined ? [] : tooLongToApprove(entry);
+  if (long.length === 0) return finding;
+  return {
+    ...finding,
+    status: 'needs-operator',
+    detail: [
+      'The server refuses an import with this scope as it is, since an approver must be shown each value whole and it holds one too long for that.',
+      ...long.map((member) => TOO_LONG_TO_APPROVE[member]),
+      finding.detail,
+    ].join(' '),
+  };
+}
+
 /** Why `scope` cannot be a scope of the realm, if it cannot. */
 function refusalOf(
   scope: KeycloakClientScope,
@@ -420,14 +443,16 @@ class ScopeConversion {
     }
     const { text, status, detail } = consentText(scope, this.#realm, this.#secrets);
     const tooMany = clients.length > SCOPE_CATALOG_LIMITS.clients;
-    if (text !== undefined) {
-      const ids = clients.map(({ entry }) => entry.client_id);
-      this.#entries.push({
-        scope: scope.name,
-        text,
-        ...(isSystem ? {} : { clients: tooMany ? ANY_CLIENT : ids }),
-      });
-    }
+    const ids = clients.map(({ entry }) => entry.client_id);
+    const entry: ScopeEntry | undefined =
+      text === undefined
+        ? undefined
+        : {
+            scope: scope.name,
+            text,
+            ...(isSystem ? {} : { clients: tooMany ? ANY_CLIENT : ids }),
+          };
+    if (entry !== undefined) this.#entries.push(entry);
     const flag = (name: string) => scope.attributes?.[name] === 'false';
     const finding = noted({ status, target: elementOf('scopes', scope.name), detail }, [
       scope.name === 'offline_access' &&
@@ -440,7 +465,7 @@ class ScopeConversion {
         !isSystem &&
         'More clients have it than a scope can list, so it is open to `any_client`: a client gets it when its own `scopes` hold it.',
     ]);
-    return { fate: 'carried', clients, ownMappers: {}, finding };
+    return { fate: 'carried', clients, ownMappers: {}, finding: approvable(finding, entry) };
   }
 
   scopes(ledger: Ledger): ScopeOutcome[] {

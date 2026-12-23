@@ -93,6 +93,47 @@ function textsOf(fixture: string): string[] {
     : readdirSync(path).map((name) => readFileSync(join(path, name), 'utf8'));
 }
 
+/** A user of an export, as far as their roles go. */
+interface Person {
+  readonly id: string;
+  readonly username?: string;
+  readonly serviceAccountClientId?: string;
+  readonly realmRoles?: string[];
+  readonly clientRoles?: Record<string, string[]>;
+  readonly groups?: string[];
+}
+
+/** The people of the realm `acme` in a fixture, and whether each is one of a user storage provider. */
+function peopleOf(fixture: string): [name: string, person: Person, federated: boolean][] {
+  const documents = textsOf(fixture).flatMap(
+    (text) => [JSON.parse(text)].flat() as Record<string, unknown>[]
+  );
+  return documents
+    .filter((document) => document['realm'] === 'acme')
+    .flatMap((document) =>
+      ['users', 'federatedUsers'].flatMap((member) =>
+        ((document[member] ?? []) as Person[]).map((user) => ({
+          user,
+          federated: member === 'federatedUsers',
+        }))
+      )
+    )
+    .filter(({ user }) => user.serviceAccountClientId === undefined)
+    .map(({ user, federated }) => [user.username ?? user.id.replace(/^.*:/, ''), user, federated]);
+}
+
+/**
+ * The roles each of them has in Keycloak, worked out by hand from the
+ * fixtures: held directly, through a group or one above it, and within a
+ * composite or the default role, which Keycloak adds to a person of a user
+ * storage provider without exporting it. Left out are Keycloak's own, which have
+ * nothing in QAuth to open: `offline_access`, `uma_authorization`, the default
+ * role itself and the roles of `account`.
+ */
+const EFFECTIVE_ROLES = JSON.parse(
+  readFileSync(join(FIXTURES, 'effective-roles.json'), 'utf8')
+) as Record<string, string[]>;
+
 // The command loads the converter when it runs. Load it here, so that the first
 // test does not spend its own time on it.
 beforeAll(async () => {
@@ -331,11 +372,6 @@ describe.each(EXPORTS)(
       // An algorithm QAuth does not sign ID tokens with.
       expect(status('billing', 'attributes["id.token.signed.response.alg"]')).toBe('changed');
       // What a later issue converts.
-      expect(lineOf(reportOfClient(report, 'orders').lines, 'roles["approve"]')).toMatchObject({
-        status: 'unsupported',
-        issue: 1338,
-      });
-      expect(lineOf(report.realm, 'groups["/staff/admins"]').issue).toBe(1338);
       expect(lineOf(report.realm, 'identityProviders["partner"]').issue).toBe(1339);
       expect(lineOf(report.realm, 'users')).toMatchObject({
         status: 'unsupported',
@@ -361,6 +397,87 @@ describe.each(EXPORTS)(
       // Its sign-in for people is converted, its authorization services are not.
       expect(reportOfClient(report, 'documents').converted).toBe(true);
       expect(status('documents', 'authorizationServicesEnabled')).toBe('unsupported');
+    });
+
+    it('converts the roles and the groups, with composites expanded and the tree flat (#1338)', async () => {
+      const { file, report } = await converted(fixture);
+      const described = version.startsWith('26')
+        ? { description: 'Everyone who works at Acme.' }
+        : {};
+      // In the format's own order.
+      expect(file['roles']).toEqual([
+        { role: 'auditor' },
+        { role: 'customer', description: 'Buys from Acme.' },
+        { role: 'director', description: 'Runs Acme.' },
+        { role: 'manager', description: 'Leads a team.' },
+        { role: 'approve', client_id: 'orders' },
+        { role: 'manage', client_id: 'orders' },
+        { role: 'staff', description: 'Works at Acme.' },
+      ]);
+      expect(file['groups']).toEqual([
+        { group: 'customers', default: true, attributes: { tier: 'standard' } },
+        {
+          group: 'default-roles',
+          description: 'The default roles of the realm in Keycloak.',
+          default: true,
+          roles: [{ role: 'customer' }],
+        },
+        {
+          group: 'staff',
+          ...described,
+          attributes: { department: 'operations' },
+          roles: [{ role: 'staff' }],
+        },
+        {
+          group: 'staff:admins',
+          roles: [{ role: 'manager' }, { role: 'approve', client_id: 'orders' }, { role: 'staff' }],
+        },
+      ]);
+
+      // Each composite and each flattened group has a line that says so.
+      expect(lineOf(report.realm, 'roles.realm["director"]')).toMatchObject({
+        status: 'changed',
+        value: 'auditor, manager, orders/approve, staff',
+      });
+      expect(lineOf(reportOfClient(report, 'orders').lines, 'roles["manage"]')).toMatchObject({
+        status: 'changed',
+        value: 'orders/approve',
+      });
+      for (const [path, name] of [
+        ['/staff', 'staff'],
+        ['/staff/admins', 'staff:admins'],
+      ]) {
+        expect(lineOf(report.realm, `groups["${path}"]`)).toMatchObject({
+          status: 'changed',
+          target: `groups["${name}"]`,
+        });
+      }
+      expect(lineOf(report.realm, 'defaultRole').status).toBe('changed');
+      expect(lineOf(report.realm, 'defaultGroups["/customers"]').status).toBe('mapped');
+      // Its client is an API that only checks tokens, which is no client in QAuth.
+      expect(lineOf(reportOfClient(report, 'stock-api').lines, 'roles["read"]').status).toBe(
+        'needs-operator'
+      );
+    });
+
+    it('leaves each person the roles they have in Keycloak (#1338)', async () => {
+      const { convertKeycloakRealm } = await import('./keycloak/convert');
+      const { readKeycloakExport } = await import('./keycloak/read-export');
+      const source = await readKeycloakExport(join(FIXTURES, fixture), 'acme');
+      const { file, assignmentsOf } = await convertKeycloakRealm(source);
+
+      const people = peopleOf(fixture);
+      expect(people.length).toBeGreaterThanOrEqual(2);
+      for (const [name, person, federated] of people) {
+        const { roles, groups } = assignmentsOf(person, { federated });
+        const carried = (file.groups ?? [])
+          .filter(({ group }) => groups.includes(group))
+          .flatMap((group) => group.roles ?? []);
+        const held = [...roles, ...carried].map(({ role, client_id }) =>
+          client_id === undefined ? role : `${client_id}/${role}`
+        );
+        expect([...new Set(held)].sort(), name).toEqual(EFFECTIVE_ROLES[name]);
+      }
     });
 
     it("skips Keycloak's own clients, with a line for each", async () => {
@@ -436,7 +553,7 @@ describe.each(EXPORTS)(
       const orders = markdown.split('### ').find((part) => part.startsWith('`orders`')) ?? '';
       expect(orders).toContain('In `realm.json`.');
       expect(orders.indexOf('| needs-operator |')).toBeLessThan(orders.indexOf('| mapped |'));
-      expect(orders).toContain('([#1338](https://github.com/qauth-labs/qauth/issues/1338))');
+      expect(markdown).toContain('([#1339](https://github.com/qauth-labs/qauth/issues/1339))');
     });
   }
 );
