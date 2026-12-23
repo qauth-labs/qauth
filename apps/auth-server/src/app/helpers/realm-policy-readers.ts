@@ -9,9 +9,9 @@ import type { RealmRow } from './request-realm';
  *
  * Since #516 every realm stores its policies, and the environment only
  * seeds a new realm. The flows move to the stored values one area at a time:
- * the token lifetimes (#527, moved), the verified-account, password and
- * brute-force policy (#528, moved), the mail transport and sender (#529,
- * moved) and CIMD (#534, moved). Until an area has moved, the server still
+ * the token lifetimes (#527, moved), the verified-account and password
+ * policy (#528, moved), the mail transport and sender (#529, moved) and CIMD
+ * (#534, moved). Until an area has moved, the server still
  * reads its keys from the environment for every realm, so the default realm's
  * boot step says a set key is ignored only for a path listed here; for any
  * other it says the server still applies the key. The issue that moves an
@@ -52,16 +52,6 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   'accounts.requireVerifiedAccount',
   'password.minLength',
   'password.minScore',
-  // Read by nothing: only the password routes that #711 removed applied the
-  // lockout, the verification link's lifetime and the resend rule. They are
-  // here because the server applies no environment key for them either, so
-  // the boot step must not say that it still does.
-  'bruteForce.enabled',
-  'bruteForce.maxAttempts',
-  'bruteForce.windowSeconds',
-  'bruteForce.lockoutSeconds',
-  'mail.verificationTokenExpirySeconds',
-  'mail.invalidateExistingTokensOnResend',
   // The realm's mail sender (`helpers/realm-secrets.ts`, #529): its
   // transport and sender, read for every mail. The SMTP password and the
   // Resend API key are secrets, seeded once into the realm's secret store,
@@ -117,6 +107,23 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // environment key seeds: the operator realm's trusted workload issuers,
   // read for every exchange.
   'admin.workloadIssuers',
+]);
+
+/**
+ * The realm policies nothing reads, neither from the realm row nor from the
+ * environment: only the password routes that #711 removed applied the
+ * lockout, the verification link's lifetime and the resend rule. Failed
+ * sign-ins are held back by the failure ladder, which no policy configures.
+ * The boot step says so for each of their keys the environment sets, and
+ * never that the realm's stored value applies.
+ */
+export const POLICIES_WITHOUT_EFFECT: ReadonlySet<string> = new Set([
+  'bruteForce.enabled',
+  'bruteForce.maxAttempts',
+  'bruteForce.windowSeconds',
+  'bruteForce.lockoutSeconds',
+  'mail.verificationTokenExpirySeconds',
+  'mail.invalidateExistingTokensOnResend',
 ]);
 
 /**

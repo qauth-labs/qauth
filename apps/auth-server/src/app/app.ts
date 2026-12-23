@@ -89,7 +89,10 @@ import { logPkceWaivingClients } from './helpers/pkce-waiver-warning';
 import { keepPqcSignature } from './helpers/pqc-signature-store';
 import type { RealmHostLookup } from './helpers/realm-host-cache';
 import { logRefusedMailTransports } from './helpers/realm-mail-transport';
-import { POLICIES_READ_FROM_REALM_ROW } from './helpers/realm-policy-readers';
+import {
+  POLICIES_READ_FROM_REALM_ROW,
+  POLICIES_WITHOUT_EFFECT,
+} from './helpers/realm-policy-readers';
 import {
   realmMailSource,
   realmSecretCipher,
@@ -221,6 +224,7 @@ export function defaultRealmBootSettings(): DefaultRealmBootSettings {
     seedKeysSet: seedKeysSetIn(process.env).map((seedKey) => ({
       ...seedKey,
       readFromRealmRow: POLICIES_READ_FROM_REALM_ROW.has(seedKey.path),
+      withoutEffect: POLICIES_WITHOUT_EFFECT.has(seedKey.path),
     })),
     // What each set key seeds, compared with the stored value of a policy
     // the server reads from the row (#529): a stricter or another value is

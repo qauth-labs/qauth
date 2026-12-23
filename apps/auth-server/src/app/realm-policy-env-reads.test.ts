@@ -5,7 +5,10 @@ import { CONFIG_KEY_REGISTRY } from '@qauth-labs/server-config';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-import { POLICIES_READ_FROM_REALM_ROW } from './helpers/realm-policy-readers';
+import {
+  POLICIES_READ_FROM_REALM_ROW,
+  POLICIES_WITHOUT_EFFECT,
+} from './helpers/realm-policy-readers';
 
 /**
  * No code of the auth server reads an environment key whose policy it reads
@@ -15,7 +18,8 @@ import { POLICIES_READ_FROM_REALM_ROW } from './helpers/realm-policy-readers';
  * environment overrule a realm, and every realm would get one value.
  *
  * The keys are the registry's: every `realm-seed` key whose policy path is in
- * `POLICIES_READ_FROM_REALM_ROW`, under its current name and its old ones. A
+ * `POLICIES_READ_FROM_REALM_ROW`, or in `POLICIES_WITHOUT_EFFECT` (#711),
+ * under its current name and its old ones. A
  * read is `x.KEY` or `x?.KEY`, `x['KEY']` or ``x[`KEY`]``, or a destructured
  * `{ KEY }` in a declaration or a parameter, in any source file under
  * `apps/auth-server/src` but tests and test support. A key named in a comment,
@@ -39,11 +43,14 @@ const ALLOWED_READS: Readonly<Record<string, readonly string[]>> = {
   REFRESH_TOKEN_LIFESPAN: ['app/app.ts'],
 };
 
-/** The environment keys, current and old names, that seed a policy read from the realm row. */
+/** The environment keys, current and old names, that seed a policy read from the realm row or by nothing. */
 function keysReadFromRealmRow(): ReadonlyMap<string, string> {
   const keys = new Map<string, string>();
   for (const key of CONFIG_KEY_REGISTRY) {
-    if (key.seeds === undefined || !POLICIES_READ_FROM_REALM_ROW.has(key.seeds)) continue;
+    if (key.seeds === undefined) continue;
+    if (!POLICIES_READ_FROM_REALM_ROW.has(key.seeds) && !POLICIES_WITHOUT_EFFECT.has(key.seeds)) {
+      continue;
+    }
     keys.set(key.name, key.seeds);
     for (const alias of key.aliases) keys.set(alias.name, key.seeds);
   }

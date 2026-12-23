@@ -871,8 +871,9 @@ come from the row:
   lockout ([#528](https://github.com/qauth-labs/qauth/issues/528)):
   `REQUIRE_VERIFIED_ACCOUNT`, `PASSWORD_MIN_SCORE` and the four
   `FAILED_LOGIN_*` keys apply to a realm only while it has no policies, and
-  each realm's own `accounts`, `password` and `bruteForce` policies apply once
-  it has them. In particular, on a deployment that already ran this release,
+  each realm's own `accounts` and `password` policies apply once it has them
+  (the `bruteForce` policies have
+  [no effect any more](#the-password-routes-under-auth-are-gone)). In particular, on a deployment that already ran this release,
   setting `REQUIRE_VERIFIED_ACCOUNT=false` no longer lets unverified accounts
   of the existing realms sign in; change the realm's stored policy instead.
 - The mail transport and sender
@@ -3427,7 +3428,8 @@ After the upgrade:
   `/register` leads to the hosted sign-up, and `/verify` is gone.
 - **These realm policies have no effect any more:** `bruteForce.*`,
   `mail.verificationTokenExpirySeconds` and `mail.invalidateExistingTokensOnResend`, with the
-  environment keys that seed them. They configured the removed routes alone, and may stay set.
+  environment keys that seed them. They configured the removed routes alone, and may stay set: the
+  server names each key that is set in a warning at boot.
   Failed passwords are held back by the
   [per-account failure ladder](/operate/observability/#per-account-failure-ladder) and the round
   limits, which are not configurable.

@@ -6,6 +6,7 @@ import {
   ADMIN_ACCESS_TOKEN_MAX_LIFESPAN_SECONDS,
   dynamicRegistrationScopesOf,
   POLICIES_READ_FROM_REALM_ROW,
+  POLICIES_WITHOUT_EFFECT,
   tokenLifetimesOf,
   withClientTokenLifetimes,
 } from './realm-policy-readers';
@@ -32,7 +33,7 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
     }
   });
 
-  it('holds the two policies the server read from the row before #516, the token lifetimes (#527), the account policies (#528), the mail transport and sender (#529), CIMD (#534), the minimum password length (#634), the bot challenge (#643), the passkey offer (#1083), the new-factor window (#1064), the ceremony app’s error page (#1106), the two-admin set (#521), the trusted workload issuers (#526), the resource server approval (#605), and the MFA policy, the dynamic registration switch and the CIMD denylist (#696), the sign-in address change switch (#690), the self-deletion switch (#692), and the policies nothing reads since #711', () => {
+  it('holds the two policies the server read from the row before #516, the token lifetimes (#527), the account policies (#528), the mail transport and sender (#529), CIMD (#534), the minimum password length (#634), the bot challenge (#643), the passkey offer (#1083), the new-factor window (#1064), the ceremony app’s error page (#1106), the two-admin set (#521), the trusted workload issuers (#526), the resource server approval (#605), and the MFA policy, the dynamic registration switch and the CIMD denylist (#696), the sign-in address change switch (#690), and the self-deletion switch (#692)', () => {
     expect([...POLICIES_READ_FROM_REALM_ROW].sort()).toEqual([
       'accounts.allowIdentifierChange',
       'accounts.allowSelfDeletion',
@@ -42,20 +43,14 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
       'admin.workloadIssuers',
       'botChallenge.difficulty',
       'botChallenge.requiredAtSignUp',
-      'bruteForce.enabled',
-      'bruteForce.lockoutSeconds',
-      'bruteForce.maxAttempts',
-      'bruteForce.windowSeconds',
       'ceremonyApp.errorPage',
       'mail.fromAddress',
       'mail.fromName',
-      'mail.invalidateExistingTokensOnResend',
       'mail.provider',
       'mail.smtp.host',
       'mail.smtp.port',
       'mail.smtp.secure',
       'mail.smtp.user',
-      'mail.verificationTokenExpirySeconds',
       'passkeys.offerAfterSignIn',
       'password.minLength',
       'password.minScore',
@@ -72,6 +67,24 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
       'tokens.adminAccessTokenLifespanSeconds',
       'tokens.developmentAccessTokenLifespanSeconds',
       'tokens.refreshTokenLifespanSeconds',
+    ]);
+  });
+});
+
+describe('POLICIES_WITHOUT_EFFECT (#711)', () => {
+  it('names the policies only the removed password routes read, none of them as read from the row', () => {
+    const document = defaultsFromEnv({});
+    for (const path of POLICIES_WITHOUT_EFFECT) {
+      expect(valueAt(document, path), path).not.toBeUndefined();
+      expect(POLICIES_READ_FROM_REALM_ROW.has(path), path).toBe(false);
+    }
+    expect([...POLICIES_WITHOUT_EFFECT].sort()).toEqual([
+      'bruteForce.enabled',
+      'bruteForce.lockoutSeconds',
+      'bruteForce.maxAttempts',
+      'bruteForce.windowSeconds',
+      'mail.invalidateExistingTokensOnResend',
+      'mail.verificationTokenExpirySeconds',
     ]);
   });
 });
