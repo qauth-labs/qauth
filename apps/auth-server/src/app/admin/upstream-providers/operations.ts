@@ -316,7 +316,7 @@ function shownLines(lines: MapperLines): readonly RenderedField[] {
 
 /** What a mapper does, in one line an approver reads first. */
 const EFFECT =
-  'From an account’s next sign-in through the provider on, the value the provider sends is stored in the attribute, under the provider’s own source and never as verified. It replaces no value of the person, an admin or another provider, finds no account, and gives no role or group.';
+  'From an account’s next sign-in through the provider on, the value the provider sends is stored in the attribute, under the provider’s own source and never as verified. Where another mapper of the provider writes the same attribute, the one added first that gives a value wins; a default mapper of the attribute stops applying. It replaces no value of the person, an admin or another provider, signs nobody in, and gives no role or group.';
 
 /** The mapper an approver is shown of an addition, each value whole. */
 function renderCreate(input: RenderInput): RenderedOperation {

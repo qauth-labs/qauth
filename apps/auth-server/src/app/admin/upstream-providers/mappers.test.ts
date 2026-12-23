@@ -324,14 +324,14 @@ describe('what an approver is shown of an identity-provider mapper change (#713)
     }
   });
 
-  it('refuses a claim path too long to show whole, before it is filed', () => {
+  it('takes no claim path too long for its approval line, on a create and a change alike', () => {
     const claim = Array.from({ length: 8 }, () => 'x'.repeat(200));
     const definition = { claim, attribute: 'department' };
     const { problems } = upstreamMapperCreateLines({ name: 'Long', definition });
     expect(upstreamMapperChangeLines(mapper(), { name: 'Long', definition }).problems).toEqual(
       problems
     );
-    // Whether such a path is refused as too long or as no path, it is never cut.
+    // The body refuses it before its line is written, so no approver sees a path cut short.
     expect(upstreamMapperCreateBodySchema.safeParse({ name: 'Long', definition }).success).toBe(
       false
     );
