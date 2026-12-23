@@ -24,6 +24,10 @@ that holds the database credentials, and it writes to the database directly
 A hash in another format is never imported. The report lists the record, so
 you know who is left.
 
+Leave out of the file whoever must not sign in any more: a record has no word
+for an account that is disabled, locked or suspended at the source, and every
+imported account is enabled.
+
 ## The file
 
 One JSON object per line (JSON Lines), in UTF-8:
@@ -42,7 +46,12 @@ One JSON object per line (JSON Lines), in UTF-8:
 
 A member the release does not know fails its record, so nothing in the file is
 dropped in silence. An address or a source subject may appear once: the first
-record that can be imported is taken, and later ones are refused.
+well-formed record is taken, and later ones are refused.
+
+The source subject is written into the account's event, which holds neither an
+address nor a secret. A record whose `source_subject` is its own `email`, or
+looks like a password hash or a token, is therefore refused. When the source
+identifies people by their address, leave the member out.
 
 Every sign-in runs the hash with its own parameters, so the import limits what
 one may cost: at most 262144 KiB of memory (`m`), 10 passes (`t`) and 255 lanes
@@ -98,15 +107,30 @@ Under `pnpm nx` every failure is `1`: run
 ### Run it again
 
 A record whose account exists is skipped, so the command can be run again with
-the same file, after it stopped or after you corrected some records. Name a new
+the same file, after it stopped or with records added or corrected. Name a new
 `--report` file each time: a report is never overwritten. An account an earlier
 run imported from the same source subject is reported as `already_imported`,
 with its `sub`.
 
-A rerun recognises imported accounts by their `user.imported` events, which the
-realm keeps as long as its other admin events (`retention.adminEventDays`, 365
-days by default). After that, a rerun still creates no second account for an
-address, but it no longer reports the account's `sub`. Keep the first report.
+**A rerun never changes an account.** A corrected `password_hash` has no effect
+on an account that exists. A corrected `identity_proved` has none either, and
+is reported as `identity_proof_differs`:
+
+- it said `true` and should have said `false`: the address counts as verified,
+  although nobody proved it. [Delete the account](/operate/accounts/#delete-an-account).
+  The person registers again;
+- it said `false` and should have said `true`: the person proves the address at
+  the next sign-in, or you [verify the account](/operate/accounts/#verify-an-account).
+
+**A rerun can bring an account back.** An account that was deleted, or that has
+another address by now, no longer holds the address in its record. The tool
+then knows it only by its source subject, from its `user.imported` event, which
+the realm keeps as long as its other admin events (`retention.adminEventDays`,
+365 days by default). A record with no `source_subject`, or one whose event is
+gone, is imported as a new account, with the password it had at the source and,
+if the record says so, a verified address. So run a file again only while the
+migration goes on, and keep the first report: once the event is gone, a rerun
+no longer reports the account's `sub` either.
 
 ## The report
 
@@ -136,13 +160,14 @@ line there.
 | `duplicate_address`        | An earlier line has the address.                                                                                                                                                                                 |
 | `duplicate_source_subject` | An earlier line has the source subject.                                                                                                                                                                          |
 | `address_exists`           | An account of the realm holds the address, and no import made it from this source subject. The report does not name that account: anyone may have registered the address, so it need not be the source's person. |
+| `identity_proof_differs`   | An earlier run imported the account from this record, which said the opposite in `identity_proved` then. Nothing was changed; the line has the account's `sub`.                                                  |
 | `source_subject_exists`    | The source subject was imported before, and its account does not hold this address: it changed its address, it was deleted, or the subject is another source's.                                                  |
 
 ### Re-key your apps
 
 The person's `sub` is new, and so is the issuer. An app that keyed its data by
 the old issuer and `sub` replaces them from the report, `source_subject` to
-`sub`, for the lines that are `imported` or `already_imported`. Never match
+`sub`, for every line that has a `sub`. Never match
 people by address: OpenID Connect Core 1.0 §5.7 (`openid-connect-core-1_0@live`)
 allows only `sub` and `iss` together as a stable identifier.
 
@@ -169,7 +194,16 @@ counts, and never an address or a hash.
   time than checking one QAuth made. An attacker who measures that can tell
   that an address has an imported account.
 - **Nothing else comes along.** Names, roles, groups, second factors, linked
-  providers and sessions are not imported. The person sets up a passkey or an
-  authenticator app again.
+  providers and sessions are not imported.
+- **A second factor is gone until it is set up again.** An account that needed
+  one at the source signs in with its password alone here, and whoever has that
+  password can set up a factor of their own first. For these accounts, require
+  `setup_mfa` at the next sign-in
+  ([Accounts](/operate/accounts/#manage-accounts-through-the-admin-api)) and ask
+  the people to sign in soon.
+- **The realm's password rules did not see the password.** Its length cannot be
+  read from its hash, so the rule applies when the person sets a new one. A realm
+  with a breach list (`password.breachListSource`) checks the password at the
+  person's sign-in, as every presented one.
 - **The account page shows no date** for the password's last change, as nobody
   knows it.

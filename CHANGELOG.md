@@ -20,8 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names the account of an address registered here before. The accounts are
   written in batches of one transaction each, each account with a new admin
   event, `user.imported`, that holds the source subject and never the address
-  or the hash. `--dry-run` writes only the report, and a rerun creates no
-  second account. The guide is "Migrating users".
+  or the hash. `--dry-run` writes only the report. A rerun skips every record
+  whose account exists, changes no account, and reports a record that now says
+  otherwise about the identity's proof. The guide is "Migrating users".
 - **The ceremony app's device code screens** ([#661], ADR-020 §3, ADR-019
   Decision 6). The bundled ceremony app can now approve a device
   authorization. "Enter the code from your device" takes the code in one
