@@ -443,7 +443,7 @@ states:
         say: >-
           an answer, a cancel or a read names an interaction of this request that already finished, such as a
           replayed or a second form post
-        source: apps/auth-server/src/app/helpers/interaction.ts:781
+        source: apps/auth-server/src/app/helpers/interaction.ts:787
 
   resolvingRealm:
     title: Find the realm of the host
@@ -776,7 +776,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1046
+        source: apps/auth-server/src/app/helpers/interaction.ts:1052
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -811,7 +811,7 @@ states:
         target: takingFinish
         effect: [finishRegistration]
         say: 'the new password creates the account, which finishes the interaction'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2085
+        source: apps/auth-server/src/app/helpers/interaction.ts:2095
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
@@ -1126,7 +1126,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1046
+        source: apps/auth-server/src/app/helpers/interaction.ts:1052
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -1148,7 +1148,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1046
+        source: apps/auth-server/src/app/helpers/interaction.ts:1052
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -1245,7 +1245,7 @@ states:
       interaction's secret leaves the flow cookie. Only now is the request decided again: the code is never minted
       while the interaction can still be answered, and a finish the sweep beat issues none. For a sign-in, the answer
       also carries the new session cookie, and the user's last sign-in and user.signed_in are recorded.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2070
+    source: apps/auth-server/src/app/helpers/interaction.ts:2080
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1256,11 +1256,11 @@ states:
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2078
+        source: apps/auth-server/src/app/helpers/interaction.ts:2088
       FAIL.sessionEnded:
         target: interaction_expired.session_ended
         say: 'the session the sign-in started has ended since, such as by a sign-out in another tab'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2074
+        source: apps/auth-server/src/app/helpers/interaction.ts:2084
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails; the turn is given back'
@@ -1326,7 +1326,7 @@ states:
     description: >-
       continueInteraction: as a new interaction, but within the finished one's absolute expiry (one request, one
       lifetime) and on the flow secrets the finish left.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1395
+    source: apps/auth-server/src/app/helpers/interaction.ts:1401
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1337,7 +1337,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large_after_sign_in
         say: 'the record of the next interaction is over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1046
+        source: apps/auth-server/src/app/helpers/interaction.ts:1052
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails'
@@ -1346,7 +1346,7 @@ states:
   continuingToConsent:
     title: Continue the request in a consent interaction
     description: As continuingToSignIn, at the consent step, for the session the finished interaction holds.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1395
+    source: apps/auth-server/src/app/helpers/interaction.ts:1401
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1357,7 +1357,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large_after_sign_in
         say: 'the record of the next interaction is over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1046
+        source: apps/auth-server/src/app/helpers/interaction.ts:1052
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails'
@@ -1426,7 +1426,7 @@ states:
       The record is gone once the interaction finished, so a replayed answer issues no second code, and an id is never
       answered again.
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:781
+    source: apps/auth-server/src/app/helpers/interaction.ts:787
     response:
       status: 410
       headers:
@@ -1444,7 +1444,7 @@ states:
     title: Refuse a finish the expiry sweep beat
     description: The sweep reports the interaction expired; nothing is issued.
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:2078
+    source: apps/auth-server/src/app/helpers/interaction.ts:2088
     response:
       status: 410
       headers:
@@ -1462,7 +1462,7 @@ states:
     title: Refuse a finish whose session ended since
     description: Nothing is written; the turn is given back (#963).
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:2074
+    source: apps/auth-server/src/app/helpers/interaction.ts:2084
     response:
       status: 410
       headers:
@@ -1533,7 +1533,7 @@ states:
     type: final
     title: Refuse a next interaction too large to hold
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:1046
+    source: apps/auth-server/src/app/helpers/interaction.ts:1052
     response:
       status: 400
       headers:
@@ -2505,7 +2505,7 @@ states:
     description: 'An interaction holds a request of 16 KiB at most, in a record of 32 KiB at most.'
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/interaction.ts:1046
+    source: apps/auth-server/src/app/helpers/interaction.ts:1052
     response:
       status: 400
       headers:
@@ -2616,7 +2616,7 @@ assertions:
     say: >-
       A code is minted only once the interaction has ended: never while it can still be answered, so a finish that the
       expiry sweep beat, or a replayed answer, issues none
-    source: apps/auth-server/src/app/helpers/interaction.ts:2075
+    source: apps/auth-server/src/app/helpers/interaction.ts:2085
   - id: no-code-without-consent
     never: 'codeMinted and consentMissing'
     say: 'A code is minted only under a stored or administrative consent that covers the request'

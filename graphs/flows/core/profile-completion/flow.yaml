@@ -50,6 +50,8 @@ scope:
       are then; where the realm took its last such field away meanwhile, the round goes on and stores nothing'
     - 'a registration on a transport that cannot serve the step, in a realm that requires a field the person edits: it is
       redirected at its first round, before an account exists (flows/core/sign-up)'
+    - 'a sign-in with a wallet (flows/federation/wallet-sign-in), which runs no round of the engine: it completes without
+      these details, as without any other required action, and an owed complete_profile stays on the account'
     - 'the account read again before an answer: one that is gone, disabled or changed since ends the transaction, as in
       flows/core/sign-in'
     - 'the cancel, which every interaction has (flows/core/authorization): the client gets access_denied, nothing is
@@ -202,7 +204,7 @@ states:
       realm's validators (a required field left with no value, a field only an admin edits and a field the schema does
       not have are refused too), and writes the values as self_reported attributes, unverified. A value emptied removes
       its row. Nothing is written unless every value passes.
-    source: apps/auth-server/src/app/helpers/profile-step.ts:166
+    source: apps/auth-server/src/app/helpers/profile-step.ts:167
     invoke: { external: profiles }
     on:
       DONE:

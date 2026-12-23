@@ -23,6 +23,7 @@ import {
   type InteractionStep,
   PROFILE_STEP,
 } from './interaction-record';
+import { signInNotBefore } from './password-reset';
 import { profileFieldsOf, writeProfileValues } from './user-profile';
 
 /**
@@ -212,6 +213,25 @@ export async function shownProfileStep(
 }
 
 /**
+ * Whether the account a sign-in proved still takes that sign-in: it exists,
+ * is enabled, and neither its password was reset or changed nor a factor of
+ * it was removed since the sign-in began (`signInNotBefore`). The engine ends
+ * a round on the same three; a read of the step runs no round, so it asks
+ * here before it shows what the account holds.
+ */
+export async function signInStands(
+  server: FastifyInstance,
+  realmId: string,
+  signIn: { readonly subject: string; readonly createdAt: number }
+): Promise<boolean> {
+  const [user, notBefore] = await Promise.all([
+    server.repositories.users.findById(realmId, signIn.subject),
+    signInNotBefore(server, realmId, signIn.subject),
+  ]);
+  return user?.enabled === true && (notBefore === null || signIn.createdAt > notBefore);
+}
+
+/**
  * The step's personal data, for the browser that holds the interaction: what
  * the person typed when their last answer was refused and the interaction
  * kept it, else the values known of the account.
@@ -219,10 +239,9 @@ export async function shownProfileStep(
 export async function profileStepPersonal(
   server: ProfileStepServer,
   realmId: string,
-  userId: string | undefined,
+  userId: string,
   kept: InteractionPersonalData
 ): Promise<InteractionPersonalData> {
   if (kept['values'] !== undefined) return kept;
-  if (userId === undefined) throw new Error('a profile step with no account');
   return { ...kept, values: (await readProfileForm(server, realmId, userId)).values };
 }

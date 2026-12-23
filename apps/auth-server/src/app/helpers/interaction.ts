@@ -94,7 +94,7 @@ import {
   offeredSwitchSignals,
   withSwitchAlternatives,
 } from './interaction-switch';
-import { profileStepPersonal } from './profile-step';
+import { profileStepPersonal, signInStands } from './profile-step';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
 import { readCookie, readSessionCookie, SESSION_COOKIE_NAME } from './session-cookie';
@@ -670,7 +670,13 @@ export interface InteractionSwitchInput {
 }
 
 /** Why a request was refused: logged, never answered. */
-type RefusalReason = 'malformed' | 'unknown' | 'expired' | 'binding' | 'session_ended';
+type RefusalReason =
+  | 'malformed'
+  | 'unknown'
+  | 'expired'
+  | 'binding'
+  | 'session_ended'
+  | 'account_changed';
 
 /** Why a request at an interaction was forbidden (#616): logged, never answered. */
 export type ForbiddenReason = 'origin' | 'csrf';
@@ -1654,14 +1660,18 @@ async function shownPersonalData(
   if (record.step.name === WALLET_PRESENTATION_STEP) {
     return walletPresentationPersonal(request.server, record);
   }
-  // The values are the account's, read now, or what a refused answer typed (#1506).
+  // The values are the account's, read now, or what a refused answer typed
+  // (#1506). A sign-in the account no longer takes, whose next answer would
+  // end it, reads none of them.
   if (record.step.name === PROFILE_STEP) {
-    return profileStepPersonal(
-      request.server,
-      record.realmId,
-      record.signInTransaction?.subject,
-      record.personal
-    );
+    const { subject, createdAt } = record.signInTransaction ?? {};
+    if (subject === undefined || createdAt === undefined) {
+      throw new Error('a profile step with no account');
+    }
+    if (!(await signInStands(request.server, record.realmId, { subject, createdAt }))) {
+      refuse(request, 'account_changed');
+    }
+    return profileStepPersonal(request.server, record.realmId, subject, record.personal);
   }
   if (record.step.name !== TOTP_SETUP_STEP) return record.personal;
   const sealed = record.signInTransaction?.totpEnrolment?.sealed;
