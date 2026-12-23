@@ -1180,6 +1180,61 @@
         }
       }
     },
+    "/interaction/v1-rc.0/account/status": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "The page an account ceremony that no app started ends on when the realm names no ceremony error page: result=signed_in (the browser is signed in), closed (the ceremony’s last page said how it ended), cancelled (nothing was changed) or refused (the link could no longer be used). Any other value reads as closed. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=account_finished and result.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "description": "How the ceremony ended: signed_in, closed, cancelled, refused."
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/interaction/v1-rc.0/{interactionId}": {
       "get": {
         "tags": [
@@ -1976,61 +2031,6 @@
                 }
               }
             }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/interaction/v1-rc.0/account/status": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "The page an account ceremony that no app started ends on when the realm names no ceremony error page: result=signed_in (the browser is signed in), closed (the ceremony’s last page said how it ended), cancelled (nothing was changed) or refused (the link could no longer be used). Any other value reads as closed. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=account_finished and result.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "query",
-            "name": "result",
-            "required": false,
-            "description": "How the ceremony ended: signed_in, closed, cancelled, refused."
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
           },
           "421": {
             "description": "Misdirected Request",
