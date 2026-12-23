@@ -60,8 +60,9 @@ scope:
     - 'the causes of a 421 (a malformed or unknown host, a disabled realm, a realm with no issuer) give one answer and
       are drawn as one exit'
     - 'a failure of the database in a read, while a refused code or refresh token is ended, or while the event of a
-      refusal is recorded answers 500, as the transactions drawn here do (server_error.store); a failure of the cache
-      that records access tokens and holds the denylist changes no answer'
+      refusal is recorded answers 500 with the body of server_error.store, and with its Cache-Control and Pragma only
+      once the client is authenticated; what was ended before the event could not be recorded stays ended'
+    - 'a failure of the cache that records access tokens and holds the denylist: it changes no answer'
     - 'the access tokens got by token exchange from one that a replay revokes: they are not recorded for the grant, and
       stay good until they expire'
     - "the claims of the tokens: the email claims, the token mappers' claims and audiences, the narrowing of the scopes
@@ -1541,7 +1542,7 @@ states:
           source: apps/auth-server/src/app/routes/oauth/token.ts:2780
       FAIL.server:
         target: server_error.store
-        say: 'the revocation fails, and is not made'
+        say: 'the revocation fails, or the event of the refusal after it: the family may be revoked already'
         source: apps/auth-server/src/app/routes/oauth/token.ts:644
 
   # Exits: the tokens
@@ -3226,8 +3227,8 @@ assertions:
       'invalid_scope.admin_token_without_dpop', 'invalid_scope.scope_not_issued',
       'invalid_dpop_proof.admin_token_without_dpop', 'invalid_grant.admin_refresh_token_unbound']
     say: >-
-      A refusal the client can put right, and a failure of the server, leave the code or the refresh token as it was,
-      so the client can send it again
+      A refusal the client can put right, and a failure of the server while it answers a good code or refresh token,
+      leave the code or the token as it was, so the client can send it again
     source: apps/auth-server/src/app/routes/oauth/token.ts:1785
   - id: an-id-token-only-for-openid
     never: "not openid and state in ['code_redeemed.with_id_token', 'code_redeemed.with_id_and_refresh_token']"
