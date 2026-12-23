@@ -38,8 +38,6 @@ export function createImportStore(
   realmId: string,
   operator: string
 ): ImportStore {
-  const { users, userCredentials, userAttributes, events } = server.repositories;
-
   /** One account in a savepoint of its own; `undefined` when its address was taken. */
   const createAccount = async (
     tx: Parameters<Parameters<ImportServer['db']['transaction']>[0]>[0],
@@ -47,7 +45,7 @@ export function createImportStore(
   ): Promise<string | undefined> => {
     try {
       return await tx.transaction(async (savepoint) => {
-        const user = await users.create(
+        const user = await server.repositories.users.create(
           { realmId },
           {
             providerType: PASSWORD_PROVIDER_TYPE,
@@ -58,7 +56,7 @@ export function createImportStore(
           },
           savepoint
         );
-        await userAttributes.upsertMany(
+        await server.repositories.userAttributes.upsertMany(
           user.id,
           [
             {
@@ -81,10 +79,14 @@ export function createImportStore(
   };
 
   return {
-    importedAccounts: () => events.importedAccounts(realmId),
+    importedAccounts: () => server.repositories.events.importedAccounts(realmId),
 
     holdersOf: (addresses) =>
-      userCredentials.findHoldersByProviderSubs(realmId, PASSWORD_PROVIDER_TYPE, addresses),
+      server.repositories.userCredentials.findHoldersByProviderSubs(
+        realmId,
+        PASSWORD_PROVIDER_TYPE,
+        addresses
+      ),
 
     // READ COMMITTED whatever the server's default: an address another
     // transaction took is seen as taken, and the event chain's head is read
@@ -99,7 +101,7 @@ export function createImportStore(
           for (const [index, { identityProved, sourceSubject }] of accounts.entries()) {
             const sub = subs[index];
             if (sub === undefined) continue;
-            await events.emit(tx, {
+            await server.repositories.events.emit(tx, {
               type: 'urn:qauth:event:user.imported:v1-rc.0',
               realm: realmId,
               actor: { type: 'operator_cli', id: operator },
