@@ -6,6 +6,8 @@ import { parseArgs } from 'node:util';
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import Fastify from 'fastify';
 
+import { createAdvisoryJobLock } from '../jobs/advisory-lock';
+import type { JobLease } from '../jobs/job-runner';
 import { ADMIN_ROLE_CATALOG } from './admin-roles';
 import type { BreakGlassOperator } from './break-glass';
 import { hostOperator } from './break-glass-host';
@@ -29,7 +31,10 @@ export const IMPORT_EXIT = Object.freeze({
   done: 0,
   /** The run ended, and the report lists records that were refused or skipped. */
   incomplete: 1,
-  /** A usage error, no `DATABASE_URL`, no such realm, or a file that cannot be opened: nothing was written. */
+  /**
+   * A usage error, no `DATABASE_URL`, no such realm, a file that cannot be
+   * opened, or another import running in the realm: nothing was written.
+   */
   usage: 2,
   /** The run stopped. The batches before are imported: run the command again. */
   stopped: 3,
@@ -54,9 +59,18 @@ Only Argon2id hashes are taken over; a record with any other is listed in the re
   --dry-run         Write the report of what a run would do, and nothing to the database.
 
 A record whose account exists is skipped, so the command can be run again. Each imported account
-is recorded as a user.imported event, with the operating-system user.
+is recorded as a user.imported event, with the operating-system user. One import runs in a realm
+at a time.
 Exit codes: 0 every record is imported, 1 some were refused or skipped (see the report),
-2 a usage error or no DATABASE_URL, 3 the run stopped (the report holds what was done: run it again).`;
+2 a usage error, no DATABASE_URL or another import running in the realm (nothing was written),
+3 the run stopped (the report holds what was done: run it again).`;
+
+/**
+ * The name of the lock an import holds on its realm for the whole run. A run
+ * reads once which source subjects were imported before, so two runs side by
+ * side could give one source subject two accounts.
+ */
+export const importLockName = (realmId: string): string => `import-users:${realmId}`;
 
 /** Arguments the command does not take; the message ends with the usage. */
 export class ImportUsageError extends Error {
@@ -246,9 +260,11 @@ export async function runImportProcess(
   const server = Fastify({ logger: { level: 'warn' } });
   let report: FileHandle | undefined;
   let counts: ImportCounts | undefined;
+  let lease: JobLease | null = null;
   try {
     await server.register(databasePlugin, {
-      config: { connectionString: databaseUrl, pool: { max: 2, min: 0 } },
+      // One connection holds the realm's import lock, and the run uses the others.
+      config: { connectionString: databaseUrl, pool: { max: 3, min: 0 } },
       adminRoleCatalog: ADMIN_ROLE_CATALOG,
       repositories: ['realms', 'users', 'userCredentials', 'userAttributes', 'events'],
     });
@@ -258,13 +274,32 @@ export async function runImportProcess(
       io.err(`Realm "${realmName}" not found. Nothing was written.`);
       return IMPORT_EXIT.usage;
     }
+    // A dry run writes no account, so it needs no lock.
+    if (!dryRun) {
+      lease = await createAdvisoryJobLock(server.dbPool, server.log).tryAcquire(
+        importLockName(realm.id)
+      );
+      if (lease === null) {
+        io.err(`Another import into realm "${realmName}" is running. Nothing was written.`);
+        return IMPORT_EXIT.usage;
+      }
+    }
+    const lockLost = lease?.lost;
     const written = (report = await openFile(reportPath, 'wx', io));
     if (written === undefined) return IMPORT_EXIT.usage;
 
     const operator = (options.operator ?? (() => hostOperator(environ)))();
+    const store = createImportStore(server, realm.id, operator.name);
     counts = await importUsers({
       lines: readImportLines(input),
-      store: createImportStore(server, realm.id, operator.name),
+      store: {
+        ...store,
+        create: async (accounts) => {
+          // The lock went with its connection: another import may run by now.
+          lockLost?.throwIfAborted();
+          return store.create(accounts);
+        },
+      },
       report: (entries) => written.appendFile(reportLines(entries)),
       dryRun,
       ...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
@@ -295,6 +330,7 @@ export async function runImportProcess(
   } finally {
     await report?.close();
     await input.close();
+    await lease?.release();
     await server.close();
   }
 }

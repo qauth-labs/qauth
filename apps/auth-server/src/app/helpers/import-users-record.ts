@@ -102,15 +102,17 @@ const importRecordSchema = z
      * 255 characters, as an OpenID Connect `sub` is
      * (`openid-connect-core-1_0@live §2`). It is written into the account's
      * event, which holds neither the address nor a secret, so a record may carry
-     * no address of its own here, nor a value shaped like a password hash, a
-     * token or a key.
+     * no address of its own here, nor a value shaped like a password hash (with
+     * or without white space before it), a token or a key.
      */
     source_subject: z
       .string()
       .min(1)
       .max(255)
       .regex(PLAIN_TEXT)
-      .refine((value) => !PASSWORD_HASH_SHAPE.test(value) && scanValues(value).length === 0)
+      .refine(
+        (value) => !PASSWORD_HASH_SHAPE.test(value.trimStart()) && scanValues(value).length === 0
+      )
       .optional(),
   })
   .refine(

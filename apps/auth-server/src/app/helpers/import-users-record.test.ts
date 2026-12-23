@@ -160,6 +160,7 @@ describe('parseImportRecord (#648)', () => {
     // The event keeps the subject, and holds no address and no hash.
     ['the address as its subject', { source_subject: ' ADA@example.com' }, ['source_subject']],
     ['a hash as its subject', { source_subject: BCRYPT }, ['source_subject']],
+    ['a hash after a space as its subject', { source_subject: ` ${BCRYPT}` }, ['source_subject']],
     ['an Argon2id hash as its subject', { source_subject: OTHER_PROVIDER }, ['source_subject']],
     ['two wrong members', { email: 1, identity_proved: 1 }, ['email', 'identity_proved']],
   ])('refuses a record with %s, and names the member', (_name, members, at) => {

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -33,6 +33,7 @@ import {
  *   nothing to the database.
  * - A record that is not imported is in the report, and an address registered
  *   here before is never mapped to a source subject.
+ * - One import runs in a realm at a time.
  *
  * Every test names addresses of its own, so one realm serves them all.
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
@@ -425,5 +426,48 @@ describe('db:import-users (#648)', () => {
     );
     expect(code).toBe(2);
     expect(err.join('\n')).toContain('never overwritten');
+  });
+
+  it('writes nothing while another import runs in the realm, and imports once that ends', async () => {
+    const hash = await app().passwordHasher.hashPassword('Old-Password-42!');
+    const file = path.join(directory, 'locked.jsonl');
+    writeFileSync(
+      file,
+      JSON.stringify({ email: 'locked@import.example', identity_proved: true, password_hash: hash })
+    );
+    const { importLockName, runImportProcess } = await import('./helpers/import-users-command');
+    const { createAdvisoryJobLock } = await import('./jobs/advisory-lock');
+    const reportPath = path.join(directory, 'locked-report.jsonl');
+    const run = async (...flags: string[]) => {
+      const err: string[] = [];
+      const code = await runImportProcess(
+        [`--realm=${E2E_REALM_NAME}`, `--file=${file}`, `--report=${reportPath}`, ...flags],
+        { DATABASE_URL: infra?.postgres.connectionString },
+        { out: () => undefined, err: (line) => err.push(line) },
+        { operator: () => OPERATOR }
+      );
+      return { code, err: err.join('\n') };
+    };
+
+    const other = await createAdvisoryJobLock(app().dbPool, app().log).tryAcquire(
+      importLockName(realmId)
+    );
+    try {
+      const refused = await run();
+      expect(refused.code).toBe(2);
+      expect(refused.err).toContain('Another import into realm');
+      // No report either, so the same command can be run again.
+      expect(existsSync(reportPath)).toBe(false);
+      expect(await accountsOf('locked@import.example')).toEqual([]);
+
+      // A dry run writes no account, and waits for nobody.
+      expect((await run('--dry-run')).code).toBe(0);
+      rmSync(reportPath);
+    } finally {
+      await other?.release();
+    }
+
+    expect(await run()).toEqual({ code: 0, err: '' });
+    expect(await accountsOf('locked@import.example')).toHaveLength(1);
   });
 });
