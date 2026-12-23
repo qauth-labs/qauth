@@ -1,7 +1,7 @@
 # The hand-written overlay of RefreshToken, the refresh_tokens table. The entity and its fields are generated from
 # the Drizzle schema (#563); an overlay only adds to them (#564). This one adds the examples and the internal actions
-# the flows invoke: core.sign-in-token creates a token and core.logout-token revokes them. The token flow (#609) adds
-# rotate and revokeFamily.
+# the flows invoke: core.sign-in-token creates a token, core.logout-token revokes them, and core.token rotates one and
+# revokes a family.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -46,11 +46,48 @@ entities:
         authorizationCodeId: null
         createdAt: 1792918800000
         lastUsedAt: null
+      # the first token of the family the used code of the AuthorizationCode examples started, after its first refresh:
+      # rotated, so a second use of it revokes the family
+      - id: 0199fa12-7a10-7b31-9c42-5d6e7f809112
+        userId: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
+        oauthClientId: 0199f9b2-3c4d-7e5f-8a6b-7c8d9e0f1a2b
+        familyId: 0199fa12-7a10-7a20-8b31-4c5d6e7f8091
+        familyCreatedAt: 1792918861000
+        familySessionExpiresAt: 1793523600000
+        consentBasis: user
+        scopes: [openid, profile]
+        resource: []
+        expiresAt: 1793523600000
+        revoked: true
+        revokedAt: 1792922461000
+        revokedReason: rotated
+        cnfJkt: null
+        authorizationCodeId: 0199fa11-6d7e-7f80-8a1b-2c3d4e5f6a7b
+        createdAt: 1792918861000
+        lastUsedAt: null
+      # the token that rotation issued, once its week and its session have run out: expired, and never revoked
+      - id: 0199fa49-6b20-7c41-8d52-6e7f8091a223
+        userId: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
+        oauthClientId: 0199f9b2-3c4d-7e5f-8a6b-7c8d9e0f1a2b
+        familyId: 0199fa12-7a10-7a20-8b31-4c5d6e7f8091
+        familyCreatedAt: 1792918861000
+        familySessionExpiresAt: 1793523600000
+        consentBasis: user
+        scopes: [openid, profile]
+        resource: []
+        expiresAt: 1793523600000
+        revoked: false
+        revokedAt: null
+        revokedReason: null
+        cnfJkt: null
+        authorizationCodeId: null # only the first token of a family names the code
+        createdAt: 1792922461000
+        lastUsedAt: null
 
 actions:
   RefreshToken.revokeAllForUser:
     # internal: invoked by core.logout-token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:490
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:494
     body:
       type: object
       required: [userId]
@@ -66,8 +103,9 @@ actions:
         swept, and one that starts after it fails
 
   RefreshToken.create:
-    # internal: invoked by core.sign-in-token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:154
+    # internal: invoked by core.sign-in-token, with no route and no actor policy; core.token creates one inside
+    # AuthorizationCode.consume and RefreshToken.rotate
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:157
     body:
       type: object
       required: [userId, oauthClientId, tokenHash, familyCreatedAt, consentBasis, expiresAt]
@@ -90,3 +128,83 @@ actions:
       - >-
         a new active RefreshToken; core.sign-in-token gives it the refresh lifespan from now, capped at the end of its
         family when the realm sets sso_max_lifespan
+
+  RefreshToken.rotate:
+    # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
+    # the presented token is revoked and its successor stored, or neither is
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3039
+    body:
+      type: object
+      required: [id, tokenHash, expiresAt, scopes, resource]
+      properties:
+        id: { type: string, format: uuid } # the presented token's row, which the endpoint has read and checked
+        tokenHash: { type: string, pattern: '^[0-9a-f]{64}$' } # SHA-256 of the new token, never the token itself
+        expiresAt: { type: integer } # never past the end of the family
+        scopes: { type: array, items: { type: string } } # the family's scopes, never more than it holds
+        resource: { type: array, items: { type: string, format: uri } } # the family's resources, or fewer
+        cnfJkt: { type: [string, 'null'], pattern: '^[A-Za-z0-9_-]{43}$' } # the family's DPoP key, once it has one
+    result: { returns: RefreshToken }
+    refusals:
+      already_revoked:
+        note: >-
+          The token was revoked between the read and this step: another refresh with it committed first, or a sign-out
+          or a revocation took it. Nothing is written. core.token answers it as a replay (invalid_grant), and revokes
+          the family.
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:371
+    sideEffects:
+      - >-
+        the presented RefreshToken gets revoked = true, revokedAt = now and revokedReason = rotated, by a
+        compare-and-set on revoked = false, so of two concurrent refreshes one alone succeeds
+      - >-
+        a new active RefreshToken of the same family, with the presented token's hash as previousTokenHash and the
+        family's familyCreatedAt, familySessionExpiresAt, consentBasis and sign-in unchanged
+      - >-
+        the access token is recorded against the family, best effort, so a replay can put it on the denylist; the
+        event token.issued commits with the rotation
+    note: >-
+      It holds the user's and the client's token locks in its transaction, so a revocation of the user's, the client's
+      or the family's tokens either sees the new token or runs before it.
+
+  RefreshToken.revokeFamily:
+    # internal: invoked by core.token, with no route and no actor policy
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:391
+    body:
+      type: object
+      required: [familyId]
+      properties:
+        familyId: { type: string, format: uuid }
+        # core.token passes replay_detected for a token used twice, and why the family ended for one that outlived it
+        reason: { type: [string, 'null'], maxLength: 255 }
+    result: { type: integer, minimum: 0 } # the number of tokens it revoked
+    sideEffects:
+      - >-
+        every RefreshToken of the family that is not revoked gets revoked = true, revokedAt = now and revokedReason =
+        the reason; one that is revoked already keeps the reason it has
+      - >-
+        it holds the user's token lock exclusive in its transaction, so a rotation in flight commits first and its new
+        token is revoked too
+    note: >-
+      After a replay, core.token also puts the family's access tokens that have not expired on the denylist, in Redis,
+      once the revocation has committed (revokeGrantAccessTokens, best effort).
+
+  RefreshToken.revokeFamilyByAuthorizationCode:
+    # internal: invoked by core.token, with no route and no actor policy
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:437
+    body:
+      type: object
+      required: [authorizationCodeId, reason]
+      properties:
+        authorizationCodeId: { type: string, format: uuid } # the code that was used twice
+        reason: { type: string, maxLength: 255 } # core.token passes code_replay
+    result:
+      type: object
+      properties:
+        familyId: { type: [string, 'null'], format: uuid } # null when the code started no family
+        revokedCount: { type: integer, minimum: 0 }
+    sideEffects:
+      - >-
+        every RefreshToken of the family the code started that is not revoked gets revoked = true, revokedAt = now and
+        revokedReason = the reason; a code that started none revokes none
+    note: >-
+      As with revokeFamily, core.token then puts the access tokens issued from the code and in its family on the
+      denylist.
