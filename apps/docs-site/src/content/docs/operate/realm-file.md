@@ -311,11 +311,11 @@ qauth migrate keycloak export --realm acme --out acme-migration --strict
 - `--strict` exits 5 when the report has an `unsupported` or a
   `needs-operator` line. The files are written all the same.
 
-| File          | What it holds                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `realm.json`  | The realm file: the realm's `policies` and `clients`. It states every policy, QAuth's default where the export has none. |
-| `report.md`   | One line for each element of the export, with the realm's lines first and then each client's, to hand to its owner.      |
-| `report.json` | The same report for a program, as `urn:qauth:keycloak-migration-report:v1-rc.0`.                                         |
+| File          | What it holds                                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `realm.json`  | The realm file: the realm's `policies`, `scopes`, `clients` and `mappers`. It states every policy, QAuth's default where the export has none. |
+| `report.md`   | One line for each element of the export, with the realm's lines first and then each client's, to hand to its owner.                           |
+| `report.json` | The same report for a program, as `urn:qauth:keycloak-migration-report:v1-rc.0`.                                                              |
 
 Each line of the report has a status:
 
@@ -328,18 +328,53 @@ Each line of the report has a status:
 | `needs-secret`   | A secret. The line names it, never its value: set a new one, or the export's, in QAuth.              |
 | `needs-operator` | Something to decide or do before the realm works as it did.                                          |
 
-Three things surprise people most:
+Four things surprise people most:
 
 - QAuth compares redirect URIs exactly, so a wildcard such as
   `https://app.example.com/*` is refused. Name each URI in Keycloak and
   convert again, or add them to the client's entry. A client left with no way
   to get a token is not in the file at all.
-- Client scopes are not converted yet, and a client gets only the `scopes`
-  its entry lists. Add them, such as `"scopes": ["openid", "profile",
-  "email"]`, before the import.
+- Keycloak puts a client's default client scopes in its tokens without a
+  request. QAuth grants only what an app asks for, so each app must now name
+  them in `scope`. The client's part of the report lists them.
+- Keycloak's own client scope `roles` puts every role in each access token, as
+  `realm_access` and `resource_access`. QAuth puts a role in a token only when
+  a [mapper](/reference/token-mappers/) does, and the converter adds none for
+  that scope. An API that reads those claims needs a `role` mapper, in
+  `mappers` of `realm.json`.
 - Keycloak's sign-in flows are not converted, and `realm.json` sets
   `signIn.mfa` to `off`. If the realm asks people for a second factor, the
   report says so: set `signIn.mfa` to `required` before the import.
+
+### Client scopes and protocol mappers
+
+`openid`, `profile`, `email` and `offline_access` are scopes of every realm, so
+the file has no entry for them unless you changed their consent text. `address`,
+`phone` and your own client scopes become entries of `scopes`: each with its
+consent text, in English and in the realm's default locale, and open to the
+clients that had it as a default or an optional scope. A scope is left out, and
+the report says why, when Keycloak gives it only to people with a role, since
+QAuth has no such rule, when QAuth does not take its name, or when no client of
+the file has it.
+
+A protocol mapper becomes a [token mapper](/reference/token-mappers/) of the
+same client or scope:
+
+| In Keycloak                                      | In `realm.json`                                                                                                                                                                                             |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User attribute, user property                    | An `attribute` mapper, and the profile field it reads in the policies' `userProfile.fields`, which only an admin edits. One for a user name, an address or another value QAuth keeps elsewhere is reported. |
+| Group membership                                 | A `group` mapper. It writes the group's name in QAuth, the path with `:` for each `/`: `/staff/admins` becomes `staff:admins`.                                                                              |
+| User realm role, user client role                | A `role` mapper. When `fullScopeAllowed` is off, Keycloak writes only some of the roles and QAuth would write them all, so the mapper is reported instead.                                                  |
+| Hardcoded claim                                  | A `constant` mapper.                                                                                                                                                                                        |
+| Audience                                         | None: QAuth adds only an API that the realm registers. Register it in `resources`, then add an `audience` mapper.                                                                                           |
+| Script, and any other type                       | None. QAuth runs no script where it signs tokens.                                                                                                                                                           |
+| Any mapper that writes a claim QAuth sets itself | None: `sub`, `name`, `email`, `email_verified` and the others keep QAuth's value.                                                                                                                           |
+
+Before the import, run each mapper for a person you know with the
+[dry run](/reference/token-mappers/#managing-mappers), and compare the claims with a token of
+Keycloak.
+
+### After the conversion
 
 An export holds client secrets, passwords' hashes and private keys in clear.
 None of them reaches the three files. Keep the export off your repository, and
