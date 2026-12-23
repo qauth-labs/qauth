@@ -15,13 +15,14 @@ import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/backg
 import {
   type CredentialRemovalStore,
   endWhatTheRemovalOpened,
+  type RemovableCredential,
   type RemovalTarget,
   removeAccountCredential,
 } from '../../helpers/credential-removal';
 import { recordPasswordChange } from '../../helpers/password-change-cutoff';
 import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
-import { upstreamProviderCatalog } from '../../helpers/upstream-providers';
+import { upstreamProviderNames } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
 import {
@@ -268,6 +269,29 @@ export function mailAfterCommit(
       if (!result.success) throw new Error('the mail transport refused it');
     }, failure);
   });
+}
+
+/**
+ * The notice of a credential an admin removed. An upstream identity is named
+ * as the account's linked accounts name it, by the provider's row or by the
+ * plugin's manifest (#950): this process may load no plugin.
+ */
+export async function removedCredentialMail(
+  server: Parameters<typeof upstreamProviderNames>[0],
+  realmId: string,
+  credential: Pick<RemovableCredential, 'providerType' | 'upstream'>
+): Promise<EngineMail> {
+  const { providerType } = credential;
+  if (providerType === 'webauthn') return { template: 'passkey_removed', by: 'admin' };
+  if (providerType === 'totp') return { template: 'totp_removed', by: 'admin' };
+  if (!credential.upstream) return { template: 'admin_account_change', change: 'wallet_unlinked' };
+  const names = await upstreamProviderNames(server, realmId).catch(() => undefined);
+  return {
+    template: 'upstream_unlinked',
+    // A provider since removed keeps its type as its name.
+    providerName: names?.get(providerType) ?? providerType,
+    by: 'admin',
+  };
 }
 
 /** Record the change in the audit row and answer the account as it now stands. */
@@ -686,24 +710,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         tasks,
         realm,
         contactAddressOf(before.state),
-        async (): Promise<EngineMail> => {
-          if (credential.providerType === 'webauthn') {
-            return { template: 'passkey_removed', by: 'admin' };
-          }
-          if (credential.providerType === 'totp') return { template: 'totp_removed', by: 'admin' };
-          if (!credential.upstream) {
-            return { template: 'admin_account_change', change: 'wallet_unlinked' };
-          }
-          const provider = await upstreamProviderCatalog(server)
-            .find(realm.id, credential.providerType)
-            .catch(() => undefined);
-          return {
-            template: 'upstream_unlinked',
-            // A provider switched off since keeps its type as its name.
-            providerName: provider?.entry.name ?? credential.providerType,
-            by: 'admin',
-          };
-        },
+        () => removedCredentialMail(server, realm.id, credential),
         'the notice of a removed credential was not sent'
       );
       const after = await readAccount(request.server, realm.id, userId, tx);
