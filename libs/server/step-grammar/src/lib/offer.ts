@@ -235,12 +235,17 @@ function isMap(member: z.ZodType): boolean {
 /**
  * A map member of a form post, whose every value is a field of its own named
  * `<member>.<name>` (#1506): the map, or `undefined` when the form has none.
- * The names go through the member's own schema, as a JSON body's do.
+ * The names go through the member's own schema, as a JSON body's do. A blank
+ * value is left out: the page of a plain form cannot show what the person's
+ * account already has, which only a script reads, so a blank says nothing.
  */
 function formMap(form: object, key: string): Record<string, unknown> | undefined {
   const prefix = `${key}.`;
   const entries = Object.entries(form)
-    .filter(([name]) => name.startsWith(prefix))
+    .filter(
+      ([name, value]) =>
+        name.startsWith(prefix) && !(typeof value === 'string' && value.trim() === '')
+    )
     .map(([name, value]) => [name.slice(prefix.length), value] as const);
   return entries.length === 0 ? undefined : Object.fromEntries(entries);
 }

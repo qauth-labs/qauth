@@ -162,10 +162,10 @@ export const profile = defineStep({
           type: 'string',
           maxLength: 1024,
           description:
-            'The value; spaces at either end are removed. An empty string empties the field. One longer than the field takes is refused with `too_long`.',
+            'The value; spaces at either end are removed. In JSON, an empty string empties the field. One longer than the field takes is refused with `too_long`.',
         },
         MAX_FIELDS,
-        'The values by field name. A field left out keeps the value it has. In a form post each is a member of its own, `values.<name>`.'
+        'The values by field name. A field left out keeps the value it has. In a form post each is a member of its own, `values.<name>`, and a blank one counts as left out: a page without JavaScript cannot show the value the account has, so it must not empty it.'
       ),
     },
     []
@@ -198,7 +198,7 @@ export const profile = defineStep({
       rejected: [{ field: 'department', code: 'required' }],
     },
     error: 'profile_rejected',
-    answer: { values: { department: 'sales', nickname: '' } },
+    answer: { values: { department: 'sales', nickname: 'Ali' } },
     personal: { identifier: 'alice@example.com', values: { nickname: 'Ali' } },
     next: { redirect: EXAMPLE_REDIRECT },
   },

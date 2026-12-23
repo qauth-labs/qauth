@@ -76,7 +76,7 @@
       "answer": {
         "values": {
           "department": "sales",
-          "nickname": ""
+          "nickname": "Ali"
         }
       },
       "personal": {
@@ -304,7 +304,7 @@
       "properties": {
         "values": {
           "type": "object",
-          "description": "The values by field name. A field left out keeps the value it has. In a form post each is a member of its own, `values.<name>`.",
+          "description": "The values by field name. A field left out keeps the value it has. In a form post each is a member of its own, `values.<name>`, and a blank one counts as left out: a page without JavaScript cannot show the value the account has, so it must not empty it.",
           "propertyNames": {
             "type": "string",
             "maxLength": 64,
@@ -314,7 +314,7 @@
           "additionalProperties": {
             "type": "string",
             "maxLength": 1024,
-            "description": "The value; spaces at either end are removed. An empty string empties the field. One longer than the field takes is refused with `too_long`."
+            "description": "The value; spaces at either end are removed. In JSON, an empty string empties the field. One longer than the field takes is refused with `too_long`."
           },
           "maxProperties": 64
         }
@@ -324,7 +324,7 @@
         {
           "values": {
             "department": "sales",
-            "nickname": ""
+            "nickname": "Ali"
           }
         }
       ]

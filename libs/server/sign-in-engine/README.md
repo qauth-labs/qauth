@@ -558,6 +558,8 @@ edits (#1506; ADR-020 fork E), with the `profile` step. The flow is graphed in
   stays on the account.
 - **What is shown**: the fields the person edits, never one only an admin edits, and the values
   known of them. `profiles.read` gives both.
+- **A blank field of a form** is left out of the answer, since a page without JavaScript cannot
+  show what the account has; an empty string in a JSON answer empties the field.
 - **The answer** goes to `profiles.save`, which checks it with the realm's validators and stores
   it whole or not at all. A refused one comes back as the same step with `profile_rejected`, each
   refused field in `rejected`, and what the person typed; it is audited as `profile_rejected`. An

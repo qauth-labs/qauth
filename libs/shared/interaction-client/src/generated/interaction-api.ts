@@ -1092,7 +1092,7 @@ export interface ProfileAnswer {
   /** The step this request answers. */
   type: 'urn:qauth:ia:profile:v1-rc.0';
   csrf: Csrf;
-  /** The values by field name. A field left out keeps the value it has. In a form post each is a member of its own, `values.<name>`. */
+  /** The values by field name. A field left out keeps the value it has. In a form post each is a member of its own, `values.<name>`, and a blank one counts as left out: a page without JavaScript cannot show the value the account has, so it must not empty it. */
   values?: {
     [key: string]: string;
   };

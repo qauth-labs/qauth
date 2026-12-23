@@ -119,9 +119,15 @@ describe('an answer on the Interaction API', () => {
     const offer = exampleOffer('profile');
     const read = (form: Record<string, unknown>, encoding?: 'json' | 'form') =>
       interaction.readAnswer(offer, STEP_URNS.profile, form, encoding).answer;
-    expect(read({ 'values.department': 'sales', 'values.nickname': '', csrf: 'x' })).toEqual({
-      values: { department: 'sales', nickname: '' },
+    expect(read({ 'values.department': 'sales', 'values.nickname': 'Ali', csrf: 'x' })).toEqual({
+      values: { department: 'sales', nickname: 'Ali' },
     });
+    // A blank field of a form says nothing: its page could not show the value the account has.
+    expect(read({ 'values.department': 'sales', 'values.nickname': ' ' })).toEqual({
+      values: { department: 'sales' },
+    });
+    expect(read({ 'values.nickname': '' })).toEqual({});
+    expect(read({ values: { nickname: '' } }, 'json')).toEqual({ values: { nickname: '' } });
     // A value is text, never a boolean read from it.
     expect(read({ 'values.optIn': 'true' })).toEqual({ values: { optIn: 'true' } });
     // An own name of every object is a field like any other.
