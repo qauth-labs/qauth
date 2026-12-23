@@ -3473,6 +3473,33 @@ that names every `native_backend` client, since none of them is DPoP-bound.
 
 There is no migration.
 
+### Provider plugins ship a manifest
+
+_Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
+
+The admin API no longer runs a plugin's code. It reads the plugin's manifest, `qauth-plugin.json`,
+which the package ships beside its code
+([#950](https://github.com/qauth-labs/qauth/issues/950)). So the plugin contract is
+`qauth-auth-method/1-rc.1`, and a plugin built for `1-rc.0` stops the boot of every `web` and `admin`
+process, with a message that names both versions.
+
+- **Install the plugin version built for this release** in your image before you upgrade, for each
+  package you list ([Published images](/operate/images/#add-a-plugin-to-the-image)). Where none is out
+  yet, wait with the upgrade, or take the package out of `AUTH_METHOD_PLUGINS`: nobody signs in
+  through it meanwhile, and each realm keeps its state of it.
+- **A realm keeps its configuration and its secrets** as long as the plugin's `id`, package and `type`
+  stay the same. Nothing has to be configured again.
+- **A configure can accept a config the plugin then refuses.** It is checked against the JSON Schema
+  in the manifest. A rule the plugin has only in its code is applied at sign-in, which fails until the
+  config is right, so test a sign-in after each configure.
+- **A configure may ask for a stored secret again where it did not before**: when it writes out a
+  member that decides where the secret goes and was left to its default, or sets a secret the plugin
+  routes by, even to the value it had.
+
+If you write a plugin, see [The manifest](/extend/auth-method-contract/#the-manifest):
+`secretDestinationMembers` replaces the `secretDestination()` hook, and a preset whose client signs
+with the signer's key adds `clientAssertions`.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

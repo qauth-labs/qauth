@@ -26,7 +26,8 @@
 > sets the rules they follow.
 >
 > **Implemented 2026-10-31 (#599): the AuthMethod contract.** It lives in
-> `libs/server/federation/src/auth-method/`, versioned `qauth-auth-method/1-rc.0` and marked
+> `libs/server/federation/src/auth-method/`, versioned `qauth-auth-method/1-rc.0` (`1-rc.1` since
+> #950, below) and marked
 > experimental in the code, in the types and in the docs (the experimental item `plugin-api`).
 > `type`, `verify()` and `extractAttributes()` keep their meaning above. An AuthMethod adds a stable
 > `id`, the contract version, default display data, a config schema, the steps it contributes (the
@@ -44,6 +45,13 @@
 > The "plugin registry pattern with dynamic discovery" rejected below for the MVP is the layer
 > ADR-019 Decision 12 now adds on top of this interface; the plugin runtime that loads installed
 > methods is #600.
+>
+> **Amended 2026-12-23 (#950): the admin side reads a plugin's manifest, never its code.** A plugin
+> package ships `qauth-plugin.json`: its id, type and contract version, the JSON Schema of its
+> config, its secret members, and which members decide where a secret is sent. A process of the
+> `web` role imports the package and holds the code to the manifest; one of the `admin` role reads
+> the manifest alone, since configuring a plugin needs the signer role beside it, with the KEK and
+> every signing key. This raised the contract to `qauth-auth-method/1-rc.1`.
 
 ## Context
 

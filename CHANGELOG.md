@@ -819,6 +819,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A plugin package ships a manifest, and the plugin contract is
+  `qauth-auth-method/1-rc.1`** ([#950], ADR-018 §4). **Breaking** for the
+  experimental plugin API. A package now carries `qauth-plugin.json` beside its
+  code: its id, type and contract version, the JSON Schema of its config and its
+  secret members. `authMethodPluginManifest` of `@qauth-labs/plugin-sdk` makes it
+  as the last step of the package's build, and both test kits check it.
+  `secretDestinationMembers`, the list of the config members that decide where a
+  secret is sent, replaces the `secretDestination()` hook, and a preset whose
+  client signs with the signer's key names its client in `clientAssertions`.
+  **Upgrading:** install the version of each plugin that is built for this
+  release; one built for `1-rc.0` stops the boot. See
+  [the upgrade notes](https://docs.qauth.dev/operate/upgrades/#provider-plugins-ship-a-manifest).
 - **Every browser sign-in runs on the ceremony app** ([#709], ADR-019
   Decisions 5 and 6). **Breaking.** `/oauth/authorize` always starts an interaction where a
   person must act and answers `302` to `/ui/interaction/{id}`, with no switch
@@ -927,6 +939,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The admin API runs no plugin code** ([#950]). A process of the `admin` role
+  imported every package of `AUTH_METHOD_PLUGINS`, only to read what the plugin
+  is, and ran the plugin's own schema on a config with its secrets opened. That
+  process also holds the KEK and every signing key when it runs the `signer`
+  role, which configuring a plugin needs. It now reads the package's manifest and
+  checks a config against the JSON Schema in it; only a process of the `web` role
+  imports a plugin, and refuses to boot when the code and the manifest differ. A
+  rule a plugin has only in its code, such as a Zod refinement, is no longer
+  checked at the configure: a config that breaks it is stored, and refused at
+  sign-in.
 - **A mailed pass now takes its owner past the send ceiling**
   ([#637], ADR-017 Decisions 5 and 7). A third party who sends an address
   30 codes a day holds it at its per-address send ceiling, so the owner's
@@ -9453,6 +9475,7 @@ It adds migrations 0068 and 0069.
 [#933]: https://github.com/qauth-labs/qauth/issues/933
 [#934]: https://github.com/qauth-labs/qauth/issues/934
 [#949]: https://github.com/qauth-labs/qauth/issues/949
+[#950]: https://github.com/qauth-labs/qauth/issues/950
 [#951]: https://github.com/qauth-labs/qauth/issues/951
 [#956]: https://github.com/qauth-labs/qauth/issues/956
 [#958]: https://github.com/qauth-labs/qauth/issues/958

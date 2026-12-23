@@ -839,8 +839,8 @@ The key is handled like a generated one:
 
 The signer reads the client id and the assertion issuer from what the admin
 API stores beside the plugin's configuration at each `plugins.update`, and at
-each `plugins.enable` that switches the plugin on, since the signer's process
-loads no plugin code. An enable of a plugin that is already on writes
+each `plugins.enable` that switches the plugin on, from the members the
+plugin's manifest names, since neither runs plugin code. An enable of a plugin that is already on writes
 nothing. So after upgrading a plugin whose mapping of its configuration
 changed, or a plugin enabled before this release, configure it again.
 
