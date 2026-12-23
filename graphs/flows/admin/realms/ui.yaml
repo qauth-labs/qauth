@@ -1,0 +1,379 @@
+# The realm list and the new-realm page of the admin console (#1505; ADR-020 §3), as the console draws them
+# (apps/admin-console/src/routes/_signed-in/realms.tsx and apps/admin-console/src/routes/_signed-in/realms_.new.tsx),
+# with the form, the split guide and the note for another realm's admin (apps/admin-console/src/components/realms.tsx),
+# and the change review every administration screen shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The list and its search need no JavaScript: the search is a GET form. The creation runs in the page's script.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - A realm of the list is drawn once, by its name: each realm's card links to its page, and holds the realm's facts
+#   (its kind, state, issuer, endpoint hosts and when it was created).
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml); the list's next page; Clear the search, shown while the
+#   list is searched; and the focus as the review opens, which goes to the region around it, a node with no role or
+#   name of its own.
+schema: delurio-graph/0
+kind: ui
+id: admin.realms
+flow: admin.realms
+status: captured
+title: The realm list and the new-realm page of the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: Realms.task }
+changes: { key: Realms.changes }
+samples:
+  realm: Acme
+  operatorRealm: Operator
+  realmId: 5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8e
+  reason: denied
+  errorCode: forbidden
+
+nodes:
+  # The realm list.
+  listPage:
+    type: page
+    component: Page
+    in: [listShown, splitShown]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:61
+  listPageHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Realms.pageHeading }
+    in: [listShown, splitShown]
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:64
+  listPageBody:
+    type: text
+    component: Text
+    text: { key: Realms.pageBody }
+    in: [listShown, splitShown]
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:65
+  newRealmLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Realms.newRealm }
+    text: { key: Realms.newRealm }
+    emits: NEW_REALM
+    in: [listShown, splitShown]
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:93
+  searchField:
+    type: field
+    component: TextField
+    role: searchbox
+    text: { key: Realms.search }
+    in: [listShown, splitShown]
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:126
+  searchHelp:
+    type: text
+    component: Text
+    text: { key: Realms.searchHelp }
+    in: [listShown, splitShown]
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:131
+  stateFilter:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Realms.state }
+    value: { key: Realms.anyState }
+    in: [listShown, splitShown]
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:136
+  searchButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Realms.search }
+    text: { key: Realms.search }
+    emits: SEARCH
+    in: [listShown, splitShown]
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:153
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Realms.listHeading }
+    in: [listShown, splitShown]
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:175
+  realmLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Realms.realmName, params: { realm: realm } }
+    text: { key: Realms.realmName, params: { realm: realm } }
+    emits: OPEN_REALM
+    in: [listShown, splitShown]
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:222
+
+  # The operator-realm split, over the list or in place of the form.
+  splitHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Realms.splitHeading }
+    in: [splitShown, splitInPlaceOfForm]
+    source: apps/admin-console/src/components/realms.tsx:56
+  splitBody:
+    type: text
+    component: Text
+    text: { key: Realms.splitBody, params: { realm: operatorRealm } }
+    in: [splitShown, splitInPlaceOfForm]
+    source: apps/admin-console/src/components/realms.tsx:57
+  splitCommand:
+    type: text
+    component: Text
+    text: { key: Realms.splitCommand, params: { realmId: realmId } }
+    in: [splitShown, splitInPlaceOfForm]
+    source: apps/admin-console/src/components/realms.tsx:35
+  splitGuide:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Realms.splitGuide }
+    text: { key: Realms.splitGuide }
+    in: [splitShown, splitInPlaceOfForm]
+    source: apps/admin-console/src/components/realms.tsx:59
+  formAnyway:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Realms.formAnyway }
+    text: { key: Realms.formAnyway }
+    emits: OPEN_FORM
+    in: [splitInPlaceOfForm]
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:78
+
+  # The new-realm page.
+  newRealmPage:
+    type: page
+    component: Page
+    in:
+      [
+        splitInPlaceOfForm,
+        creating,
+        entryRefused,
+        refusedOnField,
+        splitAsked,
+        reviewing,
+        creatingRealm,
+        notCreated,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:66
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Realms.back }
+    text: { key: Realms.back }
+    emits: NAVIGATE
+    in: [splitInPlaceOfForm, creating, entryRefused, refusedOnField, splitAsked]
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:64
+  newRealmHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Realms.newRealm }
+    in:
+      [
+        splitInPlaceOfForm,
+        creating,
+        entryRefused,
+        refusedOnField,
+        splitAsked,
+        reviewing,
+        creatingRealm,
+        notCreated,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:69
+  newRealmBody:
+    type: text
+    component: Text
+    text: { key: Realms.newRealmBody }
+    in:
+      [
+        splitInPlaceOfForm,
+        creating,
+        entryRefused,
+        refusedOnField,
+        splitAsked,
+        reviewing,
+        creatingRealm,
+        notCreated,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:70
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Realms.formHeading }
+    in: [creating, entryRefused, refusedOnField, splitAsked]
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:139
+  # What the admin is told before saving.
+  beforePermanent:
+    type: text
+    component: Text
+    text: { key: Realms.beforePermanent }
+    in: [creating, entryRefused, refusedOnField, splitAsked]
+    source: apps/admin-console/src/components/realms.tsx:349
+  beforeDnsTls:
+    type: text
+    component: Text
+    text: { key: Realms.beforeDnsTls }
+    in: [creating, entryRefused, refusedOnField, splitAsked]
+    source: apps/admin-console/src/components/realms.tsx:350
+  splitAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Realms.splitFirst }
+    in: [splitAsked]
+    source: apps/admin-console/src/components/realms.tsx:353
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Realms.name }
+    value: { literal: '' }
+    in: [creating, entryRefused, refusedOnField, splitAsked]
+    source: apps/admin-console/src/components/realms.tsx:355
+  issuerField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Realms.issuer }
+    value: { literal: '' }
+    in: [creating, entryRefused, refusedOnField, splitAsked]
+    source: apps/admin-console/src/components/realms.tsx:365
+  issuerHelp:
+    type: text
+    component: Text
+    text: { key: Realms.issuerHelp }
+    in: [creating, entryRefused, refusedOnField, splitAsked]
+    source: apps/admin-console/src/components/realms.tsx:366
+  # Under the field: what the form found, or the admin API's reason.
+  fieldError:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            Realms.nameRequired,
+            Realms.issuerRequired,
+            Realms.issuerNotUrl,
+            Realms.issuerNotHttps,
+            Realms.issuerNotOrigin,
+            Realms.issuerWildcard,
+            Realms.issuerIpAddress,
+          ],
+      }
+    in: [entryRefused]
+    source: apps/admin-console/src/components/realms.tsx:280
+  refusedError:
+    type: text
+    component: Text
+    text: { oneOf: [Realms.nameTaken, Realms.issuerTaken, Realms.apiReason] }
+    in: [refusedOnField]
+    source: apps/admin-console/src/components/realms.tsx:280
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Realms.review }
+    text: { key: Realms.review }
+    emits: REVIEW
+    in: [creating, entryRefused, refusedOnField, splitAsked]
+    source: apps/admin-console/src/components/realms.tsx:376
+
+  # The review, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Realms.reviewHeading }
+    in: [reviewing, creatingRealm, notCreated]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: Realms.effect }
+    in: [reviewing, creatingRealm, notCreated]
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:180
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: Realms.changesCaption }
+    in: [reviewing, creatingRealm, notCreated]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Realms.save }
+    text: { key: Realms.save }
+    emits: SAVE
+    in: [reviewing, creatingRealm, notCreated]
+    disabledIn: [creatingRealm]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backToEditing:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Realms.backToEditing }
+    text: { key: Realms.backToEditing }
+    emits: CANCEL
+    in: [reviewing, creatingRealm, notCreated]
+    disabledIn: [creatingRealm]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  notCreatedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [Realms.closed, Realms.refusedChange, Realms.signInAgain, Realms.signedOut] }
+    in: [notCreated]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+  # The outcome, on the new realm's page: a success alert that takes the focus.
+  createdNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Realms.doneCreated }
+    in: [created]
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:523
+  # An admin of another realm.
+  notTheirsNote:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Realms.operatorOnly }
+    in: [operatorRealmOnly]
+    source: apps/admin-console/src/components/realms.tsx:69
+
+focus:
+  created: createdNotice
+
+rules:
+  - id: permanent-host-said-before-saving
+    rule: >-
+      The form says, before anything is saved, that the issuer host is permanent and that its DNS and TLS are the
+      operator's to set up; the review says it again, beside the host.
+  - id: refusal-on-its-field
+    rule: >-
+      A value the form or the admin API refuses is told under its field, which is marked invalid, described by the
+      reason and given the focus, with what the admin typed still in it.
+  - id: simple-mode-names-the-next-step
+    rule: >-
+      While the operator realm is the only realm listed, the list and the new-realm page say that the operator realm is
+      split off first, with the command that does it.
+  - id: another-realms-admin-sees-none
+    rule: 'An admin of another realm than the operator realm is shown no realm and no form, and their navigation has no Realms.'

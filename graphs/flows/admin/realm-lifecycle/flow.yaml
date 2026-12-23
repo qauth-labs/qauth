@@ -1,0 +1,656 @@
+# A realm's page of the admin console, /realms/<id> (#1505; ADR-019 Decisions 1 and 11, ADR-020 §3, ADR-021's rule that
+# a destructive action passes through a confirm state): its hosts, its paired sandbox, whether it is enabled, and its
+# deletion, for an admin of the operator realm.
+#
+# - Written with the console's code, so every state cites it (`source:`): the realm's page
+#   (apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx), its forms and what a refusal says on them
+#   (apps/admin-console/src/components/realms.tsx), what the page loads (apps/admin-console/src/server/realms.ts), the
+#   design system's ConfirmDialog (libs/ui/src/interactive/confirm-dialog.tsx, drawn by flows/admin/typed-confirmation)
+#   and ChangeReview, which shows a change's diff and runs it (apps/admin-console/src/components/administration.tsx).
+# - The realm list and a new realm are flows/admin/realms. What the admin API checks of each operation is
+#   flows/admin/realm-hosts, flows/admin/realm-disable, flows/admin/realm-create (the sandbox too) and
+#   flows/admin/realm-delete.
+# - Two kinds of change. An endpoint host added or removed, and the realm disabled or enabled, are writes
+#   (realms.write): the console's step-up function runs them at once, with no approval. The sandbox's creation and the
+#   deletion are security operations (realms.security): each goes through the step-up dialog, a fresh passkey and an
+#   approval, drawn by flows/admin/settings-change and flows/admin/console-step-up, whose answers are the classes here.
+# - The page acts on the realm its address names, whatever realm the shell's selector has picked.
+# - The page's sections stand beside each other, so what one says is no state of its own: the host form's error, the
+#   sandbox form's, and why a realm was not deleted are flags of the shown page, and every other section still works.
+# - While a write is sent, or the step-up dialog is open, the page's links are not drawn: following one leaves the page,
+#   and the change runs or not without it (flows/admin/console-step-up).
+# - Exits are what the page says once the change ran, named in camelCase: a realm's page, or the realm list after a
+#   deletion, loaded again with ?done=.
+schema: delurio-graph/0
+kind: flow
+id: admin.realm-lifecycle
+status: captured
+title: Manage a realm's hosts, its sandbox, its state and its deletion from the admin console
+summary: >-
+  A realm's page shows an operator-realm admin its id, its state, its issuer and its issuer host, which is permanent,
+  and its endpoint hosts. The admin adds an endpoint host, whose refusal (a wildcard, a host a realm has) comes back to
+  the field with the reason, and removes one; creates the realm's paired sandbox, or follows the link to the other realm
+  of the pair; disables or enables the realm; and deletes it, once its name is typed, a live realm only after its
+  sandbox. Each change goes through its diff; the sandbox and the deletion go through the step-up too. The operator
+  realm's page offers no sandbox, no disable and no delete.
+
+scope:
+  shows: "one change of one realm made on its page, from the page's load to what it says afterwards"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the admin's realm before the page's own loader runs
+      (flows/admin/console-sign-in)"
+    - "the loader's failures: a refused read of the realm says the admin's role does not let them see it, any other
+      failure that the admin API could not answer, with its trace id; a pairing that could not be read shows none"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks of each operation (flows/admin/realm-hosts, flows/admin/realm-disable,
+      flows/admin/realm-create, flows/admin/realm-delete)"
+    - "the realm's policies, accounts and clients, which the console's other pages manage once the realm is picked"
+    - 'the promotion of a sandbox to live (flows/admin/realm-file)'
+
+context:
+  admin:
+    values: [operatorRealm, realmLocal]
+    initial: any
+    say:
+      operatorRealm: 'the admin signed in at the operator realm'
+      realmLocal: 'the admin signed in at another realm, which they manage alone'
+  found:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "a realm the admin's grants cover has the id of the address"
+      'false': 'none has: the realm was deleted, or the grants do not cover it'
+  kind:
+    values: [operatorRealm, live, pairedLive, sandbox]
+    initial: any
+    say:
+      operatorRealm: 'the realm is the operator realm'
+      live: 'it is a live realm with no sandbox'
+      pairedLive: 'it is a live realm with its paired sandbox'
+      sandbox: 'it is the paired sandbox of a live realm'
+  enabled:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the realm answers requests'
+      'false': 'it is disabled'
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the realm with its version (ETag), which the deletion names in If-Match'
+      none: 'it gave none: the page says so, and offers no deletion'
+  hasHost:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the realm has no endpoint host'
+      'true': 'it has one, which the page lists with Remove'
+  host:
+    values: [given, empty]
+    initial: any
+    say:
+      given: 'the endpoint host field holds a text'
+      empty: 'it is empty'
+  entry:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: "the sandbox form's name and issuer pass its checks"
+      invalid: 'one does not: it is missing, or the issuer is no https origin, a wildcard or an IP address'
+  change:
+    values: [none, addHost, removeHost, sandbox, switch, delete]
+    initial: none
+    say:
+      none: 'no change is chosen yet'
+      addHost: 'the admin adds an endpoint host'
+      removeHost: 'they remove one'
+      sandbox: "they create the realm's sandbox"
+      switch: 'they disable the realm, or enable it'
+      delete: 'they delete it'
+  typed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': "the deletion dialog's field does not hold the realm's name"
+      'true': 'it holds it exactly, but for spaces around it'
+
+  hostSaid:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the endpoint host field shows no error'
+      'true': 'it shows why the host is refused, until the admin types another'
+  sandboxSaid:
+    values: [false, true]
+    initial: false
+    say:
+      'false': "the sandbox's form shows no error"
+      'true': 'it shows why the sandbox is refused, until the admin corrects it'
+  notDeleted:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no deletion was refused since the page loaded, or a review has opened since'
+      'true': "the admin API refused the realm's deletion for its state (409)"
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'nothing told the page the realm changed since it loaded'
+      'true': "the admin API refused the realm's deletion with 412"
+
+guards:
+  notTheirs: "admin == 'realmLocal'"
+  realmGone: 'not found'
+  notOperatorRealm: "kind != 'operatorRealm'"
+  takesSandbox: "kind == 'live'"
+  hasPair: "kind in ['pairedLive', 'sandbox']"
+  deletable: "kind in ['live', 'sandbox'] and version == 'held' and not moved"
+  listsHost: 'hasHost'
+  hostEmpty: "host == 'empty'"
+  entryRefused: "takesSandbox and entry == 'invalid'"
+  needsApproval: "change in ['sandbox', 'delete']"
+  addingHost: "change == 'addHost'"
+  removingHost: "change == 'removeHost'"
+  creatingSandbox: "change == 'sandbox'"
+  deleting: "change == 'delete'"
+  isEnabled: 'enabled'
+  phraseTyped: 'typed'
+  realmMoved: 'moved'
+
+effects:
+  chooseAddHost: { set: { change: addHost, hostSaid: false, notDeleted: false } }
+  chooseRemoveHost: { set: { change: removeHost, notDeleted: false } }
+  chooseSandbox: { set: { change: sandbox, sandboxSaid: false, notDeleted: false } }
+  chooseSwitch: { set: { change: switch, notDeleted: false } }
+  chooseDelete: { set: { change: delete, typed: false } }
+  chooseNone: { set: { change: none, typed: false } }
+  reviewDelete: { set: { notDeleted: false } }
+  giveHost: { set: { host: given, hostSaid: false } }
+  fixEntry: { set: { entry: valid, sandboxSaid: false } }
+  typePhrase: { set: { typed: true } }
+  sayHost: { set: { hostSaid: true, change: none } }
+  saySandbox: { set: { sandboxSaid: true, change: none } }
+  sayNotDeleted: { set: { notDeleted: true, change: none, typed: false } }
+  sayMoved: { set: { moved: true, change: none, typed: false } }
+  readAgain: { set: { moved: false, notDeleted: false, hostSaid: false, sandboxSaid: false } }
+
+failures:
+  saving:
+    from: stepUpFunction
+    refusedHost: [unprocessable_content, already_exists, bad_request]
+    notRun:
+      [
+        forbidden,
+        not_found,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+  steppingUp:
+    from: stepUpFunction
+    refusedEntry: [unprocessable_content, already_exists]
+    conflict: [conflict]
+    moved: [precondition_failed]
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        service_unavailable,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an operator-realm admin creates the sandbox of a live realm, reviews it and approves it, and the
+# sandbox's page says it was created and paired.
+main:
+  given:
+    admin: operatorRealm
+    found: true
+    kind: live
+    enabled: true
+    version: held
+    hasHost: false
+    host: empty
+    entry: valid
+  events: [CREATE_SANDBOX, SAVE, DONE]
+
+initial: opening
+states:
+  opening:
+    title: Open the realm's page
+    description: >-
+      An admin of another realm than the operator realm is answered without asking the admin API. For an operator-realm
+      admin, realms.get on the realm the address names, with its version, and realms.sandbox.get, the pair it belongs
+      to; the operator realm has none.
+    source: apps/admin-console/src/server/realms.ts:282
+    always:
+      - guard: notTheirs
+        target: operatorRealmOnly
+        say: 'the console signs in to a realm that is not the operator realm'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:94
+      - guard: realmGone
+        target: realmNotFound
+        say: 'the admin API answers 404, which does not tell a deleted realm from one outside the grants'
+        source: apps/admin-console/src/server/realms.ts:317
+      - target: realmShown
+        say: 'the admin API answers the realm'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:79
+
+  realmShown:
+    title: Show the realm
+    description: >-
+      The realm's name; its id, its state, its issuer, its issuer host, read-only and marked permanent, and when it was
+      created; a warning while it is disabled; and the link that opens the console's other pages for it. Then its
+      endpoint hosts, each with Remove, and the form that adds one. Then, for any realm but the operator realm: its
+      sandbox (the form that creates it, or the link to the other realm of the pair), Disable realm or Enable realm with
+      what it does, and Delete realm, which for a live realm with a sandbox says to delete the sandbox first. The
+      operator realm's page says that it is never disabled or deleted and has no sandbox. A refusal stands where it
+      belongs, with what the admin typed still in the field: under the endpoint host, that a host is needed, the admin
+      API's own words for a wildcard or no bare host (422), or that a realm has it already (409); in the sandbox's form,
+      under its field what the form or the admin API refuses, or over the fields that the realm takes no sandbox; and
+      over the realm, why it was not deleted, or that it changed since the page loaded, which disables Delete realm.
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:120
+    on:
+      TYPE_HOST:
+        target: realmShown
+        effect: [giveHost]
+        say: 'the admin types a host, and the error of the last one goes'
+        source: apps/admin-console/src/components/realms.tsx:429
+      ADD_HOST:
+        - guard: hostEmpty
+          target: realmShown
+          effect: [sayHost]
+          say: 'the admin presses Review the change with no host given: the field says one is needed, and nothing is sent'
+          source: apps/admin-console/src/components/realms.tsx:407
+        - target: reviewing
+          effect: [chooseAddHost]
+          say: 'the admin presses Review the change with an endpoint host given'
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:186
+      REMOVE_HOST:
+        target: reviewing
+        guard: listsHost
+        effect: [chooseRemoveHost]
+        say: 'the admin presses Remove beside an endpoint host'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:401
+      TYPE_ENTRY:
+        target: realmShown
+        guard: takesSandbox
+        effect: [fixEntry]
+        say: "the admin types the sandbox's name and issuer, and the errors of the last ones go"
+        source: apps/admin-console/src/components/realms.tsx:320
+      CREATE_SANDBOX:
+        - guard: entryRefused
+          target: realmShown
+          effect: [saySandbox]
+          say: 'the admin presses Review the change with an entry the form refuses: its fields say why, and nothing is sent'
+          source: apps/admin-console/src/components/realms.tsx:333
+        - guard: takesSandbox
+          target: reviewing
+          effect: [chooseSandbox]
+          say: "the admin presses Review the change with the sandbox's name and issuer"
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:219
+      SWITCH:
+        target: reviewing
+        guard: notOperatorRealm
+        effect: [chooseSwitch]
+        say: 'the admin presses Disable realm, or Enable realm on a disabled one'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:467
+      DELETE:
+        target: confirmingDelete
+        guard: deletable
+        effect: [chooseDelete]
+        say: 'the admin presses Delete realm'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:493
+      RELOAD:
+        target: realmShown
+        guard: realmMoved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the realm as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:320
+      OPEN_PAIR:
+        target: pairOpened
+        guard: hasPair
+        say: 'the admin follows the link to the other realm of the pair'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:441
+      OPEN_CONSOLE:
+        target: consoleOpened
+        say: 'the admin follows Open its users, clients and settings'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:340
+      NAVIGATE:
+        target: left
+        say: 'the admin goes back to the realms, or leaves by the navigation'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:76
+
+  confirmingDelete:
+    title: Ask for the realm's name, typed
+    description: >-
+      The design system's typed confirmation (flows/admin/typed-confirmation): an alert dialog titled with the realm's
+      name, which says the deletion removes its accounts, clients, keys, sessions, roles, settings and secrets at once,
+      frees its hosts and cannot be undone, while its events and audit log stay; and a field for the phrase, the realm's
+      name. Review the deletion stays disabled until the field holds it.
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:504
+    on:
+      TYPE:
+        target: confirmingDelete
+        effect: [typePhrase]
+        say: "the admin types the realm's name"
+        source: libs/ui/src/interactive/confirm-dialog.tsx:105
+      CONFIRM:
+        target: reviewing
+        guard: phraseTyped
+        effect: [reviewDelete]
+        say: 'the admin presses Review the deletion with the name typed: the dialog closes, and nothing is sent yet'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:508
+      CANCEL:
+        target: realmShown
+        effect: [chooseNone]
+        say: 'Cancel or Escape close the dialog: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:509
+
+  reviewing:
+    title: Review the change of the realm before saving it
+    description: >-
+      The change's diff, as the console describes it, under what it does: the endpoint host from none, or to none; the
+      sandbox's name, issuer, permanent issuer host and live realm; the state, from enabled to disabled or back; or the
+      realm, from its name to none. A sandbox and a deletion are security operations, so the page says they need the
+      step-up; the others save at once. The page's other controls are disabled while the review is open.
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:326
+    on:
+      SAVE:
+        - guard: needsApproval
+          target: steppingUp
+          say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+          source: apps/admin-console/src/components/administration.tsx:155
+        - target: saving
+          say: 'the admin presses Save changes: the change is sent at once'
+          source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: realmShown
+        effect: [chooseNone]
+        say: 'the admin presses Back to editing: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:330
+      OPEN_PAIR:
+        target: pairOpened
+        guard: hasPair
+        say: 'the admin follows the link to the other realm of the pair: the change is not made'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:441
+      OPEN_CONSOLE:
+        target: consoleOpened
+        say: 'the admin follows Open its users, clients and settings: the change is not made'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:340
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page: the change is not made'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:76
+
+  saving:
+    title: Save the write at once
+    description: >-
+      The page posts realms.hosts.add, realms.hosts.remove, realms.disable or realms.enable to the console's step-up
+      function, which runs it with no approval: they are writes (WRITE_OPERATIONS).
+    source: apps/admin-console/src/server/step-up.ts:122
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: addingHost
+          target: hostAdded
+          say: 'the host was added: the console loads the page again with ?done=host-added'
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:190
+        - guard: removingHost
+          target: hostRemoved
+          say: 'the host was removed: the console loads the page again with ?done=host-removed'
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:207
+        - guard: isEnabled
+          target: disabled
+          say: 'the realm was disabled: the console loads the page again with ?done=disabled'
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:251
+        - target: enabled
+          say: 'the realm was enabled: the console loads the page again with ?done=enabled'
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:251
+      FAIL.refusedHost:
+        - guard: addingHost
+          target: realmShown
+          effect: [sayHost]
+          say: 'the review closes, and the field says why the admin API refuses the host: a wildcard or no bare host (422), or a host a realm has (409)'
+          source: apps/admin-console/src/components/realms.tsx:193
+        - target: notMade
+          say: 'the admin API refuses another write so: the review says it, with the code'
+          source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the admin API refuses the change (the admin's role, a realm deleted meanwhile, a state that takes none of it),
+          the sign-in is too old, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  steppingUp:
+    title: Run the creation or the deletion through the step-up
+    description: >-
+      The page posts realms.sandbox.create, with the name and the issuer, or realms.delete, with If-Match naming the
+      realm's version, to the console's step-up function, which files its approval; the admin approves it with a passkey
+      on the approval page, and the operation runs once. A deletion the realm's state rules out is refused before an
+      approval is filed.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: creatingSandbox
+          target: sandboxCreated
+          say: 'the sandbox was created and paired: the console loads its page with ?done=sandbox-created'
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:227
+        - target: deleted
+          say: 'the realm was deleted: the console loads the realm list with ?done=deleted'
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:276
+      FAIL.refusedEntry:
+        - guard: creatingSandbox
+          target: realmShown
+          effect: [saySandbox]
+          say: 'the review closes, and the field says why: the admin API refuses the issuer (422), or a realm has the name, the issuer or the host already (409)'
+          source: apps/admin-console/src/components/realms.tsx:167
+        - target: notMade
+          say: 'the admin API refuses the deletion so: the review says it, with the code'
+          source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.conflict:
+        - guard: creatingSandbox
+          target: realmShown
+          effect: [saySandbox]
+          say: 'the review closes, and the form says why: the realm has a sandbox already, or takes none (409)'
+          source: apps/admin-console/src/components/realms.tsx:185
+        - target: realmShown
+          effect: [sayNotDeleted]
+          say: 'the review closes, and the page says why: the realm has a sandbox, or is the last one beside the operator realm (409)'
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:181
+      FAIL.moved:
+        - guard: deleting
+          target: realmShown
+          effect: [sayMoved]
+          say: 'the admin API answers 412: the realm changed since the page read its version, so the review closes'
+          source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:178
+        - target: notMade
+          say: 'the live realm changed while the approval of its sandbox waited (412): the review says it, with the code'
+          source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin's role does not allow it, the sign-in is older
+          than five minutes, the session ended, or the process that answered holds no signer (503)
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id, a
+      link to sign in again, or that the session ended. The diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        - guard: needsApproval
+          target: steppingUp
+          say: 'the admin presses Save changes again: the step-up dialog opens'
+          source: apps/admin-console/src/components/administration.tsx:155
+        - target: saving
+          say: 'the admin presses Save changes again: the write is sent again'
+          source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: realmShown
+        effect: [chooseNone]
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:330
+      OPEN_PAIR:
+        target: pairOpened
+        guard: hasPair
+        say: 'the admin follows the link to the other realm of the pair: the change is not made'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:441
+      OPEN_CONSOLE:
+        target: consoleOpened
+        say: 'the admin follows Open its users, clients and settings: the change is not made'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:340
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page: the change is not made'
+        source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:76
+
+  # The outcomes, each of which takes the focus.
+
+  hostAdded:
+    type: final
+    title: Say the endpoint host was added
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:526
+    response:
+      body: { outcome: 'host added: the page loads again with ?done=host-added and lists the host' }
+
+  hostRemoved:
+    type: final
+    title: Say the endpoint host was removed
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:528
+    response:
+      body:
+        { outcome: 'host removed: the page loads again with ?done=host-removed, without the host' }
+
+  disabled:
+    type: final
+    title: Say the realm was disabled
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:530
+    response:
+      body:
+        outcome: >-
+          disabled: the page loads again with ?done=disabled, says every node refuses the realm's requests within 30
+          seconds, and offers Enable realm
+
+  enabled:
+    type: final
+    title: Say the realm was enabled
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:532
+    response:
+      body: { outcome: 'enabled: the page loads again with ?done=enabled and offers Disable realm' }
+
+  sandboxCreated:
+    type: final
+    title: Say the sandbox was created and paired, on its page
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:524
+    response:
+      body:
+        outcome: >-
+          sandbox created: the sandbox's page loads with ?done=sandbox-created, says what is next (its host's DNS and
+          TLS), and links back to its live realm, whose page now links to it
+
+  deleted:
+    type: final
+    title: Say the realm was deleted, on the realm list
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:85
+    response:
+      body:
+        outcome: >-
+          deleted: the realm list loads with ?done=deleted, says the realm was deleted, and no longer lists it; the
+          selector drops it where it was the realm picked
+
+  pairOpened:
+    type: final
+    title: Open the other realm of the pair
+    response:
+      body:
+        {
+          outcome: "opened: the page of the other realm of the pair loads, a sandbox's or its live realm's",
+        }
+
+  consoleOpened:
+    type: final
+    title: Open the console's other pages for the realm
+    source: apps/admin-console/src/components/realms.tsx:30
+    response:
+      body:
+        {
+          outcome: 'opened: the overview loads with the realm picked (?realm=), and the sections keep it',
+        }
+
+  realmNotFound:
+    type: final
+    title: Say no realm the admin sees has this id
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:84
+    response:
+      body:
+        outcome: >-
+          not found: the page says no realm the admin's role covers has this id, which may have been deleted, with the
+          link back to the realms
+
+  operatorRealmOnly:
+    type: final
+    title: Say the realms are the operator realm's to manage
+    source: apps/admin-console/src/components/realms.tsx:67
+    response:
+      body:
+        outcome: >-
+          not theirs: the page says that only an admin of the operator realm manages realms, and shows nothing of the
+          realm
+
+  left:
+    type: final
+    title: Leave the realm's page with nothing changed
+    response:
+      body: { outcome: 'left: the realm is as it was' }
+
+assertions:
+  - id: nothing-for-a-realm-local-admin
+    never: "state not in ['opening', 'operatorRealmOnly'] and admin == 'realmLocal'"
+    say: "An admin of another realm than the operator realm sees nothing of a realm's page, and changes nothing from it"
+    source: apps/admin-console/src/server/realms.ts:284
+  - id: operator-realm-never-disabled-or-deleted
+    never: "kind == 'operatorRealm' and (change in ['sandbox', 'switch', 'delete'] or state == 'confirmingDelete')"
+    say: "The operator realm's page offers no sandbox, no disable and no delete"
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:418
+  - id: never-deletes-untyped
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'deleted'] and change == 'delete' and not typed"
+    say: "A realm's deletion is reviewed, and run, only once the realm's name is typed"
+    source: libs/ui/src/interactive/confirm-dialog.tsx:91
+  - id: sandbox-deleted-first
+    never: "change == 'delete' and kind == 'pairedLive'"
+    say: 'The page offers no deletion of a live realm while its sandbox exists'
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:478
+  - id: no-deletion-without-the-realms-version
+    never: "change == 'delete' and (version == 'none' or moved)"
+    say: 'No deletion is asked while the page holds no current version of the realm to name in If-Match'
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:485
+  - id: nothing-sent-for-a-refused-entry
+    never: >-
+      state in ['reviewing', 'saving', 'steppingUp', 'notMade'] and ((change == 'sandbox' and entry == 'invalid') or
+      (change == 'addHost' and host == 'empty'))
+    say: 'A sandbox is reviewed only from an entry that passes the form’s checks, and a host only once one is given'
+    source: apps/admin-console/src/components/realms.tsx:334
+  - id: security-operations-through-the-step-up
+    never: "(state == 'saving' and change in ['sandbox', 'delete']) or (state == 'steppingUp' and change not in ['sandbox', 'delete'])"
+    say: 'A sandbox and a deletion run only through the step-up and its approval; only the writes are saved at once'
+    source: apps/admin-console/src/server/step-up.ts:122
