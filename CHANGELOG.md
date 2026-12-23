@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`qauth migrate keycloak`** ([#1337], ADR-018 §5). Converts an export of a
+  Keycloak 24, 25 or 26 realm into a realm file with its `policies` and
+  `clients`, and a report, `report.md` and `report.json`, that says what
+  became of every element of the export: `mapped`, `changed`, `dropped`,
+  `unsupported`, `needs-secret` or `needs-operator`, grouped by client. It
+  works offline, on a file or a directory of `kc.sh export` or on a partial
+  export of the admin console. No secret reaches a file: the report names
+  each one. Wildcard redirect URIs are refused, since QAuth compares redirect
+  URIs exactly. `--strict` exits with the new code 5 when something is
+  `unsupported` or `needs-operator`. Roles, groups, identity providers, client
+  scopes, mappers and users are reported, not converted yet.
 - **The ceremony app's device code screens** ([#661], ADR-020 §3, ADR-019
   Decision 6). The bundled ceremony app can now approve a device
   authorization. "Enter the code from your device" takes the code in one
@@ -9427,6 +9438,7 @@ It adds migrations 0068 and 0069.
 [#1323]: https://github.com/qauth-labs/qauth/issues/1323
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
+[#1337]: https://github.com/qauth-labs/qauth/issues/1337
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 

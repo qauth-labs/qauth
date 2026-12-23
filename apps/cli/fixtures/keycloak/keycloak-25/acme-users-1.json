@@ -1,0 +1,38 @@
+{
+  "realm": "acme",
+  "users": [
+    {
+      "id": "user-3",
+      "username": "service-account-orders",
+      "emailVerified": false,
+      "createdTimestamp": 1700000000000,
+      "enabled": true,
+      "totp": false,
+      "serviceAccountClientId": "orders",
+      "credentials": [],
+      "disableableCredentialTypes": [],
+      "requiredActions": [],
+      "realmRoles": ["default-roles-acme"],
+      "clientRoles": {
+        "realm-management": ["view-users"]
+      },
+      "notBefore": 0,
+      "groups": []
+    },
+    {
+      "id": "user-4",
+      "username": "service-account-reports",
+      "emailVerified": false,
+      "createdTimestamp": 1700000000000,
+      "enabled": true,
+      "totp": false,
+      "serviceAccountClientId": "reports",
+      "credentials": [],
+      "disableableCredentialTypes": [],
+      "requiredActions": [],
+      "realmRoles": ["default-roles-acme"],
+      "notBefore": 0,
+      "groups": []
+    }
+  ]
+}
