@@ -551,8 +551,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     prefix: '/oauth',
     roles: ['api'],
     // Its rounds run the sign-in engine (#665), so the module needs what the
-    // engines read, as the Interaction API does, and mints codes.
-    plugins: ['breachedPasswords', 'egress', 'email', 'password', 'sessions'],
+    // engines read, as the Interaction API does, and mints codes. `dpop` checks
+    // the proof that binds them (#716).
+    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
     repositories: [
       'adminGrants',
       'authorizationCodes',
