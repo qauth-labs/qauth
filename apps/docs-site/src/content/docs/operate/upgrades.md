@@ -3488,7 +3488,9 @@ process: "it ships no qauth-plugin.json", with the contract version to install a
   yet, wait with the upgrade, or take the package out of `AUTH_METHOD_PLUGINS`: nobody signs in
   through it meanwhile, and each realm keeps its state of it.
 - **A realm keeps its configuration and its secrets** as long as the plugin's `id`, package and `type`
-  stay the same. Nothing has to be configured again.
+  stay the same. A plugin whose client signs with an imported key is configured again only when its
+  new version takes the client id or the assertion issuer from another member: sign-in through it then
+  fails, and the log says to configure it. So test a sign-in after the upgrade.
 - **A configure can accept a config the plugin then refuses.** It is checked against the JSON Schema
   in the manifest. A rule the plugin has only in its code is applied at sign-in, which fails until the
   config is right, so test a sign-in after each configure.
@@ -3497,7 +3499,9 @@ process: "it ships no qauth-plugin.json", with the contract version to install a
   routes by, even to the value it had.
 - **An `api` process that holds `admin` and not `web`** no longer loads the plugins, so it refuses
   with `403`, as an `api` process on its own does, to register an agent client for an account whose
-  primary identity came from a plugin. Give `web` to a process that must take those registrations.
+  primary identity came from a plugin. Its account API names such an identity by its type, and does
+  not count it as a way to sign in when a person removes another. Give `web` to a process that must
+  know the plugins there.
 
 If you write a plugin, see [The manifest](/extend/auth-method-contract/#the-manifest):
 `secretDestinationMembers` replaces the `secretDestination()` hook, and a preset whose client signs

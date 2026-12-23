@@ -155,10 +155,12 @@ that hold its client id and assertion issuer.
 
 ## Build its manifest
 
-A QAuth process that serves the admin API never runs a plugin's code, since it
-may hold the server's signing keys. It reads what it needs from the manifest the
-package ships, `qauth-plugin.json`: the id, the type, the contract version, the
-JSON Schema of the config, the secret members. Write it at the end of the build:
+QAuth's admin API never runs a plugin's code, since its process may hold the
+server's signing keys. It reads what it needs from the manifest the package
+ships, `qauth-plugin.json`: the id, the type, the contract version, the JSON
+Schema of the config, the secret members. Only a process that serves sign-in (the
+`web` role) imports a plugin, and one that holds every role does too. Write the
+manifest at the end of the build:
 
 ```ts
 // build-manifest.ts, run once the package is compiled
