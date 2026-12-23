@@ -5,7 +5,7 @@ import {
   type RedirectUriRule,
 } from '@qauth-labs/shared-validation';
 
-import { filled } from './values';
+import { filled, holdsOneOf } from './values';
 
 /**
  * The URIs of a client (#1337), as Keycloak reads them and as QAuth takes
@@ -20,9 +20,14 @@ const PLACEHOLDER = '${';
 
 /**
  * `uri` as Keycloak resolves it (`RedirectUtils`, `ResolveRelative`): one that
- * starts with `/` is appended to `rootUrl`, as text.
+ * starts with `/` is appended to `rootUrl`, as text. One that holds one of
+ * `secrets`, those of the export, is not carried over.
  */
-export function resolvedUri(uri: string, rootUrl: string | null | undefined): UriOutcome {
+export function resolvedUri(
+  uri: string,
+  rootUrl: string | null | undefined,
+  secrets: readonly string[]
+): UriOutcome {
   let resolved = uri;
   if (uri.startsWith('/')) {
     const root = filled(rootUrl);
@@ -46,6 +51,12 @@ export function resolvedUri(uri: string, rootUrl: string | null | undefined): Ur
         'It carries a user name or a password, which no realm file may hold. Give the URI without them.',
     };
   }
+  if (holdsOneOf(resolved, secrets)) {
+    return {
+      problem:
+        'It holds a secret of the export, which goes in no file. Give the client another secret in Keycloak, or a URI without it.',
+    };
+  }
   return { uri: resolved };
 }
 
@@ -66,6 +77,7 @@ const REDIRECT_PROBLEMS: Readonly<Record<RedirectUriRule, string>> = Object.free
 export function registrableUri(
   uri: string,
   rootUrl: string | null | undefined,
+  secrets: readonly string[],
   options: RedirectUriProblemOptions
 ): UriOutcome {
   if (uri.includes('*')) {
@@ -74,7 +86,7 @@ export function registrableUri(
         'A wildcard: QAuth matches a redirect URI exactly. List every URI the app uses. Replace the wildcard in Keycloak and convert again, or add them in realm.json.',
     };
   }
-  const resolved = resolvedUri(uri, rootUrl);
+  const resolved = resolvedUri(uri, rootUrl, secrets);
   if ('problem' in resolved) return resolved;
   const problem = redirectUriProblem(resolved.uri, [], options);
   return problem === undefined ? resolved : { problem: REDIRECT_PROBLEMS[problem.rule] };

@@ -6,7 +6,8 @@ import {
 } from '@qauth-labs/realm-file';
 
 import { CliError } from '../../../errors';
-import { type ClientEntry, convertClient } from './clients';
+import { type ClientEntry, clientSecrets, convertClient } from './clients';
+import type { KeycloakRealm } from './export-model';
 import { convertPolicies } from './policies';
 import type { KeycloakExport } from './read-export';
 import {
@@ -63,6 +64,18 @@ function realmFileOf(document: unknown): RealmFile {
 }
 
 /**
+ * Every secret of the export in clear, whosever it is: each output may go to
+ * another reader. One that is a `client_id` too is public, as every sign-in
+ * shows it.
+ */
+function secretsOf(realm: KeycloakRealm): string[] {
+  const clients = realm.clients ?? [];
+  const ids = new Set(clients.map((client) => client.clientId));
+  const all = clearSecrets([...realmSecrets(realm), ...clients.flatMap(clientSecrets)]);
+  return [...new Set(all)].filter((secret) => !ids.has(secret));
+}
+
+/**
  * Convert an export of a Keycloak realm (#1337): its settings to the realm
  * policies and its clients to `clients`, with a line for every member of the
  * realm and of each client. It calls neither Keycloak nor QAuth.
@@ -72,7 +85,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
   const ledger = new Ledger();
   const count = await countUsers(source);
   const partial = isPartialExport(realm, count);
-  const secrets = clearSecrets(realmSecrets(realm));
+  const secrets = secretsOf(realm);
   const clientLines = new ClientLines(realm);
 
   ledger.add('realm', {
@@ -108,6 +121,7 @@ export async function convertKeycloakRealm(source: KeycloakExport): Promise<Conv
     const { report, entry } = convertClient(
       client,
       isRecord(rawClient) ? rawClient : client,
+      index,
       context,
       clientLines.of(client.clientId)
     );

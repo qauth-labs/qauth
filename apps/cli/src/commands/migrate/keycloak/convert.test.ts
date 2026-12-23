@@ -4,9 +4,12 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { clientAttributeRule, clientRule } from './client-rules';
 import { type Conversion, convertKeycloakRealm } from './convert';
 import { readKeycloakExport } from './read-export';
+import { realmRule } from './realm-rules';
 import { codeSpan, renderReportMarkdown, type ReportLine } from './report';
+import type { RuleLookup } from './rules';
 
 /**
  * The edge cases of the converter's rules (#1337), each on a realm of its own.
@@ -122,17 +125,26 @@ describe('the realm settings', () => {
       password: 'pw-in-clear',
     };
 
-    it('takes the port Keycloak uses when there is none, and TLS from the start with ssl', async () => {
-      const result = await convert({ smtpServer: { ...server, ssl: 'true' } });
-      expect(result.file.policies?.mail).toMatchObject({
-        provider: 'smtp',
-        fromName: 'QAuth',
-        smtp: { host: 'smtp.example.com', port: 25, secure: true, user: 'mailer' },
-      });
-      expect(realmLine(result, 'smtpServer.port')).toMatchObject({ status: 'changed', value: 25 });
-      expect(realmLine(result, 'smtpServer.fromDisplayName')?.status).toBe('changed');
-      expect(JSON.stringify(result)).not.toContain('pw-in-clear');
-    });
+    it.each([
+      ['true', 465, true],
+      ['false', 25, false],
+    ])(
+      'takes the port Keycloak uses when there is none: with ssl %s, %i',
+      async (ssl, port, secure) => {
+        const result = await convert({ smtpServer: { ...server, ssl } });
+        expect(result.file.policies?.mail).toMatchObject({
+          provider: 'smtp',
+          fromName: 'QAuth',
+          smtp: { host: 'smtp.example.com', port, secure, user: 'mailer' },
+        });
+        expect(realmLine(result, 'smtpServer.port')).toMatchObject({
+          status: 'changed',
+          value: port,
+        });
+        expect(realmLine(result, 'smtpServer.fromDisplayName')?.status).toBe('changed');
+        expect(JSON.stringify(result)).not.toContain('pw-in-clear');
+      }
+    );
 
     it('says that QAuth requires STARTTLS where Keycloak sends in clear', async () => {
       const result = await convert({ smtpServer: { ...server, port: 2525 } });
@@ -369,10 +381,72 @@ describe('a secret where none belongs', () => {
       })),
     });
     expect(file.clients?.map((client) => client.client_id)).toEqual(['app']);
-    expect(report.clients[0]?.lines[0]).toMatchObject({
-      element: 'clientId',
-      status: 'needs-operator',
+    expect(report.clients[0]).toMatchObject({
+      client_id: 'clients[0]',
+      converted: false,
+      lines: [{ element: 'clientId', status: 'needs-operator' }],
     });
+    expect(JSON.stringify(report)).not.toContain('u:p@');
+  });
+
+  it('is not shown in a text of another client, whose report goes to someone else', async () => {
+    const { file, report } = await convert({
+      clients: [
+        { clientId: 'one', secret: SECRET, redirectUris: ['https://one.example/cb'] },
+        {
+          clientId: 'two',
+          description: `Signs in as one, with ${SECRET}.`,
+          redirectUris: ['https://two.example/cb'],
+        },
+      ],
+    });
+    expect(file.clients).toHaveLength(2);
+    expect(JSON.stringify([file, report])).not.toContain(SECRET);
+  });
+
+  it.each([
+    [
+      'redirectUris[1]',
+      { redirectUris: ['https://app.example/cb', `https://app.example/${SECRET}`] },
+    ],
+    [
+      'attributes["post.logout.redirect.uris"]',
+      { attributes: { 'post.logout.redirect.uris': `https://app.example/bye?key=${SECRET}` } },
+    ],
+    [
+      'attributes["backchannel.logout.url"]',
+      { attributes: { 'backchannel.logout.url': `https://app.example/logout?key=${SECRET}` } },
+    ],
+  ])('is not carried over in the URI %s', async (element, members) => {
+    const { entry, client, line } = await convertClient({ secret: SECRET, ...members });
+    expect(entry).toMatchObject({ redirect_uris: ['https://app.example/cb'] });
+    expect(line(element)?.status).toBe('needs-operator');
+    expect(JSON.stringify([client, entry])).not.toContain(SECRET);
+  });
+
+  it.each([
+    ['its id', { kid: SECRET }],
+    ['a list in it', { key_ops: ['https://u:p@app.example'] }],
+  ])('keeps a client out whose key holds one in %s, and converts the rest', async (_, members) => {
+    const { generateKeyPairSync } = await import('node:crypto');
+    const jwk = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' });
+    const { file, report } = await convert({
+      clients: [
+        {
+          clientId: 'keyed',
+          clientAuthenticatorType: 'client-jwt',
+          redirectUris: ['https://keyed.example/cb'],
+          attributes: {
+            'use.jwks.string': 'true',
+            'jwks.string': JSON.stringify({ keys: [{ ...jwk, kid: 'k', ...members }] }),
+          },
+        },
+        { clientId: 'app', secret: SECRET, redirectUris: ['https://app.example/cb'] },
+      ],
+    });
+    expect(file.clients?.map((client) => client.client_id)).toEqual(['app']);
+    expect(JSON.stringify([file, report])).not.toContain(SECRET);
+    expect(JSON.stringify([file, report])).not.toContain('u:p@');
   });
 
   it('may be as short as the client_id, which is public', async () => {
@@ -810,10 +884,83 @@ describe('Keycloak’s own settings', () => {
   `;
   const names = (list: string) => list.trim().split(/\s+/);
 
-  it('are all known to the converter', async () => {
+  // The members with no rule of their own, since the converter reads them, each with a value.
+  const REALM_READ = {
+    accessTokenLifespan: 300,
+    attributes: { frontendUrl: 'https://id.example' },
+    authenticationFlows: [{ alias: 'mine', topLevel: true }],
+    authenticatorConfig: [{ alias: 'mine' }],
+    bruteForceProtected: true,
+    clientPolicies: { policies: [{}] },
+    clientProfiles: { profiles: [{}] },
+    clientScopeMappings: { app: [{ client: 'app', roles: ['admin'] }] },
+    clientScopes: [{ name: 'mine' }],
+    components: { 'org.keycloak.keys.KeyProvider': [{ name: 'rsa' }] },
+    defaultDefaultClientScopes: ['profile'],
+    defaultGroups: ['/staff'],
+    defaultOptionalClientScopes: ['address'],
+    defaultRole: { name: 'default-roles-acme' },
+    failureFactor: 30,
+    federatedUsers: [{}],
+    groups: [{ name: 'staff' }],
+    identityProviderMappers: [{ name: 'mine', identityProviderAlias: 'partner' }],
+    identityProviders: [{ alias: 'partner', providerId: 'oidc' }],
+    maxDeltaTimeSeconds: 43_200,
+    maxFailureWaitSeconds: 900,
+    organizations: [{ name: 'Acme' }],
+    passwordPolicy: 'length(15)',
+    registrationAllowed: true,
+    requiredActions: [{ alias: 'VERIFY_EMAIL', enabled: true, defaultAction: true }],
+    roles: { realm: [{ name: 'admin' }] },
+    scopeMappings: [{ clientScope: 'mine', roles: ['admin'] }],
+    smtpServer: { host: 'smtp.example.com' },
+    ssoSessionMaxLifespan: 36_000,
+    users: [{ username: 'jane' }],
+    verifyEmail: true,
+  };
+  const CLIENT_READ = {
+    clientAuthenticatorType: 'client-secret',
+    description: 'The storefront.',
+    name: 'Acme Web',
+    protocolMappers: [{ name: 'mine', protocolMapper: 'oidc-audience-mapper' }],
+    publicClient: false,
+    redirectUris: ['https://app.example/cb'],
+    secret: 'pw-in-clear-42',
+    serviceAccountsEnabled: true,
+    standardFlowEnabled: true,
+  };
+  const ATTRIBUTES_READ = {
+    'backchannel.logout.session.required': 'true',
+    'backchannel.logout.url': 'https://app.example/logout',
+    'dpop.bound.access.tokens': 'true',
+    'id.token.signed.response.alg': 'RS256',
+    'oauth2.device.authorization.grant.enabled': 'true',
+  };
+
+  const unknownIn = ({ report }: Conversion): string[] =>
+    [...report.realm, ...report.clients.flatMap((client) => client.lines)]
+      .filter((line) => line.detail.includes('does not know'))
+      .map((line) => line.element);
+
+  it('have a rule each, or are read by the converter itself', async () => {
+    // A member that is not set is no proof, since its line says so whether or not it is known.
+    const ruleless = (list: string, rule: RuleLookup) =>
+      names(list).filter((name) => rule(name) === undefined);
+    expect(ruleless(REALM_MEMBERS, realmRule)).toEqual(Object.keys(REALM_READ));
+    expect(ruleless(CLIENT_MEMBERS, clientRule)).toEqual(Object.keys(CLIENT_READ));
+    expect(ruleless(CLIENT_ATTRIBUTES, clientAttributeRule)).toEqual(Object.keys(ATTRIBUTES_READ));
+
+    const result = await convert({
+      ...REALM_READ,
+      clients: [{ ...CLIENT_READ, clientId: 'app', attributes: ATTRIBUTES_READ }],
+    });
+    expect(unknownIn(result)).toEqual([]);
+  });
+
+  it('are all known to the converter when they are not set', async () => {
     // A member of a wrong type is an error, so each is null: what it is when unset.
     const nulls = (list: string) => Object.fromEntries(names(list).map((name) => [name, null]));
-    const { report } = await convert({
+    const result = await convert({
       ...nulls(REALM_MEMBERS),
       clients: [
         {
@@ -823,8 +970,6 @@ describe('Keycloak’s own settings', () => {
         },
       ],
     });
-    const lines = [...report.realm, ...(report.clients[0]?.lines ?? [])];
-    const unknown = lines.filter((line) => line.detail.includes('does not know'));
-    expect(unknown.map((line) => line.element)).toEqual([]);
+    expect(unknownIn(result)).toEqual([]);
   });
 });
