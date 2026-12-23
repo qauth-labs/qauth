@@ -44,9 +44,22 @@ function kindOf(step: string): string {
   return /^urn:qauth:ia:([a-z_]+):/.exec(step)?.[1] ?? step;
 }
 
+/** Who answers an interaction. */
+export interface InteractionAccount {
+  readonly email: string;
+  readonly password: string;
+  /**
+   * The code mailed to the address, for a sign-up (`prompt=create`), whose new
+   * password is {@link password}. Without it, a step that asks for either
+   * fails the test.
+   */
+  readonly mailedCode?: () => Promise<string>;
+}
+
 /**
  * Answer the interaction `page` names, step by step: the identifier, the
- * password, and the consent, allowed for good.
+ * password, and the consent, allowed for good. A sign-up asks for the mailed
+ * code and a new password instead of the password.
  *
  * @throws when a request is refused, a step comes a second time (a refused
  *   password: submitting it again would only count towards the account's
@@ -55,7 +68,7 @@ function kindOf(step: string): string {
 export async function answerInteraction(
   jar: CookieJar,
   page: URL,
-  account: { readonly email: string; readonly password: string }
+  account: InteractionAccount
 ): Promise<InteractionOutcome> {
   const id = interactionIdOf(page);
   if (id === undefined) throw new Error(`${page.href} is no ceremony page`);
@@ -78,7 +91,11 @@ export async function answerInteraction(
     if (kind === 'identifier') fields = { login_hint: account.email };
     else if (kind === 'password') fields = { password: account.password };
     else if (kind === 'consent') fields = { decision: 'allow', remember: true };
-    else throw new Error(`the test has no answer for the step ${view.step}`);
+    else if (kind === 'email_code' && account.mailedCode !== undefined) {
+      fields = { otp: await account.mailedCode() };
+    } else if (kind === 'new_password' && account.mailedCode !== undefined) {
+      fields = { new_password: account.password };
+    } else throw new Error(`the test has no answer for the step ${view.step}`);
 
     const label = `POST ${API_PREFIX}${id}/answer (${kind})`;
     const cookie = jar.header();

@@ -15,8 +15,8 @@ CI runs it as the `upgrade-test` job of the `Upgrade test` workflow, once per re
 
 **Populate**, against the baseline release (`populate` target):
 
-1. a developer and an end user register and verify their address with the token from the
-   verification mail;
+1. a developer and an end user get an account, their address verified with what the server mailed
+   to it;
 2. the developer creates two confidential clients through `POST /api/clients`;
 3. the end user runs the authorization code flow with PKCE, signs in and allows the client for
    good;
@@ -44,7 +44,13 @@ job also runs the [wire suite](../wire-suite/README.md) against the new build on
 database.
 
 The checks use only what every baseline answers. Where releases differ, the helper accepts each
-answer. Registration answers `202` with no user, so the user id comes from the login token.
+answer. No registration names the user it makes, so the user id comes from the developer token.
+
+**Making an account and getting a developer token** tries the baseline's routes first
+(`POST /auth/register`, `/auth/verify` and `/auth/login`). #711 removed them, so a newer server answers
+`404`, and the test then signs up on the hosted steps (`prompt=create`, the mailed code, a new
+password) and gets the token through the code flow of `upgrade-cli`. The script seeds that client
+from `seed/clients.json` once the new build is up.
 
 **Signing in** follows where the authorization endpoint redirects (`helpers/qauth.ts`): a release that
 renders its own pages is signed in to through their HTML forms, and one that sends the browser to a
@@ -82,7 +88,9 @@ run one at a time as the CI job does.
 ## Add a baseline
 
 Add the tag to `upgrade-baselines.json`. It becomes one more matrix entry; nothing else changes.
-From 1.0 on, the list holds every earlier 1.x minor release. The `baselines` job refuses a name
+A tag that already has #711 needs one more: the
+script must seed `seed/clients.json` before its populate step, and must not pass it
+`VERIFICATION_RATE_LIMIT`, which it refuses. From 1.0 on, the list holds every earlier 1.x minor release. The `baselines` job refuses a name
 that is not a tag of the repository.
 
 ## Configuration

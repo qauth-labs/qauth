@@ -4,10 +4,10 @@ import { expect } from 'vitest';
 
 import { STATE_FORMAT, type UpgradeState } from '../state';
 import { markClientDevelopment } from './database';
-import { waitForVerificationToken } from './mail';
 import { createPkcePair } from './pkce';
 import {
   authorizeInBrowser,
+  createAccount,
   createApiKey,
   createClient,
   exchangeCode,
@@ -15,8 +15,6 @@ import {
   jwtClaims,
   listConsents,
   passwordLogin,
-  register,
-  verifyEmail,
 } from './qauth';
 
 /** Where the app client's codes go. Port 9 (discard) never answers: the test reads the redirect. */
@@ -34,8 +32,8 @@ function newPassword(): string {
  * The data the upgrade test writes into a running QAuth, through its HTTP API
  * only, save for the one operator step static API keys need:
  *
- * 1. a developer and an end user register with a password and verify their
- *    address with the token from the verification mail;
+ * 1. a developer and an end user get an account with a password, their address
+ *    verified with what the server mailed to it;
  * 2. the developer signs in and creates two confidential clients;
  * 3. the end user runs the authorization code flow with PKCE against the first
  *    one, signs in on the hosted page and allows it for good (a consent);
@@ -58,11 +56,8 @@ export async function writeScenario(
   };
   const endUserAccount = { email: `upgrade-user-${run}@example.com`, password: newPassword() };
 
-  await register(baseUrl, developerAccount.email, developerAccount.password);
-  await register(baseUrl, endUserAccount.email, endUserAccount.password);
   for (const account of [developerAccount, endUserAccount]) {
-    const token = await waitForVerificationToken(mailUrl, account.email);
-    await verifyEmail(baseUrl, token, account.password);
+    await createAccount(baseUrl, mailUrl, account.email, account.password);
   }
 
   const developer = await passwordLogin(baseUrl, developerAccount.email, developerAccount.password);

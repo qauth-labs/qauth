@@ -29,6 +29,8 @@ export interface StackInfo {
   readonly issuer: string;
   /** The admin API, through the relay: http://127.0.0.1:<port>. */
   readonly adminUrl: string;
+  /** Mailpit's page and API, which hold every mail QAuth sent. */
+  readonly mailUrl: string;
   /** The master realm's id. */
   readonly realmId: string;
   /** Where the guarded API listens, the audience of its tokens. */
@@ -208,7 +210,8 @@ export class Stack {
       );
     }
 
-    const [issuerPort, adminPort, apiPort, bffPort] = [
+    const [issuerPort, adminPort, mailPort, apiPort, bffPort] = [
+      await freePort(),
       await freePort(),
       await freePort(),
       await freePort(),
@@ -221,6 +224,7 @@ export class Stack {
       {
         QAUTH_EXAMPLES_ISSUER_PORT: String(issuerPort),
         QAUTH_EXAMPLES_ADMIN_PORT: String(adminPort),
+        QAUTH_EXAMPLES_MAIL_PORT: String(mailPort),
         // A /24 of its own, so a stack of docker-compose.yml already running
         // on this host does not collide with it.
         QAUTH_NETWORK_PREFIX: `172.30.${randomInt(100, 250)}`,
@@ -246,6 +250,7 @@ export class Stack {
       const info = await stack.provision({
         issuer,
         adminUrl,
+        mailUrl: `http://127.0.0.1:${mailPort}`,
         apiUrl: `http://localhost:${apiPort}`,
         bffUrl: `http://localhost:${bffPort}`,
       });
@@ -262,6 +267,7 @@ export class Stack {
   private async provision(urls: {
     readonly issuer: string;
     readonly adminUrl: string;
+    readonly mailUrl: string;
     readonly apiUrl: string;
     readonly bffUrl: string;
   }): Promise<StackInfo> {

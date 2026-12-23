@@ -977,7 +977,6 @@ jobs:
             -e AUTHORIZE_RATE_LIMIT=1000 \
             -e INTROSPECT_RATE_LIMIT=1000 \
             -e USERINFO_RATE_LIMIT=1000 \
-            -e VERIFICATION_RATE_LIMIT=100 \
             -e REGISTER_CLIENT_RATE_LIMIT=100 \
             "$SERVER_IMAGE"
 

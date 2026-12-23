@@ -41,23 +41,14 @@ function get(path: string): Promise<Response> {
 }
 
 describe('RFC 9457 §3 — every route but the protocol endpoints answers a problem document', () => {
-  it('answers a login body the schema refuses with a 400 validation_error problem (§3.1)', async () => {
-    const problem = await expectProblem(await postJson('/auth/login', {}), {
+  it('answers a query the schema refuses with a 400 validation_error problem that names each error (§3.1)', async () => {
+    const problem = await expectProblem(await get('/pqc/signature'), {
       status: 400,
       code: 'validation_error',
     });
 
     expect(problem).not.toHaveProperty('statusCode');
     expect(problem.errors?.length ?? 0).toBeGreaterThan(0);
-  });
-
-  it('answers a registration body the schema refuses with a 400 validation_error problem (§3.1)', async () => {
-    const problem = await expectProblem(await postJson('/auth/register', {}), {
-      status: 400,
-      code: 'validation_error',
-    });
-
-    expect(problem).not.toHaveProperty('statusCode');
   });
 
   // RFC 6750 §3: a bearer-protected resource answers a refused request with a

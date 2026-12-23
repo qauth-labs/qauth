@@ -17,6 +17,8 @@ const API = '/interaction/v1-rc.0/';
 const SIGN_IN_ID = 's'.repeat(43);
 const CONSENT_ID = 'c'.repeat(43);
 const OTHER_ID = 'o'.repeat(43);
+const SIGN_UP_ID = 'u'.repeat(43);
+const MAILED_CODE = '01234567';
 
 let server: LoopbackServer;
 const remembered = new Set<string>();
@@ -46,6 +48,7 @@ const FIRST_STEP: Record<string, string> = {
   [SIGN_IN_ID]: STEPS.identifier,
   [CONSENT_ID]: STEPS.consent,
   [OTHER_ID]: 'urn:qauth:ia:totp:v1-rc.0',
+  [SIGN_UP_ID]: STEPS.identifier,
 };
 
 beforeAll(async () => {
@@ -69,6 +72,9 @@ beforeAll(async () => {
 
     if (url.pathname === '/authorize') {
       if (url.searchParams.has('other')) return redirect(`/ui/interaction/${OTHER_ID}`);
+      if (url.searchParams.get('prompt') === 'create') {
+        return redirect(`/ui/interaction/${SIGN_UP_ID}`, 'flow=f1; Path=/; HttpOnly');
+      }
       if (!session) return redirect(`/ui/interaction/${SIGN_IN_ID}`, 'flow=f1; Path=/; HttpOnly');
       if (remembered.has(session)) return redirect(`${REDIRECT_URI}?code=c2&state=s&iss=x`);
       return redirect(`/ui/interaction/${CONSENT_ID}`);
@@ -95,7 +101,20 @@ beforeAll(async () => {
     switch (body['type']) {
       case STEPS.identifier:
         address = String(body['login_hint']);
-        return json(200, { result: 'step', interaction: step(STEPS.password) });
+        return json(200, {
+          result: 'step',
+          interaction: step(id === SIGN_UP_ID ? STEPS.emailCode : STEPS.password),
+        });
+      case STEPS.emailCode:
+        return json(200, {
+          result: 'step',
+          interaction:
+            body['otp'] === MAILED_CODE
+              ? step(STEPS.newPassword)
+              : step(STEPS.emailCode, 'invalid_code'),
+        });
+      case STEPS.newPassword:
+        return leave(`${origin}/ui/interaction/${CONSENT_ID}`);
       case STEPS.password:
         if (body['password'] !== PASSWORD) {
           return json(200, {
@@ -188,16 +207,46 @@ describe('a browser answering the sign-in and consent steps', () => {
     expect(posts.at(-1)).toMatchObject({ decision: 'deny', remember: false });
   });
 
-  it('names the verified-account setting when the server asks for the password again', async () => {
+  it('fails, naming the account and the refusal, when the server asks for the password again', async () => {
     const browser = new Browser();
 
     await expect(
       browser.authorize(authorizationUrl(), REDIRECT_URI, {
         credentials: { email: 'd@example.com', password: 'wrong' },
       })
-    ).rejects.toThrow(
-      /refused to sign in d@example\.com.*QAUTH_WIRE_MAIL_URL.*invalid_credentials/s
+    ).rejects.toThrow(/refused the answer of d@example\.com and asked again.*invalid_credentials/s);
+  });
+
+  it('signs up with the mailed code and a new password, then allows', async () => {
+    const response = await new Browser().authorize(
+      new URL('/authorize?prompt=create', server.url),
+      REDIRECT_URI,
+      {
+        credentials: { email: 'g@example.com', password: PASSWORD },
+        mailedCode: async () => MAILED_CODE,
+      }
     );
+
+    expect(response.pages).toEqual(['sign-in', 'sign-up', 'consent']);
+    expect(response.steps.map((shown) => shown.step)).toEqual([
+      STEPS.identifier,
+      STEPS.emailCode,
+      STEPS.newPassword,
+      STEPS.consent,
+    ]);
+    expect(posts.slice(1, 3)).toEqual([
+      { type: STEPS.emailCode, csrf: `csrf-of-${STEPS.emailCode}`, otp: MAILED_CODE },
+      { type: STEPS.newPassword, csrf: `csrf-of-${STEPS.newPassword}`, new_password: PASSWORD },
+    ]);
+    expect(response.params.get('code')).toBe('c1');
+  });
+
+  it('does not sign up where a sign-in was meant', async () => {
+    await expect(
+      new Browser().authorize(new URL('/authorize?prompt=create', server.url), REDIRECT_URI, {
+        credentials: { email: 'h@example.com', password: PASSWORD },
+      })
+    ).rejects.toThrow(/asked a sign-in to sign up.*email_code/s);
   });
 
   it('refuses a step it has no answer for', async () => {

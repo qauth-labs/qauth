@@ -16,8 +16,12 @@ export interface BrowserCredentials {
   readonly password: string;
 }
 
-/** What the person was asked on the way to the redirect URI: to sign in (identifier, then password), or to consent. */
-export type Page = 'sign-in' | 'consent';
+/**
+ * What the person was asked on the way to the redirect URI: to sign in
+ * (identifier, then password), to sign up (the mailed code, then a new
+ * password), or to consent.
+ */
+export type Page = 'sign-in' | 'sign-up' | 'consent';
 
 export interface AuthorizationResponse {
   /** The redirect URI with the response parameters, as the browser was sent to it. */
@@ -39,10 +43,19 @@ export interface AuthorizeOptions {
   readonly decision?: 'allow' | 'deny';
   /** Whether "Remember this decision" is ticked. Default true, as the step says it starts. */
   readonly rememberConsent?: boolean;
+  /**
+   * The code mailed to the account's address, for a request that registers it
+   * (`prompt=create`). Its new password is the one in {@link credentials}.
+   * Without this, a step that asks for either is refused.
+   */
+  readonly mailedCode?: () => Promise<string>;
 }
 
-/** The most steps one authorization may show: identifier, password, consent. */
-const MAX_STEPS = 3;
+/**
+ * The most steps one authorization may show: identifier, mailed code, new
+ * password and consent for a sign-up; one fewer for a sign-in.
+ */
+const MAX_STEPS = 4;
 
 /** Whether `url` is the redirect URI, whatever query the server added. */
 function isRedirectTarget(url: URL, redirectUri: URL): boolean {
@@ -54,13 +67,13 @@ export class Browser {
 
   /**
    * Open an authorization URL and act as the user until the server sends the
-   * browser to `redirectUri`: sign in with `credentials` when the server asks
-   * who the user is, and answer `decision` when it asks for consent. The
+   * browser to `redirectUri`: sign in with `credentials`, or sign them up, when
+   * the server asks who the user is, and answer `decision` when it asks for consent. The
    * redirect URI itself is never requested.
    *
    * @throws when the server answers with anything but a redirect, shows a step
-   *   of another kind, asks for the identifier or the password again after they
-   *   were given, or shows more than three steps
+   *   of another kind, asks for something again after it was given, or shows more
+   *   than four steps
    */
   async authorize(
     authorizationUrl: URL,
@@ -118,9 +131,7 @@ export class Browser {
           throw new Error(`the server asked for consent a second time — ${context}`);
         }
         throw new Error(
-          `the server refused to sign in ${options.credentials.email} and asked again. If it ` +
-            `requires verified accounts (REQUIRE_VERIFIED_ACCOUNT, on by default), point ` +
-            `QAUTH_WIRE_MAIL_URL at the mail sink it delivers to — ${context}`
+          `the server refused the answer of ${options.credentials.email} and asked again — ${context}`
         );
       }
       if (steps.length >= MAX_STEPS) {
@@ -146,6 +157,19 @@ export class Browser {
             remember: options.rememberConsent ?? true,
           };
           break;
+        case STEPS.emailCode:
+        case STEPS.newPassword: {
+          const { mailedCode } = options;
+          if (mailedCode === undefined) {
+            throw new Error(`the server asked a sign-in to sign up — ${context}`);
+          }
+          if (!pages.includes('sign-up')) pages.push('sign-up');
+          fields =
+            view.step === STEPS.emailCode
+              ? { otp: await mailedCode() }
+              : { new_password: options.credentials.password };
+          break;
+        }
         default:
           throw new Error(`expected the identifier, password or consent step — ${context}`);
       }

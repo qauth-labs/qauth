@@ -1,20 +1,16 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 /**
- * The verification mail, read from the Mailpit instance the target delivers
- * to over SMTP (`QAUTH_WIRE_MAIL_URL`).
- *
- * The server sends the link `…/auth/verify?token=<64 hex>`; the token is taken
- * from the mail's text or HTML, and the suite then verifies the account the
- * way a person does (`POST /auth/verify` with the token and the password).
+ * The codes the server mails, read from the Mailpit instance the target
+ * delivers to over SMTP (`QAUTH_WIRE_MAIL_URL`).
  */
 
-/** A verification token in the mail's link. */
-const TOKEN = /[?&]token=([0-9a-f]{64})\b/i;
+/** An eight-digit code on a line of its own, as the mail's plain text shows it. */
+const CODE = /^[ \t]*(\d{8})[ \t]*$/m;
 
-/** The token of a verification link in a mail's text, or undefined. */
-export function verificationTokenIn(text: string): string | undefined {
-  return TOKEN.exec(text)?.[1];
+/** The code in a mail's plain text, or undefined. */
+export function mailedCodeIn(text: string): string | undefined {
+  return CODE.exec(text.replaceAll('\r', ''))?.[1];
 }
 
 async function getJson(url: string): Promise<Record<string, unknown>> {
@@ -27,14 +23,15 @@ async function getJson(url: string): Promise<Record<string, unknown>> {
 }
 
 /**
- * Wait for a mail to `address` that carries a verification link, and return
- * its token. Registration sends the mail off the request path, so it may
- * arrive after the response.
+ * Wait for a mail to `address` that carries a code, and return the code. The
+ * server sends the mail off the request path, so it may arrive after the
+ * response. Use it for an address that is sent one code: it returns the code
+ * of the newest mail that has one.
  *
  * @param mailUrl Mailpit's HTTP address, e.g. `http://localhost:8025`
  * @throws when no such mail arrives within `timeoutMs`
  */
-export async function waitForVerificationToken(
+export async function waitForMailedCode(
   mailUrl: string,
   address: string,
   timeoutMs = 15_000
@@ -50,14 +47,12 @@ export async function waitForVerificationToken(
     for (const message of messages) {
       if (typeof message.ID !== 'string') continue;
       const full = await getJson(`${base}/api/v1/message/${encodeURIComponent(message.ID)}`);
-      const token = verificationTokenIn(
-        `${String(full['Text'] ?? '')}\n${String(full['HTML'] ?? '')}`
-      );
-      if (token) return token;
+      const code = mailedCodeIn(String(full['Text'] ?? ''));
+      if (code !== undefined) return code;
     }
     if (Date.now() > deadline) {
       throw new Error(
-        `no verification mail to ${address} reached ${base} within ${timeoutMs} ms ` +
+        `no mail with a code for ${address} reached ${base} within ${timeoutMs} ms ` +
           `(${messages.length} mail(s) to the address)`
       );
     }

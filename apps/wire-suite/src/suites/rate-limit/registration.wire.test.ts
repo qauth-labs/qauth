@@ -1,64 +1,45 @@
 import { describe, expect, it } from 'vitest';
 
-import { serverPath, wireConfig } from '../../config';
-import { createUser } from '../../fixtures/users';
+import { openSignUp } from '../../fixtures/sign-up';
+import { uniqueEmail } from '../../fixtures/users';
 import { expectProblem } from '../../helpers/error-shape';
-
-const { baseUrl } = wireConfig();
-const registerUrl = serverPath(baseUrl, '/auth/register');
+import { postAsPage, STEPS } from '../../helpers/interaction';
 
 /**
- * Highest registration limit this test will spend. CI raises the limits so the
- * rest of the suite is not throttled; this bounds how far, so the raise can
- * never quietly turn into "off".
+ * The most sign-ups one address may start in an hour, whatever the settings:
+ * each mails a code, and the server mails ten an hour for one address
+ * (ADR-017 Decision 5). `REGISTRATION_RATE_LIMIT` may refuse earlier.
  */
-const MAX_SPENDABLE_LIMIT = 1000;
-
-/** A body the schema rejects: counted by the limiter, never hashed or stored. */
-function invalidRegistration(): Promise<Response> {
-  return fetch(registerUrl, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: '{}',
-    redirect: 'manual',
-  });
-}
-
-function header(response: Response, name: string): number {
-  const value = response.headers.get(name);
-  expect(value, `${name} header on ${response.status}`).toMatch(/^\d+$/);
-  return Number(value);
-}
+const MOST_STARTS = 10;
 
 /**
  * Runs in the `wire-budget` project, after every other wire test
- * (`sequence.groupOrder` in vitest.wire.config.mts): it spends the registration
- * budget of the address the suite connects from, and anything that registered
- * a user after it would be refused for the rest of the window.
+ * (`sequence.groupOrder` in vitest.wire.config.mts): it spends the sign-up
+ * budget of the address the suite connects from, and any sign-up after it
+ * would be refused for the rest of the window.
  */
-describe('[POST /auth/register] the registration rate limit, with the limits raised for the run (RFC 6585 §4)', () => {
-  it('still answers 429 with Retry-After and a too_many_requests problem once the budget is spent', async () => {
-    // A real registration first: the users fixture works and is counted.
-    await createUser();
+describe('[POST /interaction/v1-rc.0/{interactionId}/answer] sign-ups from one address, with the limits raised for the run (RFC 6585 §4)', () => {
+  it('answers 429 with Retry-After and a too_many_requests problem once the budget is spent', async () => {
+    let started = 0;
+    for (;;) {
+      // A new browser and a new address each time: only the address the suite
+      // connects from is the same.
+      const { browser, origin, id, view } = await openSignUp();
+      expect(view.step).toBe(STEPS.identifier);
+      const response = await postAsPage(browser.jar, origin, id, 'answer', {
+        type: view.step,
+        csrf: view.csrf,
+        login_hint: uniqueEmail(),
+      });
 
-    const probe = await invalidRegistration();
-    expect(probe.status, 'an invalid body is refused by the schema, not the limiter').toBe(400);
-    await probe.body?.cancel();
-    const limit = header(probe, 'x-ratelimit-limit');
-    let remaining = header(probe, 'x-ratelimit-remaining');
-    expect(limit, `REGISTRATION_RATE_LIMIT is ${limit}`).toBeLessThanOrEqual(MAX_SPENDABLE_LIMIT);
-    expect(remaining).toBeLessThan(limit);
-
-    while (remaining > 0) {
-      const response = await invalidRegistration();
-      expect(response.status, `refused early with ${remaining} left`).toBe(400);
+      if (response.status !== 200) {
+        expect(response.headers.get('retry-after') ?? '').toMatch(/^[1-9]\d*$/);
+        await expectProblem(response, { status: 429, code: 'too_many_requests' });
+        return;
+      }
       await response.body?.cancel();
-      remaining = header(response, 'x-ratelimit-remaining');
+      started += 1;
+      expect(started, 'sign-ups started without a refusal').toBeLessThanOrEqual(MOST_STARTS);
     }
-
-    const refused = await invalidRegistration();
-    expect(refused.headers.get('retry-after') ?? '').toMatch(/^\d+$/);
-    // POST /auth/register is no OAuth protocol endpoint: it answers RFC 9457.
-    await expectProblem(refused, { status: 429, code: 'too_many_requests' });
   });
 });

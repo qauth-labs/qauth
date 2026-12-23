@@ -288,11 +288,25 @@ describe('[GET /oauth/authorize] OpenID Connect Prompt Create 1.0 §4.1 — a re
     expect(url.searchParams.has('code')).toBe(false);
   });
 
+  it('refuses prompt=create with unauthorized_client for a client the operator did not allow to register users, once discovery lists create (§4.1; RFC 6749 §4.1.2.1)', async (context) => {
+    const { body } = await getJsonObject(serverPath(baseUrl, '/.well-known/openid-configuration'));
+    const values = body['prompt_values_supported'];
+    if (!Array.isArray(values) || !values.includes('create')) context.skip();
+    const request = authorizationRequest({ prompt: 'create' });
+
+    const url = redirectResponse(await call('GET /oauth/authorize', { query: request.params }));
+
+    expect(url.searchParams.get('error')).toBe('unauthorized_client');
+    expect(url.searchParams.get('state')).toBe(request.state);
+    expect(url.searchParams.get('iss')).toBe(baseUrl);
+    expect(url.searchParams.has('code')).toBe(false);
+  });
+
   it('refuses prompt=create with invalid_request while discovery does not list create (§4.1, §4.2)', async (context) => {
     const { body } = await getJsonObject(serverPath(baseUrl, '/.well-known/openid-configuration'));
     const values = body['prompt_values_supported'];
-    // A deployment that allows sign-up lists `create`; its clients' own
-    // registration permission then decides, which this suite cannot set.
+    // A deployment that allows sign-up lists `create`; the client's own
+    // permission then decides, which the test above checks.
     if (Array.isArray(values) && values.includes('create')) context.skip();
     const request = authorizationRequest({ prompt: 'create' });
 

@@ -16,12 +16,15 @@ test that cites a registered spec section counts as evidence for that row.
   and no project may depend on it (`.oxlintrc.json`). A helper shared with the server could
   carry the same encoding bug on both sides and hide it.
 - **Configured only through the environment** (below). The suite refuses to start without
-  `QAUTH_WIRE_ALLOW_WRITES=1`, because it registers users and uses clients on the server it
+  `QAUTH_WIRE_ALLOW_WRITES=1`, because it signs users up and uses clients on the server it
   targets.
-- **Users come from `src/fixtures/users.ts` only.** Today that file calls `POST /auth/register`;
-  ADR-017 replaces registration with hosted sign-up, and then this one file changes. An account a
-  test signs in with comes from `createSignInAccount()`, which verifies the address through the
-  mail sink when `QAUTH_WIRE_MAIL_URL` is set (below).
+- **A run has one account, from hosted sign-up.** The global setup signs it up
+  (`src/fixtures/sign-up.ts`: `prompt=create`, the code from the mail sink, a new password), and a
+  test takes it from `signInAccount()` or `newBrowser()`. Do not sign up another one in a test: the
+  server mails at most ten codes an hour for one address the suite connects from
+  ([ADR-017](../../docs/adr/017-first-party-login.md) Decision 5), and no setting raises that. A test
+  that needs a state of its own takes a new browser or a new client, and one that needs the consent
+  step asks for it with `prompt=consent`.
 - **Clients come from `seed/clients.json` only.** The run provisions them with the operator seed
   command before the suite starts. The one exception is `suites/registration/`, which tests
   dynamic registration itself: it registers clients, and uses one only to show that the secret it
@@ -30,7 +33,7 @@ test that cites a registered spec section counts as evidence for that row.
   `describe` or `it` title carries each operation the test checks, written exactly as
   `apps/docs-site/public/openapi.json` lists it: `[POST /oauth/token]`, `[GET /a/{id}]`. A tag on a
   `describe` covers every test inside it, and a title may carry several. Tag only what the test
-  checks: a fixture that registers an account does not test registration, and the error-format
+  checks: a fixture that signs an account up does not test sign-up, and the error-format
   suite tags nothing, so each operation has its own home. `scripts/wire-coverage.mjs` reads the
   document and this suite's JSON report, and fails when a stable operation has no passing test
   that tags it, or a tag names no operation. CI runs it after the suite, in the
@@ -69,20 +72,20 @@ test that cites a registered spec section counts as evidence for that row.
   An operation tag is the exception: the joiner blanks `[METHOD /path]` out before it reads
   citations. Put the tag first, `describe('[POST /oauth/revoke] RFC 7009 §2 — …')`.
 - **`src/suites/rate-limit/**` runs last**, in its own Vitest project (`wire-budget`,
-  `sequence.groupOrder` in `vitest.wire.config.mts`). It spends the registration budget of the
-  address the suite connects from, which would refuse every registration after it.
+  `sequence.groupOrder` in `vitest.wire.config.mts`). It spends the sign-up budget of the
+  address the suite connects from, which would refuse every sign-up after it.
 
 ## Configuration
 
-| Variable                     | Required | Meaning                                                                                                                                                                                                                                                                                                                                                             |
-| ---------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `QAUTH_WIRE_ALLOW_WRITES`    | yes      | Must be exactly `1`. Confirms the server may be written to.                                                                                                                                                                                                                                                                                                         |
-| `QAUTH_BASE_URL`             | yes      | The server's issuer identifier, e.g. `http://localhost:3000`. Discovery must report it as is.                                                                                                                                                                                                                                                                       |
-| `QAUTH_ADMIN_URL`            | no       | Where admin operations go. Defaults to `QAUTH_BASE_URL`.                                                                                                                                                                                                                                                                                                            |
-| `QAUTH_WIRE_CLIENT_ID`       | yes      | The confidential client from `seed/clients.json`: `wire-confidential`.                                                                                                                                                                                                                                                                                              |
-| `QAUTH_WIRE_CLIENT_SECRET`   | yes      | Its secret, as the seed command printed it.                                                                                                                                                                                                                                                                                                                         |
-| `QAUTH_WIRE_SSF_TRANSMITTER` | no       | `1` when the target's realm runs the SSF transmitter; the metadata suite then checks the document, and that its `jwks_uri` holds the SET keys apart from the realm JWKS, instead of the `404` problem, and the error suite checks that `/ssf/stream` refuses a request without a receiver token with a `401` problem and a Bearer challenge.                        |
-| `QAUTH_WIRE_MAIL_URL`        | no       | The HTTP API of the Mailpit instance the target sends its mail to, e.g. `http://localhost:8025`. Every account the suite signs in is then verified first, as a person verifies it. Leave it unset only for a target that signs in unverified accounts (`REQUIRE_VERIFIED_ACCOUNT=false`): on a target with the default, every test that signs in fails and says so. |
+| Variable                     | Required | Meaning                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `QAUTH_WIRE_ALLOW_WRITES`    | yes      | Must be exactly `1`. Confirms the server may be written to.                                                                                                                                                                                                                                                                                  |
+| `QAUTH_BASE_URL`             | yes      | The server's issuer identifier, e.g. `http://localhost:3000`. Discovery must report it as is.                                                                                                                                                                                                                                                |
+| `QAUTH_ADMIN_URL`            | no       | Where admin operations go. Defaults to `QAUTH_BASE_URL`.                                                                                                                                                                                                                                                                                     |
+| `QAUTH_WIRE_CLIENT_ID`       | yes      | The confidential client from `seed/clients.json`: `wire-confidential`.                                                                                                                                                                                                                                                                       |
+| `QAUTH_WIRE_CLIENT_SECRET`   | yes      | Its secret, as the seed command printed it.                                                                                                                                                                                                                                                                                                  |
+| `QAUTH_WIRE_SSF_TRANSMITTER` | no       | `1` when the target's realm runs the SSF transmitter; the metadata suite then checks the document, and that its `jwks_uri` holds the SET keys apart from the realm JWKS, instead of the `404` problem, and the error suite checks that `/ssf/stream` refuses a request without a receiver token with a `401` problem and a Bearer challenge. |
+| `QAUTH_WIRE_MAIL_URL`        | no       | The HTTP API of the Mailpit instance the target sends its mail to, e.g. `http://localhost:8025`. The run's account is signed up with the code mailed there. Without it, every test that signs in fails and says so, and the rest still run.                                                                                                  |
 
 ## Run it locally
 
@@ -93,26 +96,20 @@ You need Docker and a workspace install (`pnpm install`).
    the signing keys unset: the first boot generates the realm's key set, as CI's run does. Then
    raise the rate limits
    for the run, as CI does — every request of the suite comes from one address, and the defaults
-   allow three registrations and five logins per window:
+   allow three sign-ups and five sign-ins per window:
 
    ```bash
    RATE_LIMIT_MAX=10000
    REGISTRATION_RATE_LIMIT=100
    LOGIN_RATE_LIMIT=100
    INTROSPECT_RATE_LIMIT=1000
-   VERIFICATION_RATE_LIMIT=100
-   # Optional: lets you run the suite again a minute later (see below).
-   REGISTRATION_RATE_WINDOW=60
    ```
 
-   The suite makes its accounts through `POST /auth/register`, which a realm's sign-up switch
-   closes (`ALLOW_SIGN_UP`, off by default), and signs them in through the Interaction API, and the
-   server signs in only verified accounts by default. Through Compose, open sign-up, let
-   unverified accounts sign in and leave `QAUTH_WIRE_MAIL_URL` unset:
+   The suite signs its account up on the hosted steps, so open the realm's sign-up switch, which is
+   off by default and is read at the server's first boot:
 
    ```bash
    ALLOW_SIGN_UP=true
-   REQUIRE_VERIFIED_ACCOUNT=false
    ```
 
    Compose forwards only the settings it lists, and `TOKEN_RATE_LIMIT`, `AUTHORIZE_RATE_LIMIT`,
@@ -120,14 +117,37 @@ You need Docker and a workspace install (`pnpm install`).
    run sends the token endpoint more than its default 30 requests a minute from one address, so
    some tests may answer `429`; run one area at a time
    (`pnpm nx run wire-suite:run -- src/suites/oauth/userinfo.wire.test.ts`), or start the image
-   with `docker run` and the rate limits of the `wire-suite` CI job. To keep the verified-account
-   default, send the server's mail over SMTP to Mailpit (`axllent/mailpit`) and give the suite its
-   HTTP API as `QAUTH_WIRE_MAIL_URL`.
+   with `docker run` and the rate limits of the `wire-suite` CI job.
+
+   The sign-up mails a code, so the server needs a mail sink. Put one beside it in a file of your own
+   outside the repository, e.g. `~/wire-mail.yml`, and add it to `COMPOSE_FILE` in `.env`
+   (`COMPOSE_FILE=docker-compose.yml:/home/you/wire-mail.yml`):
+
+   ```yaml
+   services:
+     auth-server:
+       environment:
+         EMAIL_PROVIDER: smtp
+         SMTP_HOST: mailpit
+         SMTP_PORT: '1025'
+         SMTP_SECURE: 'false'
+         SMTP_USER: wire-suite
+         SMTP_PASSWORD: wire-suite
+         SMTP_ALLOW_PLAINTEXT: 'true'
+         SMTP_ALLOWED_HOSTS: mailpit
+     mailpit:
+       image: axllent/mailpit:v1.27.11
+       environment:
+         MP_SMTP_AUTH_ACCEPT_ANY: '1'
+         MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+       ports: ['127.0.0.1:8025:8025']
+       networks: [qauth-network]
+   ```
 
 2. **Start it.** The migration runner runs before the server does.
 
    ```bash
-   docker compose up -d --build auth-server realm-origin
+   docker compose up -d --build auth-server realm-origin mailpit
    ```
 
    `realm-origin` is the proxy that publishes port 3000: it sends `/ui/` to the ceremony app and the
@@ -135,7 +155,7 @@ You need Docker and a workspace install (`pnpm install`).
    itself answers nothing under `/ui/`, so it fails through the proxy and passes in CI, which
    starts the auth server alone.
 
-3. **Seed the realm and the client.** The seed command provisions clients into an existing realm
+3. **Seed the realm and the clients.** The seed command provisions clients into an existing realm
    and prints each generated secret once. It runs from this checkout, against the port the compose
    Postgres publishes: the migration-runner image holds only the runner.
 
@@ -148,7 +168,7 @@ You need Docker and a workspace install (`pnpm install`).
      --manifest="$PWD/apps/wire-suite/seed/clients.json"
    ```
 
-   A second seed run skips the existing client and prints no secret; add `--rotate` after the
+   A second seed run skips the existing clients and prints no secret; add `--rotate` after the
    manifest argument to issue a new one.
 
 4. **Run the suite.**
@@ -158,8 +178,7 @@ You need Docker and a workspace install (`pnpm install`).
    export QAUTH_WIRE_CLIENT_ID=wire-confidential
    export QAUTH_WIRE_CLIENT_SECRET=<the secret the seed printed>
    export QAUTH_WIRE_ALLOW_WRITES=1
-   # Only for a target that sends its mail to Mailpit, as the CI job's does:
-   # export QAUTH_WIRE_MAIL_URL=http://localhost:8025
+   export QAUTH_WIRE_MAIL_URL=http://localhost:8025
 
    pnpm nx run wire-suite:run
    ```
@@ -178,9 +197,10 @@ You need Docker and a workspace install (`pnpm install`).
    pnpm wire-coverage
    ```
 
-**Running it again.** The rate-limit suite spends the registration budget, so a second run inside
-the same `REGISTRATION_RATE_WINDOW` fails at its first registration with a `429`. Wait out the
-window, or empty the local Redis: `docker compose exec redis redis-cli FLUSHALL`.
+**Running it again.** The rate-limit suite spends the ten codes an hour the server mails for one
+address, so a second run inside that hour cannot sign its account up: every test that signs in fails
+and names the `429`. Wait out the hour, or empty the local Redis:
+`docker compose exec redis redis-cli FLUSHALL`.
 
 ## The suite's own tests
 

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createPkcePair } from './pkce';
-import { authorizeInBrowser } from './qauth';
+import { authorizeInBrowser, createAccount, passwordLogin } from './qauth';
 
 /**
  * The sign-in against both kinds of server the upgrade test meets, imitated on
@@ -196,5 +196,138 @@ describe('authorizeInBrowser', () => {
       /password step again.*invalid_credentials/
     );
     expect(answers).toHaveLength(2);
+  });
+});
+
+const TOKEN = 'a3'.repeat(32);
+const CODE = '01234567';
+/** An unsigned JWT for the subject `user-1`; the test reads its claims only. */
+const DEVELOPER_TOKEN = `e30.${Buffer.from('{"sub":"user-1"}').toString('base64url')}.sig`;
+
+/** Mailpit's API, holding one mail with `text`. */
+function mailbox({ url }: Received, text: string): Reply | undefined {
+  if (url.pathname === '/api/v1/search') return json({ messages: [{ ID: 'm1' }] });
+  return url.pathname === '/api/v1/message/m1' ? json({ Text: text }) : undefined;
+}
+
+describe('an account and a developer token on a release with the /auth routes', () => {
+  /** The requests to the /auth routes, as `path` and body. */
+  function legacy(requests: [string, unknown][]) {
+    return (request: Received): Reply => {
+      const mail = mailbox(request, `http://localhost:3000/auth/verify?token=${TOKEN}`);
+      if (mail !== undefined) return mail;
+      requests.push([request.url.pathname, JSON.parse(request.body)]);
+      switch (request.url.pathname) {
+        case '/auth/register':
+          return json({}, undefined, 202);
+        case '/auth/verify':
+          return json({});
+        case '/auth/login':
+          return json({ access_token: DEVELOPER_TOKEN });
+        default:
+          return { status: 404 };
+      }
+    };
+  }
+
+  it('uses those routes, and the token of the mailed link', async () => {
+    const requests: [string, unknown][] = [];
+    const baseUrl = await start(legacy(requests));
+
+    await createAccount(baseUrl, baseUrl, 'a@example.com', PASSWORD);
+    expect(await passwordLogin(baseUrl, 'a@example.com', PASSWORD)).toEqual({
+      accessToken: DEVELOPER_TOKEN,
+      userId: 'user-1',
+    });
+
+    expect(requests).toEqual([
+      ['/auth/register', { email: 'a@example.com', password: PASSWORD }],
+      ['/auth/verify', { token: TOKEN, password: PASSWORD }],
+      ['/auth/login', { email: 'a@example.com', password: PASSWORD }],
+    ]);
+  });
+});
+
+describe('an account and a developer token on a server without the /auth routes', () => {
+  /** The hosted sign-up, the code flow and the token endpoint. */
+  function hosted(authorizations: URLSearchParams[], answers: unknown[], exchanges: string[]) {
+    const signIn = interactions(true);
+    return (request: Received): Reply => {
+      const { method, url, body } = request;
+      const mail = mailbox(request, `Enter this code:\n\n${CODE}\n`);
+      if (mail !== undefined) return mail;
+      const back = `?code=new&state=${authorizations.at(-1)?.get('state')}`;
+      if (url.pathname === '/oauth/authorize') authorizations.push(url.searchParams);
+      if (url.pathname === '/oauth/token') {
+        exchanges.push(body);
+        return json({ access_token: DEVELOPER_TOKEN });
+      }
+      if (method === 'POST' && url.pathname.endsWith('/answer')) {
+        const answer = JSON.parse(body) as Record<string, unknown>;
+        answers.push(answer);
+        const next = (name: string) =>
+          json({
+            result: 'step',
+            interaction: {
+              step: `urn:qauth:ia:${name}:v1-rc.0`,
+              csrf: `csrf-${name}`,
+              params: {},
+            },
+          });
+        if (authorizations.at(-1)?.get('prompt') === 'create') {
+          if ('login_hint' in answer) return next('email_code');
+          if (answer['otp'] === CODE) return next('new_password');
+        }
+        if ('decision' in answer) {
+          return json({
+            result: 'redirect',
+            location: `${authorizations.at(-1)?.get('redirect_uri')}${back}`,
+          });
+        }
+        if ('new_password' in answer) {
+          return json({
+            result: 'redirect',
+            location: `${url.origin}/ui/interaction/${CONSENT_ID}`,
+          });
+        }
+      }
+      return signIn(request);
+    };
+  }
+
+  it('signs up on the hosted steps, and gets the token through the code flow of the seeded client', async () => {
+    const authorizations: URLSearchParams[] = [];
+    const answers: unknown[] = [];
+    const exchanges: string[] = [];
+    const baseUrl = await start(hosted(authorizations, answers, exchanges));
+
+    await createAccount(baseUrl, baseUrl, 'a@example.com', PASSWORD);
+
+    expect(Object.fromEntries(authorizations[0])).toMatchObject({
+      client_id: 'upgrade-cli',
+      prompt: 'create',
+      code_challenge_method: 'S256',
+    });
+    expect(answers).toMatchObject([
+      { login_hint: 'a@example.com' },
+      { otp: CODE },
+      { new_password: PASSWORD },
+      { decision: 'allow' },
+    ]);
+    expect(exchanges).toEqual([]);
+
+    expect(await passwordLogin(baseUrl, 'a@example.com', PASSWORD)).toEqual({
+      accessToken: DEVELOPER_TOKEN,
+      userId: 'user-1',
+    });
+
+    expect(authorizations[1].get('resource')).toBe('urn:qauth:aud:developer:v1-rc.0');
+    expect(authorizations[1].get('prompt')).toBeNull();
+    expect(Object.fromEntries(new URLSearchParams(exchanges[0]))).toMatchObject({
+      grant_type: 'authorization_code',
+      code: 'new',
+      client_id: 'upgrade-cli',
+      resource: 'urn:qauth:aud:developer:v1-rc.0',
+    });
   });
 });

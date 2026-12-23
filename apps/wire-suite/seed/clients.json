@@ -17,6 +17,20 @@
       "post_logout_redirect_uris": ["http://127.0.0.1:9/wire-suite/signed-out"],
       "require_pkce": true,
       "token_endpoint_auth_method": "client_secret_basic"
+    },
+    {
+      "client_id": "wire-cli",
+      "name": "Wire suite command-line client",
+      "description": "Provisioned for the black-box wire suite (apps/wire-suite): signs the run's account up and gets its developer API token. Never seed this into a deployment that serves real users.",
+      "grant_types": ["authorization_code"],
+      "response_types": ["code"],
+      "scopes": ["openid", "qauth:developer:read", "qauth:developer:write"],
+      "audience": ["urn:qauth:aud:developer:v1-rc.0"],
+      "redirect_uris": ["http://127.0.0.1:9/wire-suite/cli-callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "none",
+      "management_api_access": true,
+      "hosted_flows": ["register"]
     }
   ]
 }
