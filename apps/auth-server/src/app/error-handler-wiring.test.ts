@@ -629,7 +629,7 @@ describe('assembled app — realm resolution by host (#486)', () => {
   it('refuses a browser route on an unknown host with no cookie', async () => {
     const res = await server.inject({
       method: 'GET',
-      url: '/ui/login',
+      url: '/oauth/authorize',
       headers: { host: 'unknown.example' },
     });
 

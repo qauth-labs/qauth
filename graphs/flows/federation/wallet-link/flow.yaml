@@ -25,10 +25,10 @@ summary: >-
   A signed-in person opens the link page, confirms with "Use a wallet on this device", and presents a credential. The
   wallet brings the browser back, and the return adds the credential to the account: a credential that was on this
   account already is renewed, and one that is on another account is refused and stays there. The tab that started says
-  how it ended and goes back to the account page.
+  how it ended and goes on to the page an account ceremony with no app ends on.
 
 scope:
-  shows: from opening the link page to the account page
+  shows: from opening the link page to the page the link ends on
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - 'the wallet: how it reads the request, asks the person and posts its response (OID4VP 1.0), and the intake of
@@ -48,7 +48,7 @@ context:
     say:
       'on': 'wallet federation is on, a verifier profile is selected and a credential type is set'
       notConfigured: 'wallet federation is on, but the realm has no verifier profile or no credential type'
-      'off': 'wallet federation is off, or the ceremony app does not draw the pages (INTERACTION_UI_ENABLED off)'
+      'off': 'wallet federation is off (WALLET_FEDERATION_ENABLED)'
   offerAtStart:
     values: [still, gone]
     initial: any
@@ -149,7 +149,8 @@ failures:
   recordingConflict: { from: eventStore, server: [server_error] }
   recordingRefusal: { from: eventStore, server: [server_error] }
 
-# The main story: a person links a credential no account holds, and the tab that started goes back to the account page.
+# The main story: a person links a credential no account holds, and the tab that started goes on to the
+# page that says they are done.
 main:
   given:
     offer: 'on'
@@ -169,7 +170,7 @@ initial: idle
 states:
   idle:
     title: Wait for a person who opens the link page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:251
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:248
     on:
       OPEN:
         target: checkingStart
@@ -179,8 +180,8 @@ states:
     title: Start the link for the browser's session
     description: >-
       A new account interaction at the wallet_link step, which holds the session's account and signs nobody in. It
-      finishes at the account page.
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:276
+      finishes at the page that says how it ended (core.account-end).
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:273
     always:
       - guard: notServed
         target: not_found.not_served
@@ -189,14 +190,14 @@ states:
       - guard: signedOut
         target: sign_in_started.no_session
         say: 'the browser signs in first'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:277
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:274
       - guard: notConfigured
         target: sayingUnavailable
         say: 'the realm takes no wallet credential: the page says so at once'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:287
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:281
       - target: confirming
         say: 'the wallet_link step'
-        source: apps/auth-server/src/app/routes/interaction-wallet.ts:288
+        source: apps/auth-server/src/app/routes/interaction-wallet.ts:282
 
   confirming:
     title: Ask the person to confirm the link
@@ -212,7 +213,7 @@ states:
         say: '"Use a wallet on this device"'
         source: apps/auth-server/src/app/helpers/wallet-interaction.ts:158
       CANCEL:
-        target: account_page.cancelled
+        target: account_finished.cancelled
         say: '"Cancel"'
       ABANDON:
         target: abandoned
@@ -273,7 +274,7 @@ states:
         target: confirming
         say: '"Start again"'
       CANCEL:
-        target: account_page.cancelled
+        target: account_finished.cancelled
         say: '"Cancel"'
       ABANDON:
         target: abandoned
@@ -286,7 +287,7 @@ states:
       it. The script asks GET /interaction/v1-rc.0/<id>/wallet-status, the only place it asks. A page that waits here
       never links anything (OID4VP 1.0 §14.2).
     by: human
-    source: apps/auth-server/src/app/helpers/wallet-steps.ts:192
+    source: apps/auth-server/src/app/helpers/wallet-steps.ts:190
     on:
       WALLET_RETURNS:
         target: checkingCode
@@ -307,7 +308,7 @@ states:
         say: '"Start again": the presentation ends, and a return that still comes is refused'
         source: apps/auth-server/src/app/helpers/wallet-interaction.ts:182
       CANCEL:
-        target: account_page.cancelled
+        target: account_finished.cancelled
         say: '"Cancel": the interaction ends, and a return that still comes is refused'
       ABANDON:
         target: abandoned
@@ -315,7 +316,7 @@ states:
 
   decidingReturn:
     title: Say how it stands without linking anything
-    source: apps/auth-server/src/app/helpers/wallet-login-flow.ts:562
+    source: apps/auth-server/src/app/helpers/wallet-login-flow.ts:560
     always:
       - guard: sessionEnded
         target: sayingExpired
@@ -529,7 +530,7 @@ states:
     source: apps/auth-server/src/app/helpers/wallet-steps.ts:116
     on:
       CONTINUE:
-        target: account_page.linked
+        target: account_finished.linked
         say: '"Continue"'
         source: apps/auth-server/src/app/helpers/wallet-interaction.ts:338
       ABANDON:
@@ -543,7 +544,7 @@ states:
     source: apps/auth-server/src/app/helpers/wallet-steps.ts:116
     on:
       CONTINUE:
-        target: account_page.conflict
+        target: account_finished.conflict
         say: '"Continue"'
         source: apps/auth-server/src/app/helpers/wallet-interaction.ts:338
       ABANDON:
@@ -585,18 +586,18 @@ states:
     source: apps/auth-server/src/app/helpers/wallet-steps.ts:116
     on:
       CONTINUE:
-        target: account_page.unavailable
+        target: account_finished.unavailable
         say: '"Continue"'
         source: apps/auth-server/src/app/helpers/wallet-interaction.ts:338
       ABANDON:
         target: abandoned
         say: 'the person leaves the page'
 
-  # Exits: back to the account page
+  # Exits: on to the page an account ceremony with no app ends on (core.account-end)
 
-  account_page.linked:
+  account_finished.linked:
     type: final
-    title: Go back to the account page with the credential linked
+    title: Go on to the closing page with the credential linked
     response:
       status: 200
       headers:
@@ -605,11 +606,13 @@ states:
         Cache-Control: no-store
       body:
         result: redirect
-        location: <issuer>/ui/account
+        location: >-
+          <issuer>/interaction/v1-rc.0/account/status?result=closed, or, in a realm that names its ceremony app's error
+          page, <issuer><that page>?code=account_finished&trace_id=<the request id>&result=closed
 
-  account_page.conflict:
+  account_finished.conflict:
     type: final
-    title: Go back to the account page with nothing changed after a conflict
+    title: Go on to the closing page with nothing changed after a conflict
     response:
       status: 200
       headers:
@@ -618,11 +621,13 @@ states:
         Cache-Control: no-store
       body:
         result: redirect
-        location: <issuer>/ui/account
+        location: >-
+          <issuer>/interaction/v1-rc.0/account/status?result=closed, or, in a realm that names its ceremony app's error
+          page, <issuer><that page>?code=account_finished&trace_id=<the request id>&result=closed
 
-  account_page.unavailable:
+  account_finished.unavailable:
     type: final
-    title: Go back to the account page where no wallet credential is taken
+    title: Go on to the closing page where no wallet credential is taken
     response:
       status: 200
       headers:
@@ -631,17 +636,21 @@ states:
         Cache-Control: no-store
       body:
         result: redirect
-        location: <issuer>/ui/account
+        location: >-
+          <issuer>/interaction/v1-rc.0/account/status?result=closed, or, in a realm that names its ceremony app's error
+          page, <issuer><that page>?code=account_finished&trace_id=<the request id>&result=closed
 
-  account_page.cancelled:
+  account_finished.cancelled:
     type: final
-    title: Go back to the account page when the person cancels
+    title: Go on to the page that says nothing was changed when the person cancels
     description: interaction.cancelled is recorded. Nothing on the account changes.
-    source: apps/auth-server/src/app/helpers/account-interaction.ts:384
+    source: apps/auth-server/src/app/helpers/account-interaction.ts:292
     response:
       status: 303
       headers:
-        Location: <issuer>/ui/account
+        Location: >-
+          <issuer>/interaction/v1-rc.0/account/status?result=cancelled, or, in a realm that names its ceremony app's error
+          page, <issuer><that page>?code=account_finished&trace_id=<the request id>&result=cancelled
         Set-Cookie: __Host-qauth_flow without the cancelled interaction
         Cache-Control: no-store
 
@@ -650,7 +659,7 @@ states:
   sign_in_started.no_session:
     type: final
     title: Start a sign-in that comes back to the link page
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:277
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:274
     response:
       status: 303
       headers:
@@ -675,7 +684,9 @@ states:
   interaction_expired.session_ended:
     type: final
     title: Refuse to start a presentation when the session the link is for has ended
-    description: The answer an ended interaction gets. The step stays, and its cancel leads to the account page.
+    description: >-
+      The answer an ended interaction gets. The step stays, and its cancel leads to the page that says nothing was
+      changed.
     source: apps/auth-server/src/app/helpers/wallet-interaction.ts:245
     response:
       status: 410
@@ -840,4 +851,4 @@ assertions:
   - id: no-link-without-the-capability
     never: "linked and offer != 'on'"
     say: 'Nothing is linked in a realm without wallet federation, a verifier profile and a credential type'
-    source: apps/auth-server/src/app/routes/interaction-wallet.ts:287
+    source: apps/auth-server/src/app/routes/interaction-wallet.ts:281

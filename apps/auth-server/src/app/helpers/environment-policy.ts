@@ -100,8 +100,7 @@ export type RateLimitTier = 'lenient' | 'strict';
  *
  * Security-relevant relaxations apply to `development` ONLY. `staging` keeps
  * production-grade security (`pkceRequired`, `refreshRotationRequired`,
- * `agentStepUpEnforced`, `t3SecurityEnforced`, https-only redirects, no static
- * keys) and relaxes only operational conveniences (rate limits, token lifespan).
+ * `agentStepUpEnforced`, https-only redirects, no static keys) and relaxes only operational conveniences (rate limits, token lifespan).
  */
 export interface EnvironmentPolicy {
   /** The effective environment (stricter of client vs realm ceiling). */
@@ -138,23 +137,6 @@ export interface EnvironmentPolicy {
   readonly openDynamicRegistration: boolean;
   /** Agent step-up before dangerous ops is enforced. True for `staging`/`production`. */
   readonly agentStepUpEnforced: boolean;
-  /**
-   * The client-scoped slice of the T3 hardening (#108/#109/#113) is enforced.
-   * True for `staging`/`production`; relaxed in `development`.
-   *
-   * NARROWER THAN THE NAME SUGGESTS, deliberately. The T3 controls proper —
-   * security headers, CSRF, secure cookies — are GLOBAL, with no client in
-   * scope, so they are unconditional and never read this flag: helmet is
-   * registered globally (`plugins/security-headers.ts`), the `/ui/login` and
-   * `/ui/consent` CSRF checks always run, and the session cookie's `Secure`
-   * attribute comes solely from `env.SESSION_COOKIE_SECURE`
-   * (`helpers/session-cookie.ts`). The one consumer of this flag is the consent
-   * screen (`routes/ui/consent.ts`), the rare browser surface that unambiguously
-   * carries a `client_id`: when false it serves a relaxed style CSP
-   * (`style-src 'self' 'unsafe-inline'`). Do not document this flag as gating
-   * the whole bundle.
-   */
-  readonly t3SecurityEnforced: boolean;
 }
 
 /**
@@ -179,7 +161,6 @@ export const ENVIRONMENT_PROFILES: Readonly<Record<Environment, EnvironmentPolic
       rateLimitTier: 'lenient',
       openDynamicRegistration: true,
       agentStepUpEnforced: false,
-      t3SecurityEnforced: false,
     }),
     staging: Object.freeze({
       environment: 'staging',
@@ -191,7 +172,6 @@ export const ENVIRONMENT_PROFILES: Readonly<Record<Environment, EnvironmentPolic
       rateLimitTier: 'lenient',
       openDynamicRegistration: false,
       agentStepUpEnforced: true,
-      t3SecurityEnforced: true,
     }),
     production: Object.freeze({
       environment: 'production',
@@ -203,7 +183,6 @@ export const ENVIRONMENT_PROFILES: Readonly<Record<Environment, EnvironmentPolic
       rateLimitTier: 'strict',
       openDynamicRegistration: false,
       agentStepUpEnforced: true,
-      t3SecurityEnforced: true,
     }),
   } satisfies Record<Environment, EnvironmentPolicy>
 );

@@ -44,7 +44,6 @@ import { webhooksPlugin } from '@qauth-labs/fastify-plugin-webhooks';
 import {
   AUTH_SERVER_KEYS,
   configurationDigest,
-  passkeyPostureWarnings,
   passwordPolicyWarnings,
   resolveStatusListTrustAnchorPems,
   resolveVerifierCertificateChainPems,
@@ -786,10 +785,6 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   for (const warning of passwordPolicyWarnings(env)) {
     fastify.log.warn({ variable: warning.variable }, warning.message);
   }
-  // Passkeys on with no hosted page to offer them (#655): logged, not refused.
-  for (const warning of passkeyPostureWarnings(env)) {
-    fastify.log.warn({ variable: warning.variable }, warning.message);
-  }
   // A SIGNING_ALGORITHM_MODE of before #1195 (ed25519, ed25519+ml-dsa-65),
   // or a hybrid mode without the hash-based set: accepted, and logged.
   for (const warning of signingModeWarnings(env)) {
@@ -1265,15 +1260,12 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // (#637) reads `users` and `realms`, which every login route that needs the
   // plugin reads anyway (the route manifest lists them). The notice goes
   // through the engine's mail, which reads the mail service when it sends:
-  // the plugin brings the email plugin with it (`service-roles.ts`). The hard
-  // action is armed while the hosted pages, where the owner's reset runs, are
-  // on (`serverHardActionArming`).
+  // the plugin brings the email plugin with it (`service-roles.ts`).
   if (plugins.has('failureLadder')) {
     fastify.decorate(
       'passwordAttempts',
       createServerPasswordAttempts(fastify, {
         notices: createEngineMailer(fastify).passwordDisabledNotices,
-        hostedPages: env.INTERACTION_UI_ENABLED === true,
       })
     );
   }
@@ -1356,7 +1348,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   await fastify.register(rateLimitPlugin);
 
   // Security headers (issue #113): every response — including the
-  // server-rendered login/consent pages and error responses — carries the CSP,
+  // server-rendered pages and error responses — carries the CSP,
   // HSTS, frame-options and related hardening headers.
   //
   // Unlike the rate limiter above, this position is NOT load-bearing (#365) —

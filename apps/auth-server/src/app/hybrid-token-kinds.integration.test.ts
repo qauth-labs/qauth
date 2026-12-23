@@ -16,6 +16,7 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, truncateDomainTables } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
@@ -29,23 +30,26 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  allowConsentScreen,
+  allowConsentStep,
+  answerInteractionStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
-  decodeHtmlEntities,
   decodeJwtClaims,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  type InteractionAnswerResult,
+  interactionIdOf,
+  leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { leavePageTarget } from '../testing/leave-page';
 import { sessionIdOfCookie } from '../testing/session-cookie-value';
 import { REDIS_KEYS } from './constants/redis-keys';
 
@@ -97,7 +101,8 @@ vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOrigina
 
 const ISSUER = 'https://auth.example.com';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
-const SAME_ORIGIN = { origin: ISSUER, 'sec-fetch-site': 'same-origin' };
+/** The Interaction API's step that asks whether to sign out. */
+const LOGOUT_CONFIRM = stepUrn('logout_confirm');
 const SESSION_COOKIE = '__Host-qauth_session';
 
 /** Public addresses the fixture DNS hands out; each is served by a local server. */
@@ -358,8 +363,8 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     expect(authorize.statusCode, authorize.body).toBe(302);
     let location = String(authorize.headers['location']);
     // An agent always gets the consent screen (ADR-015 Decision 11).
-    if (location.startsWith('/ui/consent?')) {
-      location = await allowConsentScreen(app(), cookie, location);
+    if (leadsToCeremonyPage(authorize)) {
+      location = await allowConsentStep(app(), cookie, authorize);
     }
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`authorize returned no code: ${location}`);
@@ -690,24 +695,6 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       return rows[0]?.revoked_reason ?? null;
     }
 
-    /** The confirm step the route drew: its form's action and hidden fields. */
-    function confirmFormOf(response: LightMyRequestResponse): {
-      action: string;
-      fields: Record<string, string>;
-    } {
-      expect(response.statusCode, response.body).toBe(200);
-      expect(response.headers['content-type']).toMatch(/^text\/html/);
-      expect(response.body).toContain('Sign out?');
-      const action = /<form method="post" action="([^"]+)"/.exec(response.body)?.[1];
-      if (action === undefined) throw new Error('the confirm page has no form');
-      const fields = Object.fromEntries(
-        [...response.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-          ([, name, value]) => [name, decodeHtmlEntities(value)]
-        )
-      );
-      return { action: decodeHtmlEntities(action), fields };
-    }
-
     /**
      * A hint that does not verify in full: the confirm step, the session
      * still live; an unregistered return URI still refused; and once the
@@ -726,17 +713,20 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         post_logout_redirect_uri: RETURN_URI,
         state: 'hint-state',
       });
-      const form = confirmFormOf(response);
-      expect(response.headers['location']).toBeUndefined();
+      const interactionId = interactionIdOf(response, 'the logout');
+      expect((await readInteractionStep(app(), interactionId)).step).toBe(LOGOUT_CONFIRM);
       expect(await revokedReason(sid)).toBeNull();
 
-      const answered = await app().inject({
-        method: 'POST',
-        url: form.action,
-        headers: { ...FORM, ...SAME_ORIGIN, cookie: jar.header() ?? '' },
-        payload: new URLSearchParams({ ...form.fields, decision: 'logout' }).toString(),
+      const answered = await answerInteractionStep(
+        app(),
+        { jar, interactionId },
+        { type: LOGOUT_CONFIRM, decision: 'logout' }
+      );
+      expect(answered.statusCode, answered.body).toBe(200);
+      expect(answered.json<InteractionAnswerResult>()).toEqual({
+        result: 'redirect',
+        location: `${RETURN_URI}?state=hint-state`,
       });
-      expect(leavePageTarget(answered)).toBe(`${RETURN_URI}?state=hint-state`);
       expect(await revokedReason(sid)).toBe('sign_out');
     }
 

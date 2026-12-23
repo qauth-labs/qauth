@@ -8,16 +8,15 @@ import { TermsLine } from '../sign-up/terms-line';
 import { WALLET_STEP } from '../wallet/steps';
 import { TryAnotherWay } from './another-way';
 import {
-  AddAccountForm,
   AnswerAlerts,
-  PathForm,
   SignInHeading,
   SignInNotice,
+  SignInPaths,
   signInVariant,
   StepError,
 } from './parts';
 import { SignInSlot } from './slots';
-import { offers, PASSWORD_RESET_STEP, REGISTER_STEP, SIGN_IN_STEP, UPSTREAM_STEP } from './steps';
+import { offers, UPSTREAM_STEP } from './steps';
 
 /**
  * A password manager fills the field with the account's name, and the browser
@@ -72,28 +71,7 @@ export function IdentifierScreen({ interactionId, interaction }: ScreenProps) {
         <SignInSlot name="upstream" interactionId={interactionId} interaction={interaction} />
       ) : null}
       <TryAnotherWay interactionId={interactionId} interaction={interaction} />
-      <div className="flex flex-col gap-1">
-        {offers(alternatives, PASSWORD_RESET_STEP) ? (
-          <PathForm
-            interactionId={interactionId}
-            interaction={interaction}
-            step={PASSWORD_RESET_STEP}
-          >
-            {t('ceremony.sign-in.password-reset')}
-          </PathForm>
-        ) : null}
-        {offers(alternatives, REGISTER_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={REGISTER_STEP}>
-            {t('ceremony.sign-in.register')}
-          </PathForm>
-        ) : null}
-        {offers(alternatives, SIGN_IN_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>
-            {t('ceremony.sign-in.sign-in')}
-          </PathForm>
-        ) : null}
-        <AddAccountForm interactionId={interactionId} interaction={interaction} />
-      </div>
+      <SignInPaths interactionId={interactionId} interaction={interaction} />
     </div>
   );
 }
@@ -101,7 +79,8 @@ export function IdentifierScreen({ interactionId, interaction }: ScreenProps) {
 /**
  * The identifier step's form: one field, the account's address, answering
  * `step`: the identifier step itself, or the address step a registration's
- * passkey-first offer has beside it (#655, `sign-up/passkey-offer-screen.tsx`).
+ * passkey-first offer (#655, `sign-up/passkey-offer-screen.tsx`) or a refused
+ * upstream sign-in (`upstream/upstream-screen.tsx`) has beside it.
  * `errorId` names the error the field is described by, when the step came
  * back with one.
  */

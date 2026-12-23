@@ -2,6 +2,7 @@ import { expect } from 'vitest';
 
 import { serverPath } from '../config';
 import { CookieJar, formBody, parseForms } from './browser';
+import { answerInteraction, interactionIdOf } from './interaction';
 import type { PkcePair } from './pkce';
 
 /**
@@ -169,15 +170,19 @@ export async function createClient(
 /** The code the authorization endpoint sent back to the client. */
 export interface AuthorizationResult {
   readonly code: string;
-  /** Whether the consent page was shown and allowed on the way. */
+  /** Whether the person was asked for consent, and allowed, on the way. */
   readonly consented: boolean;
 }
 
 /**
- * The authorization code flow with PKCE (RFC 7636), driven through the hosted
- * pages as a browser would: follow each redirect, sign in on the page with a
- * password field, allow on the page with a `decision=allow` button, and stop at
- * the client's redirect URI.
+ * The authorization code flow with PKCE (RFC 7636), driven as a browser would:
+ * follow each redirect, sign in, allow, and stop at the client's redirect URI.
+ *
+ * Where the server redirects decides how it is signed in to. A ceremony page
+ * (`/ui/interaction/<id>`) is answered through the Interaction API
+ * (`interaction.ts`). A release that renders its own pages is signed in to on
+ * the page with a password field, and allowed on the page with a
+ * `decision=allow` button.
  */
 export async function authorizeInBrowser(options: {
   readonly baseUrl: string;
@@ -226,7 +231,15 @@ export async function authorizeInBrowser(options: {
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
       expect(location, `${label} redirected without a Location`).toBeTruthy();
-      const next = new URL(location as string, url);
+      let next = new URL(location as string, url);
+      // Signing in and consenting may be two interactions, one after the other.
+      while (next.origin === new URL(url).origin && interactionIdOf(next) !== undefined) {
+        const outcome = await answerInteraction(jar, next, options);
+        trail.push(`interaction (${outcome.steps.join(', ')})`);
+        expect(trail.length, `the server keeps asking: ${trail.join(' → ')}`).toBeLessThan(15);
+        consented ||= outcome.steps.includes('consent');
+        next = outcome.location;
+      }
       if (next.href.startsWith(options.redirectUri)) {
         const error = next.searchParams.get('error');
         expect(

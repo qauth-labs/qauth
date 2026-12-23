@@ -27,6 +27,7 @@ kind: flow
 id: federation.upstream-link
 status: proposed
 domain: qauth
+ui: federation.upstream-link
 title: Link an upstream account to an existing account by signing in to it
 summary: >-
   An identity a provider proved and no account holds is offered to the person as a new account or as one they already
@@ -59,8 +60,8 @@ context:
     values: [allowed, ignored]
     initial: any
     say:
-      allowed: 'INTERACTION_UI_ENABLED is on, the client is operator-flagged first-party and the realm has the provider on'
-      ignored: 'any of them is not'
+      allowed: 'the client is operator-flagged first-party and the realm has the provider on'
+      ignored: 'either is not'
   arrival:
     values: [sameBrowser, otherBrowser]
     initial: any
@@ -86,8 +87,14 @@ context:
     say:
       offered: 'the realm allows sign-up and could verify a new account; the claims to keep fit the interaction'
       notOffered: >-
-        it does not, or the sign-in is the account page's (#844), which never registers: the choice shows only "I
+        it does not, or no app started the sign-in (#844) or it is for a set-up (#1108), which never register: the choice shows only "I
         already have an account"
+  atCreation:
+    values: [stillAllowed, refused]
+    initial: any
+    say:
+      stillAllowed: 'the realm still allows sign-up, still has the provider on and could verify the account'
+      refused: 'it does not any more, or the identity got an account meanwhile that it may not sign in to'
   answerFrom:
     values: [sameBrowser, otherBrowser]
     initial: any
@@ -134,6 +141,7 @@ context:
       takenMeanwhile: 'another account took the identity while the person signed in'
       providerHeld: 'the account already holds an identity of the provider'
       accountGone: 'the account was deleted or disabled while the person signed in'
+  accountCreated: { values: [false, true], initial: false }
   signedIn: { values: [false, true], initial: false }
   linked: { values: [false, true], initial: false }
 
@@ -144,18 +152,21 @@ guards:
   checkFailed: "completion == 'failed'"
   identityHeld: "holder == 'otherAccount'"
   newAccountNotOffered: "newAccount == 'notOffered'"
+  creationRefused: "atCreation == 'refused'"
   answeredElsewhere: "answerFrom == 'otherBrowser'"
   signInRefused: "signInOutcome == 'refused'"
   unknownIdentity: "signInWay == 'heldProvider' and heldBy == 'nobody'"
   errorPageNamed: "errorPage == 'named'"
 
 effects:
+  createAccount: { set: { accountCreated: true } }
   signIn: { set: { signedIn: true } }
   link: { set: { linked: true } }
 
 failures:
   startingProvider: { from: upstreamSignIn, unavailable: [upstream_unavailable] }
   lookingUpHolder: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
+  creatingAccount: { from: accountStore, server: [server_error] }
   startingSignIn: { from: signInEngine, unavailable: [unavailable] }
   linking: { from: upstreamLinkStore, server: [server_error] }
 
@@ -169,6 +180,7 @@ main:
     completion: identity
     holder: nobody
     newAccount: offered
+    atCreation: stillAllowed
     answerFrom: sameBrowser
     firstStep: shown
     signInWay: ownFactors
@@ -181,7 +193,7 @@ initial: idle
 states:
   idle:
     title: Wait for an identity no account holds, or a request to link one
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1139
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1051
     on:
       UNKNOWN_IDENTITY:
         guard: "entry == 'firstSignIn' and arrival == 'sameBrowser' and completion == 'identity' and holder == 'nobody'"
@@ -189,37 +201,36 @@ states:
         say: >-
           the provider's callback on the ceremony page proved an identity no account holds: the interaction moves to
           the upstream_link step, keeping the identity and, when a new account is offered, the claims for it
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1139
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1051
       LINK_REQUEST:
         guard: "entry == 'qauthLink'"
         target: checkingLinkRequest
         say: 'an authorization request names the provider with qauth_link'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:175
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:233
 
   checkingLinkRequest:
     title: Decide whether the request may link an account
     description: >-
-      Only an operator-flagged first-party client (ADR-017 Decision 2), as the account console is, with the interaction
-      UI on, where the sign-in to the account runs in the same interaction, and a provider the realm has on, hidden or
+      Only an operator-flagged first-party client (ADR-017 Decision 2), as the account console is, and a provider the realm has on, hidden or
       not. Otherwise the parameter is ignored and the request goes on as one without it.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:239
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:290
     always:
       - guard: linkNotAllowed
         target: link_ignored.authorization_request
         say: 'qauth_link is ignored'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:244
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:296
       - target: startingProvider
         say: >-
           the request is decided as one with no session, whatever session the browser holds: its interaction starts
           with a link requested for the provider
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:205
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:234
 
   startingProvider:
     title: Start the provider for the requested link
     description: >-
       federation.upstream-sign-in from resolvingProvider to atProvider. The start refuses an interaction whose link
       names another provider, or is no longer requested.
-    source: apps/auth-server/src/app/routes/ui/upstream.ts:181
+    source: apps/auth-server/src/app/routes/interaction-upstream.ts:111
     invoke: { external: upstreamSignIn }
     on:
       DONE:
@@ -228,7 +239,7 @@ states:
       FAIL.unavailable:
         target: bad_request.upstream_unavailable
         say: "the provider is off, its method cannot start, or the interaction's link names another provider"
-        source: apps/auth-server/src/app/routes/ui/upstream.ts:188
+        source: apps/auth-server/src/app/routes/interaction-upstream.ts:115
 
   atProvider:
     title: Wait while the person is at the provider
@@ -246,30 +257,30 @@ states:
     description: >-
       As federation.upstream-sign-in's checkingPending: a callback in another browser spends nothing, and the pending
       sign-in stays for its own browser.
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1036
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:886
     always:
       - guard: notTheStartingBrowser and errorPageNamed
         target: error_page.transaction_mismatch
         say: "no pending sign-in for this browser, in a realm that names its ceremony app's error page (#1106)"
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:899
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:835
       - guard: notTheStartingBrowser
         target: bad_request.transaction_mismatch
         say: 'no pending sign-in for this browser'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1037
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:836
       - guard: personDeclined
         target: step_continues.provider_declined
         say: 'the person cancelled at the provider, or it answered an error'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1041
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:962
       - guard: checkFailed
         target: step_continues.provider_error
         say: "the provider's answer failed a check: the ceremony page says the provider failed (#1106)"
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1051
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:972
       - target: lookingUpHolder
         say: 'an identity'
 
   lookingUpHolder:
     title: Look the identity's holder up by (realm, provider type, sub) alone
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:561
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:511
     invoke: { action: UserCredential.findByRealmProviderSub }
     on:
       DONE:
@@ -281,31 +292,35 @@ states:
 
   checkingHolder:
     title: Refuse an identity another account holds before anyone signs in
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1099
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1015
     always:
       - guard: identityHeld
         target: link_refused.held_at_callback
         say: 'an account holds the identity already: it stays with that account'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1109
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1021
       - target: startingSignIn
         say: 'a free identity: the sign-in to the account starts'
 
   choosing:
     title: Ask whether the identity starts a new account or joins an existing one
     description: >-
-      The upstream_link step, at GET /ui/upstream-link/<interaction id>: the provider's name, "I already have an
+      The upstream_link step, on the interaction's ceremony page: the provider's name, "I already have an
       account", and "Create a new account" when one is offered. No email address and no other claim of the provider
       is shown, not even as a hint, and none is matched against the realm's accounts.
     by: human
-    source: apps/auth-server/src/app/routes/ui/upstream.ts:248
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:338
     on:
       LINK:
         target: checkingAnswer
         say: '"I already have an account"'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:780
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:716
       CREATE:
         target: checkingCreate
         say: '"Create a new account"'
+      CANCEL:
+        target: cancelled
+        say: 'the person cancels the sign-in'
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1638
       ABANDON:
         target: abandoned
         say: 'the person leaves the page'
@@ -315,7 +330,7 @@ states:
     description: >-
       The Interaction API checks the origin, the flow cookie and the step's CSRF value on every answer; another
       browser holds no flow cookie of the interaction.
-    source: apps/auth-server/src/app/helpers/interaction.ts:640
+    source: apps/auth-server/src/app/helpers/interaction.ts:797
     always:
       - guard: answeredElsewhere
         target: interaction_expired.other_browser
@@ -325,17 +340,43 @@ states:
 
   checkingCreate:
     title: Create the account only when the step offered it
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:788
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:724
     always:
       - guard: newAccountNotOffered
         target: invalid_answer.no_new_account
         say: 'the step offered no new account'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:788
-      - target: account_created.upstream_sign_in
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:724
+      - guard: answeredElsewhere
+        target: interaction_expired.other_browser
+        say: 'another browser answered'
+      - guard: creationRefused
+        target: interaction_expired.no_new_account
         say: >-
-          the account is created from the identity and the kept claims, and the upstream sign-in goes on as
-          federation.upstream-sign-in's completingStep
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:796
+          the realm's sign-up switch, the provider or the address changed since the step: read again before anything is
+          written
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:743
+      - target: creatingAccount
+        say: 'the step offered it, and the realm still allows it'
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:735
+
+  creatingAccount:
+    title: Create the user, the credential and the attributes in one transaction
+    description: >-
+      The credential holds the provider type (oidc_<alias> for a generic OpenID Connect provider), the sub, the issuer
+      (the ID token's iss) and whether the account counts as verified: yes, unless the provider's verified switch is
+      off. Each claim the interaction kept becomes an attribute whose source is the provider type; the email attribute
+      is verified only when the provider said so and the switch is on. user.registered (method upstream) commits with
+      them. An answer that loses the race to create the same identity reads the account the other created.
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:594
+    invoke: { external: accountStore }
+    on:
+      DONE:
+        target: account_created.upstream_sign_in
+        effect: [createAccount]
+        say: "a new account; the upstream sign-in goes on as federation.upstream-sign-in's completingStep"
+      FAIL.server:
+        target: server_error.store
+        say: 'the database fails; nothing of the account is written'
 
   startingSignIn:
     title: Start a fresh sign-in to the account in the same interaction
@@ -344,7 +385,7 @@ states:
       notwithstanding), lists the realm's upstream providers but the one being linked beside its first step
       (RoundContext.withheldUpstream, #1080), and that the realm's MFA policy governs. The interaction holds the
       identity as signing_in; its step views name the provider (upstreamLink), never an address.
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:416
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:358
     invoke: { external: signInEngine }
     on:
       DONE:
@@ -356,21 +397,21 @@ states:
 
   checkingFirstStep:
     title: Go on only to a step the ceremony page shows
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:439
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:381
     always:
       - guard: "firstStep == 'none' and entry == 'qauthLink'"
         target: step_continues.unknown_identity
         say: >-
           no first step, at the callback: user.sign_in_failed with the reason step_not_available, and the upstream
           step refused with unknown_identity (#1106)
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:446
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:388
       - guard: "firstStep == 'none'"
         target: interaction_expired.step_not_available
         say: 'no first step, at the choice: user.sign_in_failed with the reason step_not_available'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:826
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:761
       - target: signingIn
         say: 'the first step of the sign-in: the ceremony page shows it'
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:447
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:389
 
   failingSignInStart:
     title: Answer a store that cannot start the sign-in
@@ -380,7 +421,7 @@ states:
         say: >-
           at the callback: user.sign_in_failed with the reason unavailable, and the upstream step refused with
           service_unavailable (#1106)
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1252
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1143
       - target: temporarily_unavailable.engine
         say: "at the choice: the Interaction API's answer"
 
@@ -391,7 +432,7 @@ states:
       realm, picked beside the first step (#1080), whose start and callback are federation.upstream-sign-in's. A
       session the browser already holds is not asked for and counts for nothing.
     by: human
-    source: apps/auth-server/src/app/routes/interaction-api.ts:707
+    source: apps/auth-server/src/app/routes/interaction-api.ts:890
     on:
       SIGNED_IN:
         guard: "signInWay == 'ownFactors'"
@@ -401,7 +442,7 @@ states:
         guard: "signInWay == 'heldProvider'"
         target: checkingProviderProof
         say: "the provider picked on the first step sends the interaction's browser back to its callback"
-        source: apps/auth-server/src/app/helpers/interaction-engines.ts:533
+        source: apps/auth-server/src/app/helpers/interaction-engines.ts:526
       ABANDON:
         target: abandoned
         say: 'the person gives up, or the interaction expires'
@@ -412,23 +453,23 @@ states:
       The callback, past federation.upstream-sign-in's checks of the pending sign-in and the method's completion: the
       identity is looked up by (realm, provider type, sub) alone. While the interaction holds an identity to link, a
       callback never creates an account and never offers a new link; the provider being linked is refused.
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1087
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1003
     always:
       - guard: unknownIdentity
         target: step_continues.unknown_identity
         say: >-
           no account holds the identity: it signs in to nothing and creates nothing, and the ceremony page says so
           (#1106)
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1098
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1014
       - target: checkingSignIn
         say: >-
           the account that holds it is proved; the passkey it holds and the second factor the MFA policy asks for come
           first (ADR-017 Decision 4), and the sign-in finishes at the callback or at the last step's answer
-        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1187
+        source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1086
 
   checkingSignIn:
     title: Link only after a sign-in that succeeded in the interaction's own browser
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1122
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1563
     always:
       - guard: answeredElsewhere
         target: interaction_expired.other_browser
@@ -439,7 +480,7 @@ states:
       - target: linking
         effect: [signIn]
         say: 'the sign-in finished: the account it proved is the one the identity joins'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1150
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1578
 
   linking:
     title: Link the identity under the account's row lock
@@ -449,7 +490,7 @@ states:
       user.upstream_linked. A refusal is recorded as user.upstream_link_failed. The owner is mailed at the account's
       password address after the commit; an account with none has its security log. The Interaction API runs it at
       the last step's answer, the provider's callback when its proof finished the sign-in.
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:118
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:120
     invoke: { external: upstreamLinkStore }
     on:
       DONE:
@@ -461,24 +502,24 @@ states:
 
   decidingLink:
     title: Go on as the link's transaction answered
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1157
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1586
     always:
       - guard: "linkCheck == 'takenMeanwhile'"
         target: link_refused.already_linked
         say: 'another account took the identity meanwhile, or won the race for its unique index'
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:137
+        source: apps/auth-server/src/app/helpers/upstream-links.ts:139
       - guard: "linkCheck == 'providerHeld'"
         target: link_refused.provider_linked
         say: 'the account already holds an identity of the provider'
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:144
+        source: apps/auth-server/src/app/helpers/upstream-links.ts:146
       - guard: "linkCheck == 'accountGone'"
         target: link_refused.account_unavailable
         say: 'the account was deleted or disabled meanwhile'
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:125
+        source: apps/auth-server/src/app/helpers/upstream-links.ts:127
       - target: linked
         effect: [link]
         say: 'the credential and user.upstream_linked are committed, and the notice is sent'
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:145
+        source: apps/auth-server/src/app/helpers/upstream-links.ts:147
 
   # Exits: success
 
@@ -500,7 +541,7 @@ states:
 
   account_created.upstream_sign_in:
     type: final
-    title: Create a new account, and go on with its upstream sign-in
+    title: Go on with the new account's upstream sign-in
     description: >-
       user.registered is recorded. The sign-in goes on as federation.upstream-sign-in's decidingRound: the code, or the
       ceremony page for a further step such as a code to verify the address.
@@ -541,7 +582,7 @@ states:
       An answer to the step is refused with invalid_answer; its cancel ends the authorization request with
       access_denied.
     redirect: never
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1116
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1028
     response:
       status: 303
       headers:
@@ -556,11 +597,11 @@ states:
       person is signed in to it; nothing goes to the client. The sign-in finished the interaction, so the refusal is
       the first step of the request's next interaction, of the same absolute expiry: the upstream_link step with the
       reason as its error, the provider in its params and create false (#1081). An answer to it is refused with
-      invalid_answer; its cancel ends the authorization request with access_denied, or goes back to the account page
-      for an account page's link. The same at the Interaction API's last answer, at the provider's callback whose
-      proof finished the sign-in (#1080), and at the account page's finish.
+      invalid_answer; its cancel ends the authorization request with access_denied, or, for a
+      sign-in no app started, on the page that says nothing was changed (core.account-end). The same at the
+      Interaction API's last answer, and at the provider's callback whose proof finished the sign-in (#1080).
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1162
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1590
     response:
       status: 303
       headers:
@@ -603,7 +644,7 @@ states:
       provider_declined or provider_error where the step offers one, and a sign-in from there finishes as any other,
       with no identity to attach.
     redirect: never
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1041
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:962
     response:
       status: 303
       headers:
@@ -659,7 +700,7 @@ states:
       first step, its upstream step current and refused with unknown_identity, the provider in its params and the
       callback's trace id (#1106): the person may sign in another way.
     redirect: never
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1098
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1014
     response:
       status: 303
       headers:
@@ -686,12 +727,30 @@ states:
       user.sign_in_failed is recorded with the reason transaction_mismatch. Nothing is linked; the ceremony app shows
       its page, and the auth server renders none.
     redirect: never
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:899
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:835
     response:
       status: 303
       headers:
         Location: "<issuer><the realm's ceremonyApp.errorPage>?code=interaction_expired&trace_id=<the request id>"
         Cache-Control: no-store
+
+  # Exits: the person cancelled
+
+  cancelled:
+    type: final
+    title: Tell the client the person cancelled
+    description: >-
+      The identity the interaction held goes with it: no account is created and nothing is linked. A sign-in no app
+      started ends instead on the page that says nothing was changed (core.account-end).
+    redirect: error
+    code: access_denied
+    source: apps/auth-server/src/app/helpers/interaction-redirect.ts:24
+    response:
+      status: '303 for a form post; 200 for a JSON cancel'
+      headers:
+        Location: 'for a form post, redirect_uri with error=access_denied, state when the request had one, and iss'
+        Set-Cookie: "__Host-qauth_flow without the cancelled interaction's secret"
+      body: 'for a JSON cancel, { result: redirect, location: the same URL }'
 
   # Exits: refused answers
 
@@ -711,6 +770,18 @@ states:
     response:
       status: 400
       body: "the Interaction API's invalid_answer answer"
+
+  interaction_expired.no_new_account:
+    type: final
+    title: Refuse a new account the realm no longer allows
+    description: >-
+      user.sign_in_failed is recorded with the reason sign_up_disabled, verification_unavailable, upstream_unavailable
+      or the refusal of the account found meanwhile. No account is created.
+    redirect: never
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:761
+    response:
+      status: 410
+      body: "the Interaction API's interaction_expired answer"
 
   server_error.store:
     type: final
@@ -749,15 +820,24 @@ assertions:
   - id: no-link-without-a-sign-in
     never: 'linked and not signedIn'
     say: 'An identity joins an account only after a sign-in to that account, in the same interaction'
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:229
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:231
+  - id: no-account-the-realm-does-not-allow
+    never: 'accountCreated and (newAccountNotOffered or creationRefused)'
+    say: >-
+      An unknown identity creates an account only where the step offered one and the realm still allows it: sign-up is
+      on, and QAuth can verify the address where the provider does not vouch for it
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:560
+  - id: no-account-from-another-browser
+    never: 'accountCreated and answeredElsewhere'
+    say: "Only the interaction's own browser creates an account"
   - id: no-link-in-another-browser
     never: 'linked and (notTheStartingBrowser or answeredElsewhere)'
     say: "Neither the provider's answer nor the sign-in from another browser links anything"
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1036
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:886
   - id: no-sign-in-by-an-identity-no-account-holds
     never: '(signedIn or linked) and unknownIdentity'
     say: "Another provider's identity that no account holds signs in to nothing and links nothing (#1080)"
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1098
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1014
   - id: a-refused-step-links-nothing
     never: >-
       (linked or signedIn) and state in ['step_continues.provider_declined', 'step_continues.provider_error',
@@ -774,8 +854,8 @@ assertions:
   - id: a-held-identity-stays-with-its-holder
     never: 'linked and identityHeld'
     say: 'An identity another account holds is never moved to this one'
-    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1109
+    source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1021
   - id: no-link-to-an-account-that-cannot-take-it
     never: "linked and linkCheck != 'free'"
     say: 'A link checks again, under the lock, that the identity is free and the account can take it'
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:118
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:120

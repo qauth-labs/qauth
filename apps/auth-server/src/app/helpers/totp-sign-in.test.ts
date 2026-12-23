@@ -48,7 +48,6 @@ describe('the server TOTPs (#653)', () => {
     >
   >;
   let logError: ReturnType<typeof vi.fn>;
-  let hostedPages: boolean;
 
   beforeEach(() => {
     signer = {
@@ -69,7 +68,6 @@ describe('the server TOTPs (#653)', () => {
     recoveryStatus = vi.fn(async () => ({ issued: true, unused: 0, confirmed: true }));
     resetAccount = vi.fn(async () => undefined);
     logError = vi.fn();
-    hostedPages = true;
   });
 
   const fastify = () =>
@@ -89,7 +87,6 @@ describe('the server TOTPs (#653)', () => {
       realmOf: async () => REALM,
       recoveryCodes: { status: recoveryStatus },
       ladder: { resetAccount },
-      hostedPages,
       passkeys,
       requestOf: () => REQUEST,
     });
@@ -185,7 +182,6 @@ describe('the server TOTPs (#653)', () => {
         realmOf: async () => REALM,
         recoveryCodes: { status: recoveryStatus },
         ladder: { resetAccount },
-        hostedPages,
         passkeys: false,
         requestOf: () => REQUEST,
         nameNewBinding,
@@ -233,13 +229,7 @@ describe('the server TOTPs (#653)', () => {
     });
   });
 
-  it('disables nothing with the hosted pages off, nor without another way in', async () => {
-    hostedPages = false;
-    recoveryStatus.mockResolvedValue({ issued: true, unused: 3, confirmed: true });
-    await reachCeiling();
-    expect(recoveryStatus).not.toHaveBeenCalled();
-
-    hostedPages = true;
+  it('disables nothing without another way in', async () => {
     // A set nobody confirmed was never seen for sure: it is no way back.
     recoveryStatus.mockResolvedValue({ issued: true, unused: 10, confirmed: false });
     await reachCeiling();

@@ -15,8 +15,7 @@ import { emitUserEvent, type EventTransaction, type UserEventOptions } from './u
 
 /**
  * THE REMOVAL OF A CREDENTIAL FROM AN ACCOUNT, whoever removes it (#1108,
- * #1109, #670, #1323): the account's owner on the hosted account page or
- * through the account API, or an admin through the admin API. One rule set,
+ * #1109, #670, #1323): the account's owner through the account API, or an admin through the admin API. One rule set,
  * written once; each caller brings where it reads and writes the account's
  * credentials (a {@link CredentialRemovalStore}) and which refusals hold for
  * it.

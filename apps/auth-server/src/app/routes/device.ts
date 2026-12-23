@@ -101,8 +101,6 @@ export default async function (fastify: FastifyInstance) {
         // starts the code entry once it finishes.
         const userCode = typed === undefined ? null : normalizeUserCode(typed);
         location = await ceremonies.start(request, reply, {
-          intent: 'sign_in',
-          returnTo: '/ui/account',
           device: userCode === null ? {} : { userCode },
         });
       } else {

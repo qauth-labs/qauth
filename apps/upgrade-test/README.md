@@ -18,8 +18,8 @@ CI runs it as the `upgrade-test` job of the `Upgrade test` workflow, once per re
 1. a developer and an end user register and verify their address with the token from the
    verification mail;
 2. the developer creates two confidential clients through `POST /api/clients`;
-3. the end user runs the authorization code flow with PKCE through the hosted sign-in and consent
-   pages and allows the client for good;
+3. the end user runs the authorization code flow with PKCE, signs in and allows the client for
+   good;
 4. the code is exchanged for an access token, an ID token and a refresh token;
 5. the second client is marked `development` in the database (the operator step static API keys
    need: no release offers it over HTTP), and the developer mints an API key for it.
@@ -30,7 +30,8 @@ The results go to the state file (`QAUTH_UPGRADE_STATE`), mode `0600`, never upl
 
 - the old access token introspects as active, with its subject, client and expiry, until it expires;
 - both old passwords sign in;
-- the consent is listed, and the hosted sign-in no longer asks for it;
+- the consent is listed, and a sign-in no longer asks for it;
+- the old sign-in page answers `404` (see below);
 - the API key is listed, and its plaintext verifies against the stored argon2id hash. No release
   has a route that authenticates with an API key, so this reads the `api_keys` row the server's
   `authenticateApiKey` reads;
@@ -44,6 +45,16 @@ database.
 
 The checks use only what every baseline answers. Where releases differ, the helper accepts each
 answer. Registration answers `202` with no user, so the user id comes from the login token.
+
+**Signing in** follows where the authorization endpoint redirects (`helpers/qauth.ts`): a release that
+renders its own pages is signed in to through their HTML forms, and one that sends the browser to a
+ceremony page (`/ui/interaction/<id>`, #709) through the Interaction API, as that page does it. The
+test starts no ceremony app.
+
+A sign-in that is under way while the server is upgraded from a release with its own pages does not
+survive it: those pages and their pending requests are gone, so the browser gets a `404` at its next
+step and the person starts again from the app. Nothing stored is lost: sessions, consents and tokens
+carry over.
 
 Baselines are releases, never release candidates: an operator upgrades from a release.
 

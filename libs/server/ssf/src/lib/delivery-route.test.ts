@@ -343,7 +343,7 @@ describe('the SETs of mapped event types (#540)', () => {
     }),
     // The owner's password reset (#642), from the client the sign-in was for.
     [userPasswordReset.type]: event(userPasswordReset.type, { client: { id: 'notes-app' } }),
-    // A person's own password change on the hosted account page (#844): no client.
+    // A person's own password change (#844), with no client named.
     [userPasswordChanged.type]: event(userPasswordChanged.type),
     // A passkey or authenticator app bound or removed (#1064), with the kind
     // of authenticator the CAEP credential_type names.

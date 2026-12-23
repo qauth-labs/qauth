@@ -1,0 +1,23 @@
+{
+  "page": "ceremony-app/start",
+  "description": "Sign in with an upstream identity provider for the first time, with JavaScript off (#639, #670): a provider's button leads to the question whether the person has an account, and \"I already have an account\" to the sign-in that links the provider to it.",
+  "steps": [
+    { "goto": "/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0" },
+    { "submit": "Sign in with Example Corp" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0",
+        "heading": "Is this your first time here?",
+        "text": "Example Corp signed you in, but no account here is linked to that Example Corp account yet."
+      }
+    },
+    { "submit": "I already have an account" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dXBzdHJlYW0tbGlua2luZy1zaWduLWluLS0tLS0tLS0",
+        "heading": "Sign in",
+        "text": "Sign in to your account here to link Example Corp to it."
+      }
+    }
+  ]
+}

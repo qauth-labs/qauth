@@ -571,7 +571,7 @@ export interface SessionService {
   /**
    * One page of a user's live sessions in the realm, most recently used
    * first (`lastSeenAt`, then `sid`): where the person is signed in now, as
-   * the account API and the hosted account page list it (#1110). Every item
+   * the account API lists it (#1110). Every item
    * is `live`, judged at the call; never another realm's. A session used
    * between two pages moves up, so a later page may leave it out. Its cursors
    * are its own: one of {@link listForUser} is refused. Throws as

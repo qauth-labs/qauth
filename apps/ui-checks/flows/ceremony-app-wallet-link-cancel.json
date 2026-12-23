@@ -1,0 +1,9 @@
+{
+  "page": "ceremony-app/wallet-link",
+  "description": "Give up linking a wallet, with JavaScript off (#620, #709): with no app to go back to, the sign-in ends on the page that says nothing was changed.",
+  "steps": [
+    { "goto": "/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0" },
+    { "submit": "Cancel" },
+    { "expect": { "url": "/ui/error", "heading": "Nothing was changed" } }
+  ]
+}

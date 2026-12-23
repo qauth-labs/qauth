@@ -1,9 +1,9 @@
 /**
- * Just enough of a browser to sign in through QAuth's hosted pages and to
- * hold the BFF's cookie, as `apps/distributed-e2e/src/helpers/browser.ts`
- * does it: a cookie jar, and a reader for the HTML forms the sign-in and
- * consent pages render, submitted with every input and the chosen button as
- * the page rendered them.
+ * Just enough of a browser without JavaScript to sign in on the ceremony app's
+ * pages and to hold the BFF's cookie, as
+ * `apps/distributed-e2e/src/helpers/browser.ts` does it: a cookie jar, and a
+ * reader for the HTML forms the sign-in and consent pages render, submitted
+ * with every input and the chosen button as the page rendered them.
  */
 
 /**
@@ -196,4 +196,77 @@ export function formBody(
     body.append(button.name, button.value);
   }
   return body;
+}
+
+/**
+ * Where a page sends the browser by itself: the URL of its
+ * `<meta http-equiv="refresh">`, or undefined for a page without one. The auth
+ * server answers a form post that leaves the realm origin with such a page
+ * rather than a redirect, which a page's `form-action 'self'` would block.
+ */
+export function refreshTarget(html: string): string | undefined {
+  for (const tag of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const attributes = attributesOf(tag[0]);
+    if (attributes.get('http-equiv')?.toLowerCase() !== 'refresh') continue;
+    return /^\s*\d+\s*;\s*url=(.+)$/i.exec(attributes.get('content') ?? '')?.[1]?.trim();
+  }
+  return undefined;
+}
+
+/** A ceremony page the user answers. */
+export type CeremonyPage = 'identifier' | 'password' | 'consent';
+
+/** A page's own form, filled in by the user. */
+export interface PageAnswer {
+  readonly page: CeremonyPage;
+  /** The form's `action`, as written. */
+  readonly action: string;
+  readonly body: URLSearchParams;
+}
+
+/**
+ * How `user` answers a ceremony page: the address, the password, or "Allow",
+ * in the form whose hidden `type` names that step. A page's other forms ("Not
+ * you?", "Forgot password?") name a step too, without its field. Undefined for
+ * a page that asks for none of the three.
+ */
+export function answerPage(
+  html: string,
+  user: { readonly email: string; readonly password: string }
+): PageAnswer | undefined {
+  const forms = parseForms(html).filter((form) => form.method === 'post');
+  const formOf = (page: CeremonyPage, answers: (form: HtmlForm) => boolean) =>
+    forms.find(
+      (form) =>
+        form.inputs.some(
+          ({ name, value }) => name === 'type' && value === `urn:qauth:ia:${page}:v1-rc.0`
+        ) && answers(form)
+    );
+  const takes = (field: string) => (form: HtmlForm) =>
+    form.inputs.some(({ name }) => name === field);
+  const allow = { name: 'decision', value: 'allow' };
+
+  const identifier = formOf('identifier', takes('login_hint'));
+  if (identifier !== undefined) {
+    return {
+      page: 'identifier',
+      action: identifier.action,
+      body: formBody(identifier, { login_hint: user.email }),
+    };
+  }
+  const password = formOf('password', takes('password'));
+  if (password !== undefined) {
+    return {
+      page: 'password',
+      action: password.action,
+      body: formBody(password, { password: user.password }),
+    };
+  }
+  const consent = formOf('consent', (form) =>
+    form.buttons.some(({ name, value }) => name === allow.name && value === allow.value)
+  );
+  if (consent !== undefined) {
+    return { page: 'consent', action: consent.action, body: formBody(consent, {}, allow) };
+  }
+  return undefined;
 }

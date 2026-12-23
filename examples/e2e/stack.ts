@@ -89,7 +89,6 @@ export function run(
   });
 }
 
-/** A TCP port nothing listens on right now. */
 /** Whether `docker compose version --short` names Compose 2.24.4 or later. */
 export function composeIsRecentEnough(version: string): boolean {
   const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
@@ -100,6 +99,7 @@ export function composeIsRecentEnough(version: string): boolean {
   return patch >= 4;
 }
 
+/** A TCP port nothing listens on right now. */
 export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
@@ -192,14 +192,15 @@ export class Stack {
   }
 
   /**
-   * Build the images from this checkout and start the stack: `up` returns
-   * once the auth server's health check passed and the relay started (the
-   * relay waits on it). Then wait until both answer from here, and provision
+   * Build the images from this checkout (the auth server's, the ceremony
+   * app's and the migration runner's) and start the stack: `up` returns once
+   * the auth server's and the ceremony app's health checks passed and the
+   * realm origin and the relay, which wait on them, started. Then wait until both answer from here, and provision
    * what the examples sign in with.
    */
   static async start(): Promise<{ stack: Stack; info: StackInfo }> {
     // 2.24.4 is the first Compose that applies the overlay's `!override` to the
-    // auth server's ports; an older one keeps the base file's public mapping too.
+    // realm origin's ports; an older one keeps the base file's public mapping too.
     const docker = await run('docker', ['compose', 'version', '--short']);
     if (docker.code !== 0 || !composeIsRecentEnough(docker.stdout)) {
       throw new Error(
@@ -232,12 +233,14 @@ export class Stack {
     try {
       await stack.must(
         'docker compose up',
-        ['up', '--detach', '--build', '--quiet-pull', 'auth-server', 'admin-relay'],
-        900_000
+        ['up', '--detach', '--build', '--quiet-pull', 'realm-origin', 'admin-relay'],
+        // Three images on a cold runner.
+        1_800_000
       );
       const issuer = `http://localhost:${issuerPort}`;
       const adminUrl = `http://127.0.0.1:${adminPort}`;
-      await waitFor('the auth server', async () => (await fetch(`${issuer}/ready`)).ok);
+      // Through the realm origin, as every request of the examples goes.
+      await waitFor('the realm origin', async () => (await fetch(`${issuer}/ready`)).ok);
       // Any answer will do: the listener is up, and the relay reaches it.
       await waitFor('the admin API', async () => (await fetch(adminUrl)).status > 0);
       const info = await stack.provision({

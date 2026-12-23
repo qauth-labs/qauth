@@ -55,7 +55,6 @@ import {
   displayName,
   relyingPartyNameOf,
 } from './passkey-sign-in';
-import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { emitUserEvent, type EventTransaction } from './user-events';
 import { passkeyCeremonyOrigins } from './webauthn-relying-party';
@@ -110,11 +109,12 @@ import { passkeyCeremonyOrigins } from './webauthn-relying-party';
  *    code; the account is told. A mailed link proves the address; a copied
  *    one leaves its proof as it was.
  * 4. A stored credential finishes the interaction, and the browser goes on to
- *    a sign-in to the account page ({@link AccountSetupResult} `set_up`),
- *    where the person signs in with what they set up: the set-up itself
+ *    a sign-in ({@link AccountSetupResult} `set_up`), where the person signs
+ *    in with what they set up: the set-up itself
  *    signs nobody in, as a mailbox proof never does (ADR-017 Decisions 5 and
  *    10). A cancel, or a link that could no longer be used when the answer
- *    came, goes to the account page and stores nothing.
+ *    came, ends on the page that says so (`accountEndUrl`) and stores
+ *    nothing.
  */
 
 /** The `account_setup` step's URN. */
@@ -877,13 +877,4 @@ async function recordAddress(
     ],
     tx
   );
-}
-
-/**
- * Where a set-up that stored nothing goes (step 4 of the module): the realm's
- * account page, which asks the browser to sign in. The link stays as it is:
- * a cancelled set-up's works until it expires.
- */
-export function accountSetupEndUrl(request: FastifyRequest): string {
-  return buildRealmUrl(requestRealm(request), '/ui/account');
 }

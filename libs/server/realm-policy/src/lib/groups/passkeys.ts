@@ -18,7 +18,7 @@ import { policyField } from '../field';
  * phishing-resistant factor. But turning it off changes neither which
  * credentials can authenticate an account nor what a token says (ADR-019
  * Decision 7's closed list of effects): the person can still add a passkey
- * from the account page. So no change of it is a security operation.
+ * through the account console. So no change of it is a security operation.
  */
 export const PASSKEYS_POLICY_GROUP = {
   offerAfterSignIn: policyField(z.boolean(), {
@@ -31,7 +31,7 @@ export const PASSKEYS_POLICY_GROUP = {
     environmentBound: false,
     doc: {
       summary:
-        'Whether the hosted sign-in offers to add a passkey after a password sign-in, to a verified account whose only factor is that password, while passkeys are on (`WEBAUTHN_ENABLED`); a passkey added from the account page is not affected.',
+        'Whether the hosted sign-in offers to add a passkey after a password sign-in, to a verified account whose only factor is that password, while passkeys are on (`WEBAUTHN_ENABLED`); a passkey an app asks for (`qauth_action=setup_passkey`) is not affected.',
       link: groupDocsLink('passkeys'),
     },
   }),

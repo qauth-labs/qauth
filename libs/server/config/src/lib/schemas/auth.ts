@@ -458,29 +458,6 @@ export const authEnvSchema = z.object({
     .default(30 * 60),
 
   /**
-   * Whether `/oauth/authorize` starts an interaction of the Interaction API
-   * where a person must act (#628, ADR-019 Decision 6): it redirects to the
-   * ceremony page with the interaction id only, and issues the code once the
-   * interaction finishes. Off (the default), it keeps the server-rendered
-   * `/ui/login` and `/ui/consent` pages and the pending-authorization stash.
-   * Temporary: the cut-over to the ceremony app (CER-12) removes the switch
-   * along with the old pages. Parsed by {@link strictBoolean}.
-   */
-  INTERACTION_UI_ENABLED: strictBoolean(false),
-
-  /**
-   * The operator's word that a ceremony app serves the ceremony page
-   * `/ui/interaction/{id}` on every realm host (operate/reverse-proxy.md).
-   * `INTERACTION_UI_ENABLED` sends every browser sign-in there, and the auth
-   * server does not serve it; it cannot see whether a reverse proxy routes it
-   * to one, so the boot refuses the switch without this. It only lifts that
-   * refusal: the auth server goes on serving its own `/ui` pages (the account,
-   * passkey, TOTP and recovery-code pages) until the cut-over. Temporary,
-   * with the switch. Parsed by {@link strictBoolean}.
-   */
-  CEREMONY_APP_DEPLOYED: strictBoolean(false),
-
-  /**
    * Seeds a new realm's `ceremonyApp.errorPage` (#1118, ADR-019 Decision 7):
    * the path on the realm origin, under `/ui/`, of the ceremony app's page
    * for the endings that leave no interaction to show. The auth server reads

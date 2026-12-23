@@ -6,15 +6,14 @@ import { wireConfig } from '../../config';
 import { type AuthorizationRequest, authorizationRequest } from '../../fixtures/authorization';
 import { createSignInAccount, type WireUser } from '../../fixtures/users';
 import { Browser } from '../../helpers/browser';
+import { STEPS } from '../../helpers/interaction';
 import { call } from '../../helpers/operations';
 
 /**
- * An AI agent client sees the consent screen on every request (ADR-015
- * Decision 11), so "Remember this decision" decides its refresh token (#916).
- * While no stored consent covers the request, the page keeps the box, and a
- * code allowed with it unticked gets the access token alone. Once one covers
- * it, the page shows no box: it says the earlier consent keeps working until
- * revoked, and its code gets a refresh token.
+ * An AI agent client sees the consent step on every request (ADR-015
+ * Decision 11), and "Remember this decision" decides its refresh token (#916):
+ * a code allowed with the box unticked gets the access token alone, whatever
+ * consent is stored.
  *
  * Only a verified account owns an agent (ADR-015 Decision 8, #846), and the
  * suite verifies the accounts it signs in only with a mail sink
@@ -23,10 +22,6 @@ import { call } from '../../helpers/operations';
 
 const REDIRECT_URI = 'http://127.0.0.1:9/wire-suite/agent-consent-callback';
 const SCOPE = 'openid email';
-const BOX = 'name="allow_forever"';
-const STORED_CONSENT_LINE =
-  'Your earlier consent already covers this access. It keeps working until you revoke it.';
-const STORED_CONSENT_FIELD = '<input type="hidden" name="stored_consent" value="1" />';
 
 /** A public agent client registered by `owner`, with the refresh_token grant; its client_id. */
 async function registerAgent(owner: WireUser): Promise<string> {
@@ -82,13 +77,14 @@ async function newAgent() {
 }
 
 /**
- * Authorize `agent` in `browser`, allow its consent page with "Remember this
- * decision" ticked or not, and exchange the code: the page and the tokens.
+ * Authorize `agent` in `browser`, allow its consent step with "Remember this
+ * decision" ticked or not, and exchange the code: the step's params and the
+ * tokens.
  */
 async function allow(
   { user, agent, browser }: Awaited<ReturnType<typeof newAgent>>,
   rememberConsent: boolean
-): Promise<{ page: string; tokens: Record<string, unknown> }> {
+): Promise<{ consent: Record<string, unknown>; tokens: Record<string, unknown> }> {
   const request = authorizationRequest({
     client_id: agent,
     redirect_uri: REDIRECT_URI,
@@ -100,42 +96,42 @@ async function allow(
   });
   const code = response.params.get('code');
   if (!code) throw new Error(`the authorization returned no code: ${response.url.href}`);
-  const page = response.pageHtml[response.pages.indexOf('consent')];
-  if (page === undefined)
-    throw new Error(`no consent page was shown: ${response.pages.join(', ')}`);
-  return { page, tokens: await exchange(agent, request, code) };
+  const consent = response.steps.find((shown) => shown.step === STEPS.consent)?.params[
+    STEPS.consent
+  ];
+  if (consent === undefined) {
+    throw new Error(`no consent step was shown: ${response.pages.join(', ')}`);
+  }
+  return { consent, tokens: await exchange(agent, request, code) };
 }
 
 describe.skipIf(wireConfig().mailUrl === undefined)(
-  '[GET /ui/consent] [POST /ui/consent] [POST /oauth/token] RFC 6749 §6 — an AI agent client’s refresh token follows "Remember this decision"',
+  '[GET /interaction/v1-rc.0/{interactionId}] [POST /interaction/v1-rc.0/{interactionId}/answer] [POST /oauth/token] RFC 6749 §6 — an AI agent client’s refresh token follows "Remember this decision"',
   () => {
-    it('keeps the box while no stored consent covers the request: a code allowed with it unticked gets no refresh token, one allowed with it ticked does (OIDC Core 1.0 §3.1.2.4)', async () => {
+    it('names the client as an AI agent and starts the box ticked: a code allowed with it unticked gets no refresh token, one allowed with it ticked does (OIDC Core 1.0 §3.1.2.4)', async () => {
       const session = await newAgent();
 
       const unticked = await allow(session, false);
-      expect(unticked.page).toContain('This app is an AI agent.');
-      expect(unticked.page).toContain(BOX);
-      expect(unticked.page).not.toContain(STORED_CONSENT_FIELD);
+      expect(unticked.consent).toHaveProperty('agent');
+      expect(unticked.consent['remember_default']).toBe(true);
       expect(unticked.tokens['access_token']).toBeTypeOf('string');
       expect(unticked.tokens).not.toHaveProperty('refresh_token');
 
-      // Unticked, nothing was stored: the next page keeps the box.
       const ticked = await allow(session, true);
-      expect(ticked.page).toContain(BOX);
       expect(ticked.tokens['refresh_token']).toBeTypeOf('string');
     });
 
-    it('shows no box under a covering stored consent, says it keeps working until revoked, and the code gets a refresh token (OIDC Core 1.0 §3.1.2.4)', async () => {
+    it('asks again under a covering stored consent, which does not stand in for the box: unticked, the code gets no refresh token (OIDC Core 1.0 §3.1.2.4)', async () => {
       const session = await newAgent();
       await allow(session, true);
 
-      // The browser would untick a box; the page has none to untick.
-      const covered = await allow(session, false);
-      expect(covered.page).toContain('This app is an AI agent.');
-      expect(covered.page).not.toContain(BOX);
-      expect(covered.page).toContain(STORED_CONSENT_LINE);
-      expect(covered.page).toContain(STORED_CONSENT_FIELD);
-      expect(covered.tokens['refresh_token']).toBeTypeOf('string');
+      const unticked = await allow(session, false);
+      expect(unticked.consent).toHaveProperty('agent');
+      expect(unticked.tokens['access_token']).toBeTypeOf('string');
+      expect(unticked.tokens).not.toHaveProperty('refresh_token');
+
+      const ticked = await allow(session, true);
+      expect(ticked.tokens['refresh_token']).toBeTypeOf('string');
     });
   }
 );

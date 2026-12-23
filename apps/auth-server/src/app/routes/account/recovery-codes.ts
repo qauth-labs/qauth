@@ -17,8 +17,7 @@ import { tokenUserIdOf } from './token-subject';
 
 /**
  * The account API's recovery codes (#1109; ADR-017 Decision 8, ADR-019
- * Decision 7), on the logic the hosted account page uses
- * (`helpers/account-factors.ts`).
+ * Decision 7; `helpers/account-factors.ts`).
  *
  *   GET  /recovery-codes              — how many are left: never the codes
  *   POST /recovery-codes/regenerate   — a new set, answered once

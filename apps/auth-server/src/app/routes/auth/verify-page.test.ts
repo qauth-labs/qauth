@@ -48,7 +48,7 @@ describe('GET /auth/verify (the emailed link)', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
-    expect(res.body).toContain('<form method="post" action="/ui/verify">');
+    expect(res.body).toContain('<form method="post" action="/auth/verify/form">');
     expect(hiddenField(res.body, 'token')).toBe(TOKEN);
     expect(res.body).toContain('<input type="password" name="password"');
     // No script at all: the form works without JavaScript.
@@ -66,7 +66,7 @@ describe('GET /auth/verify (the emailed link)', () => {
     expect(csp).toContain("form-action 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toContain("'unsafe-inline'");
-    // The page's styles are the /ui stylesheet (#472), a same-origin file the
+    // The page's styles are the pages’ stylesheet (#472), a same-origin file the
     // policy's `style-src 'self'` allows; it has no inline style of its own.
     expect(csp).toMatch(/style-src 'self'/);
     expect(res.body).toContain(`<link rel="stylesheet" href="${UI_STYLESHEET_URL}" />`);

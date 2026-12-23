@@ -342,37 +342,6 @@ export function describeDuration(seconds: number): string {
 }
 
 /**
- * The consent screen's persistence line for an agent client (ADR-014 §11):
- * how long the agent may keep working once the user allows it.
- *
- * A code grant under a stored consent starts a refresh-token family. Without a
- * realm `sso_max_lifespan` the family slides with each refresh and ends only
- * when the user revokes the consent. With one, it also ends no later than its
- * start plus the limit and the end of the browser session behind the code
- * (#552, `helpers/refresh-family.ts`); that session ends the limit after the
- * sign-in, so the family ends the limit after the sign-in at the latest.
- *
- * @param ssoMaxLifespanSeconds - the realm's `sso_max_lifespan`, or `null`
- *   when it sets none
- */
-export function agentPersistenceLine(ssoMaxLifespanSeconds: number | null): string {
-  if (ssoMaxLifespanSeconds === null) return 'It may keep working until you revoke it.';
-  return (
-    'It may keep working until you revoke it, or until ' +
-    `${describeDuration(ssoMaxLifespanSeconds)} after you signed in, whichever comes first.`
-  );
-}
-
-/**
- * The consent screen's line for an agent client whose request a stored
- * consent already covers (#916), shown in place of the "Remember this
- * decision" box: unticking it could not stop that consent, which goes on
- * giving the agent refresh tokens until the user revokes it.
- */
-export const STORED_CONSENT_LINE =
-  'Your earlier consent already covers this access. It keeps working until you revoke it.';
-
-/**
  * Extract the host (with its port) of a redirect URI, for the issuer page an
  * authorization error is shown on instead of a redirect
  * (`helpers/authorization-error.ts`), so the user sees where the link goes.

@@ -1,7 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-
-const { mockEnv } = vi.hoisted(() => ({ mockEnv: { INTERACTION_UI_ENABLED: true } }));
-vi.mock('../../config/env', () => ({ env: mockEnv }));
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createPromptRefusal,
@@ -17,19 +14,10 @@ const CLOSED_REALM = { allowSignUp: false };
 const CLIENT = { enabled: true, hostedFlows: ['register'] };
 const QUERY = { scope: 'openid email' };
 
-afterEach(() => {
-  mockEnv.INTERACTION_UI_ENABLED = true;
-});
-
 describe('realmOffersRegistration', () => {
-  it("follows the realm's accounts.allowSignUp while the Interaction API is on", () => {
+  it("follows the realm's accounts.allowSignUp", () => {
     expect(realmOffersRegistration(OPEN_REALM)).toBe(true);
     expect(realmOffersRegistration(CLOSED_REALM)).toBe(false);
-  });
-
-  it('offers nothing while the Interaction API is off', () => {
-    mockEnv.INTERACTION_UI_ENABLED = false;
-    expect(realmOffersRegistration(OPEN_REALM)).toBe(false);
   });
 });
 
@@ -62,11 +50,6 @@ describe('registrationSwitchAllowed (#1079)', () => {
     expect(registrationSwitchAllowed(() => OPEN_REALM, CLIENT, { max_age: 3600 })).toBe(false);
     expect(registrationSwitchAllowed(() => OPEN_REALM, CLIENT, { prompt: 'login' })).toBe(false);
     expect(registrationSwitchAllowed(() => OPEN_REALM, CLIENT, { prompt: 'consent' })).toBe(true);
-  });
-
-  it('allows none while the Interaction API is off', () => {
-    mockEnv.INTERACTION_UI_ENABLED = false;
-    expect(registrationSwitchAllowed(() => OPEN_REALM, CLIENT, {})).toBe(false);
   });
 
   it('reads the realm only for a request and a client that could register', () => {

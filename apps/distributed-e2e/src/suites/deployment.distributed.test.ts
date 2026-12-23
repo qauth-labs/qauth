@@ -253,7 +253,10 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
   describe('a sign-in, an authorization and the tokens, across the roles', () => {
     let account: Account;
     let client: Client;
-    /** The browser that signs in at web-1. */
+    /**
+     * The browser that signs in at web-1: it authorizes and answers each step
+     * there, and reads the ceremony app's pages through the proxy.
+     */
     const jar = new CookieJar();
     let tokens: Tokens;
 
@@ -268,6 +271,7 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
     it('a password sign-in at web-1 gives a code that api exchanges, and the tokens verify against the JWKS of every node', async () => {
       const authorization = await authorize({
         web: deployment().node('web-1'),
+        proxy: deployment().proxy(),
         jar,
         client,
         account,
@@ -308,7 +312,12 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
 
     it("web-2 finds the session web-1 started, from the browser's cookie", async () => {
       expect(jar.names().length, 'web-1 set the session cookie').toBeGreaterThan(0);
-      const authorization = await authorize({ web: deployment().node('web-2'), jar, client });
+      const authorization = await authorize({
+        web: deployment().node('web-2'),
+        proxy: deployment().proxy(),
+        jar,
+        client,
+      });
       expect(authorization.signedIn).toBe(false);
       tokensOf(
         "the exchange of web-2's code",
@@ -371,7 +380,7 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
     it('with the signer stopped, issuance answers 503 while JWKS and userinfo work, and it recovers once the signer is back', async () => {
       const web = deployment().node('web-1');
       const proxy = deployment().proxy();
-      const pending = await authorize({ web, jar, client });
+      const pending = await authorize({ web, proxy, jar, client });
 
       await deployment().stop('signer');
       try {
@@ -397,7 +406,11 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
       const deadline = Date.now() + 120_000;
       let last = '';
       while (recovered === undefined && Date.now() < deadline) {
-        const reply = await exchangeCode(proxy, client, await authorize({ web, jar, client }));
+        const reply = await exchangeCode(
+          proxy,
+          client,
+          await authorize({ web, proxy, jar, client })
+        );
         if (reply.status === 200) {
           recovered = tokensOf('the exchange after the restart', reply);
         } else {

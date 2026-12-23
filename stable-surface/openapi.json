@@ -1092,6 +1092,61 @@
         }
       }
     },
+    "/interaction/v1-rc.0/account/status": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "The page an account ceremony that no app started ends on when the realm names no ceremony error page: result=signed_in (the browser is signed in), closed (the ceremony’s last page said how it ended), cancelled (nothing was changed) or refused (the link could no longer be used). Any other value reads as closed. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=account_finished and result.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "description": "How the ceremony ended: signed_in, closed, cancelled, refused."
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/interaction/v1-rc.0/{interactionId}": {
       "get": {
         "tags": [
@@ -1932,6 +1987,80 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/upstream/{type}/start": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "Start the upstream provider `type` an authorization request routes to (#639), in the interaction the authorization endpoint started: the waiting page sends the browser to the provider.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "interaction",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "type",
+            "required": true
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "421": {
             "description": "Misdirected Request",
@@ -6830,12 +6959,98 @@
         }
       }
     },
+    "/auth/verify/form": {
+      "post": {
+        "tags": [
+          "UI"
+        ],
+        "description": "Submit the form of the emailed verification link (GET /auth/verify): the token and the account password. Verifies as POST /auth/verify does and answers a page with the status that route answers.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64,
+                    "pattern": "^[0-9a-fA-F]{64}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "csrf_token": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "token",
+                  "password",
+                  "csrf_token"
+                ]
+              }
+            }
+          }
+        },
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/verify": {
       "get": {
         "tags": [
           "UI"
         ],
-        "description": "Landing page of the emailed verification link. Renders a form that asks for the account password; opening it verifies nothing. The form posts to POST /ui/verify.",
+        "description": "Landing page of the emailed verification link. Renders a form that asks for the account password; opening it verifies nothing. The form posts to POST /auth/verify/form.",
         "parameters": [
           {
             "schema": {
@@ -14039,7 +14254,7 @@
             "in": "query",
             "name": "login_hint",
             "required": false,
-            "description": "OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. Where the sign-in runs as an interaction (INTERACTION_UI_ENABLED), it pre-fills the identifier step; the person may answer it with another identifier. The sign-in page ignores it."
+            "description": "OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. It pre-fills the identifier step of the sign-in; the person may answer it with another identifier."
           },
           {
             "schema": {
@@ -14244,7 +14459,7 @@
                     "description": "RFC 9449 §10: the base64url SHA-256 JWK thumbprint of the DPoP key to bind the authorization code to. Read only when the server has DPoP on."
                   },
                   "login_hint": {
-                    "description": "OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. Where the sign-in runs as an interaction (INTERACTION_UI_ENABLED), it pre-fills the identifier step; the person may answer it with another identifier. The sign-in page ignores it.",
+                    "description": "OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. It pre-fills the identifier step of the sign-in; the person may answer it with another identifier.",
                     "type": "string",
                     "maxLength": 254
                   },
@@ -16296,1450 +16511,6 @@
           },
           "503": {
             "description": "Service Unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/consent": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Render the OAuth consent screen. Requires a valid __Host-qauth_session cookie; otherwise redirects to /ui/login.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "code"
-              ]
-            },
-            "in": "query",
-            "name": "response_type",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048,
-              "pattern": "^[\\x20-\\x7E]*$"
-            },
-            "in": "query",
-            "name": "client_id",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 2048,
-              "format": "uri"
-            },
-            "in": "query",
-            "name": "redirect_uri",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 43,
-              "maxLength": 128,
-              "pattern": "^[A-Za-z0-9._~-]+$"
-            },
-            "in": "query",
-            "name": "code_challenge",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "S256"
-              ]
-            },
-            "in": "query",
-            "name": "code_challenge_method",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 2048
-            },
-            "in": "query",
-            "name": "state",
-            "required": false
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 2048
-            },
-            "in": "query",
-            "name": "scope",
-            "required": false
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 2048
-            },
-            "in": "query",
-            "name": "nonce",
-            "required": false
-          },
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "none",
-                "login",
-                "consent",
-                "create",
-                "select_account"
-              ]
-            },
-            "in": "query",
-            "name": "prompt",
-            "required": false
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 315360000
-            },
-            "in": "query",
-            "name": "max_age",
-            "required": false
-          },
-          {
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "maxLength": 2048,
-                  "format": "uri"
-                },
-                {
-                  "maxItems": 10,
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "maxLength": 2048,
-                    "format": "uri"
-                  }
-                }
-              ]
-            },
-            "in": "query",
-            "name": "resource",
-            "required": false
-          },
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "query",
-            "name": "dpop_jkt",
-            "required": false,
-            "description": "RFC 9449 §10: the base64url SHA-256 JWK thumbprint of the DPoP key to bind the authorization code to. Read only when the server has DPoP on."
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 254
-            },
-            "in": "query",
-            "name": "login_hint",
-            "required": false,
-            "description": "OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. Where the sign-in runs as an interaction (INTERACTION_UI_ENABLED), it pre-fills the identifier step; the person may answer it with another identifier. The sign-in page ignores it."
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 8192
-            },
-            "in": "query",
-            "name": "id_token_hint",
-            "required": false,
-            "description": "OpenID Connect Core 1.0 §3.1.2.1: an ID token this realm issued to the client, expired or not. When the browser is signed in to several accounts of the realm, it picks the account it was issued for (its `sub`); when the browser holds no session of that account, the person signs in, or, with `prompt=none`, the request is answered `login_required`. One that does not verify, or names another client in its `aud`, names no signed-in account: the person signs in, or, with `prompt=none`, the request is answered `login_required`."
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 255
-            },
-            "in": "query",
-            "name": "ui_locales",
-            "required": false,
-            "description": "OpenID Connect Core 1.0 §3.1.2.1: the person's preferred languages, as space-separated BCP 47 tags, preferred first, at most 255 characters. The consent screen shows a registered protected resource's consent text for its scopes in the first of them the resource gives one in, and in English otherwise. A malformed or unsupported tag is skipped."
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "query",
-            "name": "qauth_upstream",
-            "required": false,
-            "description": "QAuth's direct-routing parameter: the type of one of the realm's upstream identity providers (`oidc_<alias>`), hidden ones included. When the request needs a sign-in, the sign-in starts at that provider instead of the first sign-in step. A value that names no provider the realm has on is ignored, as it is when no sign-in is needed."
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "query",
-            "name": "qauth_link",
-            "required": false,
-            "description": "QAuth's link parameter (#670): the type of one of the realm's upstream identity providers (`oidc_<alias>`), hidden ones included, whose account the person links to theirs. The request starts at that provider, then asks for a fresh sign-in to the existing account with its own factors, whatever session the browser has; the identity joins the account that sign-in proved. Honoured only for an operator-flagged first-party client while the interaction UI is on; any other value, or any other client's, is ignored."
-          },
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "setup_passkey"
-              ]
-            },
-            "in": "query",
-            "name": "qauth_action",
-            "required": false,
-            "description": "QAuth's set-up parameter (#1108): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.1` may ask for it (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and passkey sign-in are on (else `invalid_request`)."
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Submit the consent decision. CSRF-protected; re-uses the authorize params to issue a code on Allow.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "decision": {
-                    "type": "string",
-                    "enum": [
-                      "allow",
-                      "deny"
-                    ]
-                  },
-                  "allow_forever": {
-                    "type": "string"
-                  },
-                  "stored_consent": {
-                    "type": "string"
-                  },
-                  "csrf_token": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "client_id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "^[\\x20-\\x7E]*$"
-                  },
-                  "redirect_uri": {
-                    "type": "string",
-                    "maxLength": 2048,
-                    "format": "uri"
-                  },
-                  "state": {
-                    "type": "string",
-                    "maxLength": 2048
-                  },
-                  "scope": {
-                    "type": "string",
-                    "maxLength": 2048
-                  },
-                  "nonce": {
-                    "type": "string",
-                    "maxLength": 2048
-                  },
-                  "code_challenge": {
-                    "type": "string",
-                    "minLength": 43,
-                    "maxLength": 128,
-                    "pattern": "^[A-Za-z0-9._~-]+$"
-                  },
-                  "code_challenge_method": {
-                    "type": "string",
-                    "enum": [
-                      "S256"
-                    ]
-                  },
-                  "response_type": {
-                    "type": "string",
-                    "enum": [
-                      "code"
-                    ]
-                  },
-                  "prompt": {
-                    "type": "string",
-                    "enum": [
-                      "none",
-                      "login",
-                      "consent"
-                    ]
-                  },
-                  "max_age": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 315360000
-                  },
-                  "resource": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 2048,
-                        "format": "uri"
-                      },
-                      {
-                        "maxItems": 10,
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "maxLength": 2048,
-                          "format": "uri"
-                        }
-                      }
-                    ]
-                  },
-                  "dpop_jkt": {
-                    "type": "string",
-                    "description": "RFC 9449 §10: the base64url SHA-256 JWK thumbprint of the DPoP key to bind the authorization code to. Read only when the server has DPoP on."
-                  }
-                },
-                "required": [
-                  "decision",
-                  "csrf_token",
-                  "client_id",
-                  "redirect_uri",
-                  "code_challenge",
-                  "code_challenge_method",
-                  "response_type"
-                ]
-              }
-            }
-          }
-        },
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/login": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Renders the session-cookie login page. `return_to` is a relative path to redirect to after a successful sign-in. Issue #150.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "query",
-            "name": "return_to",
-            "required": false
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Submit the session-cookie login form. Sets __Host-qauth_session on success.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 254
-                  },
-                  "password": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  },
-                  "return_to": {
-                    "type": "string"
-                  },
-                  "csrf_token": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "email",
-                  "password",
-                  "csrf_token"
-                ]
-              }
-            }
-          }
-        },
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/passkey/{interactionId}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "The \"sign in with a passkey\" page (#651): runs the browser's passkey ceremony for the interaction's `webauthn_get` step, current or offered beside the password, and posts the result to the answer endpoint. Its options name no account. `Cache-Control: no-store`.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "path",
-            "name": "interactionId",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "410": {
-            "description": "Gone",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/passkey-enrolment/{interactionId}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "The \"add a passkey\" page (#651): runs the browser's registration ceremony for the interaction's `webauthn_create` step, offered after a sign-in, and posts the result to the answer endpoint, or declines the offer. At a registration it creates the account by passkey alone, with a link to the address step; after a recovery code it adds the new passkey in place of a lost one (#655). Needs the flow cookie; refused from another site. `Cache-Control: no-store`.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "path",
-            "name": "interactionId",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Gone",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/recovery-codes/{interactionId}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "The \"save your recovery codes\" page (#649): the new set of recovery codes of the interaction's `recovery_codes` step, shown once, and the confirmation the step needs. The first read that shows the codes takes them, this page's or the Interaction API's, and a later one draws the page without them (#650). Needs the flow cookie; refused from another site. `Cache-Control: no-store`.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "path",
-            "name": "interactionId",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Gone",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/recovery-code/{interactionId}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "The \"use a recovery code\" page (#649): the form of the interaction's `recovery_code` step, current or offered beside another step (the sign-in's first offer, for the lost passkey of an account with no address, #655), with the error of a refused code. `Cache-Control: no-store`.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "path",
-            "name": "interactionId",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "410": {
-            "description": "Gone",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/resume/{handle}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Resume a pending authorization request after login. The handle is single-use and resolves ONLY to an authorize URL this server minted. Issue #316.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "in": "path",
-            "name": "handle",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/totp/{interactionId}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "The \"enter the code from your authenticator app\" page (#653): the form of the interaction's `totp` step, with the error of a refused code and, when the step offers it, a recovery code in its place. `Cache-Control: no-store`.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "path",
-            "name": "interactionId",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "410": {
-            "description": "Gone",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/totp-setup/{interactionId}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "The \"set up an authenticator app\" page (#653): the new secret of the interaction's `totp_setup` step as a QR code and as text, and the form of its first code, which binds the secret. Needs the flow cookie; refused from another site. `Cache-Control: no-store`.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "path",
-            "name": "interactionId",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Gone",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/upstream/{type}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "A provider button of the sign-in page (#639): back to the page's authorization request, routed to the upstream provider `type` with `qauth_upstream`.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 16384
-            },
-            "in": "query",
-            "name": "return_to",
-            "required": false
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "path",
-            "name": "type",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/upstream/{type}/start": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Start the upstream provider `type` an authorization request routes to (#639), in the interaction the authorization endpoint started: the waiting page sends the browser to the provider.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "query",
-            "name": "interaction",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "path",
-            "name": "type",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/upstream-link/{interactionId}": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "The `upstream_link` step's page (#670): an upstream provider proved an identity no account holds; \"I already have an account\", which goes on to the sign-in to that account, or a new account when the realm allows one. The form posts to the Interaction API's answer endpoint. `Cache-Control: no-store`.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "path",
-            "name": "interactionId",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "410": {
-            "description": "Gone",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/upstream-link-refused": {
-      "get": {
-        "tags": [
-          "UI"
-        ],
-        "description": "The page of an upstream link the finish refused (#670): the identity is already linked to another account, the account already has one of the provider, or the account cannot be linked. Nothing was changed, and nothing goes to the client. No flow sends the browser here any more: a refused link comes back to the ceremony page as the `upstream_link` step with its reason (#1081). It stays until the cut-over (#709). `Cache-Control: no-store`.",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "in": "query",
-            "name": "provider",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "already_linked",
-                "provider_linked",
-                "account_unavailable"
-              ]
-            },
-            "in": "query",
-            "name": "reason",
-            "required": true
-          }
-        ],
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ui/verify": {
-      "post": {
-        "tags": [
-          "UI"
-        ],
-        "description": "Submit the form of the emailed verification link (GET /auth/verify): the token and the account password. Verifies as POST /auth/verify does and answers a page with the status that route answers.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "token": {
-                    "type": "string",
-                    "minLength": 64,
-                    "maxLength": 64,
-                    "pattern": "^[0-9a-fA-F]{64}$"
-                  },
-                  "password": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  },
-                  "csrf_token": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "token",
-                  "password",
-                  "csrf_token"
-                ]
-              }
-            }
-          }
-        },
-        "x-qauth-stability": "stable",
-        "responses": {
-          "200": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "421": {
-            "description": "Misdirected Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
             "content": {
               "application/problem+json": {
                 "schema": {

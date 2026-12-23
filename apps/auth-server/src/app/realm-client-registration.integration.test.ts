@@ -15,6 +15,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   pkcePair,
   provisionRealmKeys,
@@ -263,7 +264,7 @@ describe('client registration read from the realm row (#534, real containers)', 
   /** The authorize request went on to sign the user in: the client resolved. */
   function expectResolved(response: LightMyRequestResponse): void {
     expect(response.statusCode, response.body).toBe(302);
-    expect(String(response.headers['location'])).toContain('/ui/login?return_to=');
+    expect(interactionIdOf(response, 'the authorize request')).toEqual(expect.any(String));
   }
 
   /** The authorize request was refused in place: no client of the realm (RFC 6749 §4.1.2.1). */

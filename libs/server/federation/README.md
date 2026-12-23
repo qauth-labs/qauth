@@ -221,7 +221,7 @@ checked for revocation (CRL/OCSP), name constraints or policy OIDs.
 
 The one WebAuthn `CredentialProvider` QAuth has
 ([ADR-017](../../../docs/adr/017-first-party-login.md) Decision 14, phase F2b):
-first-party sign-in, the hosted account pages, admin sign-in and the Authority
+first-party sign-in, the account's own passkeys, admin sign-in and the Authority
 Tree approval all use it. The sign-in engine's passkey steps call it while the
 deployment switch `WEBAUTHN_ENABLED` is on (default off).
 

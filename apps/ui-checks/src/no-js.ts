@@ -1,7 +1,7 @@
 import { expect, type Page, test as base } from '@playwright/test';
 
 import { type Flow, type FlowStep, type FormContract, loadFormContract } from './ceremony.js';
-import { fail } from './page.js';
+import { fail, requireAnswer } from './page.js';
 import {
   checkForms,
   foreignRequests,
@@ -9,6 +9,7 @@ import {
   readInlineCode,
   RequestLog,
 } from './page-code.js';
+import { answersAsRegistered, loadPages } from './registry.js';
 
 /** How long a submit may take to bring the next page; a click that posts nothing fails sooner. */
 const SUBMIT_TIMEOUT = 15_000;
@@ -33,7 +34,8 @@ export class NoJs {
   }
 
   /**
-   * Opens `url` with JavaScript off and checks the page: it answers 2xx on its own origin and
+   * Opens `url` with JavaScript off and checks the page: it answers 2xx, or the status
+   * `pages.json` names for it, on its own origin and
    * shows a level-one heading, every form posts to an Interaction API operation with its step's
    * CSRF input, it requests nothing from another origin, sends the browser nowhere else, holds
    * no inline script and shows no stack, SQL, secret or raw error message (`leakProblems`).
@@ -78,9 +80,7 @@ export class NoJs {
 
   private async open(url: string): Promise<void> {
     const response = await this.page.goto(url, { waitUntil: 'load' });
-    if (!response?.ok()) {
-      throw new Error(`${url} answered ${response ? response.status() : 'nothing'}`);
-    }
+    requireAnswer(url, response);
     await this.page.waitForLoadState('networkidle');
   }
 
@@ -145,9 +145,9 @@ export class NoJs {
       ];
     }
     const problems: string[] = [];
-    // A page a submit leads to answers 2xx too; `open` already held a goto to it.
+    // A page a submit leads to is held to its status too; `open` already held a goto to it.
     const status = await this.log.statusSince(from);
-    if (status !== undefined && (status < 200 || status > 299)) {
+    if (status !== undefined && !answersAsRegistered(loadPages(), landed.href, status)) {
       problems.push(`answered ${status}: a page of the ceremony answers 2xx`);
     }
     if ((await this.page.locator('h1').filter({ visible: true }).count()) === 0) {

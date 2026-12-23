@@ -4,16 +4,18 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  allowConsentScreen,
+  allowConsentStep,
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  type CookieJar,
+  CookieJar,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
+  leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
   registerPasswordAccount,
@@ -246,9 +248,9 @@ describe('user events go to the event store (real containers)', () => {
     expect(authorize.statusCode).toBe(302);
     let location = authorize.headers['location'];
     if (typeof location !== 'string') throw new Error('authorize did not redirect');
-    // An agent client never skips the consent screen (ADR-015 Decision 11).
-    if (location.startsWith('/ui/consent?')) {
-      location = await allowConsentScreen(app, jar.header() as string, location);
+    // An agent client never skips the consent step (ADR-015 Decision 11).
+    if (leadsToCeremonyPage(authorize)) {
+      location = await allowConsentStep(app, jar.header() as string, authorize);
     }
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`authorize returned no code: ${location}`);
@@ -556,8 +558,8 @@ describe('user events go to the event store (real containers)', () => {
       });
       const tokens = await codeFlowTokens(app, jar, appClient, secrets);
 
-      // userinfo, a refresh, a revocation, a refused sign-in on the page and
-      // the JSON API, and a sign-out.
+      // userinfo, a refresh, a revocation, a refused sign-in on the hosted
+      // pages, one on the JSON API, and a sign-out.
       const userinfo = await app.inject({
         method: 'GET',
         url: '/oauth/userinfo',
@@ -595,21 +597,19 @@ describe('user events go to the event store (real containers)', () => {
         expect(replay.statusCode).toBe(400);
       }
 
-      const loginPage = await app.inject({ method: 'GET', url: '/ui/login' });
-      const badLogin = await app.inject({
-        method: 'POST',
-        url: '/ui/login',
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded',
-          cookie: [loginPage.headers['set-cookie']].flat().join('; '),
-        },
-        payload: new URLSearchParams({
-          email,
-          password: 'Not-The-Password-99!',
-          csrf_token: extractCsrfToken(loginPage.body),
-        }).toString(),
+      const guesser = new CookieJar();
+      const opened = await app.inject({ method: 'GET', url: '/device' });
+      guesser.absorb(opened.headers['set-cookie']);
+      const badLogin = await answerPasswordSignIn(
+        app,
+        { jar: guesser, interactionId: interactionIdOf(opened, 'the device page') },
+        email,
+        'Not-The-Password-99!'
+      );
+      expect(badLogin.json()).toMatchObject({
+        result: 'step',
+        interaction: { error: 'invalid_credentials' },
       });
-      expect(badLogin.statusCode).not.toBe(302);
       secrets.add('Not-The-Password-99!');
 
       const apiLogin = await app.inject({

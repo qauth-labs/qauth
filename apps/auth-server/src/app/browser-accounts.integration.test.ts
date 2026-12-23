@@ -1,18 +1,20 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signInInBrowser } from '../testing/browser-sign-in';
 import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
@@ -23,7 +25,7 @@ import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-va
  * Several accounts on one browser (#548; ADR-019 Decision 3), against real
  * Postgres and Redis: the session cookie lists up to five sessions of the
  * realm, one per account, and `/oauth/authorize` decides which of them a
- * request is for. The sign-ins go through the real `/ui/login` form, one
+ * request is for. The sign-ins go through the real Interaction API, one
  * browser (cookie jar) for all of them.
  */
 
@@ -125,29 +127,9 @@ describe('several accounts on one browser (#548, real containers)', () => {
     return { email, userId };
   }
 
-  /** Sign `email` in through the real `/ui/login` form, in the browser holding `jar`. */
-  async function signIn(jar: CookieJar, email: string): Promise<void> {
-    const page = await server().inject({
-      method: 'GET',
-      url: '/ui/login',
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
-    });
-    jar.absorb(page.headers['set-cookie']);
-    const login = await server().inject({
-      method: 'POST',
-      url: '/ui/login',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        cookie: jar.header() ?? '',
-      },
-      payload: new URLSearchParams({
-        email,
-        password: E2E_PASSWORD,
-        csrf_token: extractCsrfToken(page.body),
-      }).toString(),
-    });
-    expect(login.statusCode, login.body).toBe(302);
-    jar.absorb(login.headers['set-cookie']);
+  /** Sign `email` in, in the browser holding `jar`, beside the accounts it holds. */
+  function signIn(jar: CookieJar, email: string): Promise<void> {
+    return signInInBrowser(server(), jar, email);
   }
 
   /** What the browser's session cookie lists: its sessions, most recent first, and the active one. */
@@ -260,8 +242,11 @@ describe('several accounts on one browser (#548, real containers)', () => {
 
     const response = await authorize(jar, { prompt: 'select_account' });
 
-    expect(response.statusCode).toBe(302);
-    expect(String(response.headers['location'])).toMatch(/^\/ui\/login\?return_to=/);
+    const { step } = await readInteractionStep(
+      server(),
+      interactionIdOf(response, 'the authorization request')
+    );
+    expect(step).toBe(stepUrn('select_account'));
     expect(await codes()).toEqual([]);
   });
 

@@ -485,43 +485,23 @@ const mailedPassRecordSchema = z.strictObject({
 });
 
 /**
- * What an account interaction is for (#844): the hosted account page's own
- * ceremonies, which run on the sign-in engine with no client.
+ * What an account interaction is for (#844): the ceremonies of an account
+ * that no authorization request started, on the sign-in engine with no client.
  *
- * - `sign_in`: a browser with no session signs in to reach the page.
- * - `reauthenticate`: a fresh sign-in, with the account's strongest factor
- *   first (ADR-017 Decision 8), before a change that asks for one.
- * - `passkey`, `totp`: a fresh sign-in that then binds the factor through
- *   the engine's own enrolment step (`RoundContext.enrol`).
- * - `link`: the sign-in at an upstream provider, then the fresh sign-in to
- *   this account that attaches the identity it proved (#670).
+ * - `sign_in`: a browser signs in on its way to a wallet link (#620) or a
+ *   device code entry (#660), or after an account set-up or a mailed reset.
  * - `wallet`: the link of a wallet credential to the account the browser is
  *   signed in to (#620). It asks for no sign-in: its transaction is the
  *   browser session's.
  */
-export const ACCOUNT_INTENTS = [
-  'sign_in',
-  'reauthenticate',
-  'passkey',
-  'totp',
-  'link',
-  'wallet',
-] as const;
-
-export type AccountIntent = (typeof ACCOUNT_INTENTS)[number];
-
-/** The account pages an account interaction returns to: a fixed list, never a request's word. */
-export const ACCOUNT_RETURN_PATHS = ['/ui/account', '/ui/account/password'] as const;
-
-export type AccountReturnPath = (typeof ACCOUNT_RETURN_PATHS)[number];
+export const ACCOUNT_INTENTS = ['sign_in', 'wallet'] as const;
 
 /**
- * Where an account interaction may return: an account page, or, for the
- * sign-in a signed-out browser makes on its way to a wallet link, the start of
- * that link (#620). A fixed list, as {@link ACCOUNT_RETURN_PATHS} is, which no
- * request names.
+ * Where an account interaction may go on to once it finishes: the start of a
+ * wallet link, for the sign-in a signed-out browser makes on its way to it
+ * (#620). A fixed list, which no request names.
  */
-export const ACCOUNT_CONTINUE_PATHS = [...ACCOUNT_RETURN_PATHS, WALLET_LINK_START_PATH] as const;
+export const ACCOUNT_CONTINUE_PATHS = [WALLET_LINK_START_PATH] as const;
 
 export type AccountContinuePath = (typeof ACCOUNT_CONTINUE_PATHS)[number];
 
@@ -542,15 +522,18 @@ export const accountDeviceEntrySchema = z.strictObject({
   userCode: deviceUserCodeSchema.optional(),
 });
 
-/** What an `account` interaction holds (#844): its intent and the page it returns to. */
+/** What an `account` interaction holds (#844): its intent and where it goes on to. */
 export const accountRequestSchema = z.strictObject({
   intent: z.enum(ACCOUNT_INTENTS),
-  returnTo: z.enum(ACCOUNT_CONTINUE_PATHS),
+  /**
+   * Where the browser goes once it finishes. Absent, it ends on the page that
+   * says how it ended, as no app is waiting for the person.
+   */
+  returnTo: z.enum(ACCOUNT_CONTINUE_PATHS).optional(),
   /**
    * A sign-in the device code-entry page sent the browser through (#660):
-   * once it finishes, the code entry starts for the account it signed in,
-   * instead of the account page; a cancel ends the code entry. Absent for
-   * every interaction of the account page itself.
+   * once it finishes, the code entry starts for the account it signed in; a
+   * cancel ends the code entry. Absent for every other interaction.
    */
   device: accountDeviceEntrySchema.optional(),
 });
@@ -558,17 +541,19 @@ export const accountRequestSchema = z.strictObject({
 export type AccountRequest = z.infer<typeof accountRequestSchema>;
 
 /**
- * An interaction the hosted account page started (#844): a sign-in, a fresh
- * sign-in before a change, an enrolment or an upstream link, for no client.
- * The browser session it started for, when there was one, is the carried
- * session. The record format is the same version: a server from before it
+ * An interaction of an account that no authorization request started (#844):
+ * a sign-in or a wallet link, for no client. The browser session it started
+ * for, when there was one, is the carried session. The record format is the same version: a server from before it
  * reads an `account` record as absent, as any record it cannot parse.
  */
 const accountRecordSchema = z.strictObject({
   ...recordFields,
   purpose: z.literal('account'),
   request: accountRequestSchema,
-  /** The upstream identity a `link` interaction attaches (#670), while there is one. */
+  /**
+   * The upstream identity its sign-in joins to the account (#670), while there
+   * is one: a provider picked at the sign-in proved one no account holds.
+   */
   upstreamLink: upstreamLinkSchema.optional(),
 });
 
@@ -774,7 +759,7 @@ export type LogoutInteractionRecord = Extract<InteractionRecord, { purpose: 'log
 /** A record of an interaction a mailed pass link opened (#637). */
 export type MailedPassInteractionRecord = Extract<InteractionRecord, { purpose: 'mailed_pass' }>;
 
-/** A record of an interaction the hosted account page started (#844). */
+/** A record of an account interaction, which no app's request started (#844). */
 export type AccountInteractionRecord = Extract<InteractionRecord, { purpose: 'account' }>;
 
 /** A record of an admin enrolment's interaction (#621). */
@@ -827,11 +812,11 @@ export const EVENT_CLIENT_ID_MAX_LENGTH = 255;
 
 /**
  * The client the sign-in engine binds the transactions of an account
- * interaction to (#844): the hosted account page is no OAuth client, and the
- * engine's transaction names one. A URN, which no registered client's id
+ * interaction to (#844): no OAuth client started it, and the engine's
+ * transaction names one. A URN, which no registered client's id
  * (server-made) or a CIMD client's (an `https` URL) can be, so no client's
- * settings ever apply to these sign-ins. No event names it: the account
- * page's events name no client ({@link eventClientIdOfEngineClient}).
+ * settings ever apply to these sign-ins. No event names it: an account
+ * interaction's events name no client ({@link eventClientIdOfEngineClient}).
  */
 export const ACCOUNT_PAGES_ENGINE_CLIENT_ID = 'urn:qauth:account-pages';
 
@@ -848,7 +833,7 @@ export const MAILED_PASS_ENGINE_CLIENT_ID = 'urn:qauth:mailed-pass';
 
 /**
  * The client an event names for the client a sign-in engine round ran for:
- * none for the account page's ({@link ACCOUNT_PAGES_ENGINE_CLIENT_ID}) and a
+ * none for an account interaction's ({@link ACCOUNT_PAGES_ENGINE_CLIENT_ID}) and a
  * mailed pass's ({@link MAILED_PASS_ENGINE_CLIENT_ID}), and none for an id
  * longer than an event carries.
  */
@@ -872,7 +857,7 @@ export function eventClientIdOf(record: RequestHolder): string | null {
 /**
  * The user an interaction's events name: the one its transaction proved or is
  * for, or, for a logout, the account of the session it ends (#675), for an
- * account page's interaction, the account of the session it started for
+ * account interaction, the account of the session it started for
  * (#844), for an admin enrolment, the account it enrols (#621), for an
  * account set-up, the account it sets up (#1388), and for an approval, the
  * account that opened it (#617).

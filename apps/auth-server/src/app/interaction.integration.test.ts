@@ -11,8 +11,10 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -580,13 +582,15 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     expect(String(switched.headers['set-cookie'])).toContain(`${SESSION_COOKIE}=;`);
     expect(owner.jar.get(SESSION_COOKIE)).toBeUndefined();
 
-    // A client starting authorize afterwards gets the login page, not the
+    // A client starting authorize afterwards gets the sign-in, not the
     // first user: from the browser as it is now, and from one that kept the
     // old cookie.
     for (const cookie of [owner.jar.header(), `${SESSION_COOKIE}=${firstCookie}`]) {
       const after = await authorize(cookie);
       expect(after.statusCode).toBe(302);
-      expect(after.headers['location']).toMatch(/^\/ui\/login\?/);
+      expect(
+        (await readInteractionStep(app, interactionIdOf(after, 'the authorize request'))).step
+      ).toBe(stepUrn('identifier'));
     }
 
     // An event records it: the switch's cancel, about the first user.
@@ -636,7 +640,7 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     expect(owner.jar.get(SESSION_COOKIE)).toBe(cookie);
 
     // "Not you?" next to its own identifier: the browser is signed out, and
-    // the client gets the login page.
+    // the client gets the sign-in.
     const id = await owner.start({ step: IDENTIFIER_STEP, carry: true });
     await owner.answer(id, 0, { kind: 'step', step: PASSWORD_STEP, identifier: EMAIL });
     const notYou = await owner.request('POST', `${TEST_PREFIX}/${id}/switch`);
@@ -644,7 +648,10 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     expect(await sessionEnd(app, sid)).toEqual({ revoked: true, revoked_reason: 'sign_out' });
     expect(owner.jar.get(SESSION_COOKIE)).toBeUndefined();
     for (const sent of [owner.jar.header(), `${SESSION_COOKIE}=${cookie}`]) {
-      expect((await authorize(sent)).headers['location']).toMatch(/^\/ui\/login\?/);
+      const after = await authorize(sent);
+      expect(
+        (await readInteractionStep(app, interactionIdOf(after, 'the authorize request'))).step
+      ).toBe(stepUrn('identifier'));
     }
 
     const cancelled = (await interactionEvents(app)).filter(

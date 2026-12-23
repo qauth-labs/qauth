@@ -74,10 +74,9 @@ import { upstreamProviderCatalog } from './upstream-providers';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
- * THE AUTHORIZATION REQUEST'S INTERACTIONS (#628, ADR-019 Decision 6): with
- * `INTERACTION_UI_ENABLED` on, where `/oauth/authorize` used to send the
- * person to `/ui/login` or `/ui/consent`, it starts an interaction instead and
- * redirects to the ceremony page with the interaction id only. No URL carries
+ * THE AUTHORIZATION REQUEST'S INTERACTIONS (#628, ADR-019 Decision 6): where
+ * a person must act, `/oauth/authorize` starts an interaction and redirects
+ * to the ceremony page with the interaction id only. No URL carries
  * the authorization request's parameters: the interaction record holds the
  * validated request.
  *
@@ -113,7 +112,7 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * person cancels, {@link cancelAuthorization} checks the request again the
  * same way before it sends the browser to the client. When the person answers
  * the consent step, {@link finishConsent} decides the answer, once the
- * interaction has ended, with every guard of the consent page (#629).
+ * interaction has ended (#629).
  */
 
 /** The consent step's name (`urn:qauth:ia:consent:v1-rc.0`). */
@@ -348,7 +347,7 @@ const shippedCatalogScope = (scope: string) => catalogScopeDisplay(scope, SYSTEM
  * - `agent`: present for an AI agent client (ADR-014 §11): the screen names it
  *   as one in QAuth's words, and says how long it may keep working, from the
  *   realm's `sso_max_lifespan`. Nothing in it comes from the client.
- * - "Remember this decision" starts checked, as on the consent page.
+ * - "Remember this decision" starts checked.
  */
 export function consentStep(
   scopes: readonly string[],
@@ -446,7 +445,7 @@ export async function consentPersonal(
  * @param options.linking - the sign-in is one to link an upstream account
  *   (`qauth_link`, #670): it never offers a registration
  * @throws InvalidRequestError when the consent step cannot show where the
- *   code goes (`clientDisplay`), as the consent page refuses to render
+ *   code goes (`clientDisplay`)
  */
 export async function authorizationInteractionStart(
   fastify: FastifyInstance,
@@ -496,7 +495,7 @@ export async function authorizationInteractionStart(
   const { client } = target;
   // ADR-019 Decision 6 (#593): who the client is, from the server's own
   // records, kept with the interaction so every read of the step shows what
-  // it started with. First, as on the consent page: a redirect it cannot show
+  // it started with. First, since a redirect it cannot show
   // refuses the step, and no error is sent to it.
   const display = clientDisplay(client, { redirectUri: query.redirect_uri });
   // A registered protected resource's own words for its scopes (#1087), and
@@ -748,8 +747,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 
 /**
  * Decide the person's answer to the consent step (#629, ADR-019 Decision 6),
- * once the interaction has ended (`answerInteraction` `finished`), with every
- * guard of the consent page's POST, and return where the browser goes.
+ * once the interaction has ended (`answerInteraction` `finished`), and return
+ * where the browser goes.
  *
  * 1. The request is checked again, as the endpoint checks it
  *    (`checkAuthorizationRequest`).

@@ -131,9 +131,6 @@ export default async function (fastify: FastifyInstance) {
     // while the realm offers sign-up (its `accounts.allowSignUp`), read off the
     // resolver's row as the CIMD policy is.
     registrationOffered: realmOffersRegistration(accountPoliciesOf(fastify, realm)),
-    // OpenID Connect Core 1.0 §3.1.2.1 (#657): `select_account` is listed
-    // while the Interaction API serves the account chooser.
-    accountChooserServed: env.INTERACTION_UI_ENABLED === true,
     experimentalItems,
   });
 

@@ -7,8 +7,7 @@ import type { RoundContext } from '@qauth-labs/fastify-plugin-sign-in-engine';
  * A passkey's relying-party ID is the realm host, so a console on another
  * host cannot create one itself (ADR-020 §1): it sends the person to the
  * authorization endpoint with `qauth_action=setup_passkey`, the
- * `setup_passkey` required action of #686. The request runs as the account
- * interaction of the hosted account page does (`account-interaction.ts`):
+ * `setup_passkey` required action of #686. The request runs so:
  *
  * - a fresh sign-in, whatever session the browser has, which no password
  *   reset stands in for and which holds the account's strongest bound factor
@@ -62,7 +61,7 @@ export interface ActionRefusal {
  *    (`listsAccountAudience`): `unauthorized_client`. Only a client an
  *    operator set up to manage accounts, as the account console is, sends a
  *    person to change their sign-in methods.
- * 4. The interaction UI or passkey sign-in off (`offered`): `invalid_request`,
+ * 4. Passkey sign-in off (`offered`): `invalid_request`,
  *    the answer to a set-up the server does not support. Nothing would bind
  *    a passkey, and a code without one would read as a set-up done.
  *

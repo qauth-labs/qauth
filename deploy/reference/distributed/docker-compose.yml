@@ -5,7 +5,8 @@
 #
 #   proxy (nginx) ──► web-1, web-2   the browser-session endpoints
 #        │       └──► api-1, api-2   token, userinfo, discovery, JWKS, the APIs
-#        └──────────► ceremony-app   /ui/* (a stub until the reference app ships)
+#        └──────────► ceremony-app   /ui/*: the sign-in and consent pages
+#   ceremony-app ──► web-1, web-2     the step each page shows (GET /interaction/…)
 #   web-*, api-* ──mutual TLS──► signer   the KEK and every private key
 #   every role ──► postgres (one user per role), redis
 #
@@ -21,8 +22,9 @@
 #   scripts/make-certs.sh certs    # a test CA, one certificate per role, the realm's
 #   docker compose up -d
 #
-# then add the images you run to .env (QAUTH_AUTH_SERVER_IMAGE and
-# QAUTH_MIGRATION_RUNNER_IMAGE) and your mail relay (SMTP_*).
+# then add the images you run to .env (QAUTH_AUTH_SERVER_IMAGE,
+# QAUTH_MIGRATION_RUNNER_IMAGE and QAUTH_CEREMONY_APP_IMAGE) and your mail
+# relay (SMTP_*).
 #
 # apps/distributed-e2e runs this file, unchanged, with a test overlay, and
 # checks every claim above: pnpm nx run distributed-e2e:test-integration.
@@ -42,6 +44,10 @@ x-qauth-shared-environment: &qauth-shared-environment
   DEFAULT_REALM_NAME: master
   # Only the proxy's forwarded headers are believed.
   TRUST_PROXY: ${QAUTH_NETWORK_PREFIX:-10.231.90}.20
+  # The ceremony app reads each step for every browser: its reads count per
+  # interaction, not against the one address they come from.
+  CEREMONY_APP_PEERS: ${QAUTH_NETWORK_PREFIX:-10.231.90}.21
+  CEREMONY_APP_PEER_RATE_LIMIT: '60'
   REDIS_URL: redis://redis:6379/0
   SESSION_COOKIE_SECURE: 'true'
   # Mail: verification and sign-in mail go out over SMTP.
@@ -206,11 +212,20 @@ services:
       redis:
         condition: service_healthy
 
-  # The browser-session endpoints: authorize, sign-in, consent, end-session.
-  # Two nodes, one session store: a browser signed in at one is signed in at
-  # the other. No KEK and no private key: the cookie keys come from the signer.
+  # The browser-session endpoints: authorize, the Interaction API that signs
+  # people in and takes their consent, end-session. No page of theirs is under
+  # /ui/: the ceremony app shows the steps. Two nodes, one session store: a
+  # browser signed in at one is signed in at the other. No KEK and no private
+  # key: the cookie keys come from the signer.
   web-1:
     <<: *qauth-node
+    # On qauth-edge both web nodes also answer to the realm's host, which is how
+    # the ceremony app reaches them (INTERACTION_API_URL below).
+    networks: &web-networks
+      qauth-edge:
+        aliases:
+          - auth.example.com
+      qauth-internal: {}
     environment: &web-environment
       <<: [*qauth-shared-environment, *qauth-signer-client]
       SERVICE_ROLES: web
@@ -225,6 +240,7 @@ services:
 
   web-2:
     <<: *qauth-node
+    networks: *web-networks
     environment: *web-environment
     volumes: *web-volumes
     depends_on: *after-signer
@@ -251,23 +267,46 @@ services:
     volumes: *api-volumes
     depends_on: *after-signer
 
-  # The ceremony app's place under /ui/* (Decision 5). The reference app has
-  # not shipped: this stub, shared with the proxy's own test, echoes what it
-  # receives. It is a test server: until the app ships, browser sign-in is not
-  # served through the proxy (README.md). Like the app, it sits on qauth-edge
-  # only, unprivileged and read-only.
+  # The reference ceremony app (Decision 5): every sign-in, consent and account
+  # ceremony page, under /ui/* of the realm origin. It holds no key and no
+  # secret, sees no QAuth cookie (the proxy strips them), and sits on qauth-edge
+  # only, read-only, as the image's unprivileged user.
   ceremony-app:
-    image: node:26-alpine
-    command: ['node', '/stub/stub-upstream.mjs']
-    user: node
+    image: ${QAUTH_CEREMONY_APP_IMAGE:?set QAUTH_CEREMONY_APP_IMAGE to the ceremony-app image, pinned by digest}
+    restart: unless-stopped
     read_only: true
     environment:
-      STUB_NAME: ceremony-app
+      NODE_ENV: production
       PORT: '3000'
-    volumes:
-      - ../proxy/test/stub-upstream.mjs:/stub/stub-upstream.mjs:ro
+      HOST: 0.0.0.0
+      # Where the pages read each step: a web node, straight over qauth-edge.
+      # The Interaction API answers on the realm's primary host only, so the
+      # name is the realm's host, which on this network is an alias of web-1
+      # and web-2. A read carries the interaction id alone and gets no personal
+      # data; every answer goes from the browser through the proxy.
+      INTERACTION_API_URL: http://auth.example.com:3000
+      # Only the proxy's forwarded headers are believed, so step reads are
+      # limited per browser.
+      CEREMONY_TRUST_PROXY: ${QAUTH_NETWORK_PREFIX:-10.231.90}.20
+      # A hosted bot challenge's challenge host (proxy/site/bot-challenge.conf).
+      CEREMONY_CHALLENGE_ORIGIN: ${CEREMONY_CHALLENGE_ORIGIN:-}
+    mem_limit: 256m
+    healthcheck:
+      # GET /health, outside /ui/: the server listens, without rendering a
+      # page or reaching the Interaction API.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
     networks:
-      - qauth-edge
+      qauth-edge:
+        # The one address CEREMONY_APP_PEERS names.
+        ipv4_address: ${QAUTH_NETWORK_PREFIX:-10.231.90}.21
 
   # The reference proxy (#482), its rules unchanged: nginx.conf and qauth/
   # come from deploy/reference/proxy. Only proxy/site/ is this deployment's:
@@ -302,7 +341,7 @@ services:
         condition: service_healthy
         restart: true
       ceremony-app:
-        condition: service_started
+        condition: service_healthy
         restart: true
 
 secrets:

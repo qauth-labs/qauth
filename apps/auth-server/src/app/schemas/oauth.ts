@@ -58,8 +58,7 @@ export const resourceParamSchema = z
  * thousand levels deep cost seconds of event-loop time on an unauthenticated
  * route.
  *
- * Shared by `authorizeQuerySchema` and the `/ui/consent` form mirror so the two
- * cannot drift. The published JSON Schema is the inner `z.number()`'s.
+ * The published JSON Schema is the inner `z.number()`'s.
  */
 export const maxAgeParamSchema = z
   .preprocess(
@@ -99,9 +98,8 @@ export const uiLocalesParamSchema = z.string().max(UI_LOCALES_MAX_LENGTH).option
 /**
  * OpenID Connect Core 1.0 §3.1.2.1 `login_hint` (#628): a hint at the
  * identifier the person signs in with, at most {@link LOGIN_HINT_MAX_BYTES}
- * bytes in UTF-8; a longer one is refused with `invalid_request`. With
- * `INTERACTION_UI_ENABLED` on, it pre-fills the identifier step: its personal
- * data, never its params. Nothing is checked or looked up with it: the person
+ * bytes in UTF-8; a longer one is refused with `invalid_request`. It
+ * pre-fills the identifier step: its personal data, never its params. Nothing is checked or looked up with it: the person
  * still answers the identifier step, and may answer it with another one.
  */
 export const loginHintParamSchema = z
@@ -113,7 +111,7 @@ export const loginHintParamSchema = z
   .optional()
   .meta({
     description:
-      'OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. Where the sign-in runs as an interaction (INTERACTION_UI_ENABLED), it pre-fills the identifier step; the person may answer it with another identifier. The sign-in page ignores it.',
+      'OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. It pre-fills the identifier step of the sign-in; the person may answer it with another identifier.',
   });
 
 /**
@@ -130,10 +128,7 @@ export const loginHintParamSchema = z
  * 1.0, #640), one per request: no value combines with another, so `none`
  * never combines with one that shows a page (§3.1.2.1). Discovery's
  * `prompt_values_supported` lists them, `create` only while the realm allows
- * sign-up, and `select_account` only while the Interaction API serves the
- * account chooser (#657). The server-rendered pages accept `select_account`
- * all the same, and lead it to the sign-in page, whatever accounts the
- * browser holds (#548).
+ * sign-up; `select_account` shows the account chooser (#657).
  */
 export const PROMPT_VALUES = ['none', 'login', 'consent', 'create', 'select_account'] as const;
 
@@ -358,8 +353,6 @@ const DPOP_JKT_PARAM_MAX_REPEATS = 10;
  *
  * The published schema says what a valid value is: a string. The `anyOf` the
  * union would publish beside it is left out, so the document stays as it was.
- *
- * Shared by `authorizeQuerySchema` and the `/ui/consent` form mirror.
  */
 export const dpopJktParamSchema = z
   .union([z.string(), boundedArray(z.array(z.string()), DPOP_JKT_PARAM_MAX_REPEATS)])
@@ -375,8 +368,6 @@ export const dpopJktParamSchema = z
  * RFC 7636 §4.2 `code_challenge`: `43*128unreserved`. The bound
  * `mintAuthorizationCode` holds every code to, applied at the edge so a
  * request it would refuse is a 400, never a server error.
- *
- * Shared by `authorizeQuerySchema` and the `/ui/consent` form mirror.
  */
 export const codeChallengeParamSchema = z
   .string()
@@ -398,14 +389,13 @@ export const authorizeQuerySchema = z.object({
   redirect_uri: exactUrl(),
   code_challenge: codeChallengeParamSchema,
   code_challenge_method: z.literal('S256'),
-  // `state` / `nonce` are opaque, client-owned, round-tripped params. Bound
-  // centrally (OAUTH_OPAQUE_PARAM_MAX_LENGTH) so this schema and its
-  // /ui/consent form mirror can never drift apart again.
+  // `state` / `nonce` are opaque, client-owned, round-tripped params, bound
+  // centrally (OAUTH_OPAQUE_PARAM_MAX_LENGTH).
   state: z.string().max(OAUTH_OPAQUE_PARAM_MAX_LENGTH).optional(),
-  // Bounded for the same reason (#316 follow-up): every parameter that
-  // round-trips through the login bounce is written to the pending-authorization
-  // stash BEFORE the user authenticates, so an unbounded one is an
-  // unauthenticated Redis write primitive. See OAUTH_SCOPE_PARAM_MAX_LENGTH.
+  // Bounded for the same reason (#316 follow-up): the interaction that holds
+  // the request is written to Redis BEFORE the user authenticates, so an
+  // unbounded parameter is an unauthenticated write primitive. See
+  // OAUTH_SCOPE_PARAM_MAX_LENGTH.
   scope: z.string().max(OAUTH_SCOPE_PARAM_MAX_LENGTH).optional(),
   nonce: z.string().max(OAUTH_OPAQUE_PARAM_MAX_LENGTH).optional(),
   // OIDC Core §3.1.2.1 step-up parameters (ADR-007 §2, #185). `prompt` forces

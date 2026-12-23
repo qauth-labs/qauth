@@ -11,7 +11,7 @@
 #   succeeds says which factors the account holds (ADR-017 Decision 4). It names the account (personal data, which
 #   the sign-in script fills in), offers "Not you? Sign out" where the read offers the switch, and a recovery code
 #   under "Try another way" while the read offers one (flows/core/recovery-code). A sign-in that offers no switch
-#   (the account page's, a fresh sign-in before a sensitive change) and a password reset ask for the code on the
+#   (one no app started, a fresh sign-in before a sensitive change) and a password reset ask for the code on the
 #   factor page of flows/core/password-reset instead, drawn by its ui.yaml.
 # - Not drawn, because this flow has no state or variable that says when the read offers it: "Use another account" (the
 #   add_account marker), which both pages show under "Not you? Sign out" on a sign-in the app asked for again (#658).
@@ -25,8 +25,8 @@
 #   plain link to the auth server's key read, which the browser shows as text. The parameters are fixed (SHA-1, six digits, 30 seconds; ADR-020 §3): the page shows no
 #   choice. The secret is bound only after a first valid code, and the first set of recovery codes follows
 #   (owingRecoveryCodes, flows/core/recovery-code).
-# - The set-up is offered when it is owed and when the person asked for it on the account page (#844); the read does
-#   not say which, so the page says what holds for both. No state draws a control that goes on without it: "Cancel"
+# - The set-up is offered when it is owed; the account console sets one up on its own page
+#   (flows/account/console-authenticator-app). No state draws a control that goes on without it: "Cancel"
 #   ends the interaction, and skips nothing, since an owed set-up's sign-in does not complete.
 # - lockedOut, throttled and unavailable are refusals of a round: the page that sent the code stays, with the message
 #   the sign-in script shows, as on the sign-in pages. ended (a set-up more than 5 minutes after the factor) leaves

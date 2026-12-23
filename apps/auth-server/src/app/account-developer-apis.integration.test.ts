@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -17,7 +18,9 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -354,7 +357,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       );
 
       expect(response.statusCode).toBe(302);
-      expect(response.headers.location).toMatch(/^\/ui\/login\?return_to=/);
+      expect(
+        (await readInteractionStep(app(), interactionIdOf(response, 'the authorize request'))).step
+      ).toBe(stepUrn('identifier'));
       const { rows } = await app().dbPool.query('SELECT 1 FROM authorization_codes');
       expect(rows).toEqual([]);
     });

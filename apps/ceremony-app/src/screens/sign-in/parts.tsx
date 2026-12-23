@@ -5,7 +5,13 @@ import type { ReactNode } from 'react';
 
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
-import { ADD_ACCOUNT_STEP, offers, SIGN_IN_STEP } from './steps';
+import {
+  ADD_ACCOUNT_STEP,
+  offers,
+  PASSWORD_RESET_STEP,
+  REGISTER_STEP,
+  SIGN_IN_STEP,
+} from './steps';
 
 /**
  * The parts the sign-in screens share. Each renders on the server from the
@@ -90,6 +96,41 @@ export function AddAccountForm({ interactionId, interaction }: ScreenProps) {
     <PathForm interactionId={interactionId} interaction={interaction} step={ADD_ACCOUNT_STEP}>
       {t('ceremony.sign-in.add-account')}
     </PathForm>
+  );
+}
+
+/**
+ * The paths at the foot of a sign-in's first page, each shown only while the
+ * read offers it: "Forgot password?" (`password_reset`), "Create account"
+ * (`register`), "I have an account" (`sign_in`) and "Use another account"
+ * (`add_account`).
+ */
+export function SignInPaths({ interactionId, interaction }: ScreenProps) {
+  const { t } = useTranslator();
+  const { alternatives } = interaction;
+  return (
+    <div className="flex flex-col gap-1">
+      {offers(alternatives, PASSWORD_RESET_STEP) ? (
+        <PathForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={PASSWORD_RESET_STEP}
+        >
+          {t('ceremony.sign-in.password-reset')}
+        </PathForm>
+      ) : null}
+      {offers(alternatives, REGISTER_STEP) ? (
+        <PathForm interactionId={interactionId} interaction={interaction} step={REGISTER_STEP}>
+          {t('ceremony.sign-in.register')}
+        </PathForm>
+      ) : null}
+      {offers(alternatives, SIGN_IN_STEP) ? (
+        <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>
+          {t('ceremony.sign-in.sign-in')}
+        </PathForm>
+      ) : null}
+      <AddAccountForm interactionId={interactionId} interaction={interaction} />
+    </div>
   );
 }
 

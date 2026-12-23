@@ -35,9 +35,8 @@ default ladder counts nothing, so a password could be guessed without limit. It 
 without `hooks.limits` too (#636): without the round limits one end-user IP could try a password on
 every account.
 
-The auth server's legacy routes, `POST /auth/login` and `POST /ui/login`, and the password check
-of the email verification (`POST /auth/verify`, `POST /ui/verify`) use the ladder today,
-through `createPasswordAttempts`, beside their own lock: an attempt is reserved before the password
+The auth server's legacy route, `POST /auth/login`, and the password check of the email
+verification (`POST /auth/verify`, `POST /auth/verify/form`) use the ladder too, through `createPasswordAttempts`, beside their own lock: an attempt is reserved before the password
 is read, refused inside its wait, and settled after the check. The plugin also requires
 `passwordHardAction` in production, the hard action the engine's password step calls at the
 ceiling.

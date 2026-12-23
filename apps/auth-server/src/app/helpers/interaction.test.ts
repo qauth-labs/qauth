@@ -6,6 +6,7 @@ import {
   INTERACTION_API_PREFIX,
   type RestartNotice,
   stepUrn,
+  WALLET_LINK_START_PATH,
 } from '@qauth-labs/shared-interaction-contract';
 import Fastify, {
   type FastifyInstance,
@@ -245,11 +246,11 @@ async function buildHarness(): Promise<Harness> {
       step: { name: stepUrn('password_reset'), params: {}, alternatives: [] },
     })
   );
-  // As the hosted account page starts one (#844).
+  // As a wallet link's start sends a signed-out browser to one (#620, #844).
   app.post('/start-account', async (request, reply) => {
     const body = (request.body ?? {}) as { carriedSession?: CarriedSession };
     return startAccountInteraction(request, reply, {
-      request: { intent: 'reauthenticate', returnTo: '/ui/account/password' },
+      request: { intent: 'sign_in', returnTo: WALLET_LINK_START_PATH },
       step: IDENTIFIER,
       ...(body.carriedSession === undefined ? {} : { carriedSession: body.carriedSession }),
     });
@@ -1928,7 +1929,7 @@ describe('a next interaction at the step a finish found (#1081)', () => {
     );
     expect(record).toMatchObject({
       purpose: 'account',
-      request: { intent: 'reauthenticate', returnTo: '/ui/account/password' },
+      request: { intent: 'sign_in', returnTo: WALLET_LINK_START_PATH },
       step: REFUSED_LINK,
     });
   });
@@ -3664,7 +3665,7 @@ describe('an interaction a mailed pass link opened (#637)', () => {
   });
 });
 
-describe('an interaction of the account page (#844)', () => {
+describe('an account interaction (#844)', () => {
   const startAccount = async (browser: Browser, body: object = {}) => {
     const response = await browser.request('POST', '/start-account', body);
     expect(response.statusCode, response.body).toBe(200);
@@ -3696,26 +3697,26 @@ describe('an interaction of the account page (#844)', () => {
     expect(finished.statusCode, finished.body).toBe(200);
     expect(harness.decided[0]).toMatchObject({
       purpose: 'account',
-      request: { intent: 'reauthenticate', returnTo: '/ui/account/password' },
+      request: { intent: 'sign_in', returnTo: WALLET_LINK_START_PATH },
       carriedSession,
     });
     expect(finished.json()).toMatchObject({
       kind: 'finished',
       purpose: 'account',
-      request: { intent: 'reauthenticate', returnTo: '/ui/account/password' },
+      request: { intent: 'sign_in', returnTo: WALLET_LINK_START_PATH },
       transaction: { userId: USER_A, amr: ['pwd'] },
     });
     expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(true);
   });
 
-  it('cancels back to the account page its request names', async () => {
+  it('cancels with the request it was started with', async () => {
     const browser = new Browser();
     const id = await startAccount(browser);
     const cancelled = await browser.request('POST', `${INTERACTION_API_PREFIX}/${id}/cancel`);
     expect(cancelled.json()).toEqual({
       kind: 'cancelled',
       purpose: 'account',
-      request: { intent: 'reauthenticate', returnTo: '/ui/account/password' },
+      request: { intent: 'sign_in', returnTo: WALLET_LINK_START_PATH },
     });
   });
 

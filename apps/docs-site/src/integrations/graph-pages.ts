@@ -23,8 +23,7 @@ const BODY_OPEN = '<body>';
 /**
  * delurio explores each graph's whole state space to render its page. Measured on 2026-12-10 with
  * delurio 0.11.0, most graphs take a few seconds, and the largest under a minute and about 600 MB:
- * `flows/core/sign-in` 29 seconds and 0.6 GB, `flows/core/consent-page` 42 seconds and 0.6 GB,
- * `flows/core/authorization` 52 seconds. The graphs are therefore rendered one at a time, so the
+ * `flows/core/sign-in` 29 seconds and 0.6 GB, `flows/core/authorization` 52 seconds. The graphs are therefore rendered one at a time, so the
  * peak is the largest graph rather than a sum, and delurio's JavaScript gets an explicit heap
  * ceiling instead of whatever default the build machine's memory would give Node; its explorer,
  * native code since 0.11.0, is outside that ceiling.

@@ -93,11 +93,8 @@ export const MIN_RESPONSE_TIME_MS = {
  * intermittently. Bound at 2048 — the same ceiling as the `resource` URI — as
  * a DoS guard, not a spec limit.
  *
- * This MUST be the single source for the bound: `state`/`nonce` appear both in
- * the `/oauth/authorize` query schema and in the `/ui/consent` form mirror,
- * and the two silently drifted once (query raised, body missed), which broke
- * the flow one step later. Reference this constant from every such schema.
- * See qauth-labs/qauth#316.
+ * This MUST be the single source for the bound: reference this constant from
+ * every schema that takes `state` or `nonce`. See qauth-labs/qauth#316.
  */
 export const OAUTH_OPAQUE_PARAM_MAX_LENGTH = 2048;
 
@@ -105,12 +102,10 @@ export const OAUTH_OPAQUE_PARAM_MAX_LENGTH = 2048;
  * Maximum length of the `scope` request parameter.
  *
  * RFC 6749 §3.3 places no limit on `scope` either, and the value is
- * round-tripped through the login/consent flow exactly like `state` and
- * `nonce`. It was the one such parameter left unbounded, which mattered once
- * the login bounce started parking the authorize URL server-side (#316
- * follow-up): `POST /oauth/authorize` accepts a body, so an unbounded `scope`
- * was an unauthenticated, pre-login write of arbitrary size into the Redis that
- * also holds live browser sessions. 2048 matches the ceiling this codebase
+ * held by the interaction exactly like `state` and `nonce`. `POST
+ * /oauth/authorize` accepts a body, so an unbounded `scope` would be an
+ * unauthenticated, pre-login write of arbitrary size into the Redis that also
+ * holds live browser sessions. 2048 matches the ceiling this codebase
  * already applies to `scope` on the other OAuth schemas (token exchange, CIMD
  * client metadata) and is far above any real scope set.
  */
@@ -137,62 +132,6 @@ export const OAUTH_URI_PARAM_MAX_LENGTH = 2048;
  * path, so it is bounded before either happens.
  */
 export const OAUTH_CLIENT_ID_MAX_LENGTH = 2048;
-
-/**
- * Lifetime of a pending-authorization stash — the server-side record that lets
- * `/ui/login` carry a SHORT opaque handle instead of the whole authorize query
- * string. See `helpers/pending-authorization.ts` and qauth-labs/qauth#316.
- *
- * Longer than {@link AUTHORIZATION_CODE_TTL_MS} (5 min) because this window has
- * to cover an INTERACTIVE step — reading the login page, unlocking a password
- * manager, completing the form — whereas an authorization code is redeemed by a
- * machine within milliseconds. Ten minutes is the same order as the code TTL
- * (not the session TTL): the stash is auth-flow state, not user state, so it
- * must not linger. Expiry degrades to the "sign-in request expired" page at
- * `/ui/resume`, never to a silent redirect.
- */
-export const PENDING_AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
-
-/**
- * Hard ceiling on the authorize URL a pending-authorization stash will hold.
- *
- * The stash is written BEFORE the end user authenticates, into the same Redis
- * that holds `session:` browser sessions and `rate:` counters, and it lives for
- * {@link PENDING_AUTHORIZATION_TTL_MS}. It must therefore never be an unbounded
- * write primitive for an unauthenticated caller. The per-parameter `max()`
- * bounds in `schemas/oauth.ts` are the primary control; this is the backstop
- * that survives one of them being dropped or a new parameter landing without
- * one.
- *
- * 16 KiB is well above any realistic request — the largest plausible one is a
- * 2048-char `state` plus a 2048-char `nonce` plus a handful of RFC 8707
- * `resource` URIs, ~8 KiB once percent-encoded — and a request larger than this
- * could not have arrived as a GET through a standard reverse proxy anyway
- * (nginx's default 8 KB request-line/header buffer), so rejecting it with a
- * crisp 400 is more honest than either a 500 or a `Location` header no proxy
- * will forward.
- *
- * Known tradeoff: a request at the ABSOLUTE schema maximum — ten `resource`
- * URIs of 2048 characters each, ~60 KiB percent-encoded — exceeds this and gets
- * a 400 on the unauthenticated login bounce (only there; an authenticated
- * request never touches the stash). No real client is shaped that way (resource
- * indicators are short service URLs; the 2048 is a bound, not a description),
- * and such a request is unserviceable through a browser login round-trip in any
- * case. Raise this constant rather than removing the check if that ever stops
- * being true.
- */
-export const PENDING_AUTHORIZATION_MAX_URL_BYTES = 16 * 1024;
-
-/**
- * Longest `return_to` the sign-in surfaces accept (`isSafeReturnTo`).
- *
- * The value is written to `audit_logs` on a successful sign-in and into the
- * wallet-login flow record in Redis. The longest legitimate value is the inline
- * authorize URL the login bounce falls back to when the pending-authorization
- * stash is unavailable, and that URL is capped at
- * {@link PENDING_AUTHORIZATION_MAX_URL_BYTES}.
- */
-export const RETURN_TO_MAX_LENGTH = PENDING_AUTHORIZATION_MAX_URL_BYTES;
 
 /**
  * Longest email address accepted in a request: 254 characters.
@@ -358,13 +297,11 @@ export const JWKS_CACHE_CONTROL = 'public, max-age=300';
  * authorize request, by this backstop, and by how long an unanswered record
  * stays ({@link INTERACTION_UNANSWERED_TTL_MS}).
  *
- * 16 KiB, the ceiling of the authorize URL the pending-authorization stash
- * holds ({@link PENDING_AUTHORIZATION_MAX_URL_BYTES}), holds any realistic
- * request twice over: the largest plausible one, a 2048-character `state` and
+ * 16 KiB holds any realistic request twice over: the largest plausible one, a 2048-character `state` and
  * `nonce` and a few RFC 8707 `resource` values, is under 8 KiB. A request
  * near the schema maximum (ten 2048-character `resource` values, or opaque
  * values whose every character JSON escapes to six bytes) is refused with
- * `invalid_request`, as the stash refuses an authorize URL over its ceiling.
+ * `invalid_request`.
  */
 export const INTERACTION_MAX_REQUEST_BYTES = 16 * 1024;
 

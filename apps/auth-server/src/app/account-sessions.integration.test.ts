@@ -31,9 +31,9 @@ import { buildMmdb } from '../testing/mmdb-writer';
 
 /**
  * THE ACCOUNT API'S SESSIONS (#1110; ADR-017 Decision 8, ADR-019 Decisions 3
- * and 7, ADR-020 §3), against a real Postgres and Redis, with
- * INTERACTION_UI_ENABLED on so a session's cookie can be tried on the hosted
- * account page. One case per acceptance criterion:
+ * and 7, ADR-020 §3), against a real Postgres and Redis. A
+ * session's cookie is tried on `GET /consents`, which the browser session
+ * authenticates. One case per acceptance criterion:
  *
  * - the list shows the user's live sessions, most recently used first, and
  *   marks the one the token came through (its `sid`);
@@ -52,8 +52,7 @@ import { buildMmdb } from '../testing/mmdb-writer';
  * 192.0.2.0/24 as Berlin, and no other address.
  *
  * The relying parties' back-channel logout URIs are local HTTPS receivers
- * behind the egress client's network edges, as the hosted account page suite
- * has them. Tokens are minted as the code exchange mints the account API's,
+ * behind the egress client's network edges. Tokens are minted as the code exchange mints the account API's,
  * for the account console's backend.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
@@ -82,7 +81,6 @@ const ORIGIN = 'https://auth.example.com';
 const ACCOUNT_AUDIENCE = contract.ACCOUNT_API_AUDIENCE;
 const PREFIX = contract.ACCOUNT_API_PREFIX;
 const CONSOLE_ID = 'account-console';
-const ACCOUNT_PAGE = '/ui/account';
 /** A public address the fixture DNS hands out; a local server stands for it. */
 const RECEIVER_ADDRESS = '93.184.215.14';
 /** The address the suite's location database places in Berlin. */
@@ -153,7 +151,6 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     network.current = net.transport;
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
       DEVICE_LOCATION_DB_PATH: locationDb,
       // Each case registers its own accounts from one address.
       REGISTRATION_RATE_LIMIT: '10000',
@@ -264,11 +261,11 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     });
   }
 
-  /** What the hosted account page answers `browser`'s cookie: 200 while its session is live. */
-  async function accountPageStatus(browser: Browser): Promise<number> {
+  /** What `GET /consents` answers `browser`'s cookie: 200 while its session is live, else 401. */
+  async function cookieStatus(browser: Browser): Promise<number> {
     const response = await app().inject({
       method: 'GET',
-      url: ACCOUNT_PAGE,
+      url: '/consents',
       headers: { cookie: browser.jar.header() ?? '' },
     });
     return response.statusCode;
@@ -476,14 +473,14 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     await served(own.sid, [first]);
     const laptopFamily = await refreshFamily(userId, first, laptop.authTime);
     const consoleFamily = await refreshFamily(userId, first, own.authTime);
-    expect(await accountPageStatus(laptop)).toBe(200);
+    expect(await cookieStatus(laptop)).toBe(200);
 
     const response = await call('DELETE', `/sessions/${laptop.sid}`, await token(userId, own));
 
     expect(response.statusCode, response.body).toBe(204);
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(await accountPageStatus(laptop)).toBe(303);
-    expect(await accountPageStatus(own)).toBe(200);
+    expect(await cookieStatus(laptop)).toBe(401);
+    expect(await cookieStatus(own)).toBe(200);
     expect(await liveSessionsOf(userId)).toEqual([own.sid]);
     expect(await revokedReasonOf(laptopFamily)).toBe('session_ended');
     expect(await revokedReasonOf(consoleFamily)).toBeNull();
@@ -520,7 +517,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
 
     expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);
     expect(await liveSessionsOf(userId)).toEqual([mine.sid]);
-    expect(await accountPageStatus(theirs)).toBe(200);
+    expect(await cookieStatus(theirs)).toBe(200);
     expect(await signedOutEventsOf(otherId)).toEqual([]);
     // A token that may only read ends nothing.
     const readOnly = await call(
@@ -562,7 +559,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     expect(response.statusCode, response.body).toBe(204);
     expect(await liveSessionsOf(userId)).toEqual([]);
     for (const browser of [own, phone]) {
-      expect(await accountPageStatus(browser)).toBe(303);
+      expect(await cookieStatus(browser)).toBe(401);
     }
     for (const family of families) expect(await revokedReasonOf(family)).toBe('logout');
     expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);
@@ -607,8 +604,8 @@ describe('the account API’s sessions (#1110, real containers)', () => {
 
     expect(response.statusCode, response.body).toBe(204);
     expect(await liveSessionsOf(userId)).toEqual([own.sid]);
-    expect(await accountPageStatus(own)).toBe(200);
-    expect(await accountPageStatus(laptop)).toBe(303);
+    expect(await cookieStatus(own)).toBe(200);
+    expect(await cookieStatus(laptop)).toBe(401);
     expect(await revokedReasonOf(family)).toBe('logout');
     await vi.waitFor(() => expect(receiver.requests).toHaveLength(1), {
       timeout: 20_000,
@@ -663,7 +660,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     expect(logout.statusCode, logout.body).toBe(200);
     expect(await liveSessionsOf(userId)).toEqual([]);
     for (const browser of [own, phone]) {
-      expect(await accountPageStatus(browser)).toBe(303);
+      expect(await cookieStatus(browser)).toBe(401);
     }
     for (const family of families) expect(await revokedReasonOf(family)).toBe('logout');
     expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);

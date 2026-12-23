@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -18,8 +19,10 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -584,7 +587,9 @@ describe('the admin API account operations (#1322, real containers)', () => {
     expect(refreshed.json()).toMatchObject({ error: 'invalid_grant' });
     const { response: bounced } = await authorize(held.cookie);
     expect(bounced.statusCode).toBe(302);
-    expect(bounced.headers['location']).toMatch(/^\/ui\/login\?/);
+    expect(
+      (await readInteractionStep(app(), interactionIdOf(bounced, 'the authorize request'))).step
+    ).toBe(stepUrn('identifier'));
     await expect(signInWithPassword(app(), email)).rejects.toThrow();
 
     // An editor cannot enable: a security operation.

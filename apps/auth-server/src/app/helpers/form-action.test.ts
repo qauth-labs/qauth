@@ -1,48 +1,26 @@
-import type { FastifyReply } from 'fastify';
 import { describe, expect, it } from 'vitest';
 
-import { allowFormActionTo } from './form-action';
+import { formActionSourceOf } from './form-action';
 
-/** A reply holding `csp` as its Content-Security-Policy. */
-function replyWith(csp: string | undefined) {
-  const headers: Record<string, string> = {};
-  if (csp !== undefined) headers['content-security-policy'] = csp;
-  const reply = {
-    getHeader: (name: string) => headers[name.toLowerCase()],
-    header: (name: string, value: string) => {
-      headers[name.toLowerCase()] = value;
-      return reply;
-    },
-  };
-  return { reply: reply as unknown as FastifyReply, csp: () => headers['content-security-policy'] };
-}
-
-describe('allowFormActionTo', () => {
-  const POLICY = "default-src 'self'; form-action 'self'; frame-ancestors 'none'";
-
-  it("adds the client's source beside the page's own origin", () => {
-    const { reply, csp } = replyWith(POLICY);
-    allowFormActionTo(reply, 'https://claude.ai');
-    expect(csp()).toBe(
-      "default-src 'self'; form-action 'self' https://claude.ai; frame-ancestors 'none'"
-    );
+describe('formActionSourceOf (#675)', () => {
+  it.each([
+    [
+      'an https URI',
+      'https://notes.example.com:8443/signed-out?x=1#f',
+      'https://notes.example.com:8443',
+    ],
+    ['an http loopback URI', 'http://127.0.0.1:4000/out', 'http://127.0.0.1:4000'],
+    ['an IPv6 loopback URI', 'http://[::1]:4000/out', 'http://[::1]:4000'],
+    ['a native app scheme', 'com.example.notes:/signed-out', 'com.example.notes:'],
+  ])('gives the source of %s', (_label, uri, source) => {
+    expect(formActionSourceOf(uri)).toBe(source);
   });
 
-  it("adds a native app's scheme, and adds it once", () => {
-    const { reply, csp } = replyWith(POLICY);
-    allowFormActionTo(reply, 'cursor:');
-    allowFormActionTo(reply, 'cursor:');
-    expect(csp()).toBe("default-src 'self'; form-action 'self' cursor:; frame-ancestors 'none'");
-  });
-
-  it('changes nothing for no source, a source it cannot write safely, or a page without the directive', () => {
-    for (const source of [undefined, "https://a.example 'unsafe-inline'", 'https://a b', '*']) {
-      const { reply, csp } = replyWith(POLICY);
-      allowFormActionTo(reply, source);
-      expect(csp()).toBe(POLICY);
-    }
-    const { reply, csp } = replyWith(undefined);
-    allowFormActionTo(reply, 'https://claude.ai');
-    expect(csp()).toBeUndefined();
+  it.each([
+    ['no URI', 'not a uri'],
+    ['an empty string', ''],
+    ['a scheme with a quote', "a'b:/x"],
+  ])('gives nothing for %s', (_label, uri) => {
+    expect(formActionSourceOf(uri)).toBeUndefined();
   });
 });

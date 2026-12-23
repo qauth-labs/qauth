@@ -12,7 +12,7 @@ import type { ScreenProps } from '../registry';
 import { TOTP_STEP, WEBAUTHN_GET_STEP } from '../reset/steps';
 import { TotpForm } from '../reset/totp-form';
 import { type MethodFormProps, PasswordForm } from './password-form';
-import { IDENTIFIER_STEP, methodAlternatives, PASSWORD_STEP } from './steps';
+import { IDENTIFIER_STEP, methodAlternatives, PASSWORD_STEP, UPSTREAM_STEP } from './steps';
 
 /** "Use a passkey" inside "Try another way" (#652): the passkey's form alone. */
 function PasskeyMethodForm({ interactionId, interaction }: MethodFormProps) {
@@ -53,7 +53,8 @@ const NEEDS_SCRIPT: ReadonlySet<string> = new Set([WEBAUTHN_GET_STEP]);
  * passkey was lost (#655); beside a second factor it is that account's. A
  * TOTP code is a second factor, which proves an account the transaction
  * already holds. The passkey-first page (#652) holds no identifier either:
- * its address form leads to the password.
+ * its address form leads to the password. Nor does a refused upstream
+ * sign-in's (`upstream`), which is offered before anyone is named.
  */
 const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([PASSWORD_STEP, TOTP_STEP]);
 
@@ -79,7 +80,10 @@ function methodLabel(t: Translator['t'], step: StepName): string | undefined {
  * asks it to know whether the page offers another way.
  */
 export function drawnMethods(interaction: ScreenProps['interaction']): StepName[] {
-  const noIdentifier = interaction.step === IDENTIFIER_STEP || isPasskeyFirst(interaction);
+  const noIdentifier =
+    interaction.step === IDENTIFIER_STEP ||
+    interaction.step === UPSTREAM_STEP ||
+    isPasskeyFirst(interaction);
   return methodAlternatives(interaction.alternatives).filter(
     (step) =>
       METHOD_FORMS.has(step) &&

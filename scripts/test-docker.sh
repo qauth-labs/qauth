@@ -57,7 +57,7 @@ echo ""
 
 # Test 1: Build Docker images
 echo "📦 Test 1: Building Docker images..."
-if docker-compose build --no-cache migration-runner auth-server; then
+if docker-compose build --no-cache migration-runner auth-server ceremony-app; then
     echo -e "${GREEN}✅ Docker images built successfully${NC}"
 else
     echo -e "${RED}❌ Docker build failed${NC}"
@@ -103,12 +103,14 @@ fi
 echo ""
 
 # Test 4: Start auth-server
-echo "🚀 Test 4: Starting auth-server..."
-if docker-compose up -d auth-server; then
-    echo -e "${GREEN}✅ Auth-server started${NC}"
+# port 3000 is the realm origin's: the reference proxy rules in front of the
+# auth-server and the ceremony app, which Compose starts with it.
+echo "🚀 Test 4: Starting auth-server, the ceremony app and the realm origin..."
+if docker-compose up -d realm-origin; then
+    echo -e "${GREEN}✅ Auth-server, ceremony app and realm origin started${NC}"
 else
-    echo -e "${RED}❌ Failed to start auth-server${NC}"
-    docker-compose logs auth-server
+    echo -e "${RED}❌ Failed to start auth-server, the ceremony app or the realm origin${NC}"
+    docker-compose logs auth-server ceremony-app realm-origin
     exit 1
 fi
 
@@ -131,7 +133,7 @@ echo ""
 
 # Test 5: Verify health checks
 echo "🏥 Test 5: Verifying health checks..."
-services=("postgres" "redis" "auth-server")
+services=("postgres" "redis" "auth-server" "ceremony-app")
 all_healthy=true
 
 for service in "${services[@]}"; do
@@ -159,6 +161,14 @@ if [ "$response" = "200" ]; then
     echo -e "${GREEN}✅ Health endpoint returned 200${NC}"
 else
     echo -e "${RED}❌ Health endpoint returned ${response}${NC}"
+    exit 1
+fi
+# The sign-in pages are the ceremony app's, on the same origin.
+response=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/ui/interaction/test-docker)
+if [ "$response" = "410" ]; then
+    echo -e "${GREEN}✅ The ceremony app answers under /ui/${NC}"
+else
+    echo -e "${RED}❌ /ui/interaction/ returned ${response}, not the ceremony app's 410${NC}"
     exit 1
 fi
 echo ""

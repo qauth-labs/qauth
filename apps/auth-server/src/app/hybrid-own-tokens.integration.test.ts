@@ -9,7 +9,7 @@ import { decodeProtectedHeader } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  allowConsentScreen,
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -18,6 +18,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  leadsToCeremonyPage,
   type PemKeyPair,
   pkcePair,
   registerPasswordAccount,
@@ -270,8 +271,8 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
     });
     expect(authorize.statusCode, authorize.body).toBe(302);
     let location = String(authorize.headers['location']);
-    if (location.startsWith('/ui/consent?')) {
-      location = await allowConsentScreen(app(), jar.header() as string, location);
+    if (leadsToCeremonyPage(authorize)) {
+      location = await allowConsentStep(app(), jar.header() as string, authorize);
     }
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`authorize returned no code: ${location}`);

@@ -84,7 +84,7 @@ const CONSENT_STEP = stepUrn('consent');
  * `bot_challenge_not_alone`): the step it interrupts resumes after it, and
  * offers the switch again. And the passkey creation (#651, #655): beside it
  * an `identifier` alternative is a passkey sign-up's way back to an email
- * address, and the pages read it so (`routes/ui/passkey.ts`), so a switch
+ * address, and the pages read it so, so a switch
  * there would turn the enrolment after a sign-in, or the passkey a recovery
  * code binds, into a sign-up page. And the wallet steps (#620): nobody is
  * named before the wallet answers, and their own way back is `sign_in`.

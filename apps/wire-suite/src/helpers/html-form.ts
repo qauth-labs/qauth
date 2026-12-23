@@ -1,7 +1,6 @@
 /**
- * Reading an HTML form the way a browser submits it, so a test can sign in and
- * answer the consent screen without knowing which hidden fields the server
- * renders.
+ * Reading an HTML form the way a browser submits it, so a test can submit one
+ * without knowing which hidden fields the server renders.
  *
  * Written for the server's own pages, which put each attribute value in double
  * quotes and escape it, so a regular-expression reader is enough. It is the

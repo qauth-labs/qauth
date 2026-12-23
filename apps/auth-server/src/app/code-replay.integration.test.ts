@@ -1,16 +1,19 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  allowConsentStep,
+  answerInteractionStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  decodeHtmlEntities,
+  CookieJar,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
   pkcePair,
   registerPasswordAccount,
   resetE2eState,
@@ -31,7 +34,7 @@ import {
  * the wrong PKCE verifier, revokes nothing (OAuth 2.1 §7.5.3).
  *
  * Both places that mint codes are covered: the consent-skip path of
- * `/oauth/authorize` and the consent screen's POST.
+ * `/oauth/authorize` and the answer to the consent step.
  *
  * A browser code presented without `redirect_uri` answers `invalid_grant`, no
  * longer a schema validation error, and the code stays redeemable.
@@ -48,8 +51,8 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const RESOURCE_SERVER_ID = 'replay-resource-server';
 const RESOURCE_SERVER_SECRET = 'replay-resource-server-secret-of-sufficient-length';
 
-/** The two places a code is minted: `/oauth/authorize` skipping consent, and the consent form. */
-type MintPath = 'consent skip' | 'consent screen';
+/** The two places a code is minted: `/oauth/authorize` skipping consent, and the consent step. */
+type MintPath = 'consent skip' | 'consent step';
 
 /** The columns of a refresh token a replay test reads. */
 interface RefreshRow {
@@ -104,8 +107,8 @@ describe('authorization code replay revokes its refresh family (#627, real conta
 
   /**
    * A public client and a signed-in user. On the consent-skip path the user
-   * has already granted the client its scopes; on the consent-screen path the
-   * user grants them on the screen.
+   * has already granted the client its scopes; on the consent-step path the
+   * user grants them at the step.
    *
    * @returns the browser session's cookie
    */
@@ -147,7 +150,7 @@ describe('authorization code replay revokes its refresh family (#627, real conta
 
   /**
    * Run the authorization request for a fresh PKCE pair and return the code.
-   * On the consent-screen path the user allows the request and asks for the
+   * On the consent-step path the user allows the request and asks for the
    * decision to be remembered, so the exchange starts a refresh family.
    */
   async function authorize(
@@ -172,28 +175,8 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     expect(authorizeResponse.statusCode).toBe(302);
     let location = authorizeResponse.headers['location'] as string;
 
-    if (path === 'consent screen') {
-      expect(location.startsWith('/ui/consent?')).toBe(true);
-      const screen = await app.inject({ method: 'GET', url: location, headers: { cookie } });
-      expect(screen.statusCode).toBe(200);
-      const hidden = Object.fromEntries(
-        [...screen.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-          ([, name, value]) => [name, decodeHtmlEntities(value)]
-        )
-      );
-      const decision = await app.inject({
-        method: 'POST',
-        url: '/ui/consent',
-        headers: { ...FORM, cookie },
-        payload: new URLSearchParams({
-          ...hidden,
-          csrf_token: extractCsrfToken(screen.body),
-          decision: 'allow',
-          allow_forever: '1',
-        }).toString(),
-      });
-      expect(decision.statusCode).toBe(302);
-      location = decision.headers['location'] as string;
+    if (path === 'consent step') {
+      location = await allowConsentStep(app, cookie, authorizeResponse);
     }
 
     const code = new URL(location).searchParams.get('code');
@@ -308,7 +291,7 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     return rows[0].family_id;
   }
 
-  it.each<MintPath>(['consent skip', 'consent screen'])(
+  it.each<MintPath>(['consent skip', 'consent step'])(
     'a replayed code minted on the %s path answers invalid_grant and revokes the family, rotations included',
     async (path) => {
       const app = server();
@@ -458,12 +441,11 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     });
   }, 60_000);
 
-  it('a consent form posted with a challenge the mint refuses answers 400 and writes no code', async () => {
-    // The consent screen renders only a challenge `/oauth/authorize` accepted;
-    // a hand-built POST is held to the same bound, so it never reaches the
-    // mint helper's refusal as a server error.
+  it('a consent answer that names a challenge of its own is refused with 400 and writes no code', async () => {
+    // The code is bound to the challenge `/oauth/authorize` accepted, which
+    // the interaction holds: a hand-built answer cannot replace it.
     const app = server();
-    const cookie = await signedInUser(app, 'consent screen');
+    const cookie = await signedInUser(app, 'consent step');
     const pkce = pkcePair();
     const authorizeResponse = await app.inject({
       method: 'GET',
@@ -477,35 +459,26 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       }).toString()}`,
       headers: { cookie },
     });
-    const screen = await app.inject({
-      method: 'GET',
-      url: authorizeResponse.headers['location'] as string,
-      headers: { cookie },
-    });
-    expect(screen.statusCode).toBe(200);
-    const hidden = Object.fromEntries(
-      [...screen.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-        ([, name, value]) => [name, decodeHtmlEntities(value)]
-      )
+    const jar = new CookieJar();
+    jar.absorb(cookie.split('; '));
+    jar.absorb(authorizeResponse.headers['set-cookie']);
+    const interactionId = interactionIdOf(authorizeResponse, 'the authorization request');
+
+    const decision = await answerInteractionStep(
+      app,
+      { jar, interactionId },
+      {
+        type: stepUrn('consent'),
+        decision: 'allow',
+        code_challenge: pkcePair().challenge,
+      }
     );
 
-    const decision = await app.inject({
-      method: 'POST',
-      url: '/ui/consent',
-      headers: { ...FORM, cookie },
-      payload: new URLSearchParams({
-        ...hidden,
-        code_challenge: `${'A'.repeat(42)}=`,
-        csrf_token: extractCsrfToken(screen.body),
-        decision: 'allow',
-      }).toString(),
-    });
-
-    // The consent form is not an OAuth protocol endpoint: its refusal is a
+    // The Interaction API is not an OAuth protocol endpoint: its refusal is a
     // problem document (ADR-019 Decision 7, #513).
     expect(decision.statusCode).toBe(400);
     expect(decision.headers['content-type']).toMatch(/^application\/problem\+json/);
-    expect(decision.json()).toMatchObject({ status: 400, code: 'validation_error' });
+    expect(decision.json()).toMatchObject({ status: 400, code: 'invalid_answer' });
     const { rows } = await app.dbPool.query('SELECT id FROM authorization_codes');
     expect(rows).toEqual([]);
   }, 60_000);

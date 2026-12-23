@@ -12,7 +12,7 @@ import type { ScreenProps } from '../registry';
  * It asks for no account: the account is the session's. A link works only
  * with a wallet on this device (ADR-013, amended 2026-11-07), so there is one
  * button, and the page says what to do with a wallet elsewhere. "Cancel" ends
- * the interaction and goes back to the account page. Works without
+ * the interaction, which adds nothing. Works without
  * JavaScript.
  */
 export function WalletLinkScreen({ interactionId, interaction }: ScreenProps) {

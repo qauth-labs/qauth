@@ -8,7 +8,6 @@ vi.mock('../../config/env', () => ({
 
 import { createMemorySessionRedis, type MemorySessionRedis } from '../../testing/browser-sessions';
 import {
-  burnConsentCsrfToken,
   deleteSessionSideRecord,
   readSessionSideRecord,
   writeSessionSideRecord,
@@ -31,73 +30,32 @@ beforeEach(() => {
 
 describe('session side record', () => {
   it('reads an absent record as an empty one', async () => {
-    await expect(readSessionSideRecord(fastify, SESSION)).resolves.toEqual({
-      consentScopes: {},
-      consentResources: {},
-      consentAgent: {},
-      consentStored: {},
-    });
+    await expect(readSessionSideRecord(fastify, SESSION)).resolves.toEqual({});
   });
 
   it('keeps each value in its own field, keyed by the realm and the sid', async () => {
     await writeSessionSideRecord(fastify, SESSION, { identifier: 'alice@example.com' });
-    await writeSessionSideRecord(fastify, SESSION, {
-      csrfToken: 'consent-token',
-      consent: {
-        clientId: 'app-1',
-        scopes: ['openid', 'email'],
-        resources: [],
-        agent: false,
-        stored: false,
-      },
-    });
     await writeSessionSideRecord(fastify, SESSION, { apiCsrfToken: 'api-token' });
-    await writeSessionSideRecord(fastify, SESSION, {
-      consent: {
-        clientId: 'app-2',
-        scopes: ['read:foo'],
-        resources: ['https://api.example'],
-        agent: true,
-        stored: true,
-      },
-    });
 
-    // A later write sets only what it names: the consent screen and the
-    // consent API never overwrite each other's token.
+    // A later write sets only what it names.
     await expect(readSessionSideRecord(fastify, SESSION)).resolves.toEqual({
       identifier: 'alice@example.com',
-      csrfToken: 'consent-token',
       apiCsrfToken: 'api-token',
-      consentScopes: { 'app-1': ['openid', 'email'], 'app-2': ['read:foo'] },
-      consentResources: { 'app-1': [], 'app-2': ['https://api.example'] },
-      consentAgent: { 'app-1': false, 'app-2': true },
-      consentStored: { 'app-1': false, 'app-2': true },
     });
     expect([...(redis.hashes.get(KEY)?.keys() ?? [])].sort()).toEqual([
       'apiCsrfToken',
-      'consentAgent:app-1',
-      'consentAgent:app-2',
-      'consentResources:app-1',
-      'consentResources:app-2',
-      'consentScopes:app-1',
-      'consentScopes:app-2',
-      'consentStored:app-1',
-      'consentStored:app-2',
-      'csrfToken',
       'identifier',
     ]);
   });
 
   it('expires with the session absolute end on every write, never later', async () => {
-    await writeSessionSideRecord(fastify, SESSION, { csrfToken: 'a' });
+    await writeSessionSideRecord(fastify, SESSION, { apiCsrfToken: 'a' });
     expect(redis.expiries.get(KEY)).toBe(SESSION.expiresAt);
 
     await writeSessionSideRecord(
       fastify,
       { ...SESSION, expiresAt: SESSION.expiresAt },
-      {
-        apiCsrfToken: 'b',
-      }
+      { identifier: 'b' }
     );
     expect(redis.expiries.get(KEY)).toBe(SESSION.expiresAt);
   });
@@ -108,63 +66,24 @@ describe('session side record', () => {
     expect(redis.multi).not.toHaveBeenCalled();
   });
 
-  it('rebinds a client to the scopes of the latest screen', async () => {
-    await writeSessionSideRecord(fastify, SESSION, {
-      consent: {
-        clientId: 'app-1',
-        scopes: ['read:foo', 'write:foo'],
-        resources: [],
-        agent: false,
-        stored: false,
-      },
-    });
-    await writeSessionSideRecord(fastify, SESSION, {
-      consent: {
-        clientId: 'app-1',
-        scopes: ['read:foo'],
-        resources: [],
-        agent: false,
-        stored: false,
-      },
-    });
-
-    const side = await readSessionSideRecord(fastify, SESSION);
-    expect(side.consentScopes['app-1']).toEqual(['read:foo']);
-  });
-
-  it('never binds a consent from a field that does not parse', async () => {
+  it('leaves out a field it does not write', async () => {
+    // As a record a server of an earlier release wrote still holds.
     redis.hashes.set(
       KEY,
       new Map([
-        ['consentScopes:app-1', 'not json'],
-        ['consentScopes:app-2', '{"scope":"admin"}'],
-        ['consentResources:app-3', '[1,2]'],
-        ['consentAgent:app-4', 'true'],
-        ['consentStored:app-5', 'yes'],
-        ['somethingElse', 'x'],
+        ['identifier', 'alice@example.com'],
+        ['csrfToken', 'consent-token'],
+        ['consentScopes:app-1', '["openid"]'],
       ])
     );
 
     await expect(readSessionSideRecord(fastify, SESSION)).resolves.toEqual({
-      consentScopes: {},
-      consentResources: {},
-      consentAgent: {},
-      consentStored: {},
+      identifier: 'alice@example.com',
     });
   });
 
-  it('burns the consent CSRF token and keeps the rest', async () => {
-    await writeSessionSideRecord(fastify, SESSION, { csrfToken: 'a', apiCsrfToken: 'b' });
-
-    await burnConsentCsrfToken(fastify, SESSION);
-
-    const side = await readSessionSideRecord(fastify, SESSION);
-    expect(side.csrfToken).toBeUndefined();
-    expect(side.apiCsrfToken).toBe('b');
-  });
-
   it('deletes the whole record', async () => {
-    await writeSessionSideRecord(fastify, SESSION, { csrfToken: 'a' });
+    await writeSessionSideRecord(fastify, SESSION, { apiCsrfToken: 'a' });
 
     await deleteSessionSideRecord(fastify, SESSION.realmId, SESSION.sid);
 
@@ -185,7 +104,7 @@ describe('session side record', () => {
       exec: vi.fn().mockResolvedValue([[new Error('WRONGTYPE'), null]]),
     } as never);
 
-    await expect(writeSessionSideRecord(fastify, SESSION, { csrfToken: 'a' })).rejects.toThrow(
+    await expect(writeSessionSideRecord(fastify, SESSION, { apiCsrfToken: 'a' })).rejects.toThrow(
       'WRONGTYPE'
     );
   });

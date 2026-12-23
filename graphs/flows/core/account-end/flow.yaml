@@ -1,0 +1,220 @@
+# The page an account ceremony ends on (#709; ADR-020 §3): the end of a ceremony no app started, such as the sign-in
+# after an account's set-up or a mailed reset, a wallet link, or either given up.
+#
+# - A ceremony of an app's authorization request ends at the app. One that no app started has nowhere to go back to: a
+#   sign-in ends here once it is done or given up, and so do a wallet link, an account set-up and a mailed reset or
+#   registration. A sign-in the device code page sent the browser through goes back to that flow (core.device-grant).
+# - The auth server sends the browser either to its own page, GET /interaction/v1-rc.0/account/status?result=<result>, or
+#   straight to the ceremony app's error page with code=account_finished and the same result when the realm names one
+#   (ceremonyApp.errorPage). The status page asked for in such a realm sends the browser there too.
+# - The query is anyone's to write: the page changes nothing, reads no session, and shows nothing of the query.
+# - Each exit is a final state named status.<result>, or error_page.<result> in a realm that names its error page.
+schema: delurio-graph/0
+kind: flow
+id: core.account-end
+status: proposed
+domain: qauth
+ui: core.account-end
+title: Say how an account ceremony ended when no app started it
+summary: >-
+  An account ceremony no app started ends on a page that says how: the browser is signed in, the person is done, nothing
+  was changed, or the link can no longer be used. The auth server shows its own page, or sends the browser to the
+  ceremony app's error page when the realm names one. A result it does not know reads as done, the page that claims
+  nothing.
+
+scope:
+  shows: GET /interaction/v1-rc.0/account/status, and the ceremony app's page of the same four endings
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the ceremonies that end here: core.account-setup, core.password-reset and core.sign-up from a mailed link,
+      core.sign-in with no app behind it, federation.wallet-link'
+    - 'the realm resolver and the rate limit, which refuse as those of the authorization endpoint do'
+    - 'the sign-in, approval, admin enrolment and device endings, which have pages of their own (core.logout,
+      core.approval, core.admin-enrolment, core.device-grant)'
+
+context:
+  result:
+    values: [signedIn, closed, cancelled, refused, other]
+    initial: any
+    say:
+      signedIn: 'result=signed_in: the browser is signed in'
+      closed: "result=closed: the ceremony's last page said how it ended"
+      cancelled: 'result=cancelled: the person gave the ceremony up'
+      refused: 'result=refused: the link that started it could no longer be used'
+      other: 'no result, or a value that is none of these'
+  errorPage:
+    values: [none, named]
+    initial: any
+    say:
+      none: "the realm names no ceremony app error page (ceremonyApp.errorPage, the default): the auth server's own"
+      named: 'the realm names one, a path on its origin under /ui/'
+
+guards:
+  errorPageNamed: "errorPage == 'named'"
+
+# The main story: the sign-in after an account's set-up ends, in a realm that names its ceremony app's error page.
+main:
+  given: { result: signedIn, errorPage: named }
+  events: [END]
+
+initial: idle
+states:
+  idle:
+    title: Wait for an account ceremony with no app to end
+    source: apps/auth-server/src/app/helpers/account-status.ts:25
+    on:
+      END:
+        target: readingResult
+        say: >-
+          the browser arrives from the ceremony's last answer, its cancel or the refusal of its link, or opens
+          /interaction/v1-rc.0/account/status itself
+        source: apps/auth-server/src/app/routes/interaction-account.ts:23
+
+  readingResult:
+    title: Read how the ceremony ended
+    description: A value that is none of the four results, or none at all, reads as closed.
+    source: apps/auth-server/src/app/helpers/account-status.ts:72
+    always:
+      - guard: "result == 'signedIn' and errorPageNamed"
+        target: error_page.signed_in
+        say: 'the browser is signed in, and the realm names its error page'
+      - guard: "result == 'cancelled' and errorPageNamed"
+        target: error_page.cancelled
+        say: 'the person gave the ceremony up, and the realm names its error page'
+      - guard: "result == 'refused' and errorPageNamed"
+        target: error_page.refused
+        say: 'the link that started it could no longer be used, and the realm names its error page'
+      - guard: errorPageNamed
+        target: error_page.closed
+        say: "the ceremony's last page said how it ended, or the result is not one of the four, and the realm names its error page"
+      - guard: "result == 'signedIn'"
+        target: status.signed_in
+        say: 'the browser is signed in'
+      - guard: "result == 'cancelled'"
+        target: status.cancelled
+        say: 'the person gave the ceremony up'
+      - guard: "result == 'refused'"
+        target: status.refused
+        say: 'the link that started it could no longer be used'
+      - target: status.closed
+        say: "the ceremony's last page said how it ended, or the result is not one of the four"
+
+  # Exits: the ceremony app's page, in a realm that names its error page
+
+  error_page.signed_in:
+    type: final
+    title: Tell the person on the ceremony app's page that the browser is signed in
+    redirect: never
+    source: apps/auth-server/src/app/helpers/account-status.ts:79
+    response:
+      status: 303
+      headers:
+        Location: "<issuer><the realm's ceremonyApp.errorPage>?code=account_finished&trace_id=<the request id>&result=signed_in"
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+
+  error_page.closed:
+    type: final
+    title: Tell the person on the ceremony app's page that they are done
+    redirect: never
+    source: apps/auth-server/src/app/helpers/account-status.ts:79
+    response:
+      status: 303
+      headers:
+        Location: "<issuer><the realm's ceremonyApp.errorPage>?code=account_finished&trace_id=<the request id>&result=closed"
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+
+  error_page.cancelled:
+    type: final
+    title: Tell the person on the ceremony app's page that nothing was changed
+    redirect: never
+    source: apps/auth-server/src/app/helpers/account-status.ts:79
+    response:
+      status: 303
+      headers:
+        Location: "<issuer><the realm's ceremonyApp.errorPage>?code=account_finished&trace_id=<the request id>&result=cancelled"
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+
+  error_page.refused:
+    type: final
+    title: Tell the person on the ceremony app's page that the link can no longer be used
+    redirect: never
+    source: apps/auth-server/src/app/helpers/account-status.ts:79
+    response:
+      status: 303
+      headers:
+        Location: "<issuer><the realm's ceremonyApp.errorPage>?code=account_finished&trace_id=<the request id>&result=refused"
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+
+  # Exits: the auth server's own page
+
+  status.signed_in:
+    type: final
+    title: Tell the person on the auth server's page that the browser is signed in
+    redirect: never
+    source: apps/auth-server/src/app/helpers/account-status.ts:82
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "You are signed in": This browser is signed in. Go back to the app you want to use, or close this page.
+
+  status.closed:
+    type: final
+    title: Tell the person on the auth server's page that they are done
+    redirect: never
+    source: apps/auth-server/src/app/helpers/account-status.ts:82
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "You are done here": You can close this page and go back to the app you came from.
+
+  status.cancelled:
+    type: final
+    title: Tell the person on the auth server's page that nothing was changed
+    redirect: never
+    source: apps/auth-server/src/app/helpers/account-status.ts:82
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "Nothing was changed": You stopped before the end. You can close this page, or open the link again to start over.
+
+  status.refused:
+    type: final
+    title: Tell the person on the auth server's page that the link can no longer be used
+    redirect: never
+    source: apps/auth-server/src/app/helpers/account-status.ts:82
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This link can no longer be used": It expired, or it was used already. Nothing was changed. Ask for a new link if you still need one.
+
+assertions:
+  - id: an-unknown-result-claims-nothing
+    never: "result == 'other' and state not in ['idle', 'readingResult', 'error_page.closed', 'status.closed']"
+    say: 'A result the server does not know never reads as signed in, cancelled or refused'
+    source: apps/auth-server/src/app/helpers/account-status.ts:72
+  - id: the-error-page-only-where-the-realm-names-it
+    never: >-
+      (errorPageNamed and state in ['status.signed_in', 'status.closed', 'status.cancelled', 'status.refused']) or (not
+      errorPageNamed and state in ['error_page.signed_in', 'error_page.closed', 'error_page.cancelled',
+      'error_page.refused'])
+    say: "The ceremony app's page shows exactly when the realm names one, and the auth server's own otherwise"

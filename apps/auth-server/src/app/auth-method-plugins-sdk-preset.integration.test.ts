@@ -4,11 +4,13 @@ import {
   type FakeProvider,
   type FakeSignIn,
 } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  answerInteractionStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -17,8 +19,11 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  type InteractionAnswerResult,
+  interactionIdOf,
   type PemKeyPair,
   pkcePair,
+  readInteractionStep,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -79,9 +84,11 @@ const UPSTREAM_CLIENT_SECRET = 'an-sdk-idp-client-secret-of-some-length';
 const TENANT = 'tenant-a';
 const OTHER_TENANT = 'tenant-b';
 
-/** The page titles of `helpers/upstream-pages.ts`, written out: app modules read the environment at import. */
+/** The page title of `helpers/upstream-pages.ts`, written out: app modules read the environment at import. */
 const WAITING_TITLE = 'Continuing to your sign-in provider';
-const ERROR_TITLE = 'We could not sign you in';
+
+const UPSTREAM = stepUrn('upstream');
+const UPSTREAM_LINK = stepUrn('upstream_link');
 
 const SIGN_IN_FAILED = 'urn:qauth:event:user.sign_in_failed:v1-rc.0';
 
@@ -398,7 +405,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       const routed = await get(jar, authorizeUrl());
       expect(routed.statusCode, withServerLog(routed.body)).toBe(302);
       const start = new URL(String(routed.headers['location']), ORIGIN);
-      expect(start.pathname).toBe(`/ui/upstream/${SDK_PRESET_TYPE}/start`);
+      expect(start.pathname).toBe(`/interaction/v1-rc.0/upstream/${SDK_PRESET_TYPE}/start`);
       const page = await get(jar, `${start.pathname}${start.search}`);
       expect(page.statusCode, withServerLog(page.body)).toBe(200);
       expect(page.body).toContain(WAITING_TITLE);
@@ -465,24 +472,49 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
     }
 
     /**
-     * The pages' end of a sign-in: the callback sends the browser back to the
-     * authorization request, which issues the code under the new session.
+     * The end of a first sign-in: the callback leads to the ceremony page
+     * that asks whether the unknown identity starts a new account (#670), and
+     * the answer "create" leads to the client with the code, signed in.
      */
-    async function codeAfterPages(jar: CookieJar, callback: LightMyRequestResponse): Promise<void> {
+    async function codeAfterCreating(
+      jar: CookieJar,
+      callback: LightMyRequestResponse
+    ): Promise<void> {
       expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
+      expect(jar.get(SESSION_COOKIE)).toBeUndefined();
+      const browser = { jar, interactionId: interactionIdOf(callback, 'the callback') };
+      const choice = await readInteractionStep(app(), browser.interactionId);
+      expect(choice.step).toBe(UPSTREAM_LINK);
+      expect(choice.params[UPSTREAM_LINK]).toMatchObject({
+        provider: { provider: SDK_PRESET_TYPE },
+        create: true,
+      });
+      const created = await answerInteractionStep(app(), browser, {
+        type: UPSTREAM_LINK,
+        decision: 'create',
+      });
+      expect(created.statusCode, withServerLog(created.body)).toBe(200);
+      const answer = created.json<InteractionAnswerResult>();
+      if (answer.result !== 'redirect') {
+        throw new Error(`the sign-in goes on at ${answer.interaction.step}`);
+      }
       expect(jar.get(SESSION_COOKIE)).toBeDefined();
-      const back = pathOf(callback.headers['location']);
-      expect(back.startsWith('/oauth/authorize?'), back).toBe(true);
-      const again = await get(jar, back);
-      expect(again.statusCode, again.body).toBe(302);
-      codeAt(again.headers['location']);
+      codeAt(answer.location);
     }
 
-    /** The one error page: 400, its text, and no redirect anywhere. */
-    function expectErrorPage(response: LightMyRequestResponse): void {
-      expect(response.statusCode, response.body).toBe(400);
-      expect(response.body).toContain(ERROR_TITLE);
-      expect(response.headers['location']).toBeUndefined();
+    /**
+     * A refused sign-in: back on the ceremony page, whose step says that the
+     * provider failed and nothing more, with nobody signed in and nothing for
+     * the client.
+     */
+    async function expectProviderError(
+      jar: CookieJar,
+      callback: LightMyRequestResponse
+    ): Promise<void> {
+      expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
+      const step = await readInteractionStep(app(), interactionIdOf(callback, 'the callback'));
+      expect(step).toMatchObject({ step: UPSTREAM, error: 'provider_error' });
+      expect(jar.get(SESSION_COOKIE)).toBeUndefined();
     }
 
     async function users(): Promise<number> {
@@ -552,7 +584,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       const usersBefore = await users();
       const jar = new CookieJar();
 
-      await codeAfterPages(jar, await signInAt(jar, tenant, person(TENANT)));
+      await codeAfterCreating(jar, await signInAt(jar, tenant, person(TENANT)));
 
       expect(await users()).toBe(usersBefore + 1);
       const credential = await credentialOf(SUB);
@@ -575,7 +607,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
     it("ranks the preset's verified email with an oidc_* provider's, above a self-reported one", async () => {
       await enablePreset({ tenant: TENANT });
       const jar = new CookieJar();
-      await codeAfterPages(jar, await signInAt(jar, tenant, person(TENANT)));
+      await codeAfterCreating(jar, await signInAt(jar, tenant, person(TENANT)));
       const credential = await credentialOf(SUB);
       await app().repositories.userAttributes.upsertMany(credential.userId, [
         {
@@ -618,8 +650,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
 
       const refused = await signInAt(jar, tenant, person(OTHER_TENANT));
 
-      expectErrorPage(refused);
-      expect(jar.get(SESSION_COOKIE)).toBeUndefined();
+      await expectProviderError(jar, refused);
       expect(await users()).toBe(usersBefore);
       expect(await refusals()).toEqual(['invalid_response']);
     });
@@ -629,7 +660,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       await enablePreset({ tenant: SDK_PRESET_MULTI_TENANT });
       const jar = new CookieJar();
 
-      await codeAfterPages(jar, await signInAt(jar, multiTenant, person(OTHER_TENANT)));
+      await codeAfterCreating(jar, await signInAt(jar, multiTenant, person(OTHER_TENANT)));
 
       const credential = await credentialOf(SUB);
       expect(credential.credentialData).toMatchObject({ iss: sdkPresetIssuer(OTHER_TENANT) });
@@ -651,7 +682,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
         person(OTHER_TENANT, { iss: sdkPresetIssuer(TENANT) })
       );
 
-      expectErrorPage(refused);
+      await expectProviderError(jar, refused);
       expect(await users()).toBe(usersBefore);
       expect(await refusals()).toEqual(['invalid_response']);
     });
@@ -671,7 +702,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       // Only what the preset's map keeps rides on in the URL: the name, not
       // the address the member held.
       expect(JSON.parse(carried.get(SDK_PRESET_MEMBER) ?? 'null')).toEqual({ name: 'Countess' });
-      await codeAfterPages(jar, callback);
+      await codeAfterCreating(jar, callback);
 
       const credential = await credentialOf(SUB);
       // The member's name is a nickname, unverified though the preset set a
@@ -697,7 +728,7 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
         profileMember('A'.repeat(1100))
       );
       expect(carried.has(SDK_PRESET_MEMBER)).toBe(false);
-      await codeAfterPages(jar, callback);
+      await codeAfterCreating(jar, callback);
 
       const credential = await credentialOf(SUB);
       expect((await attributesOf(credential.userId)).map((attribute) => attribute.key)).toEqual([

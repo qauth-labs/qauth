@@ -92,7 +92,8 @@ KEK=...output of openssl rand -base64 32...
 JWT_ISSUER=http://localhost:3000
 ```
 
-Start the stack (auth-server + PostgreSQL 18 + Redis 7 + migrations) and verify:
+Start the stack (the auth server, its sign-in pages, PostgreSQL 18, Redis 7 and
+the migrations) and verify:
 
 ```bash
 docker compose up -d
@@ -240,8 +241,7 @@ On first use the client will:
    Dynamic Client Registration if it does not support CIMD
    (see [below](#client-registration-cimd-vs-dcr)),
 4. run **`authorization_code` + PKCE**, opening a browser for **login + consent**
-   at QAuth (you'll register/sign in and approve the `mcp:read` / `mcp:write`
-   scopes),
+   at QAuth (you sign in and approve the `mcp:read` / `mcp:write` scopes),
 5. retry the call with the issued token — `resource-guard` validates it and returns `200`.
 
 When a later tool call needs a scope the token lacks, the server answers

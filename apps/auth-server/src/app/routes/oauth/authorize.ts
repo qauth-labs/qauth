@@ -1,5 +1,5 @@
 import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
-import { ceremonyPagePath } from '@qauth-labs/shared-interaction-contract';
+import { ceremonyPagePath, upstreamStartPath } from '@qauth-labs/shared-interaction-contract';
 import { resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -35,10 +35,6 @@ import { sendAuthorizationRefusal } from '../../helpers/ceremony-error-page';
 import { unlistedReservedAudiences } from '../../helpers/client-auth';
 import { startInteraction } from '../../helpers/interaction';
 import { passkeyFirstStarter } from '../../helpers/passkey-first';
-import {
-  appendAuthorizeParams,
-  redirectToLoginWithPendingAuthorization,
-} from '../../helpers/pending-authorization';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
 import { createPromptRefusal } from '../../helpers/registration';
 import {
@@ -47,36 +43,6 @@ import {
 } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
 import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
-
-/**
- * The authorize request expressed as a URL with its parameters in the query
- * string. On GET this is simply `request.url`. On POST (OIDC Core §3.1.2.1)
- * the parameters arrived form-encoded in the body, so we reconstruct an
- * equivalent authorize URL from the validated body: the /ui/login +
- * /ui/consent round-trips bounce the user back to the authorization endpoint
- * via a GET — so a POST request must round-trip through a query string all the
- * same.
- *
- * This string is ONLY ever forwarded, for the receiving route to parse and
- * validate again. Never read a parameter back out of it: a second parser does
- * not split every string the way Fastify's does, so it can find a value the
- * schema never saw. Parameters come from the validated `query`.
- *
- * Only scalars and flat lists of scalars are carried
- * ({@link appendAuthorizeParams}), which is all a query string can hold: the
- * body may be JSON.
- */
-function buildAuthorizeUrlWithParams(request: FastifyRequest): string {
-  if (request.method !== 'POST') {
-    return request.url;
-  }
-  const path = request.url.split('?')[0];
-  const body = (request.body ?? {}) as Record<string, unknown>;
-  const usp = new URLSearchParams();
-  appendAuthorizeParams(usp, body);
-  const qs = usp.toString();
-  return qs.length > 0 ? `${path}?${qs}` : path;
-}
 
 /**
  * The authorization request without its routing parameters (`qauth_upstream`,
@@ -94,58 +60,25 @@ function withoutUpstreamRoute(query: AuthorizeQuery): AuthorizeQuery {
 }
 
 /**
- * The authorize URL a server-rendered page carries (#548): the request
- * without the parameters that would send the person back to the same page,
- * or that the page has no use for. `prompt=select_account` asked for the
- * choice the sign-in made; the hints picked among the browser's accounts,
- * the person may have signed in to another, and the consent page reads the
- * account the browser acts as. An `id_token_hint`, with the claims it
- * carries, is read once, here, and never put in a page's URL. Rebuilt from
- * the validated request, as a POST's is, when there is something to leave
- * out.
- */
-function pageReturnUrl(request: FastifyRequest, query: AuthorizeQuery): string {
-  const chooser = query.prompt === 'select_account';
-  if (!chooser && query.login_hint === undefined && query.id_token_hint === undefined) {
-    return buildAuthorizeUrlWithParams(request);
-  }
-  const held: Record<string, unknown> = { ...query };
-  if (chooser) delete held['prompt'];
-  delete held['login_hint'];
-  delete held['id_token_hint'];
-  const usp = new URLSearchParams();
-  appendAuthorizeParams(usp, held);
-  const path = request.url.split('?')[0];
-  const qs = usp.toString();
-  return qs.length > 0 ? `${path}?${qs}` : path;
-}
-
-/**
  * GET /oauth/authorize
  * OAuth 2.1 Authorization Code Flow with PKCE.
  *
  * The user authenticates with the browser session (issue #150): the signed
- * __Host-qauth_session cookie. No session → redirect to /ui/login with a
- * `return_to` pointing at `/ui/resume/<handle>`; the authorize URL itself is
- * parked server-side (see helpers/pending-authorization.ts, #316). Session +
- * no prior consent covering the requested scopes, or an agent client
- * (ADR-015 Decision 11) → redirect to the consent screen at /ui/consent.
- * Otherwise issue a code directly.
- *
- * With INTERACTION_UI_ENABLED on (#628, ADR-019 Decision 6), the sign-in and
- * the consent are interactions instead of those pages: the endpoint starts
- * one that holds the validated request and redirects to the ceremony page
- * with the interaction id only. The checks and the decision are the same
- * code in both modes (helpers/authorization-request.ts); when the
- * interaction finishes, the Interaction API decides the request again and
- * issues the code (helpers/authorization-interaction.ts). `prompt=none`
- * starts no interaction in either mode.
+ * __Host-qauth_session cookie. Session + a stored consent covering the
+ * requested scopes → issue a code directly. No session, or no such consent,
+ * or an agent client (ADR-015 Decision 11) → start an interaction (#628,
+ * ADR-019 Decision 6) that holds the validated request, and redirect to the
+ * ceremony page with the interaction id only: the auth server serves no page
+ * of its own for either (ADR-019 Decision 5). When the interaction finishes,
+ * the Interaction API decides the request again and issues the code
+ * (helpers/authorization-interaction.ts). `prompt=none` starts no
+ * interaction.
  *
  * `qauth_action=setup_passkey` (#1108; ADR-020 §1) asks for a passkey set-up:
  * a fresh sign-in whatever session the browser has, then the engine's
  * passkey enrolment, then the code, in an interaction on the realm origin.
- * Only for a client whose `audience` lists the account API, while the
- * interaction UI and passkey sign-in are on (`actionRefusal`).
+ * Only for a client whose `audience` lists the account API, while passkey
+ * sign-in is on (`actionRefusal`).
  *
  * `prompt=create` (#640; OpenID Connect Prompt Create 1.0) starts a
  * registration: an interaction whose sign-in engine rounds create a password
@@ -231,7 +164,7 @@ export default async function (fastify: FastifyInstance) {
         listsAccountAudience:
           unlistedReservedAudiences(target.client, API_FAMILY_AUDIENCES.account).length === 0,
       },
-      env.INTERACTION_UI_ENABLED === true && fastify.passkeySignIn === true
+      fastify.passkeySignIn === true
     );
     if (refusedAction !== null) return refuse(request, reply, target, query, refusedAction);
 
@@ -310,28 +243,21 @@ export default async function (fastify: FastifyInstance) {
             return startUpstream(request, reply, target, query, outcome, browserSession, routed);
           }
         }
-        if (env.INTERACTION_UI_ENABLED) {
-          return startCeremony(request, reply, target, query, outcome, browserSession);
-        }
-        // The consent page reads the account the browser acts as.
-        if (outcome.kind === 'consent') await account?.select?.();
-        return sendToPage(request, reply, query, outcome);
+        return startCeremony(request, reply, target, query, outcome, browserSession);
     }
   };
 
   /**
    * The account chooser (#548, #657, `prompt=select_account`): the person
    * chooses one of the browser's accounts, or signs in to another, and no
-   * code is issued without it. With INTERACTION_UI_ENABLED on, an interaction
-   * at the `select_account` step, which lists every account the browser
+   * code is issued without it: an interaction at the `select_account` step, which lists every account the browser
    * holds a live session for, one or several, by display data and an opaque
    * reference; its personal data, so only the flow cookie's holder reads the
    * list. "Use another account" is the step's `identifier` alternative, the
    * switch to the request's sign-in, which ends no session. The interaction
    * carries no session in: the choice is the person's, made in it. A browser
    * with no account the chooser can show starts at the sign-in, which is the
-   * choice then; so does the server-rendered sign-in page, its return trip
-   * without the prompt and the intent in the pending authorization.
+   * choice then.
    */
   const startChooser = async (
     request: FastifyRequest,
@@ -340,39 +266,33 @@ export default async function (fastify: FastifyInstance) {
     query: AuthorizeQuery,
     accounts: BrowserAccounts
   ) => {
-    if (env.INTERACTION_UI_ENABLED) {
-      const choices = await accountChoicesOf(
-        fastify,
-        accounts.sessions,
-        accounts.active?.sid ?? null
-      );
-      if (choices.length === 0) {
-        return startCeremony(request, reply, target, query, { kind: 'sign_in' }, null);
-      }
-      const started = await startInteraction(request, reply, {
-        request: withoutUpstreamRoute(query),
-        step: accountChooserStep(),
-        accountChoices: choices,
-      });
-      return reply.redirect(ceremonyPagePath(started.id), 302);
+    const choices = await accountChoicesOf(
+      fastify,
+      accounts.sessions,
+      accounts.active?.sid ?? null
+    );
+    if (choices.length === 0) {
+      return startCeremony(request, reply, target, query, { kind: 'sign_in' }, null);
     }
-    return redirectToLoginWithPendingAuthorization(fastify, reply, pageReturnUrl(request, query), {
-      intent: 'select_account',
+    const started = await startInteraction(request, reply, {
+      request: withoutUpstreamRoute(query),
+      step: accountChooserStep(),
+      accountChoices: choices,
     });
+    return reply.redirect(ceremonyPagePath(started.id), 302);
   };
 
   /**
    * The provider `qauth_link` names (#670), when the request may link one:
-   * the interaction UI is on, where the sign-in to the existing account runs
-   * in the same interaction; the client is an operator-flagged first-party
-   * one (ADR-017 Decision 2), as the account console is; and the realm has
-   * the provider on, hidden or not. Otherwise the parameter is ignored.
+   * the client is an operator-flagged first-party one (ADR-017 Decision 2),
+   * as the account console is, and the realm has the provider on, hidden or
+   * not. Otherwise the parameter is ignored.
    */
   const linkedProviderOf = async (
     target: AuthorizationTarget,
     query: AuthorizeQuery
   ): Promise<RealmUpstreamProviderOf | undefined> => {
-    if (query.qauth_link === undefined || env.INTERACTION_UI_ENABLED !== true) return undefined;
+    if (query.qauth_link === undefined) return undefined;
     if (resolveFirstPartyProfile(target.client) === null) return undefined;
     return upstreamProviders.find(target.realm.id, query.qauth_link);
   };
@@ -381,9 +301,8 @@ export default async function (fastify: FastifyInstance) {
    * The routing parameter (`qauth_upstream`, #639) named a provider the realm
    * has on: start an interaction for the request, as a ceremony does, and
    * send the browser to the route that starts the provider in it
-   * (`/ui/upstream/<type>/start`), which answers the waiting page. Whichever
-   * sign-in UI the deployment runs, the provider's leg runs in an
-   * interaction bound to the flow cookie. The interaction holds the request
+   * (`upstreamStartPath`), which answers the waiting page. The provider's leg
+   * runs in an interaction bound to the flow cookie. The interaction holds the request
    * without the routing parameter, so a way back to the first step shows it.
    * For `qauth_link` (#670) the interaction holds a `requested` link of the
    * provider, which its callback turns into the sign-in to the account.
@@ -417,23 +336,19 @@ export default async function (fastify: FastifyInstance) {
         ? { upstreamLink: { state: 'requested', provider: routed.entry.provider } }
         : {}),
     });
-    const type = encodeURIComponent(routed.entry.provider);
-    return reply.redirect(
-      `/ui/upstream/${type}/start?interaction=${encodeURIComponent(started.id)}`,
-      302
-    );
+    return reply.redirect(upstreamStartPath(routed.entry.provider, started.id), 302);
   };
 
   /**
-   * INTERACTION_UI_ENABLED (#628, ADR-019 Decision 6): start an interaction
-   * that holds the validated request, bound to this browser by the flow
-   * cookie, and redirect to the ceremony page with its id and nothing else.
+   * The sign-in or the consent (#628, ADR-019 Decision 6): start an
+   * interaction that holds the validated request, bound to this browser by
+   * the flow cookie, and redirect to the ceremony page with its id and nothing else.
    * The sign-in starts at the identifier step, `login_hint` as its prefill
    * (for a sign-in asked for again with none, the signed-in account, #619);
    * a consent at the consent step, for the signed-in user. Either records
    * the browser session the request came with, when there is one, so "Not
-   * you?" ends it when the screen shows its account (#964). A request too large to hold is refused with
-   * `invalid_request`, as the stash refuses it.
+   * you?" ends it when the screen shows its account (#964). A request too large
+   * to hold is refused with `invalid_request`.
    */
   // The passkey-first start (#651), while passkey sign-in is on: it builds
   // the sign-in engines on its first request; their mail's background tasks
@@ -553,33 +468,6 @@ export default async function (fastify: FastifyInstance) {
     return reply.redirect(ceremonyPagePath(started.id), 302);
   };
 
-  /**
-   * The server-rendered pages, while INTERACTION_UI_ENABLED is off: the
-   * sign-in goes through `/ui/login` and comes back through
-   * `/ui/resume/{handle}`, the authorize URL parked server-side under the
-   * handle rather than nested into `return_to` (#316 follow-up: a 2048-char
-   * raw-JSON `state` nested into the login URL produced a ~10.4 KB Location
-   * header, which a reverse proxy rejects before the login page ever
-   * renders). The consent screen gets the authorize parameters in its query.
-   */
-  const sendToPage = (
-    request: FastifyRequest,
-    reply: FastifyReply,
-    query: AuthorizeQuery,
-    outcome: Extract<AuthorizationOutcome, { kind: 'sign_in' | 'consent' }>
-  ) => {
-    if (outcome.kind === 'sign_in') {
-      return redirectToLoginWithPendingAuthorization(fastify, reply, pageReturnUrl(request, query));
-    }
-    const requestUrlWithParams = pageReturnUrl(request, query);
-    // Guard the `?` index: `pageReturnUrl` can return a
-    // query-less path (empty reconstructed POST body), and `slice(-1)` would
-    // yield a corrupt `/ui/consent<lastchar>`.
-    const qIndex = requestUrlWithParams.indexOf('?');
-    const returnQuery = qIndex >= 0 ? requestUrlWithParams.slice(qIndex) : '';
-    return reply.redirect(`/ui/consent${returnQuery}`, 302);
-  };
-
   const app = fastify.withTypeProvider<ZodTypeProvider>();
   app.get(
     '/authorize',
@@ -619,8 +507,8 @@ export default async function (fastify: FastifyInstance) {
       // short form fields, all individually bounded by `authorizeQuerySchema`.
       // Fastify's 1 MB default has no purpose here and would let a caller push
       // a megabyte through body parsing and Zod on every request before any of
-      // those bounds apply. Matches PENDING_AUTHORIZATION_MAX_URL_BYTES's
-      // reasoning: bound the pre-authentication surface at the edge.
+      // those bounds apply: the pre-authentication surface is bounded at the
+      // edge.
       bodyLimit: AUTHORIZE_BODY_LIMIT_BYTES,
     },
     handler

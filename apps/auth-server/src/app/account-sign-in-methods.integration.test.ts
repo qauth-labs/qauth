@@ -32,6 +32,7 @@ import {
  * - a wrong current password answers `invalid_current_password` and counts
  *   on the account's failure ladder;
  * - a weak new password, and one on the breach list, answer `weak_password`;
+ * - a change writes nothing over a reset that committed while it was made;
  * - a stale sign-in gets the `insufficient_user_authentication` challenge, an
  *   act-chain token `delegated_token_refused`;
  * - after a change the account's other sessions and its refresh tokens end,
@@ -357,7 +358,7 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       expect(body).toEqual({
         // The realm's password policy, as a change applies it: the default length.
         password: { set: true, changedAt: expect.any(String), minLength: 15, maxLength: 256 },
-        // The suite runs without the interaction UI, so no passkey set-up can start.
+        // The suite runs without WEBAUTHN_ENABLED, so no passkey set-up can start.
         passkeys: { count: 0, available: false },
         totp: { enabled: false },
         recoveryCodes: { remaining: 0 },
@@ -607,7 +608,7 @@ describe('the account API’s sign-in methods and password change (#1107, real c
           refresh,
         ])
       ).toEqual([{ revoked: true, revoked_reason: 'password_changed' }]);
-      // Recorded as the hosted page records it, naming the client it came through.
+      // Recorded naming the client it came through.
       expect(await eventsOf(PASSWORD_CHANGED, userId)).toEqual([
         { data: {}, client_id: 'account-console' },
       ]);
@@ -627,6 +628,38 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       });
       expect(again.statusCode, again.body).toBe(400);
       expect(again.json()).toMatchObject({ code: 'invalid_current_password' });
+    });
+
+    it('writes no change over a reset that committed while it was made', async () => {
+      const { userId } = await passwordAccount();
+      // A reset commits after the current password was checked, while the new
+      // one is hashed.
+      const hasher = app().passwordHasher;
+      const hashPassword = hasher.hashPassword.bind(hasher);
+      const resetHash = await hashPassword('A-Reset-Owner-Password-31!');
+      const spy = vi
+        .spyOn(hasher, 'hashPassword')
+        .mockImplementationOnce(async (password: string) => {
+          await query(
+            "UPDATE user_credentials SET credential_data = jsonb_set(credential_data, '{password_hash}', to_jsonb($2::text)) WHERE user_id = $1 AND provider_type = 'password'",
+            [userId, resetHash]
+          );
+          return hashPassword(password);
+        });
+      try {
+        const refused = await change(await freshPasswordToken(userId), {
+          currentPassword: E2E_PASSWORD,
+          newPassword: NEW_PASSWORD,
+        });
+        // The reset's password stays, and nothing was changed.
+        expect(refused.statusCode, refused.body).toBe(400);
+        expect(refused.json()).toMatchObject({ code: 'invalid_current_password' });
+        expect(spy).toHaveBeenCalledTimes(1);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await passwordHashOf(userId)).toBe(resetHash);
+      expect(await eventsOf(PASSWORD_CHANGED, userId)).toEqual([]);
     });
 
     it('refuses a body the contract does not describe before checking any password', async () => {

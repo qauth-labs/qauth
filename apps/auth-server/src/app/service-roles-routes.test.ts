@@ -187,45 +187,19 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // page it ends on.
   'GET /device',
   'GET /device/status',
-  // The upstream sign-in flow (#639): a provider button of the sign-in page,
-  // the start of a routed provider, and the callbacks of the realm's OpenID
-  // Connect providers.
-  'GET /ui/upstream/:type',
-  'GET /ui/upstream/:type/start',
-  // The upstream account link (#670): the choice page and the refusal page.
-  'GET /ui/upstream-link-refused',
-  'GET /ui/upstream-link/:interactionId',
+  // The upstream sign-in flow (#639): the start of a routed provider, under
+  // the Interaction API's prefix (#709), and the callbacks of the realm's
+  // OpenID Connect providers.
+  'GET /interaction/v1-rc.0/upstream/:type/start',
   'GET /upstream/:type/callback',
   'POST /upstream/:type/callback',
-  // The recovery codes' pages (#649): "use a recovery code" and "save your
-  // recovery codes".
-  'GET /ui/recovery-code/:interactionId',
-  'GET /ui/recovery-codes/:interactionId',
-  // The passkey pages (#651): "sign in with a passkey" and "add a passkey".
-  'GET /ui/passkey/:interactionId',
-  'GET /ui/passkey-enrolment/:interactionId',
-  // The authenticator app's pages (#653): "enter the code" and "set up an
-  // authenticator app".
-  'GET /ui/totp/:interactionId',
-  'GET /ui/totp-setup/:interactionId',
-  // The hosted account pages (#844), registered with the hosted pages.
-  'GET /ui/account',
-  'GET /ui/account/password',
-  'POST /ui/account/password',
-  'POST /ui/account/reauthenticate',
-  'POST /ui/account/passkeys/add',
-  'POST /ui/account/passkeys/:passkeyId/rename',
-  'POST /ui/account/passkeys/:passkeyId/remove',
-  'POST /ui/account/totp/setup',
-  'POST /ui/account/totp/remove',
-  'POST /ui/account/recovery-codes/regenerate',
-  'POST /ui/account/recovery-codes/confirm',
-  'POST /ui/account/sessions/:sessionId/end',
-  'POST /ui/account/sessions/end-all',
-  'POST /ui/account/linked-accounts/link',
-  'POST /ui/account/linked-accounts/:linkedAccountId/unlink',
+  // The page an account ceremony with no app to go back to ends on, and the
+  // form of the emailed verification link (#709).
+  'GET /interaction/v1-rc.0/account/status',
+  'POST /auth/verify/form',
   // The server-rendered pages' stylesheet and fonts (#472).
-  'GET /assets/ui/:file', // The account and developer APIs' own OpenAPI documents (#525).
+  'GET /assets/ui/:file',
+  // The account and developer APIs' own OpenAPI documents (#525).
   'GET /account/v1-rc.1/openapi.json',
   'GET /developer/v1-rc.0/openapi.json',
   // The reference endpoint of a hybrid token's ML-DSA-65 signature (#1232).
@@ -254,20 +228,26 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
 /**
  * The routes removed since: the metrics, which moved to the internal
  * listener as `GET /internal/metrics` (#500), the consent routes the
- * account API replaced (#691), and the wallet pages, which are the ceremony
- * app's (#620).
+ * account API replaced (#691), and every page under `/ui/`, which are the
+ * ceremony app's (#620, #709).
  */
 const ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'GET /metrics',
   'DELETE /api/consents/:id',
   'DELETE /consents/:id',
   'GET /api/consents',
+  'GET /ui/consent',
+  'GET /ui/login',
+  'GET /ui/resume/:handle',
   'GET /ui/wallet-link',
   'GET /ui/wallet-link/:handle',
   'GET /ui/wallet-login',
   'GET /ui/wallet-login/:handle',
   'GET /ui/wallet-login/:handle/status',
   'GET /ui/wallet-login/return',
+  'POST /ui/consent',
+  'POST /ui/login',
+  'POST /ui/verify',
   'POST /ui/wallet-link',
   'POST /ui/wallet-login',
 ]);
@@ -291,7 +271,7 @@ const PINNED_OPERATIONS: ReadonlySet<string> = new Set(
 
 /** The keys a boot sets or clears, restored after the file. */
 const BOOT_KEYS =
-  /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|SSF_|JWT_|KEK|SERVICE_ROLES$|SIGNER_URL$|SIGNER_SAN$|INTERNAL_|INTERACTION_UI_ENABLED$|CEREMONY_APP_DEPLOYED$)/;
+  /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|SSF_|JWT_|KEK|SERVICE_ROLES$|SIGNER_URL$|SIGNER_SAN$|INTERNAL_)/;
 
 /** The environment of a deployment with every route-registering switch on. */
 function maximalEnvironment(serviceRoles: string): Record<string, string> {
@@ -342,8 +322,6 @@ function maximalEnvironment(serviceRoles: string): Record<string, string> {
     RATE_LIMIT_ENABLED: 'false',
     METRICS_ENABLED: 'true',
     SSF_TRANSMITTER_ENABLED: 'true',
-    INTERACTION_UI_ENABLED: 'true',
-    CEREMONY_APP_DEPLOYED: 'true',
     WALLET_FEDERATION_ENABLED: 'true',
     OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
     OID4VP_SUBJECT_RESOLUTION: 'asserted-lookup',

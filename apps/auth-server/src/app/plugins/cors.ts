@@ -121,10 +121,10 @@ function announcedMethod(request: FastifyRequest): string | undefined {
  * `Access-Control-*` header on its answers, and no answer to a preflight for
  * it. OAuth 2.1 (draft-ietf-oauth-v2-1-17 §3.1) says CORS MUST NOT be
  * supported at the authorization endpoint, since the client does not call it:
- * it sends the user agent there. The other browser routes, the `/ui/*`
- * sign-in, consent and wallet pages, `/consents`, `/auth/link/wallet` and the
- * verification page `GET /auth/verify`, are reached the same way or called
- * from those pages, on the realm's own origin. No cross-origin caller needs
+ * it sends the user agent there. The other browser routes, the Interaction API
+ * and its browser legs, `/consents`, `/auth/link/wallet` and the verification
+ * page `GET /auth/verify`, are reached the same way or called from the ceremony
+ * app's pages, on the realm's own origin. No cross-origin caller needs
  * them: a page is navigated to, and a call the session cookie authorizes
  * could not be made cross-origin before either, since the CORS answers never
  * allowed credentials.

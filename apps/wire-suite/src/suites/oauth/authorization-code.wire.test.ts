@@ -17,6 +17,7 @@ import {
 import { basicAuthorization, confidentialClient } from '../../fixtures/clients';
 import { expectOAuthError } from '../../helpers/error-shape';
 import { getJsonObject } from '../../helpers/http';
+import { STEPS } from '../../helpers/interaction';
 import { peekHeader, remoteKeySet, verifyJwt } from '../../helpers/jwt';
 import { call } from '../../helpers/operations';
 import { createPkcePair } from '../../helpers/pkce';
@@ -95,9 +96,9 @@ describe('[POST /oauth/token] RFC 6749 §4.1.3 — a code exchange answers by th
 });
 
 /**
- * One account, signed in through `/ui/login` with a cookie jar, consenting on
- * `/ui/consent`, and one code exchanged for tokens: the flow a relying party
- * runs, checked as the relying party checks it.
+ * One account, signed in and consenting through the steps of an interaction
+ * with a cookie jar, and one code exchanged for tokens: the flow a relying
+ * party runs, checked as the relying party checks it.
  */
 describe('OIDC Core 1.0 §3.1 — the authorization code flow end to end, with PKCE', () => {
   let issued: IssuedCode;
@@ -114,7 +115,12 @@ describe('OIDC Core 1.0 §3.1 — the authorization code flow end to end, with P
     metadata = await discovery();
   });
 
-  it('[GET /ui/login] [POST /ui/login] [GET /ui/consent] [POST /ui/consent] shows the sign-in page and the consent screen, then sends the code to the redirect URI (§3.1.2.5; RFC 6749 §4.1.2)', () => {
+  it('[GET /oauth/authorize] [GET /interaction/v1-rc.0/{interactionId}] [POST /interaction/v1-rc.0/{interactionId}/answer] asks for the identifier, the password and the consent, then sends the code to the redirect URI (§3.1.2.5; RFC 6749 §4.1.2)', () => {
+    expect(issued.response.steps.map((shown) => shown.step)).toEqual([
+      STEPS.identifier,
+      STEPS.password,
+      STEPS.consent,
+    ]);
     expect(issued.response.pages).toEqual(['sign-in', 'consent']);
     expect(issued.response.params.get('state')).toBe(issued.request.state);
     expect(issued.response.params.get('iss')).toBe(baseUrl);

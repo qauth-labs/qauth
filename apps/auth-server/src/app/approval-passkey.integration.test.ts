@@ -231,7 +231,7 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
 
   /**
    * A browser signed in to the operator realm as `userId` with a passkey: the
-   * session a passkey sign-in leaves (`amr` `["pop","mfa"]`). `/ui/login`
+   * session a passkey sign-in leaves (`amr` `["pop","mfa"]`). A sign-in
    * refuses the password of an account that holds a passkey.
    */
   async function signedInWithPasskey(userId: string): Promise<CookieJar> {
@@ -257,7 +257,7 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
   /**
    * A password account of the operator realm with `security-admin` on
    * `realmId` and a passkey of its realm, signed in with it (with
-   * `withPasskey: false`, none, signed in through `/ui/login`): its admin
+   * `withPasskey: false`, none, signed in with its password): its admin
    * token, and its browser.
    */
   async function adminOf(realmId: string, name: string, withPasskey = true): Promise<Admin> {

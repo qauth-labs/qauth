@@ -8,7 +8,6 @@ import {
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { env } from '../../config/env';
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { type AccountOwner, isSecondFactor } from './account-credentials';
 import { InsufficientUserAuthenticationError } from './account-operation-errors';
@@ -26,8 +25,7 @@ import { emitUserEvent } from './user-events';
  * ADR-017 Decision 8, ADR-020 §3): the account API's enrolment of an
  * authenticator app (`account.totp.enrollment.create` and `.confirm`), its
  * reads and regeneration of the recovery codes (`account.recoveryCodes.get`
- * and `.regenerate`), and the regeneration the hosted account page shares
- * with it. The removal of the app is `removeCredential`'s
+ * and `.regenerate`). The removal of the app is `removeCredential`'s
  * (`account-credentials.ts`), as a passkey's.
  *
  * The secret, its binding and the sets are the sign-in engine's own ports
@@ -85,10 +83,7 @@ export function createAccountFactors(
   mailer: EngineMailer
 ): AccountFactors {
   const requests = new AsyncLocalStorage<FastifyRequest>();
-  const ladder = createServerLadderParts(fastify, {
-    notices: mailer.passwordDisabledNotices,
-    hostedPages: env.INTERACTION_UI_ENABLED === true,
-  });
+  const ladder = createServerLadderParts(fastify, { notices: mailer.passwordDisabledNotices });
   const realmOf = async (realmId: string) => {
     const realm = await fastify.repositories.realms.findById(realmId);
     if (realm === undefined) throw new Error('a notice for a realm that does not exist');
@@ -113,7 +108,6 @@ export function createAccountFactors(
         tx
       );
     },
-    hostedPages: env.INTERACTION_UI_ENABLED === true,
     passkeys: fastify.passkeySignIn === true,
   });
   const accounts = createRepositoryAccountDirectory(

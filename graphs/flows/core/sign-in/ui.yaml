@@ -13,9 +13,13 @@
 #   them. Not drawn, because this flow has no state or variable that says when the read offers them: the
 #   re-authentication copy and "Use another account" (the add_account marker, beside a sign-in the app asked for
 #   again over a browser that is signed in), "Forgot password?" (password_reset), "Try another way" (each method's
-#   own form in a disclosure, strongest first; the engine offers no method on these steps yet), the upstream
-#   providers' and the wallet's slots, and the notice that says why the sign-in started again. The screens draw each
+#   own form in a disclosure, strongest first; the engine offers no method on these steps yet), the wallet's
+#   slot, and the notice that says why the sign-in started again. The screens draw each
 #   of them only while the read offers it; the heading's words say which copy it may show.
+# - The realm's upstream identity providers (#639): under the address form of the first page, after an "or", one button
+#   each, in the read's order, the same for every account. They are one plain form that answers the `upstream` step with
+#   the provider of the button pressed. The passkey-first page draws the same buttons under its passkey (#652), and
+#   the page a refused provider sign-in comes back to is federation.upstream-sign-in's.
 # - botChallengeDue ends a round with the bot challenge (#643): the challenge's page (#644,
 #   apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx), the same as a registration's (flows/core/sign-up),
 #   drawn on the server but passed only with JavaScript (script: actions): its own script solves the built-in proof
@@ -44,6 +48,9 @@ title: The identifier and password screens of a sign-in
 catalog: catalog/en.json
 locales: [en]
 samples:
+  providers:
+    - { name: Example Workforce }
+    - { name: Example University }
   identifier: alice@example.com
   wait: in 30 seconds
   min: '15'
@@ -84,6 +91,25 @@ nodes:
     emits: IDENTIFIER
     in: [offeringIdentifier]
     source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  orLine:
+    type: text
+    component: Text
+    text: { key: SignIn.or }
+    in: [offeringIdentifier]
+    when: providersListed
+    source: apps/ceremony-app/src/screens/upstream/upstream-control.tsx
+  providerButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SignIn.upstream, params: { provider: row.name } }
+    text: { key: SignIn.upstream, params: { provider: row.name } }
+    repeat: providers
+    emits: UPSTREAM
+    in: [offeringIdentifier]
+    when: providersListed
+    source: apps/ceremony-app/src/screens/upstream/upstream-control.tsx
   registerButton:
     type: action
     component: Button
@@ -94,7 +120,7 @@ nodes:
     emits: REGISTER
     in: [offeringIdentifier]
     when: switchOpen
-    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
 
   passwordPage:
     type: page
@@ -315,6 +341,7 @@ edges:
   - { triggers: [continueButton, readingPolicy] }
   - { triggers: [signInButton, readingPolicy] }
   - { triggers: [registerButton, readingPolicy] }
+  - { triggers: [providerButton, providerPicked] }
   - { triggers: [updateButton, checkingNewPassword] }
 
 rules:

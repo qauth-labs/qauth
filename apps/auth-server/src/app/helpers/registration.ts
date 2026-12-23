@@ -1,14 +1,12 @@
 import { clientAllowsHostedFlow } from '@qauth-labs/shared-validation';
 
-import { env } from '../../config/env';
 import { isClientUsable } from './client-status';
 
 /**
  * WHO MAY REGISTER (#640; ADR-017 Decisions 3 and 8). A registration needs
  * both the realm and the client: the realm's sign-up switch, and the
  * client's operator-set `hosted_flows` naming `register`. QAuth registers
- * accounts only through the Interaction API, so a deployment without it
- * (`INTERACTION_UI_ENABLED` off) offers no registration at all.
+ * accounts only through the Interaction API.
  *
  * The realm's switch is its `accounts.allowSignUp` policy (#639), seeded by
  * `ALLOW_SIGN_UP` and off by default: the one switch that also decides
@@ -30,7 +28,7 @@ export interface RealmSignUp {
  * Create 1.0 §4.2).
  */
 export function realmOffersRegistration(realm: RealmSignUp): boolean {
-  return realm.allowSignUp && env.INTERACTION_UI_ENABLED;
+  return realm.allowSignUp;
 }
 
 /**

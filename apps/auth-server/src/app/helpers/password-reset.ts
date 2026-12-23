@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify';
 
-import { env } from '../../config/env';
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { NOT_VALID_BEFORE_MARGIN_MS } from './account-validity';
 import { isClientUsable } from './client-status';
@@ -10,8 +9,7 @@ import { isClientUsable } from './client-status';
  * and the session epoch it advances.
  *
  * Reset needs no flag of the client (`hosted-flows.ts`): the hosted pages
- * offer it whenever they are on, to every usable client. A deployment
- * without the Interaction API (`INTERACTION_UI_ENABLED` off) offers none.
+ * offer it to every usable client.
  *
  * A reset advances the user's session epoch (`user_session_epochs`, through
  * `fastify.sessionEpochs`): every browser session, and every sign-in in
@@ -20,12 +18,12 @@ import { isClientUsable } from './client-status';
  * `createdAt` is; {@link NOT_VALID_BEFORE_MARGIN_MS} covers the skew between
  * two nodes, as for a disablement (`account-validity.ts`).
  *
- * A password change on the account page (#844) ends the sign-ins in progress
+ * A password change by its owner (#844) ends the sign-ins in progress
  * too, but not the browser session that made it: it advances no epoch, which
  * would end that session as well. It leaves a cutoff in Redis
  * ({@link recordPasswordChange}) for as long as a sign-in transaction lives,
  * and the engine's `sessionEpochs` port reads the later of the two
- * ({@link signInNotBefore}). The page ends the other sessions itself. The
+ * ({@link signInNotBefore}). The change ends the other sessions itself. The
  * removal of a new factor (#1064) leaves the same cutoff, so no sign-in that
  * proved it, or took a recovery code shown with it, binds a factor after it.
  */
@@ -37,22 +35,13 @@ export interface ResettingClient {
 }
 
 /**
- * Whether `client` may start a password reset: the hosted pages are on, and
- * the client is usable (enabled and not suspended, `isClientUsable`).
- * Fail-closed: no client allows nothing.
+ * Whether `client` may start a password reset: the client is usable (enabled
+ * and not suspended, `isClientUsable`). Fail-closed: no client allows
+ * nothing. The start a mailed pass carries (#637; ADR-017 Decision 5) is for
+ * no client, so no client's status applies to it.
  */
 export function resetAllowed(client: ResettingClient | null | undefined): boolean {
-  if (!env.INTERACTION_UI_ENABLED) return false;
   return client !== null && client !== undefined && isClientUsable(client);
-}
-
-/**
- * Whether the start a mailed pass carries may reset a password (#637;
- * ADR-017 Decision 5): the hosted pages are on. The pass's start runs there
- * for no client, so no client's status applies.
- */
-export function mailedPassResetAllowed(): boolean {
-  return env.INTERACTION_UI_ENABLED === true;
 }
 
 /**
@@ -85,7 +74,7 @@ export async function resetNotBefore(
 export { PASSWORD_CHANGE_CUTOFF_TTL_MS, recordPasswordChange } from './password-change-cutoff';
 
 /**
- * When the account page last changed the user's password, while its cutoff
+ * When the user's password was last changed, while its cutoff
  * is kept; `null` when it did not. A value that is no time throws, so the
  * round that reads it is refused.
  */
@@ -106,8 +95,8 @@ export async function passwordChangeNotBefore(
 /**
  * The time at or before which a sign-in in progress of the user belongs to
  * an old password, for the sign-in engine's `sessionEpochs` port: the later
- * of its last reset, with the margin, and its last password change on the
- * account page; `null` for neither.
+ * of its last reset, with the margin, and its last password change; `null`
+ * for neither.
  */
 export async function signInNotBefore(
   fastify: FastifyInstance,

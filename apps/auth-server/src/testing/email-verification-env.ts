@@ -1,6 +1,6 @@
 /**
  * The environment the email-verification routes (`routes/auth/verify.ts`,
- * `routes/auth/verify-page.ts`, `routes/ui/verify.ts`) and the modules under
+ * `routes/auth/verify-page.ts`, `routes/auth/verify-form.ts`) and the modules under
  * them read. A test file that uses `buildEmailVerificationApp()` mocks
  * `config/env` with it:
  *

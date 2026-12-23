@@ -27,8 +27,8 @@ async function buildApp(options: { readonly globalMax?: number } = {}): Promise<
     });
   }
   app.setNotFoundHandler(async (_request, reply) => reply.code(404).send({ code: 'not_found' }));
-  // A page on the global bucket, as `GET /ui/login` is.
-  app.get('/ui/login', async () => 'page');
+  // A page on the global bucket, as `GET /auth/verify` is.
+  app.get('/auth/verify', async () => 'page');
   await app.register(assetRoutes, { prefix: '/assets' });
   await app.ready();
   return app;
@@ -117,15 +117,15 @@ describe('the asset route’s rate-limit bucket (#472)', () => {
     await app.close();
   });
 
-  it('never spends the global bucket the sign-in pages share', async () => {
+  it('never spends the global bucket the pages share', async () => {
     for (let i = 0; i < 10; i++) {
       const response = await app.inject({ method: 'GET', url: UI_STYLESHEET_URL });
       expect(response.statusCode).toBe(200);
     }
     // The page still has its whole budget of two.
-    expect((await app.inject({ method: 'GET', url: '/ui/login' })).statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/ui/login' })).statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/ui/login' })).statusCode).toBe(429);
+    expect((await app.inject({ method: 'GET', url: '/auth/verify' })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/auth/verify' })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/auth/verify' })).statusCode).toBe(429);
   });
 
   it('keeps a bucket of its own, refused past its ceiling', async () => {

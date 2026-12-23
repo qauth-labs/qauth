@@ -1,11 +1,15 @@
 import rateLimit from '@fastify/rate-limit';
-import Fastify, { type FastifyInstance } from 'fastify';
+import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createBrowserSessionFixture } from '../../../testing/browser-sessions';
+import { createMemoryInteractionRedis } from '../../../testing/interaction-redis';
 import { testPolicyStore } from '../../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
+import { REDIS_KEYS } from '../../constants';
+import { interactionIdHash, interactionRecordSchema } from '../../helpers/interaction-record';
 import { emitUserEvent } from '../../helpers/user-events';
 
 /**
@@ -34,6 +38,7 @@ vi.mock('../../../config/env', () => ({
     SYSTEM_CLIENT_ID: 'system',
     SESSION_COOKIE_SECRET: 'test-secret-at-least-32-characters-long-padding',
     SESSION_COOKIE_TTL: 3600,
+    INTERACTION_TTL: 1800,
     SESSION_COOKIE_SECURE: false,
     DYNAMIC_CLIENT_BADGE_DAYS: 30,
     CIMD_ENABLED: false,
@@ -63,10 +68,10 @@ import { env } from '../../../config/env';
 import errorHandler from '../../plugins/error-handler';
 import authorizeRoute from './authorize';
 
-const REALM = testRealm({ id: 'realm-1' });
+const REALM = testRealm({ id: '22222222-2222-4222-8222-222222222222' });
 
 const CLIENT = {
-  id: 'client-uuid-1',
+  id: '44444444-4444-4444-8444-444444444444',
   clientId: 'app-123',
   clientSecretHash: 'h',
   name: 'Test App',
@@ -152,6 +157,8 @@ async function buildServer(
     // The client registry (#549): the session is live under the code's
     // transaction.
     sessions: { recordClient: vi.fn().mockResolvedValue(true) },
+    // No upstream provider beside the first step.
+    realmUpstreamProviders: { listByRealm: vi.fn(async () => []), find: vi.fn() },
   } as never);
   // A nested `transaction()` is a savepoint of the same transaction.
   const tx = { transaction: (cb: (inner: unknown) => Promise<unknown>) => cb(tx) };
@@ -167,12 +174,8 @@ async function buildServer(
   // The session cookie is verified with the realm cookie key the signer
   // hands out (#493).
   fastify.decorate('signer', sessions.signer as never);
-  fastify.decorate('redis', sessions.redis as never);
-  fastify.decorate('sessionUtils', {
-    getSession: vi.fn().mockResolvedValue(null),
-    setSession: vi.fn().mockResolvedValue(undefined),
-    deleteSession: vi.fn().mockResolvedValue(undefined),
-  } as never);
+  // Where an interaction is held.
+  fastify.decorate('redis', createMemoryInteractionRedis(sessions.redis) as never);
 
   supplyRequestRealm(fastify, REALM);
   await fastify.register(authorizeRoute, { prefix: '/oauth' });
@@ -185,33 +188,57 @@ afterEach(async () => {
   server = undefined;
 });
 
+/** How many interactions the requests of this test started. */
+function interactionsStarted(): number {
+  return emitUserEventMock.mock.calls.filter(
+    ([, type]) => type === 'urn:qauth:event:interaction.created:v1-rc.0'
+  ).length;
+}
+
+/**
+ * The person is sent to sign in: to the ceremony page of an interaction at the
+ * identifier step, which holds the request. Answers the request it holds.
+ */
+async function expectSignIn(response: LightMyRequestResponse): Promise<unknown> {
+  expect(response.statusCode, response.body).toBe(302);
+  const location = String(response.headers.location);
+  const id = location.split('/').at(-1) as string;
+  expect(location).toBe(ceremonyPagePath(id));
+  const raw = await (server as FastifyInstance).redis.get(
+    REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(id))
+  );
+  const record = interactionRecordSchema.parse(JSON.parse(raw as string));
+  expect(record).toMatchObject({ purpose: 'authorization', step: { name: stepUrn('identifier') } });
+  return record.request;
+}
+
+/** The request of {@link QUERY}, as an interaction holds it. */
+const HELD_REQUEST = Object.fromEntries(new URLSearchParams(QUERY));
+
 describe('GET /oauth/authorize routing', () => {
-  it('bounces an unauthenticated request to the login page', async () => {
+  it('sends an unauthenticated request to sign in', async () => {
     server = await buildServer();
     const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
 
-    expect(response.statusCode).toBe(302);
-    expect(response.headers.location).toMatch(/^\/ui\/login\?return_to=/);
+    expect(await expectSignIn(response)).toMatchObject(HELD_REQUEST);
   });
 
-  it('bounces identically when the path carries a trailing slash', async () => {
+  it('does the same, for the same request, when the path carries a trailing slash', async () => {
     // `ignoreTrailingSlash: true` routes this to the same handler with
-    // `request.url === '/oauth/authorize/?…'`. Before the normalization fix the
-    // stash rejected that URL and the request 500'd — an unauthenticated 500 on
-    // the most common path in the whole server.
+    // `request.url === '/oauth/authorize/?…'`: an unauthenticated 500 there is
+    // one on the most common path in the whole server.
     server = await buildServer();
     const response = await server.inject({ method: 'GET', url: `/oauth/authorize/?${QUERY}` });
 
-    expect(response.statusCode).toBe(302);
-    expect(response.headers.location).toMatch(/^\/ui\/login\?return_to=/);
+    expect(await expectSignIn(response)).toMatchObject(HELD_REQUEST);
   });
 
   it('returns login_required for an unauthenticated prompt=none instead of showing UI', async () => {
     // OIDC Core §3.1.2.1: `prompt=none` forbids any user-facing UI. These
     // requests come from a hidden silent-renewal iframe, where a redirect to
-    // the login page renders a form nobody can see and the client just hangs.
-    // It also stopped a logged-out client's renewal polling from writing a
-    // pending-authorization stash on every poll.
+    // the ceremony page renders a form nobody can see and the client just
+    // hangs. Nor may a logged-out client's renewal polling start an
+    // interaction on every poll.
     server = await buildServer();
     const response = await server.inject({
       method: 'GET',
@@ -223,12 +250,7 @@ describe('GET /oauth/authorize routing', () => {
     expect(location.startsWith('https://example.com/cb')).toBe(true);
     expect(location).toContain('error=login_required');
     expect(location).toContain('state=st-1');
-    expect(location).not.toContain('/ui/login');
-
-    const setSession = (
-      server as unknown as { sessionUtils: { setSession: ReturnType<typeof vi.fn> } }
-    ).sessionUtils.setSession;
-    expect(setSession).not.toHaveBeenCalled();
+    expect(interactionsStarted()).toBe(0);
   });
 
   it('never redirects a self-registered client automatically from prompt=none (RFC 9700 §4.11.2)', async () => {
@@ -256,21 +278,6 @@ describe('GET /oauth/authorize routing', () => {
     expect(response.headers.location).toBeUndefined();
     expect(response.headers['content-type']).toContain('text/html');
     expect(response.body).toContain('<code>login_required</code>');
-  });
-
-  it('stashes the CANONICAL authorize path, so the resume redirect is slash-free', async () => {
-    server = await buildServer();
-    await server.inject({ method: 'GET', url: `/oauth/authorize/?${QUERY}` });
-
-    const setSession = (
-      server as unknown as { sessionUtils: { setSession: ReturnType<typeof vi.fn> } }
-    ).sessionUtils.setSession;
-    const stashed = setSession.mock.calls[0]?.[1] as { authorizeUrl: string };
-    expect(stashed.authorizeUrl.startsWith('/oauth/authorize?')).toBe(true);
-    // Every parameter still survives the normalization.
-    expect(new URL(stashed.authorizeUrl, 'http://placeholder').searchParams.get('state')).toBe(
-      'st-1'
-    );
   });
 });
 
@@ -305,14 +312,11 @@ describe('GET /oauth/authorize — a passkey set-up (qauth_action, #1108)', () =
     expect(failures()).toEqual([
       { error: 'unauthorized_client', reason: 'action_not_allowed_for_client' },
     ]);
-    // Refused before any sign-in: nothing was stashed for one.
-    const setSession = (
-      server as unknown as { sessionUtils: { setSession: ReturnType<typeof vi.fn> } }
-    ).sessionUtils.setSession;
-    expect(setSession).not.toHaveBeenCalled();
+    // Refused before any sign-in: no interaction was started for one.
+    expect(interactionsStarted()).toBe(0);
   });
 
-  it('refuses it while the interaction UI is off, even for a client of the account API', async () => {
+  it('refuses it while passkeys are off, even for a client of the account API', async () => {
     server = await buildServer();
     clients().mockResolvedValue({ ...CLIENT, audience: ['urn:qauth:aud:account:v1-rc.1'] });
 
@@ -436,7 +440,7 @@ describe('/oauth/authorize — the retired Bearer path (#524)', () => {
   // here: a request with only an `Authorization` header signs in first, and
   // the token is never read.
   it.each(['GET', 'POST'] as const)(
-    '%s with only a Bearer token goes to the login page and mints nothing',
+    '%s with only a Bearer token goes to sign in and mints nothing',
     async (method) => {
       server = await buildServer();
       const doubles = server as unknown as {
@@ -461,8 +465,7 @@ describe('/oauth/authorize — the retired Bearer path (#524)', () => {
               payload: Object.fromEntries(new URLSearchParams(QUERY)),
             });
 
-      expect(response.statusCode).toBe(302);
-      expect(response.headers.location).toMatch(/^\/ui\/login\?return_to=/);
+      expect(await expectSignIn(response)).toMatchObject(HELD_REQUEST);
       expect(doubles.jwtUtils.verifyAccessToken).not.toHaveBeenCalled();
       expect(doubles.repositories.authorizationCodes.create).not.toHaveBeenCalled();
     }
@@ -470,9 +473,7 @@ describe('/oauth/authorize — the retired Bearer path (#524)', () => {
 });
 
 describe('POST /oauth/authorize routing', () => {
-  it('bounces identically when the path carries a trailing slash', async () => {
-    // `buildAuthorizeUrlWithParams` reconstructs the URL from
-    // `request.url.split('?')[0]`, which yields `/oauth/authorize/` here.
+  it('sends the request to sign in when the path carries a trailing slash', async () => {
     server = await buildServer();
     const response = await server.inject({
       method: 'POST',
@@ -489,8 +490,7 @@ describe('POST /oauth/authorize routing', () => {
       },
     });
 
-    expect(response.statusCode).toBe(302);
-    expect(response.headers.location).toMatch(/^\/ui\/login\?return_to=/);
+    expect(await expectSignIn(response)).toMatchObject(HELD_REQUEST);
   });
 });
 

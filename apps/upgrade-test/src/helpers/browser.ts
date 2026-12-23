@@ -1,7 +1,8 @@
 /**
- * Just enough of a browser to sign in through the hosted pages of any QAuth
- * release: a cookie jar for one origin and a reader for the HTML forms the
- * login and consent pages render.
+ * Just enough of a browser to sign in to any QAuth release: a cookie jar for
+ * one origin, and a reader for the HTML forms the sign-in and consent pages of
+ * the releases that render their own use. A server that leaves its pages to
+ * the ceremony app is signed in to through `interaction.ts`.
  *
  * The upgrade test drives the SAME flow against releases whose pages differ in
  * markup, so nothing here names a field beyond what the caller fills in: a form

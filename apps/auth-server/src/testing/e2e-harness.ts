@@ -15,6 +15,7 @@ import type {
 import { ServiceRoleBootError } from '@qauth-labs/server-config';
 import {
   CEREMONY_PAGE_PREFIX,
+  FLOW_COOKIE_NAME,
   INTERACTION_API_PREFIX,
   stepUrn,
   WALLET_LINK_START_PATH,
@@ -359,9 +360,6 @@ export function baseEnvironment(infra: E2eInfrastructure, jwt: PemKeyPair): Reco
     // their accounts through `POST /auth/register`, which the switch closes
     // too. A suite about a closed realm sets `ALLOW_SIGN_UP: 'false'`.
     ALLOW_SIGN_UP: 'true',
-    // The suites answer the Interaction API themselves, in the ceremony app's
-    // place, so a suite that turns the hosted pages on may boot.
-    CEREMONY_APP_DEPLOYED: 'true',
   };
 }
 
@@ -991,6 +989,8 @@ export interface InteractionStepView {
   readonly alternatives: readonly string[];
   readonly params: Record<string, Record<string, unknown>>;
   readonly csrf: string;
+  /** Why the last answer was refused, on the read after it. */
+  readonly error?: string;
 }
 
 /** An interaction in a browser: its cookies and the id in the page's address. */
@@ -999,6 +999,10 @@ export interface InteractionInBrowser {
   readonly interactionId: string;
 }
 
+const IDENTIFIER_STEP = stepUrn('identifier');
+const PASSWORD_STEP = stepUrn('password');
+const WEBAUTHN_CREATE_STEP = stepUrn('webauthn_create');
+const CONSENT_STEP = stepUrn('consent');
 const WALLET_STEP = stepUrn('wallet');
 const WALLET_LINK_STEP = stepUrn('wallet_link');
 const WALLET_PRESENTATION_STEP = stepUrn('wallet_presentation');
@@ -1044,7 +1048,7 @@ function assertStatus(response: LightMyRequestResponse, expected: number, what: 
 }
 
 /** The interaction id of a redirect to a ceremony page, which carries nothing else. */
-function interactionIdOf(response: LightMyRequestResponse, what: string): string {
+export function interactionIdOf(response: LightMyRequestResponse, what: string): string {
   const location = String(response.headers['location']);
   const { pathname, search } = new URL(location, REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER']);
   const id = pathname.startsWith(CEREMONY_PAGE_PREFIX)
@@ -1074,7 +1078,7 @@ export async function readInteractionStep(
 export async function answerInteractionStep(
   app: FastifyInstance,
   { jar, interactionId }: InteractionInBrowser,
-  answer: Readonly<Record<string, string>>,
+  answer: Readonly<Record<string, string | boolean>>,
   send: SendAsBrowser = browserOf(app)
 ): Promise<LightMyRequestResponse> {
   const { csrf } = await readInteractionStep(app, interactionId, send);
@@ -1413,11 +1417,40 @@ export async function registerPasswordAccount(
   return credential.userId;
 }
 
+/** What a step answer leads to: the interaction's next step, or where the browser goes. */
+export type InteractionAnswerResult =
+  | { readonly result: 'step'; readonly interaction: { readonly step: string } }
+  | { readonly result: 'redirect'; readonly location: string };
+
 /**
- * Sign a password account in through the real `/ui/login` form, CSRF included.
+ * Sign a password account in at the interaction `browser` holds, which must be
+ * at its `identifier` step: the identifier, then the password. The answer of
+ * the password step is returned as it is, for a suite about a refused one.
+ */
+export async function answerPasswordSignIn(
+  app: FastifyInstance,
+  browser: InteractionInBrowser,
+  email: string,
+  password = E2E_PASSWORD,
+  send: SendAsBrowser = browserOf(app)
+): Promise<LightMyRequestResponse> {
+  assertStatus(
+    await answerInteractionStep(app, browser, { type: IDENTIFIER_STEP, login_hint: email }, send),
+    200,
+    'the identifier step'
+  );
+  return answerInteractionStep(app, browser, { type: PASSWORD_STEP, password }, send);
+}
+
+/**
+ * Sign a password account in on the hosted pages, with no app that asked for
+ * it: `GET /device` sends a signed-out browser to a sign-in of its own (#660),
+ * whose identifier and password steps are answered as the ceremony app does.
+ * It suits an account whose sign-in needs nothing past its password; the
+ * passkey a suite with passkeys on is offered after it is declined.
  *
  * @returns the browser's cookie jar, holding the session cookie.
- * @throws Error when the form does not redirect (a refused sign-in re-renders).
+ * @throws Error when the sign-in does not end in a redirect.
  */
 export async function signInWithPassword(
   app: FastifyInstance,
@@ -1425,26 +1458,30 @@ export async function signInWithPassword(
   password = E2E_PASSWORD
 ): Promise<CookieJar> {
   const jar = new CookieJar();
-  const loginPage = await app.inject({ method: 'GET', url: '/ui/login' });
-  jar.absorb(loginPage.headers['set-cookie']);
-
-  const login = await app.inject({
-    method: 'POST',
-    url: '/ui/login',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }),
-    },
-    payload: new URLSearchParams({
-      email,
-      password,
-      csrf_token: extractCsrfToken(loginPage.body),
-    }).toString(),
-  });
-  if (login.statusCode !== 302) {
-    throw new Error(`POST /ui/login answered ${login.statusCode}, not a redirect`);
+  const send = browserOf(app);
+  const opened = await send(jar, { method: 'GET', url: '/device' });
+  const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+  const signedIn = await answerPasswordSignIn(app, browser, email, password, send);
+  assertStatus(signedIn, 200, 'the password step');
+  let answer = signedIn.json<InteractionAnswerResult>();
+  if (answer.result === 'step' && answer.interaction.step === WEBAUTHN_CREATE_STEP) {
+    // An answer with no passkey declines the offer; a passkey that is asked
+    // for, not offered, refuses it, and the sign-in fails below.
+    const declined = await answerInteractionStep(
+      app,
+      browser,
+      { type: WEBAUTHN_CREATE_STEP },
+      send
+    );
+    assertStatus(declined, 200, 'the passkey offer');
+    answer = declined.json<InteractionAnswerResult>();
   }
-  jar.absorb(login.headers['set-cookie']);
+  if (answer.result !== 'redirect') {
+    throw new Error(`the sign-in of ${email} goes on at ${answer.interaction.step}`);
+  }
+  // The sign-in went on to a device code entry, which nobody answers: the
+  // browser forgets it, so a suite finds only the flows it starts itself.
+  jar.drop(FLOW_COOKIE_NAME);
   return jar;
 }
 
@@ -1708,43 +1745,45 @@ export function withoutNonces(html: string): string {
   return html.replace(/nonce="[^"]*"/g, 'nonce=""');
 }
 
+/** Whether a redirect of `/oauth/authorize` leads to a ceremony page rather than to the client. */
+export function leadsToCeremonyPage(response: LightMyRequestResponse): boolean {
+  const { pathname } = new URL(
+    String(response.headers['location']),
+    REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER']
+  );
+  return pathname.startsWith(CEREMONY_PAGE_PREFIX);
+}
+
 /**
- * Allow the consent screen at `location` (a `/ui/consent?…` redirect of
- * `/oauth/authorize`) with "Remember this decision" ticked, as the person
- * would, and return where the browser goes next: the client's redirect URI
- * with the code. An agent client always gets the screen, even under a stored
- * consent (ADR-015 Decision 11, #845).
+ * Allow the consent step `authorize`, a redirect of `/oauth/authorize`, leads
+ * to, with "Remember this decision" on, as the person would, and return where
+ * the browser goes next: the client's redirect URI with the code. An agent
+ * client always gets the step, even under a stored consent (ADR-015 Decision
+ * 11, #845).
+ *
+ * @param cookie - the `cookie` header the authorization request was sent with;
+ *   the flow cookie its answer set goes with it.
  */
-export async function allowConsentScreen(
+export async function allowConsentStep(
   app: FastifyInstance,
   cookie: string,
-  location: string
+  authorize: LightMyRequestResponse
 ): Promise<string> {
-  const screen = await app.inject({ method: 'GET', url: location, headers: { cookie } });
-  if (screen.statusCode !== 200) {
-    throw new Error(`the consent screen answered ${screen.statusCode}: ${screen.body}`);
-  }
-  const hidden = Object.fromEntries(
-    [...screen.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-      ([, name, value]) => [name, decodeHtmlEntities(value)]
-    )
-  );
-  const decision = await app.inject({
-    method: 'POST',
-    url: '/ui/consent',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
-    payload: new URLSearchParams({
-      ...hidden,
-      csrf_token: extractCsrfToken(screen.body),
-      decision: 'allow',
-      allow_forever: '1',
-    }).toString(),
+  const jar = new CookieJar();
+  jar.absorb(cookie.split('; '));
+  jar.absorb(authorize.headers['set-cookie']);
+  const browser = { jar, interactionId: interactionIdOf(authorize, 'the authorization request') };
+  const allowed = await answerInteractionStep(app, browser, {
+    type: CONSENT_STEP,
+    decision: 'allow',
+    remember: true,
   });
-  const next = decision.headers['location'];
-  if (decision.statusCode !== 302 || typeof next !== 'string') {
-    throw new Error(`the consent decision answered ${decision.statusCode}: ${decision.body}`);
+  assertStatus(allowed, 200, 'the consent step');
+  const answer = allowed.json<InteractionAnswerResult>();
+  if (answer.result !== 'redirect') {
+    throw new Error(`the consent decision goes on at ${answer.interaction.step}`);
   }
-  return next;
+  return answer.location;
 }
 
 /** A PKCE pair, S256 — the only method QAuth accepts. */

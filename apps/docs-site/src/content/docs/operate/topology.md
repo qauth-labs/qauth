@@ -321,9 +321,10 @@ and ships a reference nginx configuration. In short:
   `CEREMONY_TRUST_PROXY` to the proxy's address, or every browser shares the
   proxy's one count.
 
-The reference ceremony app has not shipped: until it does, the auth server
-renders `/ui/*` itself and needs its session cookie there, so the reference
-configuration is not yet a working front for browser sign-in.
+The auth server serves nothing under `/ui/`, so every browser sign-in needs a
+ceremony app behind the proxy ([Hosted UI](/integrate/hosted-ui/)). Its image is
+built from the repository
+([Published images](/operate/images/#the-ceremony-app)).
 
 ## The operator realm
 

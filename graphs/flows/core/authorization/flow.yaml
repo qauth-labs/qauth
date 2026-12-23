@@ -1,10 +1,9 @@
-# GET and POST /oauth/authorize as the code works today (capture mode), in both of its modes (#628): with
-# INTERACTION_UI_ENABLED off, the sign-in and the consent are the server-rendered pages (/ui/login, reached through the
-# pending-authorization stash, and /ui/consent, whose own graph is core.consent-page); with it on, they are interactions
-# of the Interaction API (ADR-019 Decision 6), and the request is finished when its interaction finishes. The states run
-# in the order the server runs them: the realm resolver and the rate limiter (onRequest hooks), the route's schema, the
-# checks that need no user (helpers/authorization-request.ts, checkAuthorizationRequest), the browser session, then the
-# decision (decideAuthorization), which both modes and the finish share.
+# GET and POST /oauth/authorize as the code works today (capture mode). The sign-in and the consent are interactions of
+# the Interaction API (#628, #709; ADR-019 Decision 6), drawn by the ceremony app, and the request is finished when its
+# interaction finishes: the auth server serves no page of its own for either (ADR-019 Decision 5). The states run in the
+# order the server runs them: the realm resolver and the rate limiter (onRequest hooks), the route's schema, the checks
+# that need no user (helpers/authorization-request.ts, checkAuthorizationRequest), the browser session, then the
+# decision (decideAuthorization), which the endpoint and the finish share.
 #
 # - Each exit is a final state named <error>.<cause>, one per distinct cause, with the response the caller sees.
 #   /oauth/authorize is an OAuth protocol endpoint: an error it throws is answered with the RFC 6749 body
@@ -18,10 +17,10 @@
 # - An error the endpoint would redirect before the person has seen any QAuth page goes by 302 only to a client an
 #   operator provisioned; for any other client it is shown on the issuer (RFC 9700 §4.11.2), the exits ending in
 #   `_shown`. An error decided when an interaction finishes is redirected for every client: the person has used QAuth's
-#   pages by then, as a cancel, and as the consent page's own refusals.
+#   pages by then, as a cancel is.
 # - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
 #   `source:` of the transition it decides: the line of the check.
-# - The two requests of the interaction mode are drawn as one walk: the GET or POST that starts the interaction, and
+# - The two requests of an authorization are drawn as one walk: the GET or POST that starts the interaction, and
 #   the answer to the Interaction API that finishes it (POST /interaction/v1-rc.0/{id}/answer, whose earlier steps are
 #   the sign-in flow, core.sign-in). The context describes the request: what the finish reads again holds for both,
 #   except what `since` and `finishSession` say changed in between.
@@ -40,21 +39,24 @@ summary: >-
   client gets login_required instead. With a session it refuses an agent scope above the
   client's cap and a QAuth API audience the client does not list, and asks for consent when no stored or
   administrative consent covers the request (consent_required under prompt=none). Otherwise it mints the code, under
-  the consent and the session, both read again in its transaction, and sends it back with iss. With
-  INTERACTION_UI_ENABLED on, the sign-in and the consent are interactions: the endpoint redirects to the ceremony page
-  with the interaction id and nothing else, and when the interaction finishes the request is decided again for the
+  the consent and the session, both read again in its transaction, and sends it back with iss. The
+  sign-in and the consent are interactions: the endpoint redirects to the ceremony page with the interaction id and
+  nothing else, and when the interaction finishes the request is decided again for the
   session it holds, and the code minted, or the next interaction started.
 
 scope:
   shows: >-
-    GET and POST /oauth/authorize from the request to the response, in both modes, and the answer of the Interaction
-    API that finishes or cancels one of its interactions
+    GET and POST /oauth/authorize from the request to the response, and the answer of the Interaction API that finishes
+    or cancels one of its interactions
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - 'the steps of a sign-in before its last answer: core.sign-in (the engine) and the Interaction API (#616), whose
       answers lead to another step until the one that finishes the interaction'
-    - 'the server-rendered pages: /ui/login and /ui/resume (core.sign-in-page) and /ui/consent (core.consent-page)'
-    - 'prompt=select_account with INTERACTION_UI_ENABLED on: the account chooser (core.select-account, #657), whose
+    - 'a request routed to an upstream provider (qauth_upstream, #639, or qauth_link, #670) the realm has on: once it
+      needs a sign-in, it starts its interaction as here and is redirected to
+      /interaction/v1-rc.0/upstream/<type>/start?interaction=<the interaction id>, which starts the provider in it, in
+      place of the ceremony page (federation.upstream-sign-in, federation.upstream-link)'
+    - 'prompt=select_account: the account chooser (core.select-account, #657), whose
       choice finishes its interaction for the session chosen; the request is then decided again for that session, as
       one with no prompt, as after any other finish'
     - 'the consent step past its start (core.consent, #629): its reads, its answer, the request checked again, and the
@@ -70,8 +72,6 @@ scope:
     - 'the causes of a 421 (a malformed or unknown host, a disabled realm, a realm with no issuer, an endpoint host)
       give one answer and are drawn as one exit'
     - 'with RATE_LIMIT_ENABLED=false the authorize limit is not applied'
-    - 'when the pending-authorization store is down, the login redirect carries the authorize URL itself in return_to
-      instead of a handle'
     - "the scope rule (grantRequestedScopes, #1087): a scope a registered protected resource defines is granted only
       when the request names that resource, every resource it names is registered, defines the scope and is open to
       the client, whatever the client's own list holds, and is dropped otherwise; a registered resource the realm has
@@ -86,12 +86,6 @@ scope:
       is left'
 
 context:
-  mode:
-    values: [pages, interactions]
-    initial: any
-    say:
-      pages: 'INTERACTION_UI_ENABLED is off, the default: the sign-in and the consent are the server-rendered pages'
-      interactions: 'INTERACTION_UI_ENABLED is on: the sign-in and the consent are interactions (#628)'
   # The checks before the session run in a fixed order and each refuses on its own, so one variable says which of them
   # the request fails first, if any.
   gate:
@@ -174,7 +168,7 @@ context:
         the session cookie's value is not valid percent-encoding, such as %zz, which the cookie reader decodes without
         a catch
   # The refusals of the decision run in a fixed order after the session: the agent cap, the QAuth API audiences, then,
-  # with interactions, what the consent step can show.
+  # what the consent step can show.
   refusal:
     values: [none, overAgentCap, unlistedAudience, unshowableScopes, unshowableResources]
     initial: any
@@ -186,10 +180,10 @@ context:
       unlistedAudience: 'a resource indicator names a QAuth API audience (urn:qauth:aud:) the client does not list'
       unshowableScopes: >-
         the consent step cannot show the scopes: more than 64, or one outside its alphabet (RFC 6749 §3.3 without < and
-        >) or over 128 characters; read only when an interaction asks for consent
+        >) or over 128 characters; read only when the request asks for consent
       unshowableResources: >-
-        the consent step cannot show the resources: more than 16, or one over 2048 characters; read only when an
-        interaction asks for consent
+        the consent step cannot show the resources: more than 16, or one over 2048 characters; read only when the
+        request asks for consent
   # The resource check of checkAuthorizationRequest (#605), which runs before the session is read.
   resources:
     values: [inForce, withheld]
@@ -267,8 +261,6 @@ context:
     say:
       authorize: 'the request in flight is the GET or POST of /oauth/authorize'
       finish: 'the request in flight is the answer that finished an interaction of the request'
-  signInCause: { values: [none, freshLogin, sessionEnded], initial: none }
-  consentCause: { values: [missing, withdrawn], initial: missing }
   interactionOpen: { values: [false, true], initial: false }
   interactionStarted: { values: [false, true], initial: false }
   codeMinted: { values: [false, true], initial: false }
@@ -300,7 +292,6 @@ guards:
   silent: promptNone
   needsFreshLogin: "stepUp == 'freshLogin'"
   consentMissing: "consent == 'missing'"
-  pages: "mode == 'pages'"
   finishing: "phase == 'finish'"
 
 effects:
@@ -311,9 +302,6 @@ effects:
   # has no session and no sign-in time, so nothing it asks a fresh sign-in for is satisfied
   finishRegistration: { set: { phase: finish, interactionOpen: false } }
   openInteraction: { set: { interactionOpen: true, interactionStarted: true } }
-  forFreshLogin: { set: { signInCause: freshLogin } }
-  forEndedSession: { set: { signInCause: sessionEnded } }
-  forWithdrawnConsent: { set: { consentCause: withdrawn } }
   mintCode: { set: { codeMinted: true } }
 
 failures:
@@ -324,7 +312,6 @@ failures:
     sessionEnded: [session_ended]
     consentWithdrawn: [consent_withdrawn]
     server: [5xx]
-  parkingRequest: { from: pendingAuthorizationStore, tooLarge: [invalid_request] }
   startingSignIn: { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }
   startingConsent: { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }
   startingRegistration:
@@ -343,11 +330,10 @@ failures:
     tooLarge: [invalid_request]
     server: [server_error]
 
-# The main story, with interactions: a browser with no session asks for a code, signs in at the ceremony page, and the
+# The main story: a browser with no session asks for a code, signs in at the ceremony page, and the
 # client gets its code once the interaction finishes, under the consent the user gave before.
 main:
   given:
-    mode: interactions
     gate: open
     provisioning: operator
     session: none
@@ -365,12 +351,12 @@ initial: idle
 states:
   idle:
     title: Wait for an authorization request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:124
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:101
     on:
       AUTHORIZE:
         target: resolvingRealm
         say: 'GET /oauth/authorize arrives with its parameters in the query, or POST with them in a form'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:128
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:140
       REPLAY:
         target: interaction_expired.finished
         say: >-
@@ -399,7 +385,7 @@ states:
       AUTHORIZE_RATE_LIMIT requests per AUTHORIZE_RATE_WINDOW seconds for each client address and realm, the lenient
       AUTHORIZE_RATE_LIMIT_LENIENT where the realm's ceiling permits a development environment (ADR-008 §5). Every
       request that starts an interaction writes a record and its events, so this limit bounds them too.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:109
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:114
     always:
       - guard: rateLimited and errorPageNamed
         target: too_many_requests.error_page
@@ -408,10 +394,10 @@ states:
       - guard: rateLimited
         target: too_many_requests.authorize_limit
         say: 'the address has used up its requests'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:114
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:119
       - target: validatingParameters
         say: 'the address is under its limit'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:120
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:140
 
   validatingParameters:
     title: Check the parameters against the authorize schema
@@ -419,7 +405,7 @@ states:
       authorizeQuerySchema, for the query of a GET and the form of a POST alike: response_type code, client_id,
       redirect_uri, code_challenge and code_challenge_method S256 (PKCE), and the optional scope, state, nonce, prompt,
       max_age, resource, dpop_jkt and login_hint (at most 254 bytes in UTF-8, #628).
-    source: apps/auth-server/src/app/schemas/oauth.ts:305
+    source: apps/auth-server/src/app/schemas/oauth.ts:300
     always:
       - guard: targetInvalid and errorPageNamed
         target: authorization_refused.error_page_schema
@@ -435,7 +421,7 @@ states:
         source: apps/auth-server/src/app/plugins/error-handler.ts:406
       - target: resolvingClient
         say: 'the parameters match the schema'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:128
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:140
 
   checkingRefusedTarget:
     title: Check the client and redirect URI of a request the schema refused
@@ -467,89 +453,89 @@ states:
       A pre-registered client first; otherwise a URL client_id is resolved as a CIMD document, fetched through the
       egress client and materialised as a row. authorization.failed is recorded for every refusal of this and the next
       checks.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:155
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:154
     always:
       - guard: clientUnknown and errorPageNamed
         target: authorization_refused.error_page_client
         say: 'the client_id names no client of the realm, and the realm names its error page'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:219
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:152
       - guard: clientUnknown
         target: invalid_request.unknown_client
         say: 'the client_id names no client of the realm'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:171
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:170
       - target: checkingRedirectUri
         say: 'the client is found'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:174
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:173
 
   checkingRedirectUri:
     title: Check the redirect URI against the client's registration
     description: An exact match; a loopback URI may differ only in its port (RFC 8252 §7.3).
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:187
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:186
     always:
       - guard: redirectUnregistered and errorPageNamed
         target: authorization_refused.error_page_request
         say: 'redirect_uri is not registered for the client, and the realm names its error page'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:219
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:152
       - guard: redirectUnregistered
         target: invalid_request.redirect_uri_not_registered
         say: 'redirect_uri is not registered for the client'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:194
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:193
       - target: checkingEnvironment
         say: 'redirect_uri is registered'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:209
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:208
 
   checkingEnvironment:
     title: Check the redirect URI against the environment policy
     description: >-
       ADR-008 §5 (#197): the effective environment of the client and its realm, then the scheme and plain-http gate.
       Refused before any redirect, since the redirect target is what is under suspicion.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:209
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:208
     always:
       - guard: redirectNotPermitted and errorPageNamed
         target: authorization_refused.error_page_request
         say: 'no environment permits that redirect_uri, and the realm names its error page'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:219
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:152
       - guard: redirectNotPermitted
         target: invalid_request.redirect_uri_not_permitted
         say: 'no environment permits that redirect_uri'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:224
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:223
       - target: checkingClientGrant
         say: 'the environment permits the redirect URI'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:234
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:233
 
   checkingClientGrant:
     title: Check that the client may use the endpoint
     description: >-
       A disabled or suspended client, and one not registered for the authorization_code grant or the code response
       type, are answered with a 400 that never redirects, whoever provisioned them (RFC 9700 §4.11.2).
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:234
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:233
     always:
       - guard: '(clientDisabled or noCodeGrant or noCodeResponse) and errorPageNamed'
         target: authorization_refused.error_page_client
         say: 'the client may not use the endpoint, and the realm names its error page'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:219
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:152
       - guard: clientDisabled
         target: unauthorized_client.disabled
         say: 'the client is disabled or suspended'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:235
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:234
       - guard: noCodeGrant
         target: unauthorized_client.grant_type
         say: 'the client is not registered for the authorization_code grant'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:239
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:238
       - guard: noCodeResponse
         target: unauthorized_client.response_type
         say: 'the client is not registered for the code response type'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:243
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:242
       - target: readingDpopKey
         say: 'the client may use the endpoint'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:262
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:261
 
   readingDpopKey:
     title: Read the DPoP key the code is to be bound to
     description: >-
       RFC 9449 §10 (#480), read only while DPoP is on. This is the last check that needs no user: an interaction is
       created only for a request that passed every one before it, client_id, redirect_uri and PKCE included.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:262
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:261
     always:
       - guard: dpopJktMalformed and operatorClient
         target: invalid_request.malformed_dpop_jkt
@@ -561,7 +547,7 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-error.ts:104
       - target: checkingResources
         say: 'dpop_jkt is absent, unread or well formed'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:166
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:157
 
   checkingResources:
     title: Refuse a resource the realm has registered but not approved
@@ -573,7 +559,7 @@ states:
       refused by this rule, and a registered one with the status approved, or with none, is in force. The #1177
       refusals that follow in the same block (a resource an RS256 client does not list, resources that take different
       signing algorithms) are not drawn here.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:337
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:336
     always:
       - guard: resourceWithheld and operatorClient
         target: invalid_target.resource_not_approved
@@ -585,42 +571,41 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-error.ts:104
       - target: checkingCreatePrompt
         say: 'every registered resource the request names is in force'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:166
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:157
 
   checkingCreatePrompt:
     title: Check a request for a registration
     description: >-
       prompt=create (#640; OpenID Connect Prompt Create 1.0; ADR-017 Decisions 3 and 8), refused before the person
-      sees any page unless the request asks for openid, the realm offers sign-up (its accounts.allowSignUp, served by
-      the Interaction API, so never with INTERACTION_UI_ENABLED off), the client's operator-set hosted_flows name
-      register, and the request carries no max_age, which asks for a sign-in a registration never gives. Each refusal
+      sees any page unless the request asks for openid, the realm offers sign-up (its accounts.allowSignUp), the
+      client's operator-set hosted_flows name register, and the request carries no max_age, which asks for a sign-in a registration never gives. Each refusal
       records authorization.failed with its reason. A browser session, if any, is read and carried in; it ends nothing.
-    source: apps/auth-server/src/app/helpers/registration.ts:69
+    source: apps/auth-server/src/app/helpers/registration.ts:67
     always:
       - guard: "create == 'absent' or silent"
         target: findingSession
         say: 'the request carries no prompt=create'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:177
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:172
       - guard: "create == 'withoutOpenid' and operatorClient"
         target: invalid_request.create_without_openid
         say: 'prompt=create without openid, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/registration.ts:74
+        source: apps/auth-server/src/app/helpers/registration.ts:72
       - guard: "create == 'withoutOpenid'"
         target: invalid_request.create_without_openid_shown
         say: 'prompt=create without openid, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-      - guard: "(create == 'notOffered' or pages) and operatorClient"
+      - guard: "create == 'notOffered' and operatorClient"
         target: invalid_request.registration_not_offered
         say: 'the realm offers no sign-up, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/registration.ts:81
-      - guard: "create == 'notOffered' or pages"
+        source: apps/auth-server/src/app/helpers/registration.ts:79
+      - guard: "create == 'notOffered'"
         target: invalid_request.registration_not_offered_shown
         say: 'the realm offers no sign-up, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-error.ts:104
       - guard: "create == 'clientNotAllowed' and operatorClient"
         target: unauthorized_client.registration_not_allowed
         say: 'the client may not register accounts, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/registration.ts:88
+        source: apps/auth-server/src/app/helpers/registration.ts:86
       - guard: "create == 'clientNotAllowed'"
         target: unauthorized_client.registration_not_allowed_shown
         say: 'the client may not register accounts, for a client no operator provisioned'
@@ -628,7 +613,7 @@ states:
       - guard: "create == 'withMaxAge' and operatorClient"
         target: invalid_request.create_with_max_age
         say: 'prompt=create with max_age, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/registration.ts:95
+        source: apps/auth-server/src/app/helpers/registration.ts:93
       - guard: "create == 'withMaxAge'"
         target: invalid_request.create_with_max_age_shown
         say: 'prompt=create with max_age, for a client no operator provisioned'
@@ -639,7 +624,7 @@ states:
         source: apps/auth-server/src/app/helpers/session-cookie.ts:337
       - target: startingRegistration
         say: 'the registration is allowed'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:381
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:458
 
   startingRegistration:
     title: Start a registration interaction
@@ -647,14 +632,14 @@ states:
       As a sign-in interaction, at the identifier step alone, the request held without prompt=create's routing to an
       upstream provider (qauth_upstream): the engine's rounds are core.sign-up's. The request's login_hint fills in
       the address. A browser already signed in registers all the same; its session is carried, not ended.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:383
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:463
     invoke: { external: interactionStore }
     on:
       DONE:
         target: atRegistrationCeremony
         effect: [openInteraction]
         say: 'the interaction is stored'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:387
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:468
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
@@ -673,7 +658,7 @@ states:
       and the code the endpoint mints carries no auth_time, no amr and no session. prompt=create is not carried past
       that finish. For an address an account holds, core.sign-up hands over to the sign-in, whose finish is a
       sign-in's.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:387
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:468
     response:
       status: '302 from /oauth/authorize; 303 or 200 from the Interaction API when an interaction finished'
       headers:
@@ -691,18 +676,18 @@ states:
         target: takingFinish
         effect: [finishRegistration]
         say: 'the new password creates the account, which finishes the interaction'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1419
+        source: apps/auth-server/src/app/helpers/interaction.ts:1418
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1052
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1046
 
   findingSession:
     title: Find the browser session
     description: >-
       The signed __Host-qauth_session cookie (#150); an Authorization header counts for nothing (#524). A cookie that
       does not verify, or names an ended session, is cleared; a disabled user's session is ended.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:143
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:192
     always:
       - guard: cookieMalformed
         target: server_error.malformed_cookie
@@ -711,7 +696,7 @@ states:
       - guard: (noSession or unusableSession) and silent and operatorClient
         target: login_required.no_session
         say: 'no usable session under prompt=none, for a client an operator provisioned; step_up.required is recorded'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:384
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:383
       - guard: (noSession or unusableSession) and silent
         target: login_required.no_session_shown
         say: 'no usable session under prompt=none, for a client no operator provisioned'
@@ -719,22 +704,22 @@ states:
       - guard: noSession or unusableSession
         target: signInNeeded
         say: 'no usable session: the person signs in first, and the request is decided again with that session'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:403
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:402
       - target: checkingAgentCap
         say: 'the session is live'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:406
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:405
 
-  # The decision, shared by both modes and by the finish of an interaction (decideAuthorization).
+  # The decision, shared by the endpoint and by the finish of an interaction (decideAuthorization).
 
   checkingAgentCap:
     title: Refuse an agent scope above the client's cap
     description: ADR-007 §2 (#184). On the raw scope parameter, before the scope rule.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:425
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:424
     always:
       - guard: overAgentCap and finishing
         target: invalid_scope.agent_scope_mode_exceeded_after_sign_in
         say: 'an agent scope is above the cap, decided when the interaction finished'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:450
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:449
       - guard: overAgentCap and operatorClient
         target: invalid_scope.agent_scope_mode_exceeded
         say: 'an agent scope is above the cap, for a client an operator provisioned'
@@ -745,17 +730,17 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-error.ts:104
       - target: checkingAudience
         say: 'no agent scope is above the cap; the scopes are the requested ones the scope rule grants the client'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:466
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:465
 
   checkingAudience:
     title: Refuse a QAuth API audience the client does not list
     description: RFC 8707 §2 (#509), before a consent screen offers what the token endpoint would refuse.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:468
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:467
     always:
       - guard: audienceUnlisted and finishing
         target: invalid_target.unlisted_reserved_audience_after_sign_in
         say: 'a resource names a QAuth API audience the client does not list, decided when the interaction finished'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:450
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:449
       - guard: audienceUnlisted and operatorClient
         target: invalid_target.unlisted_reserved_audience
         say: 'a resource names a QAuth API audience the client does not list, for a client an operator provisioned'
@@ -766,7 +751,7 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-error.ts:104
       - target: decidingStepUp
         say: 'every QAuth API audience among the resources is one the client lists'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:486
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:485
 
   decidingStepUp:
     title: Read the consent, and decide whether the sign-in is fresh enough and the consent covers the request
@@ -776,12 +761,12 @@ states:
       shown (OpenID Connect Core §3.1.2.1): a fresh sign-in the request needs answers login_required, and a consent it
       needs answers consent_required, with step_up.required recorded. Otherwise a fresh sign-in comes first, then the
       consent (step_up.required is recorded for both, for the consent when the request widens a prior grant).
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:534
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:533
     always:
       - guard: silent and needsFreshLogin and operatorClient
         target: login_required.fresh_login
         say: 'prompt=none, and the sign-in is too old for what is asked, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:571
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:570
       - guard: silent and needsFreshLogin
         target: login_required.fresh_login_shown
         say: 'prompt=none, and the sign-in is too old for what is asked, for a client no operator provisioned'
@@ -789,23 +774,22 @@ states:
       - guard: silent and consentMissing and operatorClient
         target: consent_required.prompt_none
         say: 'prompt=none, and no consent covers the request, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:571
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:570
       - guard: silent and consentMissing
         target: consent_required.prompt_none_shown
         say: 'prompt=none, and no consent covers the request, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-error.ts:104
       - guard: needsFreshLogin
         target: signInNeeded
-        effect: [forFreshLogin]
         say: 'the sign-in is too old for what is asked: the person signs in again'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:605
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:604
       - guard: consentMissing
         target: consentNeeded
         say: 'no consent covers the request: the person is asked'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:633
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:632
       - target: mintingCode
         say: 'the sign-in is fresh enough and a consent covers the request'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:673
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:672
 
   mintingCode:
     title: Mint the authorization code under the consent and the session
@@ -816,7 +800,7 @@ states:
       consent let through; authorization.completed. The code binds the client, the user, the redirect URI, the PKCE
       challenge, the nonce, the scopes, the resources, the DPoP key and the session. A refusal is answered, once,
       as a request arriving after the sign-out or the revocation would be.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:673
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:672
     invoke: { action: AuthorizationCode.mint }
     on:
       DONE:
@@ -824,37 +808,35 @@ states:
           target: code_issued.after_sign_in
           effect: [mintCode]
           say: 'the code is stored, for the request whose interaction finished'
-          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:448
+          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:447
         - target: code_issued
           effect: [mintCode]
           say: 'the code is stored'
-          source: apps/auth-server/src/app/routes/oauth/authorize.ts:147
+          source: apps/auth-server/src/app/routes/oauth/authorize.ts:214
       FAIL.sessionEnded:
         - guard: silent and operatorClient
           target: login_required.session_ended
           say: 'the session ended under the request, under prompt=none, for a client an operator provisioned'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:760
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:759
         - guard: silent
           target: login_required.session_ended_shown
           say: 'the session ended under the request, under prompt=none, for a client no operator provisioned'
           source: apps/auth-server/src/app/helpers/authorization-error.ts:104
         - target: signInNeeded
-          effect: [forEndedSession]
           say: 'the session ended under the request: the person signs in again'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:776
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:775
       FAIL.consentWithdrawn:
         - guard: silent and operatorClient
           target: consent_required.consent_withdrawn
           say: 'the consent was revoked under the request, under prompt=none, for a client an operator provisioned'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:795
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:794
         - guard: silent
           target: consent_required.consent_withdrawn_shown
           say: 'the consent was revoked under the request, under prompt=none, for a client no operator provisioned'
           source: apps/auth-server/src/app/helpers/authorization-error.ts:104
         - target: consentNeeded
-          effect: [forWithdrawnConsent]
           say: 'the consent was revoked under the request: the person is asked again'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:806
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:805
       FAIL.server:
         - guard: finishing
           target: server_error.store_after_sign_in
@@ -867,51 +849,38 @@ states:
   signInNeeded:
     title: Send the person to sign in
     description: >-
-      With the pages, the authorize URL is parked server-side and the browser goes to /ui/login. With interactions, an
-      interaction starts at the identifier step; when an interaction just finished, the next one continues the request.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:153
+      An interaction starts at the identifier step; when an interaction just finished, the next one continues the
+      request.
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:231
     always:
       - guard: finishing
         target: continuingToSignIn
         say: 'the request is decided at the finish of an interaction: the next interaction continues it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:452
-      - guard: pages
-        target: parkingRequest
-        say: 'INTERACTION_UI_ENABLED is off'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:263
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:451
       - target: startingSignIn
-        say: 'INTERACTION_UI_ENABLED is on'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:155
+        say: 'the request is decided at the endpoint: an interaction holds it through the sign-in'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:246
 
   consentNeeded:
     title: Send the person to consent
     description: >-
-      With the pages, to /ui/consent with the authorize parameters in its query (core.consent-page). With interactions,
-      to a consent interaction for the signed-in user, which lists the scopes, marks the dangerous ones and names the
+      To a consent interaction for the signed-in user, which lists the scopes, marks the dangerous ones and names the
       resources; a request the step cannot show is refused instead, with authorization.failed recorded, as the contract
       says ("A requested scope outside it never reaches this step: the request is refused first").
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:154
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:232
     always:
-      - guard: pages and consentCause == 'withdrawn'
-        target: consent_screen.consent_withdrawn
-        say: 'INTERACTION_UI_ENABLED is off, and the consent was revoked under the request'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:273
-      - guard: pages
-        target: consent_screen.page
-        say: 'INTERACTION_UI_ENABLED is off'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:273
       - guard: scopesUnshowable and finishing
         target: invalid_scope.consent_not_shown_after_sign_in
         say: 'the consent step cannot show the scopes, decided when the interaction finished'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:455
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:454
       - guard: resourcesUnshowable and finishing
         target: invalid_target.consent_not_shown_after_sign_in
         say: 'the consent step cannot show the resources, decided when the interaction finished'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:455
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:454
       - guard: scopesUnshowable and operatorClient
         target: invalid_scope.consent_not_shown
         say: 'the consent step cannot show the scopes, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:202
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:201
       - guard: scopesUnshowable
         target: invalid_scope.consent_not_shown_shown
         say: 'the consent step cannot show the scopes, for a client no operator provisioned'
@@ -919,7 +888,7 @@ states:
       - guard: resourcesUnshowable and operatorClient
         target: invalid_target.consent_not_shown
         say: 'the consent step cannot show the resources, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:204
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:203
       - guard: resourcesUnshowable
         target: invalid_target.consent_not_shown_shown
         say: 'the consent step cannot show the resources, for a client no operator provisioned'
@@ -927,44 +896,12 @@ states:
       - guard: finishing
         target: continuingToConsent
         say: 'the consent step can show the request, which an interaction just finished: the next one continues it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:461
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:460
       - target: startingConsent
         say: 'the consent step can show the request'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:225
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:246
 
-  # INTERACTION_UI_ENABLED off: the pages
-
-  parkingRequest:
-    title: Park the authorization request for the sign-in
-    description: >-
-      The authorize URL, rebuilt from the validated form for a POST, is checked against 16 KiB and stored under a
-      single-use handle for ten minutes (#316), and the browser is sent to /ui/login with /ui/resume/<handle> as its
-      return_to, which sends it back here once signed in.
-    source: apps/auth-server/src/app/helpers/pending-authorization.ts:293
-    invoke: { external: pendingAuthorizationStore }
-    on:
-      DONE:
-        - guard: noSession
-          target: sign_in_required.no_session
-          say: 'the request is parked, for a request with no session'
-          source: apps/auth-server/src/app/helpers/pending-authorization.ts:315
-        - guard: unusableSession
-          target: sign_in_required.unusable_session
-          say: 'the request is parked, for a cookie of no usable session'
-          source: apps/auth-server/src/app/helpers/pending-authorization.ts:315
-        - guard: "signInCause == 'sessionEnded'"
-          target: sign_in_required.session_ended
-          say: 'the request is parked, for a session that ended under it'
-          source: apps/auth-server/src/app/helpers/pending-authorization.ts:315
-        - target: sign_in_required.fresh_login
-          say: 'the request is parked, for a step-up'
-          source: apps/auth-server/src/app/helpers/pending-authorization.ts:315
-      FAIL.tooLarge:
-        target: invalid_request.authorization_too_large
-        say: 'the rebuilt request is over 16 KiB'
-        source: apps/auth-server/src/app/helpers/pending-authorization.ts:225
-
-  # INTERACTION_UI_ENABLED on: the interactions (#628)
+  # The interactions (#628)
 
   startingSignIn:
     title: Start a sign-in interaction
@@ -974,14 +911,14 @@ states:
       answer for INTERACTION_UNANSWERED_TTL_MS at most and INTERACTION_TTL in all; interaction.created is recorded. The
       request's login_hint, when the step can show it, is the identifier field's prefill, in the step's personal data
       (read only by the browser that holds the flow cookie), never in its params.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:225
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:398
     invoke: { external: interactionStore }
     on:
       DONE:
         target: atSignInCeremony
         effect: [openInteraction]
         say: 'the interaction is stored'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:226
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
@@ -996,14 +933,14 @@ states:
     description: >-
       As a sign-in interaction, at the consent step, for the signed-in user: the transaction holds the browser
       session's user, sid and sign-in time, and the finish needs that session live (#963).
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:225
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:398
     invoke: { external: interactionStore }
     on:
       DONE:
         target: atConsentCeremony
         effect: [openInteraction]
         say: 'the interaction is stored'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:226
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
@@ -1016,11 +953,11 @@ states:
   atSignInCeremony:
     title: The person signs in at the ceremony page
     description: >-
-      The redirect carries the interaction id and nothing else: no URL carries the authorization request again, so a
+      The redirect carries the interaction id and nothing else: no URL carries the authorization request, so a
       2048-character state makes no longer a Location header. The ceremony page reads the step by the id and answers it
       through the Interaction API, from the realm origin, with the flow cookie and each step's CSRF value; the steps of
       the sign-in are core.sign-in's.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:226
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
     response:
       status: '302 from /oauth/authorize; 303 or 200 from the Interaction API when an interaction finished'
       headers:
@@ -1038,11 +975,11 @@ states:
         target: takingFinish
         effect: [finishInteraction]
         say: "the person's last answer, such as the right password, finishes the interaction"
-        source: apps/auth-server/src/app/routes/interaction-api.ts:980
+        source: apps/auth-server/src/app/routes/interaction-api.ts:974
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1052
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1046
 
   atConsentCeremony:
     title: The person is asked for consent at the ceremony page
@@ -1050,7 +987,7 @@ states:
       The consent step names the client as the server's records describe it (#593), lists the scopes (each marked when
       it is dangerous), the resources or else the client's audience, says so when the client is an AI agent, and offers
       "Remember this decision", checked by default. Its personal data is the identifier the user signed in with.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:226
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:403
     response:
       status: 'as atSignInCeremony'
       headers:
@@ -1065,7 +1002,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1052
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1046
 
   recheckingCancel:
     title: Check the request again before the cancel goes to the client
@@ -1073,19 +1010,19 @@ states:
       cancelAuthorization: the cancel has ended the interaction, its record deleted and its secret out of the flow
       cookie; the request it held is checked again as the endpoint checks it, as a finish is, so a client disabled, or
       a redirect URI removed, since the interaction started gets no redirect.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:830
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:829
     always:
       - guard: "since == 'clientGone'"
         target: invalid_request.client_changed
         say: 'the client, or its redirect URI, no longer passes'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:171
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:170
       - guard: "since == 'clientUnusable'"
         target: unauthorized_client.client_changed
         say: 'the client may no longer use the endpoint'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:255
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:254
       - target: access_denied.cancelled
         say: 'the request still passes'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:831
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:830
 
   # The answer that finishes an interaction (POST /interaction/v1-rc.0/{id}/answer).
 
@@ -1103,7 +1040,7 @@ states:
       DONE:
         target: recheckingRequest
         say: 'the interaction is over'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:980
+        source: apps/auth-server/src/app/routes/interaction-api.ts:974
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
@@ -1123,35 +1060,34 @@ states:
       checkAuthorizationRequest on the request the record holds: the client may have been deleted, disabled or
       changed since the interaction started. A refusal is thrown, so nothing is sent to a redirect URI the client no
       longer holds.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:417
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:416
     always:
       - guard: "since == 'clientGone'"
         target: invalid_request.client_changed
         say: 'the client, or its redirect URI, no longer passes'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:171
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:170
       - guard: "since == 'clientUnusable'"
         target: unauthorized_client.client_changed
         say: 'the client may no longer use the endpoint'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:255
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:254
       - target: findingTransactionSession
         say: 'the request still passes'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:424
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:423
 
   findingTransactionSession:
     title: Find the session the interaction holds
     description: >-
       By its sid, not by the cookie, which the answer is only now setting: live, its user's, and its account still
       allowed to use it (liveBrowserSession, the cookie path's rules).
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:424
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:423
     always:
       - guard: "finishSession == 'unusable'"
         target: signInNeeded
-        effect: [forEndedSession]
         say: 'the session is no longer usable: the request needs a sign-in again'
         source: apps/auth-server/src/app/helpers/browser-session.ts:190
       - target: checkingAgentCap
         say: 'the session is live: the request is decided again for it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:425
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:424
 
   continuingToSignIn:
     title: Continue the request in a new sign-in interaction
@@ -1165,7 +1101,7 @@ states:
         target: atSignInCeremony
         effect: [openInteraction]
         say: 'the next interaction is stored'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:465
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:464
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large_after_sign_in
         say: 'the record of the next interaction is over 32 KiB'
@@ -1185,7 +1121,7 @@ states:
         target: atConsentCeremony
         effect: [openInteraction]
         say: 'the next interaction is stored'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:465
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:464
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large_after_sign_in
         say: 'the record of the next interaction is over 32 KiB'
@@ -1202,7 +1138,7 @@ states:
     title: Send the authorization code to the client
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:147
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:214
     response:
       status: 302
       headers:
@@ -1213,7 +1149,7 @@ states:
     title: Send the authorization code to the client once the interaction finished
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1009
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1003
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1222,69 +1158,6 @@ states:
         Set-Cookie: "the new session cookie, and __Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
-
-  # Exits: the pages (INTERACTION_UI_ENABLED off)
-
-  sign_in_required.no_session:
-    type: final
-    title: Send a browser with no session to sign in
-    redirect: never
-    source: apps/auth-server/src/app/helpers/pending-authorization.ts:315
-    response:
-      status: 302
-      headers:
-        Location: '/ui/login?return_to=<percent-encoded /ui/resume/<handle>>'
-
-  sign_in_required.unusable_session:
-    type: final
-    title: Send a browser whose session cookie is of no use to sign in
-    redirect: never
-    source: apps/auth-server/src/app/helpers/pending-authorization.ts:315
-    response:
-      status: 302
-      headers:
-        Location: '/ui/login?return_to=<percent-encoded /ui/resume/<handle>>'
-        Set-Cookie: '__Host-qauth_session cleared (Max-Age=0)'
-
-  sign_in_required.fresh_login:
-    type: final
-    title: Send a browser whose sign-in is too old for the request to sign in again
-    redirect: never
-    source: apps/auth-server/src/app/helpers/pending-authorization.ts:315
-    response:
-      status: 302
-      headers:
-        Location: '/ui/login?return_to=<percent-encoded /ui/resume/<handle>>'
-
-  sign_in_required.session_ended:
-    type: final
-    title: Send a browser whose session ended under the request to sign in again
-    redirect: never
-    source: apps/auth-server/src/app/helpers/pending-authorization.ts:315
-    response:
-      status: 302
-      headers:
-        Location: '/ui/login?return_to=<percent-encoded /ui/resume/<handle>>'
-
-  consent_screen.page:
-    type: final
-    title: Send the signed-in user to the consent page
-    redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:273
-    response:
-      status: 302
-      headers:
-        Location: '/ui/consent?<the authorize parameters, as the request carried them>'
-
-  consent_screen.consent_withdrawn:
-    type: final
-    title: Send the user whose consent was revoked under the request to the consent page
-    redirect: never
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:273
-    response:
-      status: 302
-      headers:
-        Location: '/ui/consent?<the authorize parameters, as the request carried them>'
 
   # Exits: the interactions
 
@@ -1307,7 +1180,7 @@ states:
     description: >-
       core.consent draws the answer (#629): the step grammar, the finish, the request checked again, deny or allow, and
       the code for exactly the scope set the step showed, or the error the client gets.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:992
+    source: apps/auth-server/src/app/routes/interaction-api.ts:986
 
   interaction_expired.finished:
     type: final
@@ -1366,7 +1239,7 @@ states:
     type: final
     title: Refuse a finish or a cancel whose client or redirect URI no longer passes
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:417
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:416
     response:
       status: 400
       headers:
@@ -1382,7 +1255,7 @@ states:
     type: final
     title: Refuse a finish or a cancel whose client may no longer use the endpoint
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:417
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:416
     response:
       status: 400
       headers:
@@ -1445,7 +1318,7 @@ states:
     title: Tell the client an agent scope is above its cap, once the person signed in
     redirect: error
     code: invalid_scope
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:450
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:449
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1459,7 +1332,7 @@ states:
     title: Tell the client it named an audience it does not list, once the person signed in
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:450
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:449
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1473,7 +1346,7 @@ states:
     title: Tell the client the consent step cannot show its scopes, once the person signed in
     redirect: error
     code: invalid_scope
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:455
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:454
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1487,7 +1360,7 @@ states:
     title: Tell the client the consent step cannot show its resources, once the person signed in
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:455
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:454
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1531,7 +1404,7 @@ states:
     title: Tell the client it named a resource the realm has not approved
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:343
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:342
     response:
       status: 302
       headers:
@@ -1559,7 +1432,7 @@ states:
     title: Tell the client prompt=create needs the openid scope
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:428
     response:
       status: 302
       headers:
@@ -1587,7 +1460,7 @@ states:
     title: Tell the client the realm offers no sign-up
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:428
     response:
       status: 302
       headers:
@@ -1615,7 +1488,7 @@ states:
     title: Tell the client it may not register accounts
     redirect: error
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:428
     response:
       status: 302
       headers:
@@ -1643,7 +1516,7 @@ states:
     title: Tell the client prompt=create takes no max_age
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:428
     response:
       status: 302
       headers:
@@ -1671,7 +1544,7 @@ states:
     title: Tell the client prompt=none found no session
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:384
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:383
     response:
       status: 302
       headers:
@@ -1700,7 +1573,7 @@ states:
     title: Tell the client an agent scope is above its cap
     redirect: error
     code: invalid_scope
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:425
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:424
     response:
       status: 302
       headers:
@@ -1728,7 +1601,7 @@ states:
     title: Tell the client it named a QAuth API audience it does not list
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:468
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:467
     response:
       status: 302
       headers:
@@ -1756,7 +1629,7 @@ states:
     title: Tell the client prompt=none cannot give the fresh sign-in the request needs
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:571
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:570
     response:
       status: 302
       headers:
@@ -1784,7 +1657,7 @@ states:
     title: Tell the client prompt=none cannot ask for the consent the request needs
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:571
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:570
     response:
       status: 302
       headers:
@@ -1812,7 +1685,7 @@ states:
     title: Tell the client under prompt=none that the session ended under the request
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:760
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:759
     response:
       status: 302
       headers:
@@ -1840,7 +1713,7 @@ states:
     title: Tell the client under prompt=none that the consent was revoked under the request
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:795
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:794
     response:
       status: 302
       headers:
@@ -1868,7 +1741,7 @@ states:
     title: Tell the client the consent step cannot show its scopes
     redirect: error
     code: invalid_scope
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:202
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:201
     response:
       status: 302
       headers:
@@ -1896,7 +1769,7 @@ states:
     title: Tell the client the consent step cannot show its resources
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:204
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:203
     response:
       status: 302
       headers:
@@ -1943,7 +1816,7 @@ states:
     title: Refuse a client_id that names no client
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:171
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:170
     response:
       status: 400
       headers:
@@ -1957,7 +1830,7 @@ states:
     title: Refuse a redirect URI the client did not register
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:194
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:193
     response:
       status: 400
       headers:
@@ -1971,7 +1844,7 @@ states:
     title: Refuse a redirect URI no environment permits
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:224
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:223
     response:
       status: 400
       headers:
@@ -1985,7 +1858,7 @@ states:
     title: Refuse a disabled or suspended client
     redirect: never
     code: unauthorized_client
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:255
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:254
     response:
       status: 400
       headers:
@@ -1999,7 +1872,7 @@ states:
     title: Refuse a client not registered for the authorization_code grant
     redirect: never
     code: unauthorized_client
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:255
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:254
     response:
       status: 400
       headers:
@@ -2013,7 +1886,7 @@ states:
     title: Refuse a client not registered for the code response type
     redirect: never
     code: unauthorized_client
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:255
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:254
     response:
       status: 400
       headers:
@@ -2033,7 +1906,7 @@ states:
       and one not registered for the code flow read alike. A CIMD document that cannot be fetched now stays a 503 the
       person can retry.
     redirect: never
-    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:146
+    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:153
     response:
       status: 303
       headers:
@@ -2047,7 +1920,7 @@ states:
       authorization.failed is recorded with the refusal's reason, as for the 400. The page says the request is not
       valid, names no URI and offers no link: the redirect URI is what is under suspicion.
     redirect: never
-    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:146
+    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:153
     response:
       status: 303
       headers:
@@ -2072,9 +1945,7 @@ states:
   invalid_request.authorization_too_large:
     type: final
     title: Refuse a request too large to hold through the sign-in or the consent
-    description: >-
-      The pending-authorization stash holds a rebuilt URL of 16 KiB at most; an interaction record, a request of 16 KiB
-      and a record of 32 KiB.
+    description: 'An interaction holds a request of 16 KiB at most, in a record of 32 KiB at most.'
     redirect: never
     code: invalid_request
     source: apps/auth-server/src/app/helpers/interaction.ts:676
@@ -2105,7 +1976,7 @@ states:
     title: Refuse an address over the authorize limit
     redirect: never
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:109
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:114
     response:
       status: 429
       headers:
@@ -2175,23 +2046,11 @@ assertions:
     say: >-
       An interaction is created only for a request whose client, redirect URI, PKCE parameters and dpop_jkt passed
       every check: a request that fails them never reaches the interaction store
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:134
-  - id: pages-start-no-interaction
-    never: 'interactionStarted and pages'
-    say: 'With INTERACTION_UI_ENABLED off, no interaction is created: the request takes the pages it takes today'
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:155
-  - id: interactions-park-nothing
-    never: "state in ['parkingRequest', 'consent_screen.page', 'consent_screen.consent_withdrawn'] and not pages"
-    say: >-
-      With INTERACTION_UI_ENABLED on, no URL carries the authorization request: nothing is parked behind /ui/login,
-      and no redirect to /ui/consent carries the parameters
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:155
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:157
   - id: prompt-none-shows-nothing
-    never: >-
-      silent and (interactionStarted or state in ['parkingRequest', 'consent_screen.page',
-      'consent_screen.consent_withdrawn', 'atSignInCeremony', 'atConsentCeremony'])
-    say: 'A request with prompt=none starts no interaction and is sent to no page, in either mode'
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:384
+    never: "silent and (interactionStarted or state in ['atSignInCeremony', 'atConsentCeremony'])"
+    say: 'A request with prompt=none starts no interaction and is sent to no page'
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:383
   - id: no-code-while-an-interaction-is-open
     never: 'codeMinted and interactionOpen'
     say: >-
@@ -2201,18 +2060,18 @@ assertions:
   - id: no-code-without-consent
     never: 'codeMinted and consentMissing'
     say: 'A code is minted only under a stored or administrative consent that covers the request'
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:680
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:679
   - id: no-code-on-a-stale-sign-in
     never: 'codeMinted and needsFreshLogin'
     say: 'No code is minted on a sign-in older than what the request or its scopes ask for'
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:605
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:604
   - id: no-code-for-a-refused-request
     never: "codeMinted and (overAgentCap or audienceUnlisted or resourceWithheld or (finishing and since != 'unchanged'))"
     say: >-
       No code is minted above the agent cap, for an audience the client does not list, for a resource the realm has
       registered but not approved, or for a client that no longer
       passes the checks when its interaction finishes
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:417
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:416
   - id: shown-not-redirected-before-any-page
     never: >-
       provisioning == 'selfService' and state in ['invalid_request.malformed_dpop_jkt', 'login_required.no_session',
@@ -2228,10 +2087,10 @@ assertions:
   - id: a-finish-only-from-an-interaction
     never: "phase == 'finish' and not interactionStarted"
     say: 'The request is decided at a finish only for an interaction this request started'
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1009
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1003
   - id: registration-only-when-allowed
     never: "state in ['startingRegistration', 'atRegistrationCeremony'] and create != 'allowed'"
     say: >-
       A registration starts only for prompt=create with openid and no max_age, while the realm and the client both
       allow sign-up
-    source: apps/auth-server/src/app/helpers/registration.ts:69
+    source: apps/auth-server/src/app/helpers/registration.ts:67

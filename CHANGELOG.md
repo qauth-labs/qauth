@@ -148,10 +148,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   /account/v1-rc.1/security-log/{entryId}/report`); the sign-in the
   console's own token came from, by its `sid` or, once refreshed, its
   `auth_time`, is not reportable. The new password is asked
-  where the sign-in engine signs the person in (`INTERACTION_UI_ENABLED`
-  on); the legacy `/ui/login` and `/auth/login` read no
-  `update_password` until they move onto it ([#709], [#711]), so there
-  a report ends the session but asks for nothing. An account with no
+  at every browser sign-in; `/auth/login` reads no `update_password`
+  ([#711]), so there a report ends the session but asks for nothing. An account with no
   address sees its log too. `user.signed_in` now names the session it
   started (`sid`) and when the person proved who they are
   (`authenticatedAt`), and `user.sign_in_failed` the refused step
@@ -444,8 +442,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The browser ends on `GET /device/status`, or on the realm's ceremony error
   page with the new code `device_finished`; the interaction events carry the new
   purpose `device`. The code entry runs on a ceremony app that serves
-  `/ui/interaction/{id}`, as the reference proxy routes it, whatever
-  `INTERACTION_UI_ENABLED` says; the bundled ceremony app's screens for both
+  `/ui/interaction/{id}`, as the reference proxy routes it; the bundled ceremony app's screens for both
   steps are the entry of [#661] above. The distributed reference deployment's proxy sends
   `/device` and `/device/status` to the web nodes.
 - **Developer tokens for scripts through an operator-listed CLI client**
@@ -517,7 +514,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the token's signatures verify (with hybrid signing on, an expired ID token
   no longer does), as does every ending of the account's sessions, each sending its
   clients a back-channel logout token. Removing a new factor it proved ends
-  it too. The account page names it "A sign-in in an app", and the admin
+  it too. The account console names it "A sign-in in an app", and the admin
   API's session `kind` gains `app_sign_in`. It is not the recent sign-in an
   account API operation reads, as before. Registrations and resets are
   unchanged.
@@ -585,7 +582,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `access_denied` and leaves `registration_endpoint` out of discovery) and
   `registration.cimd.deniedDomains` (a denied host is refused whatever the
   trust policy says, written with a trailing dot or without). The
-  password-only `POST /auth/login` and `POST /ui/login` refuse, as a wrong
+  password-only `POST /auth/login` refuses, as a wrong
   password, the right password of an account the MFA policy asks a second
   factor of. The admin API's realm gains `passkeyRelyingParty`
   and `botChallenge`, read-only. **Upgrading:** the brute-force floor
@@ -759,11 +756,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@qauth-labs/ui/client-wizard`, and the admin console's client screens
   show the same one ([#701]).
 
+### Changed
+
+- **Every browser sign-in runs on the ceremony app** ([#709], ADR-019
+  Decisions 5 and 6). **Breaking.** `/oauth/authorize` always starts an interaction where a
+  person must act and answers `302` to `/ui/interaction/{id}`, with no switch
+  to turn on. **Upgrading:** run a ceremony app behind every realm's origin
+  before the upgrade, the bundled one or your own, and send `/ui/*` to it:
+  without one every browser sign-in ends in a `404`. A sign-in under way
+  during the upgrade starts again. Discovery always lists `select_account`,
+  and the sign-up, reset, MFA policy, breach list and required actions of the
+  hosted sign-in apply to every realm, as does the disable of a password
+  after 100 wrong attempts in a row.
+- **The emailed verification page's form posts to `POST /auth/verify/form`**
+  ([#709]). **Breaking.** It was `POST /ui/verify`. **Upgrading:** a proxy that splits the
+  auth server's roles sends the path to the `web` nodes. A page opened before
+  the upgrade answers `404` when submitted; opening the emailed link again
+  fixes it.
+- **An upstream provider starts at
+  `GET /interaction/v1-rc.0/upstream/{type}/start`** ([#709]), and a sign-in
+  or a wallet link no app started ends on
+  `GET /interaction/v1-rc.0/account/status`, or on the realm's ceremony error
+  page with the new code `account_finished`. An identity no account holds
+  always asks first whether it starts a new account or joins an existing one.
+
 ### Removed
 
+- **The auth server's pages under `/ui/`** ([#709], ADR-019 Decision 5).
+  **Breaking.** Gone are
+  `/ui/login`, `/ui/consent`, `/ui/resume/{handle}`, the passkey,
+  authenticator app, recovery code and upstream pages, and `/ui/account` with
+  everything under it. Each path answers `404`. **Upgrading:** a person
+  changes their password, passkeys, authenticator app, recovery codes and
+  sessions in the account console, or in an app on the account API. An
+  upstream account is linked with `qauth_link=<type>` and unlinked with
+  `DELETE /account/v1-rc.1/linked-accounts/{id}`, and a wallet is linked at
+  `/interaction/v1-rc.0/wallet/link`; the account console has no screen for
+  these three yet.
+- **The switches `INTERACTION_UI_ENABLED` and `CEREMONY_APP_DEPLOYED`**
+  ([#709]). **Breaking.** **Upgrading:** take both out of the environment, whatever their
+  value, `false` included; the server does not start while either is set.
+- **The environment policy's `t3SecurityEnforced`** ([#709], ADR-008). It
+  relaxed the style policy of the consent page for a `development` client,
+  and that page is gone. No client's environment changes a page's security
+  headers.
 - **The switch `ACCOUNT_CHOOSER_ENABLED`** ([#658]). The Interaction API
-  serves the account chooser whenever `INTERACTION_UI_ENABLED` is on, and
-  discovery lists `select_account` then. **Upgrading:** take the key out of
+  always serves the account chooser, and discovery lists `select_account`. **Upgrading:** take the key out of
   the environment, whatever its value; the server does not start while it is
   set. Deploy the ceremony app of this release once every auth server node
   runs it: a v0.3.1 node would take the chooser's sign-out for a choice of
@@ -771,10 +809,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `select_account` step, has no screen for `prompt=select_account`.
 - **The auth server's own wallet pages** ([#620], ADR-019 Decision 5).
   `/ui/wallet-login`, `/ui/wallet-link` and every path under them are gone,
-  and `/ui/login` has no wallet link: the ceremony app draws these pages
-  now. **Upgrading:** a deployment with `WALLET_FEDERATION_ENABLED` on needs
-  the ceremony app (`INTERACTION_UI_ENABLED` and `CEREMONY_APP_DEPLOYED`)
-  for wallet sign-in and for the hosted link page; without it only
+  and the ceremony app draws these pages now. **Upgrading:** a deployment
+  with `WALLET_FEDERATION_ENABLED` on needs the ceremony app for wallet sign-in and for the hosted link page; without it only
   `POST /auth/link/wallet` still works. A link to `/ui/wallet-link` becomes
   `/interaction/v1-rc.0/wallet/link`. A wallet sign-in or link in progress
   during the upgrade, six minutes at most, starts again. Opening a wallet on
@@ -803,19 +839,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mails only the address the pass is bound to. Every code of that start goes
   past the per-address send caps while the pass lives: a send no longer
   spends the pass, so a lost or refused mail leaves the owner a way through.
-  The start spends it once it finishes. A reset needs the hosted pages on,
-  and a registration needs the realm to offer sign-up too. When it finishes,
-  nobody is signed in, and the browser goes on to the account page's sign-in
+  The start spends it once it finishes. A registration needs the
+  realm to offer sign-up. When it finishes,
+  nobody is signed in, and the browser goes on to a sign-in
   with the address filled in. A registration whose address an account holds
   by then creates nothing and goes on to that sign-in once the code proves
-  the mailbox. A cancel goes to the account page and spends nothing.
-- **A password is disabled after 100 wrong attempts in a row while the
-  hosted pages are on** ([#615], ADR-017 Decision 7, NIST SP 800-63B-4
+  the mailbox. A cancel spends nothing.
+- **A password is disabled after 100 wrong attempts in a row** ([#615], ADR-017 Decision 7, NIST SP 800-63B-4
   §3.2.2). The per-account failure ladder already made each attempt wait
   from the fifth failure, up to 15 minutes; its hard action, which disables
   the password at the 100th consecutive counted failure, now runs where the
-  owner has a way back that a third party cannot block. With
-  `INTERACTION_UI_ENABLED` on and a realm that can send mail, the 100th
+  owner has a way back that a third party cannot block. In a
+  realm that can send mail, the 100th
   failure marks the password disabled (`user_credentials.disabled_at`),
   logs the operator alert `password disabled by the failure ladder` and
   mails the owner the password-disabled notice, whose pass takes the
@@ -823,12 +858,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sign-in surface refuses the password as a wrong one, and the reset ends
   the disable. It reaches only a password whose address its mailbox
   proved: the reset by mail refuses any other, such as an account an
-  operator verified, so that account keeps the waits alone. Without the
-  hosted pages, or a realm that cannot send the notice, nothing changes:
-  the 100th failure only logs a warning, as before. An operator upgrading with the hosted pages on gets the disable
-  at once; a password guessed at for weeks may be disabled by its next
-  wrong attempt. The authenticator app's hard action already ran only
-  while the hosted pages are on.
+  operator verified, so that account keeps the waits alone. In a
+  realm that cannot send the notice nothing changes: the 100th failure only
+  logs a warning, as before. An upgrade brings the disable at once; a password guessed at for weeks may be disabled by its next
+  wrong attempt.
 - **User event and admin event viewers in the admin console** ([#706],
   ADR-020 §3, ADR-019 Decision 7). `/user-events` lists a realm's user
   events, filtered by user, client, IP address, type and days;

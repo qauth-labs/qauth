@@ -24,10 +24,9 @@ export type { CredentialTarget } from './account-operation-guard';
  * THE PASSKEY AND AUTHENTICATOR APP CHANGES (#844, #1108; ADR-017 Decision 8,
  * ADR-020 §3): renaming a passkey (`account.passkeys.update`) and removing a
  * passkey (`account.passkeys.delete`) or the authenticator app
- * (`account.totp.delete`), which the hosted account page makes behind its
- * browser session and the account API behind an account-audience token. Each
- * caller checks its own admission first (the page its CSRF value, both the
- * fresh sign-in each operation asks for); what the change does is here alone.
+ * (`account.totp.delete`), which the account API makes behind an
+ * account-audience token. The route checks its admission first (the fresh
+ * sign-in each operation asks for); what the change does is here alone.
  *
  * - **One lock per account.** A change to the account's credentials locks the
  *   user's row (`lockUser`), so a removal and its last-credential check never

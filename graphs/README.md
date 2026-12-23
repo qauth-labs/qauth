@@ -132,9 +132,9 @@ when the code answers it otherwise: `User.updateLastLogin`'s `NOT_FOUND` is answ
 such as `server_error`.
 
 Every effect has both: a `DONE` transition and at least one `FAIL.<class>` transition. A failure
-the code answers like one of the successes still has its own transition, to that exit: the resume
-handler of `flows/core/sign-in-page` answers a store error with the spent handle's page, so
-`consumingHandle` has `FAIL.store` to `bad_request.handle_spent`.
+the code answers like one of the successes still has its own transition, to that exit: a store
+error after a password reset committed changes nothing for the person, so `endingSessions` of
+`flows/core/password-reset` has `FAIL.store` to `recovered`.
 
 From `flows/core/sign-in-token`, without its `title`, `description`, `say` and `source` lines:
 
@@ -163,8 +163,8 @@ response is a final state of its own, so a test can reach every error:
   `error` of a `WWW-Authenticate` challenge. Some exits are named after the error they stand for
   instead: a 500 is `server_error.<cause>` though its problem code is `internal_error`; a 401 with
   a bare `Bearer` challenge is `invalid_token.<cause>`; a page or a redirect that carries no code is
-  named for what it tells the caller, such as `bad_request.handle_spent` or
-  `sign_in_required.no_session`. Each distinct cause has its own exit, even when two causes give
+  named for what it tells the caller, such as `bad_request.transaction_mismatch` or
+  `sign_in_started.no_account`. Each distinct cause has its own exit, even when two causes give
   the same error: a client cannot tell them apart, a test must.
 - A success exit is named after what happened, such as `signed_out` or `code_issued`, with a cause
   when two successes answer differently (`signed_out.cookie_cleared`).
@@ -258,14 +258,14 @@ unreachable.
 
 ### Bindings
 
-The four `binding.yaml` files under `flows/` are #565's drafts of delurio's HTTP replay. delurio
+The two `binding.yaml` files under `flows/` are #565's drafts of delurio's HTTP replay. delurio
 holds a binding to its binding schema since 0.12.0, and the drafts were written before that schema
 had a form for a flow with no screen (0.23.0). Its 0.26.0 takes much of what they ask for, such as a
 scenario's `walks` and `request`, and they still do not meet the rest. `graphs:check` reads their
 schema findings from `bindings-baseline.sarif` and fails every other finding; #565 rewrites the
 bindings and deletes the file.
 
-`delurio.baseline.sarif` holds the same 223 findings for delurio's panel. The panel checks a folder
+`delurio.baseline.sarif` holds the same 53 findings for delurio's panel. The panel checks a folder
 with `--strict` before it makes a draft from it, and it reads that file as the folder's baseline, as
 `delurio check --baseline` does. `@delurio/cli` 0.28.0 wrote it with
 `delurio check graphs --strict --no-app --format sarif --output graphs/delurio.baseline.sarif`, so

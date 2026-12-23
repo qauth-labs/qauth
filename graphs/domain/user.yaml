@@ -1,7 +1,7 @@
 # The hand-written overlay of User, the users table: the identity anchor, which holds no credential and no address
 # (ADR-002). The entity and its fields are generated from the Drizzle schema (#563); an overlay only adds to them
-# (#564). This one adds the examples and the internal actions the two password sign-in flows (core.sign-in-page,
-# core.sign-in-token) invoke.
+# (#564). This one adds the examples and the internal actions the password sign-in for tokens (core.sign-in-token)
+# invokes.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -42,7 +42,7 @@ entities:
 
 actions:
   User.findById:
-    # internal: invoked by core.sign-in-page and core.sign-in-token, with no route and no actor policy
+    # internal: invoked by core.sign-in-token, with no route and no actor policy
     source: libs/infra/db/src/lib/repositories/users.repository.ts:253
     body:
       type: object
@@ -53,11 +53,11 @@ actions:
     result: { returns: User }
     note: >-
       It answers no user, without querying, for an id that is not a UUID, and no user for an id with no row in the
-      realm, which includes a user of another realm (#489). The sign-in flows read the row only after the password
+      realm, which includes a user of another realm (#489). The sign-in reads the row only after the password
       checked out, for its enabled flag.
 
   User.updateLastLogin:
-    # internal: invoked by core.sign-in-page and core.sign-in-token, with no route and no actor policy
+    # internal: invoked by core.sign-in-token, with no route and no actor policy
     source: libs/infra/db/src/lib/repositories/users.repository.ts:323
     body:
       type: object
@@ -70,7 +70,7 @@ actions:
       NOT_FOUND:
         note: >-
           the id is not a UUID, or names no row in the realm, as for a user deleted after the sign-in read it; the
-          sign-in flows answer it with the 404 NotFoundError declares
+          sign-in answers it with the 404 NotFoundError declares
         source: libs/infra/db/src/lib/repositories/users.repository.ts:340
     sideEffects:
       - 'the User gets lastLoginAt = now and updatedAt = now'

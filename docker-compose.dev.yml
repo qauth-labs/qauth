@@ -96,9 +96,9 @@ services:
   # Vite answers its own files (/ui/@vite/, /ui/@fs/, the sources) before that
   # handler, and CEREMONY_TRUST_PROXY applies to the built server alone: in
   # dev, every browser shares one step-read limit. Its forms post to the auth
-  # server on the page's own origin, so a sign-in runs through the reference
-  # proxy (`--profile proxy`, deploy/reference/proxy), whose `/ui/` route sends
-  # the pages here.
+  # server on the page's own origin, so a sign-in runs on the realm origin,
+  # http://localhost:3000, whose `/ui/` route sends the pages here (the
+  # `realm-origin` service, which this file leaves as it is).
   ceremony-app:
     build:
       context: .
@@ -111,11 +111,12 @@ services:
       NODE_ENV: development
       # Fix for NX finding config in monorepo structure inside container
       NX_DAEMON: 'false'
-      # The realm hosts the reference proxy sends here (its `server_name`),
-      # comma-separated, e.g. `auth.example.com,login.example.org`. Vite's dev
-      # server answers a page only for localhost and IP addresses unless told
-      # more hosts, and refuses a realm host's page with 403. Never `true`:
-      # the host check keeps other sites from reading the dev server.
+      # Realm hosts other than localhost, which the `proxy` service sends here
+      # (its `server_name`), comma-separated, e.g.
+      # `auth.example.com,login.example.org`. Vite's dev server answers a
+      # page only for localhost and IP addresses unless told more hosts, and
+      # refuses a realm host's page with 403. Never `true`: the host check keeps
+      # other sites from reading the dev server.
       __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: ${CEREMONY_DEV_ALLOWED_HOSTS:-}
     healthcheck:
       # The dev server serves /ui/ alone, not /health: the error page renders

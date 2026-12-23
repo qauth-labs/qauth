@@ -10,9 +10,8 @@
 #   three pages: the app cannot sign the person in here, the request is not valid, or there were too many attempts.
 #   None says which check refused it.
 # - Not drawn: the button that copies the trace id, which needs JavaScript and is not on the page until the script
-#   shows it; the RFC 6749 body a realm with no error page gets (errorPage: none), which is no page; and every other
-#   page of this flow, the server-rendered sign-in and consent pages and the ceremony pages, which their own flows
-#   draw (core.sign-in-page, core.consent-page).
+#   shows it; the RFC 6749 body a realm with no error page gets (errorPage: none), which is no page; and the ceremony
+#   pages of this flow's interactions, which their own flows draw (core.sign-in, core.sign-up, core.consent).
 # - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
 #   one locale installed, so no state or variable of this flow says when it shows.
 schema: delurio-graph/0

@@ -1,8 +1,7 @@
 # The consent step of the Interaction API (INT-07, #629; ADR-019 Decision 6, ADR-017 Decision 9, ADR-020 §3): the
-# consent decision that /ui/consent makes today, moved into an interaction whose step the ceremony app only renders.
-# Written before the code (status: proposed), as ADR-021 Decision 4 asks of a new core flow, so it carries no source
-# anchors. It replaces the baseline that #612 captured here: that graph, of the server-rendered /ui/consent page, is now
-# graphs/flows/core/consent-page, and keeps its own rules while INTERACTION_UI_ENABLED is off.
+# consent decision, made in an interaction whose step the ceremony app only renders; the auth server draws no consent
+# page of its own (#709). Written before the code (status: proposed), as ADR-021 Decision 4 asks of a new core flow, so
+# it carries no source anchors.
 #
 # - The walk runs from the start of a consent interaction (decideAuthorization's consent outcome, at /oauth/authorize or
 #   at the finish of another interaction) through the step read, the personal-data read and the answer
@@ -14,7 +13,7 @@
 #   redirect_uri with error, error_description, state and iss (RFC 6749 §4.1.2.1, RFC 9207 §2): a form post gets it
 #   as 303 See Other, a JSON answer as { result: redirect, location }.
 # - The checks of an allowed answer run in a fixed order and each refuses on its own, so one variable (allowGate) says
-#   which of them the answer fails first, if any, as core.consent-page does with `gate`: one variable per check would
+#   which of them the answer fails first, if any, as core.authorization does with `gate`: one variable per check would
 #   multiply the starting situations the checker stores.
 # - `invoke: { external }` names a store the domain graph holds no entity for: the interaction store (#592) and the
 #   event store, which has its own writer (ADR-019 Decision 8). The two database writes of the mint transaction are
@@ -30,7 +29,7 @@ domain: qauth
 ui: core.consent
 title: Ask the signed-in person to allow a client's access, as a step of the Interaction API
 summary: >-
-  When decideAuthorization answers that a request needs consent and INTERACTION_UI_ENABLED is on, a consent interaction
+  When decideAuthorization answers that a request needs consent, a consent interaction
   starts for the signed-in browser session. Its step holds the client as the server's own records describe it, the
   scopes the scope rule grants the client (each marked when it is dangerous), the resources or else the client's audience,
   for an AI agent a line in QAuth's own words, and "Remember this decision", checked by default; a request the step
@@ -43,15 +42,13 @@ summary: >-
 
 scope:
   shows: >-
-    the consent step of an authorization request with INTERACTION_UI_ENABLED on: its start, the step and personal-data
-    reads, and the answer from its grammar check to the response
+    the consent step of an authorization request: its start, the step and personal-data reads, and the answer from its grammar check to the response
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - "the checks an answer passes before its turn is taken, unchanged from #616 and drawn by core.authorization and the
       Interaction API's own rules: the same origin (403, request.csrf_rejected), the media type (415), the body bound
       (413), the flow cookie that binds the interaction (410 interaction_expired), the CSRF value of the current step
-      view (403), and the turn (an answer another answer beat gets the step as it now is). They stand in for the page's
-      realm resolver, rate limit, form schema, session cookie and CSRF check (core.consent-page): an answer names its
+      view (403), and the turn (an answer another answer beat gets the step as it now is). An answer names its
       step view by that view's CSRF value, a turn is taken once, and the finish deletes the record, so a replayed
       answer gets 410 and issues nothing (core.authorization, interaction_expired.finished)"
     - 'the refusals of the reads: an id that names no live interaction answers 410 interaction_expired, as a consent
@@ -73,11 +70,7 @@ scope:
     - "the outcomes of the request decided again, when the client changed whether it is an agent since the step was
       shown, other than the usual new consent interaction drawn here: a code under a stored consent for a client that
       is no longer an agent, a refusal, or a sign-in are core.authorization's finish path"
-    - 'the server-rendered page (core.consent-page), and the device grant, which reuses the step and always shows it
-      (PRO-36)'
-    - "the page's guards with no counterpart here: no scope set bound (the interaction record always holds the shown
-      set, so there is no unbound case), a development client's style policy (there is no server-rendered page) and a
-      request too large to park (an interaction holds the request within its record bound instead: tooLarge)"
+    - 'the device grant, which reuses the step and always shows it (core.device-grant)'
     - 'a store failure before anything is written (the client, the realm, the session, the consent) answers 500, and a
       failure to record the event of a refusal (consent.denied, step_up.required, authorization.failed) turns that
       refusal into a 500'

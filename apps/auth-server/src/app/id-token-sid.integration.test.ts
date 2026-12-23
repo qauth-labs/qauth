@@ -1,20 +1,23 @@
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { signInInBrowser } from '../testing/browser-sign-in';
 import {
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
-  decodeHtmlEntities,
   decodeJwtClaims,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
   pkcePair,
+  readInteractionStep,
   registerPasswordAccount,
   resetE2eState,
   signInWithPassword,
@@ -26,8 +29,8 @@ import { sessionIdOfCookie } from '../testing/session-cookie-value';
  * THE ID TOKEN'S `sid` IS THE BROWSER SESSION BEHIND THE CODE (ADR-019
  * Decisions 3 and 4, issue #549), end to end against real Postgres and Redis.
  *
- * A browser signs in at `/ui/login`, runs `/oauth/authorize` with its session
- * cookie, and the client redeems the code at `/oauth/token`. The code records
+ * A browser signs in on the hosted pages, runs `/oauth/authorize` with its
+ * session cookie, and the client redeems the code at `/oauth/token`. The code records
  * the session, the exchange signs its id into the ID token as `sid`, and the
  * session records the client in `session_clients`, the registry back-channel
  * logout will read. The access token, the introspection response and the
@@ -82,7 +85,7 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     return booted.app;
   }
 
-  /** The confidential client, with a stored consent for each user, so no screen shows. */
+  /** The confidential client, with a stored consent for each user, so no consent step shows. */
   async function seedClient(app: FastifyInstance, userIds: string[]): Promise<string> {
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
@@ -109,31 +112,6 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     const value = jar.get(SESSION_COOKIE);
     if (value === undefined) throw new Error('the browser holds no session cookie');
     return sessionIdOfCookie(value);
-  }
-
-  /** Sign `email` in on the browser whose cookies `jar` holds, as `/ui/login` does. */
-  async function signInOn(app: FastifyInstance, jar: CookieJar, email: string): Promise<void> {
-    const loginPage = await app.inject({
-      method: 'GET',
-      url: '/ui/login',
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
-    });
-    jar.absorb(loginPage.headers['set-cookie']);
-    const login = await app.inject({
-      method: 'POST',
-      url: '/ui/login',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        cookie: jar.header() as string,
-      },
-      payload: new URLSearchParams({
-        email,
-        password: E2E_PASSWORD,
-        csrf_token: extractCsrfToken(loginPage.body),
-      }).toString(),
-    });
-    expect(login.statusCode).toBe(302);
-    jar.absorb(login.headers['set-cookie']);
   }
 
   /** `/oauth/authorize`, authenticated by `headers`; the code it issues. */
@@ -236,11 +214,8 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     expect(await registryOf(app, sid)).toEqual([{ oauth_client_id: clientRowId }]);
   });
 
-  // One browser holds one session cookie today, so the second sign-in replaces
-  // the first; the cookie layout for several accounts at once (ADR-019
-  // Decision 3, 2026-10-10) will keep each account's session and its `sid`.
-  // What this proves now: each account's sign-in on the browser is its own
-  // session, and its ID token names that one.
+  // A browser signed in to several accounts (#548) keeps a session of each:
+  // the ID token names the session of the account the code was issued for.
   it('gives two accounts signed in on one browser different sid values', async () => {
     const app = server();
     const alice = await registerPasswordAccount(app, 'alice@example.test');
@@ -248,11 +223,11 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     await seedClient(app, [alice, bob]);
     const browser = new CookieJar();
 
-    await signInOn(app, browser, 'alice@example.test');
+    await signInInBrowser(app, browser, 'alice@example.test');
     const aliceSid = cookieSessionId(browser);
     const aliceClaims = idTokenClaims(await browserCodeFlow(app, browser));
 
-    await signInOn(app, browser, 'bob@example.test');
+    await signInInBrowser(app, browser, 'bob@example.test');
     const bobSid = cookieSessionId(browser);
     const bobClaims = idTokenClaims(await browserCodeFlow(app, browser));
 
@@ -261,10 +236,10 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     expect(aliceSid).not.toBe(bobSid);
   });
 
-  it('records the session and the client when the consent form mints the code', async () => {
+  it('records the session and the client when the consent step mints the code', async () => {
     const app = server();
     const userId = await registerPasswordAccount(app, 'consenting@example.test');
-    // No stored consent: the consent screen shows, and its form mints the code.
+    // No stored consent: the consent step shows, and its answer mints the code.
     const clientRowId = await seedClient(app, []);
     const jar = await signInWithPassword(app, 'consenting@example.test');
     const sid = cookieSessionId(jar);
@@ -283,31 +258,9 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
       }).toString()}`,
       headers: { cookie: jar.header() as string },
     });
-    const consentUrl = authorizeResponse.headers['location'] as string;
-    expect(consentUrl.startsWith('/ui/consent?')).toBe(true);
-    const screen = await app.inject({
-      method: 'GET',
-      url: consentUrl,
-      headers: { cookie: jar.header() as string },
-    });
-    expect(screen.statusCode).toBe(200);
-    const hidden = Object.fromEntries(
-      [...screen.body.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
-        ([, name, value]) => [name, decodeHtmlEntities(value)]
-      )
-    );
-    const decision = await app.inject({
-      method: 'POST',
-      url: '/ui/consent',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        cookie: jar.header() as string,
-      },
-      payload: new URLSearchParams({ ...hidden, decision: 'allow' }).toString(),
-    });
-    expect(decision.statusCode).toBe(302);
-    const code = new URL(decision.headers['location'] as string).searchParams.get('code');
-    if (code === null) throw new Error('the consent form issued no code');
+    const location = await allowConsentStep(app, jar.header() as string, authorizeResponse);
+    const code = new URL(location).searchParams.get('code');
+    if (code === null) throw new Error('the consent step issued no code');
 
     expect(await codeSession(app, code)).toBe(sid);
     expect(await registryOf(app, sid)).toEqual([{ oauth_client_id: clientRowId }]);
@@ -418,7 +371,11 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     });
 
     expect(response.statusCode).toBe(302);
-    expect(response.headers['location']).toMatch(/^\/ui\/login\?return_to=/);
+    const { step } = await readInteractionStep(
+      app,
+      interactionIdOf(response, 'the authorization request')
+    );
+    expect(step).toBe(stepUrn('identifier'));
     const { rows } = await app.dbPool.query(`SELECT 1 FROM authorization_codes`);
     expect(rows).toEqual([]);
   });

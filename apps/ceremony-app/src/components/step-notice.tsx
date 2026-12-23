@@ -7,7 +7,7 @@ import { SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
 import { DEVICE_CODE_STEP, DEVICE_CONFIRM_STEP } from '../screens/device/steps';
 import { pageScripts } from '../screens/page-scripts';
 import { RECOVERY_CODE_STEP } from '../screens/recovery/steps';
-import { IDENTIFIER_STEP, PASSWORD_STEP } from '../screens/sign-in/steps';
+import { IDENTIFIER_STEP, PASSWORD_STEP, UPSTREAM_STEP } from '../screens/sign-in/steps';
 import { WALLET_PRESENTATION_STEP, WALLET_RESULT_STEP } from '../screens/wallet/steps';
 
 /** The notice of a step after an answer that took a recovery code (#650). */
@@ -72,6 +72,7 @@ function refusalAlert(
 const BEFORE_A_CODE: ReadonlySet<string> = new Set([
   IDENTIFIER_STEP,
   PASSWORD_STEP,
+  UPSTREAM_STEP,
   RECOVERY_CODE_STEP,
   WALLET_PRESENTATION_STEP,
   WALLET_RESULT_STEP,
@@ -111,5 +112,21 @@ export function StepNotice({ interaction }: { readonly interaction: Interaction 
     <Alert variant="info" data-notice={RECOVERY_CODE_USED} hidden>
       {text}
     </Alert>
+  );
+}
+
+/**
+ * Which provider the sign-in links, above every step of the sign-in to the
+ * account it joins (#670), as the read says (`upstreamLink`): the person
+ * chose their own account at the `upstream_link` step and is asked for its
+ * factors here. It names the provider alone, as text. Nothing on any other
+ * interaction.
+ */
+export function UpstreamLinkNote({ interaction }: { readonly interaction: Interaction }) {
+  const { t } = useTranslator();
+  const { upstreamLink } = interaction;
+  if (upstreamLink === undefined) return null;
+  return (
+    <Alert variant="info">{t('ceremony.upstream.linking', { provider: upstreamLink.name })}</Alert>
   );
 }

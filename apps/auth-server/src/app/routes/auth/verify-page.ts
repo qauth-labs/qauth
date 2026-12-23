@@ -25,7 +25,7 @@ import { verificationTokenSchema } from '../../schemas/auth';
  *
  * Opening the link changes nothing. The page holds the token in a hidden
  * field and asks for the password; only submitting the form
- * (`POST /ui/verify`, `routes/ui/verify.ts`) verifies, through the same
+ * (`POST /auth/verify/form`, `routes/auth/verify-form.ts`) verifies, through the same
  * `verifyEmailAddress()` as `POST /auth/verify`. So a mail gateway's link
  * scanner or a browser prefetch that fetches the link verifies nothing, and
  * the database is not even read: a malformed token is told apart by its shape
@@ -36,9 +36,7 @@ import { verificationTokenSchema } from '../../schemas/auth';
  * censors the `token` query value (`LOG_REDACTED_QUERY_PARAMETERS`).
  *
  * A `browser` route: it sets the login-CSRF cookie the form's double-submit
- * check needs, the same signed cookie the pre-authentication forms
- * (`/ui/login`, `/ui/recover`) use, so it answers on the realm's primary
- * host only.
+ * check needs, so it answers on the realm's primary host only.
  *
  * The link verifies only at a host of its account's realm, whose issuer the
  * link names (#870): the form's token is looked up in the realm the host
@@ -53,7 +51,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          'Landing page of the emailed verification link. Renders a form that asks for the account password; opening it verifies nothing. The form posts to POST /ui/verify.',
+          'Landing page of the emailed verification link. Renders a form that asks for the account password; opening it verifies nothing. The form posts to POST /auth/verify/form.',
         tags: ['UI'],
         'x-qauth-stability': 'stable',
         'x-qauth-errors': [400],
@@ -75,7 +73,7 @@ export default async function (fastify: FastifyInstance) {
         return sendVerifyEmailPage(reply, 400, { kind: 'incomplete-link' });
       }
 
-      // Signed double-submit CSRF, as GET /ui/login does: keep a valid cookie
+      // Signed double-submit CSRF: keep a valid cookie
       // the browser already has, otherwise mint a token and set it.
       const existing = await verifyLoginCsrfCookie(
         fastify,

@@ -229,7 +229,6 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     return bootAuthServer(
       {
         ...baseEnvironment(infra, jwt),
-        INTERACTION_UI_ENABLED: 'true',
         // Each test registers its account and runs several authorization
         // requests from one address.
         REGISTRATION_RATE_LIMIT: '10000',
@@ -406,7 +405,7 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     const { request, response } = await authorize(jar, client, { qauth_upstream: TYPE });
     expect(response.statusCode, withServerLog(response.body)).toBe(302);
     const start = new URL(String(response.headers['location']), ORIGIN);
-    expect(start.pathname).toBe(`/ui/upstream/${TYPE}/start`);
+    expect(start.pathname).toBe(`/interaction/v1-rc.0/upstream/${TYPE}/start`);
     const interactionId = start.searchParams.get('interaction') ?? '';
     expect(interactionId).toMatch(INTERACTION_ID);
     const page = await get(jar, `${start.pathname}${start.search}`);

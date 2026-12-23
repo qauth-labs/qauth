@@ -18,16 +18,12 @@ another proxy that follows every one of them is a valid replacement, and
 [`scripts/check-proxy.mjs`](#check-a-deployment-from-outside) checks from outside the ones a
 browser can see.
 
-:::caution[Browser sign-in does not run through the proxy yet]
-The reference ceremony app serves its first pages, the start page and the error page (#571). Its
-sign-in screens come with the epic #584. Until they do, the auth server renders its own sign-in
-pages under `/ui/` and needs its session cookie there. This configuration strips that cookie and
-sends `/ui/*` to the ceremony app, so it is not yet a working front for browser sign-in. It fixes
-and tests the rules ahead of that split. For the same reason the auth server refuses to boot with
-`INTERACTION_UI_ENABLED` on unless `CEREMONY_APP_DEPLOYED` says a ceremony app serves the ceremony
-page `/ui/interaction/{id}`: the server does not serve it, so without one every browser sign-in
-ends in a 404. The setting only lifts that refusal; the auth server goes on serving its own `/ui`
-pages.
+:::caution[Every browser sign-in needs the ceremony app]
+The auth server sends each person who must act to `/ui/interaction/{id}` and serves nothing under
+`/ui/` itself. Without a ceremony app behind `/ui/*`, every browser sign-in ends in a 404.
+Everything outside `/ui/` goes to the auth server, the emailed verification link's form
+`POST /auth/verify/form` included. A proxy that splits the auth server's roles sends that form,
+`/oauth/authorize` and the Interaction API to the nodes that hold `web`.
 :::
 
 ## Checklist
@@ -80,6 +76,10 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
      with every percent-escape decoded and compared case-insensitively, matches
      `^/ui(?:$|[^a-z0-9_-])`. Examples: `/ui` itself, a case variant such as `/UI/login`, a path
      parameter such as `/ui;x/login` or `/ui%3Bx/login`.
+
+   A path that normalises to one under `/ui/` is no variant: `//ui/login` and `/ui/../ui/login`
+   are `/ui/login`. They go to the ceremony app, which has no such page and answers its own `404`.
+
 4. **Split by path.** `/ui/*` goes to the ceremony app. Every other path goes to the auth server.
 5. **Strip cookies from `/ui/*`, both ways.** Remove the `Cookie` header from every request to
    `/ui/*`, including every separate `cookie` field of an HTTP/2 request, and drop every
@@ -180,16 +180,17 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
 
 ## The reference configuration
 
-| File                       | Edit it? | What it holds                                                                                                              |
-| -------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `nginx.conf`               | No       | The `http` block: path normalisation, the separator, `Cache-Control` and CSP maps, and the default server (421, health).   |
-| `qauth/realm.conf`         | No       | The rules of a realm host: path variants, internal paths, `/ui/*` and its headers, and everything else to the auth server. |
-| `qauth/proxy-headers.conf` | No       | `Host`, the forwarded headers and the ignored `X-Accel-*` headers, for every proxied location.                             |
-| `qauth/challenge.conf`     | No       | The rules of a hosted bot challenge's challenge host: the frame document, the assets, and `404` for everything else.       |
-| `site/upstreams.conf`      | Yes      | The addresses of the auth server and the ceremony app.                                                                     |
-| `site/realms.conf`         | Yes      | The realm hosts and their certificate paths. The hosts in it are examples.                                                 |
-| `site/bot-challenge.conf`  | Yes      | A hosted bot challenge: its challenge host, the provider's hosts, and the host's server block. Empty by default.           |
-| `test/`                    | No       | The two CI suites and their stub upstream ([The tests](#the-tests)).                                                       |
+| File                        | Edit it? | What it holds                                                                                                              |
+| --------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `nginx.conf`                | No       | The `http` block: path normalisation, the separator, `Cache-Control` and CSP maps, and the includes.                       |
+| `qauth/default-server.conf` | No       | The answer to a host that is no realm host: `421`, and the health endpoints.                                               |
+| `qauth/realm.conf`          | No       | The rules of a realm host: path variants, internal paths, `/ui/*` and its headers, and everything else to the auth server. |
+| `qauth/proxy-headers.conf`  | No       | `Host`, the forwarded headers and the ignored `X-Accel-*` headers, for every proxied location.                             |
+| `qauth/challenge.conf`      | No       | The rules of a hosted bot challenge's challenge host: the frame document, the assets, and `404` for everything else.       |
+| `site/upstreams.conf`       | Yes      | The addresses of the auth server and the ceremony app.                                                                     |
+| `site/realms.conf`          | Yes      | The realm hosts and their certificate paths. The hosts in it are examples.                                                 |
+| `site/bot-challenge.conf`   | Yes      | A hosted bot challenge: its challenge host, the provider's hosts, and the host's server block. Empty by default.           |
+| `test/`                     | No       | The two CI suites and their stub upstream ([The tests](#the-tests)).                                                       |
 
 Inside the container the files sit at `/etc/nginx/nginx.conf`, `/etc/nginx/qauth/` and
 `/etc/nginx/site/`. The certificate and its key are mounted at `/etc/nginx/certs/fullchain.pem`
@@ -270,22 +271,28 @@ The service publishes port `443` on IPv4 alone, as the configuration listens. A 
 relayed from IPv6 would reach nginx from the network's gateway, so every such client would reach
 the auth server as one address, and share one rate limit.
 
+Set `CEREMONY_INTERACTION_API_URL` in `.env` to the realm's public origin, the same
+`https://auth.example.com`. The ceremony app reads each step there, so its container must reach it.
+The default is for `http://localhost:3000` alone: with another issuer every page says that sign-in
+is not available.
+
 The auth server and the ceremony app must then be reachable only through the proxy.
-`docker-compose.yml` publishes them on host ports `3000` and `3002`; take those mappings away when
-you add the proxy, for example in your override file:
+`docker-compose.yml` publishes no port of the auth server, but it publishes port `3000` of its
+local, plain-HTTP front, the [`realm-origin` service](/operate/docker/#realm-origin), and port
+`3002` of the ceremony app. Take both mappings away when you add the proxy, for example in your
+override file:
 
 ```yaml
 services:
-  auth-server:
+  realm-origin:
     ports: !reset []
   ceremony-app:
     ports: !reset []
 ```
 
 `!reset` needs Docker Compose 2.24 or later; with an older Compose, delete the `ports` entries
-instead. Otherwise a client can send a realm `Host` straight to port `3000` or `3002` and skip
-every rule above: the path refusals, the cookie stripping, the ceremony headers and the `404` on
-`/metrics` and `/internal/*`.
+instead. Otherwise a client can reach the realm over port `3000` with no TLS and with any `Host`,
+and the ceremony app over port `3002` with none of the rules above.
 
 Then start the stack with the proxy, and check it:
 

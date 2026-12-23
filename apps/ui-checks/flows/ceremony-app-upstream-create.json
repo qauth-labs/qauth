@@ -1,0 +1,9 @@
+{
+  "page": "ceremony-app/upstream-link",
+  "description": "Start a new account with an upstream identity no account holds, with JavaScript off (#670): \"Create a new account\" goes on to the app.",
+  "steps": [
+    { "goto": "/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0" },
+    { "submit": "Create a new account" },
+    { "expect": { "heading": "Signed in to the example client" } }
+  ]
+}

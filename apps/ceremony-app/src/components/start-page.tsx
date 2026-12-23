@@ -6,7 +6,7 @@ import { RECOVERY_CODES_STEP } from '../screens/recovery/steps';
 import { screenFor } from '../screens/registry';
 import { CeremonyError } from './ceremony-error';
 import { CeremonyShell, stepShortName } from './ceremony-shell';
-import { StepNotice } from './step-notice';
+import { StepNotice, UpstreamLinkNote } from './step-notice';
 
 export interface StartPageProps {
   readonly interactionId: string;
@@ -31,7 +31,8 @@ export interface StartPageProps {
  * realm's page shell, or the error page for a step the app has no screen for
  * (the contract: "a page shows its error page for a step it does not know").
  * Above the screen, the notice of a recovery code the answer before took
- * (#650), when the read carries it; below it, in the shell, the language
+ * (#650), when the read carries it, and the upstream provider the sign-in
+ * links, when it links one (#670); below it, in the shell, the language
  * picker, which keeps a choice on this interaction (#1365). The page of a new
  * set of recovery codes has none: its script takes the codes, which are shown
  * once, so the page a choice reloads would have lost them.
@@ -67,6 +68,7 @@ export function StartPage({
         : { language: { interactionId, csrf: interaction.csrf, current: locale, locales } })}
     >
       <StepNotice interaction={interaction} />
+      <UpstreamLinkNote interaction={interaction} />
       <Screen
         interactionId={interactionId}
         interaction={interaction}

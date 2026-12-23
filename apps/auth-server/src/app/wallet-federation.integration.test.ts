@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_STATUS_PATH,
   ceremonyPagePath,
   stepUrn,
   WALLET_LINK_START_PATH,
@@ -19,7 +20,6 @@ import {
   decodeHtmlEntities,
   decodeJwtClaims,
   type E2eInfrastructure,
-  extractCsrfToken,
   followRedirect,
   generateJwtPem,
   linkWalletToNewAccount,
@@ -172,7 +172,6 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
-      INTERACTION_UI_ENABLED: 'true',
       WALLET_FEDERATION_ENABLED: 'true',
       OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
       OID4VP_REQUESTED_VCT: DEFAULT_VCT,
@@ -911,10 +910,14 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           expect(landed.headers['referrer-policy']).toBe('no-referrer');
 
           // The original tab finds the interaction at its result. Going on from
-          // it leads back to the account page, and the interaction is over.
+          // it leads to the page that says the person is done, and the
+          // interaction is over.
           expect(await advanceWallet(app, link)).toEqual({ status: 'linked' });
           const done = await answerInteractionStep(app, link, { type: WALLET_RESULT });
-          expect(done.json()).toEqual({ result: 'redirect', location: `${ISSUER}/ui/account` });
+          expect(done.json()).toEqual({
+            result: 'redirect',
+            location: `${ISSUER}${ACCOUNT_STATUS_PATH}?result=closed`,
+          });
           expect(await advanceWallet(app, link)).toEqual({ status: 'gone' });
 
           // The account holds two credentials under one users.id.
@@ -1274,24 +1277,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const password = 'Correct-Horse-Battery-Staple-42!';
           const userId = await registerPasswordAccount(app, email, password);
 
-          const jar = new CookieJar();
-          const page = await app.inject({ method: 'GET', url: '/ui/login' });
-          jar.absorb(page.headers['set-cookie']);
-          const login = await app.inject({
-            method: 'POST',
-            url: '/ui/login',
-            headers: {
-              'content-type': 'application/x-www-form-urlencoded',
-              cookie: jar.header() as string,
-            },
-            payload: new URLSearchParams({
-              email,
-              password,
-              csrf_token: extractCsrfToken(page.body),
-            }).toString(),
-          });
-          expect(login.statusCode).toBe(302);
-          jar.absorb(login.headers['set-cookie']);
+          const jar = await signInWithPassword(app, email, password);
 
           const claims = await idTokenFor(app, jar, ids, userId);
           expect(claims['sub']).toBe(userId);
@@ -1309,7 +1295,6 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       await withDeployment(
         {
           ...baseEnvironment(infra, jwt),
-          INTERACTION_UI_ENABLED: 'true',
           WALLET_FEDERATION_ENABLED: 'false',
         },
         async ({ app, ids }) => {
@@ -1331,24 +1316,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const password = 'Correct-Horse-Battery-Staple-42!';
           const userId = await registerPasswordAccount(app, email, password);
 
-          const jar = new CookieJar();
-          const page = await app.inject({ method: 'GET', url: '/ui/login' });
-          jar.absorb(page.headers['set-cookie']);
-          const login = await app.inject({
-            method: 'POST',
-            url: '/ui/login',
-            headers: {
-              'content-type': 'application/x-www-form-urlencoded',
-              cookie: jar.header() as string,
-            },
-            payload: new URLSearchParams({
-              email,
-              password,
-              csrf_token: extractCsrfToken(page.body),
-            }).toString(),
-          });
-          expect(login.statusCode).toBe(302);
-          jar.absorb(login.headers['set-cookie']);
+          const jar = await signInWithPassword(app, email, password);
 
           const claims = await idTokenFor(app, jar, ids, userId);
           expect(claims['sub']).toBe(userId);
@@ -1389,7 +1357,6 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       await withDeployment(
         {
           ...baseEnvironment(infra, jwt),
-          INTERACTION_UI_ENABLED: 'true',
           WALLET_FEDERATION_ENABLED: 'false',
         },
         async ({ app }) => {

@@ -8,7 +8,6 @@ import { PASSWORD_MAX_LENGTH } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-import { env } from '../../../config/env';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { rfc3339 } from '../../api-conventions/time';
 import { readAddresses } from '../../helpers/account-addresses';
@@ -27,8 +26,7 @@ import { tokenUserIdOf } from './token-subject';
 /**
  * The account API's sign-in methods (#1107; ADR-020 §3, ADR-017 Decision 8,
  * ADR-019 Decision 7): what the token's user can sign in with, and the
- * password change. Both run on the logic the hosted account page uses
- * (`helpers/account-sign-in-methods.ts`, `helpers/account-password-change.ts`).
+ * password change (`helpers/account-sign-in-methods.ts`, `helpers/account-password-change.ts`).
  *
  *   GET  /sign-in-methods   — read them, at a glance
  *   POST /password/change   — change the password, with the current one
@@ -135,7 +133,7 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
           count: Math.min(methods.passkeys.length, MAX_PASSKEYS),
           // What the authorization endpoint asks before it starts a
           // `qauth_action=setup_passkey` (`actionRefusal`).
-          available: env.INTERACTION_UI_ENABLED === true && fastify.passkeySignIn === true,
+          available: fastify.passkeySignIn === true,
         },
         totp: { enabled: methods.totp.set },
         recoveryCodes: {
@@ -173,9 +171,6 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
           // The session the token names stays signed in; every other ends.
           ...(typeof claims?.sid === 'string' && claims.sid.length > 0 ? { sid: claims.sid } : {}),
           clientId: claims?.clientId ?? null,
-          // No end-user address: the request comes from the caller's
-          // backend, whose address the failure ladder must not record as
-          // the person's known one.
         },
         { current: request.body.currentPassword, next: request.body.newPassword, mailer }
       );

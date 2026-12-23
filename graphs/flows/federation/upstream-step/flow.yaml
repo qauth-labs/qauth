@@ -1,7 +1,7 @@
 # The upstream step as the AuthMethod contract defines it (#599, EXPERIMENTAL: the plugin API of ADR-018 §4): how a
 # method starts an upstream transaction, how its callback hands a result to the engine, and how the engine turns a
 # result into a VerifiedIdentity. It is the contract's half of the step, and it stops where the sign-in flow takes
-# over: federation.upstream-sign-in (#639) is that flow's graph (the pages, the account lookup by (realm, type,
+# over: federation.upstream-sign-in (#639) is that flow's graph (the ceremony page, the account lookup by (realm, type,
 # externalSub), account creation, MFA), and ADR-017's step table holds the step's params.
 #
 # - Written before the engine code that drives it (#639) and the plugin runtime that builds the method's context

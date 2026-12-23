@@ -1587,6 +1587,54 @@
     "message": "Start again on your device, or ask the app’s provider for help.",
     "description": "What to do, on the same page."
   },
+  "ceremony.error.account-signed-in.title": {
+    "message": "You are signed in",
+    "description": "The heading of the page a sign-in ends on when no app started it, such as one that began with a link in an email."
+  },
+  "ceremony.error.account-signed-in.description": {
+    "message": "This browser is signed in.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.account-signed-in.action": {
+    "message": "Go back to the app you want to use, or close this page.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.account-closed.title": {
+    "message": "You are done here",
+    "description": "The heading of the page that follows the last page of a task no app started, such as linking a wallet credential."
+  },
+  "ceremony.error.account-closed.description": {
+    "message": "There is nothing left to do on this page.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.account-closed.action": {
+    "message": "You can close this page and go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.account-cancelled.title": {
+    "message": "Nothing was changed",
+    "description": "The heading of the page shown when the person cancelled a task no app started, such as setting up an account or linking a wallet credential."
+  },
+  "ceremony.error.account-cancelled.description": {
+    "message": "You stopped before the end.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.account-cancelled.action": {
+    "message": "You can close this page, or open the link again to start over.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.account-refused.title": {
+    "message": "This link can no longer be used",
+    "description": "The heading of the page shown when a link from an email stopped working while the person was using it."
+  },
+  "ceremony.error.account-refused.description": {
+    "message": "It expired, or it was used already. Nothing was changed.",
+    "description": "What may have happened, on the same page."
+  },
+  "ceremony.error.account-refused.action": {
+    "message": "Ask for a new link if you still need one.",
+    "description": "What to do, on the same page."
+  },
   "ceremony.error.admin-enrolled.title": {
     "message": "Your passkey is registered",
     "description": "The heading of the page an admin enrolment ends on once the new admin account's passkey is stored."
@@ -2873,7 +2921,7 @@
   },
   "ceremony.wallet.link.cancel": {
     "message": "Cancel",
-    "description": "A button that ends adding the credential and goes back to the account page. Nothing is added."
+    "description": "A button that ends adding the credential. Nothing is added."
   },
   "ceremony.wallet.presentation.heading": {
     "message": "Present a credential",
@@ -3018,6 +3066,110 @@
   "ceremony.wallet.result.unavailable.message": {
     "message": "This server is not currently accepting wallet credentials.",
     "description": "Under both of those headings."
+  },
+  "ceremony.upstream.sign-in": {
+    "message": "Sign in with {provider}",
+    "description": "A button on the first sign-in page, one for each sign-in provider the server accepts, such as a company’s own sign-in: it leads to that provider. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.linking": {
+    "message": "Sign in to your account here to link {provider} to it.",
+    "description": "Above each page of a sign-in that links a sign-in provider to the person’s own account, after they said they already have one. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.error.title": {
+    "message": "Sign-in was not completed",
+    "description": "The title of the message on the first sign-in page when a sign-in with a provider, such as a company’s own sign-in, did not work."
+  },
+  "ceremony.upstream.error.declined": {
+    "message": "The provider did not sign you in: the sign-in was cancelled or refused there. Try again, or sign in another way.",
+    "description": "Under that title, when the person cancelled at the provider or the provider refused, and the provider’s name is not known."
+  },
+  "ceremony.upstream.error.declined.named": {
+    "message": "{provider} did not sign you in: the sign-in was cancelled or refused there. Try again, or sign in another way.",
+    "description": "The same, with the provider’s name. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.error.failed": {
+    "message": "The provider could not complete the sign-in. Try again, or sign in another way.",
+    "description": "Under that title, when the provider answered with an error, and the provider’s name is not known."
+  },
+  "ceremony.upstream.error.failed.named": {
+    "message": "{provider} could not complete the sign-in. Try again, or sign in another way.",
+    "description": "The same, with the provider’s name. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.error.unavailable": {
+    "message": "The provider cannot be used to sign in right now. Sign in another way, or try again later.",
+    "description": "Under that title, when the provider cannot be used now, and its name is not known."
+  },
+  "ceremony.upstream.error.unavailable.named": {
+    "message": "{provider} cannot be used to sign in right now. Sign in another way, or try again later.",
+    "description": "The same, with the provider’s name. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.error.unknown": {
+    "message": "The account you used at the provider does not sign in to an account here. Use another one, or sign in another way.",
+    "description": "Under that title, when the provider signed the person in but no account here can be signed in to with it. It must not say whether such an account exists. The provider’s name is not known."
+  },
+  "ceremony.upstream.error.unknown.named": {
+    "message": "The {provider} account you used does not sign in to an account here. Use another one, or sign in another way.",
+    "description": "The same, with the provider’s name. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.error.throttled": {
+    "message": "Wait a few minutes, then try again, or sign in another way.",
+    "description": "Shown on the first sign-in page under “Too many attempts”, when a sign-in with a provider was refused because of too many attempts."
+  },
+  "ceremony.upstream.link.heading": {
+    "message": "Is this your first time here?",
+    "description": "The heading of the page shown when a sign-in provider signed the person in, but no account here is linked to it yet: the page asks whether they have an account."
+  },
+  "ceremony.upstream.link.heading.existing": {
+    "message": "Link {provider} to your account",
+    "description": "The heading of the same page when no new account can be created there. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.link.lead": {
+    "message": "{provider} signed you in, but no account here is linked to that {provider} account yet.",
+    "description": "Under the first of those headings. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.link.lead.existing": {
+    "message": "{provider} signed you in, but no account here is linked to that {provider} account yet, and it cannot start a new one.",
+    "description": "Under the second of those headings: “it” is the account at the provider, which cannot be used to create an account here. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.link.existing": {
+    "message": "I already have an account",
+    "description": "A button on that page: the person signs in to their account here next, and the provider is linked to it."
+  },
+  "ceremony.upstream.link.existing.hint": {
+    "message": "Sign in to it next, and {provider} is linked to it.",
+    "description": "Under that button: what it does. “It” is the person’s account here. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.link.create": {
+    "message": "Create a new account",
+    "description": "A button on that page: it creates an account here that signs in with the provider."
+  },
+  "ceremony.upstream.link.cancel": {
+    "message": "Cancel",
+    "description": "A button at the foot of that page: it ends the sign-in. No account is created and nothing is linked."
+  },
+  "ceremony.upstream.link.refused.heading": {
+    "message": "The account was not linked",
+    "description": "The heading of the page shown when a sign-in provider could not be linked to the account the person signed in to."
+  },
+  "ceremony.upstream.link.error.already-linked": {
+    "message": "This {provider} account is already linked to another account here. Sign in with {provider} to use that account.",
+    "description": "Why, on the same page: the account at the provider belongs to another account here. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.link.error.provider-linked": {
+    "message": "The account you signed in to already has another {provider} account linked. Unlink that one in your account settings first, then link this one.",
+    "description": "Why, on the same page: an account here links one account of each provider. {provider} is the provider’s name, as the server’s operator set it."
+  },
+  "ceremony.upstream.link.error.account-unavailable": {
+    "message": "The account you signed in to cannot be linked right now.",
+    "description": "Why, on the same page, when the person’s account here can no longer take a link."
+  },
+  "ceremony.upstream.link.refused.unchanged": {
+    "message": "Nothing was changed.",
+    "description": "On the same page, under why."
+  },
+  "ceremony.upstream.link.refused.leave": {
+    "message": "Go back",
+    "description": "The only button on the same page: it ends the sign-in and goes back to where the person came from."
   },
   "account.name": {
     "message": "Account",

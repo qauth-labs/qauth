@@ -13,7 +13,7 @@ import { decodeJwt, decodeProtectedHeader, generateKeyPair, SignJWT } from 'jose
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  allowConsentScreen,
+  allowConsentStep,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
@@ -21,6 +21,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  leadsToCeremonyPage,
   registerPasswordAccount,
   signInWithPassword,
   startE2eInfrastructure,
@@ -354,8 +355,8 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
     expect(response.statusCode, response.body).toBe(302);
     let location = String(response.headers['location']);
     // An agent always gets the consent screen (ADR-015 Decision 11).
-    if (location.startsWith('/ui/consent?')) {
-      location = await allowConsentScreen(app(), jar.header() as string, location);
+    if (leadsToCeremonyPage(response)) {
+      location = await allowConsentStep(app(), jar.header() as string, response);
     }
     expect(location.startsWith(`${REDIRECT_URI}?`), location).toBe(true);
     return location;

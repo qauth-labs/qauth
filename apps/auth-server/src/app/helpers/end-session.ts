@@ -2,11 +2,7 @@ import type { IdTokenHint, VerifiedIdTokenHint } from '@qauth-labs/fastify-plugi
 import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
 import { interactionPersonalView } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { JWTInvalidError } from '@qauth-labs/shared-errors';
-import {
-  ceremonyPagePath,
-  INTERACTION_API_PREFIX,
-  stepUrn,
-} from '@qauth-labs/shared-interaction-contract';
+import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { redirectTarget } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -34,7 +30,7 @@ import { redirectHost } from './consent';
 import { sendEndSessionPage } from './end-session-pages';
 import { resolveEnvironmentPolicy } from './environment-policy';
 import { safeUrl } from './html';
-import { readInteractionStep, startLogoutInteraction } from './interaction';
+import { startLogoutInteraction } from './interaction';
 import type {
   CarriedSession,
   InteractionPersonalData,
@@ -604,23 +600,7 @@ export async function answerEndSession(
     carriedSession: carried,
     ...(display === undefined ? {} : { client: display }),
   });
-  if (env.INTERACTION_UI_ENABLED) {
-    return reply.header('Cache-Control', 'no-store').redirect(ceremonyPagePath(started.id), 303);
-  }
-  const view = await readInteractionStep(request, started.id);
-  return sendEndSessionPage(
-    reply,
-    200,
-    {
-      kind: 'confirm',
-      action: `${INTERACTION_API_PREFIX}/${started.id}/answer`,
-      step: LOGOUT_CONFIRM_STEP,
-      csrf: view.csrf,
-      identifier: shown.identifier,
-      ...(display === undefined ? {} : { client: display }),
-    },
-    logout.post_logout_redirect_uri
-  );
+  return reply.header('Cache-Control', 'no-store').redirect(ceremonyPagePath(started.id), 303);
 }
 
 /**

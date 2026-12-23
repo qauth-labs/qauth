@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.recovery_codes_regenerated.v1-rc.0.json",
   "title": "urn:qauth:event:user.recovery_codes_regenerated:v1-rc.0",
-  "description": "The user.recovery_codes_regenerated event, v1-rc.0. A person issued a new set of recovery codes on the hosted account page, after a fresh sign-in with the account’s strongest factor: every code of the old set stopped working, and the new codes were shown once. The person is told by email.",
+  "description": "The user.recovery_codes_regenerated event, v1-rc.0. A person issued a new set of recovery codes through the account API, after a fresh sign-in with the account’s strongest factor: every code of the old set stopped working, and the new codes were shown once. The person is told by email.",
   "type": "object",
   "properties": {
     "id": {

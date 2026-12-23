@@ -398,8 +398,17 @@ services:
       # `networks:` at the end of this file) and any reverse proxy in front of
       # this server, never a range clients can connect from. Each reverse proxy
       # listed must append the address it accepted the connection from to
-      # X-Forwarded-For. Unset trusts no proxy.
-      TRUST_PROXY:
+      # X-Forwarded-For, or replace it. By default the `realm-origin` service's
+      # fixed address (<prefix>.30), which overwrites the header; a list set in
+      # .env names it too while that service runs, or every browser shares its
+      # address.
+      TRUST_PROXY: ${TRUST_PROXY:-${QAUTH_NETWORK_PREFIX:-172.30.80}.30}
+
+      # The ceremony app's fixed address (<prefix>.40) and the step reads it may
+      # make of one interaction per minute: its server reads the step for every
+      # browser, so its reads count per interaction, not per address.
+      CEREMONY_APP_PEERS: ${CEREMONY_APP_PEERS:-${QAUTH_NETWORK_PREFIX:-172.30.80}.40}
+      CEREMONY_APP_PEER_RATE_LIMIT: ${CEREMONY_APP_PEER_RATE_LIMIT:-60}
 
       # Observability
       METRICS_ENABLED:
@@ -502,8 +511,9 @@ services:
     # that while a reload builds the next one.
     mem_limit: 1g
     restart: unless-stopped
-    ports:
-      - '3000:3000'
+    # No published port: a browser signs in on the realm origin, where /ui/* is
+    # the ceremony app's, so port 3000 of the host is the `realm-origin`
+    # service's, which sends every other path here.
     depends_on:
       postgres:
         condition: service_healthy
@@ -602,11 +612,13 @@ services:
         # alone (see `networks:` below).
         ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.10
 
-  # The reference ceremony app (#571): the sign-in pages under /ui/ of a realm
-  # origin. In a deployment the reverse proxy sends /ui/* of every realm host
-  # to it and strips QAuth's cookies (deploy/reference/proxy); a request that
-  # still carries one gets a 400 page. Its pages answer here too, on port
-  # 3002, without the proxy's headers.
+  # The reference ceremony app (#571): every sign-in, consent and account
+  # ceremony page, under /ui/ of a realm origin. The auth server serves none of
+  # them. The `realm-origin` service sends /ui/* here, or the `proxy` service in
+  # a deployment, with QAuth's cookies stripped (deploy/reference/proxy); a
+  # request that still carries one gets a 400 page. Port 3002 is the app alone,
+  # without the proxy's headers: its forms post to the auth server on the
+  # page's own origin, so a page opened there cannot sign anyone in.
   ceremony-app:
     build:
       context: .
@@ -617,21 +629,23 @@ services:
       PORT: 3000
       HOST: 0.0.0.0
       # Where the pages read each step. The auth server answers a step read
-      # only on a realm's primary host, and `auth-server` is an endpoint host
-      # of the default realm here (DEFAULT_REALM_ENDPOINT_HOSTS), so with this
-      # default every read is refused with 421 and the page says sign-in is
-      # not available. A deployment sets the realm's public origin. No sign-in
-      # reaches this app in this file anyway: INTERACTION_UI_ENABLED is off.
-      INTERACTION_API_URL: ${CEREMONY_INTERACTION_API_URL:-http://auth-server:3000}
-      # The address of the reverse proxy in front of the app, whose
-      # X-Forwarded-* headers it believes. Single addresses only. By default
-      # the `proxy` service's fixed address (<prefix>.20, which no other
-      # container can take, see `networks:`), so the app sees each browser's
-      # own address and counts its step reads apart: trusting the proxy
-      # nobody runs changes nothing. Without it, every browser behind the
-      # proxy has the proxy's address and shares one step-read limit, which
-      # one client can spend for all.
-      CEREMONY_TRUST_PROXY: ${CEREMONY_TRUST_PROXY:-${QAUTH_NETWORK_PREFIX:-172.30.80}.20}
+      # only on a realm's primary host, which is `localhost` with the default
+      # JWT_ISSUER: the `realm-origin` service has a listener on the Compose
+      # network that passes the read on under that name (port 3001, not
+      # published). With another JWT_ISSUER, set
+      # CEREMONY_INTERACTION_API_URL to the realm's public origin; otherwise
+      # every read is refused with 421 and the page says sign-in is not
+      # available.
+      INTERACTION_API_URL: ${CEREMONY_INTERACTION_API_URL:-http://realm-origin:3001}
+      # The reverse proxies in front of the app, whose X-Forwarded-* headers it
+      # believes. Single addresses only. By default the fixed addresses of the
+      # `proxy` (<prefix>.20) and `realm-origin` (<prefix>.30) services, which
+      # no other container can take (see `networks:`), so the app sees each
+      # browser's own address and counts its step reads apart: trusting a
+      # proxy nobody runs changes nothing. Without it, every browser behind
+      # the proxy has the proxy's address and shares one step-read limit,
+      # which one client can spend for all.
+      CEREMONY_TRUST_PROXY: ${CEREMONY_TRUST_PROXY:-${QAUTH_NETWORK_PREFIX:-172.30.80}.20,${QAUTH_NETWORK_PREFIX:-172.30.80}.30}
       # A hosted bot challenge (#1021): the origin of the challenge host the
       # captcha step's page frames the provider from, a host of its own and
       # never a realm host; the proxy's site/bot-challenge.conf names the same.
@@ -657,7 +671,49 @@ services:
       start_period: 20s
       retries: 3
     networks:
-      - qauth-network
+      qauth-network:
+        # A fixed address, so the auth-server's CEREMONY_APP_PEERS can name it
+        # (see `networks:` below).
+        ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.40
+
+  # The realm origin on this machine, http://localhost:3000: what a browser, a
+  # client and a developer open. It runs the reference proxy's rules
+  # (deploy/reference/proxy), unchanged, over plain http (deploy/local), so
+  # /ui/* reaches the ceremony app and every other path the auth server, and
+  # sign-in works after `docker compose up` with nothing else set up.
+  #
+  # Not for a deployment: it serves no TLS and passes on every host. There the
+  # `proxy` service below, or your own proxy with the same rules, is the realm
+  # origin; take this one's port away (`ports: !reset []` in an override file).
+  realm-origin:
+    image: nginx:1.30-alpine
+    container_name: qauth-realm-origin
+    volumes:
+      - ./deploy/reference/proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/reference/proxy/qauth:/etc/nginx/qauth:ro
+      - ./deploy/local/default-server.conf:/etc/nginx/qauth/default-server.conf:ro
+      - ./deploy/reference/proxy/site/upstreams.conf:/etc/nginx/site/upstreams.conf:ro
+      - ./deploy/reference/proxy/site/bot-challenge.conf:/etc/nginx/site/bot-challenge.conf:ro
+      - ./deploy/local/realm-origin.conf:/etc/nginx/site/realms.conf:ro
+    # Bounded memory, and back up after a crash or an out-of-memory kill.
+    mem_limit: 128m
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    # nginx resolves the upstream names once, at start: when Compose recreates
+    # an upstream, which may get a new address, it restarts this service too.
+    depends_on:
+      auth-server:
+        condition: service_healthy
+        restart: true
+      ceremony-app:
+        condition: service_healthy
+        restart: true
+    networks:
+      qauth-network:
+        # A fixed address, which TRUST_PROXY and CEREMONY_TRUST_PROXY name (see
+        # `networks:` below).
+        ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.30
 
   # The reference reverse proxy (#575, deploy/reference/proxy): the realm
   # origin's front, which sends /ui/* to the ceremony app with QAuth's cookies
@@ -674,9 +730,11 @@ services:
   # - TRUST_PROXY in .env names this proxy's address beside the portal's:
   #   172.30.80.10,172.30.80.20 by default; the ceremony-app's
   #   CEREMONY_TRUST_PROXY names it already (172.30.80.20 by default);
-  # - the auth-server's and the ceremony-app's published ports are taken away
+  # - CEREMONY_INTERACTION_API_URL in .env is the realm's public origin, which
+  #   the ceremony-app container must reach;
+  # - the realm-origin's and the ceremony-app's published ports are taken away
   #   (`ports: !reset []` in an override file), or a client reaches them
-  #   around every rule here.
+  #   around the TLS and the host rule here.
   # Then check it from outside: node scripts/check-proxy.mjs https://<realm host>.
   proxy:
     profiles: ['proxy']
@@ -822,9 +880,10 @@ networks:
   qauth-network:
     driver: bridge
     # A fixed /24, so the developer portal has a fixed address, <prefix>.10
-    # (172.30.80.10 by default): the value for the auth-server's TRUST_PROXY.
+    # (172.30.80.10 by default): a value for the auth-server's TRUST_PROXY. So
+    # have the proxy (.20), the realm origin (.30) and the ceremony app (.40).
     # Other containers get addresses from <prefix>.128/25, so none can take
-    # it. Never list the gateway, <prefix>.1, or the whole subnet: connections
+    # them. Never list the gateway, <prefix>.1, or the whole subnet: connections
     # from the host, and to the published ports, can arrive from the gateway.
     # If 172.30.80.0/24 overlaps a network on your host, set
     # QAUTH_NETWORK_PREFIX in `.env` to the first three octets of a free /24.

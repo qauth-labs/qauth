@@ -234,9 +234,6 @@ export default async function (fastify: FastifyInstance) {
     }
   );
 
-  // The link's own page is the ceremony app's, so its start exists while the
-  // hosted pages do (`INTERACTION_UI_ENABLED`), as the account page does.
-  if (env.INTERACTION_UI_ENABLED !== true) return;
   // The engines' mail registers a hook, so its tasks are made here.
   const ceremonies = accountCeremonies(fastify, createBackgroundTasks(fastify));
 
@@ -276,17 +273,14 @@ export default async function (fastify: FastifyInstance) {
       const session = await resolveBrowserSession(fastify, request, reply);
       if (session === null) {
         return reply.redirect(
-          await ceremonies.start(request, reply, {
-            intent: 'sign_in',
-            returnTo: WALLET_LINK_START_PATH,
-          }),
+          await ceremonies.start(request, reply, { returnTo: WALLET_LINK_START_PATH }),
           303
         );
       }
       const realm = requestRealm(request);
       const offered = (await resolveWalletLoginCapabilityIn(fastify, realm)) !== undefined;
       const started = await startAccountInteraction(request, reply, {
-        request: { intent: 'wallet', returnTo: '/ui/account' },
+        request: { intent: 'wallet' },
         // A realm that takes no wallet credential now says so on the same page.
         step: offered ? walletLinkStep() : walletResultStep('link', 'unavailable'),
         // The link is for this session: nobody signs in, and no answer after

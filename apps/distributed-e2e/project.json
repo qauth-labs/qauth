@@ -5,6 +5,26 @@
   "projectType": "application",
   "tags": ["scope:distributed-e2e", "type:testing"],
   "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "externalDependencies": ["vitest"]
+        },
+        {
+          "env": "CI"
+        },
+        "{workspaceRoot}/tsconfig.base.json",
+        "{workspaceRoot}/vitest.config.mts",
+        "{workspaceRoot}/deploy/reference/distributed/proxy/site/realms.conf",
+        "{workspaceRoot}/apps/auth-server/src/app/route-manifest.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/routes/**/*.ts"
+      ],
+      "metadata": {
+        "description": "The project's own unit tests, without Docker: its configuration and helpers, and that the deployment's proxy site sends every route of the web role to the web nodes. The proxy site and the auth server's route modules are inputs because that check reads them."
+      }
+    },
     "test-integration": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -14,7 +34,6 @@
         "{workspaceRoot}/deploy/reference/distributed/**/*",
         "{workspaceRoot}/deploy/reference/proxy/nginx.conf",
         "{workspaceRoot}/deploy/reference/proxy/qauth/**/*",
-        "{workspaceRoot}/deploy/reference/proxy/test/stub-upstream.mjs",
         "{workspaceRoot}/apps/auth-server/Dockerfile",
         "{workspaceRoot}/apps/auth-server/docker-entrypoint.sh",
         "{workspaceRoot}/apps/auth-server/src/main.ts",
@@ -24,11 +43,20 @@
         "{workspaceRoot}/apps/auth-server/src/config/**/*",
         "{workspaceRoot}/apps/auth-server/src/app/internal/**/*",
         "{workspaceRoot}/apps/auth-server/src/app/route-manifest.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/routes/interaction-*.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/routes/oauth/authorize.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/authorization-*.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/interaction*.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/leave-page.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/step-up.ts",
         "{workspaceRoot}/apps/auth-server/src/app/routes/ready.ts",
         "{workspaceRoot}/apps/auth-server/src/app/plugins/readiness.ts",
         "{workspaceRoot}/apps/auth-server/src/app/helpers/deployment-nodes.ts",
         "{workspaceRoot}/apps/auth-server/src/app/jobs/key-rotation.ts",
+        "{workspaceRoot}/apps/ceremony-app/**/*",
         "{workspaceRoot}/apps/migration-runner/**/*",
+        "{workspaceRoot}/libs/shared/interaction-client/src/**/*",
+        "{workspaceRoot}/libs/shared/interaction-contract/src/**/*",
         "{workspaceRoot}/libs/server/keys/src/**/*",
         "{workspaceRoot}/libs/server/config/src/**/*",
         "{workspaceRoot}/libs/fastify/plugins/signer/src/**/*",
@@ -37,6 +65,8 @@
         "{workspaceRoot}/libs/infra/db/src/lib/database-users/**/*",
         "{workspaceRoot}/libs/infra/db/drizzle/**/*",
         "!{workspaceRoot}/apps/auth-server/src/**/*.test.ts",
+        "!{workspaceRoot}/apps/ceremony-app/**/*.test.ts",
+        "!{workspaceRoot}/apps/ceremony-app/**/*.test.tsx",
         "!{workspaceRoot}/apps/migration-runner/**/*.test.ts",
         "!{workspaceRoot}/libs/**/*.test.ts"
       ],
@@ -46,7 +76,7 @@
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "Start the reference distributed deployment (deploy/reference/distributed, #543, ADR-019 Decisions 8 and 9) with Docker Compose, one deployment per suite, and check it end to end: sign-in at one web node and the session at the other, the code exchanged at api, tokens verified against every node's JWKS, byte-identical discovery and JWKS, each role's database grants and signer grants, the boot refusals, a signer outage, the proxy's rules, and a key rotation. Needs Docker with Compose 2.24 or later and openssl; builds both images from the checkout unless QAUTH_E2E_AUTH_SERVER_IMAGE and QAUTH_E2E_MIGRATION_RUNNER_IMAGE name them. CI's `integration` job runs it when a change reaches its inputs. See apps/distributed-e2e/README.md."
+        "description": "Start the reference distributed deployment (deploy/reference/distributed, #543, ADR-019 Decisions 8 and 9) with Docker Compose, one deployment per suite, and check it end to end: sign-in at one web node and the session at the other, the code exchanged at api, tokens verified against every node's JWKS, byte-identical discovery and JWKS, each role's database grants and signer grants, the boot refusals, a signer outage, the proxy's rules, a key rotation, and the authorization code flow through the proxy and the ceremony app (#709): sign-in, consent, step-up, an MCP client, a returning person, and the /ui/ path variants. Needs Docker with Compose 2.24 or later and openssl; builds the three images from the checkout unless QAUTH_E2E_AUTH_SERVER_IMAGE, QAUTH_E2E_CEREMONY_APP_IMAGE and QAUTH_E2E_MIGRATION_RUNNER_IMAGE name them. CI's `integration` job runs it when a change reaches its inputs. See apps/distributed-e2e/README.md."
       }
     }
   }

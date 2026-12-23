@@ -1,0 +1,19 @@
+{
+  "UpstreamLink.task": "Say whether you have an account",
+  "UpstreamLink.changes": "Signing in to your account links the provider to it, and we email you that it was linked. Creating a new account makes one that signs in with the provider. Cancelling changes nothing.",
+  "UpstreamLink.heading": "Is this your first time here?",
+  "UpstreamLink.headingExisting": "Link {provider} to your account",
+  "UpstreamLink.lead": "{provider} signed you in, but no account here is linked to that {provider} account yet.",
+  "UpstreamLink.leadExisting": "{provider} signed you in, but no account here is linked to that {provider} account yet, and it cannot start a new one.",
+  "UpstreamLink.existing": "I already have an account",
+  "UpstreamLink.existingHint": "Sign in to it next, and {provider} is linked to it.",
+  "UpstreamLink.create": "Create a new account",
+  "UpstreamLink.cancel": "Cancel",
+  "UpstreamLink.linking": "Sign in to your account here to link {provider} to it.",
+  "UpstreamLink.refused.heading": "The account was not linked",
+  "UpstreamLink.error.alreadyLinked": "This {provider} account is already linked to another account here. Sign in with {provider} to use that account.",
+  "UpstreamLink.error.providerLinked": "The account you signed in to already has another {provider} account linked. Unlink that one in your account settings first, then link this one.",
+  "UpstreamLink.error.accountUnavailable": "The account you signed in to cannot be linked right now.",
+  "UpstreamLink.refused.unchanged": "Nothing was changed.",
+  "UpstreamLink.refused.leave": "Go back"
+}

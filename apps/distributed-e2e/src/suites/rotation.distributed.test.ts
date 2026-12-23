@@ -131,7 +131,13 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
       // Before the rotation: a sign-in at web-1, and the tokens of its code.
       const jar = new CookieJar();
       const signInFrom = await databaseNow();
-      const first = await authorize({ web: deployment().node('web-1'), jar, client, account });
+      const first = await authorize({
+        web: deployment().node('web-1'),
+        proxy,
+        jar,
+        client,
+        account,
+      });
       const signInTo = await databaseNow();
       expect(first.signedIn).toBe(true);
       const before: Tokens = tokensOf(
@@ -161,7 +167,12 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
           (await retiredAll('token_signing', [oldKid])) &&
           (await retiredAll('cookie_hmac', cookieKids))
         ) {
-          const authorization = await authorize({ web: deployment().node('web-1'), jar, client });
+          const authorization = await authorize({
+            web: deployment().node('web-1'),
+            proxy,
+            jar,
+            client,
+          });
           const tokens = tokensOf(
             'an exchange after the switch',
             await exchangeCode(proxy, client, authorization)
@@ -210,6 +221,7 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
       for (const service of ['web-1', 'web-2'] as const) {
         const authorization = await authorize({
           web: deployment().node(service),
+          proxy,
           jar: browserBefore.clone(),
           client,
         });

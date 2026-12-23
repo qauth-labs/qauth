@@ -175,10 +175,10 @@ states:
       - guard: "header == 'invalid'"
         target: validation_error.authorization
         say: 'the header is missing or does not match ^Bearer .+$'
-        source: apps/auth-server/src/app/schemas/auth.ts:167
+        source: apps/auth-server/src/app/schemas/auth.ts:142
       - target: readingToken
         say: 'the header matches the schema'
-        source: apps/auth-server/src/app/schemas/auth.ts:164
+        source: apps/auth-server/src/app/schemas/auth.ts:139
 
   readingToken:
     title: Read the token from the header
@@ -434,7 +434,7 @@ states:
   validation_error.authorization:
     type: final
     title: Refuse a missing or malformed Authorization header
-    source: apps/auth-server/src/app/schemas/auth.ts:167
+    source: apps/auth-server/src/app/schemas/auth.ts:142
     response:
       status: 400
       body:

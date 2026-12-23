@@ -35,8 +35,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
 /**
  * ADMIN SIGN-IN NEEDS A PASSKEY (#623; ADR-019 Decision 7), end to end
- * against real Postgres and Redis, with INTERACTION_UI_ENABLED,
- * WEBAUTHN_ENABLED and DPOP_ENABLED on.
+ * against real Postgres and Redis, with WEBAUTHN_ENABLED and DPOP_ENABLED
+ * on.
  *
  * The admin console signs its admin in with the authorization-code flow and
  * PKCE, on the hosted pages; the passkey is a software authenticator
@@ -91,7 +91,6 @@ describe('admin sign-in with a passkey (#623, real containers)', () => {
     consoleKey = await clientAssertionKey();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
       REGISTRATION_RATE_LIMIT: '10000',
       WEBAUTHN_ENABLED: 'true',
       // An admin token is issued only with a DPoP proof (#520).

@@ -426,9 +426,8 @@ describe('GET /.well-known/openid-configuration', () => {
 });
 
 describe('prompt_values_supported follows whether the realm offers sign-up (#640)', () => {
-  /** The OpenID Provider metadata's `prompt_values_supported`, for a realm and a deployment. */
-  async function promptValues(allowSignUp: boolean, interactionUi: boolean) {
-    mockEnv['INTERACTION_UI_ENABLED'] = interactionUi;
+  /** The OpenID Provider metadata's `prompt_values_supported`, for a realm. */
+  async function promptValues(allowSignUp: boolean) {
     const app = await buildApp({ allowSignUp });
     try {
       const res = await app.inject({ method: 'GET', url: '/.well-known/openid-configuration' });
@@ -439,9 +438,9 @@ describe('prompt_values_supported follows whether the realm offers sign-up (#640
     }
   }
 
-  it('lists create while the realm allows sign-up and the Interaction API serves it', async () => {
+  it('lists create while the realm allows sign-up', async () => {
     // And `select_account`, which the Interaction API's account chooser serves (#657).
-    expect(await promptValues(true, true)).toEqual([
+    expect(await promptValues(true)).toEqual([
       'none',
       'login',
       'consent',
@@ -451,17 +450,10 @@ describe('prompt_values_supported follows whether the realm offers sign-up (#640
   });
 
   it('leaves create out while the realm does not allow sign-up', async () => {
-    expect(await promptValues(false, true)).toEqual(['none', 'login', 'consent', 'select_account']);
-  });
-
-  it('leaves create and select_account out while the Interaction API is off, whatever the realm allows', async () => {
-    // The server-rendered pages lead `select_account` to the sign-in page: no
-    // account chooser is served (#657).
-    expect(await promptValues(true, false)).toEqual(['none', 'login', 'consent']);
+    expect(await promptValues(false)).toEqual(['none', 'login', 'consent', 'select_account']);
   });
 
   it('is an OpenID Provider member: the RFC 8414 document does not carry it', async () => {
-    mockEnv['INTERACTION_UI_ENABLED'] = true;
     const app = await buildApp({ allowSignUp: true });
     try {
       const res = await app.inject({

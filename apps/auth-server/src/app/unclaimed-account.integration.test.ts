@@ -28,13 +28,12 @@ import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 
 /**
  * THE END OF AN UNCLAIMED ACCOUNT AT THE FIRST MAILBOX PROOF (#641; ADR-017
- * Decision 8, PRO-17), end to end against real Postgres and Redis, with
- * INTERACTION_UI_ENABLED on.
+ * Decision 8, PRO-17), end to end against real Postgres and Redis.
  *
  * An unclaimed account is one its password created and whose address nobody
  * proved: `/auth/register` leaves one until its owner follows the mailed
  * link. Whoever proves the address's mailbox first, in a registration or a
- * reset on the hosted pages, ends it and registers the address anew: the
+ * reset in the browser, ends it and registers the address anew: the
  * account is ended once their new password passes, just before the new one
  * is written, so whoever leaves before it loses nothing.
  *
@@ -48,8 +47,9 @@ import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
  * - A back-channel logout for the old `sub` is queued for each app with a
  *   session.
  * - A wallet-created account is never ended this way.
- * - Passkey and TOTP enrolment refuse an unclaimed account: its account page
- *   is closed, where both start (the binding ports' unit tests refuse it too).
+ * - Passkey and TOTP enrolment refuse an unclaimed account: the binding
+ *   ports' unit tests, and the authenticator app's in
+ *   `account-totp-recovery-codes.integration.test.ts`.
  * - The new account is never linked to the old one.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
@@ -69,7 +69,6 @@ const CONSENT = stepUrn('consent');
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 /** A post from a page of the realm origin, as the ceremony page sends it. */
 const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
-const ACCOUNT_PAGE = '/ui/account';
 /** The new password: long and unusual, so the realm's policy takes it. */
 const NEW_PASSWORD_VALUE = 'Copper-Heron-Lattice-Orchard-81';
 const UNCLAIMED_ENDED = 'urn:qauth:event:user.unclaimed_ended:v1-rc.0';
@@ -95,7 +94,6 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
   let dockerUp = false;
   let realmId = '';
   let clientRowId = '';
-  let signCookie: ((session: { sid: string; realmId: string }) => Promise<string>) | undefined;
   /** The engine mails, by address, in order. */
   const mails = new Map<string, SentMail[]>();
 
@@ -105,15 +103,9 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
-      INTERACTION_UI_ENABLED: 'true',
       REGISTRATION_RATE_LIMIT: '10000',
     });
-    // Imported after the boot, as the harness imports the app: the module
-    // reads the environment the boot sets, and shares the app's instances.
-    const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
-    const app = booted.app;
-    signCookie = async (session) =>
-      `${SESSION_COOKIE_NAME}=${await signSessionCookie(app, session)}`;
+    const { app } = booted;
     const { emailService } = app;
     const original = emailService.sendEngineMail.bind(emailService);
     emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
@@ -291,7 +283,7 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     return { sid: session.sid, notified, silent, owned };
   }
 
-  // ── The hosted pages ──────────────────────────────────────────────────
+  // ── The ceremony ─────────────────────────────────────────────────────
 
   async function authorize(
     jar: CookieJar,
@@ -582,57 +574,5 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
       )
     ).toHaveLength(1);
     expect(await endEvents()).toEqual([]);
-  });
-
-  it('closes the account page, and the passkey and TOTP enrolments it starts, to an unclaimed account', async () => {
-    if (signCookie === undefined) throw new Error('server not booted');
-    const email = `page-${randomUUID()}@example.test`;
-    const userId = await unclaimedAccount(email);
-    const session = await server().sessionService.create({
-      realmId,
-      userId,
-      authTime: Date.now() - 1_000,
-      amr: ['pwd'],
-      ipAddress: '192.0.2.10',
-      userAgent: 'agent',
-    });
-    const cookie = await signCookie({ sid: session.sid, realmId });
-
-    const page = await server().inject({
-      method: 'GET',
-      url: ACCOUNT_PAGE,
-      headers: { cookie },
-    });
-    expect(page.statusCode, page.body).toBe(403);
-    expect(page.body).toContain('Confirm your email address');
-    for (const path of ['/passkeys/add', '/totp/setup']) {
-      const posted = await server().inject({
-        method: 'POST',
-        url: `${ACCOUNT_PAGE}${path}`,
-        headers: { ...FORM, ...SAME_ORIGIN, cookie },
-        payload: new URLSearchParams({ csrf: 'unused' }).toString(),
-      });
-      expect(posted.statusCode, `${path}: ${posted.body}`).toBe(403);
-      expect(posted.body).toContain('Confirm your email address');
-    }
-    expect(
-      await query(
-        "SELECT 1 FROM user_credentials WHERE user_id = $1 AND provider_type IN ('webauthn', 'totp')",
-        [userId]
-      )
-    ).toHaveLength(0);
-
-    // Once its address is proved, the page opens.
-    await query(
-      `UPDATE user_credentials SET credential_data = credential_data || '{"email_verified": true}'::jsonb
-        WHERE user_id = $1 AND provider_type = 'password'`,
-      [userId]
-    );
-    const opened = await server().inject({
-      method: 'GET',
-      url: ACCOUNT_PAGE,
-      headers: { cookie },
-    });
-    expect(opened.statusCode, opened.body).toBe(200);
   });
 });

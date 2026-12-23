@@ -13,6 +13,11 @@ operations:
   POST /oauth/end-session: { flow: [logout] }
   GET /oauth/end-session/status: { flow: [logout] }
   POST /auth/login: { flow: [sign-in-token] }
+  # The form behind the link in a verification mail: one request that no flow draws, as POST /auth/verify, its JSON twin.
+  POST /auth/verify/form:
+    {
+      exempt: 'the emailed verification link, a single request of the auth server that no flow draws',
+    }
   POST /oauth/device_authorization: { flow: [device-grant] }
   GET /device: { flow: [device-grant] }
   GET /device/status: { flow: [device-grant] }
@@ -20,36 +25,8 @@ operations:
   GET /auth/admin-enrolment/status: { flow: [admin-enrolment] }
   GET /approvals/{realmId}/{approvalId}: { flow: [approval] }
   GET /approvals/status: { flow: [approval] }
-  GET /ui/login: { flow: [sign-in-page] }
-  POST /ui/login: { flow: [sign-in-page] }
-  GET /ui/resume/{handle}: { flow: [sign-in-page] }
-  GET /ui/upstream/{type}: { flow: [upstream-sign-in] }
-  GET /ui/upstream/{type}/start: { flow: [upstream-sign-in, upstream-link] }
-  GET /ui/upstream-link/{interactionId}: { flow: [upstream-link] }
-  GET /ui/upstream-link-refused: { flow: [upstream-link] }
-  GET /ui/consent: { flow: [consent-page] }
-  POST /ui/consent: { flow: [consent-page] }
-  GET /ui/recovery-code/{interactionId}: { flow: [recovery-code, passkey-sign-up] }
-  GET /ui/recovery-codes/{interactionId}: { flow: [recovery-code] }
-  GET /ui/passkey/{interactionId}: { flow: [passkey] }
-  GET /ui/passkey-enrolment/{interactionId}: { flow: [passkey, passkey-sign-up, passkey-set-up] }
-  GET /ui/totp/{interactionId}: { flow: [totp] }
-  GET /ui/totp-setup/{interactionId}: { flow: [totp] }
-  GET /ui/account: { flow: [account-page] }
-  GET /ui/account/password: { flow: [account-page] }
-  POST /ui/account/password: { flow: [account-page-changes] }
-  POST /ui/account/reauthenticate: { flow: [account-page] }
-  POST /ui/account/passkeys/add: { flow: [account-page] }
-  POST /ui/account/passkeys/{passkeyId}/rename: { flow: [account-page-changes] }
-  POST /ui/account/passkeys/{passkeyId}/remove: { flow: [account-page-changes] }
-  POST /ui/account/totp/setup: { flow: [account-page] }
-  POST /ui/account/totp/remove: { flow: [account-page-changes] }
-  POST /ui/account/recovery-codes/regenerate: { flow: [account-page-changes] }
-  POST /ui/account/recovery-codes/confirm: { flow: [account-page-changes] }
-  POST /ui/account/sessions/{sessionId}/end: { flow: [account-page-changes] }
-  POST /ui/account/sessions/end-all: { flow: [account-page-changes] }
-  POST /ui/account/linked-accounts/link: { flow: [account-page] }
-  POST /ui/account/linked-accounts/{linkedAccountId}/unlink: { flow: [account-page-changes] }
+  GET /interaction/v1-rc.0/upstream/{type}/start: { flow: [upstream-sign-in, upstream-link] }
+  GET /interaction/v1-rc.0/account/status: { flow: [account-end] }
   GET /interaction/v1-rc.0/{interactionId}:
     {
       flow:
@@ -57,6 +34,7 @@ operations:
           consent,
           logout,
           upstream-link,
+          upstream-sign-in,
           approval,
           recovery-code,
           select-account,
@@ -81,6 +59,7 @@ operations:
           consent,
           logout,
           upstream-link,
+          upstream-sign-in,
           approval,
           recovery-code,
           select-account,

@@ -59,14 +59,12 @@ import {
 } from './interaction-outcomes';
 import {
   eventClientIdOf,
-  type InteractionRequest,
   type InteractionStep,
   keepsUpstreamAttributes,
   type KeptUpstreamAttribute,
   type UpstreamLink,
 } from './interaction-record';
 import { ladderEndUserIp } from './password-attempts';
-import { appendAuthorizeParams, normalizeInternalAuthorizeUrl } from './pending-authorization';
 import { realmRateLimitKey } from './realm-rate-limit';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
@@ -74,13 +72,7 @@ import { roundEnvironment } from './round-limits';
 import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import { finishHeldUpstreamLink, type UpstreamLinkRefusal } from './upstream-links';
-import {
-  sendUpstreamPage,
-  upstreamErrorPage,
-  upstreamLinkRefusedPage,
-  upstreamProviderErrorPage,
-  upstreamWaitingPage,
-} from './upstream-pages';
+import { sendUpstreamPage, upstreamErrorPage, upstreamWaitingPage } from './upstream-pages';
 import type { RealmUpstreamProviderOf, UpstreamProviderCatalog } from './upstream-providers';
 import { emitUserEvent } from './user-events';
 
@@ -91,7 +83,7 @@ import { emitUserEvent } from './user-events';
  *
  * 1. Start. The `upstream` step is answered (the Interaction API), or the
  *    authorization request routes to a provider (`qauth_upstream`, through
- *    `GET /ui/upstream/<type>/start`). The engine records which provider may
+ *    `GET /interaction/v1-rc.0/upstream/<type>/start`). The engine records which provider may
  *    complete the step; {@link upstreamStarter} calls the provider's `start()`
  *    and keeps what it answers (`state`, `nonce`, the PKCE verifier) in
  *    Redis, keyed by the binding the provider sends back, bound to the
@@ -105,13 +97,12 @@ import { emitUserEvent } from './user-events';
  * 3. The account, by `(realm, provider type, sub)` alone, never by an
  *    attribute: a known credential signs its user in when the ID token's
  *    `iss` is the one it was created under. An unknown one (#670, ADR-020
- *    §3), in an interaction, is the `upstream_link` step: the person chooses
+ *    §3) is the `upstream_link` step: the person chooses
  *    a new account, which creates a user, the credential and the provider's
  *    claims as attributes (`source` the provider type) in one transaction
  *    when the realm allows sign-up, or the existing account they sign in to
  *    next, which the identity joins once that sign-in finishes
- *    (`helpers/upstream-links.ts`). On the pages, which show no such step,
- *    it creates the account at once. The account counts as verified unless
+ *    (`helpers/upstream-links.ts`). The account counts as verified unless
  *    the provider's verified switch is off; the `email` attribute is verified
  *    only when the provider said so and the switch is on. An authorization
  *    request that asks to link (`qauth_link`) goes straight to the sign-in
@@ -138,9 +129,6 @@ import { emitUserEvent } from './user-events';
  *   another browser) goes to the realm's error page (`ceremonyApp.errorPage`)
  *   with `code` and `trace_id`, or, where the realm names none, shows the
  *   auth server's own error page with the request's trace id.
- * - The pages keep their own: a cancel or an error at the provider shows the
- *   provider-error page, anything else the error page, each with the way
- *   back to the first step.
  */
 
 /** How long a started provider waits for its callback, in seconds. */
@@ -148,21 +136,6 @@ export const UPSTREAM_SIGN_IN_TTL_SECONDS = 10 * 60;
 
 /** The Redis key prefix of a pending upstream sign-in. */
 const PENDING_KEY_PREFIX = 'upstream-sign-in:';
-
-/** The longest way back a pending sign-in keeps: an authorize URL the stash would park. */
-const MAX_WAY_BACK_LENGTH = 16 * 1024;
-
-/**
- * Where the sign-in goes on once the provider proved the account:
- *
- * - `interaction`: the Interaction API's ceremony page, which shows any
- *   further step, and the authorization request finishes as an
- *   interaction's does.
- * - `pages`: the server-rendered pages (`INTERACTION_UI_ENABLED` off). The
- *   sign-in completes here or fails closed, since no page shows a further
- *   step; the authorization request starts again under the new session.
- */
-export type UpstreamSignInMode = 'interaction' | 'pages';
 
 const pendingSchema = z.strictObject({
   v: z.literal(1),
@@ -173,8 +146,6 @@ const pendingSchema = z.strictObject({
   interactionId: z.string().min(1).max(64),
   revision: z.int().min(0),
   flowBinding: z.string().min(1).max(128),
-  mode: z.enum(['interaction', 'pages']),
-  wayBack: z.string().min(1).max(MAX_WAY_BACK_LENGTH),
 });
 
 /** A started upstream sign-in, until its callback takes it. */
@@ -208,28 +179,16 @@ async function readPending(
   return checked.data;
 }
 
-/** The way back of an authorization request: the request itself, at the authorization endpoint. */
-export function authorizeUrlOf(request: InteractionRequest): string {
-  const search = new URLSearchParams();
-  appendAuthorizeParams(search, request as Record<string, unknown>);
-  const url = normalizeInternalAuthorizeUrl(`/oauth/authorize?${search.toString()}`);
-  if (url === null) throw new Error('an authorization request that is no authorize URL');
-  return url;
-}
-
 /** The ceremony page of the interaction `id`, on the realm's issuer. */
 export function ceremonyPageUrlOf(realm: RealmRow, id: string): string {
   return buildRealmUrl(realm, ceremonyPagePath(id));
 }
 
-/** Where a started sign-in comes back to, and how it goes on. */
+/** The interaction a started sign-in comes back to. */
 export interface UpstreamStartTarget {
   readonly interactionId: string;
   /** The interaction's revision once the round that starts the provider is written. */
   readonly revision: number;
-  readonly mode: UpstreamSignInMode;
-  /** The first sign-in step: the provider-error page's way back. */
-  readonly wayBack: string;
 }
 
 /** What a start answered the browser: where it goes, and the provider's button name. */
@@ -271,9 +230,6 @@ export function upstreamStarter(
       );
       return { kind: 'unavailable' };
     }
-    if (target.wayBack.length > MAX_WAY_BACK_LENGTH) {
-      throw new Error('a way back too long to keep');
-    }
     const record: PendingUpstreamSignIn = {
       v: 1,
       realmId: realm.id,
@@ -283,8 +239,6 @@ export function upstreamStarter(
       interactionId: target.interactionId,
       revision: target.revision,
       flowBinding: await interactionFlowBinding(request, target.interactionId),
-      mode: target.mode,
-      wayBack: target.wayBack,
     };
     await fastify.redis.set(
       pendingKey(realm.id, start.binding),
@@ -312,9 +266,10 @@ export function upstreamRoundContext(
     realm: { id: realmId },
     client: { id: engineClientIdOf(state) },
     ...ladderEndUserIp(request),
-    // An account page's round (#844), or one of a request that asks for a
-    // set-up (`qauth_action`, #1108): a fresh sign-in, and the factor it binds.
-    ...(state.purpose === 'account' ? accountRoundOf(state.request) : actionRoundOf(state.request)),
+    // An account interaction's round (#844) is a fresh sign-in; one of a
+    // request that asks for a set-up (`qauth_action`, #1108) is one too, and
+    // binds the factor.
+    ...(state.purpose === 'account' ? accountRoundOf() : actionRoundOf(state.request)),
     ...extra,
     audit: async (record) => {
       const event = signInAuditEvent(record);
@@ -369,19 +324,6 @@ export async function auditUpstreamLinkRefusal(
     'urn:qauth:event:user.upstream_link_failed:v1-rc.0',
     { provider, reason },
     { realmId: requestRealm(request).id, userId: userId ?? null, actor: 'user' }
-  );
-}
-
-/** The page of a refused link: why, in the person's terms, and nothing sent to the client. */
-export function sendUpstreamLinkRefusedPage(
-  reply: FastifyReply,
-  reason: UpstreamLinkRefusal,
-  providerName: string
-): FastifyReply {
-  return sendUpstreamPage(
-    reply,
-    upstreamLinkRefusedPage({ cspNonce: reply.cspNonce.style, reason, providerName }),
-    409
   );
 }
 
@@ -607,21 +549,16 @@ export async function lookUpAccount(
  * may: the realm allows sign-up, and an account the provider's verified
  * switch leaves unverified can be verified inline with an emailed code
  * before it signs in (the engine's rule 8, ADR-017 Decision 8), at the
- * address the provider gave. With no address, or on the pages, which show no
- * such step, it could never sign in.
+ * address the provider gave. With no address it could never sign in.
  */
 function newAccountRefusal(
   fastify: FastifyInstance,
   realm: RealmRow,
   provider: RealmUpstreamProviderOf,
-  attributes: readonly Pick<KeptUpstreamAttribute, 'attrKey'>[],
-  mode: UpstreamSignInMode
+  attributes: readonly Pick<KeptUpstreamAttribute, 'attrKey'>[]
 ): 'sign_up_disabled' | 'verification_unavailable' | null {
   if (!accountPoliciesOf(fastify, realm).allowSignUp) return 'sign_up_disabled';
-  if (
-    !provider.marksVerified &&
-    (mode === 'pages' || !attributes.some((attribute) => attribute.attrKey === 'email'))
-  ) {
+  if (!provider.marksVerified && !attributes.some((attribute) => attribute.attrKey === 'email')) {
     return 'verification_unavailable';
   }
   return null;
@@ -642,8 +579,7 @@ export async function resolveUpstreamAccount(
   realm: RealmRow,
   provider: RealmUpstreamProviderOf,
   subject: UpstreamSubject,
-  attributes: readonly KeptUpstreamAttribute[],
-  mode: UpstreamSignInMode
+  attributes: readonly KeptUpstreamAttribute[]
 ): Promise<ResolvedAccount> {
   const { repositories } = fastify;
   const type = provider.method.type;
@@ -652,7 +588,7 @@ export async function resolveUpstreamAccount(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const found = await lookUpAccount(fastify, request, realm, type, subject);
     if (found !== null) return found;
-    const refusal = newAccountRefusal(fastify, realm, provider, attributes, mode);
+    const refusal = newAccountRefusal(fastify, realm, provider, attributes);
     if (refusal !== null) return { kind: 'refused', reason: refusal };
     try {
       const userId = await fastify.db.transaction(async (tx) => {
@@ -799,8 +735,7 @@ export async function decideUpstreamLinkChoice(
       realm,
       provider,
       { externalSub: link.externalSub, iss: link.iss },
-      link.attributes,
-      'interaction'
+      link.attributes
     );
     if (account.kind === 'refused') {
       throw new UpstreamSignInRefusal(account.reason, false, account.userId);
@@ -845,6 +780,7 @@ async function backWithRefusal(
   provider: { readonly type: string; readonly entry: UpstreamProviderEntry | undefined },
   error: UpstreamProviderError
 ): Promise<FastifyReply> {
+  const ceremonyPage = ceremonyPageUrlOf(requestRealm(request), pending.interactionId);
   let result: InteractionAnswerResult;
   try {
     result = await answerInteraction(
@@ -865,21 +801,21 @@ async function backWithRefusal(
     );
   } catch (thrown) {
     if (thrown instanceof InteractionExpiredError) {
-      return endWithoutInteraction(fastify, request, reply, pending.wayBack);
+      return endWithoutInteraction(fastify, request, reply);
     }
     // A store that could not answer the round may not take this write
     // either: the auth server's own error page, with this request's trace id.
     if (error === 'service_unavailable') {
       request.log.warn({ err: thrown }, 'a refused upstream step could not be written');
-      return sendUpstreamErrorPage(request, reply, pending.wayBack);
+      return sendUpstreamErrorPage(request, reply, ceremonyPage);
     }
     throw thrown;
   }
   if (result.kind !== 'step') {
-    return endWithoutInteraction(fastify, request, reply, pending.wayBack);
+    return endWithoutInteraction(fastify, request, reply);
   }
   reply.header('Cache-Control', 'no-store');
-  return reply.redirect(ceremonyPageUrlOf(requestRealm(request), pending.interactionId), 303);
+  return reply.redirect(ceremonyPage, 303);
 }
 
 /**
@@ -887,17 +823,17 @@ async function backWithRefusal(
  * expired or ended, it moved on, or this browser is not the one that
  * started it. A realm that names its ceremony app's error page gets `303`
  * to it with `interaction_expired` and this request's trace id; any other
- * shows the auth server's own error page.
+ * shows the auth server's own error page, with no way back: the interaction's
+ * page would only say that it ended.
  */
 function endWithoutInteraction(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  reply: FastifyReply,
-  wayBack?: string
+  reply: FastifyReply
 ): FastifyReply {
   const page = ceremonyErrorPageOf(fastify, requestRealm(request));
   if (page !== null) return sendToCeremonyErrorPage(request, reply, page, 'interaction_expired');
-  return sendUpstreamErrorPage(request, reply, wayBack);
+  return sendUpstreamErrorPage(request, reply);
 }
 
 /** What the callback host needs beyond the server. */
@@ -981,7 +917,7 @@ export function upstreamRouteHost(
      * request's id, the `trace_id` the person is shown (#1106). An
      * interaction still live goes back to its ceremony page, its `upstream`
      * step refused with `code`, or with the one `reason` maps to; a callback
-     * with no interaction left gets the error page. The pages keep their own.
+     * with no interaction left gets the error page.
      */
     const refuse = async (
       reason: string,
@@ -996,24 +932,9 @@ export function upstreamRouteHost(
         'upstream sign-in refused'
       );
       if (options.audited !== true) await auditUpstreamRefusal(request, reason, options.userId);
-      if (pending?.mode === 'pages') {
-        // The person cancelled or declined at the provider, or it answered
-        // an error: the provider-error page. Anything else: the error page.
-        if (reason === 'declined' || reason === 'provider_error') {
-          return sendUpstreamPage(
-            reply,
-            upstreamProviderErrorPage({
-              cspNonce: reply.cspNonce.style,
-              providerName: provider?.entry.name ?? 'Your sign-in provider',
-              wayBack: pending.wayBack,
-            })
-          );
-        }
-        return sendUpstreamErrorPage(request, reply, pending.wayBack);
-      }
       const code = options.code ?? upstreamRefusalCodeOf(reason);
       if (pending === undefined || code === null) {
-        return endWithoutInteraction(fastify, request, reply, pending?.wayBack);
+        return endWithoutInteraction(fastify, request, reply);
       }
       return backWithRefusal(
         fastify,
@@ -1063,7 +984,7 @@ export function upstreamRouteHost(
     // it is: a new account only once the turn is this callback's.
     const known = await lookUpAccount(fastify, request, realm, type, subject);
     if (known?.kind === 'refused') return refuse(known.reason, { userId: known.userId });
-    let account: ResolvedAccount | null = known;
+    const account: ResolvedAccount | null = known;
 
     const engines = parts.engines();
     const engine = engines.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
@@ -1077,11 +998,6 @@ export function upstreamRouteHost(
           if (state.purpose !== 'authorization' && state.purpose !== 'account') {
             throw new UpstreamSignInRefusal('transaction_mismatch');
           }
-          // An account page's sign-in (#844) runs as an interaction only: the
-          // pages' way registers an identity no account holds.
-          if (state.purpose === 'account' && pending.mode !== 'interaction') {
-            throw new UpstreamSignInRefusal('transaction_mismatch');
-          }
           const environment = await roundEnvironment(fastify, realm, engineClientIdOf(state));
           const link = state.upstreamLink;
           if (link?.state === 'signing_in') {
@@ -1092,18 +1008,14 @@ export function upstreamRouteHost(
             // to link kept in the record. It never creates an account and
             // never links anything else: an identity no account holds signs
             // in to nothing. The provider being linked was never offered.
-            if (link.provider === type || pending.mode !== 'interaction') {
+            if (link.provider === type) {
               throw new UpstreamSignInRefusal('transaction_mismatch');
             }
             if (account === null) throw new UpstreamSignInRefusal('unknown_identity');
           } else if (link !== undefined) {
             // A link the request asked for (`qauth_link`, #670): only the
             // provider it named, only before the provider proved anyone.
-            if (
-              link.state !== 'requested' ||
-              link.provider !== type ||
-              pending.mode !== 'interaction'
-            ) {
+            if (link.state !== 'requested' || link.provider !== type) {
               throw new UpstreamSignInRefusal('transaction_mismatch');
             }
             if (account !== null) {
@@ -1136,16 +1048,16 @@ export function upstreamRouteHost(
               { provider: type, name: provider.entry.name, ...subject }
             );
           }
-          if (account === null && pending.mode === 'interaction') {
+          if (account === null) {
             // An identity no account holds (#670; ADR-020 §3): the person
             // chooses between a new account and the existing one they sign
             // in to next. Nothing is matched, by an email or anything else.
-            // An account page's sign-in (#844) never registers: it offers the
+            // An account interaction (#844) never registers: it offers the
             // existing account only; nor does a request's set-up (#1108).
             const create =
               state.purpose === 'authorization' &&
               !asksForSetUp(state.request) &&
-              newAccountRefusal(fastify, realm, provider, attributes, 'interaction') === null &&
+              newAccountRefusal(fastify, realm, provider, attributes) === null &&
               keepsUpstreamAttributes(attributes);
             return {
               kind: 'step',
@@ -1160,20 +1072,6 @@ export function upstreamRouteHost(
                 attributes: create ? attributes : [],
               },
             };
-          }
-          if (account === null) {
-            account = await resolveUpstreamAccount(
-              fastify,
-              request,
-              realm,
-              provider,
-              subject,
-              attributes,
-              pending.mode
-            );
-          }
-          if (account.kind === 'refused') {
-            throw new UpstreamSignInRefusal(account.reason, false, account.userId);
           }
           const address = await providerAddress(fastify, account.userId, type);
           const proof: UpstreamProof = {
@@ -1191,21 +1089,13 @@ export function upstreamRouteHost(
             upstreamRoundContext(request, state, {
               receivedAt,
               environment,
-              // The pages show no further step: the sign-in completes here,
-              // or fails closed (a passkey, a code to verify the address). A
-              // link's sign-in (#1080) goes on as its rounds do.
-              ...(pending.mode === 'pages'
-                ? { serves: ['upstream'] }
-                : link?.state === 'signing_in'
-                  ? linkSignInRound(engines, request, link.provider)
-                  : { sendCode: engines.sendCode(request) }),
+              // A link's sign-in (#1080) goes on as its rounds do.
+              ...(link?.state === 'signing_in'
+                ? linkSignInRound(engines, request, link.provider)
+                : { sendCode: engines.sendCode(request) }),
             })
           );
-          if (
-            round.kind === 'refused' &&
-            round.reason === 'transaction_ended' &&
-            pending.mode === 'interaction'
-          ) {
+          if (round.kind === 'refused' && round.reason === 'transaction_ended') {
             // The engine ended its transaction (it outlived its age, or the
             // provider proved another account than the one it named), and
             // audited the end: the sign-in starts again at its first round,
@@ -1262,8 +1152,8 @@ export function upstreamRouteHost(
         return reply.redirect(ceremonyPageUrlOf(realm, pending.interactionId), 303);
       case 'finished': {
         if (result.purpose === 'account') {
-          // A sign-in of the account page (#844) the provider proved: it is
-          // recorded there, and the browser goes back to the page.
+          // A sign-in of an account interaction (#844) the provider proved: it
+          // is recorded there, and the browser goes on.
           const location = await finishAccountInteraction(fastify, request, reply, result, {
             how: { method: 'upstream' },
             mailer: engines.mailer,
@@ -1296,12 +1186,8 @@ export function upstreamRouteHost(
           reply.header('Cache-Control', 'no-store');
           return reply.redirect(next, 303);
         }
-        // The pages start the authorization request again under the new
-        // session; an interaction finishes it as the Interaction API does.
-        const location =
-          pending.mode === 'pages'
-            ? pending.wayBack
-            : await finishAuthorization(fastify, request, reply, result);
+        // The request is decided again, as the Interaction API's finish does.
+        const location = await finishAuthorization(fastify, request, reply, result);
         reply.header('Cache-Control', 'no-store');
         return reply.redirect(location, 303);
       }

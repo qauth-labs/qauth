@@ -12,7 +12,8 @@ import {
 } from '../../fixtures/authorization';
 import { confidentialClient } from '../../fixtures/clients';
 import { Browser } from '../../helpers/browser';
-import { decodeEntities, formBody, type HtmlForm, readForms } from '../../helpers/html-form';
+import { decodeEntities } from '../../helpers/html-form';
+import { interactionIdOf, postAsPage, readStep, STEPS } from '../../helpers/interaction';
 import { call, operationUrl } from '../../helpers/operations';
 
 /**
@@ -30,9 +31,6 @@ const RETURN_URI = 'http://127.0.0.1:9/wire-suite/signed-out';
 
 /** The browser session cookie. */
 const SESSION_COOKIE = '__Host-qauth_session';
-
-/** The answer path of an Interaction API interaction, as the confirm form posts to it. */
-const ANSWER_ACTION = /^\/interaction\/v1-rc\.0\/[A-Za-z0-9_-]{43}\/answer$/;
 
 /** The end-session URL, for the cookie jar: both methods share it. */
 const END_SESSION_URL = operationUrl('GET /oauth/end-session');
@@ -125,7 +123,7 @@ async function expectStillSignedIn(session: SignedInBrowser): Promise<void> {
   expect(response.pages).toEqual([]);
 }
 
-/** The browser's next authorization request shows the sign-in page again. */
+/** The browser's next authorization request asks who the person is again. */
 async function expectSignedOut(session: SignedInBrowser): Promise<void> {
   const response = await authorizeAs(session, authorizationRequest());
   expect(response.pages).toContain('sign-in');
@@ -142,36 +140,33 @@ async function htmlPage(response: Response, status: number): Promise<string> {
   return text;
 }
 
-/** The confirm step's form on a page the end-session route drew. */
-function confirmForm(html: string): HtmlForm {
-  const form = readForms(html).find((one) => ANSWER_ACTION.test(one.action));
-  if (form === undefined) throw new Error(`the page has no confirm form: ${html.slice(0, 300)}`);
-  expect(form.method).toBe('POST');
-  expect(form.buttons.map(([, value]) => value).sort()).toEqual(['logout', 'logout_all', 'stay']);
-  return form;
+/** The interaction a logout started: 303 to its ceremony page, whose step is the confirm step. */
+async function confirmInteraction(response: Response): Promise<string> {
+  expect(response.status).toBe(303);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  const location = new URL(response.headers.get('location') ?? '', END_SESSION_URL);
+  expect(location.origin).toBe(END_SESSION_URL.origin);
+  const id = interactionIdOf(location);
+  if (id === undefined) throw new Error(`not a ceremony page: ${location.href}`);
+  expect((await readStep(baseUrl, id)).step).toBe(STEPS.logoutConfirm);
+  return id;
 }
 
-/** Press a button of the confirm form, as the browser posts it from the server's page. */
+/** Press a button of the confirm step's form, as the browser posts it from the ceremony page. */
 async function answerConfirm(
   session: SignedInBrowser,
-  form: HtmlForm,
+  id: string,
   decision: 'logout' | 'logout_all' | 'stay'
 ): Promise<Response> {
-  const url = new URL(form.action, END_SESSION_URL);
-  const cookie = session.browser.jar.headerFor(url);
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      origin: new URL(baseUrl).origin,
-      'sec-fetch-site': 'same-origin',
-      ...(cookie === undefined ? {} : { cookie }),
-    },
-    body: formBody(form, { press: decision }).toString(),
-    redirect: 'manual',
-  });
-  session.browser.jar.storeFrom(url, response);
-  return response;
+  const { step, csrf } = await readStep(baseUrl, id);
+  return postAsPage(
+    session.browser.jar,
+    baseUrl,
+    id,
+    'answer',
+    { type: step, csrf, decision },
+    'form'
+  );
 }
 
 /** What the status page says about `browser`. */
@@ -252,25 +247,22 @@ describe('[GET /oauth/end-session] OpenID Connect RP-Initiated Logout 1.0 — th
       state: 'wire-confirm-state',
     });
 
-    confirmForm(await htmlPage(response, 200));
+    await confirmInteraction(response);
     expectSessionCookieKept(response);
     await expectStillSignedIn(session);
   });
 
   it('ends the session once the person answers the confirm step with logout, and goes back with state (§3)', async () => {
     const session = await consentedBrowser();
-    const form = confirmForm(
-      await htmlPage(
-        await endSessionGet(session.browser, {
-          client_id: confidentialClient().id,
-          post_logout_redirect_uri: RETURN_URI,
-          state: 'wire-answer-state',
-        }),
-        200
-      )
+    const id = await confirmInteraction(
+      await endSessionGet(session.browser, {
+        client_id: confidentialClient().id,
+        post_logout_redirect_uri: RETURN_URI,
+        state: 'wire-answer-state',
+      })
     );
 
-    const answered = await answerConfirm(session, form, 'logout');
+    const answered = await answerConfirm(session, id, 'logout');
 
     await expectLeftTo(answered, 'wire-answer-state');
     expectSessionCookieCleared(answered, session);
@@ -279,18 +271,15 @@ describe('[GET /oauth/end-session] OpenID Connect RP-Initiated Logout 1.0 — th
 
   it('keeps the session when the person stays signed in, and still goes back with state (§3)', async () => {
     const session = await consentedBrowser();
-    const form = confirmForm(
-      await htmlPage(
-        await endSessionGet(session.browser, {
-          client_id: confidentialClient().id,
-          post_logout_redirect_uri: RETURN_URI,
-          state: 'wire-stay-state',
-        }),
-        200
-      )
+    const id = await confirmInteraction(
+      await endSessionGet(session.browser, {
+        client_id: confidentialClient().id,
+        post_logout_redirect_uri: RETURN_URI,
+        state: 'wire-stay-state',
+      })
     );
 
-    const answered = await answerConfirm(session, form, 'stay');
+    const answered = await answerConfirm(session, id, 'stay');
 
     await expectLeftTo(answered, 'wire-stay-state');
     expectSessionCookieKept(answered);

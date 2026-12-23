@@ -197,7 +197,6 @@ with becomes the one the browser acts as once a code is issued for it, or the
 consent page shows it: a request answered with an error leaves the browser
 as it was.
 
-With the Interaction API on (`INTERACTION_UI_ENABLED`),
 `prompt=select_account` shows the account chooser, even when the browser
 holds a single account. It lists the
 accounts this browser is signed in to, one or several; the person picks one,
@@ -207,10 +206,7 @@ beside each one ends that account's session in this browser alone, and the
 list comes back with the others. A browser with no account, or with none left,
 goes straight to the sign-in. The list needs JavaScript; without it the page
 offers "Use another account" alone. Discovery's `prompt_values_supported` lists
-`select_account` while the chooser is served. With the server-rendered pages,
-`prompt=select_account` leads to the sign-in page: the account the person
-signs in to there is the one the request goes on with. A ceremony app of your
-own must show the
+`select_account`. A ceremony app of your own must show the
 [`select_account` step](/reference/interaction-api/#select_account).
 
 #### Scopes of a registered resource
@@ -284,8 +280,7 @@ QAuth page, as is a second identity of the same provider; nothing reaches your
 `redirect_uri` then.
 
 The parameter is honoured only for a client the operator flagged first-party
-(ADR-017 Decision 2), while the Interaction API is on (`INTERACTION_UI_ENABLED`),
-and only for a provider the realm has on, hidden or not; otherwise it is
+(ADR-017 Decision 2), and only for a provider the realm has on, hidden or not; otherwise it is
 ignored. It takes precedence over `qauth_upstream`. At most 64 characters;
 QAuth-defined. The account API lists the linked accounts and unlinks one
 ([`/account/v1-rc.1/linked-accounts`](/integrate/api-reference/#get-accountv1-rc1linked-accounts)).
@@ -312,7 +307,7 @@ to learn whether one was added. The request is refused, by a redirect to your
 | ---------------------------------------------------------------------------------------- | --------------------- |
 | the request also carries `prompt=create` or `qauth_link`                                 | `invalid_request`     |
 | your client's `audience` does not list the account API (`urn:qauth:aud:account:v1-rc.1`) | `unauthorized_client` |
-| the Interaction API (`INTERACTION_UI_ENABLED`) or passkeys (`WEBAUTHN_ENABLED`) are off  | `invalid_request`     |
+| passkeys are off (`WEBAUTHN_ENABLED`)                                                    | `invalid_request`     |
 | `prompt=none`: a set-up always signs the person in                                       | `login_required`      |
 
 Only an operator gives a client the account API's audience. Any other value of
@@ -328,12 +323,12 @@ Discovery lists `create` in `prompt_values_supported` only while the realm
 allows sign-up. The request is refused, by a redirect to your `redirect_uri`
 with `state` and `iss`, when:
 
-| Cause                                                           | `error`               |
-| --------------------------------------------------------------- | --------------------- |
-| `scope` does not hold `openid`                                  | `invalid_request`     |
-| the realm does not allow sign-up, or the Interaction API is off | `invalid_request`     |
-| your client's `hosted_flows` do not name `register`             | `unauthorized_client` |
-| the request carries `max_age`: a registration signs nobody in   | `invalid_request`     |
+| Cause                                                         | `error`               |
+| ------------------------------------------------------------- | --------------------- |
+| `scope` does not hold `openid`                                | `invalid_request`     |
+| the realm does not allow sign-up                              | `invalid_request`     |
+| your client's `hosted_flows` do not name `register`           | `unauthorized_client` |
+| the request carries `max_age`: a registration signs nobody in | `invalid_request`     |
 
 A client that registered itself gets these errors on a QAuth page instead of a
 redirect, as it gets every error before a sign-in. Which clients may register,
@@ -366,8 +361,7 @@ register a new account, and its session stays as it was. `qauth_upstream` and
 
 #### Password reset
 
-With the Interaction API on (`INTERACTION_UI_ENABLED`), the password step of a
-sign-in offers a reset beside the password, to every client the realm serves.
+The password step of a sign-in offers a reset beside the password, to every client the realm serves.
 It asks for an 8-digit code mailed to the address, then for a new password that
 meets the realm's password policy. The screens are the same for every address:
 only an account with a password and a verified address gets the code, and so
@@ -378,9 +372,7 @@ reset goes on as the registration of a new address, with a new password, a new
 `sub` and no link to the old account, whether or not the realm allows sign-up
 ([#641](https://github.com/qauth-labs/qauth/issues/641)). An account that also
 holds a passkey or another
-authenticator must prove it before the new password; until those steps are
-served on these pages, such a reset ends as an expired interaction and changes
-nothing.
+authenticator must prove it before the new password.
 
 A reset ends everything the old password opened: every refresh token of the
 user is revoked, every authorization code not yet exchanged is invalidated,
@@ -421,9 +413,8 @@ apps: a **loopback** redirect may carry **any port**.
 QAuth flow: if there's no active session it shows the **login** page; then a
 **consent** screen for the requested scopes, naming each requested `resource`
 as the audience (skipped if a prior consent already covers those scopes for
-every requested `resource`). See [Hosted UI](/integrate/hosted-ui/) for what
-those screens look like and the pending-authorization mechanics behind the
-login bounce. On approval it redirects:
+every requested `resource`). See [Hosted UI](/integrate/hosted-ui/) for the
+screens and how the browser moves through them. On approval it redirects:
 
 ```
 http://localhost:5173/callback?code=AUTH_CODE&state=RANDOM_OPAQUE_VALUE
@@ -695,7 +686,7 @@ curl -s -X POST http://localhost:3000/oauth/token \
   tighter (#958): it ends no later than the browser session it came from even
   when the realm sets no `sso_max_lifespan`, and a refresh fails with
   `invalid_grant` and revokes the whole family once that session has ended
-  (signed out, ended on the account pages, replaced by a new sign-in of the
+  (signed out, ended in the account console, replaced by a new sign-in of the
   account in that browser, idle or past its end) or the client's first-party
   profile no longer holds; a silent `prompt=none` authorization then starts a
   new one. Its code gets no refresh token
@@ -777,8 +768,8 @@ and approves; the device polls the token endpoint until they have.
 
 > **The code entry needs a ceremony app.** The auth server runs it at
 > `{issuer}/device` through the Interaction API's `device_code` and
-> `device_confirm` steps, on the ceremony page `/ui/interaction/{id}`,
-> whatever `INTERACTION_UI_ENABLED` says. The bundled ceremony app has a
+> `device_confirm` steps, on the ceremony page `/ui/interaction/{id}`.
+> The bundled ceremony app has a
 > screen for both ([The device pages](/integrate/hosted-ui/#the-device-pages)),
 > and the reference proxy routes to it; a ceremony app of your own renders
 > the two steps itself.

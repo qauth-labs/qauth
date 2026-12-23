@@ -448,10 +448,10 @@ export function enforceAgentScopeCap(
  * Compute the reserved agent-mode scopes (`agent:readonly|admin|exec`) in a
  * raw, space-delimited scope string that a client may NOT hold (ADR-007 §2,
  * #184). A thin façade over {@link toAgentScopeContext} + the cap check so the
- * redirect-based issuance routes (`/oauth/authorize`, `/ui/consent`) enforce
- * the cap identically without each re-implementing the split + deny logic —
- * the consent route in particular MUST share this so the authorization_code
- * path is enforced where the code is actually minted, not only pre-consent.
+ * redirect-based issuance paths (`/oauth/authorize`, and the consent step that
+ * decides its request again) enforce the cap identically without each
+ * re-implementing the split + deny logic: the authorization_code path is
+ * enforced where the code is actually minted, not only pre-consent.
  *
  * Returns the offending scopes (empty ⇒ within policy). Does NOT throw —
  * these routes signal failure with an `invalid_scope` redirect, not an

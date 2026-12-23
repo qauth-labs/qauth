@@ -1,17 +1,18 @@
+import { FLOW_COOKIE_NAME } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  answerPasswordSignIn,
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
-  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
-  extractCsrfToken,
   generateJwtPem,
+  interactionIdOf,
   type PemKeyPair,
   registerPasswordAccount,
   resetE2eState,
@@ -25,8 +26,8 @@ import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-va
  * THE BROWSER COOKIES ARE SIGNED WITH THE REALM'S COOKIE KEY, AGAINST A REAL
  * POSTGRES AND REDIS (ADR-019 Decision 3 and Decision 9, issue #493).
  *
- * Each test boots the real auth-server and signs in through the real
- * `/ui/login` form. The session cookie is `<kid>.<payload>.<mac>`, signed with
+ * Each test boots the real auth-server and signs in at the real
+ * Interaction API. The session cookie is `<kid>.<payload>.<mac>`, signed with
  * the realm's active `cookie_hmac` key, which the signer hands the
  * browser-facing role: no process reads `SESSION_COOKIE_SECRET` to sign or
  * verify a cookie. The variable is read only by the key boot step, where a
@@ -141,25 +142,19 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     return active[0].kid;
   }
 
-  /** Sign in through `/ui/login` by hand: the login page's and the form post's responses. */
+  /** Sign in on the hosted pages by hand: the answer that started the sign-in, and the password's. */
   async function signInByHand(app: FastifyInstance) {
     const jar = new CookieJar();
-    const page = await app.inject({ method: 'GET', url: '/ui/login' });
-    jar.absorb(page.headers['set-cookie']);
-    const login = await app.inject({
-      method: 'POST',
-      url: '/ui/login',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        cookie: jar.header() as string,
-      },
-      payload: new URLSearchParams({
-        email: EMAIL,
-        password: E2E_PASSWORD,
-        csrf_token: extractCsrfToken(page.body),
-      }).toString(),
-    });
-    return { page, login };
+    const started = await app.inject({ method: 'GET', url: '/device' });
+    jar.absorb(started.headers['set-cookie']);
+    const signedIn = await answerPasswordSignIn(
+      app,
+      { jar, interactionId: interactionIdOf(started, 'the device page') },
+      EMAIL
+    );
+    expect(signedIn.statusCode, signedIn.body).toBe(200);
+    expect(signedIn.json()).toMatchObject({ result: 'redirect' });
+    return { started, signedIn };
   }
 
   /** `GET /consents`: 200 for a browser with a live session, 401 without one. */
@@ -175,21 +170,27 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     // SESSION_COOKIE_SECURE is on unless a development stack turns it off.
     const app = await bootFresh({ SESSION_COOKIE_SECURE: 'true' });
 
-    const { page, login } = await signInByHand(app);
+    const { started, signedIn } = await signInByHand(app);
 
-    expect(login.statusCode).toBe(302);
-    const header = setCookieFor(login.headers, SESSION_COOKIE);
+    const header = setCookieFor(signedIn.headers, SESSION_COOKIE);
     expect(SESSION_COOKIE.startsWith('__Host-')).toBe(true);
     expect(attributesOf(header)).toEqual(
       expect.arrayContaining(['Path=/', 'HttpOnly', 'SameSite=Lax', 'Secure'])
     );
     expect(header).not.toMatch(/;\s*Domain=/i);
-    // The login-CSRF cookie the page set carries the same attributes.
-    const csrfHeader = setCookieFor(page.headers, LOGIN_CSRF_COOKIE);
-    expect(attributesOf(csrfHeader)).toEqual(
-      expect.arrayContaining(['Path=/', 'HttpOnly', 'SameSite=Lax', 'Secure'])
-    );
-    expect(csrfHeader).not.toMatch(/;\s*Domain=/i);
+    // The flow cookie of the sign-in, and the login-CSRF cookie of the emailed
+    // verification link's page, carry the same attributes.
+    const page = await app.inject({ method: 'GET', url: `/auth/verify?token=${'a'.repeat(64)}` });
+    expect(page.statusCode).toBe(200);
+    for (const other of [
+      setCookieFor(started.headers, FLOW_COOKIE_NAME),
+      setCookieFor(page.headers, LOGIN_CSRF_COOKIE),
+    ]) {
+      expect(attributesOf(other)).toEqual(
+        expect.arrayContaining(['Path=/', 'HttpOnly', 'SameSite=Lax', 'Secure'])
+      );
+      expect(other).not.toMatch(/;\s*Domain=/i);
+    }
   }, 90_000);
 
   it("sets Max-Age to the time left until the session's absolute end", async () => {
@@ -200,11 +201,10 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     ]);
     app.realmHostCache.clear();
 
-    const { login } = await signInByHand(app);
+    const { signedIn } = await signInByHand(app);
     const answeredAt = Date.now();
 
-    expect(login.statusCode).toBe(302);
-    const header = setCookieFor(login.headers, SESSION_COOKIE);
+    const header = setCookieFor(signedIn.headers, SESSION_COOKIE);
     const maxAge = Number(/Max-Age=(\d+)/.exec(header)?.[1]);
     const { sid } = sessionCookieParts(header.split(';')[0].slice(`${SESSION_COOKIE}=`.length));
     const { rows } = await app.dbPool.query<{ expires_at: string }>(

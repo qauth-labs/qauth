@@ -64,7 +64,21 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
     name: 'ACCOUNT_CHOOSER_ENABLED',
     removedIn: '0.3.2',
     replacement:
-      'The account chooser is always served while INTERACTION_UI_ENABLED is on, and the bundled ceremony app shows it, so no switch turns it on; a ceremony app of your own must show the select_account step.',
+      'The account chooser is always served, and the bundled ceremony app shows it, so no switch turns it on; a ceremony app of your own must show the select_account step.',
+  },
+  {
+    // #709 (ADR-019 Decision 5): the interaction is the only path.
+    name: 'INTERACTION_UI_ENABLED',
+    removedIn: '0.3.2',
+    replacement:
+      'Every browser sign-in runs as an interaction on the ceremony page /ui/interaction/{id} now, and the auth server serves no page under /ui/, so no switch turns it on or off; a ceremony app must serve /ui/ on every realm host, as the bundled one behind the reference proxy does (operate/reverse-proxy.md).',
+  },
+  {
+    // #709: it only lifted the boot refusal of the switch above.
+    name: 'CEREMONY_APP_DEPLOYED',
+    removedIn: '0.3.2',
+    replacement:
+      'It acknowledged a ceremony app while INTERACTION_UI_ENABLED could turn one on; every browser sign-in needs one now (operate/reverse-proxy.md), and the auth server no longer asks.',
   },
 ]);
 

@@ -451,9 +451,9 @@ export function readCookie(request: FastifyRequest, name: string): string | unde
  * Resolve whether the session cookie's `Secure` attribute is set.
  *
  * ADR-008 §5 (#197) T3 relaxation seam, CLIENT-SCOPED. Secure cookies are a T3
- * control. The session cookie is GLOBAL — it is minted at `/ui/login`, which
- * carries NO `client_id` (only a `return_to`) — so there is no client whose
- * environment could safely relax it there. We therefore DEFAULT TO STRICT:
+ * control. The session cookie is GLOBAL — it is the browser's sign-in to the
+ * realm, not to a client — so there is no client whose environment could safely
+ * relax it there. We therefore DEFAULT TO STRICT:
  * `env.SESSION_COOKIE_SECURE` (true in production) governs the attribute, and a
  * caller may relax it ONLY by passing an explicit `secureOverride === false`
  * derived from a resolved `development`-profile policy on a surface that
@@ -608,16 +608,18 @@ export function csrfTokensEqual(a: string | undefined, b: string | undefined): b
 }
 
 /**
- * Cookie carrying the CSRF token for the PRE-authentication login form.
+ * Cookie carrying the CSRF token of the emailed verification link's form
+ * (`GET /auth/verify`, `POST /auth/verify/form`), the one form the auth server
+ * still draws for a browser that may hold no session.
  *
- * The login page has no session yet, so the consent screen's session-bound
- * double-submit pattern cannot be reused. Instead we use a SIGNED double-submit
+ * There is no session to bind a token to, so it is a SIGNED double-submit
  * cookie: this `__Host-`-prefixed cookie holds the HMAC-signed CSRF token, and
  * the form's hidden field holds the same raw token. On POST the server verifies
  * the cookie signature (so an attacker who cannot read the victim's cookie
  * cannot forge a matching pair) and timing-compares the cookie token against
- * the submitted one. This defends against login CSRF (forced login into an
- * attacker-controlled account) without any server-side state.
+ * the submitted one, without any server-side state. The cookie keeps the name
+ * of the sign-in form it was made for (#150), which the ceremony app replaced
+ * (#709); it goes with link verification (#644).
  */
 export const LOGIN_CSRF_COOKIE_NAME = '__Host-qauth_login_csrf';
 
@@ -640,16 +642,6 @@ export async function setLoginCsrfCookie(
   reply.header(
     'Set-Cookie',
     cookieHeader(LOGIN_CSRF_COOKIE_NAME, value, env.SESSION_COOKIE_TTL, env.SESSION_COOKIE_SECURE)
-  );
-}
-
-/**
- * Clear the login-CSRF cookie (burned after a successful login POST).
- */
-export function clearLoginCsrfCookie(reply: FastifyReply): void {
-  reply.header(
-    'Set-Cookie',
-    cookieHeader(LOGIN_CSRF_COOKIE_NAME, '', 0, env.SESSION_COOKIE_SECURE)
   );
 }
 
@@ -743,15 +735,8 @@ export async function setDeviceCookie(
  * same as bound: a handle can be MAILED. Without this cookie an attacker could
  * start a wallet-login flow, present their own credential, and hand the victim
  * the resulting URL — the victim's browser would then finish the flow and be
- * signed in as the ATTACKER. That is login CSRF, the same attack the login-CSRF
- * cookie above defends the password form against, and the same defence applies:
- * the binder is minted into a `__Host-` cookie on the POST that CREATES the flow
+ * signed in as the ATTACKER. That is login CSRF, so the binder is minted into a `__Host-` cookie on the POST that CREATES the flow
  * and compared against the copy stored with the flow record on every read.
- *
- * This is the deliberate opposite of the pending-authorization stash's "NOT
- * bound to the browser" choice (see `helpers/pending-authorization.ts`). That
- * record confers no privilege — resuming it still requires authenticating. This
- * one ENDS in a session cookie, so it must be bound.
  *
  * ## One cookie, several flows
  *

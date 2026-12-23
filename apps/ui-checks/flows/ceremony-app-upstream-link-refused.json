@@ -1,0 +1,15 @@
+{
+  "page": "ceremony-app/upstream-link",
+  "description": "A link that was refused, with JavaScript off (#1081): the page says why, and its one button ends the sign-in at the app.",
+  "steps": [
+    { "goto": "/ui/interaction/dXBzdHJlYW0tYWxyZWFkeS1saW5rZWQtLS0tLS0tLS0" },
+    {
+      "expect": {
+        "heading": "The account was not linked",
+        "text": "This Example Corp account is already linked to another account here."
+      }
+    },
+    { "submit": "Go back" },
+    { "expect": { "heading": "The example client was denied access" } }
+  ]
+}

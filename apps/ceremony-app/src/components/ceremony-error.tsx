@@ -11,38 +11,47 @@ import { CeremonyShell } from './ceremony-shell';
  * #1374, #622): a refused authorization request (`invalid-request`,
  * `client`), one over the rate limit (`too-many-requests`), a refused
  * sign-out, how a sign-out ended, how an approval ended or why its link was
- * refused, how an admin enrolment ended or that its link was refused, and how
- * a device's code entry ended (#661).
+ * refused, how an admin enrolment ended or that its link was refused, how a
+ * device's code entry ended (#661), and how an account ceremony no app started
+ * ended (#709).
  */
-export type CeremonyErrorKind =
-  | 'qauth-cookie'
-  | 'not-found'
-  | 'ended'
-  | 'rate-limited'
-  | 'unavailable'
-  | 'unknown-step'
-  | 'nothing-to-continue'
-  | 'invalid-request'
-  | 'client'
-  | 'too-many-requests'
-  | 'logout-refused'
-  | 'signed-out'
-  | 'signed-out-all'
-  | 'signed-out-one'
-  | 'signed-in'
-  | 'approval-approved'
-  | 'approval-denied'
-  | 'approval-cancelled'
-  | 'approval-refused'
-  | 'approval-sign-in'
-  | 'admin-enrolled'
-  | 'admin-enrolment-cancelled'
-  | 'admin-enrolment-refused'
-  | 'device-approved'
-  | 'device-denied'
-  | 'device-cancelled'
-  | 'device-expired'
-  | 'device-refused';
+export const CEREMONY_ERROR_KINDS = [
+  'qauth-cookie',
+  'not-found',
+  'ended',
+  'rate-limited',
+  'unavailable',
+  'unknown-step',
+  'nothing-to-continue',
+  'invalid-request',
+  'client',
+  'too-many-requests',
+  'logout-refused',
+  'signed-out',
+  'signed-out-all',
+  'signed-out-one',
+  'signed-in',
+  'approval-approved',
+  'approval-denied',
+  'approval-cancelled',
+  'approval-refused',
+  'approval-sign-in',
+  'admin-enrolled',
+  'admin-enrolment-cancelled',
+  'admin-enrolment-refused',
+  'device-approved',
+  'device-denied',
+  'device-cancelled',
+  'device-expired',
+  'device-refused',
+  'account-signed-in',
+  'account-closed',
+  'account-cancelled',
+  'account-refused',
+] as const;
+
+/** One of {@link CEREMONY_ERROR_KINDS}. */
+export type CeremonyErrorKind = (typeof CEREMONY_ERROR_KINDS)[number];
 
 export interface ErrorText {
   readonly title: string;
@@ -258,6 +267,32 @@ export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: st
         title: t('ceremony.error.device-refused.title'),
         description: t('ceremony.error.device-refused.description'),
         action: t('ceremony.error.device-refused.action'),
+      };
+    // How an account ceremony no app started ended (#709). The auth server's own page for a realm
+    // that names no error page says the same (`answerAccountStatus`): keep the two in line.
+    case 'account-signed-in':
+      return {
+        title: t('ceremony.error.account-signed-in.title'),
+        description: t('ceremony.error.account-signed-in.description'),
+        action: t('ceremony.error.account-signed-in.action'),
+      };
+    case 'account-closed':
+      return {
+        title: t('ceremony.error.account-closed.title'),
+        description: t('ceremony.error.account-closed.description'),
+        action: t('ceremony.error.account-closed.action'),
+      };
+    case 'account-cancelled':
+      return {
+        title: t('ceremony.error.account-cancelled.title'),
+        description: t('ceremony.error.account-cancelled.description'),
+        action: t('ceremony.error.account-cancelled.action'),
+      };
+    case 'account-refused':
+      return {
+        title: t('ceremony.error.account-refused.title'),
+        description: t('ceremony.error.account-refused.description'),
+        action: t('ceremony.error.account-refused.action'),
       };
   }
 }

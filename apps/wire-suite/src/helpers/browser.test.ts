@@ -1,20 +1,29 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { Browser } from './browser';
+import { STEPS } from './interaction';
 import { type LoopbackServer, startLoopbackServer } from './loopback-server';
 
 /**
  * A loopback imitation of the server's browser flow: the authorization
- * endpoint sends a browser without a session to the sign-in page, the sign-in
- * POST checks its CSRF pair and the password, and the consent screen sends the
- * decision to the redirect URI. Consent is remembered per session when asked.
+ * endpoint sends a browser to an interaction's ceremony page, which this server
+ * does not have, and the Interaction API reads and takes the steps. An answer
+ * needs the flow cookie, the page's own origin and the step's CSRF value.
+ * Consent is an interaction of its own, remembered per session when asked.
  */
 const PASSWORD = 'right-password';
 const REDIRECT_URI = 'http://127.0.0.1:9/wire-suite/callback';
+const API = '/interaction/v1-rc.0/';
+const SIGN_IN_ID = 's'.repeat(43);
+const CONSENT_ID = 'c'.repeat(43);
+const OTHER_ID = 'o'.repeat(43);
 
 let server: LoopbackServer;
 const remembered = new Set<string>();
-let posts: { path: string; body: URLSearchParams }[] = [];
+let posts: Record<string, unknown>[] = [];
+let requested: string[] = [];
+/** The address the identifier step was answered with last. */
+let address = '';
 
 function cookieOf(header: string | undefined, name: string): string | undefined {
   return header
@@ -23,72 +32,92 @@ function cookieOf(header: string | undefined, name: string): string | undefined 
     ?.slice(name.length + 1);
 }
 
+function step(name: string, error?: string) {
+  return {
+    step: name,
+    csrf: `csrf-of-${name}`,
+    alternatives: [],
+    params: { [name]: {} },
+    ...(error === undefined ? {} : { error }),
+  };
+}
+
+const FIRST_STEP: Record<string, string> = {
+  [SIGN_IN_ID]: STEPS.identifier,
+  [CONSENT_ID]: STEPS.consent,
+  [OTHER_ID]: 'urn:qauth:ia:totp:v1-rc.0',
+};
+
 beforeAll(async () => {
   server = await startLoopbackServer((request, response, rawBody) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    requested.push(`${request.method} ${url.pathname}`);
     const session = cookieOf(request.headers.cookie, 'sid');
-    const page = (status: number, html: string, cookie?: string) => {
+    const json = (status: number, body: unknown, cookie?: string) => {
       response.writeHead(status, {
-        'content-type': 'text/html; charset=utf-8',
+        'content-type': 'application/json; charset=utf-8',
         ...(cookie ? { 'set-cookie': cookie } : {}),
       });
-      response.end(html);
+      response.end(JSON.stringify(body));
     };
     const redirect = (location: string, cookie?: string) => {
       response.writeHead(302, { location, ...(cookie ? { 'set-cookie': cookie } : {}) });
       response.end();
     };
-    const body = new URLSearchParams(rawBody);
-    if (request.method === 'POST') posts.push({ path: url.pathname, body });
+    const leave = (location: string, cookie?: string) =>
+      json(200, { result: 'redirect', location }, cookie);
 
-    switch (`${request.method} ${url.pathname}`) {
-      case 'GET /authorize':
-        if (!session) return redirect('/ui/login?return_to=%2Fresume%2Fh1');
-        if (remembered.has(session)) return redirect(`${REDIRECT_URI}?code=c2&state=s&iss=x`);
-        return redirect('/ui/consent?state=s');
-      case 'GET /ui/login':
-        return page(
-          200,
-          `<form method="post" action="/ui/login">
-             <input type="hidden" name="return_to" value="/resume/h1" />
-             <input type="hidden" name="csrf_token" value="t&amp;1" />
-             <input type="email" name="email" value="" />
-             <input type="password" name="password" />
-             <button type="submit">Sign in</button>
-           </form>`,
-          'csrf=t&1; Path=/; HttpOnly'
-        );
-      case 'POST /ui/login':
-        if (cookieOf(request.headers.cookie, 'csrf') !== body.get('csrf_token')) {
-          return page(403, '<p>csrf</p>');
+    if (url.pathname === '/authorize') {
+      if (url.searchParams.has('other')) return redirect(`/ui/interaction/${OTHER_ID}`);
+      if (!session) return redirect(`/ui/interaction/${SIGN_IN_ID}`, 'flow=f1; Path=/; HttpOnly');
+      if (remembered.has(session)) return redirect(`${REDIRECT_URI}?code=c2&state=s&iss=x`);
+      return redirect(`/ui/interaction/${CONSENT_ID}`);
+    }
+
+    const [id, operation] = url.pathname.startsWith(API)
+      ? url.pathname.slice(API.length).split('/')
+      : [];
+    const first = id === undefined ? undefined : FIRST_STEP[id];
+    if (first === undefined) return json(404, { code: 'not_found' });
+    if (request.method === 'GET') return json(200, step(first));
+
+    const origin = `http://${request.headers.host}`;
+    if (request.headers.origin !== origin || request.headers['sec-fetch-site'] !== 'same-origin') {
+      return json(403, { code: 'forbidden' });
+    }
+    if (operation !== 'answer' || cookieOf(request.headers.cookie, 'flow') !== 'f1') {
+      return json(410, { code: 'interaction_expired' });
+    }
+    const body = JSON.parse(rawBody) as Record<string, unknown>;
+    posts.push(body);
+    if (body['csrf'] !== `csrf-of-${String(body['type'])}`) return json(403, { code: 'forbidden' });
+
+    switch (body['type']) {
+      case STEPS.identifier:
+        address = String(body['login_hint']);
+        return json(200, { result: 'step', interaction: step(STEPS.password) });
+      case STEPS.password:
+        if (body['password'] !== PASSWORD) {
+          return json(200, {
+            result: 'step',
+            interaction: step(STEPS.password, 'invalid_credentials'),
+          });
         }
-        if (body.get('password') !== PASSWORD) {
-          return page(401, '<form method="post" action="/ui/login"></form>');
-        }
-        return redirect(body.get('return_to') ?? '/', `sid=${body.get('email')}; Path=/`);
-      case 'GET /resume/h1':
-        return redirect('/authorize?resumed=1');
-      case 'GET /ui/consent':
-        return page(
-          200,
-          `<form method="post" action="/ui/consent">
-             <input type="checkbox" name="allow_forever" value="1" checked />
-             <input type="hidden" name="state" value="s" />
-             <button type="submit" name="decision" value="deny">Deny</button>
-             <button type="submit" name="decision" value="allow">Allow</button>
-           </form>`
-        );
-      case 'POST /ui/consent':
-        if (!session) return page(401, 'no session');
-        if (body.get('decision') !== 'allow') {
-          return redirect(`${REDIRECT_URI}?error=access_denied&state=s&iss=x`);
-        }
-        if (body.get('allow_forever') === '1') remembered.add(session);
-        return redirect(`${REDIRECT_URI}?code=c1&state=${body.get('state')}&iss=x`);
+        // Signed in: the consent is a second interaction.
+        return leave(`${origin}/ui/interaction/${CONSENT_ID}`, `sid=${address}; Path=/`);
       default:
-        return page(404, 'not found');
+        if (body['decision'] !== 'allow') {
+          return leave(`${REDIRECT_URI}?error=access_denied&state=s&iss=x`);
+        }
+        if (body['remember'] === true && session) remembered.add(session);
+        return leave(`${REDIRECT_URI}?code=c1&state=s&iss=x`);
     }
   });
+});
+
+beforeEach(() => {
+  posts = [];
+  requested = [];
 });
 
 afterAll(async () => {
@@ -99,9 +128,8 @@ function authorizationUrl(): URL {
   return new URL('/authorize', server.url);
 }
 
-describe('a browser driving the sign-in page and the consent screen', () => {
-  it('signs in, allows, and stops at the redirect URI without requesting it', async () => {
-    posts = [];
+describe('a browser answering the sign-in and consent steps', () => {
+  it('signs in, allows, and stops at the redirect URI, requesting neither it nor a ceremony page', async () => {
     const browser = new Browser();
 
     const response = await browser.authorize(authorizationUrl(), REDIRECT_URI, {
@@ -109,21 +137,29 @@ describe('a browser driving the sign-in page and the consent screen', () => {
     });
 
     expect(response.pages).toEqual(['sign-in', 'consent']);
+    expect(response.steps.map((shown) => shown.step)).toEqual([
+      STEPS.identifier,
+      STEPS.password,
+      STEPS.consent,
+    ]);
     expect(response.params.get('code')).toBe('c1');
     expect(response.url.origin + response.url.pathname).toBe(REDIRECT_URI);
-    expect(posts.map((post) => post.path)).toEqual(['/ui/login', '/ui/consent']);
-    expect(Object.fromEntries(posts[0].body)).toEqual({
-      return_to: '/resume/h1',
-      csrf_token: 't&1',
-      email: 'a@example.com',
-      password: PASSWORD,
-    });
-    expect([...posts[1].body]).toEqual([
-      ['allow_forever', '1'],
-      ['state', 's'],
-      ['decision', 'allow'],
+    expect(posts).toEqual([
+      {
+        type: STEPS.identifier,
+        csrf: `csrf-of-${STEPS.identifier}`,
+        login_hint: 'a@example.com',
+      },
+      { type: STEPS.password, csrf: `csrf-of-${STEPS.password}`, password: PASSWORD },
+      {
+        type: STEPS.consent,
+        csrf: `csrf-of-${STEPS.consent}`,
+        decision: 'allow',
+        remember: true,
+      },
     ]);
-    expect(response.hops.at(-1)?.location).toContain('code=c1');
+    expect(requested.filter((line) => line.includes('/ui/'))).toEqual([]);
+    expect(response.hops.map((hop) => hop.status)).toEqual([302]);
   });
 
   it('goes straight to the redirect URI once the decision is remembered', async () => {
@@ -134,42 +170,54 @@ describe('a browser driving the sign-in page and the consent screen', () => {
     const again = await browser.authorize(authorizationUrl(), REDIRECT_URI, { credentials });
 
     expect(again.pages).toEqual([]);
+    expect(again.steps).toEqual([]);
     expect(again.params.get('code')).toBe('c2');
+    expect(again.hops.at(-1)?.location).toContain('code=c2');
   });
 
-  it('presses deny and unticks "Remember this decision" when told to', async () => {
-    posts = [];
+  it('denies and unticks "Remember this decision" when told to', async () => {
     const browser = new Browser();
-    const credentials = { email: 'c@example.com', password: PASSWORD };
 
     const denied = await browser.authorize(authorizationUrl(), REDIRECT_URI, {
-      credentials,
+      credentials: { email: 'c@example.com', password: PASSWORD },
       decision: 'deny',
       rememberConsent: false,
     });
 
     expect(denied.params.get('error')).toBe('access_denied');
-    expect(posts[1].body.get('decision')).toBe('deny');
-    expect(posts[1].body.has('allow_forever')).toBe(false);
+    expect(posts.at(-1)).toMatchObject({ decision: 'deny', remember: false });
   });
 
-  it('names the verified-account setting when the sign-in page comes back', async () => {
+  it('names the verified-account setting when the server asks for the password again', async () => {
     const browser = new Browser();
 
     await expect(
       browser.authorize(authorizationUrl(), REDIRECT_URI, {
         credentials: { email: 'd@example.com', password: 'wrong' },
       })
-    ).rejects.toThrow(/refused to sign in d@example\.com.*QAUTH_WIRE_MAIL_URL/s);
+    ).rejects.toThrow(
+      /refused to sign in d@example\.com.*QAUTH_WIRE_MAIL_URL.*invalid_credentials/s
+    );
   });
 
-  it('refuses a page that is neither a redirect nor one of the two forms', async () => {
+  it('refuses a step it has no answer for', async () => {
+    const browser = new Browser();
+
+    await expect(
+      browser.authorize(new URL('/authorize?other=1', server.url), REDIRECT_URI, {
+        credentials: { email: 'e@example.com', password: PASSWORD },
+      })
+    ).rejects.toThrow(/expected the identifier, password or consent step.*totp/s);
+    expect(posts).toEqual([]);
+  });
+
+  it('refuses an answer that is no redirect', async () => {
     const browser = new Browser();
 
     await expect(
       browser.authorize(new URL('/elsewhere', server.url), REDIRECT_URI, {
-        credentials: { email: 'e@example.com', password: PASSWORD },
+        credentials: { email: 'f@example.com', password: PASSWORD },
       })
-    ).rejects.toThrow(/expected a redirect, the sign-in page or the consent screen.*404/s);
+    ).rejects.toThrow(/expected a redirect to a ceremony page or to the redirect URI.*404/s);
   });
 });

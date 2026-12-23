@@ -68,8 +68,7 @@ export interface HardActionLog {
 export interface HardActionArmingSources {
   /**
    * Whether the owner's hosted password reset (#642) is on in the realm: the
-   * only way back from the disable. The auth server's is on while its hosted
-   * pages are (`INTERACTION_UI_ENABLED`).
+   * only way back from the disable. The auth server's always is.
    */
   readonly hostedReset: (realmId: string) => boolean | Promise<boolean>;
   /** The owner's notice, or `undefined` while the deployment has none (#637). */

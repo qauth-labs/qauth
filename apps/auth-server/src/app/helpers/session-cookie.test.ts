@@ -24,7 +24,6 @@ import { createFakeCookieSigner, type FakeCookieSigner } from '../../testing/coo
 import type { CookieSecretSource } from './cookie-keys';
 import {
   browserSessionsCookieHeader,
-  clearLoginCsrfCookie,
   clearSessionCookie,
   clearWalletFlowCookie,
   COOKIE_MAC_LABEL,
@@ -581,15 +580,6 @@ describe('login-CSRF cookie (#493)', () => {
     const [kid, , mac] = valueOf(cookies[0]).split('.');
 
     expect(await verifyLoginCsrfCookie(fastify, REALM_A, `${kid}.forged.${mac}`)).toBeNull();
-  });
-
-  it('clearLoginCsrfCookie emits Max-Age=0', () => {
-    const { reply, cookies } = captureReply();
-    clearLoginCsrfCookie(reply);
-
-    expect(cookies[0]).toBe(
-      `${LOGIN_CSRF_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
-    );
   });
 });
 

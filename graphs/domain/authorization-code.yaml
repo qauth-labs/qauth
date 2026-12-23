@@ -1,6 +1,6 @@
 # The hand-written overlay of AuthorizationCode, the authorization_codes table. The entity and its fields are generated
 # from the Drizzle schema (#563); an overlay only adds to them (#564). This one adds the internal actions
-# core.logout-token, core.consent-page and core.consent invoke. The token flow (#609) adds consume and the examples.
+# core.logout-token, core.authorization and core.consent invoke. The token flow (#609) adds consume and the examples.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -22,7 +22,7 @@ actions:
       - 'it waits for a redemption in flight, which holds its code row until the refresh token it mints is committed'
 
   AuthorizationCode.mint:
-    # internal: invoked by core.consent-page, core.consent and core.authorization (the consent skip of
+    # internal: invoked by core.consent and core.authorization (the consent skip of
     # /oauth/authorize, and the finish of its interaction), with no route and no actor policy; mintAuthorizationCode is
     # the one place every code is minted (ADR-017 Decision 10)
     source: apps/auth-server/src/app/helpers/authorization-code.ts:202
@@ -52,7 +52,7 @@ actions:
         redirectUri: { type: string } # the redirect_uri of the request, as sent
         codeChallenge: { type: string, pattern: '^[A-Za-z0-9._~-]{43,128}$' } # RFC 7636 §4.2
         codeChallengeMethod: { const: S256 }
-        scopes: { type: array, items: { type: string } } # the scopes the consent page showed
+        scopes: { type: array, items: { type: string } } # the scopes the consent step showed
         resource: { type: array, items: { type: string, format: uri } } # the resources it named
         nonce: { type: [string, 'null'] }
         state: { type: [string, 'null'] }
@@ -82,8 +82,8 @@ actions:
         note: >-
           Only the consent skip of /oauth/authorize refuses so. It reads the consent again FOR SHARE in the mint's
           transaction, before the mint, and a revocation that committed first leaves none that covers the request, so
-          no code is written; it answers consent_required, or the consent page.
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:746
+          no code is written; it answers consent_required, or the consent step.
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:745
     sideEffects:
       - >-
         a new AuthorizationCode, not used, with expiresAt AUTHORIZATION_CODE_TTL_MS (five minutes) after the mint, which

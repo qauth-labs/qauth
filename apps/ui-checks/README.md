@@ -85,7 +85,9 @@ Then it adds a `ui-checks` target like `libs/ui/project.json`'s, with its own na
 that opens the page in that state, so every check reaches it without a script. A state with a
 `locale` is the page asked for in that language: every check opens it in a browser set to that
 locale, which sends it as `Accept-Language`, and an app that has the locale installed shows the
-page in it. (A header set on the page alone loses to the browser's own locale.) The ceremony
+page in it. A state with a `status` is an error page the app serves as one, such as its `404`:
+the checks expect that status of it, and 2xx of every other page. (A header set on
+the page alone loses to the browser's own locale.) The ceremony
 app's pages are registered in its test locale `en-XA` too (accented and 30% longer, #574), so
 the phone, keyboard, accessibility and link checks show that their text comes from the catalog
 and still fits 320 and 360 px. Such a state has no visual baseline: its text is machine-made. delurio's state
@@ -110,7 +112,8 @@ may (`requiresJsFor`: `passkey`, `wallet` or `bot-challenge`):
 The `no-js` suite opens every other ceremony page and state with JavaScript off, in a context of
 its own (the `noJs` fixture of [`src/no-js.ts`](./src/no-js.ts)), and fails it when:
 
-- it answers anything but 2xx (a page a form's answer leads to included), lands on another
+- it answers anything but 2xx, or the `status` its state names (a page a form's answer leads to
+  included), lands on another
   origin (a redirect, a refresh), or shows no visible `<h1>` (a page a script draws, or one it
   hides until a script shows it, shows nothing);
 - a form has no `action`, or posts anywhere but an operation of the Interaction API that takes a

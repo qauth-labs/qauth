@@ -1,11 +1,13 @@
 import { CookieJar } from './cookie-jar';
-import { findForm, formBody } from './html-form';
-import { followRedirects, type FollowResult, type Hop } from './redirects';
+import { answerStep, interactionIdOf, readStep, STEPS, type StepView } from './interaction';
+import { followRedirects, type Hop } from './redirects';
 
 /**
- * One browser: a cookie jar and the redirects it follows, driving the server's
- * sign-in page (`/ui/login`) and consent screen (`/ui/consent`) the way a
- * person does, until the server sends it to the client's redirect URI.
+ * One browser: a cookie jar and the redirects it follows. Where the server
+ * sends it to a ceremony page (`/ui/interaction/<id>`), it acts as that page
+ * and the person before it: it reads the step from the Interaction API and
+ * answers it, until the server sends it to the client's redirect URI. No page
+ * is requested, for the suite's target may have no ceremony app before it.
  */
 
 /** The account a browser signs in with. */
@@ -14,7 +16,7 @@ export interface BrowserCredentials {
   readonly password: string;
 }
 
-/** A page the browser was shown on the way to the redirect URI. */
+/** What the person was asked on the way to the redirect URI: to sign in (identifier, then password), or to consent. */
 export type Page = 'sign-in' | 'consent';
 
 export interface AuthorizationResponse {
@@ -22,28 +24,25 @@ export interface AuthorizationResponse {
   readonly url: URL;
   /** Its query: `code`, `state`, `iss`, or `error`, `error_description`, `state`, `iss`. */
   readonly params: URLSearchParams;
-  /** The pages the browser was shown, in order. */
+  /** What the person was asked, in order. */
   readonly pages: readonly Page[];
-  /** The HTML of each page, in the order of {@link pages}. */
-  readonly pageHtml: readonly string[];
-  /** Every response on the way, in order. */
+  /** Every step the person was shown, in order, as the API described it. */
+  readonly steps: readonly StepView[];
+  /** Every redirect on the way, in order; the API's own requests are not among them. */
   readonly hops: readonly Hop[];
 }
 
 export interface AuthorizeOptions {
   /** The account to sign in with, should the server ask. */
   readonly credentials: BrowserCredentials;
-  /** The button pressed on the consent screen. Default `allow`. */
+  /** The answer to the consent step. Default `allow`. */
   readonly decision?: 'allow' | 'deny';
-  /** Whether "Remember this decision" stays ticked. Default true, as the page renders it. */
+  /** Whether "Remember this decision" is ticked. Default true, as the step says it starts. */
   readonly rememberConsent?: boolean;
 }
 
-const LOGIN_ACTION = '/ui/login';
-const CONSENT_ACTION = '/ui/consent';
-
-/** The most pages one authorization may show: sign-in, then consent. */
-const MAX_PAGES = 3;
+/** The most steps one authorization may show: identifier, password, consent. */
+const MAX_STEPS = 3;
 
 /** Whether `url` is the redirect URI, whatever query the server added. */
 function isRedirectTarget(url: URL, redirectUri: URL): boolean {
@@ -55,13 +54,13 @@ export class Browser {
 
   /**
    * Open an authorization URL and act as the user until the server sends the
-   * browser to `redirectUri`: sign in with `credentials` when the server shows
-   * the sign-in page, and press `decision` when it shows the consent screen.
-   * The redirect URI itself is never requested.
+   * browser to `redirectUri`: sign in with `credentials` when the server asks
+   * who the user is, and answer `decision` when it asks for consent. The
+   * redirect URI itself is never requested.
    *
-   * @throws when the server answers with anything but a redirect, the sign-in
-   *   page or the consent screen, when it shows the sign-in page again after
-   *   the credentials were submitted, or after more than three pages
+   * @throws when the server answers with anything but a redirect, shows a step
+   *   of another kind, asks for the identifier or the password again after they
+   *   were given, or shows more than three steps
    */
   async authorize(
     authorizationUrl: URL,
@@ -69,66 +68,91 @@ export class Browser {
     options: AuthorizeOptions
   ): Promise<AuthorizationResponse> {
     const target = new URL(redirectUri);
-    const stopAt = (url: URL) => isRedirectTarget(url, target);
-    const pages: Page[] = [];
-    const pageHtml: string[] = [];
     const hops: Hop[] = [];
+    const pages: Page[] = [];
+    const steps: StepView[] = [];
 
-    let result: FollowResult = await followRedirects(this.jar, authorizationUrl, { stopAt });
+    let next = authorizationUrl;
     for (;;) {
-      hops.push(...result.hops);
-      if (result.stoppedAt) {
-        return {
-          url: result.stoppedAt,
-          params: result.stoppedAt.searchParams,
-          pages,
-          pageHtml,
-          hops,
-        };
-      }
-      const last = result.hops[result.hops.length - 1];
-      const html = await result.response.text();
-      const context = `${last.method} ${last.url} answered ${result.response.status}: ${html.slice(0, 300)}`;
-      if (pages.length >= MAX_PAGES) {
-        throw new Error(`more than ${MAX_PAGES} pages before the redirect URI — ${context}`);
+      if (isRedirectTarget(next, target)) {
+        return { url: next, params: next.searchParams, pages, steps, hops };
       }
 
-      const login = findForm(html, LOGIN_ACTION);
-      const consent = login ? undefined : findForm(html, CONSENT_ACTION);
-      let body: URLSearchParams;
-      let action: string;
-      if (login) {
-        if (pages.includes('sign-in')) {
-          throw new Error(
-            `the server refused to sign in ${options.credentials.email} and showed the sign-in ` +
-              `page again. If it requires verified accounts (REQUIRE_VERIFIED_ACCOUNT, on by ` +
-              `default), point QAUTH_WIRE_MAIL_URL at the mail sink it delivers to — ${context}`
-          );
-        }
-        pages.push('sign-in');
-        pageHtml.push(html);
-        body = formBody(login, {
-          set: { email: options.credentials.email, password: options.credentials.password },
-        });
-        action = login.action;
-      } else if (consent) {
-        pages.push('consent');
-        pageHtml.push(html);
-        body = formBody(consent, {
-          set: options.rememberConsent === false ? { allow_forever: null } : {},
-          press: options.decision ?? 'allow',
-        });
-        action = consent.action;
-      } else {
-        throw new Error(`expected a redirect, the sign-in page or the consent screen — ${context}`);
+      const id = next.origin === authorizationUrl.origin ? interactionIdOf(next) : undefined;
+      if (id !== undefined) {
+        next = await this.#answerInteraction(id, next.origin, options, pages, steps);
+        continue;
       }
 
-      result = await followRedirects(this.jar, new URL(action, last.url), {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: body.toString(),
-        stopAt,
+      const result = await followRedirects(this.jar, next, {
+        stopAt: (url) =>
+          isRedirectTarget(url, target) ||
+          (url.origin === authorizationUrl.origin && interactionIdOf(url) !== undefined),
       });
+      hops.push(...result.hops);
+      if (result.stoppedAt === undefined) {
+        const last = result.hops[result.hops.length - 1];
+        const text = await result.response.text();
+        throw new Error(
+          `expected a redirect to a ceremony page or to the redirect URI — ${last.method} ` +
+            `${last.url} answered ${result.response.status}: ${text.slice(0, 300)}`
+        );
+      }
+      next = result.stoppedAt;
+    }
+  }
+
+  /** Answer every step of one interaction, and return the URL its last answer leads to. */
+  async #answerInteraction(
+    id: string,
+    origin: string,
+    options: AuthorizeOptions,
+    pages: Page[],
+    steps: StepView[]
+  ): Promise<URL> {
+    let view = await readStep(origin, id);
+    for (;;) {
+      const context = `the step ${view.step}, error ${JSON.stringify(view.error ?? null)}`;
+      if (steps.some((shown) => shown.step === view.step)) {
+        if (view.step === STEPS.consent) {
+          throw new Error(`the server asked for consent a second time — ${context}`);
+        }
+        throw new Error(
+          `the server refused to sign in ${options.credentials.email} and asked again. If it ` +
+            `requires verified accounts (REQUIRE_VERIFIED_ACCOUNT, on by default), point ` +
+            `QAUTH_WIRE_MAIL_URL at the mail sink it delivers to — ${context}`
+        );
+      }
+      if (steps.length >= MAX_STEPS) {
+        throw new Error(`more than ${MAX_STEPS} steps before the redirect URI — ${context}`);
+      }
+      steps.push(view);
+
+      let fields: Record<string, unknown>;
+      switch (view.step) {
+        case STEPS.identifier:
+          pages.push('sign-in');
+          fields = { login_hint: options.credentials.email };
+          break;
+        case STEPS.password:
+          // With the identifier it is one sign-in; alone, the server knew who.
+          if (!pages.includes('sign-in')) pages.push('sign-in');
+          fields = { password: options.credentials.password };
+          break;
+        case STEPS.consent:
+          pages.push('consent');
+          fields = {
+            decision: options.decision ?? 'allow',
+            remember: options.rememberConsent ?? true,
+          };
+          break;
+        default:
+          throw new Error(`expected the identifier, password or consent step — ${context}`);
+      }
+
+      const answered = await answerStep(this.jar, origin, id, view, fields);
+      if (answered.result === 'redirect') return answered.location;
+      view = answered.interaction;
     }
   }
 }

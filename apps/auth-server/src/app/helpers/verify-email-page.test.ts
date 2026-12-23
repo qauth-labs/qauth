@@ -23,11 +23,11 @@ describe('verifyEmailPage', () => {
     expect(form).toContain('name="token" value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
   });
 
-  it('posts the form to /ui/verify, links the /ui stylesheet, and loads nothing from elsewhere', () => {
+  it('posts the form to /auth/verify/form, links the pages’ stylesheet, and loads nothing from elsewhere', () => {
     const page = verifyEmailPage({ kind: 'form', token: 'a'.repeat(64), csrfToken: 'csrf' });
 
-    expect(VERIFY_FORM_ACTION).toBe('/ui/verify');
-    expect(page).toContain('<form method="post" action="/ui/verify">');
+    expect(VERIFY_FORM_ACTION).toBe('/auth/verify/form');
+    expect(page).toContain('<form method="post" action="/auth/verify/form">');
     // The one file the page loads, from its own origin (#472): no inline style
     // or script, so it needs no CSP nonce.
     expect([...page.matchAll(/<link [^>]*>/g)].map(([tag]) => tag)).toEqual([

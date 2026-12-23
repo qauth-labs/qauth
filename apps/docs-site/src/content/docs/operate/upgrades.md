@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-17'
+lastVerified: '2026-12-22'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -1314,12 +1314,11 @@ source on.
 
 Once a realm checks, `POST /auth/register` refuses a password on the list.
 At sign-in the list is checked, and a new password asked for, only in the
-Interaction API: with `INTERACTION_UI_ENABLED` on, a user whose password is on
-the list is asked for a new one at their next sign-in, after a code mailed to
-their address (or their second factor). The legacy `/ui/login`, which
-`/oauth/authorize` still uses while the switch is off (the default), and
-`POST /auth/login` check neither the list nor a pending update until they move
-onto the sign-in engine ([#709](https://github.com/qauth-labs/qauth/issues/709)).
+Interaction API: a user whose password is on the list is asked for a new one at
+their next sign-in, after a code mailed to their address (or their second
+factor). `POST /auth/login` checks neither the list nor a pending update. Before
+0.3.2 a sign-in ran in the Interaction API only with `INTERACTION_UI_ENABLED`
+on ([below](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui)).
 
 Migration 0059 adds the `user_required_actions` table, which holds the
 `update_password` action the admin API and the account's "this wasn't me" will
@@ -1346,7 +1345,7 @@ sign-in through the Interaction API is refused as unavailable, with
 
 ### Password reset and the session epoch
 
-With `INTERACTION_UI_ENABLED` on, the Interaction API's password step offers
+The Interaction API's password step offers
 the owner's password reset
 ([#642](https://github.com/qauth-labs/qauth/issues/642)). Migration 0062 adds
 the `user_session_epochs` table: one row per user, written by the reset in the
@@ -1404,7 +1403,7 @@ The account API serves `GET /account/v1-rc.1/sign-in-methods` and
 `POST /account/v1-rc.1/password/change`
 ([#1107](https://github.com/qauth-labs/qauth/issues/1107)) on the `api` role.
 The read counts the account's unused recovery codes, and the change clears the
-account's `update_password` action, as the hosted account page's change does,
+account's `update_password` action, as the account API's change does,
 so the `api` role's database user gets two grants more. A deployment whose
 migration runner grants the roles' database users
 ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
@@ -1434,7 +1433,7 @@ again.
 The account API serves the passkeys of an account (list, read, rename and
 remove, [#1108](https://github.com/qauth-labs/qauth/issues/1108)) on the `api`
 role. A removal deletes the passkey's credential, and the removal of one still
-new also deletes the account's recovery codes, as the hosted account page's
+new also deletes the account's recovery codes, as the account API's
 removal does on `web`. Neither role's database user could delete a credential
 until now, so the hosted page's removals and the account API's upstream unlink
 failed under per-role database users too. A deployment whose migration runner
@@ -2849,11 +2848,9 @@ sees:
   `id_token_hint` issued to the client names, among the browser's accounts.
   `prompt=none` with several accounts signed in and no hint is answered
   `account_selection_required`, and a hint that names no signed-in account
-  `login_required`. `prompt=select_account` is accepted. With the
-  Interaction API on it shows the account chooser
+  `login_required`. `prompt=select_account` shows the account chooser
   ([#657](https://github.com/qauth-labs/qauth/issues/657)) and discovery
-  lists it; otherwise it leads to the sign-in and discovery does not list
-  it. In v0.3.1 the chooser also needed the switch `ACCOUNT_CHOOSER_ENABLED`,
+  lists it. In v0.3.1 the chooser also needed the switch `ACCOUNT_CHOOSER_ENABLED`,
   which is gone since
   ([below](#the-account-chooser-needs-no-switch-account_chooser_enabled-is-gone)).
 - **A sign-out ends only the sessions it names.** RP-initiated logout with a
@@ -2995,8 +2992,7 @@ replaces the account: there an operator
 [verifies](/operate/accounts/#verify-an-account) the accounts to keep, which
 claims them. The query under [Unclaimed accounts](/operate/accounts/#unclaimed-accounts)
 lists them, with the clients each one owns. Until its address is proved, an
-unclaimed account gets `403` from the account page, and binds no passkey or
-authenticator app.
+unclaimed account binds no passkey or authenticator app.
 
 Migration 0104 drops the foreign key from `audit_logs.user_id` to `users`, so
 an audit row keeps its account's id after the account is deleted, by the end
@@ -3274,8 +3270,8 @@ Without them the console's deletion page and the two operations answer `500` and
 
 The bundled ceremony app shows the account chooser
 ([#658](https://github.com/qauth-labs/qauth/issues/658)), so the experimental switch v0.3.1 had for
-it is gone. While `INTERACTION_UI_ENABLED` is on, `prompt=select_account` shows the chooser and
-discovery's `prompt_values_supported` lists `select_account`.
+it is gone. `prompt=select_account` shows the chooser and discovery's `prompt_values_supported` lists
+`select_account`.
 
 - **Remove `ACCOUNT_CHOOSER_ENABLED`** from the environment, whatever its value. The server does not
   start while it is set, and names it.
@@ -3291,7 +3287,83 @@ discovery's `prompt_values_supported` lists `select_account`.
   `max_age` for that. Without the switch the prompt started a new sign-in; now a person who chooses
   a listed account goes on with no password.
 
-With `INTERACTION_UI_ENABLED` off nothing changes. There is no migration.
+There is no migration.
+
+### The ceremony app is the only sign-in, and the auth server serves nothing under `/ui/`
+
+Every browser sign-in and consent runs as an interaction on the ceremony app's page
+`/ui/interaction/{id}` ([#709](https://github.com/qauth-labs/qauth/issues/709),
+[Hosted UI](/integrate/hosted-ui/)). The auth server's own sign-in, consent and account pages are
+gone, and every path under `/ui/` answers `404` there. **A deployment without a ceremony app cannot
+sign anyone in with a browser after this upgrade.**
+
+Before the upgrade:
+
+- **Run a ceremony app behind every realm's origin.** The reverse proxy sends `/ui/*` to it and every
+  other path to the auth server ([Reverse proxy](/operate/reverse-proxy/)). The bundled app is the
+  `ceremony-app` service of `docker-compose.yml`. Deploy the app of this release: it has the screens
+  the auth server's pages had.
+- **With this repository's `docker-compose.yml`, port `3000` of the host is now a proxy**, the
+  [`realm-origin` service](/operate/docker/#realm-origin), which sends `/ui/*` to the ceremony app
+  and every other path to the auth server. The auth server publishes no port. A stack on
+  `http://localhost:3000` needs nothing more. If a proxy of your own forwards to port `3000`, let
+  it take that service's place, as that section says; with a `JWT_ISSUER` whose host is not
+  `localhost`, also set `CEREMONY_INTERACTION_API_URL` to the realm's public origin. `TRUST_PROXY`
+  now defaults to the service's address there: a list of your own must name every proxy in use.
+- **Remove `INTERACTION_UI_ENABLED` and `CEREMONY_APP_DEPLOYED`** from the environment, whatever
+  their value, `false` included. The server does not start while either is set, and names it.
+- **Send `POST /auth/verify/form` to the nodes that hold `web`**, if your proxy splits the auth
+  server's roles by path. It is the form of the emailed verification link, which was
+  `POST /ui/verify`. `/interaction/v1-rc.0/*` goes there too, now with the start of an upstream
+  provider (`/interaction/v1-rc.0/upstream/{type}/start`) and the page a sign-in no app asked for
+  ends on (`/interaction/v1-rc.0/account/status`).
+
+During the upgrade:
+
+- **A sign-in under way starts again.** A login or consent page of the previous release is on a
+  path that is gone: reloading or submitting it answers `404`, and the person starts again from the
+  app. A node of that release does not finish what a new one started. In a rolling
+  upgrade, send the browser traffic to the new nodes only as soon as the first one is up. Sessions,
+  consents and tokens are untouched.
+- **A verification page opened before the upgrade answers `404` when it is submitted.** Its form
+  posts to the old path. Opening the emailed link again fixes it: the link itself has not changed,
+  and nothing was spent.
+
+A deployment that had `INTERACTION_UI_ENABLED` off, the default until now, meets these for the first
+time:
+
+- a client whose operator-set `hosted_flows` name `register` offers "Create account" where the realm
+  allows sign-up, and every password sign-in offers a password reset;
+- where the realm requires verified accounts (`accounts.requireVerifiedAccount`, on by default), an
+  unverified account that gives its right password is verified in the browser with a mailed code,
+  instead of being refused. It is still refused where no mail can reach it. With the policy off it
+  signs in unverified, as before;
+- an AI agent's consent always shows "Remember this decision", ticked. An approval with it unticked
+  gives the agent no refresh token, even when a stored consent covers the request; until now the page
+  hid the box then and counted the approval as remembered
+  ([An AI agent client](/integrate/hosted-ui/#an-ai-agent-client));
+- the realm's `bruteForce` policy no longer covers the browser sign-in, which counts failures on the
+  per-account failure ladder alone. The policy still covers `POST /auth/login`, `POST /auth/verify`
+  and `POST /auth/verify/form`;
+- the realm's MFA policy, required actions and breach list apply to every browser sign-in, and a
+  passkey or an authenticator app is asked for;
+- the 100th wrong password in a row disables the password, where the deployment can mail its owner
+  ([the failure ladder](/operate/observability/#per-account-failure-ladder));
+- `prompt=select_account` shows the account chooser, and a request with `qauth_link` or
+  `qauth_action=setup_passkey` is served.
+
+`/ui/account` and every page under it are gone. What replaces each part:
+
+| It did                                                                     | Use instead                                                                                                                                                                  |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change the password; passkeys, authenticator app, recovery codes; sessions | The account console, or the [account API](/integrate/api-reference/#account-api-account-family-v1-rc1) behind it                                                             |
+| Add a passkey                                                              | The account console, which sends the person through [`qauth_action=setup_passkey`](/integrate/oauth-flow/#adding-a-passkey-qauth_actionsetup_passkey)                        |
+| Link an upstream account                                                   | An authorization request with [`qauth_link=<type>`](/integrate/oauth-flow/#linking-an-upstream-account), from a first-party client. The account console has no screen for it |
+| List and unlink upstream accounts                                          | `GET` and `DELETE` on [`/account/v1-rc.1/linked-accounts`](/integrate/api-reference/#get-accountv1-rc1linked-accounts). The account console has no screen for it             |
+
+A wallet is linked as before, at `/interaction/v1-rc.0/wallet/link`; the account console has no screen
+for that either. The environment policy's `t3SecurityEnforced` is gone with the consent page it
+relaxed: no client changes a page's security headers. There is no migration.
 
 ## Upgrading within 1.x
 

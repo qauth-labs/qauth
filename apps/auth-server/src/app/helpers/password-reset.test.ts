@@ -1,13 +1,9 @@
 import type { FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-
-const env = vi.hoisted(() => ({ INTERACTION_UI_ENABLED: true }));
-vi.mock('../../config/env', () => ({ env }));
+import { describe, expect, it, vi } from 'vitest';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { NOT_VALID_BEFORE_MARGIN_MS } from './account-validity';
 import {
-  mailedPassResetAllowed,
   PASSWORD_CHANGE_CUTOFF_TTL_MS,
   passwordChangeNotBefore,
   predatesReset,
@@ -19,12 +15,8 @@ import {
 
 /** Who may start a password reset, and the session epoch it advances (#642). */
 
-afterEach(() => {
-  env.INTERACTION_UI_ENABLED = true;
-});
-
 describe('resetAllowed', () => {
-  it('lets every usable client reset while the hosted pages are on: reset needs no client flag', () => {
+  it('lets every usable client reset: it needs no client flag', () => {
     expect(resetAllowed({ enabled: true })).toBe(true);
     expect(resetAllowed({ enabled: true, suspended: false })).toBe(true);
     expect(resetAllowed({ enabled: true, suspended: null })).toBe(true);
@@ -35,22 +27,6 @@ describe('resetAllowed', () => {
     expect(resetAllowed({ enabled: true, suspended: true })).toBe(false);
     expect(resetAllowed(undefined)).toBe(false);
     expect(resetAllowed(null)).toBe(false);
-  });
-
-  it('refuses every client while the hosted pages are off', () => {
-    env.INTERACTION_UI_ENABLED = false;
-    expect(resetAllowed({ enabled: true })).toBe(false);
-  });
-});
-
-describe('mailedPassResetAllowed (#637)', () => {
-  it('lets the start a mailed pass carries reset while the hosted pages are on, for no client', () => {
-    expect(mailedPassResetAllowed()).toBe(true);
-  });
-
-  it('refuses it while the hosted pages are off', () => {
-    env.INTERACTION_UI_ENABLED = false;
-    expect(mailedPassResetAllowed()).toBe(false);
   });
 });
 

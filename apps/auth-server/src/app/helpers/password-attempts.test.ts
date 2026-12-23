@@ -136,22 +136,16 @@ function noticesThat(canSend: boolean) {
 }
 
 describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
-  it('arms the password’s hard action while the hosted pages are on and the notice can be sent', async () => {
+  it('arms the password’s hard action while the notice can be sent', async () => {
     const notices = noticesThat(true);
-    const armed = createHardActionArming(serverHardActionArming({ notices, hostedPages: true }));
+    const armed = createHardActionArming(serverHardActionArming({ notices }));
     expect(await armed(REALM_ID)).toBe(true);
     expect(notices.canSend).toHaveBeenCalledWith(REALM_ID);
   });
 
-  it('leaves it unarmed while the hosted pages are off, where the owner has no reset', async () => {
-    const notices = noticesThat(true);
-    const armed = createHardActionArming(serverHardActionArming({ notices, hostedPages: false }));
-    expect(await armed(REALM_ID)).toBe(false);
-  });
-
   it('leaves it unarmed while the notice cannot be sent, asked at every call', async () => {
     const notices = noticesThat(false);
-    const armed = createHardActionArming(serverHardActionArming({ notices, hostedPages: true }));
+    const armed = createHardActionArming(serverHardActionArming({ notices }));
     expect(await armed(REALM_ID)).toBe(false);
     notices.canSend.mockResolvedValue(true);
     expect(await armed(REALM_ID)).toBe(true);
@@ -159,14 +153,14 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
 
   it('sends the notice that armed it', () => {
     const notices = noticesThat(true);
-    expect(serverHardActionArming({ notices, hostedPages: true }).notices).toBe(notices);
+    expect(serverHardActionArming({ notices }).notices).toBe(notices);
   });
 
   describe('at the 100th consecutive failure', () => {
     const INPUT = { realmId: REALM_ID, userId: 'user-1', identifier: IDENTIFIER };
 
-    function hardActionWith(hostedPages: boolean) {
-      const notices = noticesThat(true);
+    function hardActionWith(canSend: boolean) {
+      const notices = noticesThat(canSend);
       const credentials = {
         // A password whose address the mailbox proved: one the reset reaches.
         findByRealmProviderSub: vi.fn(async () => ({
@@ -178,14 +172,14 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
       const log = { warn: vi.fn(), error: vi.fn() };
       const hardAction = createPasswordHardAction({
         credentials,
-        arming: serverHardActionArming({ notices, hostedPages }),
+        arming: serverHardActionArming({ notices }),
         log,
         now: () => 1_700_000_000_000,
       });
       return { hardAction, notices, credentials, log };
     }
 
-    it('disables the password, alerts the operator and tells the owner, with the hosted pages on', async () => {
+    it('disables the password, alerts the operator and tells the owner, while the notice can be sent', async () => {
       const { hardAction, notices, credentials, log } = hardActionWith(true);
       await hardAction.ceilingReached(INPUT);
       expect(credentials.setDisabledAt).toHaveBeenCalledWith(
@@ -202,7 +196,7 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
       expect(log.warn).not.toHaveBeenCalled();
     });
 
-    it('disables nothing and only warns, with the hosted pages off', async () => {
+    it('disables nothing and only warns, while the owner cannot be told', async () => {
       const { hardAction, notices, credentials, log } = hardActionWith(false);
       await hardAction.ceilingReached(INPUT);
       expect(credentials.setDisabledAt).not.toHaveBeenCalled();

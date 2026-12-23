@@ -51,8 +51,8 @@ import { emitUserEvent } from './user-events';
  *    session the token names in `sid`, which records it.
  * 5. A removal of a passkey or the authenticator app that is still new
  *    (#1064; ADR-017 Decision 8, amended 2026-11-12) passes on a recent
- *    sign-in that proved the password alone, as the hosted account page's
- *    removal does (#1108): the route names the credential it removes
+ *    sign-in that proved the password alone: the route names the credential it
+ *    removes
  *    ({@link AccountOperationOptions.removing}).
  *
  * A failed read of the account's factors or of the session refuses the call
@@ -604,10 +604,9 @@ export function accountOperation(
       subjects: ['user'],
       allowActChain: true,
       checkActChain: async (request, claims) => {
-        // Loaded on the act path alone: the browser's account pages read
-        // this module's factor rules and never take a token (`ui/account`),
-        // and the account API's module loads `admin-access` itself, with the
-        // repositories it reads.
+        // Loaded on the act path alone: the hosted pages' modules read this
+        // module's factor rules and never take a token, and the account API's
+        // module loads `admin-access` itself, with the repositories it reads.
         const { checkAdminActChain } = await import('./admin-access');
         await checkAdminActChain(request, claims, operation);
       },

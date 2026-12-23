@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type AllowlistEntry,
+  answersAsRegistered,
   applyAllowlist,
   entriesAt,
   hasBaseline,
@@ -132,6 +133,23 @@ describe('pages.json', () => {
       const bad = { ...page, states: [{ ...page.states[0], locale }] };
       expect(() => parsePages(file(app({ pages: [bad] }))), locale).toThrow(/BCP 47/);
     }
+  });
+
+  it('holds a state to the status it names, and every other page to 2xx', () => {
+    const states = [{ name: 'missing', path: '/missing', status: 404 }];
+    const pages = parsePages(file(app({ pages: [{ id: 'index', path: '/', states }] })));
+    const answers = (path: string, status: number) =>
+      answersAsRegistered(pages, `http://127.0.0.1:4410${path}`, status);
+    expect(answers('/missing', 404)).toBe(true);
+    expect(answers('/missing', 200)).toBe(false);
+    expect(answers('/missing', 500)).toBe(false);
+    expect(answers('/', 200)).toBe(true);
+    expect(answers('/', 404)).toBe(false);
+    expect(answers('/elsewhere', 404)).toBe(false);
+    const success = [{ name: 'ok', path: '/ok', status: 200 }];
+    expect(() =>
+      parsePages(file(app({ pages: [{ id: 'index', path: '/', states: success }] })))
+    ).toThrow();
   });
 
   it('selects the apps UI_CHECKS_APP names, none when it is unset, and refuses an unknown one', () => {

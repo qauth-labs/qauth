@@ -188,7 +188,7 @@ every plugin in the boot has loaded, so a hook added to the parent instance appl
 were registered before it. All four of these plugins are `fastify-plugin`-wrapped — so whatever
 they add, hooks or decorators, lands on the app instance rather than in a private child scope — and
 moving any of them after the route sweep changes nothing observable: the CSP header is still set,
-`reply.cspNonce` is still populated on the login and consent pages, the request id is still echoed,
+`reply.cspNonce` is still populated on the pages the server draws, the request id is still echoed,
 and CORS still applies. (`metricsPlugin` adds no hook at all; it only decorates.)
 
 The intent behind the comments is sound and the current order is the right convention — a reader
@@ -202,7 +202,7 @@ What genuinely matters about the security headers plugin is inside it, not aroun
 - **The nonce.** The server-rendered pages link the design system's stylesheet and fonts, which
   the auth server serves itself under `/assets/ui/` (`helpers/ui-assets.ts`): same-origin files
   that `style-src 'self'` and `font-src 'self'` allow. A page that adds rules of its own, such as
-  the login and consent pages, ships an inline `<style>` and stamps `reply.cspNonce.style` onto it
+  the wallet and upstream pages, ships an inline `<style>` and stamps `reply.cspNonce.style` onto it
   rather than weakening the policy with `'unsafe-inline'`. Add an inline `<style>` without the
   nonce and the browser refuses it.
 - **The `/docs` exception.** Swagger UI bundles its own inline scripts and cannot use the nonce,

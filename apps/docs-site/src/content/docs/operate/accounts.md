@@ -305,8 +305,8 @@ address is the one the link went to, and a passkey while passkey sign-in is on
 (`WEBAUTHN_ENABLED`). Opening the link spends nothing, so a mail gateway that
 opens it first leaves it working; storing the password or the passkey spends
 it, once. A mailed link proves the address, so no code is mailed. The person
-is not signed in by the set-up: the page goes on to the account page's
-sign-in, where they sign in with what they set up. A link that was used,
+is not signed in by the set-up: the page goes on to a sign-in, where
+they sign in with what they set up. A link that was used,
 expired, replaced or damaged, or whose account was disabled or holds an admin
 role, opens one page that says the link is no longer valid; so does a mailed
 set-up link of an account that holds a passkey already. A link copied with `users.links.copy` opens the same page, but proves
@@ -680,9 +680,8 @@ Some accounts are never ended this way, whatever their address's proof:
 - a disabled account, a service account, an account with a live admin grant,
   and one that owns a client a service account is bound to.
 
-Until its address is proved, an unclaimed account cannot use its account
-page: `/ui/account` and every form on it answer `403`. No passkey and no
-authenticator app binds to it. The owner signs in and enters the code mailed
+Until its address is proved, no passkey and no authenticator app binds to an
+unclaimed account. The owner signs in and enters the code mailed
 to the address, which confirms the account and claims it, or verifies the
 address by its link. A sign-in mails that code only while the realm requires
 verified accounts (`accounts.requireVerifiedAccount`, on by default); in a

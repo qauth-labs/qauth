@@ -6,12 +6,12 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { buildBff } from '../bff/src/app.js';
 import { buildGuardedApi } from '../guarded-api/src/app.js';
-import { CookieJar, formBody, parseForms } from './browser.js';
+import { answerPage, type CeremonyPage, CookieJar, refreshTarget } from './browser.js';
 
 /**
- * examples/bff against the stack, driven as a browser drives it: sign in at
- * QAuth's hosted pages through the BFF, use the notes API through it, and
- * sign out. The browser must never see a token.
+ * examples/bff against the stack, driven as a browser drives it: sign in
+ * through the BFF on the ceremony app's pages, use the notes API through it,
+ * and sign out. The browser must never see a token.
  */
 const stack = inject('stack');
 let api: FastifyInstance;
@@ -58,16 +58,20 @@ async function toBff(
 
 /**
  * QAuth's side of the sign-in, from the authorization request the BFF sent
- * the browser to, until QAuth sends it back to the BFF's callback: sign in
- * on the page with a password field, allow on the consent page.
+ * the browser to, until QAuth sends it back to the BFF's callback: answer each
+ * ceremony page with its own form, as a browser without JavaScript does.
+ * Everything goes to the realm origin, which serves the pages under /ui/ from
+ * the ceremony app and the rest from the auth server.
  */
-async function signInAtQAuth(authorizationUrl: string): Promise<string> {
+async function signInAtQAuth(
+  authorizationUrl: string
+): Promise<{ readonly callback: string; readonly pages: readonly CeremonyPage[] }> {
   let url = new URL(authorizationUrl);
-  let method = 'GET';
   let body: URLSearchParams | undefined;
-  let signedIn = false;
+  const pages: CeremonyPage[] = [];
   const trail: string[] = [];
   for (let step = 0; step < 15; step++) {
+    const method = body === undefined ? 'GET' : 'POST';
     trail.push(`${method} ${url.pathname}`);
     const cookie = atQAuth.header();
     const response = await fetch(url, {
@@ -76,44 +80,44 @@ async function signInAtQAuth(authorizationUrl: string): Promise<string> {
       headers: {
         accept: 'text/html',
         ...(cookie === undefined ? {} : { cookie }),
-        ...(body === undefined ? {} : { 'content-type': 'application/x-www-form-urlencoded' }),
+        // A form post names its page's origin: an answer from another is refused.
+        ...(body === undefined
+          ? {}
+          : { origin: stack.issuer, 'content-type': 'application/x-www-form-urlencoded' }),
       },
       ...(body === undefined ? {} : { body: body.toString() }),
     });
     atQAuth.storeAll(response.headers.getSetCookie());
     const text = await response.text();
 
-    if (response.status >= 300 && response.status < 400) {
-      const next = new URL(response.headers.get('location') ?? '', url);
-      if (next.href.startsWith(`${stack.bffUrl}/callback`)) return next.href;
-      if (next.origin !== stack.issuer) throw new Error(`QAuth redirected to ${next.href}`);
+    const redirected = response.status >= 300 && response.status < 400;
+    if (!redirected && response.status !== 200) {
+      throw new Error(`${trail.join(' → ')} answered ${response.status}: ${text.slice(0, 500)}`);
+    }
+    const target = redirected ? (response.headers.get('location') ?? '') : refreshTarget(text);
+    if (target !== undefined) {
+      const next = new URL(target, url);
+      if (next.href.startsWith(`${stack.bffUrl}/callback`)) return { callback: next.href, pages };
+      if (next.origin !== stack.issuer) throw new Error(`QAuth sent the browser to ${next.href}`);
       url = next;
-      method = 'GET';
       body = undefined;
       continue;
     }
-    if (response.status !== 200) {
-      throw new Error(`${trail.join(' → ')} answered ${response.status}: ${text.slice(0, 500)}`);
-    }
-    const forms = parseForms(text).filter((form) => form.method === 'post');
-    const login = forms.find((form) => form.inputs.some((input) => input.type === 'password'));
-    const consent = forms.find((form) =>
-      form.buttons.some((button) => button.name === 'decision' && button.value === 'allow')
-    );
-    if (login !== undefined) {
-      if (signedIn) throw new Error(`the sign-in was refused: ${text.slice(0, 500)}`);
-      signedIn = true;
-      body = formBody(login, { email: user.email, password: user.password });
-      url = new URL(login.action || url.href, url);
-    } else if (consent !== undefined) {
-      body = formBody(consent, {}, { name: 'decision', value: 'allow' });
-      url = new URL(consent.action || url.href, url);
-    } else {
+
+    const answer = answerPage(text, user);
+    if (answer === undefined) {
       throw new Error(
         `${trail.join(' → ')} showed no sign-in or consent form: ${text.slice(0, 500)}`
       );
     }
-    method = 'POST';
+    // A page shown twice means its first answer was refused.
+    if (pages.includes(answer.page)) {
+      throw new Error(`the ${answer.page} page came back: ${text.slice(0, 500)}`);
+    }
+    pages.push(answer.page);
+    url = new URL(answer.action || url.href, url);
+    if (url.origin !== stack.issuer) throw new Error(`a form posts to ${url.href}`);
+    body = answer.body;
   }
   throw new Error(`the sign-in did not reach the BFF: ${trail.join(' → ')}`);
 }
@@ -160,7 +164,8 @@ describe('the BFF', () => {
     expect(authorizationUrl.startsWith(`${stack.issuer}/`)).toBe(true);
     expect(new URL(authorizationUrl).searchParams.get('code_challenge_method')).toBe('S256');
 
-    const callback = await signInAtQAuth(authorizationUrl);
+    const { callback, pages } = await signInAtQAuth(authorizationUrl);
+    expect(pages).toEqual(['identifier', 'password', 'consent']);
     const landed = await toBff(callback);
     expect(landed.status).toBe(302);
     expect(landed.headers.get('location')).toBe('/');

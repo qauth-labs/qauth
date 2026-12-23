@@ -16,7 +16,7 @@ export const ACCOUNT_KEYS = defineKeys([
     default: 'true',
     since: '0.1.0',
     aliases: [{ name: 'REQUIRE_EMAIL_VERIFIED', deprecatedSince: '0.1.0' }],
-    docs: "Refuse a password login on the legacy login routes (`POST /auth/login`, `POST /ui/login`), with the same answer as a wrong password, until the account is verified (for a password account, by its confirmed email address); a sign-in through the Interaction API verifies an unverified account inline with an emailed code after its password instead, whatever this says; it seeds `accounts.requireVerifiedAccount` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
+    docs: "Refuse a password login on the legacy login route (`POST /auth/login`), with the same answer as a wrong password, until the account is verified (for a password account, by its confirmed email address); a browser sign-in verifies an unverified account inline with an emailed code after its password instead, and refuses it where no mail can reach it; with this off, an unverified account signs in unverified; it seeds `accounts.requireVerifiedAccount` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
   },
   {
     name: 'ALLOW_SIGN_UP',
@@ -216,7 +216,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: 'true',
     since: '0.1.0',
-    docs: "Lock an identifier out after repeated failed logins (with it off, failed logins are only logged), that seeds `bruteForce.enabled` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
+    docs: "Lock an identifier out after repeated failed password checks at `POST /auth/login` and at the email verification (with it off, this lock counts nothing; the browser sign-in is not under it and always counts on the per-account failure ladder), that seeds `bruteForce.enabled` of a new realm, and of a realm that had no policies at the first boot after the upgrade that put them on the row; once the realm has its policies, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is (a realm a node of the previous release created during a rolling upgrade runs on this key until a node of this release boots again).",
   },
   {
     name: 'FAILED_LOGIN_MAX_ATTEMPTS',
@@ -331,26 +331,6 @@ export const ACCOUNT_KEYS = defineKeys([
     docs: "A MaxMind DB file (`.mmdb`) in the ASN layout, such as DB-IP's IP to ASN Lite (CC BY 4.0), that the device code-entry page reads the network (autonomous system number and name) of a requesting device's address from; read from disk once per process, with no lookup leaving the server; unset or unreadable, no network is shown.",
   },
   {
-    name: 'INTERACTION_UI_ENABLED',
-    tier: 'experimental',
-    role: 'deployment',
-    digest: 'shared',
-    owner: 'sessions',
-    default: 'false',
-    since: '0.2.0',
-    docs: 'Temporary: have `/oauth/authorize` start an interaction where a person must sign in or consent, and redirect to the ceremony page `/ui/interaction/{id}` with that id only, instead of the `/ui/login` and `/ui/consent` pages, and serve the hosted account pages at `/ui/account`; the auth server does not serve the ceremony page, a ceremony app must serve it on every realm host, so the boot refuses this switch unless `CEREMONY_APP_DEPLOYED` is on; the cut-over to the ceremony app removes the switch.',
-  },
-  {
-    name: 'CEREMONY_APP_DEPLOYED',
-    tier: 'experimental',
-    role: 'deployment',
-    digest: 'shared',
-    owner: 'sessions',
-    default: 'false',
-    since: '0.2.2',
-    docs: "Temporary: the operator's word that a ceremony app serves the ceremony page `/ui/interaction/{id}` on every realm host (operate/reverse-proxy.md), required while `INTERACTION_UI_ENABLED` is on, which sends every browser sign-in there, a page the auth server does not serve, so that without a ceremony app every sign-in would end in a 404; it only lifts that refusal, the auth server goes on serving its own `/ui` pages, and it goes with the switch.",
-  },
-  {
     name: 'CEREMONY_APP_ERROR_PAGE',
     tier: 'advanced',
     role: 'realm-seed',
@@ -358,7 +338,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'sessions',
     default: null,
     since: '0.2.5',
-    docs: "The path on the realm origin of the ceremony app's page for the endings that leave no interaction to show (an upstream provider's callback whose interaction is gone, the pages an RP-initiated logout ends on), which the auth server then answers `303` to instead of rendering a page of its own, such as `/ui/error`: under `/ui/`, of RFC 3986 unreserved characters, with no query or fragment, or the boot fails; it seeds `ceremonyApp.errorPage` of a new realm and of a realm whose stored policies lack it, and the first boot of 0.2.5 or later fills with it, once, the `null` a realm stored under 0.2.4, which added the policy with no key (an admin's deliberate `null` too); unset or blank, the realm keeps the auth server's own pages, and once the realm has it, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is.",
+    docs: "The path on the realm origin of the ceremony app's page for the endings that leave no interaction to show (an upstream provider's callback whose interaction is gone, the pages an RP-initiated logout ends on, an account ceremony with no app to go back to, with the code `account_finished`), which the auth server then answers `303` to instead of rendering a page of its own, such as `/ui/error`: under `/ui/`, of RFC 3986 unreserved characters, with no query or fragment, or the boot fails; it seeds `ceremonyApp.errorPage` of a new realm and of a realm whose stored policies lack it, and the first boot of 0.2.5 or later fills with it, once, the `null` a realm stored under 0.2.4, which added the policy with no key (an admin's deliberate `null` too); unset or blank, the realm keeps the auth server's own pages, and once the realm has it, the server reads the realm row's value, never this key, so a later change leaves every such realm as it is.",
   },
   {
     name: 'SESSION_RETENTION_DAYS',

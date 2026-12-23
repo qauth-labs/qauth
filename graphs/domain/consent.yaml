@@ -1,6 +1,6 @@
 # The hand-written overlay of Consent, the oauth_consents table. The entity and its fields are generated from the
 # Drizzle schema (#563); an overlay only adds to them (#564). This one adds the examples and the internal action
-# core.consent-page and core.consent invoke. Revoking a consent is ACC-11's flow, which adds that action and its policy.
+# core.consent invokes. Revoking a consent is ACC-11's flow, which adds that action and its policy.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -8,7 +8,7 @@ id: qauth
 entities:
   Consent:
     examples:
-      # saved by POST /ui/consent with "Remember this decision" ticked, for a request that named no resource
+      # saved at the consent step with "Remember this decision" ticked, for a request that named no resource
       - id: 0199fa10-5c6d-7e8f-9a0b-1c2d3e4f5a6b
         userId: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
         oauthClientId: 0199f9b2-3c4d-7e5f-8a6b-7c8d9e0f1a2b
@@ -30,7 +30,7 @@ entities:
 
 actions:
   Consent.grant:
-    # internal: invoked by core.consent-page and core.consent, with no route and no actor policy
+    # internal: invoked by core.consent, with no route and no actor policy
     source: libs/infra/db/src/lib/repositories/oauth-consents.repository.ts:166
     body:
       type: object
@@ -39,7 +39,7 @@ actions:
         userId: { type: string, format: uuid }
         oauthClientId: { type: string, format: uuid }
         realmId: { type: string, format: uuid }
-        scopes: { type: array, items: { type: string } } # the scopes the consent page showed
+        scopes: { type: array, items: { type: string } } # the scopes the consent step showed
         resources: { type: array, items: { type: string, format: uri } } # the resources it named; none by default
     result: { returns: Consent }
     sideEffects:

@@ -1,11 +1,10 @@
 /**
- * THE /ui PAGES' OWN RULES (#472), the last part of their stylesheet
+ * THE SERVER-RENDERED PAGES' OWN RULES (#472), the last part of their stylesheet
  * (`ui-assets.ts`), after the design system's `theme.css` and `base.css`.
  *
  * The page layout, the card, the form controls, the buttons, the links and the
- * notices every server-rendered page shares. A page that needs more (the
- * sign-in page's divider, the consent screen's client details) adds it in its
- * own inline `<style>`, under the request's style nonce, with the same tokens.
+ * notices every server-rendered page shares. A page that needs more adds it in
+ * its own inline `<style>`, under the request's style nonce, with the same tokens.
  *
  * The look is the design system's (`libs/ui`): square corners, flat cards with
  * a hairline edge and no shadow, DM Sans for text and Instrument Serif for the

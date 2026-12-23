@@ -5,7 +5,7 @@ import { EngineMailLayout, Paragraph } from './layout';
 
 /**
  * The removal notices (#844; ADR-020 §3 "Emails"): a passkey was removed from
- * the account, or its authenticator app was, on the hosted account page. They
+ * the account, or its authenticator app was, by its owner or an admin. They
  * carry no link and no secret, and a realm cannot switch them off: they are
  * about a credential. A removal needs a sign-in from the last five minutes
  * with the account's strongest factor, or with a recovery code in place of a
@@ -16,7 +16,7 @@ export interface CredentialRemovedEmailProps {
   readonly brand: MailBrand;
   readonly baseUrl: string;
   /**
-   * Who removed it, when it was not the owner on the account page: an
+   * Who removed it, when it was not the owner: an
    * administrator of this service (#1323).
    */
   readonly by?: 'admin';
@@ -42,7 +42,7 @@ function NotYou({ brand, by }: { readonly brand: MailBrand; readonly by?: 'admin
 
 /**
  * "A passkey was removed from your account". With `by: 'admin'` (#1323) it
- * says an administrator of this service removed it, not the account page.
+ * says an administrator of this service removed it, not the owner.
  */
 export function PasskeyRemovedEmail({ brand, baseUrl, by }: CredentialRemovedEmailProps) {
   return (

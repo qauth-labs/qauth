@@ -2,6 +2,7 @@ import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { ladderCounterKey } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
 import {
+  ACCOUNT_STATUS_PATH,
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
   stepUrn,
@@ -29,8 +30,7 @@ import { createServerDigests } from './helpers/password-attempts';
 
 /**
  * THE START A MAILED PASS CARRIES, ON THE PAGE ITS LINK OPENS (#637; ADR-017
- * Decisions 5 and 7), end to end against real Postgres and Redis, with
- * INTERACTION_UI_ENABLED on.
+ * Decisions 5 and 7), end to end against real Postgres and Redis.
  *
  * A third party who keeps an address at its per-address send ceiling (30
  * codes a day) stops every code to it, the owner's reset code too. The owner
@@ -42,20 +42,19 @@ import { createServerDigests } from './helpers/password-attempts';
  * - The owner's reset runs on the sign-in engine through the Interaction API:
  *   its code goes out past the ceiling with the pass, the password is
  *   replaced, nobody is signed in by it, and the browser goes on to a sign-in
- *   to the account page with the address, where the new password signs in.
+ *   to the account with the address, where the new password signs in.
  * - A send never spends the pass: another interaction its link opened takes
  *   its code past the ceiling too, as a new code after a lost mail would.
  *   The start it carries spends it once it finishes, and its link then opens
  *   nothing.
  * - The page mails only the address the pass is bound to: another address is
  *   answered alike and mailed nothing, and the pass is not spent by it.
- * - A cancel goes to the account page and spends nothing.
+ * - A cancel ends at the account status page and spends nothing.
  * - A registration pass registers its address while the realm offers sign-up,
  *   and nothing once it stops; an address an account holds by then is handed
  *   over to a sign-in to that account, and nothing is created.
- * - The failure ladder's hard action is armed while these pages are on
- *   (ADR-017 Decision 7): the 100th consecutive wrong password disables the
- *   password and mails the owner the password-disabled notice, whose pass
+ * - The failure ladder's hard action (ADR-017 Decision 7): the 100th
+ *   consecutive wrong password disables the password and mails the owner the password-disabled notice, whose pass
  *   takes the owner's reset through the same page, and the reset ends the
  *   disable.
  *
@@ -144,7 +143,6 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     booted = await bootAuthServer(
       {
         ...baseEnvironment(infra, await generateJwtPem()),
-        INTERACTION_UI_ENABLED: 'true',
         // Each test registers its accounts through POST /auth/register.
         REGISTRATION_RATE_LIMIT: '10000',
       },
@@ -487,7 +485,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     expect(flow.jar.header() ?? '').not.toContain('__Host-qauth_session=');
     expect(await eventClientsOf('user.signed_in', userId)).toEqual([]);
 
-    // The next page is the account page's sign-in, the address its prefill,
+    // The next page is a sign-in to the account, the address its prefill,
     // where the new password signs in. A session created within the margin
     // after the reset counts as older than it, so the sign-in waits it out,
     // as a person does.
@@ -497,7 +495,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     expect((await answer(next, IDENTIFIER, { login_hint: OWNER })).statusCode).toBe(303);
     expect((await read(next.id)).step).toBe(PASSWORD);
     const signedIn = await answer(next, PASSWORD, { password: NEW_PASSWORD_VALUE });
-    expect(locationOf(signedIn).startsWith('/ui/account'), locationOf(signedIn)).toBe(true);
+    expect(locationOf(signedIn)).toBe(`${ACCOUNT_STATUS_PATH}?result=signed_in`);
     expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
 
     // The finished reset spent the pass: the link opens nothing now.
@@ -525,8 +523,8 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     expect(wrong.statusCode, wrong.body).toBe(303);
     expect(await read(atSignIn.id)).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
 
-    // The hosted pages are on, so the hard action is armed: the password is
-    // disabled and the owner is mailed the notice with its pass.
+    // The hard action: the password is disabled and the owner is mailed the
+    // notice with its pass.
     expect(await disabledAtOf(OWNER)).not.toBeNull();
     const [notice] = await settle(OWNER, 'password_disabled', 1);
     if (notice?.mail.template !== 'password_disabled')
@@ -568,7 +566,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     expect((await answer(next, IDENTIFIER, { login_hint: OWNER })).statusCode).toBe(303);
     expect((await read(next.id)).step).toBe(PASSWORD);
     const signedIn = await answer(next, PASSWORD, { password: NEW_PASSWORD_VALUE });
-    expect(locationOf(signedIn).startsWith('/ui/account'), locationOf(signedIn)).toBe(true);
+    expect(locationOf(signedIn)).toBe(`${ACCOUNT_STATUS_PATH}?result=signed_in`);
     expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
   }, 180_000);
 
@@ -606,7 +604,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     expect(mailsTo(NEIGHBOUR, 'code')).toHaveLength(0);
   }, 180_000);
 
-  it('cancels to the account page, and spends nothing', async () => {
+  it('cancels to the account status page, and spends nothing', async () => {
     await registerPasswordAccount(server(), OWNER);
     await spend(OWNER, 'reset', 100);
     expect(
@@ -630,7 +628,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       headers: { ...FORM, ...SAME_ORIGIN, cookie: flow.jar.header() ?? '' },
       payload: new URLSearchParams({ csrf }).toString(),
     });
-    expect(locationOf(cancelled)).toBe('/ui/account');
+    expect(locationOf(cancelled)).toBe(`${ACCOUNT_STATUS_PATH}?result=cancelled`);
     expect(
       (await server().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${flow.id}` }))
         .statusCode
@@ -698,7 +696,7 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       }
 
       // The mailbox is proved; the registration offers no sign-in of its own,
-      // and hands over to the account page's, the address its prefill.
+      // and hands over to one to the account, the address its prefill.
       const proved = await answer(flow, EMAIL_CODE, { otp: exists.mail.code });
       const next: Flow = { jar: flow.jar, id: interactionIdOf(proved) };
       expect(next.id).not.toBe(flow.id);

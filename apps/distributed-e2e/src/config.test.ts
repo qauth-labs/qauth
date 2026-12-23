@@ -20,7 +20,8 @@ describe('suitesOfShard', () => {
   it('puts the suites on separate runners when there are enough of them', () => {
     expect(suitesOfShard('1/3')).toEqual(['deployment']);
     expect(suitesOfShard('2/3')).toEqual(['rotation']);
-    expect(suitesOfShard('3/3')).toEqual([]);
+    expect(suitesOfShard('3/3')).toEqual(['sign-in']);
+    expect(suitesOfShard('4/4')).toEqual([]);
   });
 
   it.each(['0/3', '4/3', '1', '1/0', 'a/b', '1/3 '])(
@@ -36,7 +37,7 @@ describe('suitesOfShard', () => {
 });
 
 describe('imagesFromEnv', () => {
-  it('builds both images when neither is named', () => {
+  it('builds the images when none is named', () => {
     expect(imagesFromEnv({})).toEqual({ ...LOCAL_IMAGES, build: true });
     expect(imagesFromEnv({ QAUTH_E2E_AUTH_SERVER_IMAGE: ' ' })).toEqual({
       ...LOCAL_IMAGES,
@@ -48,18 +49,26 @@ describe('imagesFromEnv', () => {
     expect(
       imagesFromEnv({
         QAUTH_E2E_AUTH_SERVER_IMAGE: 'registry.example/auth-server@sha256:1',
+        QAUTH_E2E_CEREMONY_APP_IMAGE: 'registry.example/ceremony-app@sha256:3',
         QAUTH_E2E_MIGRATION_RUNNER_IMAGE: 'registry.example/migration-runner@sha256:2',
       })
     ).toEqual({
       authServer: 'registry.example/auth-server@sha256:1',
+      ceremonyApp: 'registry.example/ceremony-app@sha256:3',
       migrationRunner: 'registry.example/migration-runner@sha256:2',
       build: false,
     });
   });
 
-  it('refuses one image without the other', () => {
+  it('refuses some of the images without the others', () => {
     expect(() => imagesFromEnv({ QAUTH_E2E_AUTH_SERVER_IMAGE: 'a' })).toThrow(/together/);
-    expect(() => imagesFromEnv({ QAUTH_E2E_MIGRATION_RUNNER_IMAGE: 'b' })).toThrow(/together/);
+    expect(() => imagesFromEnv({ QAUTH_E2E_CEREMONY_APP_IMAGE: 'c' })).toThrow(/together/);
+    expect(() =>
+      imagesFromEnv({
+        QAUTH_E2E_AUTH_SERVER_IMAGE: 'a',
+        QAUTH_E2E_MIGRATION_RUNNER_IMAGE: 'b',
+      })
+    ).toThrow(/together/);
   });
 });
 

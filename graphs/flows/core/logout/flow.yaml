@@ -176,12 +176,6 @@ context:
       named: >-
         the valid hint's sid names a live logout-only session of its account (#1144): the one a registration or a
         password reset left, which no browser holds, and the hint's client may be used
-  interactionUi:
-    values: [off, on]
-    initial: any
-    say:
-      'on': 'INTERACTION_UI_ENABLED is on: the ceremony app draws the step'
-      'off': 'INTERACTION_UI_ENABLED is off (the default): the end-session route draws the step as a plain form'
   decision:
     values: [logout, logoutAll, stay, malformed]
     initial: any
@@ -276,7 +270,6 @@ main:
     clientGate: consistent
     returnTo: registered
     account: hinted
-    interactionUi: 'off'
     decision: logout
     recheck: kept
     sessionAtFinish: live
@@ -530,13 +523,9 @@ states:
     invoke: { external: interactionStore }
     on:
       DONE:
-        - guard: "interactionUi == 'on'"
-          target: atConfirmCeremony
-          effect: [openInteraction]
-          say: 'the interaction is stored, and the ceremony app draws the step'
-        - target: showingConfirmPage
-          effect: [openInteraction]
-          say: 'the interaction is stored, and the route draws the step itself'
+        target: atConfirmCeremony
+        effect: [openInteraction]
+        say: 'the interaction is stored: the ceremony app draws the step'
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -547,7 +536,7 @@ states:
     response:
       status: 303
       headers:
-        Location: '<issuer>/ui/interaction/<the interaction id, 43 base64url characters>'
+        Location: '/ui/interaction/<the interaction id, 43 base64url characters>'
         Set-Cookie: >-
           __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax
         Cache-Control: no-store
@@ -555,29 +544,6 @@ states:
       READ:
         target: showingStep
         say: 'the ceremony page reads the step by the interaction id'
-
-  showingConfirmPage:
-    title: Show the confirm step as a plain form
-    description: >-
-      While INTERACTION_UI_ENABLED is off there is no ceremony app, so the route draws the step itself: the account it
-      signs out, the app that asked when the request named one, and three buttons that post the answer to the
-      Interaction API with the step's CSRF value. It needs no JavaScript.
-    response:
-      status: 200
-      headers:
-        Content-Type: text/html; charset=utf-8
-        Set-Cookie: >-
-          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax
-        Cache-Control: no-store
-        Content-Security-Policy: "the server-rendered pages' nonce-based policy"
-      body: >-
-        "Sign out?", the account's identifier, the app's display name marked as declared when the request named one,
-        and a form to POST /interaction/v1-rc.0/<id>/answer with csrf and the buttons Sign out (decision logout), Sign
-        out of all accounts (logout_all) and Stay signed in (stay)
-    on:
-      ANSWER:
-        target: checkingAnswer
-        say: 'the person presses a button: the form posts the answer'
 
   showingStep:
     title: Return the confirm step
@@ -990,7 +956,7 @@ states:
     description: >-
       The status page would say only that the browser is still signed in, as after a decision to stay (#708): the
       ceremony app's page says this account is signed out and the browser's other accounts are not.
-    source: apps/auth-server/src/app/helpers/end-session.ts:785
+    source: apps/auth-server/src/app/helpers/end-session.ts:765
     redirect: never
     response:
       status: '303 for a form post; 200 for a JSON answer'

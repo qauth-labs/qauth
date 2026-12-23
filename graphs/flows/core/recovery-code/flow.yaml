@@ -62,7 +62,7 @@ scope:
     - 'the step of a password reset that asks for any other authenticator the account holds (flows/core/password-reset,
       step 3): the same offer and the same rounds as here, before the new password'
     - "regenerating a set (#687, behind ACC-02's fresh authentication of at most 5 minutes): one write that replaces
-      the set, then the notice; drawn with the account page that asks for it"
+      the set, then the notice; drawn by flows/account/console-recovery-codes"
     - "the limiters' credential round (#636): reserved before the ladder, it refuses a round inside a delay or past a
       hard limit exactly as the ladder's wait does here"
     - 'a failure to settle a reservation, or to send a notice: reported, and it changes no answer'

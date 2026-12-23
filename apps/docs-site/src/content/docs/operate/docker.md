@@ -12,15 +12,17 @@ This guide covers the Docker setup for QAuth: **production** (prod build, no wat
 
 QAuth uses Docker Compose to orchestrate the following services:
 
-| Service              | Image                | Purpose                                                  |
-| -------------------- | -------------------- | -------------------------------------------------------- |
-| **postgres**         | `postgres:18-alpine` | Primary database (PostgreSQL 18 with `uuidv7()` support) |
-| **redis**            | `redis:7-alpine`     | Session cache and rate limiting                          |
-| **migration-runner** | Custom               | Applies the pending database migrations, then exits      |
-| **auth-server**      | Custom               | Main authentication API server                           |
-| **developer-portal** | Custom               | TanStack Start web UI for registration/sign-in/consents  |
+| Service              | Image                | Purpose                                                                           |
+| -------------------- | -------------------- | --------------------------------------------------------------------------------- |
+| **postgres**         | `postgres:18-alpine` | Primary database (PostgreSQL 18 with `uuidv7()` support)                          |
+| **redis**            | `redis:7-alpine`     | Session cache and rate limiting                                                   |
+| **migration-runner** | Custom               | Applies the pending database migrations, then exits                               |
+| **auth-server**      | Custom               | Main authentication API server                                                    |
+| **ceremony-app**     | Custom               | The sign-in and consent pages, under `/ui/`                                       |
+| **realm-origin**     | `nginx:1.30-alpine`  | `http://localhost:3000`: `/ui/*` to the ceremony app, the rest to the auth server |
+| **developer-portal** | Custom               | TanStack Start web UI for registration/sign-in/consents                           |
 
-Compose builds the three custom images from source. Each release also
+Compose builds the custom images from source. Each release also
 publishes the `migration-runner` and `auth-server` images, signed and
 attested, so a deployment can pin their digests instead of building them:
 see [Published images](/operate/images/).
@@ -106,7 +108,7 @@ docker compose logs -f
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch
 ```
 
-- Sync: changes in `apps/auth-server/` and `libs/` are synced into the container; `nx serve --watch` rebuilds and restarts.
+- Sync: changes in an app's own directory and in `libs/` are synced into its container, and its dev server restarts or reloads.
 - Rebuild: changes to `package.json`, lockfile, `nx.json`, etc. trigger a full image rebuild.
 - See [Compose file watch](https://docs.docker.com/compose/file-watch/).
 
@@ -116,7 +118,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch
 # Check all services are healthy
 docker-compose ps
 
-# Test the auth-server readiness endpoint
+# Test the auth-server readiness endpoint, through the realm-origin service
 curl http://localhost:3000/ready
 ```
 
@@ -170,6 +172,11 @@ docker compose ps developer-portal
 │  └───────────────────────────┬────────────────────────────┘  │
 │                              │ health check dependency        │
 │                              ▼                                 │
+│  ┌────────────────────────────────────────────────────────┐  │
+│  │            realm-origin (host port 3000)                │  │
+│  │  /ui/* → ceremony-app:3000                              │  │
+│  │  every other path → auth-server:3000                    │  │
+│  └────────────────────────────────────────────────────────┘  │
 │  ┌────────────────────────────────────────────────────────┐  │
 │  │                 developer-portal                        │  │
 │  │                      :3001                              │  │
@@ -367,7 +374,8 @@ the migrations are applied:
 
 The main authentication API server.
 
-- **Port**: 3000 (mapped to host)
+- **Port**: 3000, on the Compose network only. The host's port 3000 is the
+  [`realm-origin` service](#realm-origin)'s, which passes requests on to it.
 - **Health Check**: `GET /ready` in `docker-compose.yml`: the container is
   `healthy` once Postgres, Redis, the KEK and the event delivery queue
   answer. The image's own
@@ -380,6 +388,53 @@ The main authentication API server.
   `docker-entrypoint.sh` via `exec tsx src/main.ts`
   (`apps/auth-server/docker-entrypoint.sh:5`).
 - **Development**: `Dockerfile.dev` → `pnpm nx serve auth-server --watch`; use with `docker-compose.dev.yml` and `--watch`.
+
+### Realm Origin
+
+The `realm-origin` service is the realm's origin on this machine,
+`http://localhost:3000`: what a browser and a client open. It is nginx with the
+rules of the [reference proxy](/operate/reverse-proxy/), over plain HTTP. It
+sends `/ui/*` to the ceremony app, with QAuth's cookies stripped, and every
+other path to the auth server, so a browser sign-in works after
+`docker compose up` with nothing else set up.
+
+- **Port**: 3000 (mapped to host).
+- **Files**: `deploy/reference/proxy/` and, in place of its TLS servers,
+  `deploy/local/`.
+- **Not for a deployment**: it serves no TLS and passes on every host.
+
+Three defaults of `docker-compose.yml` go with it. Each address is a fixed one on
+the Compose network, where `<prefix>` is `QAUTH_NETWORK_PREFIX`:
+
+| Variable                       | Default                    | What it does                                                                                                                                                                                        |
+| ------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CEREMONY_INTERACTION_API_URL` | `http://realm-origin:3001` | Where the ceremony app reads each step: a listener of this service that passes on step reads only, as `localhost`. With a `JWT_ISSUER` whose host is not `localhost`, set the realm's public origin |
+| `TRUST_PROXY`                  | `<prefix>.30`              | The proxies whose forwarded headers the auth server believes: this service's address. A list of your own names it too while the service runs                                                        |
+| `CEREMONY_APP_PEERS`           | `<prefix>.40`              | The ceremony app's address: its step reads count per interaction (`CEREMONY_APP_PEER_RATE_LIMIT`, 60 a minute), not against one address                                                             |
+
+**With a reverse proxy of your own,** do not put it in front of port 3000. This
+service replaces `X-Forwarded-For` with the address that connected to it, and
+reports `http`, so every person would share your proxy's address and its rate
+limits. Let your proxy take this service's place:
+
+1. Run it on `qauth-network`, at a fixed address below `<prefix>.128`, and send
+   `/ui/*` to `ceremony-app:3000` and every other path to `auth-server:3000`, by
+   [the proxy's rules](/operate/reverse-proxy/#the-rules).
+2. Name its address in `TRUST_PROXY`, beside the portal's, and in
+   `CEREMONY_TRUST_PROXY`.
+3. Set `CEREMONY_INTERACTION_API_URL` to the realm's public origin.
+4. Take away the published ports of `realm-origin` and `ceremony-app`
+   (`ports: !reset []` in an override file).
+
+The `proxy` service is such a proxy, ready to configure
+([With Docker Compose](/operate/reverse-proxy/#with-docker-compose)).
+
+### Ceremony App
+
+The reference ceremony app draws every sign-in, consent and account ceremony
+page ([Hosted UI](/integrate/hosted-ui/)). Open its pages on the realm origin:
+port 3002 of the host is the app alone, where no one can sign in, because its
+forms post to the origin of the page.
 
 ### Developer Portal
 
@@ -1016,8 +1071,6 @@ Registration is off unless two operators' switches both allow it:
   an authorization code.
 - The seed skips a client that already exists. `--sync` and `--rotate` write the
   list the manifest names, and clear it when the entry no longer names one.
-- Registration runs only on the Interaction API (`INTERACTION_UI_ENABLED`).
-  With it off, `prompt=create` is refused whatever the switches say.
 - A `native_backend` client's own flows (`first_party_policy.flows`) are for
   the authorization challenge endpoint. On `/oauth/authorize` it registers
   only through `hosted_flows`, like every other client.
@@ -1190,7 +1243,7 @@ for the resolution model.
 
 | Variable                            | Required          | Default        | Description                                                                                                                                                                              |
 | ----------------------------------- | ----------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WALLET_FEDERATION_ENABLED`         | No                | `false`        | Master switch. When off, no wallet route is registered and no sign-in offers a wallet. The pages need the ceremony app (`INTERACTION_UI_ENABLED`).                                       |
+| `WALLET_FEDERATION_ENABLED`         | No                | `false`        | Master switch. When off, no wallet route is registered and no sign-in offers a wallet. The pages are the ceremony app's.                                                                 |
 | `OID4VP_VERIFIER_PROFILE`           | Yes, when enabled | _(unset)_      | `oid4vp-1.0-base` or `haip-1.0`. There is no fallback — an unset or unprovisioned profile refuses every flow. `haip-1.0` awaits #377.                                                    |
 | `OID4VP_REQUESTED_VCT`              | Yes, when enabled | _(unset)_      | The credential type to request. Unset means a DCQL query with no type constraint, which is refused.                                                                                      |
 | `OID4VP_TRUSTED_ISSUERS`            | Yes, when enabled | _(unset)_      | Per-realm issuer allowlist. An issuer absent here is refused before any claim is read.                                                                                                   |
@@ -1249,8 +1302,11 @@ lsof -i :3000
 
 # Modify port mappings in docker-compose.yml
 ports:
-  - '3001:3000'  # Map to different host port
+  - '5433:5432'  # Map to different host port
 ```
+
+Port 3000 is the `realm-origin` service's, and part of the issuer: with another
+host port, set `JWT_ISSUER` to match before the first start.
 
 ### Migration Errors
 
@@ -1340,7 +1396,7 @@ This Docker setup is designed for **local development**. For production:
 4. **Add reverse proxy** (nginx, Traefik) with TLS termination, and set
    `TRUST_PROXY` to the addresses allowed to report the client address. Every
    per-IP rate limit and the failed-login lockout key on the client address.
-   Without `TRUST_PROXY`, the auth-server sees every request as coming from the
+   With a proxy that `TRUST_PROXY` does not name, the auth-server sees every request as coming from the
    proxy, so all users share one bucket and one caller can lock everyone out.
    The developer portal counts as a proxy too: it forwards one address, the
    client of the connection it is serving. List only the addresses of the
@@ -1348,9 +1404,9 @@ This Docker setup is designed for **local development**. For production:
    range that clients can connect from. A broad private range such as
    `uniquelocal`, or the whole Docker network, also covers the bridge gateway,
    which host-local and published-port clients appear from. In this Compose
-   stack the portal has a fixed address, `172.30.80.10`, so
-   `TRUST_PROXY=172.30.80.10` names the portal alone; add a reverse proxy's own
-   address after a comma. `TRUST_PROXY=true` and hop counts are rejected,
+   stack the portal has a fixed address, `172.30.80.10`, and the `realm-origin`
+   service has `172.30.80.30`, the default. Name the portal and the proxy in
+   front of the auth-server, such as `TRUST_PROXY=172.30.80.10,172.30.80.20`. `TRUST_PROXY=true` and hop counts are rejected,
    because they would let any caller choose its own address.
    With a TLS proxy in front of the portal, set `PORTAL_TRUST_PROXY` on the
    portal to that proxy's address, so the portal forwards each visitor's

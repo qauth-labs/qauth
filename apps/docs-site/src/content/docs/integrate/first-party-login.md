@@ -279,7 +279,7 @@ A finished sign-in ends in a code, which the backend redeems at
   refresh token, for a client whose
   `grant_types` list `refresh_token`, that refreshes until that session ends:
   the realm's browser session lifetime at most. The session ends when the
-  user ends it on the account page or signs out everywhere, at a later reset
+  user ends it in the account console or signs out everywhere, at a later reset
   or a disable, or when the app signs out.
 
 ## Signing out
@@ -291,7 +291,7 @@ sign-in left as well, it sends the person's ID token to
 `id_token_hint`, with its `client_id`. No browser holds that session, so the
 hint alone ends it at once, with its refresh family, and every other client
 recorded on it is told by back-channel logout. Two cases leave the session
-standing until its end, or until the person ends it on the account page or
+standing until its end, or until the person ends it in the account console or
 signs out everywhere:
 
 - A sign-in without `openid` in its `scope` gets no ID token, so it has no

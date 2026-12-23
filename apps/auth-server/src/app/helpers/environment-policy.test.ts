@@ -57,7 +57,6 @@ describe('environment-policy — ENVIRONMENT_PROFILES table (ADR-008 §5)', () =
       rateLimitTier: 'lenient',
       openDynamicRegistration: true,
       agentStepUpEnforced: false,
-      t3SecurityEnforced: false,
     });
   });
 
@@ -71,7 +70,6 @@ describe('environment-policy — ENVIRONMENT_PROFILES table (ADR-008 §5)', () =
     expect(staging.refreshRotationRequired).toBe(true);
     expect(staging.openDynamicRegistration).toBe(false);
     expect(staging.agentStepUpEnforced).toBe(true);
-    expect(staging.t3SecurityEnforced).toBe(true);
     // The ONLY relaxations vs production are operational conveniences.
     expect(staging.rateLimitTier).toBe('lenient');
     expect(prod.rateLimitTier).toBe('strict');
@@ -88,7 +86,6 @@ describe('environment-policy — ENVIRONMENT_PROFILES table (ADR-008 §5)', () =
       rateLimitTier: 'strict',
       openDynamicRegistration: false,
       agentStepUpEnforced: true,
-      t3SecurityEnforced: true,
     });
   });
 
@@ -151,7 +148,6 @@ describe('environment-policy — resolveEnvironmentPolicy (effective profile)', 
     );
     expect(policy.environment).toBe('staging');
     expect(policy.pkceRequired).toBe(true);
-    expect(policy.t3SecurityEnforced).toBe(true);
     expect(policy.staticApiKeysAllowed).toBe(false);
   });
 
@@ -287,7 +283,6 @@ describe('environment-policy — hard floors never relax (#197)', () => {
         'rateLimitTier',
         'refreshRotationRequired',
         'staticApiKeysAllowed',
-        't3SecurityEnforced',
       ].sort()
     );
 
@@ -323,7 +318,6 @@ describe('environment-policy — hard floors never relax (#197)', () => {
         'rateLimitTier',
         'refreshRotationRequired',
         'staticApiKeysAllowed',
-        't3SecurityEnforced',
       ].sort()
     );
   });

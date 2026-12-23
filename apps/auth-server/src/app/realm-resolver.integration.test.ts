@@ -1,4 +1,5 @@
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
+import { INTERACTION_API_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
 import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -33,6 +34,9 @@ const REALM_HOST = 'auth.example.com';
 /** The probe: an `api` route that answers with the resolved realm and host. */
 const PROBE = '/__realm-probe__';
 
+/** The shape of an interaction id (43 base64url characters) that names none. */
+const INTERACTION_ID = 'a'.repeat(43);
+
 /** A sample of the app's routes on every surface but `none`. */
 const REALM_ROUTES: readonly (InjectOptions & { readonly url: string })[] = [
   { method: 'GET', url: '/' },
@@ -42,8 +46,8 @@ const REALM_ROUTES: readonly (InjectOptions & { readonly url: string })[] = [
   { method: 'GET', url: '/oauth/authorize?response_type=code&client_id=c' },
   { method: 'POST', url: '/oauth/token', payload: { grant_type: 'client_credentials' } },
   { method: 'GET', url: '/oauth/userinfo' },
-  { method: 'GET', url: '/ui/login' },
-  { method: 'GET', url: '/ui/consent' },
+  { method: 'GET', url: '/device' },
+  { method: 'GET', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}` },
   { method: 'GET', url: '/consents' },
   { method: 'GET', url: '/api/clients' },
   { method: 'POST', url: '/auth/login', payload: { email: 'a@example.com', password: 'x' } },
@@ -56,14 +60,15 @@ const OAUTH_ENDPOINTS: ReadonlySet<string> = new Set([
   '/oauth/userinfo',
 ]);
 
-/** The routes that read or set the session cookie, refused on an endpoint host. */
+/** Routes that read or set a browser cookie, refused on an endpoint host. */
 const BROWSER_ROUTES: readonly InjectOptions[] = [
   { method: 'GET', url: '/oauth/authorize?response_type=code&client_id=c' },
   { method: 'POST', url: '/oauth/authorize', payload: { response_type: 'code' } },
-  { method: 'GET', url: '/ui/login' },
-  { method: 'POST', url: '/ui/login', payload: { email: 'a@example.com' } },
-  { method: 'GET', url: '/ui/consent' },
-  { method: 'GET', url: '/ui/resume/abc' },
+  { method: 'GET', url: '/device' },
+  { method: 'GET', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}` },
+  { method: 'POST', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}/answer`, payload: {} },
+  { method: 'GET', url: `${INTERACTION_API_PREFIX}/account/status?result=closed` },
+  { method: 'GET', url: `/auth/verify?token=${'a'.repeat(64)}` },
   { method: 'GET', url: '/consents' },
 ];
 
@@ -165,7 +170,9 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
    * The body is the error format of the route `url` names (#513): an OAuth
    * protocol endpoint answers the RFC 6749 body, every other route a problem
    * document. A problem document's `instance` echoes the path the caller sent,
-   * which is not realm data, so it is left out of the leak check.
+   * which is not realm data, so it is left out of the leak check. The
+   * Interaction API's documents carry neither `instance` nor `detail`: its
+   * paths hold the interaction id, a secret.
    */
   function expectMisdirected(
     response: Awaited<ReturnType<FastifyInstance['inject']>>,
@@ -184,8 +191,9 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
         type: expect.any(String),
         title: expect.any(String),
         status: 421,
-        detail: expect.any(String),
-        instance: path,
+        ...(path.startsWith(`${INTERACTION_API_PREFIX}/`)
+          ? {}
+          : { detail: expect.any(String), instance: path }),
         code: 'misdirected_request',
         trace_id: expect.any(String),
       });
@@ -226,10 +234,10 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
     it('answers an unknown host with 421 on every realm route: no cookie, no discovery, no fallback', async () => {
       const app = await boot();
 
-      // The login page sets a cookie on the realm host, so its absence below
-      // is the resolver's doing.
-      const onRealmHost = await app.inject({ method: 'GET', url: '/ui/login' });
-      expect(onRealmHost.statusCode).toBe(200);
+      // The device page starts a sign-in, which sets a cookie on the realm host, so its
+      // absence below is the resolver's doing.
+      const onRealmHost = await app.inject({ method: 'GET', url: '/device' });
+      expect(onRealmHost.statusCode).toBe(303);
       expect(onRealmHost.headers['set-cookie']).toBeDefined();
 
       for (const host of ['unknown.example', 'localhost', '127.0.0.1:3000', 'example.com']) {

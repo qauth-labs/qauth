@@ -9,7 +9,7 @@
 #   failed, and the note where no passkey can be used) are the script's, drawn by neither graph.
 # - The registration's first page is the sign-up start: "Create your account", "Create account with a passkey", then
 #   the address form of flows/core/sign-up, which works without JavaScript, the terms line and "I have an account".
-#   Its passkey takes no name: the new account's passkey is named on its account page.
+#   Its passkey takes no name: the new account's passkey is named in the account console.
 # - The set of recovery codes the new account is shown (offeringSet) is the "Save your recovery codes" page of
 #   flows/core/recovery-code's screens; the registration completes only once it is confirmed.
 # - After a recovery code stood in for a lost passkey, a new passkey is required: "Create a new passkey", with an

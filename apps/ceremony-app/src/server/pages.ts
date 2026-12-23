@@ -234,8 +234,10 @@ function shownHost(value: string | null): string | undefined {
  * and for a finished sign-out whether the browser is signed out and of how
  * many accounts; for a finished approval how it ended, and for a refused one
  * whether the browser was signed in; for a finished admin enrolment whether
- * the passkey was stored; for a device's code entry how it ended. Every other code, and a code whose facts are
- * missing or not ones the contract gives, shows the general page.
+ * the passkey was stored; for a device's code entry, and for an account
+ * ceremony no app started (#709), how it ended. Every other code, and a code
+ * whose facts are missing or not ones the contract gives, shows the general
+ * page.
  */
 function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
   switch (query.get(ERROR_PAGE_PARAMETER.code)) {
@@ -277,6 +279,19 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
           return 'device-expired';
         case 'refused':
           return 'device-refused';
+        default:
+          return 'nothing-to-continue';
+      }
+    case ERROR_PAGE_CODE.accountFinished:
+      switch (query.get(ERROR_PAGE_PARAMETER.result)) {
+        case 'signed_in':
+          return 'account-signed-in';
+        case 'closed':
+          return 'account-closed';
+        case 'cancelled':
+          return 'account-cancelled';
+        case 'refused':
+          return 'account-refused';
         default:
           return 'nothing-to-continue';
       }

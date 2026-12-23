@@ -304,7 +304,6 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
     if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
-      INTERACTION_UI_ENABLED: 'true',
       ...haipVerifierEnvironment(pki),
       OID4VP_ISSUER_JWKS: issuerJwksConfig(issuers),
       OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),

@@ -127,7 +127,7 @@ describe('REMOVED_CONFIG_KEYS', () => {
     }
   });
 
-  it('holds the two private-address switches, the two PQC delivery settings, the two portal session settings and the account chooser switch', () => {
+  it('holds the two private-address switches, the two PQC delivery settings, the two portal session settings, the account chooser switch and the two switches of the hosted pages', () => {
     expect(REMOVED_CONFIG_KEYS.map(({ name }) => name)).toEqual([
       ...SWITCHES,
       'PQC_SELF_CONTAINED_ACK',
@@ -135,6 +135,8 @@ describe('REMOVED_CONFIG_KEYS', () => {
       'PORTAL_SESSION_SECRET',
       'PORTAL_SESSION_TTL',
       'ACCOUNT_CHOOSER_ENABLED',
+      'INTERACTION_UI_ENABLED',
+      'CEREMONY_APP_DEPLOYED',
     ]);
   });
 });
@@ -163,12 +165,38 @@ describe('refuseRemovedKeys (ACCOUNT_CHOOSER_ENABLED)', () => {
       const refuse = () => refuseRemovedKeys({ ACCOUNT_CHOOSER_ENABLED: value });
       expect(refuse).toThrow(RemovedConfigKeyError);
       expect(refuse).toThrow('ACCOUNT_CHOOSER_ENABLED was removed in 0.3.2 and is set.');
-      expect(refuse).toThrow('while INTERACTION_UI_ENABLED is on');
+      expect(refuse).toThrow('The account chooser is always served');
       expect(refuse).toThrow('Unset ACCOUNT_CHOOSER_ENABLED.');
     }
   );
 
   it('treats a blank value as unset, as docker-compose forwards one', () => {
     expect(() => refuseRemovedKeys({ ACCOUNT_CHOOSER_ENABLED: '' })).not.toThrow();
+  });
+});
+
+/*
+ * INTERACTION_UI_ENABLED and CEREMONY_APP_DEPLOYED (issue #709) chose between
+ * the server-rendered pages and the ceremony app. The pages are gone, so a
+ * deployment that sets either, to `false` too, learns what must serve `/ui/`.
+ */
+describe('refuseRemovedKeys (the ceremony app cut-over, #709)', () => {
+  it.each([
+    ['INTERACTION_UI_ENABLED', 'true'],
+    ['INTERACTION_UI_ENABLED', 'false'],
+    ['CEREMONY_APP_DEPLOYED', 'true'],
+    ['CEREMONY_APP_DEPLOYED', 'false'],
+  ])('%s=%s stops the boot, naming where the ceremony app is described', (name, value) => {
+    const refuse = () => refuseRemovedKeys({ [name]: value });
+    expect(refuse).toThrow(RemovedConfigKeyError);
+    expect(refuse).toThrow(`${name} was removed in 0.3.2 and is set.`);
+    expect(refuse).toThrow('operate/reverse-proxy.md');
+    expect(refuse).toThrow(`Unset ${name}.`);
+  });
+
+  it('treats a blank value as unset, as docker-compose forwards one', () => {
+    expect(() =>
+      refuseRemovedKeys({ INTERACTION_UI_ENABLED: '', CEREMONY_APP_DEPLOYED: '' })
+    ).not.toThrow();
   });
 });

@@ -41,7 +41,7 @@ import {
  * (ADR-017 Decision 14 and phase F2b, ADR-003, issue #467).
  *
  * The ONE WebAuthn provider QAuth has. First-party sign-in (the FiPA
- * `webauthn_get` and `webauthn_create` steps), the hosted account pages, admin
+ * `webauthn_get` and `webauthn_create` steps), the account's own passkeys, admin
  * sign-in and the Authority Tree's out-of-band approval (ADR-014 §14) all use
  * it, so the ceremony rules exist once.
  *

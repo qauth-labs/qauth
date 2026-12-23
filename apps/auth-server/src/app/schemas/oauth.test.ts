@@ -527,10 +527,9 @@ describe('authorizeQuerySchema — prompt', () => {
 });
 
 /**
- * RFC 9449 §10 `dpop_jkt` on `GET`/`POST /oauth/authorize` and `/ui/consent`.
+ * RFC 9449 §10 `dpop_jkt` on `GET`/`POST /oauth/authorize`.
  *
- * Both routes also take a JSON body, and `POST /oauth/authorize` rebuilds its
- * URL from the body. While the schema took `dpop_jkt` in any shape, `String()`
+ * The endpoint also takes a JSON body, and rebuilds its URL from the body. While the schema took `dpop_jkt` in any shape, `String()`
  * of an array nested a few thousand levels deep held the event loop for a
  * second or more. Only what a query string or a form body gives is accepted.
  */

@@ -31,7 +31,7 @@ const {
 }));
 
 vi.mock('../../config/env', () => ({
-  env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, INTERACTION_UI_ENABLED: true, SESSION_COOKIE_TTL: 86_400 },
+  env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, SESSION_COOKIE_TTL: 86_400 },
 }));
 vi.mock('./authorization-request', () => ({ checkAuthorizationRequest, decideAuthorization }));
 vi.mock('./authorization-code', () => ({ mintAuthorizationCode }));
@@ -1324,8 +1324,7 @@ describe('a registration (#640)', () => {
 });
 
 /**
- * The consent answer (#629): the POST scenarios of the consent page
- * (`routes/ui/consent.test.ts`), ported to the step. The endpoint's checks,
+ * The answer to the consent step (#629). The endpoint’s checks,
  * the decision, the session read, the code mint, the side record and the
  * next interaction are stand-ins; the scope, audience, agent-cap and step-up
  * rules are the real ones.

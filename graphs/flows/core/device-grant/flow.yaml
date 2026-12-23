@@ -235,7 +235,7 @@ context:
     values: [pass, refused, stepUp]
     initial: any
     say:
-      pass: "the consent page's guards pass"
+      pass: "the consent step's guards pass"
       refused: >-
         one refuses: the scopes or resources shown are not the authorization's, an agent mode beyond the client's, a
         QAuth API audience the client does not list, the client turned agent or back since the step, or a scope the
@@ -710,7 +710,7 @@ states:
           source: apps/auth-server/src/app/routes/device.ts:99
         - target: checkingBroughtCode
           say: 'a session of the realm'
-          source: apps/auth-server/src/app/routes/device.ts:109
+          source: apps/auth-server/src/app/routes/device.ts:107
       FAIL.server:
         target: server_error.session_store
         say: 'the session service fails'
@@ -722,7 +722,7 @@ states:
       when one came; the browser goes to its ceremony page with the interaction id alone. The same sign-in starts again
       when the session ended before a decision, or is too old for a dangerous scope the consent grants, with the user
       code the entry found.
-    source: apps/auth-server/src/app/helpers/account-interaction.ts:247
+    source: apps/auth-server/src/app/helpers/account-interaction.ts:206
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -737,7 +737,7 @@ states:
     description: >-
       The redirect carries the interaction id and nothing else. GET /device also sends no Referer onward; an answer
       that leads here gets the same 303 for a form post, or { result: redirect, location } for JSON.
-    source: apps/auth-server/src/app/routes/device.ts:116
+    source: apps/auth-server/src/app/routes/device.ts:114
     response:
       status: 303
       headers:
@@ -750,11 +750,11 @@ states:
         target: readingSignedInSession
         effect: [fromPage, moveOn]
         say: 'the person signs in, and the sign-in interaction finishes'
-        source: apps/auth-server/src/app/helpers/account-interaction.ts:345
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:273
       CANCEL:
         target: takingCancel
         say: 'the person cancels the sign-in'
-        source: apps/auth-server/src/app/helpers/account-interaction.ts:367
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:293
 
   readingSignedInSession:
     title: Read the session the sign-in opened
@@ -852,7 +852,7 @@ states:
     description: >-
       An interaction of purpose device for the session's account, at device_code ({ length: 8 }), with error
       invalid_user_code when the code the page brought named nothing.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1351
+    source: apps/auth-server/src/app/helpers/interaction.ts:1350
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -865,7 +865,7 @@ states:
   atCodeStep:
     title: Send the browser to the ceremony page of the device_code step
     description: The redirect carries the interaction id and nothing else, and no Referer leaves it.
-    source: apps/auth-server/src/app/routes/device.ts:116
+    source: apps/auth-server/src/app/routes/device.ts:114
     response:
       status: 303
       headers:
@@ -964,7 +964,7 @@ states:
     description: >-
       The redirect carries the interaction id and nothing else: never the user code. GET /device sends no Referer
       onward; an answer that leads here gets the same 303 for a form post, or { result: redirect, location } for JSON.
-    source: apps/auth-server/src/app/routes/device.ts:116
+    source: apps/auth-server/src/app/routes/device.ts:114
     response:
       status: 303
       headers:
@@ -1048,7 +1048,7 @@ states:
       a labelled line each, what is unknown said to be unknown, and the network's name and the user agent marked as
       declared. When the request started is on the page itself. Only to the browser whose flow cookie binds the
       interaction. It changes nothing: the browser's Back leads to the step's page again.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1271
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1262
     response:
       status: 200
       headers:
@@ -1066,7 +1066,7 @@ states:
       As every answer (#616), once the origin, the flow cookie, the CSRF value and the step grammar pass: one answer of
       the step is decided, and any other waits or is refused. A failure before the interaction finishes gives the turn
       back.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1325
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1316
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1090,7 +1090,7 @@ states:
       Under the session the interaction holds, which must still be live (#963): the record is deleted, its secret
       leaves the flow cookie, and interaction.answered is recorded. What the answer asks for runs after it, in a new
       interaction or in the store: an interaction never changes what it shows.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2036
+    source: apps/auth-server/src/app/helpers/interaction.ts:2035
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1100,7 +1100,7 @@ states:
           source: apps/auth-server/src/app/helpers/device-entry.ts:621
         - target: rereadingAuthorization
           say: 'a device_confirm or consent interaction finished'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1434
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1425
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the interaction expired, the expiry sweep took it first, or its session ended: nothing is decided'
@@ -1246,7 +1246,7 @@ states:
   showingConsentStep:
     title: Return the consent step
     description: As the authorization request's consent step (flows/core/consent), for the device's client.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:352
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:351
     response:
       status: 200
       headers:
@@ -1270,7 +1270,7 @@ states:
         say: 'the person cancels'
 
   checkingConsentGuards:
-    title: Run the consent page's guards against the client as it is now
+    title: Run the consent step's guards against the client as it is now
     description: >-
       The grant is the scope set the step showed, never a field of the answer. A refusal records authorization.failed
       with its error and reason; the step-up gate records step_up.required and signs in again, carrying the user code.
@@ -1319,7 +1319,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel, at any step of the entry or at its sign-in: the record is deleted, its
       secret leaves the flow cookie, and interaction.cancelled is recorded. Nothing is decided: the device
       authorization stays pending until it expires, and its user code may be entered again until then.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1619
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1605
     invoke: { external: interactionStore }
     on:
       DONE:

@@ -17,10 +17,32 @@ release tag by the repository's `release-images` workflow
 
 Both are `linux/amd64` only for now.
 
-The developer portal is not published as an image. Its Dockerfile writes the
+These two are not a whole deployment: a person signs in with a browser only
+where a [ceremony app](#the-ceremony-app) runs beside them, and no image of it
+is published today.
+
+The developer portal is not published as an image either. Its Dockerfile writes the
 auth server's public URL (`VITE_AUTH_SERVER_URL`) into the browser bundle at
 build time, so one image could only ever talk to one host. Build it from
 source with your own URL, as the [Docker guide](/operate/docker/) shows.
+
+## The ceremony app
+
+The auth server draws no sign-in page. A deployment where people sign in with a
+browser also runs a ceremony app under `/ui/*` of the realm's origin
+([Reverse proxy](/operate/reverse-proxy/)): the reference app, or a UI of your
+own on the [Interaction API](/reference/interaction-api/)
+([Hosted UI](/integrate/hosted-ui/#replacing-the-reference-app)). Build the
+reference app's image from the checkout of the release you run, and push it to
+your own registry:
+
+```bash
+git checkout vX.Y.Z
+docker build -f apps/ceremony-app/Dockerfile -t registry.example.com/qauth-ceremony-app:X.Y.Z .
+```
+
+Build it again at every upgrade, from the new release's tag. The signature,
+the provenance and the SBOM below cover the published images only.
 
 ## Tags and digests
 

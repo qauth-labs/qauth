@@ -53,9 +53,9 @@ scope:
       hosted pages, and alone when every passkey of the account is disabled; and the set shown once after the first
       enrolment'
     - 'registration of an account whose only factor is a passkey, with no address, and the new passkey its recovery
-      code binds, drawn by flows/core/passkey-sign-up (#655); and the passkeys of the account page: adding, renaming
-      and removing one (ACC-02)'
-    - 'the enrolment offer after a sign-in that proved no password (an upstream sign-in), which the account page
+      code binds, drawn by flows/core/passkey-sign-up (#655); and the passkeys of the account console: adding, renaming
+      and removing one (flows/account/console-passkeys)'
+    - 'the enrolment offer after a sign-in that proved no password (an upstream sign-in), which the account console
       serves instead'
     - "a realm that turns the offer off while it is offered (#1083): the realm's word is read again on every round that
       would offer it or take its answer, so the next round makes no offer, an answer to it binds nothing, and the
@@ -158,7 +158,8 @@ context:
     values: [false, true]
     initial: any
   # The realm's passkeys.offerAfterSignIn (#1083; on by default), read on the round that would make the offer. A
-  # passkey the person asks for from the account page (#844) is drawn elsewhere and never reads it.
+  # passkey the person asks for from the account console (qauth_action, #1108) is drawn by
+  # flows/account/passkey-set-up and never reads it.
   realmOffers:
     values: [false, true]
     initial: any
@@ -522,7 +523,7 @@ states:
         target: completed
         effect: [declineEnrolment, waitFloor]
         say: >-
-          the last factor is more than 5 minutes old: nothing is bound, and the sign-in completes; the account page
+          the last factor is more than 5 minutes old: nothing is bound, and the sign-in completes; the account console
           binds one after a fresh sign-in
       - guard: bindsNew
         target: storingPasskey

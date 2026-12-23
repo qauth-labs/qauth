@@ -158,7 +158,6 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
     if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
-      INTERACTION_UI_ENABLED: 'true',
       WALLET_FEDERATION_ENABLED: 'true',
       OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
       OID4VP_REQUESTED_VCT: DEFAULT_VCT,

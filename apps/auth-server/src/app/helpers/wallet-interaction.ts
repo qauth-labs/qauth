@@ -95,7 +95,7 @@ export function walletStateFor(state: InteractionState, type: unknown): WalletSt
     : undefined;
 }
 
-/** What the wallet's credential is for in `state`: the account page's `wallet` ceremony links it. */
+/** What the wallet's credential is for in `state`: an account interaction of intent `wallet` links it. */
 function purposeOf(state: WalletState): WalletPurpose {
   return state.purpose === 'account' && state.request.intent === 'wallet' ? 'link' : 'sign_in';
 }

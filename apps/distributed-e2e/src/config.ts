@@ -6,14 +6,15 @@
  *   with its shard (#1044). Each suite here starts a deployment of its own,
  *   so a shard takes whole suites: suite k runs on shard (k mod count) + 1.
  *   Unset, the run takes every suite, one after the other.
- * - `QAUTH_E2E_AUTH_SERVER_IMAGE` and `QAUTH_E2E_MIGRATION_RUNNER_IMAGE`: the
- *   images to run, both or neither. Neither: the global setup builds both
- *   from the checkout, as CI's docker-smoke job does.
+ * - `QAUTH_E2E_AUTH_SERVER_IMAGE`, `QAUTH_E2E_CEREMONY_APP_IMAGE` and
+ *   `QAUTH_E2E_MIGRATION_RUNNER_IMAGE`: the images to run, all or none. None:
+ *   the global setup builds them from the checkout, as CI's docker-smoke and
+ *   ceremony-smoke jobs do.
  * - `QAUTH_E2E_KEEP=1`: leave each deployment running after its suite.
  */
 
 /** The suites, each with a deployment of its own, in the order a full run takes them. */
-export const SUITES = ['deployment', 'rotation'] as const;
+export const SUITES = ['deployment', 'rotation', 'sign-in'] as const;
 
 export type Suite = (typeof SUITES)[number];
 
@@ -47,6 +48,7 @@ export function suitesOfShard(shard: string | undefined): Suite[] {
 /** The images a run uses. */
 export interface E2eImages {
   readonly authServer: string;
+  readonly ceremonyApp: string;
   readonly migrationRunner: string;
   /** Whether the global setup builds them from the checkout. */
   readonly build: boolean;
@@ -55,26 +57,28 @@ export interface E2eImages {
 /** The tags the global setup builds the images under. */
 export const LOCAL_IMAGES = {
   authServer: 'qauth-distributed-e2e/auth-server:local',
+  ceremonyApp: 'qauth-distributed-e2e/ceremony-app:local',
   migrationRunner: 'qauth-distributed-e2e/migration-runner:local',
 } as const;
 
 /**
  * The images from the environment, or the local tags to build.
  *
- * @throws when one of the two variables is set without the other
+ * @throws when some of the three variables are set and not all
  */
 export function imagesFromEnv(env: Readonly<Record<string, string | undefined>>): E2eImages {
   const authServer = env['QAUTH_E2E_AUTH_SERVER_IMAGE']?.trim() || undefined;
+  const ceremonyApp = env['QAUTH_E2E_CEREMONY_APP_IMAGE']?.trim() || undefined;
   const migrationRunner = env['QAUTH_E2E_MIGRATION_RUNNER_IMAGE']?.trim() || undefined;
-  if (authServer === undefined && migrationRunner === undefined) {
+  if (authServer === undefined && ceremonyApp === undefined && migrationRunner === undefined) {
     return { ...LOCAL_IMAGES, build: true };
   }
-  if (authServer === undefined || migrationRunner === undefined) {
+  if (authServer === undefined || ceremonyApp === undefined || migrationRunner === undefined) {
     throw new Error(
-      'Set QAUTH_E2E_AUTH_SERVER_IMAGE and QAUTH_E2E_MIGRATION_RUNNER_IMAGE together, or neither to build both from the checkout'
+      'Set QAUTH_E2E_AUTH_SERVER_IMAGE, QAUTH_E2E_CEREMONY_APP_IMAGE and QAUTH_E2E_MIGRATION_RUNNER_IMAGE together, or none to build them from the checkout'
     );
   }
-  return { authServer, migrationRunner, build: false };
+  return { authServer, ceremonyApp, migrationRunner, build: false };
 }
 
 /** True on a CI runner: `CI` set, and not to `0` or `false`, as the integration config reads it. */
@@ -85,7 +89,7 @@ export function onCi(env: Readonly<Record<string, string | undefined>>): boolean
 
 /** What the global setup hands every suite. */
 export interface E2eContext {
-  readonly images: { readonly authServer: string; readonly migrationRunner: string };
+  readonly images: Omit<E2eImages, 'build'>;
   /** Why the suites skip, when they do: no Docker on a machine that is not CI. */
   readonly skip: string | null;
 }
