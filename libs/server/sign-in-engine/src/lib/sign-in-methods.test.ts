@@ -329,6 +329,37 @@ describe('passkey-first, as the realm sets it', () => {
     expect(offerOf(named).current.step).toBe('password');
   });
 
+  it('keeps the address and the password one step away after a passkey picked there was refused', async () => {
+    const built = build();
+    realm(built, { passkeyFirst: false });
+    const ctx = hosted(built);
+    const first = await built.engine.advance(null, null, ctx);
+    // The account holds no passkey: its assertion is refused like any other.
+    const refused = await built.engine.advance(kept(first), assertion(first), ctx);
+    expect(offerOf(refused).current).toMatchObject({
+      step: 'webauthn_get',
+      error: 'invalid_credentials',
+    });
+    // The passkey-first offer, which the pages draw with the address form.
+    expect(stepsOf(refused)).toEqual([
+      'webauthn_get',
+      'password',
+      'identifier',
+      'upstream',
+      'recovery_code',
+    ]);
+    const named = await built.engine.advance(
+      kept(refused),
+      answer('identifier', { login_hint: KNOWN }),
+      ctx
+    );
+    expect(offerOf(named).current.step).toBe('password');
+    // A round with no answer starts at the address again.
+    expect(offerOf(await built.engine.advance(kept(refused), null, ctx)).current.step).toBe(
+      'identifier'
+    );
+  });
+
   it('is read on every round: a transaction that began before the change starts again at the address', async () => {
     const built = build();
     const ctx = hosted(built);

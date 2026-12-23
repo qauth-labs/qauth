@@ -3836,8 +3836,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // that factor again.
         const needsIdentifier = allowedFactors.some((handler) => handler.discoverable !== true);
         const identifierStep: Offerable[] = needsIdentifier ? [handlers.identifier] : [];
+        // A discoverable factor answers: the person picked it, whichever step
+        // the realm starts at, so a refused one comes back on the offer that
+        // leads with it, which keeps the address and the password beside it.
+        const picked = discoverable.some((handler) => handler.step === turn.pending?.name);
         let firstSteps: Offerable[];
-        if (!policy.realm.passkeyFirst) {
+        if (!policy.realm.passkeyFirst && !picked) {
           // The realm starts at the identifier (`signIn.passkeyFirst` off,
           // #1504). A discoverable factor stays beside it: an account with no
           // address has no other way in.
