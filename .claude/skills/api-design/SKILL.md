@@ -96,4 +96,4 @@ Use custom error classes from `@qauth-labs/shared-errors`; `api-conventions/erro
 - REST and OpenAPI standards: [reference.md](reference.md)
 - Schemas: `apps/auth-server/src/app/schemas/`
 - Error handler: `apps/auth-server/src/app/plugins/error-handler.ts`
-- Route examples: `apps/auth-server/src/app/routes/auth/login.ts`, `apps/auth-server/src/app/routes/oauth/token.ts`
+- Route examples: `apps/auth-server/src/app/routes/auth/link-wallet.ts`, `apps/auth-server/src/app/routes/oauth/token.ts`

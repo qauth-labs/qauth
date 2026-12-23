@@ -7,7 +7,7 @@
       "section": "3.1",
       "level": "MUST NOT",
       "quote": "Cross-Origin Resource Sharing [WHATWG.CORS] MUST NOT be supported at the authorization endpoint, as the client does not access this endpoint directly; instead, the client redirects the user agent to it.",
-      "applies": "GET and POST /oauth/authorize, with every other `browser` route (the `/ui/*` pages, `/consents`, `/auth/link/wallet`, `GET /auth/verify`), in every environment and whatever `CORS_ORIGIN` holds. The CORS plugin (`apps/auth-server/src/app/plugins/cors.ts`) sets `@fastify/cors`'s `config.cors = false` on each, so no answer carries an `Access-Control-*` header, and answers an `OPTIONS` request for one with the 404 of a path no route serves. The token endpoint keeps CORS (§3.2).",
+      "applies": "GET and POST /oauth/authorize, with every other `browser` route (the `/ui/*` pages, `/consents`, `/auth/link/wallet`, `GET /auth/pass`), in every environment and whatever `CORS_ORIGIN` holds. The CORS plugin (`apps/auth-server/src/app/plugins/cors.ts`) sets `@fastify/cors`'s `config.cors = false` on each, so no answer carries an `Access-Control-*` header, and answers an `OPTIONS` request for one with the 404 of a path no route serves. The token endpoint keeps CORS (§3.2).",
       "status": "covered",
       "evidenceMatch": "authorization endpoint answers no CORS"
     },

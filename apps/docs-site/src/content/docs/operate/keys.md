@@ -3,7 +3,7 @@ title: Keys
 description: How QAuth keeps its keys in each realm's encrypted key store behind a KEK — what the store holds, how keys are imported, replaced and added with auth-server:keys:create, a provider-issued client-assertion key such as Sign in with Apple's, the rotation windows, and the JWKS rule for relying parties.
 sidebar:
   order: 2
-lastVerified: '2026-11-12'
+lastVerified: '2026-12-23'
 ---
 
 Every realm keeps its keys in its own encrypted key store in Postgres, one set
@@ -532,8 +532,7 @@ verify: its user signs in again
 A process without the signer role gets the cookie keys from the signer service,
 which this release cannot call
 ([#497](https://github.com/qauth-labs/qauth/issues/497)): its browser routes
-that read or set a signed cookie answer 503, and `/auth/logout` there ends the
-sessions and tokens but leaves the cookie for the next page to clear.
+that read or set a signed cookie answer 503.
 
 ### Replacing the cookie key
 

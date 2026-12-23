@@ -53,10 +53,10 @@ Every HTTP route takes untrusted input. The routes live in
 | Discovery            | `GET /.well-known/oauth-authorization-server`, `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`                                     |
 | OAuth / OIDC         | `GET`/`POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/introspect`, `POST /oauth/revoke`, `POST /oauth/register`, `GET`/`POST /oauth/userinfo` |
 | Interaction API      | `GET /interaction/v1-rc.0/:id` and its reads, `POST …/answer`, `…/cancel`, `…/locale`, `GET /interaction/v1-rc.0/upstream/:type/start`                   |
-| Browser pages        | `GET /auth/verify`, `POST /auth/verify/form`, `GET /auth/pass`, `GET /device`, `GET /upstream/:type/callback`                                            |
+| Browser pages        | `GET /auth/pass`, `GET /device`, `GET /upstream/:type/callback`                                                                                          |
 | Ceremony app         | `GET /ui/interaction/:id`, `GET /ui/error`, `GET /ui/admin-enrolment`                                                                                    |
 | Wallet response leg  | `GET /oid4vp/request/:handle`, `POST /oid4vp/response`, `GET /interaction/v1-rc.0/wallet/return`, `GET /interaction/v1-rc.0/wallet/link`                 |
-| JSON account API     | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/verify`, `/auth/resend-verification`, `/auth/link/wallet` and `/auth/link/wallet/:handle`   |
+| Wallet linking       | `POST /auth/link/wallet` and its reads at `/auth/link/wallet/:handle`                                                                                    |
 | Management API       | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`                                                |
 | Browser consent list | `GET /consents`                                                                                                                                          |
 | Operations           | `GET /health`, `GET /metrics`, `GET /`                                                                                                                   |
@@ -148,31 +148,22 @@ A break of any of these is a finding:
   them, and the `act` claim records every delegation step.
 - Revoking a consent, a token, or a user's access stops new tokens being
   minted from it. Access tokens already issued are not reached: they stay valid
-  until they expire unless revoked by value, at `/oauth/revoke` or as the token
-  presented to `/auth/logout` (current design, recorded in ADR-014), or by a
-  replay of the grant they came from.
+  until they expire unless revoked by value, at `/oauth/revoke` (current design,
+  recorded in ADR-014), or by a replay of the grant they came from.
 - A disabled user gets no tokens.
 - A client an operator suspended gets no authorization codes and cannot
   authenticate, whatever its owner's `enabled` says. Only an operator lifts a
   suspension.
 - Data in one realm never reaches another.
 - Secrets are hashed with Argon2id and compared in constant time.
-- Login and registration do not reveal whether an account exists.
-  `POST /auth/register` answers every address with the same `202`; the owner
-  of an address that already has an account hears of the attempt by mail,
-  within the per-address mail caps. `POST /auth/login` refuses an unverified
-  account exactly as it refuses a wrong password. This holds while the realm requires verified
-  accounts (`accounts.requireVerifiedAccount`, the default, which `REQUIRE_VERIFIED_ACCOUNT` seeds
-  in a new realm): an operator who turns it off for a realm lets an unverified account sign in, and then
-  registering an address and logging in with the chosen password tells a free
-  address from a registered one.
-  **Known gap:** the browser sign-in does not refuse an unverified account. Its
-  right password leads to the emailed code (ADR-017 Decision 8). So on a realm
-  with sign-up on (`accounts.allowSignUp`, off by default; while it is off,
-  `POST /auth/register` registers nobody), someone can register an address with a
-  password of their own and then sign in with both in a browser: the emailed code
-  means the address was free, a wrong password means it already had an account.
-  This stays until `POST /auth/register` is removed (#711).
+- Sign-in and registration do not reveal whether an account exists. A
+  registration, on the hosted pages or at the authorization challenge endpoint,
+  goes through the same steps for a free address and for one an account holds
+  until the code mailed to the address is given back, so only somebody who reads
+  its mail learns which it is, and an account is created only after that code
+  and a new password. A sign-in answers an unknown address as it answers a
+  wrong password, after the same Argon2id work. An account whose address is not
+  verified is told so only after its right password, with a mailed code.
 - Every cookie-authenticated state change is CSRF-protected.
 - Authorization responses carry `iss` (RFC 9207).
 - A URL a client or credential names never makes QAuth reach a private or
@@ -247,5 +238,5 @@ switch in the report.
 - Open Dynamic Client Registration is the documented policy. Registering a
   client is not a finding. A registered client that gets a token without the
   user's consent is.
-- Deprecated surfaces are still in scope. Dynamic Client Registration and
-  `POST /auth/login` are both reviewed like any other route.
+- Deprecated surfaces are still in scope. Dynamic Client Registration is
+  reviewed like any other route.

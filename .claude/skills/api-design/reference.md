@@ -8,7 +8,7 @@ Summary of REST and OpenAPI practices (2025–2026) and how QAuth applies them. 
 
 - **Nouns, not verbs**: URLs represent resources (`/users`, `/oauth/authorize`), not actions. Actions are expressed via HTTP method and optional body.
 - **Plural collections**: Use plural for collections (`/users`, not `/user`). Singular for a single resource by ID when needed (`/users/:id`).
-- **Lowercase, hyphens**: Path segments lowercase; use hyphens for multi-word segments (e.g. `resend-verification`).
+- **Lowercase, hyphens**: Path segments lowercase; use hyphens for multi-word segments (e.g. `linked-accounts`).
 - **Shallow nesting**: Prefer 2–3 levels (`/realms/:realmId/users`). Avoid deep trees; use query params for filtering.
 - **Query params**: Use for filtering, sorting, pagination (`?page=1`, `?sort=createdAt`, `?status=active`). Keep body for create/update payloads.
 

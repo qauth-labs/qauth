@@ -19,11 +19,7 @@ You are working in the QAuth OAuth/OIDC implementation.
 
 | Endpoint                                | Description                                                                                                                                             |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /auth/register`                   | Registration — creates user, credential, attribute, verification token; same `202` for an already registered address                                    |
-| `POST /auth/login`                      | Password login — looks up `user_credentials` by `(realm_id, 'password', external_sub)` where `external_sub` is the normalised email                     |
-| `GET /auth/verify`                      | Email verification — marks `credential_data.email_verified=true` and `user_attributes.verified=true`                                                    |
-| `POST /auth/resend-verification`        | Resend verification email                                                                                                                               |
-| `GET /oauth/authorize`                  | Authorization Code Flow initiation                                                                                                                      |
+| `GET /oauth/authorize`                  | Authorization Code Flow initiation. The only way to sign in; `prompt=create` registers. No route takes a password for tokens (#711)                     |
 | `POST /oauth/token`                     | Token endpoint (authorization_code, refresh_token grants)                                                                                               |
 | `POST /oauth/introspect`                | RFC 7662 introspection (client auth required)                                                                                                           |
 | `GET /oauth/userinfo`                   | OIDC userinfo — reads `sub` from JWT, returns verified email from `user_attributes`; the token's `aud` must contain its `client_id` or the userinfo URL |
@@ -79,8 +75,7 @@ The `email` claim in ID tokens, access tokens and userinfo responses:
   ID tokens since #259, access tokens on every grant since 2026-10-19
   (ANT-2026-2O0T72HY); without the scope the claims are omitted even for a
   verified email. Every site calls `resolveEmailClaimsForScopes`
-  (`apps/auth-server/src/app/helpers/email-claims.ts`); the scope-less
-  `/auth/login` token carries none
+  (`apps/auth-server/src/app/helpers/email-claims.ts`)
 - Present only when `user_attributes` has a verified email (`verified=true`)
 - Absent (not null) when no verified email exists
 - Sourced from the highest-trust attribute source (`wallet > oidc_* > self_reported`);
@@ -114,7 +109,7 @@ QAuth's token implementation (generic OAuth token-handling rules are in the
   `HYBRID_SIGNING_ENABLED` which is off by default — it is not future work
   (`libs/core/crypto/src/lib/hybrid-signing.ts`, ADR-005; checked 2026-08-31).
 - Refresh tokens: opaque random tokens, SHA-256 hashed before storage
-- Verification tokens: opaque random tokens, SHA-256 hashed before storage
+- Emailed codes: only a keyed digest is stored, never the code
 - All token hashes stored as 64-character hex strings (SHA-256 output)
 
 ## Related

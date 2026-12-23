@@ -3,7 +3,7 @@ title: Request lifecycle
 description: A walk through apps/auth-server's bootstrap in execution order — which registration orders are load-bearing and which only look it, what the fail-closed boot checks refuse, and the two security invariants a contributor can silently undo.
 sidebar:
   order: 2
-lastVerified: '2026-10-26'
+lastVerified: '2026-12-23'
 ---
 
 The auth server is assembled in two files, and reading them in the order they execute is the
@@ -163,7 +163,7 @@ Nothing in `app.ts` flags this one, so it is the easiest to break by tidying.
 `@fastify/rate-limit` reads each route's `config.rateLimit` through an **`onRoute` hook**, and
 `onRoute` is the one Fastify hook that is not retroactive: it fires as routes are added, so a
 route registered before the hook exists is never seen. Routes across the app set per-route limits
-this way — `apps/auth-server/src/app/routes/auth/login.ts:44` is the one that matters most — and
+this way — `apps/auth-server/src/app/routes/oauth/token.ts:327` is one that matters — and
 `/health` and `/ready` (`apps/auth-server/src/app/routes/health.ts`, `routes/ready.ts`) opt out
 with `config: { rateLimit: false }`, counting in the process's memory instead.
 
@@ -234,7 +234,7 @@ boot is refused for a route registered in the app without one. See
 [Service roles](/operate/service-roles/) for the roles.
 
 The prefix is the one the autoload used to derive: a module's **directory**, not its filename —
-`routes/auth/login.ts` registering `'/login'` serves `/auth/login` — or, for a directory whose
+`routes/auth/mail-pass.ts` registering `'/pass'` serves `/auth/pass` — or, for a directory whose
 entry file exports `autoPrefix`, that string (see
 `apps/auth-server/src/app/routes/clients/index.ts`). `route-manifest.test.ts` pins that rule, the
 completeness of the list, and each entry's plugins and repositories against what its import
@@ -291,7 +291,7 @@ the application. Three consequences, all confirmed against the real assembled ap
   of the application's error shape.
 - **`GET /oauth/userinfo` answered 401 with no `WWW-Authenticate` header at all** — an RFC 6750 §3
   violation, since a 401 rejecting a bearer token must carry the challenge.
-- **A duplicate `POST /auth/register` returned the database constraint name** in its `message`.
+- **A duplicate registration, at a route since removed (#711), returned the database constraint name** in its `message`.
   That is exactly the account-enumeration oracle `error-handler.ts` sanitizes — a control that
   shipped as security finding F-01, was reviewed, was merged, and had been inert ever since,
   because the sanitizing handler was never the one answering.

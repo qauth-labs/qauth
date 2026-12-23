@@ -3,7 +3,7 @@ title: PQC Verifier Guide
 description: How token verifiers behave with hybrid post-quantum signing (ADR-005), on by default since 0.2.11 — what changes, what doesn't, and what to do if you validate the PQC signatures.
 sidebar:
   order: 6
-lastVerified: '2026-12-08'
+lastVerified: '2026-12-23'
 ---
 
 This guide explains how token **verifiers** behave with QAuth's post-quantum
@@ -28,7 +28,7 @@ watch.
 
 ## Current status (read this first)
 
-Hybrid signing has **shipped** and is wired into the live token routes: `POST /oauth/token` and `POST /auth/login` issue hybrid-signed
+Hybrid signing has **shipped** and is wired into the live token route: `POST /oauth/token` issues hybrid-signed
 access tokens whenever it's on, each with its detached PQC signature beside it
 in the response (`access_token_pqc_signature`), and `POST /oauth/introspect`
 returns the detached PQC component for a hybrid token (see
@@ -224,7 +224,7 @@ bench holds each number to. Accordingly:
 - **In the token response.** The response that hands out a hybrid access token
   carries its signature beside it as `access_token_pqc_signature` (ADR-022 §3,
   #1233): the token endpoint for every grant, token exchange (RFC 8693)
-  included, and `POST /auth/login`. It is the signature the reference endpoint
+  included. It is the signature the reference endpoint
   serves for the token, base64url without padding. A classical token's
   response has no such member, and a client that does not know it ignores it
   (RFC 6749 §5.1). The member is for the client, which does not verify its
