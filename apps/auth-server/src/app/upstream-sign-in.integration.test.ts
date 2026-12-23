@@ -1073,18 +1073,21 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         };
         client.release();
         const query = vi.spyOn(prototype, 'query');
+        let calls: unknown[][];
         let other: string;
         try {
           other = await newAccount(app, person('corp-2', UNIT));
           const again = new CookieJar();
           codeAtCallback(again, await signInAtProvider(app, again, person('corp-2', UNIT)));
+          // Restoring the spy forgets its calls.
+          calls = [...query.mock.calls];
         } finally {
           query.mockRestore();
         }
 
         expect(other).not.toBe(holder);
         // Each statement as the driver got it: a text with its values, or a config.
-        const statements = query.mock.calls.map(([config, values]) =>
+        const statements = calls.map(([config, values]) =>
           typeof config === 'string'
             ? { text: config, values }
             : {

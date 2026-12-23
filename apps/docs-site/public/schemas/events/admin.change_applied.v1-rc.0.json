@@ -150,7 +150,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)*$",
+          "pattern": "^[a-z][a-zA-Z0-9_]*(?:\\.[a-z][a-zA-Z0-9_]*)*$",
           "description": "The operation's id in the permission catalog, such as `realms.policies.write` (ADR-019 Decision 7)."
         },
         "target": {

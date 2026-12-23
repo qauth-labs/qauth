@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { ADMIN_OPERATION_PATTERN } from '@qauth-labs/shared-events';
 import { SECURITY_EFFECTS, type SecurityEffect } from '@qauth-labs/shared-validation';
 import { describe, expect, it } from 'vitest';
 
@@ -420,6 +421,15 @@ describe('defineOperation: secret members (#984)', () => {
         .map((operation) => operation.id)
         .sort()
     ).toEqual(['plugins.keys.import', 'plugins.update', 'realms.policies.update']);
+  });
+});
+
+describe('the operation ids in an admin event (#713)', () => {
+  it('holds no id the admin.change_applied event would refuse, which would fail the change itself', () => {
+    const refused = OPERATION_REGISTRY.all
+      .map(({ id }) => id)
+      .filter((id) => id.length > 128 || !ADMIN_OPERATION_PATTERN.test(id));
+    expect(refused).toEqual([]);
   });
 });
 
