@@ -204,6 +204,14 @@ export interface SignInTransaction {
    * account is written, so a person who leaves before it loses nothing.
    */
   readonly unclaimedProved?: UnclaimedProof;
+  /**
+   * This transaction created its subject (#1506): a registration once its
+   * account is written, or a sign-in whose upstream provider's proof created
+   * one. The person is then asked for their profile details before it
+   * completes, whether or not one is required. A registration of an address
+   * holds a subject with no `authTime` from then on.
+   */
+  readonly newAccount?: true;
 }
 
 /** What a transaction holds of the unclaimed account its proof ends: see {@link SignInTransaction.unclaimedProved}. */
@@ -379,6 +387,7 @@ export const signInTransactionSchema = z.strictObject({
   passkeyCredential: z.string().min(1).max(64).optional(),
   newCredentials: z.array(z.string().min(1).max(64)).min(1).max(MAX_NEW_CREDENTIALS).optional(),
   unclaimedProved: z.strictObject({ userId: z.string().min(1).max(64) }).optional(),
+  newAccount: z.literal(true).optional(),
 });
 
 /**
@@ -410,6 +419,7 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
     passkeyCredential,
     newCredentials,
     unclaimedProved,
+    newAccount,
   } = parsed.data;
   // An auth_time without a subject, or a subject without one, is no state the
   // engine writes. (A subject without an identifier is: a discoverable factor
@@ -424,7 +434,34 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
     subject !== undefined &&
     authTime === undefined &&
     verified.some((step) => step.step === 'webauthn_create');
-  if (subject !== undefined && authTime === undefined && flow !== 'reset' && !registeredByPasskey) {
+  // A registration of an address that created its account (#1506) goes on to
+  // the person's profile details, and signs nobody in either.
+  const registeredByAddress =
+    flow === 'register' &&
+    newAccount === true &&
+    identifier !== undefined &&
+    verified.some((step) => step.step === 'new_password');
+  if (
+    subject !== undefined &&
+    authTime === undefined &&
+    flow !== 'reset' &&
+    !registeredByPasskey &&
+    !registeredByAddress
+  ) {
+    return null;
+  }
+  // An account is this transaction's own only once it is written: by a
+  // registration, a reset that ended an unclaimed account and registered its
+  // address, or an upstream provider's proof (#1506).
+  if (
+    newAccount === true &&
+    (subject === undefined ||
+      !verified.some((step) =>
+        flow === undefined
+          ? step.step === 'upstream'
+          : step.step === 'new_password' || step.step === 'webauthn_create'
+      ))
+  ) {
     return null;
   }
   // A reset names its account by the address it proves, and never goes out
@@ -528,6 +565,7 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
     ...(unclaimedProved === undefined
       ? {}
       : { unclaimedProved: { userId: unclaimedProved.userId } }),
+    ...(newAccount === undefined ? {} : { newAccount }),
   });
 }
 

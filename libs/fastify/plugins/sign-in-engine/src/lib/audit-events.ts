@@ -65,6 +65,9 @@ const STEP_METHODS: Readonly<
   // they lead to.
   register: 'password',
   sign_in: 'password',
+  // The profile details (#1506) come after every factor and prove nothing:
+  // a refused value is recorded as the rest of the sign-in it holds back.
+  profile: 'password',
 });
 
 /**

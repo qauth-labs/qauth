@@ -29,6 +29,7 @@ const engine = createSignInEngine({
   resets, // AccountResets: the password reset's gate and its write (#642)
   sessionEpochs, // SessionEpochReader: each user's last reset, read on every round (#642)
   recoveryCodes, // RecoveryCodes: a lost factor's recovery codes (#649); none offers none
+  profiles, // AccountProfiles: the person's profile details (#1506); none asks for none
   hooks: { ladder, limits }, // ladder: #615; limits: #636; request: later issues; botChallenge: optional (#643)
   passwordHardAction, // the ladder's hard action at its ceiling; none by default
   steps: [createCaptchaStep(provider)], // the bot challenge (#643), and the steps later issues add
@@ -120,7 +121,8 @@ authentication, run before the call). The first unmet rule produces the answer.
    list, or an `update_password` required action) is asked for before completing: see
    [The forced password update](#the-forced-password-update). Then, with `passkeys`, an optional
    passkey after a password-only sign-in, and the first set of recovery codes it owes: see
-   [Passkeys](#passkeys).
+   [Passkeys](#passkeys). Last, with `profiles`, the person's profile details: see
+   [The profile details](#the-profile-details).
 8. Complete (rule 9).
 
 A registration runs the same rules with its own gate and steps: see [Registration](#registration).
@@ -377,8 +379,10 @@ lets the person switch (below).
   `registrations.create` creates the account in one write: the `users` row, the verified password
   credential with its normalisation marker, and the verified address. An address another account
   took meanwhile ends the transaction (`registration_conflict`; FiPA's `invalid_session`). No
-  account exists before both the code and the password pass. The registration completes with
-  `registered: true` and neither `amr` nor `authTime` (ADR-017 Decision 10).
+  account exists before both the code and the password pass. Then the person's profile details are
+  asked for, where the realm has any: see [The profile details](#the-profile-details). The
+  registration completes with `registered: true` and neither `amr` nor `authTime` (ADR-017
+  Decision 10).
 - **An unclaimed account's address** (PRO-17, #641; ADR-017 Decision 8) is mailed as a new one:
   with `unclaimedAccounts`, the code's proof ends the account, and the registration goes on,
   `new_password` next. The transaction names the account (`unclaimedProved`), and nothing is ended
@@ -431,7 +435,8 @@ goes upstream.
   authenticator is asked for, since the account that holds one ends with the new password, the
   registration gate is not read (the reset's is), and once `new_password` with the purpose
   `register` passes, the account is ended (`flow: 'reset'`) and the new one created with the
-  successor's id; it completes with `registered: true`. An end the port keeps ends the
+  successor's id; it completes with `registered: true`, once the new account's
+  [profile details](#the-profile-details) are asked for. An end the port keeps ends the
   transaction (`registration_conflict`).
   An account an operator verified (#1052) whose address was never proved is refused the same way
   (audited as `address_unproved`): the operator attested the account, not its address, so the
@@ -537,6 +542,36 @@ with the `amr` of the factors that proved it.
 An update the sign-in cannot run answers `redirect`: an engine built without `passwordUpdates`, a
 transport that does not serve `new_password`, a password-only account in an engine built without
 `emailCodes`, and a transaction that holds no identifier.
+
+## The profile details
+
+With `profiles`, the engine asks for the fields of the realm's user profile schema that the person
+edits (#1506; ADR-020 fork E), with the `profile` step. The flow is graphed in
+[`graphs/flows/core/profile-completion/flow.yaml`](../../../graphs/flows/core/profile-completion/flow.yaml).
+
+- **When**: after every factor and every other step of rule 8, just before a sign-in or a
+  registration completes, and only then is the profile read. It is asked when this transaction
+  created the account (`newAccount`: a registration, a reset that registered a new account, or an
+  upstream provider's proof with `created`), even if every field is optional; when the account
+  owes `complete_profile`; or when a required field has no value. `purpose` says which. A realm
+  whose schema has no field the person edits is asked nothing, and an owed `complete_profile`
+  stays on the account.
+- **What is shown**: the fields the person edits, never one only an admin edits, and the values
+  known of them. `profiles.read` gives both.
+- **The answer** goes to `profiles.save`, which checks it with the realm's validators and stores
+  it whole or not at all. A refused one comes back as the same step with `profile_rejected`, each
+  refused field in `rejected`, and what the person typed; it is audited as `profile_rejected`. An
+  accepted one clears an owed `complete_profile` and the round completes. The details prove no
+  factor and add no `amr`, and nothing here finds, links or matches an account: the values are
+  written to the transaction's subject.
+- **A new account exists by then.** A person who leaves the step signs in to it later, and is
+  asked again while a required field has no value. Its later rounds read neither the registration
+  gate nor the reset's.
+- **A transport that does not serve `profile`** (the FiPA endpoint) gets a `redirect` for a sign-in
+  that owes the step. A registration there is a `redirect` too, from its first round and for every
+  address, while the realm requires a field the person edits (`profiles.required`): nothing is
+  mailed or created. With optional fields alone it completes, and none is asked for.
+- **A reset of a password** asks for nothing: it signs nobody in, and the next sign-in asks.
 
 ## Audit records
 
@@ -668,8 +703,6 @@ authenticator.
   whose only factor is the password. After an upstream sign-in, on the FiPA endpoint, and for a
   second passkey, the account page (ACC-02) adds one. A registration that ends in the sign-in of a
   new account is offered none yet.
-- Of the required actions only `update_password` is acted on; `setup_mfa`, `setup_passkey` and
-  `complete_profile` wait for the steps that set them up.
 - The TOTP set-up is offered only where the MFA policy needs a second factor the account lacks, or
   after a recovery code under that policy, or after one that stood in for a disabled TOTP. Binding, replacing or removing a TOTP by choice is the
   account page's (ACC-02).

@@ -93,6 +93,8 @@ export {
 } from './lib/new-password';
 export {
   type AccountDirectory,
+  type AccountProfileForm,
+  type AccountProfiles,
   type AccountRegistration,
   type AccountRegistrations,
   type AccountReset,
@@ -131,6 +133,7 @@ export {
   type PasswordReplacement,
   type PasswordUpdates,
   type PasswordVerifier,
+  type ProfileSaveOutcome,
   type RealmSignInPolicy,
   type RecoveryCodeAccount,
   type RecoveryCodeRedemption,

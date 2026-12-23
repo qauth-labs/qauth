@@ -115,8 +115,7 @@ export interface SignInCandidate {
  * its profile. The engine acts on `update_password` (the forced update, #635),
  * `setup_mfa` (the TOTP set-up, #653) and `setup_passkey` (a passkey
  * registration with no skip, #651), each after every factor the sign-in needs
- * (#700). `complete_profile` waits for the realm's profile schema (#697): no
- * admin can ask for it yet, and the engine asks nothing for it.
+ * (#700), and on `complete_profile` (the `profile` step, #1506), last.
  */
 export const REQUIRED_ACTIONS = [
   'update_password',
@@ -135,13 +134,17 @@ export const REQUIRED_ACTION_SOURCES = ['admin', 'user_report'] as const;
 export type RequiredActionSource = (typeof REQUIRED_ACTION_SOURCES)[number];
 
 /** The required actions the engine clears once the account has met them (#700). */
-export type MeetableRequiredAction = Extract<RequiredAction, 'setup_mfa' | 'setup_passkey'>;
+export type MeetableRequiredAction = Extract<
+  RequiredAction,
+  'setup_mfa' | 'setup_passkey' | 'complete_profile'
+>;
 
 /**
  * Where the engine clears a required action the account has met (#700):
  * `setup_mfa` once it holds a usable authenticator app or a passkey,
  * `setup_passkey` once it holds a passkey, whether this sign-in bound it or
- * the account held it already. Clearing an action the account no longer
+ * the account held it already; `complete_profile` once the person answered
+ * the `profile` step (#1506). Clearing an action the account no longer
  * holds is no error. The forced update clears `update_password` itself, in
  * the transaction that replaces the password (`PasswordUpdates.replace`).
  */
@@ -151,6 +154,58 @@ export interface RequiredActionStore {
     readonly userId: string;
     readonly action: MeetableRequiredAction;
   }): Promise<void>;
+}
+
+/** The person's profile details of one account, as the `profile` step shows them (#1506). */
+export interface AccountProfileForm {
+  /** The fields the person edits, in the realm's order; none when the realm's schema has no such field. */
+  readonly fields: StepParams<'profile'>['fields'];
+  /**
+   * What is known of them, by name: the account's own values, else what an
+   * upstream provider sent. A field with no value is absent.
+   */
+  readonly values: Readonly<Record<string, string>>;
+  /** Whether a required one of `fields` holds no value on the account; a provider's is none. */
+  readonly incomplete: boolean;
+}
+
+/** What {@link AccountProfiles.save} did with an answer. */
+export type ProfileSaveOutcome =
+  | { readonly kind: 'saved' }
+  /** A value was refused, and nothing was stored: every refused field, and why. */
+  | {
+      readonly kind: 'rejected';
+      readonly rejected: NonNullable<StepParams<'profile'>['rejected']>;
+    }
+  /** The realm holds the account no more. */
+  | { readonly kind: 'gone' };
+
+/**
+ * The accounts' profile details (#1506; ADR-020 fork E): the fields of the
+ * realm's user profile schema that the person edits. The port reads the
+ * schema and checks every value with the realm's validators; the engine
+ * decides when they are asked for.
+ */
+export interface AccountProfiles {
+  /** The details of an account a factor proved, or that this transaction created. */
+  read(input: { readonly realmId: string; readonly userId: string }): Promise<AccountProfileForm>;
+  /**
+   * Whether an account of the realm needs a value only the person can give:
+   * a required field they edit. Read before a registration creates one, on a
+   * transport that cannot serve the step.
+   */
+  required(input: { readonly realmId: string }): Promise<boolean>;
+  /**
+   * Store what the person answered, whole or not at all: each named field's
+   * value, an empty one emptying it. A field left out keeps its value, and is
+   * refused as `required` when it needs one and has none. A field that is not
+   * the person's to edit is refused, whoever named it.
+   */
+  save(input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly values: Readonly<Record<string, string>>;
+  }): Promise<ProfileSaveOutcome>;
 }
 
 /** What rule 8 needs of the account a factor proved: read only after the proof. */
@@ -816,6 +871,11 @@ export const SIGN_IN_AUDIT_REASONS = [
   'password_rejected',
   /** A new password is on the realm's breach list (#635): refused as blocklisted. */
   'password_breached',
+  /**
+   * The realm's validators refused a profile value (#1506), or the answer
+   * left out a required one: nothing was stored.
+   */
+  'profile_rejected',
   /**
    * A breach-list check could not be made (#635), on a record whose outcome
    * is `unchecked`: the answer was accepted all the same.
