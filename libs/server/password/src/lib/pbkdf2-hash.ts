@@ -52,7 +52,7 @@ const PBKDF2_PHC =
 /** The bytes of unpadded base64, or `undefined` for text no encoder writes. */
 function base64Bytes(text: string): Buffer | undefined {
   const bytes = Buffer.from(text, 'base64');
-  return bytes.toString('base64').replace(/=+$/, '') === text ? bytes : undefined;
+  return bytes.toString('base64').replace(/={1,2}$/, '') === text ? bytes : undefined;
 }
 
 /**

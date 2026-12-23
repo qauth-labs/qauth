@@ -96,9 +96,9 @@ export function createRetirementStore(
   realmId: string,
   operator: string
 ): RetirementStore {
-  const { userCredentials, events } = server.repositories;
   return {
-    imported: (page) => userCredentials.listImportedPasswordHashes(realmId, page),
+    imported: (page) =>
+      server.repositories.userCredentials.listImportedPasswordHashes(realmId, page),
 
     // READ COMMITTED whatever the server's default: a hash a sign-in replaced
     // is seen as replaced, and the event chain's head is read after its lock
@@ -108,7 +108,7 @@ export function createRetirementStore(
         async (tx) => {
           const retired: { readonly userId: string; readonly format: Pbkdf2HashFormat }[] = [];
           for (const account of accounts) {
-            const replaced = await userCredentials.replacePasswordHash(
+            const replaced = await server.repositories.userCredentials.replacePasswordHash(
               realmId,
               account.userId,
               account.passwordHash,
@@ -120,7 +120,7 @@ export function createRetirementStore(
           // The events last: the first takes the realm's chain lock, which
           // every admin change of the realm waits for, until the commit.
           for (const { userId, format } of retired) {
-            await events.emit(tx, {
+            await server.repositories.events.emit(tx, {
               type: 'urn:qauth:event:user.imported_password_retired:v1-rc.0',
               realm: realmId,
               actor: { type: 'operator_cli', id: operator },
