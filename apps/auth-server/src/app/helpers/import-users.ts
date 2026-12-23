@@ -15,7 +15,12 @@ import { type ImportRecord, parseImportRecord, type RecordRefusal } from './impo
  *   to someone else.
  * - **A source subject imported before is never imported again,** also when
  *   its account now has another address or was deleted since: a rerun makes no
- *   second account and brings no deleted one back.
+ *   second account and brings no deleted one back. That holds while the
+ *   realm's `user.imported` events are kept, and only for a record that has a
+ *   source subject: without one, a record is known by its address alone.
+ * - **A rerun changes no account.** One whose record now says otherwise about
+ *   the identity's proof is reported, not passed off as imported: its address
+ *   stays verified, or unverified, as it was imported.
  *
  * The database is behind {@link ImportStore}, so the run is tested without one.
  */
@@ -23,13 +28,17 @@ import { type ImportRecord, parseImportRecord, type RecordRefusal } from './impo
 /** One account to create. */
 export type ImportAccount = ImportRecord;
 
+/** What an earlier import recorded of an account it created. */
+export interface ImportedAccount {
+  /** `null` when its record gave none. */
+  readonly sourceSubject: string | null;
+  readonly identityProved: boolean;
+}
+
 /** What the run asks of the database, in one realm. */
 export interface ImportStore {
-  /**
-   * The accounts earlier imports created in the realm, as `sub` to the source
-   * subject their event recorded, or `null` when it recorded none.
-   */
-  importedAccounts(): Promise<ReadonlyMap<string, string | null>>;
+  /** The accounts earlier imports created in the realm, by `sub`, as their events recorded them. */
+  importedAccounts(): Promise<ReadonlyMap<string, ImportedAccount>>;
   /** The `sub` of the account that holds each address; one nobody holds is absent. */
   holdersOf(addresses: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /**
@@ -49,7 +58,12 @@ export type SkipReason =
    * address: it changed, the account is gone, or the subject is another
    * source's.
    */
-  | 'source_subject_exists';
+  | 'source_subject_exists'
+  /**
+   * An earlier run made the account from this record, which then said the
+   * opposite about the identity's proof. Nothing was changed.
+   */
+  | 'identity_proof_differs';
 
 /** Why a record was refused: its own content, or an earlier line's. */
 export type RefusalReason = RecordRefusal | 'duplicate_address' | 'duplicate_source_subject';
@@ -72,8 +86,17 @@ export type ReportEntry =
   | {
       readonly line: number;
       readonly status: 'skipped';
-      readonly reason: SkipReason;
+      readonly reason: Exclude<SkipReason, 'identity_proof_differs'>;
       readonly source_subject?: string;
+      readonly email: string;
+    }
+  | {
+      readonly line: number;
+      readonly status: 'skipped';
+      readonly reason: 'identity_proof_differs';
+      readonly source_subject?: string;
+      /** The account is this record's, so the report maps it all the same. */
+      readonly sub: string;
       readonly email: string;
     }
   | {
@@ -129,7 +152,9 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
     reasons: new Map(),
   };
   const imported = await store.importedAccounts();
-  const importedSubjects = new Set(imported.values());
+  const importedSubjects = new Set(
+    [...imported.values()].map(({ sourceSubject }) => sourceSubject)
+  );
   // Of this file: an address or a source subject may name one account only.
   const addresses = new Set<string>();
   const subjects = new Set<string>();
@@ -145,8 +170,17 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
       const recorded = imported.get(holder);
       // The same source subject, or an import that had none for a record that
       // has none: the account is this record's.
-      if (recorded !== undefined && recorded === (sourceSubject ?? null)) {
-        return { line, status: 'already_imported', ...subjectOf(record), sub: holder };
+      if (recorded !== undefined && recorded.sourceSubject === (sourceSubject ?? null)) {
+        return recorded.identityProved === record.identityProved
+          ? { line, status: 'already_imported', ...subjectOf(record), sub: holder }
+          : {
+              line,
+              status: 'skipped',
+              reason: 'identity_proof_differs',
+              ...subjectOf(record),
+              sub: holder,
+              email,
+            };
       }
       return { line, status: 'skipped', reason: 'address_exists', ...subjectOf(record), email };
     }

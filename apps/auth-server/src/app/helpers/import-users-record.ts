@@ -82,26 +82,37 @@ export function hashRefusal(hash: string): HashRefusal | undefined {
 /** Text with no control character and no lone surrogate, which the database refuses. */
 const PLAIN_TEXT = /^[^\p{Cc}\p{Cs}]+$/u;
 
-const importRecordSchema = z.strictObject({
-  /** The address, which becomes the account's sign-in identifier (ADR-002). */
-  email: boundedEmail(),
-  /** Whether the source proved the account's primary identity (ADR-017 Decision 12). */
-  identity_proved: z.boolean(),
-  password_hash: z.string(),
-  /**
-   * The account's identifier at the source, such as its `sub` there: at most
-   * 255 characters, as an OpenID Connect `sub` is
-   * (`openid-connect-core-1_0@live §2`). The event store refuses a value
-   * shaped like a token or a key, so a record may not carry one here.
-   */
-  source_subject: z
-    .string()
-    .min(1)
-    .max(255)
-    .regex(PLAIN_TEXT)
-    .refine((value) => scanValues(value).length === 0)
-    .optional(),
-});
+/** Text shaped like a password hash (`$argon2id$…`, `$2b$…`), such as a column read by mistake. */
+const PASSWORD_HASH_SHAPE = /^\$[0-9A-Za-z-]+\$/;
+
+const importRecordSchema = z
+  .strictObject({
+    /** The address, which becomes the account's sign-in identifier (ADR-002). */
+    email: boundedEmail(),
+    /** Whether the source proved the account's primary identity (ADR-017 Decision 12). */
+    identity_proved: z.boolean(),
+    password_hash: z.string(),
+    /**
+     * The account's identifier at the source, such as its `sub` there: at most
+     * 255 characters, as an OpenID Connect `sub` is
+     * (`openid-connect-core-1_0@live §2`). It is written into the account's
+     * event, which holds neither the address nor a secret, so a record may carry
+     * no address of its own here, nor a value shaped like a password hash, a
+     * token or a key.
+     */
+    source_subject: z
+      .string()
+      .min(1)
+      .max(255)
+      .regex(PLAIN_TEXT)
+      .refine((value) => !PASSWORD_HASH_SHAPE.test(value) && scanValues(value).length === 0)
+      .optional(),
+  })
+  .refine(
+    ({ email, source_subject }) =>
+      source_subject === undefined || normalizeEmail(source_subject) !== normalizeEmail(email),
+    { path: ['source_subject'] }
+  );
 
 /** A record that can be imported. */
 export interface ImportRecord {

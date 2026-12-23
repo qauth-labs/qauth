@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type ImportAccount,
+  type ImportedAccount,
   type ImportRun,
   type ImportStore,
   importUsers,
@@ -20,7 +21,7 @@ const record = (email: string, members: Record<string, unknown> = {}) =>
 /** A realm in memory; `taken` addresses are lost to another registration at the write. */
 function realm(options: { readonly taken?: readonly string[] } = {}) {
   const holders = new Map<string, string>();
-  const imported = new Map<string, string | null>();
+  const imported = new Map<string, ImportedAccount>();
   const batches: ImportAccount[][] = [];
   const store: ImportStore = {
     importedAccounts: async () => new Map(imported),
@@ -33,11 +34,11 @@ function realm(options: { readonly taken?: readonly string[] } = {}) {
       ),
     create: async (accounts) => {
       batches.push([...accounts]);
-      return accounts.map(({ email, sourceSubject }) => {
+      return accounts.map(({ email, sourceSubject, identityProved }) => {
         if (options.taken?.includes(email)) return undefined;
         const sub = `sub-of-${email}`;
         holders.set(email, sub);
-        imported.set(sub, sourceSubject ?? null);
+        imported.set(sub, { sourceSubject: sourceSubject ?? null, identityProved });
         return sub;
       });
     },
@@ -106,16 +107,41 @@ describe('importUsers (#648)', () => {
     );
   });
 
+  it.each([true, false])(
+    'reports a record whose proof was %s and says the opposite now, and changes nothing',
+    async (proved) => {
+      const { store, batches } = realm();
+      const subject = { source_subject: 'src-1' };
+      await run(store, [record('ada@example.com', { ...subject, identity_proved: proved })]);
+      const { entries, counts } = await run(store, [
+        record('ada@example.com', { ...subject, identity_proved: !proved }),
+      ]);
+
+      expect(entries).toEqual([
+        {
+          line: 1,
+          status: 'skipped',
+          reason: 'identity_proof_differs',
+          source_subject: 'src-1',
+          sub: 'sub-of-ada@example.com',
+          email: 'ada@example.com',
+        },
+      ]);
+      expect(counts).toMatchObject({ already_imported: 0, skipped: 1 });
+      expect(batches).toHaveLength(1);
+    }
+  );
+
   it('never maps a source subject to an account the import did not make from it', async () => {
     const { store, holders, imported } = realm();
     // Registered here by anyone, before the import.
     holders.set('ada@example.com', 'registered-here');
     // Imported from another source subject.
     holders.set('bob@example.com', 'imported-before');
-    imported.set('imported-before', 'src-9');
+    imported.set('imported-before', { sourceSubject: 'src-9', identityProved: true });
     // Imported from a record that named no subject.
     holders.set('cem@example.com', 'imported-unnamed');
-    imported.set('imported-unnamed', null);
+    imported.set('imported-unnamed', { sourceSubject: null, identityProved: true });
 
     const { entries } = await run(store, [
       record('ada@example.com', { source_subject: 'src-1' }),
@@ -130,7 +156,7 @@ describe('importUsers (#648)', () => {
 
   it('makes no second account of a source subject whose account changed its address or is gone', async () => {
     const { store, imported, batches } = realm();
-    imported.set('imported-before', 'src-1');
+    imported.set('imported-before', { sourceSubject: 'src-1', identityProved: true });
     const { entries } = await run(store, [record('ada@example.com', { source_subject: 'src-1' })]);
 
     expect(entries).toEqual([

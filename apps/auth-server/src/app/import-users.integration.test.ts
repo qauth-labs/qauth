@@ -263,7 +263,7 @@ describe('db:import-users (#648)', () => {
     const hash = await app().passwordHasher.hashPassword('Old-Password-42!');
     const records = ['a', 'b', 'c'].map((name) => ({
       email: `rerun-${name}@import.example`,
-      identity_proved: true,
+      identity_proved: name !== 'c',
       password_hash: hash,
       source_subject: `src-rerun-${name}`,
     }));
@@ -277,6 +277,54 @@ describe('db:import-users (#648)', () => {
     );
     expect(await rowCounts()).toEqual(before);
     for (const { email } of records) expect(await accountsOf(email)).toHaveLength(1);
+  });
+
+  it('reports a rerun that says the opposite of the proof, and leaves the account as it was', async () => {
+    const record = {
+      email: 'differs@import.example',
+      identity_proved: true,
+      password_hash: await app().passwordHasher.hashPassword('Old-Password-42!'),
+      source_subject: 'src-differs',
+    };
+    const first = await importRecords([record]);
+    const before = await accountsOf(record.email);
+    const { code, report } = await importRecords([{ ...record, identity_proved: false }]);
+
+    expect(code).toBe(1);
+    expect(report).toEqual([
+      {
+        line: 1,
+        status: 'skipped',
+        reason: 'identity_proof_differs',
+        source_subject: 'src-differs',
+        sub: subOf(first.report[0]),
+        email: record.email,
+      },
+    ]);
+    expect(await accountsOf(record.email)).toEqual(before);
+  });
+
+  it('brings no account back whose record has a source subject, once it is deleted', async () => {
+    const record = {
+      email: 'deleted@import.example',
+      identity_proved: true,
+      password_hash: await app().passwordHasher.hashPassword('Old-Password-42!'),
+      source_subject: 'src-deleted',
+    };
+    const { report } = await importRecords([record]);
+    await app().dbPool.query('DELETE FROM users WHERE id = $1', [subOf(report[0])]);
+    const again = await importRecords([record]);
+
+    expect(again.report).toEqual([
+      {
+        line: 1,
+        status: 'skipped',
+        reason: 'source_subject_exists',
+        source_subject: 'src-deleted',
+        email: record.email,
+      },
+    ]);
+    expect(await accountsOf(record.email)).toEqual([]);
   });
 
   it('writes nothing to the database in a dry run', async () => {

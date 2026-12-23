@@ -3244,6 +3244,14 @@ export type EventChainReport =
       break: { id: string | null; seq: bigint; reason: EventChainBreakReason };
     };
 
+/** What the `user.imported` event of an account records (#648). */
+export interface ImportedAccount {
+  /** The account's identifier at the source, or `null` when the record gave none. */
+  readonly sourceSubject: string | null;
+  /** Whether the record said the source proved the account's primary identity. */
+  readonly identityProved: boolean;
+}
+
 /**
  * The event store (ADR-019 Decision 8, ADR-018 §3, issue #457): the
  * transactional outbox and the event log in one append-only table.
@@ -3537,13 +3545,12 @@ export interface EventsRepository {
   ): Promise<boolean>;
   /**
    * The accounts of the realm that `db:import-users` created (#648), as the
-   * account's id to the source subject its `user.imported` event records, or
-   * `null` when it records none. Only what the store still holds: an event
-   * past the realm's admin-event retention is gone. An account deleted since
-   * is still listed.
+   * account's id to what its `user.imported` event records. Only what the
+   * store still holds: an event past the realm's admin-event retention is
+   * gone. An account deleted since is still listed.
    *
    * It reads `events` itself, which only the owner of the tables may: it is
    * for the import, which runs on the server host, never for a service role.
    */
-  importedAccounts(realmId: string): Promise<ReadonlyMap<string, string | null>>;
+  importedAccounts(realmId: string): Promise<ReadonlyMap<string, ImportedAccount>>;
 }

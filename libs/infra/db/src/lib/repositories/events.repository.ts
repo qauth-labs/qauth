@@ -1035,12 +1035,15 @@ export function createEventsRepository(
         .select({
           userId: events.subjectId,
           sourceSubject: sql<string | null>`${events.data} ->> 'sourceSubject'`,
+          identityProved: sql<string | null>`${events.data} ->> 'identityProved'`,
         })
         .from(events)
         .where(and(eq(events.realmId, realm), eq(events.type, USER_IMPORTED_EVENT)));
       return new Map(
-        rows.flatMap(({ userId, sourceSubject }) =>
-          userId === null ? [] : [[userId, sourceSubject] as const]
+        rows.flatMap(({ userId, sourceSubject, identityProved }) =>
+          userId === null
+            ? []
+            : [[userId, { sourceSubject, identityProved: identityProved === 'true' }] as const]
         )
       );
     },
