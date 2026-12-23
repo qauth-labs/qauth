@@ -111,7 +111,8 @@ export function issuerFaultOf(issuer: string): IssuerFault | undefined {
   if (issuer === '') return 'required';
   if (issuer.includes('*')) return 'wildcard';
   const host = issuerHostOf(issuer);
-  if (host === null || /[\s\\]/.test(issuer)) return 'not-a-url';
+  // `https:auth.example.com` parses as a URL too, and is no issuer.
+  if (host === null || !issuer.includes('://') || /[\s\\]/.test(issuer)) return 'not-a-url';
   const url = new URL(issuer);
   const local = host === 'localhost' || host.endsWith('.localhost');
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return 'not-https';
@@ -231,7 +232,20 @@ export function useNewRealmFields(): (draft: RealmDraft) => DescribedField[] {
   ];
 }
 
-/** A text field with its label, help and error: the error replaces the help, and both describe it. */
+/**
+ * The ref of a form that takes the focus to its first field in error: when the form appears with
+ * a refusal, and each time `submits` counts another submit. Never as the admin types: an error
+ * that goes with a corrected value leaves the focus where it is.
+ */
+function useFocusOnFault(submits: number) {
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [submits]);
+  return form;
+}
+
+/** A text field with its label, help and error: the error and the help both describe it. */
 function RealmField({
   label,
   help,
@@ -239,7 +253,6 @@ function RealmField({
   value,
   onChange,
   maxLength,
-  focused,
   disabled,
   mono = false,
 }: {
@@ -249,21 +262,14 @@ function RealmField({
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly maxLength: number;
-  /** Whether the field takes the focus when its error appears. */
-  readonly focused: boolean;
   readonly disabled: boolean;
   readonly mono?: boolean;
 }) {
   const id = useId();
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (focused && error !== undefined) ref.current?.focus();
-  }, [focused, error]);
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input
-        ref={ref}
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -317,6 +323,8 @@ export function RealmForm({
   const headingId = useId();
   const [draft, setDraft] = useState<RealmDraft>(initial);
   const [problems, setProblems] = useState<RealmProblems>(refused);
+  const [submits, setSubmits] = useState(0);
+  const form = useFocusOnFault(submits);
   const set = (field: keyof RealmDraft, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
     // An error stands for the value it was found in.
@@ -331,10 +339,12 @@ export function RealmForm({
       ...(fault === undefined ? {} : { issuer: faultText(fault) }),
     };
     setProblems(found);
+    setSubmits((count) => count + 1);
     if (Object.keys(found).length === 0) onReview(typed);
   };
   return (
     <form
+      ref={form}
       aria-labelledby={headingId}
       noValidate
       onSubmit={submit}
@@ -358,7 +368,6 @@ export function RealmForm({
         value={draft.name}
         onChange={(value) => set('name', value)}
         maxLength={MAX_NAME_LENGTH}
-        focused
         disabled={locked}
       />
       <RealmField
@@ -368,7 +377,6 @@ export function RealmForm({
         value={draft.issuer}
         onChange={(value) => set('issuer', value)}
         maxLength={MAX_ISSUER_LENGTH}
-        focused={problems.name === undefined}
         disabled={locked}
         mono
       />
@@ -400,11 +408,14 @@ export function HostForm({
   const headingId = useId();
   const [host, setHost] = useState(initial);
   const [error, setError] = useState(problem);
+  const [submits, setSubmits] = useState(0);
+  const form = useFocusOnFault(submits);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const typed = host.trim();
     if (typed === '') {
       setError(t('admin.realms.host.required'));
+      setSubmits((count) => count + 1);
       return;
     }
     setError(undefined);
@@ -412,6 +423,7 @@ export function HostForm({
   };
   return (
     <form
+      ref={form}
       aria-labelledby={headingId}
       noValidate
       onSubmit={submit}
@@ -430,7 +442,6 @@ export function HostForm({
           setError(undefined);
         }}
         maxLength={MAX_HOST_LENGTH}
-        focused
         disabled={locked}
         mono
       />

@@ -111,6 +111,8 @@ describe('an issuer', () => {
       '': 'required',
       'auth.example.com': 'not-a-url',
       'https://': 'not-a-url',
+      'https:auth.example.com': 'not-a-url',
+      'https:/auth.example.com': 'not-a-url',
       'https://auth.exa mple.com': 'not-a-url',
       'http://auth.example.com': 'not-https',
       'ftp://auth.example.com': 'not-https',
@@ -168,8 +170,19 @@ describe('the form of a new realm', () => {
     expect(document.activeElement).toBe(fieldOf(container, NAME));
 
     type(fieldOf(container, NAME), 'Initech');
-    // The error goes with the value it was found in.
+    // The error goes with the value it was found in, and the focus stays where the admin types,
+    // though the issuer is still in error.
     expect(fieldOf(container, NAME).getAttribute('aria-invalid')).not.toBe('true');
+    expect(fieldOf(container, ISSUER).getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(fieldOf(container, NAME));
+    // The same error again takes the focus back to its field.
+    submit(container);
+    expect(describedBy(fieldOf(container, ISSUER))[0]).toBe(en.t('admin.realms.issuer.required'));
+    expect(document.activeElement).toBe(fieldOf(container, ISSUER));
+    act(() => fieldOf(container, NAME).focus());
+    submit(container);
+    expect(document.activeElement).toBe(fieldOf(container, ISSUER));
+
     type(fieldOf(container, ISSUER), 'https://*.initech.example');
     submit(container);
     expect(describedBy(fieldOf(container, ISSUER))[0]).toBe(en.t('admin.realms.issuer.wildcard'));
