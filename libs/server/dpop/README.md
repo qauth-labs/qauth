@@ -2,8 +2,8 @@
 
 The one DPoP proof verifier of QAuth's server ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449),
 [ADR-014 §3](../../../docs/adr/014-agent-authority-tree.md),
-[ADR-017 Decision 14](../../../docs/adr/017-first-party-login.md)). The token endpoint and
-`userinfo` check proofs with it. `@qauth-labs/resource-guard` has a verifier of its own, since the
+[ADR-017 Decision 14](../../../docs/adr/017-first-party-login.md)). The token endpoint, the
+authorization challenge endpoint and `userinfo` check proofs with it. `@qauth-labs/resource-guard` has a verifier of its own, since the
 SDK depends on `jose` alone (#667); the two pass the same `dpop/proof` vectors. The admin API
 and the Authority Tree are not built yet; they are to use this verifier, not one of their own.
 
@@ -112,7 +112,9 @@ downgrade RFC 9449 §11.3 forbids.
 `createHmacDpopNonceSource` keeps no state: the nonce of each 60-second period is an HMAC of the
 period's number, accepted in that period and the next. An authorization server and a resource
 server each use their own secret, so neither accepts the other's nonces. Any other source fits the
-`DpopNonceSource` interface.
+`DpopNonceSource` interface. A process that serves several servers through one verifier passes the
+source of the server a request was sent to as the call's `nonces`; the auth server does so, with one
+source per realm (#716).
 
 ## Tests
 

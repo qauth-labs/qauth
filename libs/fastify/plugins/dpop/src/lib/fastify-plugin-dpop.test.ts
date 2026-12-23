@@ -6,7 +6,7 @@ import fp from 'fastify-plugin';
 import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type JWK } from 'jose';
 import { describe, expect, it } from 'vitest';
 
-import { DpopProofError } from '../index';
+import { createHmacDpopNonceSource, DpopProofError } from '../index';
 import {
   createDpopService,
   DPOP_REPLAY_KEY_PREFIX,
@@ -37,6 +37,7 @@ async function buildApp(options: {
   redis?: ReturnType<typeof fakeRedis>;
   check?: DpopRequestCheck;
   baseUrl?: DpopPluginOptions['baseUrl'];
+  nonces?: DpopPluginOptions['nonces'];
 }): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   await app.register(
@@ -50,17 +51,19 @@ async function buildApp(options: {
   await app.register(dpopPlugin, {
     enabled: options.enabled,
     baseUrl: options.baseUrl ?? ORIGIN,
+    ...(options.nonces === undefined ? {} : { nonces: options.nonces }),
   });
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof DpopProofError) {
+      if (error.nonce !== undefined) reply.header('DPoP-Nonce', error.nonce);
       return reply.code(400).send({ error: error.error, reason: error.reason });
     }
     return reply.code(500).send({ error: String(error) });
   });
   app.post('/oauth/token', async (request) => {
     if (app.dpop === null) return { dpop: null };
-    const { thumbprint } = await app.dpop.verifyRequest(request, options.check);
-    return { thumbprint };
+    const { thumbprint, nextNonce } = await app.dpop.verifyRequest(request, options.check);
+    return { thumbprint, ...(nextNonce === undefined ? {} : { nextNonce }) };
   });
   await app.ready();
   return app;
@@ -124,6 +127,64 @@ describe('dpopPlugin (#480)', () => {
         expect.stringMatching(new RegExp(`^${DPOP_REPLAY_KEY_PREFIX}[A-Za-z0-9_-]{43}$`)),
       ]);
       expect(app.dpop?.algorithms).toContain('ES256');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('requires a nonce of the source of the request’s own server when the check asks for one (RFC 9449 §8)', async () => {
+    const sources = {
+      a: createHmacDpopNonceSource({ secret: Buffer.alloc(32, 1) }),
+      b: createHmacDpopNonceSource({ secret: Buffer.alloc(32, 2) }),
+    };
+    const app = await buildApp({
+      enabled: true,
+      check: { requireNonce: true },
+      nonces: (request) => (request.headers['x-server'] === 'b' ? sources.b : sources.a),
+    });
+    try {
+      const key = await proofKey();
+      const send = async (server: string, claims: Record<string, unknown> = {}) =>
+        app.inject({
+          method: 'POST',
+          url: '/oauth/token',
+          headers: { dpop: await proof(key, claims), 'x-server': server },
+        });
+
+      const missing = await send('a');
+      expect(missing.json()).toEqual({ error: 'use_dpop_nonce', reason: 'nonce-required' });
+      expect(missing.headers['dpop-nonce']).toBe(sources.a.current());
+
+      const accepted = await send('a', { nonce: sources.a.current() });
+      expect(accepted.json()).toEqual({
+        thumbprint: key.thumbprint,
+        nextNonce: sources.a.current(),
+      });
+
+      // Another server's nonce is none of this one's.
+      const foreign = await send('b', { nonce: sources.a.current() });
+      expect(foreign.json()).toEqual({ error: 'use_dpop_nonce', reason: 'nonce-invalid' });
+      expect(foreign.headers['dpop-nonce']).toBe(sources.b.current());
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('asks no nonce of a check that requires none, and hands none out (RFC 9449 §11.3)', async () => {
+    const app = await buildApp({
+      enabled: true,
+      nonces: () => {
+        throw new Error('no nonce is asked for');
+      },
+    });
+    try {
+      const key = await proofKey();
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/token',
+        headers: { dpop: await proof(key) },
+      });
+      expect(response.json()).toEqual({ thumbprint: key.thumbprint });
     } finally {
       await app.close();
     }
