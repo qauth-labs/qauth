@@ -260,11 +260,11 @@ unreachable.
 
 ### Bindings
 
-Four bindings under `flows/core/` meet delurio's binding schema: `authorization`, `token`,
-`registration-dcr` and `registration-cimd`. Their events are requests, and their scenarios make the
-guards of the flow true. A guard no request can make true has a scenario that says why (`skip`), or
-the header names the exits it keeps from being reached. Each extends the shared server binding #565
-writes, and its header says what else the replay needs first.
+Five bindings under `flows/core/` meet delurio's binding schema: `authorization`, `token`,
+`token-exchange`, `registration-dcr` and `registration-cimd`. Their events are requests, and their
+scenarios make the guards of the flow true. A guard no request can make true has a scenario that
+says why (`skip`), or the header names the exits it keeps from being reached. Each extends the
+shared server binding #565 writes, and its header says what else the replay needs first.
 
 `registration-cimd` also needs a host with Client ID Metadata Documents. Its scenarios start
 `apps/auth-server/src/testing/cimd-document-server.ts`, an HTTPS server whose document address

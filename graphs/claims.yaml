@@ -10,7 +10,7 @@ kind: claims
 operations:
   GET /oauth/authorize: { flow: [authorization] }
   POST /oauth/authorize: { flow: [authorization] }
-  POST /oauth/token: { flow: [token] }
+  POST /oauth/token: { flow: [token, token-exchange] }
   GET /oauth/end-session: { flow: [logout] }
   POST /oauth/end-session: { flow: [logout] }
   GET /oauth/end-session/status: { flow: [logout] }

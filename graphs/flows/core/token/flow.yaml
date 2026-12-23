@@ -44,8 +44,9 @@ scope:
     response
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
-    - 'the token exchange grant (RFC 8693), which core.token-exchange draws (#610), and with it the exchange by which a
-      workload that is no client gets a token'
+    - 'the token exchange grant (RFC 8693), past the shared front, which core.token-exchange draws (#610)'
+    - 'the exchange by which a CI workload that is no client gets a token of a service account (#526), before any client
+      authentication: no flow draws it yet'
     - 'the device_code grant (RFC 8628), past the shared front, which core.device-grant draws'
     - 'the jwt-bearer grant (ID-JAG), off by default (ID_JAG_ENABLED) and experimental: while it is off it answers
       unsupported_grant_type, as a grant the endpoint does not serve'

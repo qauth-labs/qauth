@@ -1,0 +1,1624 @@
+# The token exchange grant of POST /oauth/token (RFC 8693) as the code works today (capture mode): an agent sends a
+# user's access token and gets one of its own to act for that user, on-behalf-of delegation (ADR-007 §2). The states
+# run in the order handleTokenExchange (apps/auth-server/src/app/routes/oauth/token.ts) runs its checks.
+#
+# - The front of the endpoint is core.token's (graphs/flows/core/token), which draws it for every grant: the realm, the
+#   rate limit, the body, grant_type, how a client authenticates and its DPoP proof. It is not drawn a second time.
+#   This flow draws the two refusals of the front that are this grant's own: a body its schema does not accept, and a
+#   request with no credential, which a public client may send with other grants. Both have core.token's names.
+# - Each exit is a final state named <error>.<cause>, one per distinct cause, with the response the caller sees: the RFC
+#   6749 §5.2 body ({ error, error_description }, apps/auth-server/src/app/plugins/error-handler.ts, #513). Some causes
+#   are answered alike on purpose, so the caller cannot learn why a user or a client is refused: the `reason` of the
+#   event token.request_failed tells them apart, and the exit's description names it.
+# - Cache-Control: no-store and Pragma: no-cache are set once the agent is authenticated (routes/oauth/token.ts:477), so
+#   the two exits before that carry neither.
+# - A refusal past the schema is sent no sooner than 300 ms after the handler started (MIN_RESPONSE_TIME_MS.TOKEN). The
+#   503s, of the signer and of the signature store, are not recorded as an event.
+# - A refused exchange leaves the subject token as it was, and so does one that succeeds: an exchange spends nothing.
+# - Only an access token of the realm is taken as a subject token or as an actor token. An ID token is refused: by its
+#   type, or, sent under the type of an access token, by its signed typ.
+# - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
+#   `source:` of the transition it decides: the line of the check.
+# - `invoke: { external }` names what the domain graph holds no entity for: the verifier of access tokens, which reads
+#   the realm's keys and the stored ML-DSA signature; the denylist of revoked tokens, in Redis; the event store.
+schema: delurio-graph/0
+kind: flow
+id: core.token-exchange
+status: captured
+domain: qauth
+title: "Exchange a user's access token for an agent's own"
+summary: >-
+  An AI agent that holds a user's access token exchanges it at the token endpoint for a token of its own, which names
+  the user as its subject and the agent as its actor. The agent must be registered as an agent, hold the grant and
+  authenticate. The subject token must be an access token of the realm, live, not revoked and issued for this agent,
+  and its user and its client must still be in good standing; an actor token, if one is sent, must be live, not revoked
+  and of a client in good standing. The new token never has a scope, an audience or a lifetime the subject token does
+  not have, no agent scope above the agent's own mode, never an admin scope or the admin API, and never more than four
+  actors. Every delegated token is recorded in the event store before it is answered.
+
+scope:
+  shows: >-
+    POST /oauth/token with grant_type urn:ietf:params:oauth:grant-type:token-exchange, from the check of its
+    parameters to the response
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the rest of the shared front, which core.token draws: the realm of the host (421), the rate limit (429), the body
+      and its media type, a grant the endpoint does not serve, every other refusal of client authentication (401
+      invalid_client, 503) and a DPoP proof that is missing or refused (400 invalid_dpop_proof)'
+    - 'the exchange of an identity assertion, off by default (ID_JAG_ENABLED) and experimental: a requested_token_type
+      of urn:ietf:params:oauth:token-type:id-jag, which is unsupported while it is off, and the jwt-bearer grant (#432
+      to #435)'
+    - 'the exchange by which a CI workload that is no client gets a token of a service account (#526): at the operator
+      realm a subject_token_type of urn:ietf:params:oauth:token-type:jwt starts it, before any client authentication.
+      No flow draws it yet. At any other realm that type is unsupported, as drawn here'
+    - 'a request whose DPoP proof is good, or that proves the key its subject token is bound to: it goes the same ways,
+      and its token is answered with token_type DPoP and bound to that key (RFC 9449 §5)'
+    - 'with HYBRID_SIGNING_ENABLED=false, in a realm whose key has no hybrid set yet (#1195), or for a resource whose
+      tokens are signed with ML-DSA itself, a token has no detached signature beside it, so the answer has no
+      access_token_pqc_signature'
+    - 'a failure of the database in a read (the user, the clients, the resources, the scope catalog), or while the
+      event of a refusal is recorded, answers 500 with the body of server_error.store'
+    - "the other claims of the token: the email claims, under the email scope alone, the name of the agent, and the
+      claims of the realm's token mappers, which never widen its audience"
+    - "how long the agent's own tokens live: the realm's setting or the agent's (#527, #632), the longer one of a
+      development client"
+
+context:
+  # The checks run in a fixed order and each refuses on its own, so one variable for each part of the request says which
+  # of its checks the request fails first, if any.
+  parameters:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: 'the body passes the schema of the grant'
+      invalid: >-
+        it does not: subject_token or subject_token_type is missing or empty, a value is too long, a resource is no
+        absolute URI, or there are more than ten audiences
+  credential:
+    values: [accepted, none]
+    initial: any
+    say:
+      accepted: >-
+        the client authenticates with a secret or a signed assertion, as it is registered to, and its DPoP proof, if
+        it sends or owes one, checks out
+      none: 'the request has no credential: a client_id at most, as a public client sends it'
+  client:
+    values: [agent, notAgent, grantNotAllowed]
+    initial: any
+    say:
+      agent: 'the client is registered as an agent, with the token exchange grant'
+      notAgent: 'the client is not registered as an agent, whatever its grants are'
+      grantNotAllowed: 'the client is an agent, and its grants do not list token exchange'
+  types:
+    values: [supported, subjectUnsupported, requestedUnsupported]
+    initial: any
+    say:
+      supported: 'the subject token is sent as an access token, and an access token is asked for, or no type is named'
+      subjectUnsupported: 'subject_token_type is another type, such as an ID token or a refresh token'
+      requestedUnsupported: 'requested_token_type is another type than an access token'
+  subject:
+    values:
+      - good
+      - invalid
+      - noSubject
+      - notAccessToken
+      - revoked
+      - otherAudience
+      - dpopOff
+      - proofMissing
+      - keyMismatch
+      - notAUser
+      - userMissing
+      - userDisabled
+      - beforeDisablement
+      - beforeSuspension
+      - clientSuspended
+    initial: any
+    say:
+      good: >-
+        the subject token is a live access token of the realm, issued for this agent, of an enabled user and an active
+        client
+      invalid: >-
+        it does not verify as an access token of the realm: it is expired, malformed, altered, or signed by another
+        server or realm; its key is past its retention, was retired in an emergency (#551), or cannot be checked for
+        that now; it is an ID token, whose typ is not at+jwt; it is signed with RS256, for a resource that asked for it
+        (#1177); or no ML-DSA signature is stored for it, though its key makes one. A key that was rotated out verifies
+        until its retention ends
+      noSubject: >-
+        its sub is empty. No request gets this far today: QAuth signs no such token. The check stands behind the
+        signature
+      notAccessToken: >-
+        its token_use names another use. No request gets this far today: QAuth signs no other token with the typ of an
+        access token. The check stands behind the verifier
+      revoked: >-
+        its jti is on the denylist: its client revoked it (RFC 7009), or a replay ended the grant behind it
+      otherAudience: "its aud does not hold the agent's client_id: it was issued for another"
+      dpopOff: 'it is bound to a DPoP key, and DPoP has been turned off since'
+      proofMissing: 'it is bound to a DPoP key, and the request has no proof'
+      keyMismatch: 'it is bound to another DPoP key than the one the request proves'
+      notAUser: "its sub is its own client_id: a client's token for itself (client_credentials)"
+      userMissing: 'its user no longer exists'
+      userDisabled: 'its user is disabled'
+      beforeDisablement: 'its user was disabled after it was issued, and is enabled again'
+      beforeSuspension: 'the client it was issued to was suspended since, whether or not that was lifted'
+      clientSuspended: >-
+        the client it was issued to is suspended, and the token is newer than the suspension. No request gets this far
+        today: a suspended client is issued no token
+  actor:
+    values:
+      - absent
+      - good
+      - typeMissing
+      - typeUnsupported
+      - invalid
+      - revoked
+      - beforeSuspension
+      - clientSuspended
+    initial: any
+    say:
+      absent: 'the request has no actor_token; an actor_token_type alone is ignored'
+      good: >-
+        the actor token is a live access token of the realm, of an active client. It is checked and no more: the actor
+        the new token names is the agent that authenticated
+      typeMissing: 'actor_token comes without actor_token_type'
+      typeUnsupported: 'actor_token_type is another type than an access token'
+      invalid: 'the actor token does not verify as an access token of the realm'
+      revoked: 'its jti is on the denylist'
+      beforeSuspension: 'the client it was issued to was suspended since, whether or not that was lifted'
+      clientSuspended: >-
+        the client it was issued to is suspended, and the token is newer than the suspension, as for a subject token:
+        no request gets this far today
+  delegation:
+    values: [within, widerScope, aboveAgentMode, otherTarget, tooDeep]
+    initial: any
+    say:
+      within: >-
+        the scopes, resources and audiences the request names are ones the subject token has, or it names none, and
+        the token names three actors at most
+      widerScope: 'a scope the request names is not one the subject token has'
+      aboveAgentMode: >-
+        an agent scope (agent:readonly, agent:admin, agent:exec) is above the mode the agent is registered for: one the
+        request names, or, when it names none, one the subject token has
+      otherTarget: "a resource or an audience the request names is not in the subject token's aud"
+      tooDeep: 'the subject token names four actors already, and the agent would be the fifth'
+  issuance:
+    values:
+      - issuable
+      - adminAudienceWithoutKey
+      - reservedAudience
+      - resourceNotApproved
+      - algorithmConflict
+      - resourceNotListed
+      - signingKeyMissing
+      - familyScopes
+      - closedScopes
+      - adminAudience
+      - adminScopes
+      - familyAudienceNotListed
+    initial: any
+    say:
+      issuable: 'the realm issues a token for this audience and these scopes to this agent'
+      adminAudienceWithoutKey: >-
+        the audience holds the admin API, which the agent lists, and the agent does not authenticate with
+        private_key_jwt
+      reservedAudience: 'the audience holds an API of QAuth itself, and the agent does not list it'
+      resourceNotApproved: 'a resource of the audience is registered in the realm, and not approved'
+      algorithmConflict: 'the audience holds values whose tokens are signed with different algorithms'
+      resourceNotListed: >-
+        a resource with a signing algorithm of its own is not in the audience allowlist of the agent
+      signingKeyMissing: 'the realm holds no active key of the algorithm the resource takes'
+      familyScopes: >-
+        no scope is one the agent may have, and one of them is of the account or the developer API and not in the
+        agent's allowlist
+      closedScopes: 'the scope catalog of the realm opens none of the scopes to the agent'
+      adminAudience: 'the audience holds the admin API, and the agent may ask for it'
+      adminScopes: 'nothing is left of the scopes once those of QAuth are withheld, and one of them is an admin scope'
+      familyAudienceNotListed: >-
+        nothing is left of the scopes once those of QAuth are withheld: they are of the account or the developer API, in
+        the agent's allowlist, and the agent does not list that API as an audience
+  lifetime:
+    values: [longer, shorter, over]
+    initial: any
+    say:
+      longer: "the subject token lives at least as long as a token of the agent's own would"
+      shorter: "the subject token ends before a token of the agent's own would"
+      over: >-
+        the subject token ended after it was verified, while the request was checked
+  # what the request has done so far, for the assertions
+  denylistRead:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the denylist said whether the tokens are revoked'
+      false: 'it was not asked, or did not answer'
+  tokenSigned:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the delegated token is signed'
+      false: 'nothing is signed'
+  eventRecorded:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the event token.issued names the user, the agent and the actors before it'
+      false: 'no event says that a token was issued'
+  tokenIssued:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the agent gets the token'
+      false: 'it gets none'
+
+guards:
+  parametersInvalid: "parameters == 'invalid'"
+  noCredential: "credential == 'none'"
+  clientNotAgent: "client == 'notAgent'"
+  grantNotAllowed: "client == 'grantNotAllowed'"
+  subjectTypeUnsupported: "types == 'subjectUnsupported'"
+  requestedTypeUnsupported: "types == 'requestedUnsupported'"
+  actorSent: "actor != 'absent'"
+  actorTypeMissing: "actor == 'typeMissing'"
+  actorTypeUnsupported: "actor == 'typeUnsupported'"
+  subjectInvalid: "subject == 'invalid'"
+  subjectNoSubject: "subject == 'noSubject'"
+  subjectNotAccessToken: "subject == 'notAccessToken'"
+  actorInvalid: "actor == 'invalid'"
+  subjectRevoked: "subject == 'revoked'"
+  actorRevoked: "actor == 'revoked'"
+  subjectOtherAudience: "subject == 'otherAudience'"
+  subjectDpopOff: "subject == 'dpopOff'"
+  subjectProofMissing: "subject == 'proofMissing'"
+  subjectKeyMismatch: "subject == 'keyMismatch'"
+  subjectNotAUser: "subject == 'notAUser'"
+  subjectUserMissing: "subject == 'userMissing'"
+  subjectUserDisabled: "subject == 'userDisabled'"
+  subjectBeforeDisablement: "subject == 'beforeDisablement'"
+  subjectBeforeSuspension: "subject == 'beforeSuspension'"
+  subjectClientSuspended: "subject == 'clientSuspended'"
+  actorBeforeSuspension: "actor == 'beforeSuspension'"
+  actorClientSuspended: "actor == 'clientSuspended'"
+  widerScope: "delegation == 'widerScope'"
+  aboveAgentMode: "delegation == 'aboveAgentMode'"
+  otherTarget: "delegation == 'otherTarget'"
+  tooDeep: "delegation == 'tooDeep'"
+  adminAudienceWithoutKey: "issuance == 'adminAudienceWithoutKey'"
+  reservedAudience: "issuance == 'reservedAudience'"
+  resourceNotApproved: "issuance == 'resourceNotApproved'"
+  algorithmConflict: "issuance == 'algorithmConflict'"
+  resourceNotListed: "issuance == 'resourceNotListed'"
+  signingKeyMissing: "issuance == 'signingKeyMissing'"
+  familyScopes: "issuance == 'familyScopes'"
+  closedScopes: "issuance == 'closedScopes'"
+  adminAudience: "issuance == 'adminAudience'"
+  adminScopes: "issuance == 'adminScopes'"
+  familyAudienceNotListed: "issuance == 'familyAudienceNotListed'"
+  subjectOver: "lifetime == 'over'"
+  subjectEndsFirst: "lifetime == 'shorter'"
+
+effects:
+  readDenylist: { set: { denylistRead: true } }
+  signToken: { set: { tokenSigned: true } }
+  recordEvent: { set: { eventRecorded: true, tokenIssued: true } }
+
+failures:
+  verifyingSubjectToken:
+    { from: accessTokenVerifier, unavailable: [temporarily_unavailable], server: [server_error] }
+  verifyingActorToken:
+    { from: accessTokenVerifier, unavailable: [temporarily_unavailable], server: [server_error] }
+  readingDenylist: { from: accessTokenDenylist, server: [server_error] }
+  delegatingToken:
+    from: AccessToken.delegate
+    busy: [signer_busy]
+    unreachable: [signer_unreachable]
+    server: [5xx]
+  recordingDelegation: { from: eventStore, server: [server_error] }
+
+# The main story: an agent exchanges the access token of a user for its own, with no actor token.
+main:
+  given:
+    parameters: valid
+    credential: accepted
+    client: agent
+    types: supported
+    subject: good
+    actor: absent
+    delegation: within
+    issuance: issuable
+    lifetime: longer
+  events: [EXCHANGE_TOKEN, DONE, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a token exchange
+    description: >-
+      POST /oauth/token with grant_type urn:ietf:params:oauth:grant-type:token-exchange, a subject_token and its type,
+      and, where the agent wants less than that token gives, a scope, a resource or an audience.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:295
+    on:
+      EXCHANGE_TOKEN:
+        target: validatingParameters
+        say: "an agent sends a user's access token"
+        source: apps/auth-server/src/app/routes/oauth/token.ts:295
+
+  validatingParameters:
+    title: Check the parameters against the schema of the grant
+    description: >-
+      tokenExchangeTokenExchangeBodySchema: subject_token and subject_token_type are required, the rest is optional.
+      The schema takes any token type, so that one the grant does not support is refused later, by name.
+    source: apps/auth-server/src/app/schemas/oauth.ts:554
+    always:
+      - guard: parametersInvalid
+        target: invalid_request.schema
+        say: 'the schema refuses the parameters'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:232
+      - target: authenticatingClient
+        say: 'the parameters pass the schema'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:237
+
+  authenticatingClient:
+    title: Authenticate the client
+    description: >-
+      As core.token draws it, from its state classifyingCredential on, for a grant that is for confidential clients
+      alone: a client without a secret cannot show that it is the agent the subject token was issued for. The check of
+      the DPoP proof follows (core.token, checkingProof).
+    source: apps/auth-server/src/app/routes/oauth/token.ts:428
+    always:
+      - guard: noCredential
+        target: invalid_client.missing_credentials
+        say: 'the client sends no credential, as a public client does'
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:298
+      - target: checkingAgent
+        say: 'the client is who it says'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:577
+
+  checkingAgent:
+    title: Check that the client is an agent that may exchange tokens
+    description: >-
+      isAgentClient, which reads a client that does not say it is an agent as none, and then the grants the client is
+      registered for.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3191
+    always:
+      - guard: clientNotAgent
+        target: unauthorized_client.not_agent
+        say: 'the client is no agent'
+        source: apps/auth-server/src/app/helpers/client-kind.ts:30
+      - guard: grantNotAllowed
+        target: unauthorized_client.token_exchange
+        say: 'the agent is not registered for the grant'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3195
+      - target: checkingTokenTypes
+        say: 'the client is an agent with the grant'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3224
+
+  checkingTokenTypes:
+    title: Check the types the request names
+    description: >-
+      An access token is the only type taken and the only type given. A requested_token_type may be left out.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3224
+    always:
+      - guard: subjectTypeUnsupported
+        target: invalid_request.subject_token_type
+        say: 'the subject token is sent as another type'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3224
+      - guard: requestedTypeUnsupported
+        target: invalid_request.requested_token_type
+        say: 'another type is asked for'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3229
+      - guard: actorTypeMissing
+        target: invalid_request.actor_token_type_missing
+        say: 'an actor token comes with no type'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3237
+      - guard: actorTypeUnsupported
+        target: invalid_request.actor_token_type
+        say: 'the actor token is sent as another type'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3241
+      - target: verifyingSubjectToken
+        say: 'every token named is an access token'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3257
+
+  verifyingSubjectToken:
+    title: Verify the subject token
+    description: >-
+      verifyOwnAccessToken: the signature with the keys of the realm of the request, the issuer and the end of the
+      token, to the second; a typ other than at+jwt is refused, and a token with none passes. With hybrid signing on,
+      its stored ML-DSA signature too. A store that cannot be read fails the exchange, and never passes the token.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3260
+    invoke: { external: accessTokenVerifier }
+    on:
+      DONE:
+        - guard: subjectInvalid
+          target: invalid_request.subject_token_invalid
+          say: 'the subject token does not verify'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3265
+        - guard: subjectNoSubject
+          target: invalid_request.subject_token_no_subject
+          say: 'the subject token names no subject'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3269
+        - guard: subjectNotAccessToken
+          target: invalid_request.subject_token_use
+          say: 'the subject token is for another use'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3288
+        - guard: actorSent
+          target: verifyingActorToken
+          say: 'the subject token verifies, and an actor token comes with it'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3298
+        - target: readingDenylist
+          say: 'the subject token verifies, and comes alone'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3298
+      FAIL.unavailable:
+        target: temporarily_unavailable.signature_store
+        say: 'the store of the ML-DSA signatures cannot be read'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:639
+      FAIL.server:
+        target: server_error.store
+        say: 'the keys of the realm cannot be read'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3265
+
+  verifyingActorToken:
+    title: Verify the actor token
+    description: >-
+      As the subject token. Its user, its audience and its DPoP key are not looked at, and it need not be the agent's
+      own, as nothing of it reaches the new token: the act claim names the agent that authenticated, not what this token
+      says.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3300
+    invoke: { external: accessTokenVerifier }
+    on:
+      DONE:
+        - guard: actorInvalid
+          target: invalid_request.actor_token_invalid
+          say: 'the actor token does not verify'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3302
+        - target: readingDenylist
+          say: 'the actor token verifies'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3315
+      FAIL.unavailable:
+        target: temporarily_unavailable.signature_store
+        say: 'the store of the ML-DSA signatures cannot be read'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:639
+      FAIL.server:
+        target: server_error.store
+        say: 'the keys of the realm cannot be read'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3302
+
+  readingDenylist:
+    title: Look for the tokens on the denylist
+    description: >-
+      The jti of the subject token and then that of the actor token. The verifier does not read the denylist, so without
+      this step a revoked token would give a new one that is not revoked. Withdrawing the user's consent or revoking the
+      refresh token puts no access token on it, so a subject token stays good for an exchange until it ends.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3315
+    invoke: { external: accessTokenDenylist }
+    on:
+      DONE:
+        - guard: subjectRevoked
+          target: invalid_request.subject_token_revoked
+          effect: [readDenylist]
+          say: 'the subject token is revoked'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3315
+        - guard: actorRevoked
+          target: invalid_request.actor_token_revoked
+          effect: [readDenylist]
+          say: 'the actor token is revoked'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3319
+        - target: checkingSubjectBinding
+          effect: [readDenylist]
+          say: 'neither token is revoked'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3331
+      FAIL.server:
+        target: server_error.denylist
+        say: 'the denylist cannot be read, so the tokens cannot be shown to be good'
+        source: apps/auth-server/src/app/helpers/token-revocation.ts:105
+
+  checkingSubjectBinding:
+    title: Check that the subject token is for this agent, and its key
+    description: >-
+      The aud of the subject token must hold the client_id of the agent, or anyone's token would do. One bound to a
+      DPoP key is exchanged by the holder of that key alone.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3331
+    always:
+      - guard: subjectOtherAudience
+        target: invalid_request.subject_token_audience
+        say: 'the subject token was not issued for the agent'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3332
+      - guard: subjectDpopOff
+        target: invalid_request.subject_token_dpop_disabled
+        say: 'the subject token is bound to a key no request can prove now'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3346
+      - guard: subjectProofMissing
+        target: invalid_dpop_proof.subject_token_proof_missing
+        say: 'the subject token is bound to a key, and the request proves none'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3350
+      - guard: subjectKeyMismatch
+        target: invalid_request.subject_token_key_mismatch
+        say: 'the request proves another key'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3354
+      - target: checkingSubjectUser
+        say: 'the subject token is for the agent'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3365
+
+  checkingSubjectUser:
+    title: Check the user behind the subject token
+    description: >-
+      The user must still exist, be enabled, and not have been disabled since the token was issued. The four refusals
+      are one answer.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3365
+    always:
+      - guard: subjectNotAUser
+        target: invalid_request.subject_not_a_user
+        say: 'the subject token names a client, and there is nobody to act for'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3365
+      - guard: subjectUserMissing
+        target: invalid_request.subject_user_missing
+        say: 'the user is gone'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3375
+      - guard: subjectUserDisabled
+        target: invalid_request.subject_user_disabled
+        say: 'the user is disabled'
+        source: apps/auth-server/src/app/helpers/account-validity.ts:64
+      - guard: subjectBeforeDisablement
+        target: invalid_request.subject_before_disablement
+        say: 'the user was disabled since'
+        source: apps/auth-server/src/app/helpers/account-validity.ts:65
+      - target: checkingTokenClients
+        say: 'the user is in good standing'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3388
+
+  checkingTokenClients:
+    title: Check the clients the tokens were issued to
+    description: >-
+      The client of the subject token, which may be the agent or another, and then that of the actor token
+      (tokenClientRefusal). A client deleted since is not refused.
+    source: apps/auth-server/src/app/helpers/client-validity.ts:116
+    always:
+      - guard: subjectBeforeSuspension
+        target: invalid_request.subject_before_suspension
+        say: 'the client of the subject token was suspended since'
+        source: apps/auth-server/src/app/helpers/client-validity.ts:76
+      - guard: subjectClientSuspended
+        target: invalid_request.subject_client_suspended
+        say: 'the client of the subject token is suspended'
+        source: apps/auth-server/src/app/helpers/client-validity.ts:79
+      - guard: actorBeforeSuspension
+        target: invalid_request.actor_before_suspension
+        say: 'the client of the actor token was suspended since'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3405
+      - guard: actorClientSuspended
+        target: invalid_request.actor_client_suspended
+        say: 'the client of the actor token is suspended'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3405
+      - target: checkingScope
+        say: 'the clients of the tokens are in good standing'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3413
+
+  checkingScope:
+    title: Narrow the scopes
+    description: >-
+      The scopes of the subject token, or those of them the request names; a blank scope names none. An agent scope
+      must be within the mode of the agent (enforceAgentScopeCap), even where the request names no scope and the
+      subject token has one above it: the agent then names the scopes it wants.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3413
+    always:
+      - guard: widerScope
+        target: invalid_scope.wider_scope
+        say: 'the request asks for more than the subject token has'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3420
+      - guard: aboveAgentMode
+        target: invalid_scope.agent_scope_mode
+        say: "an agent scope is above the agent's mode"
+        source: apps/auth-server/src/app/helpers/client-auth.ts:442
+      - target: checkingTarget
+        say: 'the scopes are ones the subject token has'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3484
+
+  checkingTarget:
+    title: Narrow the audience, and add the actor
+    description: >-
+      The audience of the subject token, or the resources and audiences of it the request names. The agent becomes the
+      outermost actor of the act claim, and those of the subject token stay beneath it, MAX_DELEGATION_DEPTH (4) in
+      all.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3484
+    always:
+      - guard: otherTarget
+        target: invalid_target.outside_subject_token
+        say: 'the request names an audience the subject token does not have'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3488
+      - guard: tooDeep
+        target: invalid_request.delegation_too_deep
+        say: 'the token would name five actors'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3512
+      - target: checkingAudience
+        say: 'the token has its audience and its actors'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3517
+
+  checkingAudience:
+    title: Check the audience of the token, and its key
+    description: >-
+      As for every grant (core.token, checkingAudience): the APIs of QAuth itself are for the clients that list them
+      (assertReservedAudiencesListed); a registered resource must be approved, and names the algorithm its tokens are
+      signed with (accessTokenSigningFor). It is the agent that must list an API of QAuth, or a resource with an
+      algorithm of its own, whatever client the subject token was issued to. It need not list any other resource, and
+      the clients a registered resource is open to (#1087) are not asked about: the subject token's audience decides.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3523
+    always:
+      - guard: adminAudienceWithoutKey
+        target: invalid_target.admin_audience_requires_private_key_jwt
+        say: 'the agent may not have tokens for the admin API'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1089
+      - guard: reservedAudience
+        target: invalid_target.reserved_audience_not_listed
+        say: 'the agent does not list an API of QAuth'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1085
+      - guard: resourceNotApproved
+        target: invalid_target.resource_not_approved
+        say: 'a resource is not approved'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1155
+      - guard: algorithmConflict
+        target: invalid_target.algorithm_conflict
+        say: 'no one token can serve the audience'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1160
+      - guard: resourceNotListed
+        target: invalid_target.resource_not_listed
+        say: 'the agent does not list a resource with an algorithm of its own'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1165
+      - guard: signingKeyMissing
+        target: server_error.signing_key_missing
+        say: 'the realm has no key of the algorithm'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1169
+      - target: checkingAgentScopes
+        say: 'the token has its audience and its key'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3543
+
+  checkingAgentScopes:
+    title: Leave out the scopes the agent may not have
+    description: >-
+      A scope of the account or the developer API that the agent's own allowlist lacks, and one the scope catalog of the
+      realm (#702) does not open to the agent, are left out of the token. When that leaves nothing, the exchange is
+      refused. The allowlist of the agent is asked about no other scope. A scope a registered resource defines (#1087)
+      stays too, even where the token no longer names that resource or the resource is not open to the agent: the code
+      and refresh token grants leave it out (withoutUngrantedResourceScopes), and this one does not.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3547
+    always:
+      - guard: familyScopes
+        target: invalid_scope.family_scope_not_allowed
+        say: 'nothing is left, and the agent is not registered for a scope of the account or the developer API'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3554
+      - guard: closedScopes
+        target: invalid_scope.scope_not_open
+        say: 'nothing is left, as the scope catalog opens no scope to the agent'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3554
+      - target: checkingAdminRules
+        say: 'a scope is left, or the subject token had none'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3560
+
+  checkingAdminRules:
+    title: Withhold the admin API and its scopes
+    description: >-
+      issuableScopes, decided as for a token that names no account: an admin acts as itself, never through an agent
+      (#510), so the admin API is always refused and an admin scope always left out, whatever the user or the subject
+      token holds. A scope of the account or the developer API stays only for an agent that lists that API (#933).
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1210
+    always:
+      - guard: adminAudience
+        target: invalid_target.admin_audience_without_grant
+        say: 'the audience holds the admin API'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1238
+      - guard: adminScopes
+        target: invalid_scope.admin_scope_withheld
+        say: 'nothing is left, and an admin scope was withheld'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1285
+      - guard: familyAudienceNotListed
+        target: invalid_scope.family_audience_not_listed
+        say: 'nothing is left, as the agent does not list the API of the scopes'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1285
+      - target: checkingLifetime
+        say: 'the agent may have the scopes and the audience'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1295
+
+  checkingLifetime:
+    title: Hold the token to the life of the subject token
+    description: >-
+      The token lives as long as a token of the agent's own, or as long as the subject token has left, whichever is
+      shorter.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3580
+    always:
+      - guard: subjectOver
+        target: invalid_request.subject_token_expired
+        say: 'the subject token has no time left'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3581
+      - target: delegatingToken
+        say: 'the subject token has time left'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3600
+
+  delegatingToken:
+    title: Sign the delegated token
+    description: >-
+      Its sub is the user, its client_id and the outermost sub of its act the agent. The signer reads the clock again
+      and signs no end after the subject token's (expiresNotAfter). With hybrid signing on, a detached ML-DSA
+      signature is made and stored beside it (ADR-022).
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3600
+    invoke: { action: AccessToken.delegate }
+    on:
+      DONE:
+        target: recordingDelegation
+        effect: [signToken]
+        say: 'the token is signed'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3630
+      FAIL.busy:
+        target: temporarily_unavailable.signer_busy
+        say: 'the queue of the SLH-DSA signer is full'
+        source: libs/server/keys/src/lib/slh-dsa-signing-pool.ts:213
+      FAIL.unreachable:
+        target: temporarily_unavailable.signer_unreachable
+        say: 'the signer service does not answer'
+        source: libs/server/keys/src/lib/remote-signer.ts:358
+      FAIL.server:
+        target: server_error.signing
+        say: 'the signer fails, or the signature cannot be stored'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:644
+
+  recordingDelegation:
+    title: Record the delegation
+    description: >-
+      The event token.issued: the user is its subject, the agent its actor, with the actors before it, the scopes, the
+      audience and the depth (#186). A failed write fails the request, so the agent gets no token that is not on
+      record; the one that was signed is thrown away.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3630
+    invoke: { external: eventStore }
+    on:
+      DONE:
+        - guard: subjectEndsFirst
+          target: token_delegated.clamped
+          effect: [recordEvent]
+          say: 'the event is recorded, and the token ends with the subject token'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3580
+        - target: token_delegated
+          effect: [recordEvent]
+          say: "the event is recorded, and the token has the lifetime of the agent's own"
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3580
+      FAIL.server:
+        target: server_error.store
+        say: 'the event cannot be recorded'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:644
+
+  # Exits: the token
+
+  token_delegated:
+    type: final
+    title: Answer with the delegated token
+    description: 'No refresh token: the agent exchanges a subject token again when it needs another.'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3649
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT (RFC 9068) signed with the key of the realm
+        access_token_pqc_signature: the detached ML-DSA signature of the access token, in base64url
+        issued_token_type: urn:ietf:params:oauth:token-type:access_token
+        expires_in: the lifetime of the agent's own tokens, in seconds
+        token_type: Bearer
+        scope: the scopes of the token, separated by spaces; left out when there is none
+
+  token_delegated.clamped:
+    type: final
+    title: Answer with a delegated token that ends with the subject token
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3649
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT (RFC 9068) signed with the key of the realm
+        access_token_pqc_signature: the detached ML-DSA signature of the access token, in base64url
+        issued_token_type: urn:ietf:params:oauth:token-type:access_token
+        expires_in: what the subject token has left, in seconds
+        token_type: Bearer
+        scope: the scopes of the token, separated by spaces; left out when there is none
+
+  # Exits: before the client is authenticated
+
+  invalid_request.schema:
+    type: final
+    title: Refuse parameters the schema does not accept
+    code: invalid_request
+    source: apps/auth-server/src/app/plugins/error-handler.ts:411
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_request
+        error_description: the fields the schema refused, each with its message
+
+  invalid_client.missing_credentials:
+    type: final
+    title: Refuse a client that must send a credential and sends none
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:299
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: invalid_client
+
+  # Exits: the client and the token types
+
+  unauthorized_client.not_agent:
+    type: final
+    title: Refuse a client that is no agent
+    description: The event says client_not_agent.
+    code: unauthorized_client
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3193
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: unauthorized_client
+
+  unauthorized_client.token_exchange:
+    type: final
+    title: Refuse an agent without the token exchange grant
+    description: The event says grant_type_not_allowed.
+    code: unauthorized_client
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3197
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: unauthorized_client
+
+  invalid_request.subject_token_type:
+    type: final
+    title: Refuse a subject token of another type
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3226
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: unsupported subject_token_type
+
+  invalid_request.requested_token_type:
+    type: final
+    title: Refuse to issue another type of token
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3234
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: unsupported requested_token_type
+
+  invalid_request.actor_token_type_missing:
+    type: final
+    title: Refuse an actor token with no type
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3239
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: actor_token_type is required when actor_token is present
+
+  invalid_request.actor_token_type:
+    type: final
+    title: Refuse an actor token of another type
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3243
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: unsupported actor_token_type
+
+  # Exits: the subject token and the actor token
+
+  invalid_request.subject_token_invalid:
+    type: final
+    title: Refuse a subject token that does not verify
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3267
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token is not a valid access token
+
+  invalid_request.subject_token_no_subject:
+    type: final
+    title: Refuse a subject token that names no subject
+    description: The event says subject_token_missing_sub.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3271
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token subject is not an active user
+
+  invalid_request.subject_token_use:
+    type: final
+    title: Refuse a subject token for another use
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3290
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token is not a QAuth-issued access token
+
+  invalid_request.actor_token_invalid:
+    type: final
+    title: Refuse an actor token that does not verify
+    description: The event says actor_token_invalid.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3304
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: actor_token is not a valid access token
+
+  invalid_request.subject_token_revoked:
+    type: final
+    title: Refuse a revoked subject token
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3317
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token has been revoked
+
+  invalid_request.actor_token_revoked:
+    type: final
+    title: Refuse a revoked actor token
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3321
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: actor_token has been revoked
+
+  invalid_request.subject_token_audience:
+    type: final
+    title: Refuse a subject token issued for another
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3334
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token was not issued for this client
+
+  invalid_request.subject_token_dpop_disabled:
+    type: final
+    title: Refuse a bound subject token while DPoP is off
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3348
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token is bound to a DPoP key
+
+  invalid_dpop_proof.subject_token_proof_missing:
+    type: final
+    title: Refuse a bound subject token without a proof
+    code: invalid_dpop_proof
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3352
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_dpop_proof
+
+  invalid_request.subject_token_key_mismatch:
+    type: final
+    title: Refuse a subject token bound to another key
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3356
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token is bound to another DPoP key
+
+  invalid_request.subject_not_a_user:
+    type: final
+    title: Refuse a client's token for itself
+    description: The event says subject_not_a_user.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3367
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token subject is not an active user
+
+  invalid_request.subject_user_missing:
+    type: final
+    title: Refuse a subject token of a user who is gone
+    description: The event says user_not_found.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3377
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token subject is not an active user
+
+  invalid_request.subject_user_disabled:
+    type: final
+    title: Refuse a subject token of a disabled user
+    description: The event says user_disabled.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3382
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token subject is not an active user
+
+  invalid_request.subject_before_disablement:
+    type: final
+    title: Refuse a subject token from before the user was disabled
+    description: The event says issued_before_disablement.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3382
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token subject is not an active user
+
+  invalid_request.subject_before_suspension:
+    type: final
+    title: Refuse a subject token from before its client was suspended
+    description: The event says issued_before_client_suspension.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3396
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token subject is not an active user
+
+  invalid_request.subject_client_suspended:
+    type: final
+    title: Refuse a subject token of a suspended client
+    description: The event says client_suspended.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3396
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token subject is not an active user
+
+  invalid_request.actor_before_suspension:
+    type: final
+    title: Refuse an actor token from before its client was suspended
+    description: The event says actor_issued_before_client_suspension.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3407
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: actor_token is not a valid access token
+
+  invalid_request.actor_client_suspended:
+    type: final
+    title: Refuse an actor token of a suspended client
+    description: The event says actor_client_suspended.
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3407
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: actor_token is not a valid access token
+
+  # Exits: what the agent may be given of the subject token
+
+  invalid_scope.wider_scope:
+    type: final
+    title: Refuse a scope the subject token does not have
+    code: invalid_scope
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3422
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_scope
+        error_description: '<the scopes it does not have> not in subject_token scope'
+
+  invalid_scope.agent_scope_mode:
+    type: final
+    title: Refuse an agent scope above the agent's mode
+    code: invalid_scope
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3441
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_scope
+        error_description: "<the scopes above it> exceeds the client's agent scope mode"
+
+  invalid_target.outside_subject_token:
+    type: final
+    title: Refuse an audience the subject token does not have
+    code: invalid_target
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3490
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_target
+        error_description: requested resource/audience is outside the subject token
+
+  invalid_request.delegation_too_deep:
+    type: final
+    title: Refuse a fifth actor
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3514
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: delegation chain exceeds the maximum depth
+
+  invalid_request.subject_token_expired:
+    type: final
+    title: Refuse a subject token that ended while it was checked
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3583
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: subject_token has expired
+
+  # Exits: what the realm issues
+
+  invalid_target.admin_audience_requires_private_key_jwt:
+    type: final
+    title: Refuse the admin API to an agent without private_key_jwt
+    code: invalid_target
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1099
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_target
+        error_description: the admin API audience is issued only to a client that authenticates with private_key_jwt
+
+  invalid_target.reserved_audience_not_listed:
+    type: final
+    title: Refuse an API of QAuth the agent does not list
+    code: invalid_target
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1104
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_target
+        error_description: a QAuth API audience is issued only to a client that lists it
+
+  invalid_target.resource_not_approved:
+    type: final
+    title: Refuse a resource the realm has not approved
+    code: invalid_target
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1157
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_target
+        error_description: the requested resource is registered in this realm but not approved
+
+  invalid_target.algorithm_conflict:
+    type: final
+    title: Refuse an audience no one token can serve
+    code: invalid_target
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1162
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_target
+        error_description: >-
+          the requested audiences take access tokens signed with different algorithms: request a token for each
+
+  invalid_target.resource_not_listed:
+    type: final
+    title: Refuse a resource with its own algorithm the agent does not list
+    code: invalid_target
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1167
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_target
+        error_description: requested resource is outside the client audience allowlist
+
+  invalid_scope.family_scope_not_allowed:
+    type: final
+    title: Refuse scopes of the account or the developer API the agent is not registered for
+    description: The event says reserved_scope_not_issued.
+    code: invalid_scope
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3558
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_scope
+        error_description: '<the scopes left out> not issued to this agent'
+
+  invalid_scope.scope_not_open:
+    type: final
+    title: Refuse scopes the catalog does not open to the agent
+    description: The event says scope_not_allowed_for_client.
+    code: invalid_scope
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3558
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_scope
+        error_description: '<the scopes left out> not issued to this agent'
+
+  invalid_target.admin_audience_without_grant:
+    type: final
+    title: Refuse the admin API to any delegated token
+    description: The answer speaks of a grant, and no grant of the user would lift it.
+    code: invalid_target
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1240
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_target
+        error_description: the admin API audience is issued only to an account that holds an admin grant
+
+  invalid_scope.admin_scope_withheld:
+    type: final
+    title: Refuse admin scopes to any delegated token
+    description: The event says admin_scope_without_grant, whatever grant the user holds.
+    code: invalid_scope
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1293
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_scope
+        error_description: '<the scopes withheld> not issued to this account'
+
+  invalid_scope.family_audience_not_listed:
+    type: final
+    title: Refuse scopes of an API of QAuth the agent does not list
+    description: The event says reserved_scope_not_issued.
+    code: invalid_scope
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1293
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_scope
+        error_description: '<the scopes withheld> not issued to this account'
+
+  # Exits: the server cannot
+
+  temporarily_unavailable.signature_store:
+    type: final
+    title: Ask to try again when the signature of a token cannot be read
+    code: temporarily_unavailable
+    source: libs/shared/errors/src/lib/common/pqc-signature-unavailable.error.ts:19
+    response:
+      status: 503
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+        Retry-After: '5'
+      body:
+        error: temporarily_unavailable
+
+  temporarily_unavailable.signer_busy:
+    type: final
+    title: Ask to try again when too many signatures wait
+    code: temporarily_unavailable
+    source: libs/server/keys/src/lib/slh-dsa-signing-pool.ts:213
+    response:
+      status: 503
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+        Retry-After: '1'
+      body:
+        error: temporarily_unavailable
+
+  temporarily_unavailable.signer_unreachable:
+    type: final
+    title: Ask to try again when the signer service does not answer
+    code: temporarily_unavailable
+    source: libs/server/keys/src/lib/remote-signer.ts:358
+    response:
+      status: 503
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+        Retry-After: 'the seconds the server waits before it calls the signer again, 1 at least'
+      body:
+        error: temporarily_unavailable
+
+  server_error.signing_key_missing:
+    type: final
+    title: Fail when the realm has no key for the resource
+    code: server_error
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1170
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: server_error
+
+  server_error.denylist:
+    type: final
+    title: Fail when the denylist cannot be read
+    code: server_error
+    source: apps/auth-server/src/app/plugins/error-handler.ts:654
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: server_error
+
+  server_error.signing:
+    type: final
+    title: Fail when the token cannot be signed
+    code: server_error
+    source: apps/auth-server/src/app/plugins/error-handler.ts:654
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: server_error
+
+  server_error.store:
+    type: final
+    title: Fail when the database fails
+    code: server_error
+    source: apps/auth-server/src/app/plugins/error-handler.ts:654
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: server_error
+
+assertions:
+  - id: only-an-authenticated-agent-gets-a-delegated-token
+    never: "tokenIssued and (credential != 'accepted' or client != 'agent')"
+    say: >-
+      A client that sends no credential, is no agent or does not hold the grant gets no delegated token
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3191
+  - id: only-a-good-subject-token-is-exchanged
+    never: "tokenIssued and subject != 'good'"
+    say: >-
+      A subject token that does not verify, is revoked, was issued for another or is bound to a key the request does not
+      prove gives nothing, and neither does one whose user or client was cut off since
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3260
+  - id: only-access-tokens-are-exchanged
+    never: "tokenIssued and types != 'supported'"
+    say: 'An access token is all that is taken and all that is given: no ID token, no refresh token'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3224
+  - id: a-bad-actor-token-ends-the-exchange
+    never: "tokenIssued and actor not in ['absent', 'good']"
+    say: 'An actor token may be left out; one that is sent must be good'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3298
+  - id: no-token-without-an-answer-of-the-denylist
+    never: '(tokenSigned or tokenIssued) and not denylistRead'
+    say: 'When the denylist cannot be read, no token is signed: a revoked token is never taken for a good one'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3315
+  - id: no-more-than-the-subject-token-gives
+    never: "tokenIssued and delegation in ['widerScope', 'otherTarget']"
+    say: 'The delegated token has no scope and no audience the subject token does not have'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3420
+  - id: no-agent-scope-above-the-mode-of-the-agent
+    never: "tokenIssued and delegation == 'aboveAgentMode'"
+    say: 'An agent gets no agent scope above its own mode, even from a subject token that has one'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3438
+  - id: a-delegation-chain-ends-at-four-actors
+    never: "tokenIssued and delegation == 'tooDeep'"
+    say: 'No delegated token names more than four actors (MAX_DELEGATION_DEPTH)'
+    source: apps/auth-server/src/app/helpers/agent-audit.ts:22
+  - id: an-admin-never-acts-through-an-agent
+    never: "tokenIssued and issuance in ['adminAudienceWithoutKey', 'adminAudience', 'adminScopes']"
+    say: >-
+      No delegated token is for the admin API, and none is issued for admin scopes alone, whatever grants the user holds
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3560
+  - id: only-for-an-audience-and-scopes-that-may-be-issued
+    never: "tokenIssued and issuance != 'issuable'"
+    say: >-
+      An agent gets no token for a resource that is not approved or that it does not list where it must, or for scopes
+      of which it may have none
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3523
+  - id: a-delegated-token-never-outlives-its-subject-token
+    never: >-
+      (tokenIssued and lifetime == 'over') or (state == 'token_delegated' and lifetime != 'longer') or (state ==
+      'token_delegated.clamped' and lifetime != 'shorter')
+    say: 'A delegated token has the lifetime of the agent, and never more than the subject token has left'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3580
+  - id: a-refusal-signs-nothing
+    never: >-
+      tokenSigned and state not in ['recordingDelegation', 'token_delegated', 'token_delegated.clamped',
+      'server_error.store']
+    say: 'Every check comes before the signer, so a refused exchange leaves no signed token behind'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3600
+  - id: no-delegated-token-off-the-record
+    never: 'tokenIssued and not eventRecorded'
+    say: 'The agent gets a token only once the event that names the user, the agent and the actors before it is stored'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3630
