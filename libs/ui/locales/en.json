@@ -7621,7 +7621,7 @@
   },
   "admin.users.required-actions.action.complete-profile": {
     "message": "Complete the profile",
-    "description": "The name of the required action that asks the person to fill in what the realm's profile requires; the console does not offer it yet (#700)."
+    "description": "The name of the required action that asks the person to check and fill in their profile details (#700, #1506)."
   },
   "admin.users.required-actions.help.update-password": {
     "message": "At the next sign-in, the person chooses a new password, after a code mailed to their address when the password is their only factor.",
@@ -7636,8 +7636,8 @@
     "description": "What the required action 'Register a passkey' asks of the person (#700)."
   },
   "admin.users.required-actions.help.complete-profile": {
-    "message": "At the next sign-in, the person fills in what the realm's profile requires.",
-    "description": "What the required action 'Complete the profile' asks of the person (#700)."
+    "message": "At the next sign-in, the person checks and fills in the profile fields they edit. The realm's user profile needs at least one such field, or the action is refused.",
+    "description": "What the required action 'Complete the profile' asks of the person, and when the admin API refuses it (#700, #1506)."
   },
   "admin.users.required-actions.asked.report": {
     "message": "Reported by the person on {time}: a sign-in that was not theirs.",
