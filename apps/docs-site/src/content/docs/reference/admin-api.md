@@ -515,23 +515,23 @@ approval is filed (400), and one whose attribute the realm's user profile schema
 
 | Operation                                                                                          | `operationId`                   | What it does                                                                                                      |
 | -------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/v1-rc.0/realms/{realmId}/webhooks`                                                     | `webhooks.list`                 | List the webhook subscriptions of a realm.                                                                        |
+| `GET /admin/v1-rc.0/realms/{realmId}/webhooks`                                                     | `webhooks.list`                 | List the webhook subscriptions of a realm, each with where its newest delivery stands.                            |
 | `POST /admin/v1-rc.0/realms/{realmId}/webhooks`                                                    | `webhooks.create`               | Create a subscription. The answer carries its signing secret, once.                                               |
-| `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}`                                    | `webhooks.get`                  | Read a subscription.                                                                                              |
+| `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}`                                    | `webhooks.get`                  | Read a subscription, with where its newest delivery stands.                                                       |
 | `PATCH /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}`                                  | `webhooks.update`               | Change a subscription's URL, description, events or enabled flag.                                                 |
 | `DELETE /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}`                                 | `webhooks.delete`               | Delete a subscription and its signing secrets.                                                                    |
 | `POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret`                     | `webhooks.rotateSecret`         | Rotate the signing secret, the old one signing beside it for an overlap. The answer carries the new secret, once. |
 | `POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test`                              | `webhooks.test`                 | Queue a `webhook.test` event for this subscription alone.                                                         |
-| `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries`                         | `webhooks.deliveries.list`      | List the subscription's deliveries, each with its latest attempts.                                                |
+| `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries`                         | `webhooks.deliveries.list`      | List the subscription's deliveries, each with its event's type and its latest attempts, by result or event type.  |
 | `POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver` | `webhooks.deliveries.redeliver` | Send a finished delivery again, with the same `webhook-id`.                                                       |
 
 Reading needs `webhooks.read`; every other operation is a security operation, with
 `webhooks.security` and an approval. A subscription's URL is https, with no user name or
 password, and must pass the egress client: a private address only when the deployment allowlist
 names it. No answer but those of the creation and the rotation shows a secret, and the audit
-row's diff shows it masked. The delivery history shows each attempt's time, result, status code,
-error class and at most the first 256 characters of the answer, never a signature or a whole
-answer; a redelivery of a pending delivery, or to a disabled subscription, is 409.
+row's diff shows it masked. The delivery history shows each event's type and each attempt's time,
+result, status code, error class and at most the first 256 characters of the answer, never a
+signature or a whole answer; `status` and `eventType` narrow it. A redelivery of a pending delivery, or to a disabled subscription, is 409.
 [Receiving webhooks](/integrate/webhooks/) shows what a delivery carries and how to verify it.
 
 ## Events

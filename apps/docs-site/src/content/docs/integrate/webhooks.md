@@ -129,10 +129,15 @@ accepts any matching signature needs nothing else.
 ## The delivery history and redelivery
 
 `GET /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries` (`webhooks.deliveries.list`,
-`webhooks.read`) lists the subscription's deliveries, newest first, each with its latest attempts:
-when it ran, its result, the HTTP status, the error class of a failure and at most the first 256
-characters of the answer. It never shows a signature, a secret or a whole answer. A delivery lives
-as long as its event, under the realm's event retention.
+`webhooks.read`) lists the subscription's deliveries, newest first, each with its event's type
+(`eventType`) and its latest attempts: when it ran, its result, the HTTP status, the error class of
+a failure and at most the first 256 characters of the answer. It never shows a signature, a secret
+or a whole answer. A delivery lives as long as its event, under the realm's event retention.
+
+`status` (`pending`, `delivered` or `failed`) and `eventType`, which may be repeated, narrow the
+list. One call looks at no more than 5000 deliveries, so a narrowed page may hold fewer than
+`limit`, or none, and still name a `nextCursor`: read on until it is `null`. `webhooks.list` and
+`webhooks.get` show where the newest delivery stands, as `lastDelivery`.
 
 `POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver`
 (`webhooks.deliveries.redeliver`, a security operation with `webhooks.security` and an approval)

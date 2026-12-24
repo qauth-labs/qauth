@@ -1922,6 +1922,53 @@ export interface AdminWebhookSubscriptionWithSecret {
   secret: string;
 }
 
+export interface AdminWebhookLastDelivery {
+  /** pending while attempts remain, delivered, or failed for good. */
+  status: 'pending' | 'delivered' | 'failed';
+  /** The HTTP status the destination answered its latest attempt with; null when it did not answer, or no attempt ran yet. */
+  statusCode: number | null;
+  /** Why its latest attempt failed, as a snake_case word, as in the delivery history; null when it did not fail, or no attempt ran yet. */
+  errorClass: string | null;
+  /** When it last changed: queued, attempted or finished. */
+  updatedAt: string;
+}
+
+export interface AdminWebhookSubscriptionRead {
+  /** The id the admin API names the subscription by. Each delivery's webhook-id header is the event's id, not this one. */
+  id: string;
+  /** The destination, an https URL with no user name or password, which every delivery is POSTed to. */
+  url: string;
+  /** What the subscription is for, as an admin wrote it; null when none was. */
+  description: string | null;
+  /** The event types sent, by their identifier (urn:qauth:event:…), or all: every type of the categories below. webhook.test is sent only by webhooks.test, whatever this says. */
+  eventTypes: 'all' | string[];
+  /** The event categories sent: user, the events of what people and clients do, and admin, the changes admins make, each diff masked. An event is sent when its category is listed and eventTypes admits its type. */
+  categories: Array<'user' | 'admin'>;
+  /** Whether events are sent. A disabled subscription receives nothing. */
+  enabled: boolean;
+  /** Why the subscription is disabled, as a snake_case code: disabled_by_admin, or consecutive_failures when the sender disabled it after WEBHOOK_DISABLE_AFTER_FAILURES events in a row (10 by default) failed for good, and recorded webhook.subscription_disabled. The set may grow. null while it is enabled. */
+  disabledReason: string | null;
+  /** While a rotation’s overlap runs, when the secret it replaced stops signing: until then each delivery carries a signature by each secret, so the receiver can switch without a gap. null when one secret signs. */
+  previousSecretExpiresAt: string | null;
+  /** The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), not the failures QAuth knows to be its own. */
+  failures: {
+    /** The events whose delivery failed for good, after every attempt, since the last one that was delivered. */
+    consecutive: number;
+    /** Every event whose delivery failed for good. */
+    total: number;
+    /** When the last delivery failed for good; null when none has. */
+    lastFailureAt: string | null;
+  };
+  /** The admin account that created the subscription; null once that account is deleted. */
+  createdBy: string | null;
+  /** Raised by one with every admin change, a rotation included, and when the sender disables it: the subscription’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  /** Where the newest delivery to the subscription stands; null when nothing was sent to it, or its events are deleted. It is no part of the ETag. */
+  lastDelivery: AdminWebhookLastDelivery | null;
+}
+
 export interface AdminWebhookDeliveryAttempt {
   /** The attempt’s number in its run: 1 for the first. A redelivery starts a new run at 1; the list keeps the order the attempts ran in. */
   attempt: number;
@@ -1942,6 +1989,8 @@ export interface AdminWebhookDelivery {
   id: string;
   /** The event sent: the webhook-id header of every attempt, and the body’s id. The event API reads it. */
   eventId: string;
+  /** The event’s type, by its identifier (urn:qauth:event:…): webhook.test for a test event. */
+  eventType: string;
   /** pending while attempts remain, delivered, or failed for good. Only a finished delivery is sent again. */
   status: 'pending' | 'delivered' | 'failed';
   /** The attempts of its current run, the one in progress included. */
@@ -3469,7 +3518,7 @@ export interface AdminWebhookTestQueued {
 }
 
 export interface AdminWebhookSubscriptionPage {
-  items: AdminWebhookSubscription[];
+  items: AdminWebhookSubscriptionRead[];
   nextCursor: string | null;
 }
 

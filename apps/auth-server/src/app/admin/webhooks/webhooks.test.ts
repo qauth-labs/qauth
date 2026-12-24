@@ -22,11 +22,18 @@ import {
 import {
   type AdminWebhookSubscription,
   adminWebhookSubscriptionOf,
+  adminWebhookSubscriptionReadOf,
+  adminWebhookSubscriptionReadSchema,
   adminWebhookSubscriptionSchema,
   adminWebhookSubscriptionVersion,
   type WebhookSubscriptionRecord,
 } from './representation';
-import { webhookCreateBodySchema, webhookPatchBodySchema, webhookRotateBodySchema } from './routes';
+import {
+  webhookCreateBodySchema,
+  webhookDeliveryQuerySchema,
+  webhookPatchBodySchema,
+  webhookRotateBodySchema,
+} from './routes';
 
 /**
  * The webhook subscription operations of the admin API (#537), without a
@@ -229,6 +236,65 @@ describe('the webhook subscription representation (#537)', () => {
     (shown.categories as string[]).push('admin');
     expect(stored.eventTypes).toEqual([USER_REGISTERED]);
     expect(stored.categories).toEqual(['user']);
+  });
+});
+
+describe('a webhook subscription as a read answers it (#1509)', () => {
+  it('shows where its newest delivery stands, or null when nothing was sent', () => {
+    const state = subscription();
+    expect(adminWebhookSubscriptionReadOf(state, undefined)).toEqual({
+      ...state,
+      lastDelivery: null,
+    });
+    const read = adminWebhookSubscriptionReadOf(state, {
+      status: 'failed',
+      statusCode: 500,
+      errorClass: 'http_status',
+      updatedAt: Date.UTC(2026, 10, 5),
+    });
+    expect(read).toEqual({
+      ...state,
+      lastDelivery: {
+        status: 'failed',
+        statusCode: 500,
+        errorClass: 'http_status',
+        updatedAt: '2026-11-05T00:00:00.000Z',
+      },
+    });
+    expect(adminWebhookSubscriptionReadSchema.parse(read)).toEqual(read);
+  });
+
+  it('keeps the delivery out of the state an approval and a diff are made of', () => {
+    expect(Object.keys(adminWebhookSubscriptionSchema.shape)).not.toContain('lastDelivery');
+    expect(subscription()).not.toHaveProperty('lastDelivery');
+  });
+});
+
+describe('the query of the delivery history (#1509)', () => {
+  it('takes a result and event types, each once or repeated, beside the page', () => {
+    expect(webhookDeliveryQuerySchema.parse({})).toEqual({ limit: 50 });
+    expect(
+      webhookDeliveryQuerySchema.parse({
+        limit: '20',
+        status: 'failed',
+        eventType: USER_REGISTERED,
+      })
+    ).toEqual({ limit: 20, status: 'failed', eventType: [USER_REGISTERED] });
+    expect(
+      webhookDeliveryQuerySchema.parse({ eventType: [USER_REGISTERED, webhookTest.type] }).eventType
+    ).toEqual([USER_REGISTERED, webhookTest.type]);
+  });
+
+  it('refuses a result the history has none of, and what is no event type', () => {
+    for (const query of [
+      { status: 'retry' },
+      { eventType: 'user.registered' },
+      { eventType: '' },
+    ]) {
+      expect(webhookDeliveryQuerySchema.safeParse(query).success, JSON.stringify(query)).toBe(
+        false
+      );
+    }
   });
 });
 

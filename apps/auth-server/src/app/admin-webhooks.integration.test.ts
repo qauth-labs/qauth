@@ -332,6 +332,21 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     return rows;
   }
 
+  /** How many rows hold `secretBytes`: of the audit log, the events, the subscriptions, the keys and the approvals. */
+  async function storedCopiesOf(secretBytes: string): Promise<number> {
+    const { rows } = await app().dbPool.query<{ hits: string }>(
+      `SELECT (
+          (SELECT count(*) FROM admin_audit_log WHERE row_to_json(admin_audit_log)::text LIKE '%' || $1 || '%')
+        + (SELECT count(*) FROM events WHERE row_to_json(events)::text LIKE '%' || $1 || '%')
+        + (SELECT count(*) FROM webhook_subscriptions WHERE row_to_json(webhook_subscriptions)::text LIKE '%' || $1 || '%')
+        + (SELECT count(*) FROM realm_keys WHERE row_to_json(realm_keys)::text LIKE '%' || $1 || '%')
+        + (SELECT count(*) FROM admin_approvals WHERE row_to_json(admin_approvals)::text LIKE '%' || $1 || '%')
+       )::text AS hits`,
+      [secretBytes]
+    );
+    return Number(rows[0]?.hits);
+  }
+
   /** The subscription's ETag, as webhooks.get answers it. */
   async function etagOf(realmId: string, id: string, by: Admin): Promise<string> {
     const read = await send('GET', subscriptionPath(realmId, id), by.token);
@@ -418,16 +433,7 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       before: null,
       after: { id: subscription.id, url: PUBLIC_URL, secret: '***' },
     });
-    const { rows: everywhere } = await app().dbPool.query<{ hits: string }>(
-      `SELECT (
-          (SELECT count(*) FROM admin_audit_log WHERE masked_diff::text LIKE '%' || $1 || '%')
-        + (SELECT count(*) FROM events WHERE data::text LIKE '%' || $1 || '%')
-        + (SELECT count(*) FROM webhook_subscriptions WHERE row_to_json(webhook_subscriptions)::text LIKE '%' || $1 || '%')
-        + (SELECT count(*) FROM realm_keys WHERE row_to_json(realm_keys)::text LIKE '%' || $1 || '%')
-       )::text AS hits`,
-      [secretBytes]
-    );
-    expect(everywhere[0]?.hits).toBe('0');
+    expect(await storedCopiesOf(secretBytes)).toBe(0);
   });
 
   it('refuses an http URL, one with a user name or password and one of a private address at creation, with what is wrong', async () => {
@@ -519,8 +525,31 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     const rows = await auditRows(realm.id, 'webhooks.rotateSecret');
     expect(rows.map((row) => row.outcome)).toEqual(['denied', 'succeeded']);
     expect(rows.at(-1)?.masked_diff).toMatchObject({ after: { secret: '***', version: 2 } });
+    // Neither secret is in a diff, an event, a stored row or a later read (#1509).
+    const later = [
+      read,
+      await send('GET', `${subscriptionsPath(realm.id)}?limit=100`, securityAdmin.token),
+      await send(
+        'GET',
+        `${subscriptionPath(realm.id, first.id)}/deliveries?limit=100`,
+        securityAdmin.token
+      ),
+      await send('GET', `/admin/v1-rc.0/realms/${realm.id}/events?limit=200`, securityAdmin.token),
+      await send(
+        'GET',
+        `/admin/v1-rc.0/realms/${realm.id}/approvals/${approvalId}`,
+        securityAdmin.token
+      ),
+    ];
     for (const secret of [first.secret, rotated.secret ?? '']) {
-      expect(JSON.stringify(rows.at(-1)?.masked_diff)).not.toContain(secret.slice(6));
+      const secretBytes = secret.slice('whsec_'.length);
+      expect(JSON.stringify(rows.at(-1)?.masked_diff)).not.toContain(secretBytes);
+      expect(await storedCopiesOf(secretBytes)).toBe(0);
+      for (const answered of later) {
+        expect(answered.statusCode, answered.body).toBe(200);
+        expect(answered.body).not.toContain(secretBytes);
+        expect(answered.body).not.toContain('whsec_');
+      }
     }
 
     // The signer-role job ends the overlap once its time has come, and not before.
@@ -597,6 +626,83 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     expect(
       (await app().repositories.webhookSubscriptions.findById(realm.id, stored.id))?.version
     ).toBe(1);
+  });
+
+  it('lets an admin without webhooks.security read, and change nothing (#1509)', async () => {
+    const realm = await defaultRealm();
+    const securityAdmin = await adminWith('security-admin');
+    const hook = await created(realm.id, securityAdmin);
+    const path = subscriptionPath(realm.id, hook.id);
+    const params = { subscriptionId: hook.id };
+    const testApproval = await fileAndApprove(realm.id, securityAdmin, 'webhooks.test', params, {});
+    const tested = await send(
+      'POST',
+      `${path}/test`,
+      securityAdmin.token,
+      {},
+      { 'qauth-approval': testApproval }
+    );
+    expect(tested.statusCode, tested.body).toBe(202);
+
+    // Neither role holds webhooks.security, whatever the token's scopes say.
+    for (const role of ['viewer', 'editor'] as const) {
+      const reader = await adminWith(role);
+      for (const url of [subscriptionsPath(realm.id), path, `${path}/deliveries`]) {
+        const read = await send('GET', url, reader.token);
+        expect(read.statusCode, `${role} ${url}: ${read.body}`).toBe(200);
+        expect(read.body).not.toContain('whsec_');
+      }
+      const history = await send('GET', `${path}/deliveries`, reader.token);
+      const [delivery] = history.json<{ items: { id: string }[] }>().items;
+
+      const changes: [string, LightMyRequestResponse][] = [
+        [
+          'webhooks.create',
+          await send('POST', subscriptionsPath(realm.id), reader.token, {
+            url: PUBLIC_URL,
+            categories: ['user'],
+          }),
+        ],
+        [
+          'webhooks.update',
+          await send('PATCH', path, reader.token, JSON.stringify({ enabled: false }), {
+            'content-type': MERGE_PATCH,
+            'if-match': '"1"',
+          }),
+        ],
+        ['webhooks.rotateSecret', await send('POST', `${path}/rotate-secret`, reader.token, {})],
+        ['webhooks.test', await send('POST', `${path}/test`, reader.token, {})],
+        [
+          'webhooks.deliveries.redeliver',
+          await send('POST', `${path}/deliveries/${delivery.id}/redeliver`, reader.token, {}),
+        ],
+        [
+          'webhooks.delete',
+          await send('DELETE', path, reader.token, undefined, { 'if-match': '"1"' }),
+        ],
+      ];
+      for (const [operation, response] of changes) {
+        expect(response.statusCode, `${role} ${operation}: ${response.body}`).toBe(403);
+        // Refused for the permission, not for a missing approval.
+        expect(response.json<{ code: string }>().code, operation).not.toBe('approval_required');
+      }
+      // Nor can such an admin file a change for another to approve.
+      const filed = await send(
+        'POST',
+        `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+        reader.token,
+        {
+          operation: 'webhooks.rotateSecret',
+          params,
+          body: {},
+          reason: 'The operator asked for it in ticket OPS-1509.',
+        }
+      );
+      expect(filed.statusCode, filed.body).toBe(403);
+    }
+    expect(await app().repositories.webhookSubscriptions.findById(realm.id, hook.id)).toMatchObject(
+      { version: 1, enabled: true, previousSecretExpiresAt: null }
+    );
   });
 
   it("never lets a realm's admin read or change another realm's subscription", async () => {

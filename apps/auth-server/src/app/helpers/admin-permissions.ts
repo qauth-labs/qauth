@@ -528,7 +528,7 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     class: 'read',
     resource: 'webhooks',
     description:
-      "List and read the webhook subscriptions of a realm: each destination URL, the events it receives, whether it is enabled and its delivery failures, never a signing secret (#537), and each delivery's attempts, status codes, error classes and the start of each answer, never a whole answer (#538).",
+      "List and read the webhook subscriptions of a realm: each destination URL, the events it receives, whether it is enabled and its delivery failures, never a signing secret (#537), and each delivery's event type, attempts, status codes, error classes and the start of each answer, never a whole answer (#538).",
   }),
   definePermission({
     id: 'webhooks.security',

@@ -3607,6 +3607,27 @@ GRANT EXECUTE ON FUNCTION "upstream_provider_end_links"(uuid, text) TO <admin_ro
 Without them deleting a provider, a change that ends its links and an uploaded icon answer `500`,
 log `permission denied` and change nothing.
 
+### The webhook delivery history names each event's type: migration 0125
+
+A webhook subscription's delivery history now shows the type of each event, and is filtered by
+result and by type ([#1509](https://github.com/qauth-labs/qauth/issues/1509),
+[The delivery history](/integrate/webhooks/#the-delivery-history-and-redelivery)). Migration 0125
+adds the function `event_deliveries_read_history`, which reads the type as the tables' owner: the
+`admin` role still holds no `SELECT` on `events`. It changes no table and rewrites no row.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles connect as the one
+user that owns the tables, needs nothing. One that applies the grants by hand applies, before the
+new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[]) TO <admin_role>;
+```
+
+Without it the delivery history answers `500` and logs `permission denied`; no other route needs it.
+Upgrade the auth server before the admin console: the console's webhook pages read the members the
+new release adds.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]
