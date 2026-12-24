@@ -1,8 +1,9 @@
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { sealUpstreamOidcConfig } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -18,10 +19,12 @@ import {
   generateJwtPem,
   pkcePair,
   registerPasswordAccount,
+  REQUIRED_TEST_ENVIRONMENT,
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { convertKeycloakExport, peopleOf } from '../testing/keycloak-export';
+import { IMPORT_OPERATOR, runUserImport, type UserImportRun } from '../testing/user-import';
 
 /**
  * THE USER IMPORT (issue #648) against a real Postgres: `db:import-users` as
@@ -48,18 +51,16 @@ import { convertKeycloakExport, peopleOf } from '../testing/keycloak-export';
  * - `--retire-imported-hashes` leaves no PBKDF2 hash in the realm. The reset of
  *   such an account is in `password-reset.integration.test.ts`.
  *
+ * - What a person had besides a password comes with the account, each member of
+ *   a record in its place, with one `admin.access_imported` event per batch;
+ *   what the realm has no place for is in the report (#1343). A TOTP it brought
+ *   is signed in with in `totp-sign-in.integration.test.ts`, an upstream
+ *   identity in `upstream-sign-in.integration.test.ts`.
+ *
  * Every test names addresses of its own, so one realm serves them all.
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
  */
-
-const OPERATOR = Object.freeze({
-  name: 'import-operator',
-  uid: 4343,
-  loginUid: 1000,
-  sudoUser: null,
-  host: 'db-host-1',
-});
 
 /** A password with a decomposed `é`: its NFC form is other bytes. */
 const DECOMPOSED_PASSWORD = 'Cafe\u0301-Correct-Horse-42!';
@@ -104,7 +105,6 @@ describe('db:import-users (#648)', () => {
   let dockerUp = false;
   let realmId = '';
   let directory = '';
-  let files = 0;
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -132,31 +132,22 @@ describe('db:import-users (#648)', () => {
     return server.app;
   };
 
+  /** The environment of an import on a host that has the server's keys. */
+  const withKek = (): Record<string, string | undefined> => ({
+    DATABASE_URL: infra?.postgres.connectionString,
+    KEK: REQUIRED_TEST_ENVIRONMENT['KEK'],
+  });
+
   /** Run the import as an operator runs it, over `records`, and read its report. */
-  async function importRecords(
-    records: readonly Record<string, unknown>[],
+  const importRecords = (
+    records: readonly Readonly<Record<string, unknown>>[],
     ...flags: string[]
-  ): Promise<{ code: number; output: string; reportPath: string; report: unknown[] }> {
-    if (!infra) throw new Error('infrastructure not started');
-    const { runImportProcess } = await import('./helpers/import-users-command');
-    files += 1;
-    const file = path.join(directory, `users-${files}.jsonl`);
-    const reportPath = path.join(directory, `report-${files}.jsonl`);
-    writeFileSync(file, records.map((record) => `${JSON.stringify(record)}\n`).join(''));
-    const output: string[] = [];
-    const print = (line: string) => output.push(line);
-    const code = await runImportProcess(
-      [`--realm=${E2E_REALM_NAME}`, `--file=${file}`, `--report=${reportPath}`, ...flags],
-      { DATABASE_URL: infra.postgres.connectionString },
-      { out: print, err: print },
-      { operator: () => OPERATOR, batchSize: 2 }
+  ): Promise<UserImportRun> =>
+    runUserImport(
+      records,
+      { DATABASE_URL: infra?.postgres.connectionString },
+      { directory, flags }
     );
-    const report = readFileSync(reportPath, 'utf8')
-      .split('\n')
-      .filter((line) => line !== '')
-      .map((line) => JSON.parse(line) as unknown);
-    return { code, output: output.join('\n'), reportPath, report };
-  }
 
   /** The password account that holds `email`, with its address attribute. */
   async function accountsOf(email: string): Promise<AccountRow[]> {
@@ -211,7 +202,7 @@ describe('db:import-users (#648)', () => {
       [`--realm=${E2E_REALM_NAME}`, '--retire-imported-hashes', ...flags],
       { DATABASE_URL: infra.postgres.connectionString },
       { out: print, err: print },
-      { operator: () => OPERATOR, batchSize: 2 }
+      { operator: () => IMPORT_OPERATOR, batchSize: 2 }
     );
     return { code, output: output.join('\n') };
   }
@@ -372,7 +363,7 @@ describe('db:import-users (#648)', () => {
       subject_id: subOf(report[0]),
       category: 'admin',
       actor_type: 'operator_cli',
-      actor_id: OPERATOR.name,
+      actor_id: IMPORT_OPERATOR.name,
       data: { sourceSubject: 'src-event-a', identityProved: true },
     });
     expect(bySubject.get(subOf(report[1]))?.data).toEqual({ identityProved: false });
@@ -522,7 +513,7 @@ describe('db:import-users (#648)', () => {
       passwordHash: hash,
       enabled: true,
     });
-    const store = createImportStore(app(), realmId, OPERATOR.name, {
+    const store = createImportStore(app(), realmId, IMPORT_OPERATOR.name, {
       passkeys: false,
       totpCipher: async () => null,
     });
@@ -568,7 +559,8 @@ describe('db:import-users (#648)', () => {
       if (jane === undefined || omar === undefined) throw new Error('the export has no people');
       const { report } = await importRecords(users);
 
-      expect(report).toEqual([
+      // This realm has none of their roles, groups and fields: the report lists them.
+      expect(report).toMatchObject([
         { line: 1, status: 'imported', source_subject: jane.id, sub: jane.id },
         { line: 2, status: 'imported', source_subject: omar.id, sub: omar.id },
       ]);
@@ -603,7 +595,7 @@ describe('db:import-users (#648)', () => {
       const { report } = await importRecords(users, `--realm=${realm}`);
 
       expect(users.length).toBeGreaterThanOrEqual(2);
-      expect(report).toEqual(
+      expect(report).toMatchObject(
         peopleOf('keycloak-26.json')
           .filter(([, , federated]) => !federated)
           .map(([, person], index) => ({
@@ -703,7 +695,7 @@ describe('db:import-users (#648)', () => {
       [`--realm=${E2E_REALM_NAME}`, `--file=${reportPath}`, `--report=${reportPath}`],
       { DATABASE_URL: infra?.postgres.connectionString },
       { out: () => undefined, err: (line) => err.push(line) },
-      { operator: () => OPERATOR }
+      { operator: () => IMPORT_OPERATOR }
     );
     expect(code).toBe(2);
     expect(err.join('\n')).toContain('never overwritten');
@@ -725,7 +717,7 @@ describe('db:import-users (#648)', () => {
         [`--realm=${E2E_REALM_NAME}`, `--file=${file}`, `--report=${reportPath}`, ...flags],
         { DATABASE_URL: infra?.postgres.connectionString },
         { out: () => undefined, err: (line) => err.push(line) },
-        { operator: () => OPERATOR }
+        { operator: () => IMPORT_OPERATOR }
       );
       return { code, err: err.join('\n') };
     };
@@ -750,6 +742,338 @@ describe('db:import-users (#648)', () => {
 
     expect(await run()).toEqual({ code: 0, err: '' });
     expect(await accountsOf('locked@import.example')).toHaveLength(1);
+  });
+
+  describe('what a person has besides a password (#1343)', () => {
+    const PASSWORD = 'Old-Password-42!';
+    const TOTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    const ISSUER = 'https://login.partner.example';
+    const TYPE = 'oidc_partner';
+
+    const record = async (name: string, members: Record<string, unknown> = {}) => ({
+      email: `${name}@import.example`,
+      identity_proved: true,
+      password_hash: await app().passwordHasher.hashPassword(PASSWORD),
+      ...members,
+    });
+
+    beforeAll(async () => {
+      if (!dockerUp) return;
+      const { realmUpstreamProviders, roles, groups } = app().repositories;
+      await realmUpstreamProviders.create({
+        realmId,
+        type: TYPE,
+        displayName: 'Partner',
+        displayOrder: 0,
+        hidden: false,
+        enabled: true,
+        marksVerified: true,
+        config: await sealUpstreamOidcConfig(
+          app().signer,
+          { realmId, providerId: TYPE, caller: 'api' },
+          {
+            issuer: ISSUER,
+            clientId: 'qauth',
+            clientAuthentication: {
+              method: 'client_secret_basic',
+              clientSecret: 'an-upstream-client-secret-of-some-length-0042',
+            },
+          }
+        ),
+      });
+      const client = await app().repositories.oauthClients.create({
+        realmId,
+        clientId: 'import-orders',
+        clientSecretHash: await app().passwordHasher.hashPassword('import-app-secret'),
+        tokenEndpointAuthMethod: 'client_secret_post',
+        name: 'Orders',
+        redirectUris: ['https://orders.import.example/callback'],
+        scopes: ['openid'],
+        grantTypes: ['authorization_code'],
+        enabled: true,
+        requirePkce: true,
+      });
+      await roles.create(realmId, {
+        name: 'import-auditor',
+        description: null,
+        oauthClientId: null,
+      });
+      await roles.create(realmId, {
+        name: 'import-manage',
+        description: null,
+        oauthClientId: client.id,
+      });
+      for (const [name, isDefault] of [
+        ['import-everyone', true],
+        ['import-staff', false],
+      ] as const) {
+        await groups.create(realmId, { name, description: null, attributes: {}, isDefault });
+      }
+      const current = await app().policyStore.get(realmId);
+      await app().policyStore.update(
+        realmId,
+        {
+          userProfile: {
+            fields: [
+              {
+                name: 'department',
+                label: 'Department',
+                help: null,
+                type: 'text',
+                required: false,
+                editor: 'admin',
+                validators: [{ kind: 'length', min: null, max: 20 }],
+              },
+            ],
+          },
+        },
+        { expectedVersion: current?.version ?? 0 }
+      );
+    });
+
+    // The other blocks' accounts join no default group, and have no field to fill in.
+    afterAll(async () => {
+      if (!dockerUp) return;
+      await app().dbPool.query(`DELETE FROM groups WHERE realm_id = $1`, [realmId]);
+    });
+
+    /** Everything the account `sub` has, as the server's own reads give it. */
+    async function accountOf(sub: string) {
+      const { userAttributes, userRequiredActions, roles } = app().repositories;
+      const { rows: credentials } = await app().dbPool.query<{
+        provider_type: string;
+        external_sub: string;
+        is_primary: boolean;
+        credential_data: Record<string, unknown>;
+      }>(
+        `SELECT provider_type, external_sub, is_primary, credential_data
+           FROM user_credentials WHERE user_id = $1 ORDER BY provider_type`,
+        [sub]
+      );
+      const access = await roles.effectiveAccessOf(realmId, sub);
+      return {
+        credentials,
+        actions: (await userRequiredActions.listForUser(realmId, sub)).map(({ action, source }) => [
+          action,
+          source,
+        ]),
+        roles: access.roles.map(({ name, clientId }) => [name, clientId]),
+        groups: access.groups.map(({ name }) => name),
+        imported: (await userAttributes.findByUserIdAndSource(sub, 'imported')).map(
+          ({ attrKey, attrValue, verified }) => [attrKey, attrValue, verified]
+        ),
+      };
+    }
+
+    async function accessEvents(): Promise<Record<string, unknown>[]> {
+      const { rows } = await app().dbPool.query<EventRow>(
+        `SELECT subject_id, category, actor_type, actor_id, data FROM events
+          WHERE realm_id = $1 AND type = 'urn:qauth:event:admin.access_imported:v1-rc.0'
+          ORDER BY seq`,
+        [realmId]
+      );
+      return rows.map((row) => ({ ...row }));
+    }
+
+    it('comes with the account, each member in its place, and once', async () => {
+      const full = await record('full', {
+        source_subject: 'src-full',
+        totp_secret: TOTP_SECRET,
+        upstream_links: [{ alias: 'partner', subject: 'partner-1', issuer: ISSUER }],
+        required_actions: ['update_password', 'complete_profile'],
+        roles: [{ role: 'import-auditor' }, { role: 'import-manage', client_id: 'import-orders' }],
+        groups: ['import-staff'],
+        attributes: { department: 'logistics' },
+      });
+      const { code, report, output } = await runUserImport([full], withKek(), { directory });
+
+      expect(report).toEqual([
+        { line: 1, status: 'imported', source_subject: 'src-full', sub: expect.any(String) },
+      ]);
+      expect(code, output).toBe(0);
+      const sub = subOf(report[0]);
+      const account = await accountOf(sub);
+      expect(account).toEqual({
+        credentials: [
+          {
+            provider_type: TYPE,
+            external_sub: 'partner-1',
+            is_primary: false,
+            credential_data: { kind: 'upstream', iss: ISSUER, verified: true },
+          },
+          expect.objectContaining({ provider_type: 'password', is_primary: true }),
+          expect.objectContaining({ provider_type: 'totp', is_primary: false }),
+        ],
+        actions: expect.arrayContaining([
+          ['complete_profile', 'admin'],
+          ['update_password', 'admin'],
+        ]),
+        roles: [
+          ['import-auditor', null],
+          ['import-manage', 'import-orders'],
+        ],
+        // It names its groups, so it left the realm's default one.
+        groups: ['import-staff'],
+        imported: [['department', 'logistics', false]],
+      });
+      expect(account.actions).toHaveLength(2);
+
+      // The secret is nowhere in clear: not in its row, an event or the output.
+      const totp = account.credentials.find((row) => row.provider_type === 'totp');
+      expect(JSON.stringify(totp)).not.toContain(TOTP_SECRET);
+      const { rows } = await app().dbPool.query<{ row: string }>(
+        `SELECT events::text AS row FROM events WHERE subject_id = $1`,
+        [sub]
+      );
+      for (const text of [...rows.map(({ row }) => row), output, JSON.stringify(report)]) {
+        expect(text).not.toMatch(new RegExp(`${TOTP_SECRET}|partner-1`));
+      }
+
+      // A rerun finds it by the source subject and changes nothing.
+      const before = await rowCounts();
+      const again = await runUserImport([full], withKek(), { directory });
+      expect(again.report).toEqual([
+        { line: 1, status: 'already_imported', source_subject: 'src-full', sub },
+      ]);
+      expect(await rowCounts()).toEqual(before);
+      expect(await accountOf(sub)).toEqual(account);
+    });
+
+    it('writes one admin event for a batch that gives roles or groups, with the counts', async () => {
+      const before = (await accessEvents()).length;
+      // Two to a batch: the third record's is a batch of its own, which gives nothing.
+      const { code } = await importRecords([
+        await record('access-a', { roles: [{ role: 'import-auditor' }], groups: ['import-staff'] }),
+        await record('access-b', { groups: ['import-staff', 'import-everyone'] }),
+        await record('access-none', { groups: [] }),
+      ]);
+
+      expect(code).toBe(0);
+      expect((await accessEvents()).slice(before)).toEqual([
+        {
+          subject_id: null,
+          category: 'admin',
+          actor_type: 'operator_cli',
+          actor_id: IMPORT_OPERATOR.name,
+          data: { accounts: 2, roles: 1, groups: 3 },
+        },
+      ]);
+      await expect(app().repositories.events.verifyChain(realmId)).resolves.toMatchObject({
+        ok: true,
+      });
+    });
+
+    it('leaves the default groups to an account whose record names no groups', async () => {
+      const { report } = await importRecords([await record('no-groups')]);
+      expect((await accountOf(subOf(report[0]))).groups).toEqual(['import-everyone']);
+    });
+
+    it('is in the report where the realm has no place for it, and the account is made', async () => {
+      const lacking = await record('lacking', {
+        upstream_links: [
+          { alias: 'elsewhere', subject: 'e-1' },
+          { alias: 'partner', subject: 'partner-2', issuer: 'https://login.other.example' },
+        ],
+        required_actions: ['setup_passkey'],
+        roles: [{ role: 'import-auditor' }, { role: 'import-manage' }],
+        groups: ['import-nowhere'],
+        attributes: { department: 'x'.repeat(21), shoe_size: '42' },
+      });
+      const leftOut = [
+        { member: 'upstream_links', name: 'elsewhere', reason: 'unknown_provider' },
+        { member: 'upstream_links', name: 'partner', reason: 'issuer_differs' },
+        { member: 'required_actions', name: 'setup_passkey', reason: 'passkeys_off' },
+        { member: 'roles', name: 'import-manage', reason: 'unknown_role' },
+        { member: 'groups', name: 'import-nowhere', reason: 'unknown_group' },
+        { member: 'attributes', name: 'department', reason: 'invalid_attribute' },
+        { member: 'attributes', name: 'shoe_size', reason: 'unknown_attribute' },
+      ];
+      const sorted = (entries: readonly unknown[]) =>
+        entries.map((entry) => JSON.stringify(entry)).sort();
+
+      const dry = await importRecords([lacking], '--dry-run');
+      const { code, report } = await importRecords([lacking]);
+
+      expect([dry.code, code]).toEqual([1, 1]);
+      for (const [entry, status] of [
+        [dry.report[0], 'would_import'],
+        [report[0], 'imported'],
+      ] as const) {
+        expect(entry).toMatchObject({ line: 1, status });
+        expect(sorted((entry as { left_out: unknown[] }).left_out)).toEqual(sorted(leftOut));
+      }
+      expect(await accountOf(subOf(report[0]))).toMatchObject({
+        credentials: [{ provider_type: 'password' }],
+        actions: [],
+        roles: [['import-auditor', null]],
+        groups: [],
+        imported: [],
+      });
+    });
+
+    it('needs no password with an upstream identity, and is refused with none that can be linked', async () => {
+      const { password_hash: _, ...person } = await record('upstream-only');
+      const { report } = await importRecords([
+        { ...person, upstream_links: [{ alias: 'partner', subject: 'partner-3' }] },
+        {
+          ...person,
+          email: 'no-way-in@import.example',
+          upstream_links: [{ alias: 'elsewhere', subject: 'e-3' }],
+        },
+      ]);
+
+      expect(report).toEqual([
+        { line: 1, status: 'imported', sub: expect.any(String) },
+        {
+          line: 2,
+          status: 'refused',
+          reason: 'no_way_in',
+          email: 'no-way-in@import.example',
+          left_out: [{ member: 'upstream_links', name: 'elsewhere', reason: 'unknown_provider' }],
+        },
+      ]);
+      expect((await accountOf(subOf(report[0]))).credentials).toEqual([
+        {
+          provider_type: TYPE,
+          external_sub: 'partner-3',
+          is_primary: true,
+          credential_data: { kind: 'upstream', iss: ISSUER, verified: true },
+        },
+      ]);
+
+      // Somebody else's record for the same identity makes no second account.
+      const taken = await importRecords([
+        {
+          ...person,
+          email: 'another@import.example',
+          upstream_links: [{ alias: 'partner', subject: 'partner-3' }],
+        },
+      ]);
+      expect(taken.report).toEqual([
+        expect.objectContaining({ status: 'skipped', reason: 'upstream_identity_exists' }),
+      ]);
+    });
+
+    it('is refused with a TOTP where the server’s key is not set, and only then', async () => {
+      const records = [
+        await record('no-kek-totp', { totp_secret: TOTP_SECRET }),
+        await record('no-kek'),
+      ];
+      const { code, report, output } = await importRecords(records);
+
+      expect(code).toBe(1);
+      expect(report).toEqual([
+        {
+          line: 1,
+          status: 'refused',
+          reason: 'totp_not_sealed',
+          email: 'no-kek-totp@import.example',
+        },
+        { line: 2, status: 'imported', sub: expect.any(String) },
+      ]);
+      expect(output).toContain('No TOTP secret can be sealed here');
+      expect(await accountsOf('no-kek-totp@import.example')).toEqual([]);
+    });
   });
 
   describe('an imported hash weaker than the server’s own (#1342)', () => {
@@ -915,7 +1239,7 @@ describe('db:import-users (#648)', () => {
               subject_id: sub,
               category: 'admin',
               actor_type: 'operator_cli',
-              actor_id: OPERATOR.name,
+              actor_id: IMPORT_OPERATOR.name,
               data: { format: index === 0 ? 'pbkdf2-sha1' : 'pbkdf2-sha256' },
             },
           ])

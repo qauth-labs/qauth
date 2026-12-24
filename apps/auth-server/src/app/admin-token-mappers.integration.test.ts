@@ -453,8 +453,8 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
 
     // Jane of the export: in the group /staff/admins, which carries the
     // composite role `manager`, with the realm role `auditor` and two
-    // attributes. No command imports users yet (#1341, #1343), so the test
-    // gives an account what the converter says she gets.
+    // attributes. The test gives an account what the converter says she gets,
+    // as an administrator would.
     const current = await app().policyStore.get(realm.id);
     await app().policyStore.update(
       realm.id,
