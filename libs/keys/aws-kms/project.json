@@ -8,6 +8,7 @@
     "bundle": {
       "executor": "@nx/esbuild:esbuild",
       "outputs": ["{options.outputPath}"],
+      "inputs": ["...", "{workspaceRoot}/libs/keys/esbuild.config.cjs"],
       "options": {
         "platform": "node",
         "outputPath": "dist/libs/keys/aws-kms",
