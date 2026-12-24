@@ -197,14 +197,14 @@ states:
       The request's next interaction, before anything is decided: no code is minted and no consent asked for. It holds
       the request and the session's account, at the wallet_link step, or at wallet_result with unavailable where the
       realm stopped offering wallet sign-in meanwhile. The answer that finished the sign-in names its page.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:693
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:697
     invoke: { external: interactionStore }
     on:
       DONE:
         - guard: offerGone
           target: code_issued.unavailable
           say: 'the page says no wallet can be linked now, and "Continue" goes on with the request'
-          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:704
+          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:708
         - target: linkingWallet
           say: 'the wallet_link step'
       FAIL.server:
@@ -217,18 +217,18 @@ states:
       The link's own steps, from the person's confirmation to the page that says how it ended: only the session the
       sign-in made links it, on the wallet's return to this browser. "Continue" on that page finishes the interaction,
       and the request goes on without its action.
-    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:107
+    source: apps/auth-server/src/app/helpers/wallet-interaction.ts:106
     invoke: { flow: federation.wallet-link }
     on:
       DONE:
         - guard: heldElsewhere
           target: code_issued.held_elsewhere
           say: 'another account holds the credential: nothing changed'
-          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:370
+          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:369
         - target: code_issued.linked
           effect: [link]
           say: 'the credential is on the account, and wallet.linked is recorded'
-          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:370
+          source: apps/auth-server/src/app/helpers/wallet-interaction.ts:369
       FAIL.cancelled:
         target: access_denied.cancelled
         say: 'the person cancels the link: they stay signed in at the realm'
@@ -377,4 +377,4 @@ assertions:
   - id: no-link-while-wallet-sign-in-is-off
     never: 'linked and (notOffered or offerGone)'
     say: 'A realm that offers no wallet sign-in links no wallet'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:700
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:704

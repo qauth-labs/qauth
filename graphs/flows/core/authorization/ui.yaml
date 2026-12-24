@@ -6,9 +6,9 @@
 # - Each is the one page of ADR-020 §3: a heading, one sentence, one next action and the trace id the auth server
 #   logged the request under. The page reads its words from the query's code and reason alone, and builds no link,
 #   form or redirect from either.
-# - A refused client, a refused redirect URI or a request the schema refuses, and one over the rate limit, read as
-#   three pages: the app cannot sign the person in here, the request is not valid, or there were too many attempts.
-#   None says which check refused it.
+# - A refused client, a redirect URI the schema or the route refuses, and a request over the rate limit read as three
+#   pages: the app cannot sign the person in here, the request is not valid, or there were too many attempts. None
+#   says which check refused it. An error in any other parameter goes back to the client, never here (#1402).
 # - Not drawn: the button that copies the trace id, which needs JavaScript and is not on the page until the script
 #   shows it; the RFC 6749 body a realm with no error page gets (errorPage: none), which is no page; and the ceremony
 #   pages of this flow's interactions, which their own flows draw (core.sign-in, core.sign-up, core.consent).

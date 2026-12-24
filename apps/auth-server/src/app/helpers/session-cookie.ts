@@ -536,15 +536,6 @@ export function clearSessionCookie(reply: FastifyReply): void {
 }
 
 /**
- * Generate a CSRF token suitable for the consent form's hidden input. The
- * same value is also stored in the session's side record; on POST the server
- * compares the two in a timing-safe way (double-submit cookie pattern).
- */
-export function generateCsrfToken(): string {
-  return randomBytes(32).toString('base64url');
-}
-
-/**
  * Timing-safe comparison of CSRF tokens. Returns false for any
  * length-mismatched or missing input without short-circuiting.
  */
@@ -798,31 +789,4 @@ export async function findWalletFlowBinder(
     (binding) => binding.handle === handle
   );
   return match ? match.binder : null;
-}
-
-/**
- * Burn ONE flow's binding, leaving any other flow this browser has in progress
- * bound. Clears the cookie outright when nothing else was in it. The cookie is
- * the request's realm's.
- *
- * @throws the signer's error when the realm's cookie keys cannot be read
- */
-export async function dropWalletFlowBinding(
-  fastify: CookieKeyHolder,
-  request: FastifyRequest,
-  reply: FastifyReply,
-  handle: string
-): Promise<void> {
-  const realmId = requestRealm(request).id;
-  const bindings = await readWalletFlowBindings(
-    fastify,
-    realmId,
-    readCookie(request, WALLET_FLOW_COOKIE_NAME)
-  );
-  await setWalletFlowCookie(
-    fastify,
-    reply,
-    realmId,
-    bindings.filter((binding) => binding.handle !== handle)
-  );
 }

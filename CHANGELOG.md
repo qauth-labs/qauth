@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Every image a deployment runs, and the `qauth` command, with each release**
+  ([#1513], ADR-018 §2, ADR-019 Decision 5). A release publishes the images
+  `ceremony-app`, `account-console`, `admin-console` and `developer-portal`
+  beside `auth-server` and `migration-runner`, each pushed by digest, signed,
+  and attested with its provenance and an SBOM. Each reads every address when it
+  starts, so one image serves any realm host. The release verifies every digest
+  with the documented commands, signs people in on the reference distributed
+  deployment made of the published images alone, and only then tags them; it
+  never moves a version that is already tagged. The documented commands now
+  name the version, so they refuse an image of another release, workflow or
+  branch. The `qauth`
+  command is `qauth.cjs` on the release's page, one file that Node.js 26 runs
+  alone, with its SHA-256 and provenance, and `qauth --version` says which
+  release it is. See
+  [Published images](https://docs.qauth.dev/operate/images/) and
+  [Install it](https://docs.qauth.dev/operate/realm-file/#install-it).
 - **A realm's keys, and a realm-wide sign-out, in the admin API and the admin
   console** ([#1510], ADR-019 Decisions 7 and 9, ADR-020 Appendix). The **Keys**
   page, `keys.list` and `keys.get` show a realm's keys by purpose, each with its
@@ -156,9 +172,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and whether wallets can (`linkedAccounts.providers`, `wallets`).
   `user.wallet_unlinked` is recorded for a person's own removal too, and the
   account's owner is told by email when a wallet is linked or removed. **A wallet
-  link now needs a sign-in at most five minutes old**: `POST /auth/link/wallet`
-  answers an older session `401`, and `GET /interaction/v1-rc.0/wallet/link`
-  sends it to sign in again first. **Upgrade the auth server before the
+  link now needs a sign-in at most five minutes old**:
+  `GET /interaction/v1-rc.0/wallet/link` sends an older session to sign in again
+  first. **Upgrade the auth server before the
   console**, which needs the new members.
 - **The person's profile details, at sign-up and at sign-in** ([#1506], ADR-020
   §2 E, §3 and Appendix). The hosted pages ask for the fields of the realm's user
@@ -1135,6 +1151,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   days, so copy the table first if you must keep them. With database users granted
   by hand, the `admin` role needs `DELETE` on `admin_approvals`
   ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#closed-approvals-are-deleted-after-90-days-migration-0128)).
+- **A malformed authorization request goes back to the client** ([#1402],
+  ADR-019 Decision 7, OAuth 2.1 §4.1.2.1). `/oauth/authorize` checks the client,
+  then its redirect URI, then the rest of the request. Once the first two check
+  out, a parameter that is missing, repeated, malformed or over its bound, such
+  as no `code_challenge`, a `code_challenge_method` other than `S256` or an
+  unknown `response_type`, sends the browser to the client with
+  `error=invalid_request`, a description that names the parameter, `state` and
+  `iss`; it left the person on a `400` in JSON. For a client the operator did
+  not provision, the error is shown on the "Sign-in not completed" page, as its
+  other errors are. In every realm, with an error page or without. A request
+  whose `client_id` or `redirect_uri` is missing, unknown or not registered is
+  answered as before and never redirected, and so is one over the rate limit,
+  which is counted before any client is looked up. The error is recorded as
+  `authorization.failed` with the reason `request_malformed`
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#a-malformed-authorization-request-goes-back-to-the-client)).
 - **The developer API moves to `v1-rc.1`** ([#1512], ADR-018 §5). **Breaking.**
   `GET` and `DELETE /developer/v1-rc.0/consents` are gone (under Removed), and
   before 1.0.0 removing an operation raises the release candidate: the
@@ -1192,6 +1223,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   header are gone, and so are `GET /developer/v1-rc.0/consents` and
   `DELETE /developer/v1-rc.0/consents/{consentId}`: all of them answer `404`. A
   program calls the account API's `/account/v1-rc.1/consents`.
+- **The developer portal's build argument `VITE_AUTH_SERVER_URL`** and the
+  Compose variable that set it, `PORTAL_PUBLIC_AUTH_SERVER_URL` ([#1513]).
+  Nothing in the portal read it any more: the browser calls the portal's own
+  server, which reads `AUTH_SERVER_URL` when it starts. **Upgrading:** nothing
+  to do; a value left in `.env` is ignored.
 - **The password routes under `/auth/`** ([#711], ADR-017 Decision 12).
   **Breaking.** Sign-in, sign-up and email verification happen on the hosted
   pages only, and these routes answer `404`:
@@ -1263,8 +1299,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The auth server's own wallet pages** ([#620], ADR-019 Decision 5).
   `/ui/wallet-login`, `/ui/wallet-link` and every path under them are gone,
   and the ceremony app draws these pages now. **Upgrading:** a deployment
-  with `WALLET_FEDERATION_ENABLED` on needs the ceremony app for wallet sign-in and for the hosted link page; without it only
-  `POST /auth/link/wallet` still works. A link to `/ui/wallet-link` becomes
+  with `WALLET_FEDERATION_ENABLED` on needs the ceremony app for wallet sign-in
+  and for linking a wallet. A link to `/ui/wallet-link` becomes
   `/interaction/v1-rc.0/wallet/link`. A wallet sign-in or link in progress
   during the upgrade, six minutes at most, starts again. Opening a wallet on
   the same device, which every link does, now needs JavaScript; the QR code
@@ -1277,12 +1313,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/account/v1-rc.1/consents` with a token for that API, and reads another
   representation (the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-old-consent-routes-are-gone)
-  has the names). `GET /consents` stays, deprecated, for
-  the CSRF token `POST /auth/link/wallet` takes from it, until wallet
-  linking has another source ([#1497]).
+  has the names).
+- **`GET /consents` and wallet linking's JSON API** ([#1497], ADR-020 §3).
+  **Breaking.** `GET /consents`, the last of the old consent routes, stayed only
+  for the CSRF token `POST /auth/link/wallet` took from it. Nothing in QAuth
+  called that API any more, so `POST /auth/link/wallet` and
+  `GET /auth/link/wallet/{handle}` go with it, and all three answer `404`.
+  Linking on the hosted pages stays as it was, each step with a CSRF value of its
+  own. **Upgrading:** an app that called the JSON API links to
+  `/interaction/v1-rc.0/wallet/link`. One that manages people's accounts may
+  send the browser to `/oauth/authorize` with `qauth_action=link_wallet`
+  instead, whose code comes back whether or not a wallet was linked. Both need
+  the ceremony app. A person's connected apps are at
+  `GET /account/v1-rc.1/consents`.
 
 ### Security
 
+- **The consent screen shows a CIMD client's whole `client_id` URL when its host
+  is not on the realm's allowlist** ([#917], ADR-019 Decision 6). With the
+  default `accept-any-https` trust policy, anyone who can publish a file on a
+  host that serves many people's files was shown under that host alone. The
+  screen now also shows the URL, with its port, path and query, under the host,
+  as text and never as a link. In a realm whose `allowlist` policy accepts the
+  host, the screen shows the host alone, as before. The Interaction API's
+  `ClientDisplay` carries the URL in the new optional member `clientIdUrl`, on
+  every step that names a client. **Upgrading:** a ceremony app of your own has
+  to show it under `verifiedDomain`; until it does, its consent screen shows
+  what it showed before.
 - **The admin API runs no plugin code** ([#950]). A process of the `admin` role
   imported every package of `AUTH_METHOD_PLUGINS`, only to read what the plugin
   is, and ran the plugin's own schema on a config with its secrets opened. That
@@ -1401,6 +1458,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An account that signs in only through an upstream provider can meet a
+  required MFA policy** ([#1466], ADR-017 Decision 4). Where `signIn.mfa`, the
+  realm's or the client's, required a second factor of such an account, its
+  sign-in ended with nothing to set up, and the account stayed locked out until
+  the policy was lowered. The sign-in now asks the person to set up a passkey,
+  with no way to skip it, and then to use it, so the tokens' `amr` is
+  `["pop","mfa"]`. This needs passkeys: where the policy does not allow them, or
+  the server has them off (`WEBAUTHN_ENABLED`), such an account still cannot
+  finish signing in. The admin console now says what the policy asks of these
+  accounts beside it, before the change is saved.
 - **A split deployment's `web` nodes mail their codes** ([#711], ADR-019
   Decisions 8 and 9). The `web` role serves the hosted sign-up, sign-in and
   password reset, but could not read a realm's SMTP password or Resend API
@@ -9784,6 +9851,7 @@ It adds migrations 0068 and 0069.
 [#1510]: https://github.com/qauth-labs/qauth/issues/1510
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
+[#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -9826,6 +9894,7 @@ It adds migrations 0068 and 0069.
 [#915]: https://github.com/qauth-labs/qauth/issues/915
 [#929]: https://github.com/qauth-labs/qauth/issues/929
 [#916]: https://github.com/qauth-labs/qauth/issues/916
+[#917]: https://github.com/qauth-labs/qauth/issues/917
 [#472]: https://github.com/qauth-labs/qauth/issues/472
 [#933]: https://github.com/qauth-labs/qauth/issues/933
 [#934]: https://github.com/qauth-labs/qauth/issues/934
@@ -9928,6 +9997,7 @@ It adds migrations 0068 and 0069.
 [#1345]: https://github.com/qauth-labs/qauth/issues/1345
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
+[#1402]: https://github.com/qauth-labs/qauth/issues/1402
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated
@@ -10615,6 +10685,7 @@ token carries; see Changed.
 [#691]: https://github.com/qauth-labs/qauth/issues/691
 [#692]: https://github.com/qauth-labs/qauth/issues/692
 [#693]: https://github.com/qauth-labs/qauth/issues/693
+[#1466]: https://github.com/qauth-labs/qauth/issues/1466
 [#1497]: https://github.com/qauth-labs/qauth/issues/1497
 [#900]: https://github.com/qauth-labs/qauth/issues/900
 

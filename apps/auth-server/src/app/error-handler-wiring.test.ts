@@ -493,7 +493,6 @@ describe('assembled app — global error handler reachability (#365)', () => {
       ['GET /oauth/authorize', 'oauth', { method: 'GET', url: '/oauth/authorize' }],
       ['GET /oauth/userinfo', 'oauth', { method: 'GET', url: '/oauth/userinfo' }],
       ['GET /api/clients', 'problem', { method: 'GET', url: '/api/clients' }],
-      ['GET /consents', 'problem', { method: 'GET', url: '/consents' }],
       ['GET /no-such-route', 'problem', { method: 'GET', url: '/no-such-route' }],
     ];
 
@@ -554,6 +553,33 @@ describe("assembled app — the authorization endpoint's error page leaves the o
     expect(withPage.headers['content-type']).toBe(withoutPage.headers['content-type']);
     expect(withPage.body).toBe(withoutPage.body);
   });
+
+  // #1402: the authorization endpoint sends a request error back to the
+  // client. The other endpoints answer it in the body, whatever redirect URI
+  // and state the request carries.
+  it.each([
+    ['/oauth/token', 'grant_type=authorization_code', '/code: '],
+    ['/oauth/introspect', '', '/token: '],
+    ['/oauth/revoke', '', '/token: '],
+  ])(
+    'never redirects a request %s refuses, with a redirect_uri in it',
+    async (url, extra, field) => {
+      const res = await server.inject({
+        method: 'POST',
+        url,
+        headers: FORM,
+        payload: `client_id=app&redirect_uri=https%3A%2F%2Fapp.example%2Fcb&state=st-1&${extra}`,
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.headers['location']).toBeUndefined();
+      expect(res.headers['content-type']).toMatch(/^application\/json/);
+      expect(res.json()).toEqual({
+        error: 'invalid_request',
+        error_description: expect.stringContaining(field),
+      });
+    }
+  );
 });
 
 /**

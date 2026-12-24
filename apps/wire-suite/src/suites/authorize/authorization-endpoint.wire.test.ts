@@ -52,11 +52,26 @@ function redirectResponse(response: Response): URL {
   return url;
 }
 
-describe('[GET /oauth/authorize] RFC 7636 §4.4.1 — an authorization request without a valid PKCE challenge', () => {
-  it('refuses a request with no code_challenge with 400 invalid_request, issuing no code (§4.4.1)', async () => {
-    const { params } = authorizationRequest({ code_challenge: null });
+/**
+ * Assert that a request error of a client and redirect URI that check out went
+ * back to the client (RFC 6749 §4.1.2.1): `invalid_request` with a description
+ * in the characters §4.1.2.1 allows, the request's `state`, `iss`, and no code.
+ */
+function expectRequestErrorAtClient(response: Response, state: string): URL {
+  const url = redirectResponse(response);
+  expect(url.searchParams.get('error')).toBe('invalid_request');
+  expect(url.searchParams.get('error_description')).toMatch(/^[\x20-\x21\x23-\x5b\x5d-\x7e]+$/);
+  expect(url.searchParams.get('state')).toBe(state);
+  expect(url.searchParams.get('iss')).toBe(baseUrl);
+  expect(url.searchParams.has('code')).toBe(false);
+  return url;
+}
 
-    await expectRefusedWithoutRedirect(await call('GET /oauth/authorize', { query: params }));
+describe('[GET /oauth/authorize] RFC 7636 §4.4.1 — an authorization request without a valid PKCE challenge', () => {
+  it('sends a request with no code_challenge back to the client with invalid_request, issuing no code (§4.4.1; RFC 6749 §4.1.2.1)', async () => {
+    const { params, state } = authorizationRequest({ code_challenge: null });
+
+    expectRequestErrorAtClient(await call('GET /oauth/authorize', { query: params }), state);
   });
 
   it('refuses the plain transform, accepting S256 only (§4.2, §4.4.1)', async () => {
@@ -64,28 +79,31 @@ describe('[GET /oauth/authorize] RFC 7636 §4.4.1 — an authorization request w
     request.params.set('code_challenge', request.pkce.verifier);
     request.params.set('code_challenge_method', 'plain');
 
-    await expectRefusedWithoutRedirect(
-      await call('GET /oauth/authorize', { query: request.params })
+    expectRequestErrorAtClient(
+      await call('GET /oauth/authorize', { query: request.params }),
+      request.state
     );
   });
 
   it('refuses a challenge sent without its method rather than reading it as plain (§4.3)', async () => {
-    const { params } = authorizationRequest({ code_challenge_method: null });
+    const { params, state } = authorizationRequest({ code_challenge_method: null });
 
-    await expectRefusedWithoutRedirect(await call('GET /oauth/authorize', { query: params }));
+    expectRequestErrorAtClient(await call('GET /oauth/authorize', { query: params }), state);
   });
 
   it('[POST /oauth/authorize] refuses a form-encoded POST with no code_challenge identically to GET (OIDC Core 1.0 §3.1.2.1)', async () => {
-    const { params } = authorizationRequest({ code_challenge: null });
+    const { params, state } = authorizationRequest({ code_challenge: null });
 
-    const viaGet = await expectRefusedWithoutRedirect(
-      await call('GET /oauth/authorize', { query: params })
+    const viaGet = expectRequestErrorAtClient(
+      await call('GET /oauth/authorize', { query: params }),
+      state
     );
-    const viaPost = await expectRefusedWithoutRedirect(
-      await call('POST /oauth/authorize', { form: params })
+    const viaPost = expectRequestErrorAtClient(
+      await call('POST /oauth/authorize', { form: params }),
+      state
     );
 
-    expect(viaPost).toEqual(viaGet);
+    expect(viaPost.href).toBe(viaGet.href);
   });
 });
 
@@ -111,6 +129,32 @@ describe('[GET /oauth/authorize] RFC 6749 §4.1.2.1 — a request whose client o
 
     await expectRefusedWithoutRedirect(await call('GET /oauth/authorize', { query: params }));
   });
+
+  // Another error in the request changes nothing: the client and its redirect
+  // URI are validated before any error is redirected.
+  it.each([
+    ['a client_id that names no client', { client_id: `wire-suite-${randomUUID()}` }],
+    [
+      'a redirect_uri the client did not register',
+      { redirect_uri: 'https://wire-suite.example/callback' },
+    ],
+    ['no redirect_uri', { redirect_uri: null }],
+  ])(
+    'refuses %s without redirecting when code_challenge is missing too (§4.1.2.1)',
+    async (_label, overrides) => {
+      const { params } = authorizationRequest({ ...overrides, code_challenge: null });
+
+      await expectRefusedWithoutRedirect(await call('GET /oauth/authorize', { query: params }));
+    }
+  );
+});
+
+describe('[GET /oauth/authorize] RFC 6749 §4.1.2.1 — a request error of a client and redirect URI that check out', () => {
+  it('sends an unknown response_type back to the client with invalid_request, state and iss (§4.1.2.1)', async () => {
+    const { params, state } = authorizationRequest({ response_type: 'token' });
+
+    expectRequestErrorAtClient(await call('GET /oauth/authorize', { query: params }), state);
+  });
 });
 
 describe('[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — login_hint, at most 254 bytes', () => {
@@ -132,10 +176,10 @@ describe('[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — login_hint, at most
     expect(location.searchParams.get('error')).toBeNull();
   });
 
-  it('refuses a login_hint over 254 bytes with 400 invalid_request, without redirecting (§3.1.2.1)', async () => {
-    const { params } = authorizationRequest({ login_hint: `${longestHint}a` });
+  it('sends a login_hint over 254 bytes back to the client with invalid_request (§3.1.2.1; RFC 6749 §4.1.2.1)', async () => {
+    const { params, state } = authorizationRequest({ login_hint: `${longestHint}a` });
 
-    await expectRefusedWithoutRedirect(await call('GET /oauth/authorize', { query: params }));
+    expectRequestErrorAtClient(await call('GET /oauth/authorize', { query: params }), state);
   });
 });
 
@@ -159,10 +203,10 @@ describe('[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — ui_locales, at most
     expect(location.searchParams.get('error')).toBeNull();
   });
 
-  it('refuses a ui_locales over 255 characters with 400 invalid_request, without redirecting (§3.1.2.1)', async () => {
-    const { params } = authorizationRequest({ ui_locales: `${longestLocales}x` });
+  it('sends a ui_locales over 255 characters back to the client with invalid_request (§3.1.2.1; RFC 6749 §4.1.2.1)', async () => {
+    const { params, state } = authorizationRequest({ ui_locales: `${longestLocales}x` });
 
-    await expectRefusedWithoutRedirect(await call('GET /oauth/authorize', { query: params }));
+    expectRequestErrorAtClient(await call('GET /oauth/authorize', { query: params }), state);
   });
 });
 
@@ -194,10 +238,10 @@ describe("[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — the browser's accou
     ).toBeDefined();
   });
 
-  it('refuses an id_token_hint over 8192 characters with 400 invalid_request, without redirecting (§3.1.2.1)', async () => {
-    const { params } = authorizationRequest({ id_token_hint: 'a'.repeat(8193) });
+  it('sends an id_token_hint over 8192 characters back to the client with invalid_request (§3.1.2.1; RFC 6749 §4.1.2.1)', async () => {
+    const { params, state } = authorizationRequest({ id_token_hint: 'a'.repeat(8193) });
 
-    await expectRefusedWithoutRedirect(await call('GET /oauth/authorize', { query: params }));
+    expectRequestErrorAtClient(await call('GET /oauth/authorize', { query: params }), state);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   ACCOUNT_STATUS_PATH,
   CEREMONY_PAGE_PREFIX,
   ceremonyPagePath,
+  INTERACTION_API_PREFIX,
   stepUrn,
   WALLET_LINK_START_PATH,
   WALLET_RETURN_PATH,
@@ -31,17 +32,16 @@ import {
   type E2eInfrastructure,
   followRedirect,
   generateJwtPem,
+  interactionIdOf,
   linkWalletToNewAccount,
   makeLegacyCrossDeviceLinkFlow,
   type PemKeyPair,
   pkcePair,
-  readApiCsrfToken,
   readInteractionStep,
   registerPasswordAccount,
   REQUIRED_TEST_ENVIRONMENT,
   resetE2eState,
   signInWithPassword,
-  startApiWalletLink,
   startE2eInfrastructure,
   type StartedWalletLogin,
   startWalletLink,
@@ -802,20 +802,15 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
   });
 
   describe('account linking (#238)', () => {
-    /** Poll the JSON linking status once, as the signed-in browser. */
-    async function pollLink(
-      app: FastifyInstance,
-      jar: CookieJar,
-      handle: string
-    ): Promise<{ status: string; message?: string }> {
-      const response = await app.inject({
+    /** Open the hosted link's page (`wallet_link`) as the signed-in browser. */
+    async function openLinkPage(app: FastifyInstance, jar: CookieJar) {
+      const opened = await app.inject({
         method: 'GET',
-        url: `/auth/link/wallet/${handle}`,
+        url: WALLET_LINK_START_PATH,
         headers: { cookie: jar.header() as string },
       });
-      jar.absorb(response.headers['set-cookie']);
-      expect(response.statusCode).toBe(200);
-      return response.json() as { status: string; message?: string };
+      jar.absorb(opened.headers['set-cookie']);
+      return { jar, interactionId: interactionIdOf(opened, 'the wallet link') };
     }
 
     it('links a wallet to a password account, and both mint the identical sub', async () => {
@@ -1250,7 +1245,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       }, 120_000);
     });
 
-    it('links through the JSON API, whose poll answers `linked` once after the return leg (#238, #405)', async () => {
+    it('starts nothing without the step’s CSRF value or with a wrong one, and links with the right one (#1497)', async () => {
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
       const { wallet } = await walletHolding(issuer);
 
@@ -1260,30 +1255,45 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
         }),
         async ({ app, ids }) => {
-          const email = 'linked-by-api@example.com';
+          const email = 'linked-with-csrf@example.com';
           await registerPasswordAccount(app, email);
           const jar = await signInWithPassword(app, email);
+          const page = await openLinkPage(app, jar);
 
-          // An application's own page: no interaction, a handle and a poll.
-          const link = await startApiWalletLink(app, jar);
+          // The browser's own cookies and origin: the CSRF value alone is off.
+          for (const sent of [{}, { csrf: 'A'.repeat(43) }]) {
+            const refused = await app.inject({
+              method: 'POST',
+              url: `${INTERACTION_API_PREFIX}/${page.interactionId}/answer`,
+              headers: {
+                'content-type': 'application/json',
+                'sec-fetch-site': 'same-origin',
+                origin: ISSUER,
+                cookie: jar.header() as string,
+              },
+              payload: { type: WALLET_LINK, device: 'this', ...sent },
+            });
+            expect(refused.statusCode, refused.body).toBe(403);
+            expect(refused.json()).toMatchObject({ code: 'forbidden' });
+          }
+          const { rows } = await app.dbPool.query<{ requests: string; refusals: string }>(
+            `SELECT (SELECT count(*) FROM oid4vp_request_states) AS requests,
+                    (SELECT count(*) FROM events
+                      WHERE type = 'urn:qauth:event:request.csrf_rejected:v1-rc.0') AS refusals`
+          );
+          expect(rows).toEqual([{ requests: '0', refusals: '2' }]);
+
+          // The same page, with its own value, goes on to a completed link.
+          const { invocationUri } = await confirmWalletLink(app, page);
           const posted = await postWalletResponse(
             app,
-            (await wallet.buildResponse(link.invocationUri)).formBody
+            (await wallet.buildResponse(invocationUri)).formBody
           );
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
           if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
-          expect(await pollLink(app, jar, link.handle)).toEqual({ status: 'pending' });
-
-          const landed = await followRedirect(app, jar, redirectUri);
-          expect(landed.statusCode).toBe(200);
-          expect(landed.body).toContain('Wallet credential linked');
-
-          // The poll finds the done-marker: `linked` ONCE, then the flow is gone.
-          expect(await pollLink(app, jar, link.handle)).toEqual({
-            status: 'linked',
-            message: 'Your wallet credential is now linked to this account.',
-          });
-          expect((await pollLink(app, jar, link.handle)).status).toBe('expired');
+          expect((await followRedirect(app, jar, redirectUri)).body).toContain(
+            'Wallet credential linked'
+          );
           expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password', 'wallet']);
         }
       );
@@ -1292,8 +1302,8 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     /**
      * Linking is same-device only (ADR-013 as amended 2026-11-07). A link
      * answered by a wallet on another device binds nothing, under either
-     * strategy. Three ways in, each refused: the cross-device mode at both
-     * starts, the same-device request answered from another device, and a
+     * strategy. Three ways in, each refused: the cross-device mode at the
+     * start, the same-device request answered from another device, and a
      * cross-device flow still pending from before the upgrade.
      */
     it.each<{ strategy: string; env: Record<string, string> }>([
@@ -1348,36 +1358,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
               );
             const before = await requestRows();
 
-            // (1) The cross-device mode is refused at both starts, with a 400
-            // problem document, before anything is written.
-            const api = await app.inject({
-              method: 'POST',
-              url: '/auth/link/wallet',
-              headers: {
-                'content-type': 'application/json',
-                cookie: jar.header() as string,
-                'x-csrf-token': await readApiCsrfToken(app, jar),
-              },
-              payload: { device: 'other' },
-            });
-            expect(api.statusCode).toBe(400);
-            expect(api.headers['content-type']).toMatch(/^application\/problem\+json/);
-            expect(api.json()).toMatchObject({
-              code: 'validation_error',
-              errors: [{ pointer: '/device' }],
-            });
-
-            const opened = await app.inject({
-              method: 'GET',
-              url: WALLET_LINK_START_PATH,
-              headers: { cookie: jar.header() as string },
-            });
-            expect(opened.statusCode).toBe(303);
-            jar.absorb(opened.headers['set-cookie']);
-            const page = {
-              jar,
-              interactionId: String(opened.headers['location']).split('/').at(-1) as string,
-            };
+            // (1) The cross-device mode is refused with a 400 problem document,
+            // before anything is written.
+            const page = await openLinkPage(app, jar);
             const step = await answerInteractionStep(app, page, {
               type: WALLET_LINK,
               device: 'other',
@@ -1409,7 +1392,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             // (3) A cross-device flow still pending from before the upgrade:
             // the wallet is answered `{}` as a QR flow was, and the starter's
             // poll — which used to complete the link — refuses it.
-            const legacy = await startApiWalletLink(app, jar);
+            const legacy = await startWalletLink(app, jar);
             await makeLegacyCrossDeviceLinkFlow(app, legacy.handle);
             const legacyAnswer = await postWalletResponse(
               app,
@@ -1417,11 +1400,7 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             );
             expect(legacyAnswer.statusCode).toBe(200);
             expect(legacyAnswer.body).toEqual({});
-            expect(await pollLink(app, jar, legacy.handle)).toEqual({
-              status: 'rejected',
-              message: 'We could not link that credential. Please try again.',
-            });
-            expect((await pollLink(app, jar, legacy.handle)).status).toBe('expired');
+            expect((await advanceWallet(app, legacy)).status).toBe('rejected');
 
             // Nothing was bound: the account holds its password and nothing
             // else, and no wallet row exists anywhere.

@@ -20,6 +20,11 @@ const REFUSED: StepVerdict = Object.freeze({
   audit: Object.freeze({ reason: 'invalid_credentials' }),
 });
 
+/** Whether `account` holds a passkey, a disabled one counting as bound. */
+export function holdsPasskey(account: SignInAccount): boolean {
+  return account.factors.some((factor) => factor.type === 'passkey');
+}
+
 /** Whether `account` holds a passkey it can use: bound and not disabled. */
 export function holdsUsablePasskey(account: SignInAccount): boolean {
   return account.factors.some((factor) => factor.type === 'passkey' && !factor.disabled);

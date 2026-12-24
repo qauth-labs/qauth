@@ -31,7 +31,6 @@ import {
   DEVICE_COOKIE_MAX_AGE_SECONDS,
   DEVICE_COOKIE_NAME,
   findWalletFlowBinder,
-  generateCsrfToken,
   generateDeviceId,
   readCookie,
   readDeviceCookie,
@@ -633,7 +632,7 @@ describe('readCookie', () => {
 
 describe('csrfTokensEqual', () => {
   it('is timing-safe and length-aware', () => {
-    const t = generateCsrfToken();
+    const t = 'a'.repeat(43);
     expect(csrfTokensEqual(t, t)).toBe(true);
     expect(csrfTokensEqual(t, t + 'x')).toBe(false);
     expect(csrfTokensEqual(undefined, t)).toBe(false);

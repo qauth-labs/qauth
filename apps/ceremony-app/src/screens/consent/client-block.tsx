@@ -26,7 +26,10 @@ const NOTE = 'note';
  * - A client of a Client ID Metadata Document, or one an admin registered:
  *   its verified host in ASCII form, so a homograph shows as its `xn--`
  *   labels, with the registrable domain highlighted; a host under a
- *   shared-hosting suffix is flagged.
+ *   shared-hosting suffix is flagged. Under the host of a metadata document
+ *   the read carries the whole URL of, because the realm's allowlist does not
+ *   vouch for the host, that URL, as text and never as a link (#917): on a
+ *   host that serves many people's files, only its path says whose app it is.
  * - A federation client: its entity id and the trust marks the server
  *   validated. No client is of this class yet (#593).
  * - Any other client: "Unverified app", and that nothing about it is known.
@@ -130,16 +133,29 @@ function ClientIdentity({ client }: { readonly client: ClientDisplay }) {
             </>
           )}
         </p>
-        <Text size="sm" tone="muted">
-          {client.kind === 'cimd'
-            ? t('ceremony.consent.verified.cimd')
-            : t('ceremony.consent.verified.admin')}
-        </Text>
+        {/* Before the URL: its publisher chose its length, which must not push the notice away. */}
         {verifiedDomain.sharedHosting ? (
           <Alert variant="warning" role={NOTE} data-shared-hosting="">
             <span>{t('ceremony.consent.shared-hosting')}</span>
           </Alert>
         ) : null}
+        {client.kind === 'cimd' && client.clientIdUrl !== undefined ? (
+          <Text size="sm" tone="muted" data-client-id-url="">
+            {rich('ceremony.consent.verified.cimd-url', {
+              url: () => (
+                <code className="text-foreground font-mono wrap-anywhere">
+                  {plainText(client.clientIdUrl ?? '')}
+                </code>
+              ),
+            })}
+          </Text>
+        ) : (
+          <Text size="sm" tone="muted">
+            {client.kind === 'cimd'
+              ? t('ceremony.consent.verified.cimd')
+              : t('ceremony.consent.verified.admin')}
+          </Text>
+        )}
       </>
     );
   }

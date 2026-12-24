@@ -64,7 +64,11 @@ const NAMES_THEM_AS_GONE = [
   'scripts/upgrade-test',
 ];
 
-/** The apps that sign in as clients of the auth server, with sign-in routes of their own, and the suite that runs the portal's. */
+/**
+ * The apps that sign in as clients of the auth server, with sign-in routes of
+ * their own, the suite that runs the portal's, and the release's check that
+ * one image of each serves two realm hosts (#1513), which calls theirs.
+ */
 const OWN_SIGN_IN_ROUTES = [
   'apps/account-console',
   'apps/admin-console',
@@ -72,6 +76,7 @@ const OWN_SIGN_IN_ROUTES = [
   'apps/developer-portal',
   'apps/ui-checks',
   'libs/ui',
+  'scripts/release-images',
 ];
 
 /**
@@ -117,7 +122,7 @@ describe('the removed password routes (#711)', () => {
     try {
       writeFileSync(
         join(dir, 'a.ts'),
-        "await fetch(`${issuer}/auth/register`);\n// as `POST /auth/verify` does\nimport { x } from '../helpers/failed-login';\nconst url = '/auth/login';\nconst kept = '/auth/link/wallet';\n"
+        "await fetch(`${issuer}/auth/register`);\n// as `POST /auth/verify` does\nimport { x } from '../helpers/failed-login';\nconst url = '/auth/login';\nconst kept = '/auth/pass';\n"
       );
       expect(found(dir, REMOVED, '--no-index', '--', 'a.ts')).toEqual([
         'a.ts:1:await fetch(`${issuer}/auth/register`);',

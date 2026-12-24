@@ -8,7 +8,6 @@ import { InvalidDpopProofError, UseDpopNonceError } from '@qauth-labs/shared-err
 
 import { ApprovalRequiredError } from '../helpers/approval-required';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
-import { SignInRequiredError } from '../helpers/sign-in-required';
 import { SsfNotFoundError, SsfStreamExistsError } from '../helpers/ssf-errors';
 import {
   APP_ERROR_CLASSES,
@@ -128,8 +127,6 @@ describe('the error registry (#513)', () => {
   );
 
   it.each([
-    // A cookie-authenticated route without a browser session (#513).
-    [SignInRequiredError, 'unauthorized', 401],
     // The SSF transmitter's refusals (SSF 1.0 §8.1 defines no error body).
     [SsfRequestError, 'bad_request', 400],
     [SsfNotFoundError, 'not_found', 404],
@@ -150,10 +147,8 @@ describe('the error registry (#513)', () => {
 
   it('has an entry for every error class of the app that carries a status', () => {
     // A class a route defines and throws with a `statusCode` reaches the
-    // error handler. Without an entry it answers the code of its status,
-    // which is right only for a class whose status varies by throw site.
+    // error handler. Without an entry it answers the code of its status.
     const APP_DIR = join(__dirname, '..');
-    const STATUS_DECIDES = new Set(['WalletLinkRefusal']);
     const sources = (dir: string): string[] =>
       readdirSync(dir).flatMap((name) => {
         const path = join(dir, name);
@@ -171,7 +166,7 @@ describe('the error registry (#513)', () => {
       for (const [, name, body] of readFileSync(path, 'utf8').matchAll(declaration)) {
         if (!/\bstatusCode\b/.test(body ?? '')) continue;
         found += 1;
-        if (!listed.has(name ?? '') && !STATUS_DECIDES.has(name ?? '')) {
+        if (!listed.has(name ?? '')) {
           missing.push(`${relative(APP_DIR, path)}: ${name}`);
         }
       }

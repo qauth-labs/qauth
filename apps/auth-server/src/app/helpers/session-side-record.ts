@@ -19,26 +19,16 @@ export interface SessionSideRecord {
    * had none, and after the record is lost; the screen then shows the user id.
    */
   identifier?: string;
-  /**
-   * CSRF token for the cookie-authed JSON API (`POST /auth/link/wallet`).
-   * Long-lived per session, minted lazily by the deprecated `GET /consents`, validated via the
-   * `X-CSRF-Token` header on state-changing JSON requests. The custom header
-   * forces a CORS preflight, so naive cross-site CSRF is blocked even before
-   * the token comparison runs.
-   */
-  apiCsrfToken?: string;
 }
 
 /** What {@link writeSessionSideRecord} sets; a field left out is kept. */
 export interface SessionSideRecordUpdate {
   identifier?: string;
-  apiCsrfToken?: string;
 }
 
 /** The hash fields. */
 const FIELD = {
   identifier: 'identifier',
-  apiCsrfToken: 'apiCsrfToken',
 } as const;
 
 function sideRecordKey(realmId: string, sid: string): string {
@@ -57,7 +47,6 @@ export async function readSessionSideRecord(
   const record: SessionSideRecord = {};
   for (const [field, value] of Object.entries(fields ?? {})) {
     if (field === FIELD.identifier) record.identifier = value;
-    else if (field === FIELD.apiCsrfToken) record.apiCsrfToken = value;
   }
   return record;
 }
@@ -74,7 +63,6 @@ export async function writeSessionSideRecord(
 ): Promise<void> {
   const fields: Record<string, string> = {};
   if (update.identifier !== undefined) fields[FIELD.identifier] = update.identifier;
-  if (update.apiCsrfToken !== undefined) fields[FIELD.apiCsrfToken] = update.apiCsrfToken;
   if (Object.keys(fields).length === 0) return;
   const key = sideRecordKey(session.realmId, session.sid);
   const results = await fastify.redis

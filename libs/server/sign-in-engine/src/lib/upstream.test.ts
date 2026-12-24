@@ -548,8 +548,9 @@ describe('the upstream provider’s callback (#639)', () => {
     built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
     const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
-    // The set-up proves a password first (ADR-017 Decision 8): an account
-    // with no password is sent on, and binds nothing it could not use.
+    // An authenticator app makes no mfa after the provider, and this engine
+    // has no passkeys to set up instead (#1466): the account is sent on, and
+    // binds nothing it could not use.
     expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
     expect(totp.sealed).toEqual([]);
     expect(totp.rows.size).toBe(0);
@@ -718,6 +719,236 @@ describe('the provider a completed sign-in names (#1176)', () => {
     expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
     if (done.kind !== 'complete') throw new Error('not complete');
     expect(done.signIn).not.toHaveProperty('upstream');
+  });
+});
+
+describe('the passkey an MFA policy asks of an account with only an upstream identity (#1466)', () => {
+  /** An engine with passkeys and recovery codes, whose bound passkeys the account then holds. */
+  function buildMfa(
+    account: FakeAccount = upstreamAccount(),
+    options: Parameters<typeof build>[1] = {}
+  ) {
+    const clock = manualClock();
+    const passkeys = createMemoryPasskeys(
+      account.others
+        .filter((factor) => factor.type === 'passkey')
+        .map((factor) => ({ id: 'credential-old', userId: USER, disabled: factor.disabled }))
+    );
+    const recoveryCodes = createMemoryRecoveryCodes(clock.now);
+    const totp = createMemoryTotp(clock);
+    const built = build(account, { clock, passkeys, recoveryCodes, totp, ...options });
+    built.policy.policy = signInPolicy({ mfa: 'required' });
+    passkeys.onBind = () => {
+      const held = built.directory.accounts.get(`upstream:${USER}`) ?? account;
+      built.directory.accounts.set(`upstream:${USER}`, {
+        ...held,
+        others: [...held.others, { type: 'passkey', disabled: false }],
+      });
+    };
+    return { built, clock, passkeys, recoveryCodes, totp };
+  }
+
+  /** The current step's params of a result that offers `step`; fails the test otherwise. */
+  function paramsOf(result: RoundResult, step: StepName): unknown {
+    if (result.kind !== 'step') throw new Error(`a ${result.kind}, not a step`);
+    expect(result.offer.current.step).toBe(step);
+    return result.offer.current.params;
+  }
+
+  const create = (params: unknown, id = 'credential-new') =>
+    answer('webauthn_create', { webauthn_response: fakeRegistration(id, params) });
+  const assert = (params: unknown, id = 'credential-new') =>
+    answer('webauthn_get', { webauthn_response: fakeAssertion(id, params) });
+
+  it.each(['required', 'required_for_admins'] as const)(
+    'binds a passkey with no way past it, and completes only once it answers: %s',
+    async (mfa) => {
+      const { built, passkeys, totp } = buildMfa(upstreamAccount({ admin: true }));
+      built.policy.policy = signInPolicy({ mfa });
+      const ctx = context(built);
+      const asked = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+      const options = paramsOf(asked, 'webauthn_create');
+      expect(options).toMatchObject({ optional: false });
+      expect(asked).toMatchObject({ offer: { alternatives: [] } });
+      // An answer with no response declines nothing.
+      expect(
+        await built.engine.advance(kept(asked), answer('webauthn_create', {}), ctx)
+      ).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
+
+      const bound = await built.engine.advance(kept(asked), create(options), ctx);
+      // The registration proves no possession: the new passkey is asked for.
+      const request = paramsOf(bound, 'webauthn_get');
+      expect(bound).toMatchObject({ offer: { alternatives: [] } });
+      expect(passkeys.passkeys.get('credential-new')).toMatchObject({ userId: USER });
+      expect(passkeys.bindings).toEqual([{ id: 'credential-new', isNew: false }]);
+      // A round with no answer asks again, and binds nothing more.
+      const again = await built.engine.advance(kept(bound), null, ctx);
+      paramsOf(again, 'webauthn_get');
+
+      const codes = await built.engine.advance(kept(again), assert(request), ctx);
+      // The account's first set of recovery codes comes with its first factor.
+      paramsOf(codes, 'recovery_codes');
+      const done = await built.engine.advance(
+        kept(codes),
+        answer('recovery_codes', { acknowledged: true }),
+        ctx
+      );
+      expect(done).toMatchObject({
+        kind: 'complete',
+        signIn: { subject: USER, amr: ['pop', 'mfa'], upstream: 'oidc_corp' },
+      });
+      expect(totp.sealed).toEqual([]);
+      expect(built.sender.sent).toEqual([]);
+    }
+  );
+
+  it('asks nothing of an account the policy requires no second factor of', async () => {
+    const { built } = buildMfa();
+    built.policy.policy = signInPolicy({ mfa: 'required_for_admins' });
+    const ctx = context(built);
+    const done = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    expect(done).toMatchObject({ kind: 'complete', signIn: { amr: [] } });
+  });
+
+  it('asks the next sign-in for the passkey a person who left had bound', async () => {
+    const { built } = buildMfa();
+    const ctx = context(built);
+    const asked = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    await built.engine.advance(kept(asked), create(paramsOf(asked, 'webauthn_create')), ctx);
+    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    paramsOf(next, 'webauthn_get');
+  });
+
+  it.each([
+    ['the realm allows no passkey', { methods: ['password', 'upstream'] as const }, {}],
+    [
+      'the transport cannot ask for the new passkey',
+      {},
+      { serves: ['identifier', 'upstream', 'webauthn_create', 'recovery_codes'] as const },
+    ],
+    [
+      'the transport cannot show the recovery codes',
+      {},
+      { serves: ['identifier', 'upstream', 'webauthn_create', 'webauthn_get'] as const },
+    ],
+  ])('starts no registration where %s', async (_name, policy, overrides) => {
+    const { built, passkeys, totp } = buildMfa();
+    built.policy.policy = signInPolicy({ mfa: 'required', ...policy });
+    const ctx = context(built, overrides);
+    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    expect(passkeys.calls).not.toContain('startRegistration');
+    expect(totp.sealed).toEqual([]);
+  });
+
+  it('verifies an unverified address first, and binds only then', async () => {
+    const { built, passkeys } = buildMfa(upstreamAccount({ verified: false }));
+    const ctx = context(built);
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof({ account: { userId: USER, enabled: true, verified: false } }),
+      ctx
+    );
+    expect(next).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(passkeys.calls).not.toContain('startRegistration');
+    const asked = await built.engine.advance(
+      kept(next),
+      answer('email_code', { otp: built.sender.last }),
+      ctx
+    );
+    paramsOf(asked, 'webauthn_create');
+  });
+
+  it('binds none to an account nobody verified while the gate is off', async () => {
+    const { built, passkeys } = buildMfa(upstreamAccount({ verified: false }), {
+      requireVerifiedAccount: false,
+    });
+    const ctx = context(built);
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof({ account: { userId: USER, enabled: true, verified: false } }),
+      ctx
+    );
+    expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    expect(passkeys.calls).not.toContain('startRegistration');
+  });
+
+  it('ends the sign-in when the provider’s proof is too old to bind one', async () => {
+    const { built, clock, passkeys } = buildMfa();
+    const ctx = context(built);
+    const asked = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const options = paramsOf(asked, 'webauthn_create');
+    await clock.sleep(5 * 60_000 + 1);
+    const late = await built.engine.advance(kept(asked), create(options), ctx);
+    expect(late).toMatchObject({ kind: 'refused', reason: 'transaction_ended' });
+    expect(passkeys.bindings).toEqual([]);
+  });
+
+  it.each([
+    ['a disabled passkey', { others: [{ type: 'passkey', disabled: true }] }],
+    ['a disabled authenticator app', { others: [{ type: 'totp', disabled: true }] }],
+    [
+      // The rules that read settled factors alone pass it by (#1064).
+      'a disabled authenticator app that is still new',
+      {
+        password: { hash: null, disabled: false },
+        others: [{ type: 'totp', disabled: true, newUntil: T0 + 86_400_000 }],
+      },
+    ],
+  ] satisfies [string, Partial<FakeAccount>][])(
+    'sets up none in place of %s',
+    async (_name, held) => {
+      const { built, passkeys } = buildMfa(upstreamAccount(held));
+      built.policy.policy = signInPolicy({ mfa: 'required', methods: ['passkey', 'upstream'] });
+      const ctx = context(built);
+      const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+      expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+      expect(passkeys.calls).not.toContain('startRegistration');
+    }
+  );
+
+  it('binds a new passkey once a recovery code stood in for the lost one, and takes no second code for it', async () => {
+    const { built, passkeys, recoveryCodes } = buildMfa(
+      upstreamAccount({ others: [{ type: 'passkey', disabled: false }] })
+    );
+    const set = await recoveryCodes.replace({ realmId: REALM, userId: USER });
+    await recoveryCodes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
+    const ctx = context(built);
+    const owed = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    paramsOf(owed, 'webauthn_get');
+    const asked = await built.engine.advance(
+      kept(owed),
+      answer('recovery_code', { recovery_code: set.codes[0] }),
+      ctx
+    );
+    const bound = await built.engine.advance(
+      kept(asked),
+      create(paramsOf(asked, 'webauthn_create')),
+      ctx
+    );
+    const request = paramsOf(bound, 'webauthn_get');
+    expect(bound).toMatchObject({ offer: { alternatives: [] } });
+    // The lost one signs in no more, here or anywhere.
+    expect(passkeys.passkeys.get('credential-old')).toMatchObject({ disabled: true });
+    expect(passkeys.passkeys.get('credential-new')).toMatchObject({ disabled: false });
+    const done = await built.engine.advance(kept(bound), assert(request), ctx);
+    expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pop', 'mfa'] } });
+  });
+
+  it('asks an account that holds an authenticator app for it first, then for a passkey', async () => {
+    const { built, totp } = buildMfa(
+      upstreamAccount({ others: [{ type: 'totp', disabled: false }] })
+    );
+    const secret = totp.enrol(USER, { realmId: REALM });
+    const ctx = context(built);
+    const owed = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    paramsOf(owed, 'totp');
+    const asked = await built.engine.advance(
+      kept(owed),
+      answer('totp', { otp: totp.codeFor(secret) }),
+      ctx
+    );
+    paramsOf(asked, 'webauthn_create');
   });
 });
 

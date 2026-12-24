@@ -112,7 +112,7 @@ DEFAULT_REALM_ENDPOINT_HOSTS=auth-server
 An endpoint host answers the API endpoints: token, introspection, revocation,
 userinfo, registration, discovery, JWKS, and the account and developer APIs. It
 refuses the browser-session endpoints with `421`: `/oauth/authorize`, `/ui/*`,
-the Interaction API, `/consents`, and everything under `/auth/`. A browser
+the Interaction API, and everything under `/auth/`. A browser
 session lives only on the realm's primary host.
 
 Keep endpoint hosts on the internal network: the reference proxy configuration
@@ -323,9 +323,9 @@ and ships a reference nginx configuration. In short:
   proxy's one count.
 
 The auth server serves nothing under `/ui/`, so every browser sign-in needs a
-ceremony app behind the proxy ([Hosted UI](/integrate/hosted-ui/)). Its image is
-built from the repository
-([Published images](/operate/images/#the-ceremony-app)).
+ceremony app behind the proxy ([Hosted UI](/integrate/hosted-ui/)). Each release
+from 0.4.0 on publishes the reference app's image
+([Published images](/operate/images/#one-image-any-host)).
 
 ## The operator realm
 

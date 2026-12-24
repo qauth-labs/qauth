@@ -714,7 +714,7 @@ authorize route (`apps/auth-server/src/app/routes/oauth/authorize.ts:354`,
 `apps/auth-server/src/app/routes/oauth/authorize.ts:587`,
 `apps/auth-server/src/app/routes/oauth/authorize.ts:616`) and one where the
 consent is decided (`apps/auth-server/src/app/helpers/authorization-interaction.ts`) — and `oauth.consent.revoked` likewise
-(`apps/auth-server/src/app/routes/consents/index.ts:181`). A developer holds their own application
+(`apps/auth-server/src/app/helpers/consent-management.ts`). A developer holds their own application
 logs; joining "a step-up was demanded at 14:02:11.431" against their own request log identifies
 which of their users it was, and what that user was doing at the time. `user_id` being absent does
 not help when the timestamp is the join key.

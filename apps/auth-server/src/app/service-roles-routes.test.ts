@@ -243,7 +243,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
 /**
  * The routes removed since: the metrics, which moved to the internal
  * listener as `GET /internal/metrics` (#500), the consent routes the
- * account API replaced (#691), every page under `/ui/`, which are the
+ * account API replaced (#691, #1497), wallet linking's JSON API, whose work
+ * the hosted link does (#1497), every page under `/ui/`, which are the
  * ceremony app's (#620, #709), and the password routes under `/auth/`, whose
  * work the hosted flow does (#711).
  */
@@ -252,7 +253,9 @@ const ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'DELETE /api/consents/:id',
   'DELETE /consents/:id',
   'GET /api/consents',
+  'GET /auth/link/wallet/:handle',
   'GET /auth/verify',
+  'GET /consents',
   'GET /ui/consent',
   'GET /ui/login',
   'GET /ui/resume/:handle',
@@ -262,6 +265,7 @@ const ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'GET /ui/wallet-login/:handle',
   'GET /ui/wallet-login/:handle/status',
   'GET /ui/wallet-login/return',
+  'POST /auth/link/wallet',
   'POST /auth/login',
   'POST /auth/logout',
   'POST /auth/register',

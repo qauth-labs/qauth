@@ -701,6 +701,36 @@ describe('the sign-in methods screen (#696)', () => {
     expect(warning()).toBeNull();
   });
 
+  it('says beside the MFA policy what it asks of an account with only an upstream identity (#1466)', () => {
+    const store = newStore();
+    store.seed(REALM_ID, 'signIn.methods', ['password', 'passkey', 'upstream']);
+    stepUpOver(store);
+    const container = mount(<SignInScreen data={policiesOf(store)} view={VIEW} />);
+    const note = () => container.querySelector('[data-upstream-only-mfa]');
+    const kind = () => note()?.getAttribute('data-upstream-only-mfa');
+    const mfa = container.querySelector<HTMLSelectElement>('[data-setting="signIn.mfa"] select');
+    const box = (method: string) =>
+      container.querySelector(`[data-setting="signIn.methods"] input[value="${method}"]`);
+    expect(note()).toBeNull();
+    select(mfa, 'optional');
+    expect(note()).toBeNull();
+
+    // Said from the change on, before anything is saved.
+    for (const required of ['required_for_admins', 'required']) {
+      select(mfa, required);
+      expect(kind()).toBe('passkey');
+      expect(note()?.textContent).toContain(en.t('admin.sign-in.mfa-upstream.passkey'));
+    }
+    // No passkey to set up: the account cannot finish signing in.
+    click(box('passkey'));
+    expect(kind()).toBe('locked-out');
+    expect(note()?.getAttribute('role')).toBe('alert');
+    expect(note()?.textContent).toContain(en.t('admin.sign-in.mfa-upstream.locked-out'));
+    // No upstream sign-in, no such account.
+    click(box('upstream'));
+    expect(note()).toBeNull();
+  });
+
   it('refuses a step-up window under a minute (#1504)', () => {
     const store = newStore();
     stepUpOver(store);

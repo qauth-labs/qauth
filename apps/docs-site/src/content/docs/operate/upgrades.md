@@ -3226,13 +3226,15 @@ and does not offer "This wasn't me" on them.
 
 The account console lists a person's connected apps and disconnects one
 through the account API's `/account/v1-rc.1/consents`
-([#691](https://github.com/qauth-labs/qauth/issues/691)). Three routes that
+([#691](https://github.com/qauth-labs/qauth/issues/691),
+[#1497](https://github.com/qauth-labs/qauth/issues/1497)). Four routes that
 v0.2 deprecated answer `404` from this release:
 
 | Gone                        | Use instead                                    |
 | --------------------------- | ---------------------------------------------- |
 | `GET /api/consents`         | `GET /account/v1-rc.1/consents`                |
 | `DELETE /api/consents/{id}` | `DELETE /account/v1-rc.1/consents/{consentId}` |
+| `GET /consents`             | `GET /account/v1-rc.1/consents`                |
 | `DELETE /consents/{id}`     | `DELETE /account/v1-rc.1/consents/{consentId}` |
 
 The developer API's own copy of the list, `/developer/v1-rc.0/consents`, is
@@ -3249,9 +3251,35 @@ with `qauth:account:write`, but that scope is far wider than the routes it
 replaces: it reaches every write of the person's account, ending their
 sessions and, soon after a sign-in, deleting the account among them. Do not
 add it to a command-line client on developers' machines; give it to a
-confidential client of its own, or to none. The cookie-authenticated
-`GET /consents` stays, deprecated, for the CSRF token `POST /auth/link/wallet`
-takes from it. There is no migration.
+confidential client of its own, or to none. The CSRF token that
+`GET /consents` carried has no use left: the one route that still took it is
+gone too ([below](#wallet-linkings-json-api-is-gone)). There is no migration.
+
+### Wallet linking's JSON API is gone
+
+`POST /auth/link/wallet` and `GET /auth/link/wallet/{handle}` answer `404` from
+this release ([#1497](https://github.com/qauth-labs/qauth/issues/1497)). They
+were experimental and served only with `WALLET_FEDERATION_ENABLED` on. The
+account console and the hosted pages never called them, so only an app of your
+own that did is affected:
+
+- **Any app** links to `/interaction/v1-rc.0/wallet/link` on the realm's host.
+  It signs the person in again first when their sign-in is older than five
+  minutes, says how the link ended, and does not come back to the app.
+- **An app of your own that manages people's accounts**, as the account console
+  does, sends the browser to `/oauth/authorize` with
+  [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet)
+  and gets it back. **The code comes back whether or not a wallet was linked**,
+  so the app reads `GET /account/v1-rc.1/wallets` to learn what happened. The
+  request needs a client whose audience is the account API, which can change how
+  a person signs in: do not give an app that audience only for this link.
+
+Both run on the hosted pages, so a deployment that links wallets needs the
+ceremony app. Neither needs a CSRF token from the app: each step of the hosted
+pages carries its own. A link that the JSON API started and the upgrade
+interrupted, six minutes at most, ends on the refusal page and links nothing;
+the person starts again. If your reverse proxy routes `/consents` or
+`/auth/link/wallet` by name, take those rules out.
 
 ### A person can delete their own account: migration 0120
 
@@ -3393,7 +3421,8 @@ answer `404`:
 | `POST /auth/resend-verification` | "Send a new code" on the hosted page                                                                                                                                                                                                                                                                                |
 | `POST /auth/logout`              | To sign a browser out, [`/oauth/end-session`](/integrate/oauth-flow/#rp-initiated-logout). To end every session, "sign out everywhere" in the account console or [`POST /account/v1-rc.1/sessions/end-all`](/integrate/api-reference/#post-accountv1-rc1sessionsend-all). To revoke one token, `POST /oauth/revoke` |
 
-`POST /auth/link/wallet` stays.
+`POST /auth/link/wallet` is gone as well
+([its replacements](#wallet-linkings-json-api-is-gone)).
 
 Before the upgrade:
 
@@ -3549,10 +3578,10 @@ The account console lists, links and removes upstream accounts and wallets
 - **With service roles and wallet sign-in on**, give the process that serves the
   account API the wallet settings `web` has, or the console shows nothing about
   wallets ([Wallet sign-in](/integrate/wallet-login/#account-linking-238)).
-- **A wallet link needs a sign-in at most five minutes old.** An app that calls
-  `POST /auth/link/wallet` gets `401` for an older one and signs the person in
-  again first; `/interaction/v1-rc.0/wallet/link` does that by itself. The
-  account's owner is told by email when a wallet is linked or removed.
+- **A wallet link needs a sign-in at most five minutes old.**
+  `/interaction/v1-rc.0/wallet/link` signs a person with an older one in again
+  first. The account's owner is told by email when a wallet is linked or
+  removed.
 - **With a database user per role**, the `api` role's user now reads which
   upstream providers a realm has, never their configs. A deployment whose
   migration runner grants the users
@@ -3810,6 +3839,26 @@ GRANT DELETE ON "admin_approvals" TO <admin_role>;
 
 Without it the job fails every hour, logs `permission denied for table admin_approvals` and deletes
 nothing; no route needs the grant.
+
+### A malformed authorization request goes back to the client
+
+A request to `/oauth/authorize` with a parameter missing, repeated, malformed or
+over its bound used to leave the browser on a JSON page, `400` with
+`invalid_request`. When its `client_id` and `redirect_uri` check out, the
+browser now follows a redirect to the client with `error=invalid_request`,
+`error_description`, `state` and `iss`, as OAuth 2.1 asks
+([#1402](https://github.com/qauth-labs/qauth/issues/1402)). For a client the
+operator did not provision, the browser gets QAuth's "Sign-in not completed"
+page instead, with a link that carries the same error. This holds in every
+realm, with or without a ceremony error page.
+
+A client that handles the errors of the authorization endpoint at its redirect
+URI needs nothing. A test or a monitor that sends such a request and expects
+`400` expects a `302` now. A request whose `client_id` or `redirect_uri` is
+missing, unknown or not registered is answered as before and never redirected,
+as is one over the rate limit. Each error that goes back is recorded as
+`authorization.failed` with the reason `request_malformed`. There is no
+migration.
 
 ## Upgrading within 1.x
 

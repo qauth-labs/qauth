@@ -3,7 +3,7 @@ title: Docker Guide
 description: Running QAuth with Docker Compose — production and development, service details, and troubleshooting.
 sidebar:
   order: 1
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 This guide covers the Docker setup for QAuth: **production** (prod build, no watch) and **development** (dev image, Compose Watch + `nx serve --watch`).
@@ -22,10 +22,10 @@ QAuth uses Docker Compose to orchestrate the following services:
 | **realm-origin**     | `nginx:1.30-alpine`  | `http://localhost:3000`: `/ui/*` to the ceremony app, the rest to the auth server |
 | **developer-portal** | Custom               | TanStack Start web UI for sign-in and OAuth clients                               |
 
-Compose builds the custom images from source. Each release also
-publishes the `migration-runner` and `auth-server` images, signed and
-attested, so a deployment can pin their digests instead of building them:
-see [Published images](/operate/images/).
+Compose builds the custom images from source. Each release from 0.4.0 on also
+publishes every one of them, signed and attested, and the account and admin
+consoles' images too, so a deployment can pin their digests instead of
+building them: see [Published images](/operate/images/).
 
 ### Production vs development
 
@@ -468,6 +468,8 @@ The portal is built by TanStack Start's Vite plugin alone, which emits a
 in) plus static assets under `public/`. The production image's runner
 stage just copies `server/` and `public/` and runs `node server/index.mjs` — no
 separate `pnpm deploy` step is needed (`apps/developer-portal/Dockerfile`).
+The build takes no address: the server reads each one when it starts, so the
+image a release publishes serves any deployment.
 
 > **Build context note:** the portal source is excluded from the auth-server /
 > migration-runner build contexts by the root `.dockerignore` (see the build
@@ -692,17 +694,25 @@ and `CIMD_TRUSTED_DOMAINS` seed it for a new realm; set an existing realm's as i
 
 #### What the consent screen shows for a CIMD client
 
-The consent screen names a CIMD client by the host of its `client_id` URL and
-nothing else: that host is all the server verified, by fetching the document
-from it. Under `accept-any-https`, a host that serves anyone's files (a code
-hosting service, a shared static site, an object store bucket on a provider's
-domain) lets anyone publish a document there, and the screen shows that
-client under the provider's host. The registrable domain is in bold and a host
-under a shared-hosting suffix of the Public Suffix List is flagged, but a
-provider's own domain that is not on that list is not. A deployment that
-accepts third-party agents or MCP clients should give each realm the
-`allowlist` trust policy and list in its trusted domains only hosts whose every
-document comes from the party the user expects.
+The consent screen names a CIMD client by the host of its `client_id` URL,
+which the server verified by fetching the document from it. Under
+`accept-any-https`, a host that serves anyone's files (a code hosting service,
+a shared static site, an object store bucket on a provider's domain) lets
+anyone publish a document there, and the screen shows that client under the
+provider's host. So under the host of a client that no allowlist vouches for,
+the screen also shows the whole `client_id` URL, with its port, path and query,
+as text and not as a link: `https://files.example.com/alice/client.json` and
+`https://files.example.com/mallory/client.json` differ only there. In a realm
+whose `allowlist` trust policy accepts the host, the screen shows the host
+alone. Domains left in `trustedDomains` under `accept-any-https` change
+nothing, on this screen as elsewhere: that policy never reads them.
+
+The registrable domain is in bold and a host under a shared-hosting suffix of
+the Public Suffix List is flagged, but a provider's own domain that is not on
+that list is not, and only a person who looks at the path sees whose document
+it is. A deployment that accepts third-party agents or MCP clients should give
+each realm the `allowlist` trust policy and list in its trusted domains only
+hosts whose every document comes from the party the user expects.
 
 #### Registering a protected resource's scopes
 
@@ -1443,7 +1453,7 @@ This Docker setup is designed for **local development**. For production:
    or remove it (nginx: `proxy_set_header X-Forwarded-Host $host;`), because the
    auth-server believes the value it forwards, and one passed through from the
    client would let the client pick the realm. An endpoint host answers the API
-   routes only: the sign-in pages, `/oauth/authorize` and `/consents` answer 421
+   routes only: the sign-in pages and `/oauth/authorize` answer 421
    there. [Run QAuth behind a reverse proxy](/operate/reverse-proxy/) lists
    every rule the proxy follows, and the reference nginx configuration that
    implements them, which `docker-compose.yml` runs as the `proxy` service

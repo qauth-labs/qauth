@@ -9,10 +9,12 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  CookieJar,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
+  probeBrowserSession,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { SIGNER_LISTENER, SIGNER_SERVICE } from '../testing/service-role-env';
@@ -217,7 +219,7 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
 
 /**
  * The routes removed since: the metrics moved to the internal listener
- * (#500), the account API replaced the old consent routes (#691), the
+ * (#500), the account API replaced the old consent routes (#691, #1497), the
  * ceremony app serves every page under `/ui/` (#709), and the hosted pages
  * replaced the password routes under `/auth/` (#711).
  */
@@ -226,6 +228,7 @@ const DEFAULT_ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
   'DELETE /api/consents/:id',
   'DELETE /consents/:id',
   'GET /api/consents',
+  'GET /consents',
   'GET /ui/consent',
   'GET /ui/login',
   'GET /ui/resume/:handle',
@@ -362,15 +365,14 @@ describe('service roles (#495)', () => {
     expect(token.statusCode).toBe(404);
 
     // A browser route runs with the plugins and repositories web loads.
-    const consents = await app.inject({ method: 'GET', url: '/consents' });
-    expect(consents.statusCode).toBe(401);
+    expect((await probeBrowserSession(app, new CookieJar())).signedIn).toBe(false);
     // A session cookie is checked with the realm's cookie key (#493), which a
     // process without the signer gets from the signer service (#497). With
     // none reachable it fails closed: the cookie is not answered as an
     // invalid one, and none is set.
     const unchecked = await app.inject({
       method: 'GET',
-      url: '/consents',
+      url: '/device',
       headers: { cookie: `${SESSION_COOKIE}=cookie-key.payload.${'a'.repeat(43)}` },
     });
     expect(unchecked.statusCode, unchecked.body).toBe(503);

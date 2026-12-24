@@ -16,7 +16,11 @@ enforced by `@nx/enforce-module-boundaries` in `.oxlintrc.json`, which Oxlint ru
 | Directory               | Nx project         | What it is                                                                 |
 | ----------------------- | ------------------ | -------------------------------------------------------------------------- |
 | `apps/auth-server`      | `auth-server`      | The OAuth 2.1 / OIDC authorization server. Fastify.                        |
+| `apps/ceremony-app`     | `ceremony-app`     | The reference sign-in and consent pages, under `/ui/*`. TanStack Start.    |
+| `apps/account-console`  | `account-console`  | The console where a person manages their own account. TanStack Start.      |
+| `apps/admin-console`    | `admin-console`    | The console where admins manage realms. TanStack Start.                    |
 | `apps/developer-portal` | `developer-portal` | The client-management UI. TanStack Start + React.                          |
+| `apps/cli`              | `cli`              | The `qauth` command line: one file a release attaches to its page.         |
 | `apps/docs-site`        | `docs-site`        | This site. Astro + Starlight, plus the drift-guard invariants.             |
 | `apps/migration-runner` | `migration-runner` | The migration runner: one bundled Node program and the image that runs it. |
 | `apps/wire-suite`       | `wire-suite`       | The black-box HTTP suite that tests a running server. Ships nothing.       |

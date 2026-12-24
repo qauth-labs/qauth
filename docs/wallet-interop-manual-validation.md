@@ -274,8 +274,6 @@ against issuers who publish none has bought nothing.
       2026-11-07). The link completes on the wallet's return into the same
       browser ("Wallet credential linked"), and the original tab reports
       `linked` once.
-- [ ] `POST /auth/link/wallet` with `{ "device": "other" }` (for example with
-      `curl`) answers `400` with a `validation_error` problem naming `/device`.
 - [ ] A link answered by a wallet on another device does not complete: the
       wallet's browser lands on the refusal page, the original tab reports
       `rejected`, and no `user_credentials` row is written.

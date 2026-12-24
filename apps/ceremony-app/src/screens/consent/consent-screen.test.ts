@@ -169,6 +169,62 @@ describe('the consent screen', () => {
     expect(html.slice(html.indexOf('data-client'))).not.toMatch(/<img/);
   });
 
+  it('shows the whole client id URL under the domain when the read carries it, as text (#917)', async () => {
+    const clientIdUrl = 'https://app.example.com:8443/~alice/client.json?v=2';
+    const html = await page(read({ client: { ...VERIFIED_CLIENT, clientIdUrl } }));
+    const { block, texts } = clientBlock(html);
+    expect(texts.slice(0, 2)).toEqual(['app.', 'example.com']);
+    expect(textOf(only(html, 'data-client-id-url'))).toBe(
+      `The app publishes its details at ${clientIdUrl}`
+    );
+    expect(textOf(block)).not.toContain('at this address');
+    // After the domain, before where the code goes and the name the app gave itself.
+    expect(texts.indexOf(clientIdUrl)).toBeGreaterThan(texts.indexOf('example.com'));
+    expect(texts.indexOf(clientIdUrl)).toBeLessThan(texts.indexOf('Example Notes'));
+    // Never a link: whoever publishes the document chose the address.
+    expect(html).not.toContain(`href="${clientIdUrl}`);
+    expect(elementsWith(await page(read()), 'data-client-id-url')).toEqual([]);
+  });
+
+  it('keeps the shared-hosting warning above the client id URL, however long that is', async () => {
+    const clientIdUrl = `https://app.example.com/client.json?${'x'.repeat(1900)}`;
+    const verifiedDomain = { ...VERIFIED_CLIENT.verifiedDomain, sharedHosting: true };
+    const html = await page(read({ client: { ...VERIFIED_CLIENT, verifiedDomain, clientIdUrl } }));
+    expect(html).toContain(clientIdUrl);
+    expect(html.indexOf('data-shared-hosting')).toBeGreaterThan(html.indexOf('data-client-lead'));
+    expect(html.indexOf('data-shared-hosting')).toBeLessThan(html.indexOf('data-client-id-url'));
+  });
+
+  it('renders a client id URL that breaks the contract as plain text', async () => {
+    const html = await page(
+      read({
+        client: {
+          ...VERIFIED_CLIENT,
+          clientIdUrl: 'https://app.example.com/<img src=x>\u202Enosj.tneilc',
+        },
+      })
+    );
+    expect(textOf(only(html, 'data-client-id-url'))).toBe(
+      'The app publishes its details at https://app.example.com/<img src=x>\\u{202E}nosj.tneilc'
+    );
+    expect(html).not.toMatch(/<img/);
+    expect(html).not.toContain('\u202E');
+  });
+
+  it('shows no client id URL for a client of another class', async () => {
+    const html = await page(
+      read({
+        client: {
+          ...VERIFIED_CLIENT,
+          kind: 'admin_registered',
+          clientIdUrl: 'https://app.example.com/client.json',
+        },
+      })
+    );
+    expect(elementsWith(html, 'data-client-id-url')).toEqual([]);
+    expect(html).not.toContain('client.json');
+  });
+
   it('shows the declared name below the domain, marked as declared by the app', async () => {
     const html = await page(read());
     const { texts } = clientBlock(html);

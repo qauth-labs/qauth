@@ -1,7 +1,13 @@
 import { InvalidRequestError } from '@qauth-labs/shared-errors';
 import type { ClientDisplay } from '@qauth-labs/shared-interaction-client';
-import { DISPLAY_TEXT_PATTERN } from '@qauth-labs/shared-interaction-contract';
 import {
+  CLIENT_ID_URL_MAX_LENGTH,
+  CLIENT_ID_URL_PATTERN,
+  DISPLAY_TEXT_PATTERN,
+} from '@qauth-labs/shared-interaction-contract';
+import {
+  cimdHostRefusal,
+  type CimdTrustPolicy,
   DISPLAY_HOST_MAX_LENGTH,
   DISPLAY_HOST_PATTERN,
   isVerifiedDomain,
@@ -26,7 +32,9 @@ import { isDynamicClientWithinBadgeWindow } from './consent';
  * What a screen shows first is what the server verified, by client class:
  *
  * - `cimd`: the host of the client id URL, which the server fetched the
- *   client's metadata document from, in ASCII (punycode) form;
+ *   client's metadata document from, in ASCII (punycode) form; and, when the
+ *   host is not on the realm's CIMD allowlist, the whole URL, since the host
+ *   may serve other people's documents too (#917);
  * - `admin_registered`: the domain an admin set on a client the operator
  *   provisioned (`oauth_clients.verified_domain`);
  * - `federation`: the entity id and its validated trust marks. Reserved for
@@ -68,6 +76,16 @@ export interface ClientDisplayOptions {
    * console's list of apps).
    */
   redirectUri?: string;
+  /**
+   * Reads the realm's CIMD trust policy (`cimdPolicyOf`): a CIMD client on a
+   * host that its `allowlist` policy accepts is named by the host alone (#917).
+   * Without it no host counts as on the allowlist, and the result holds the
+   * client id URL. So a caller whose screen shows no URL can omit it, and so
+   * can the device grant, which no CIMD client may use. It is called for a
+   * CIMD client only: a realm whose stored policies cannot be read still names
+   * every other client.
+   */
+  cimdPolicy?: () => CimdTrustPolicy;
 }
 
 type VerifiedDomain = NonNullable<ClientDisplay['verifiedDomain']>;
@@ -76,6 +94,7 @@ type VerifiedDomain = NonNullable<ClientDisplay['verifiedDomain']>;
 export const DECLARED_NAME_MAX_LENGTH = 64;
 
 const DISPLAY_HOST = new RegExp(DISPLAY_HOST_PATTERN);
+const CLIENT_ID_URL = new RegExp(CLIENT_ID_URL_PATTERN);
 const DISPLAY_TEXT = new RegExp(DISPLAY_TEXT_PATTERN, 'u');
 
 /** Characters that break a line: shown as one space, so words do not run together. */
@@ -218,8 +237,16 @@ function isRegistrable(host: string): boolean {
   return parseHost(host, { allowPrivateDomains: true, extractHostname: false }).domain !== null;
 }
 
-/** The host of a CIMD client id URL, in the contract's form; `undefined` when it has none. */
-function cimdHost(clientId: string): string | undefined {
+/**
+ * The host and the whole URL of a CIMD client id, in the contract's form;
+ * `undefined` when it has none. The URL is the `client_id` itself, port, path
+ * and query included: `cimdClientIdProblem` admits only one the parser leaves
+ * as it is. What it never admits, a userinfo and a fragment, is dropped from a
+ * row older than that rule: a userinfo would put another name before the host.
+ */
+function cimdClientIdUrl(
+  clientId: string
+): { readonly host: string; readonly href: string } | undefined {
   let url: URL;
   try {
     url = new URL(clientId);
@@ -230,7 +257,22 @@ function cimdHost(clientId: string): string | undefined {
   // The URL parser writes the host lower case, with an IDN in `xn--` form. A
   // trailing dot names the same DNS name.
   const host = url.hostname.replace(/\.$/, '');
-  return host.length <= DISPLAY_HOST_MAX_LENGTH && DISPLAY_HOST.test(host) ? host : undefined;
+  if (host.length > DISPLAY_HOST_MAX_LENGTH || !DISPLAY_HOST.test(host)) return undefined;
+  url.username = '';
+  url.password = '';
+  url.hash = '';
+  const { href } = url;
+  if (href.length > CLIENT_ID_URL_MAX_LENGTH || !CLIENT_ID_URL.test(href)) return undefined;
+  return { host, href };
+}
+
+/**
+ * Whether `host` is on the realm's CIMD allowlist: the `allowlist` policy is
+ * in force and accepts it. Under `accept-any-https` no host is, whatever
+ * `trustedDomains` still holds, since that policy never reads the list.
+ */
+function isOnCimdAllowlist(host: string, policy: CimdTrustPolicy | undefined): boolean {
+  return policy?.trustPolicy === 'allowlist' && cimdHostRefusal(host, policy) === undefined;
 }
 
 /**
@@ -254,7 +296,8 @@ function redirectOf(redirectUri: string): NonNullable<ClientDisplay['redirect']>
  * the code goes, then what the client declared.
  *
  * @param client - the client's row, from the auth server's own records.
- * @param options - the redirect URI the request was bound to, where a code goes.
+ * @param options - the redirect URI the request was bound to, where a code
+ *   goes, and the realm's CIMD trust policy.
  */
 export function clientDisplay(
   client: ClientDisplaySource,
@@ -262,17 +305,19 @@ export function clientDisplay(
 ): ClientDisplay {
   let kind: ClientDisplay['kind'] = 'unverified';
   let verifiedDomain: VerifiedDomain | undefined;
+  let clientIdUrl: string | undefined;
 
   if (isCimdClient({ metadata: client.metadata })) {
     // A CIMD client's metadata document was fetched from its client id URL,
     // so the host of that URL is what the server verified. Never the
     // `verified_domain` column, which only an operator-provisioned client's
-    // admin sets. A row whose client id is not an https URL with a host the
-    // contract can carry is shown as unverified: nothing was verified.
-    const host = cimdHost(client.clientId);
-    if (host !== undefined) {
+    // admin sets. A row whose client id is not an https URL the contract can
+    // carry is shown as unverified: nothing was verified.
+    const url = cimdClientIdUrl(client.clientId);
+    if (url !== undefined) {
       kind = 'cimd';
-      verifiedDomain = verifiedDomainOf(host);
+      verifiedDomain = verifiedDomainOf(url.host);
+      if (!isOnCimdAllowlist(url.host, options.cimdPolicy?.())) clientIdUrl = url.href;
     }
   } else if (client.provisionedByOperator === true && isVerifiedDomain(client.verifiedDomain)) {
     // The admin's domain counts only while the operator vouches for the row:
@@ -296,6 +341,7 @@ export function clientDisplay(
   return {
     kind,
     ...(verifiedDomain !== undefined ? { verifiedDomain } : {}),
+    ...(clientIdUrl !== undefined ? { clientIdUrl } : {}),
     ...(redirect !== undefined ? { redirect } : {}),
     ...(declaredName !== undefined ? { declaredName } : {}),
     newClient: isDynamicClientWithinBadgeWindow(client),

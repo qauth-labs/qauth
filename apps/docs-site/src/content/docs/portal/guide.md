@@ -382,4 +382,4 @@ authenticate again.
 - [Hosted UI](/integrate/hosted-ui/) — the sign-in and consent pages, and the
   `__Host-qauth_session` cookie.
 - [Docker](/operate/docker/#developer-portal) — how the portal is deployed and where
-  `AUTH_SERVER_URL` / `VITE_AUTH_SERVER_URL` point in that setup.
+  `AUTH_SERVER_URL` points in that setup.

@@ -3,7 +3,7 @@ title: API Reference
 description: Hand-written reference for every path in QAuth's committed OpenAPI spec.
 sidebar:
   order: 4
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
 Hand-written reference for QAuth's HTTP endpoints. The **authoritative, always-current**
@@ -168,58 +168,7 @@ person types a password on the hosted pages, and your app gets a code:
 
 The JSON routes that did this before are gone; the
 [upgrade guide](/operate/upgrades/#the-password-routes-under-auth-are-gone)
-names what replaces each one. `POST /auth/link/wallet`, below, stays.
-
-### `POST /auth/link/wallet`
-
-Start linking a wallet credential to the **signed-in** account (issue #238,
-[ADR-004](/reference/records/adr/004-wallet-agnostic-federation/) /
-[ADR-009](/reference/records/adr/009-wallet-account-resolution/) §5). Registered
-only when `WALLET_FEDERATION_ENABLED` is on; otherwise the path does not exist
-(`404`).
-
-Requires a valid `__Host-qauth_session` cookie **and** an `X-CSRF-Token` header
-matching the per-session token returned by
-[`GET /consents/`](#get-consents).
-
-**Request** (`application/json`, optional): `{ "device": "this" }`. Linking is
-**same-device only** ([ADR-013](/reference/records/adr/013-same-device-return-leg/),
-amended 2026-11-07): the wallet must be on the device the browser runs on.
-Render `invocation_uri` as a deep link; the link completes on the browser's
-return leg at `GET /interaction/v1-rc.0/wallet/return`, never by polling. `this`, an empty
-body, or no body at all are the same request. `"device": "other"`, the
-cross-device mode this endpoint accepted before, is refused with `400`
-`validation_error`, whose `errors` entry points at the `device` member, as is
-any other value. The
-generated OpenAPI document marks this request body as required — the
-generator's default for any declared body schema — but a `POST` with no body at
-all is accepted.
-
-**`200 OK`**: `{ "handle": "...", "invocation_uri": "openid4vp://...", "expires_at": 1730000000000 }`
-— render `invocation_uri` as a deep link ("Open my wallet"); it is opaque.
-Errors: `401` (no session), `400` (`invalid_csrf_token`, or a `device` other
-than `this`: `validation_error`), `404` (no usable `VerifierProfile`), `500`.
-
-### `GET /auth/link/wallet/{handle}`
-
-Poll a linking flow, and complete it once the wallet has responded. Requires the
-session cookie and the browser-binder cookie minted by the `POST` above; the
-session must be the **same user** that started the flow.
-
-**`200 OK`**: `{ "status": "pending" | "linked" | "conflict" | "expired" | "rejected", "message"?: "..." }`
-
-On `linked`, a second `user_credentials` row (`provider_type='wallet'`) now
-exists under the same `users.id`, keyed on the identifier the account already
-owned — so a later wallet sign-in returns tokens with the identical `sub`. This
-poll never completes a link: it answers `pending` after the wallet has
-responded, `linked` **once** after the return leg has completed it in the same
-browser, and `rejected` if the redirect has not landed within 180 s or landed
-in a different browser (#405). A cross-device link flow started before the
-2026-11-07 change is answered `rejected`, and nothing is linked.
-`conflict` is the one specific outcome (the credential belongs to another
-account) and is only reachable under the `issuer-scoped-claim` strategy; every
-other failure renders one uniform refusal. See
-[Wallet sign-in](/integrate/wallet-login/#account-linking-238).
+names what replaces each one.
 
 ### `GET /auth/security-log`
 
@@ -1302,7 +1251,9 @@ grant to the same client keeps its place, so a page never skips one).
 then `declaredName`, the name the client gave itself with control and bidirectional characters
 removed and capped at 64 characters, and `newClient` for a recently self-registered client. Name a
 client by `client`, and show `declaredName` only labelled as declared, never in place of the
-verified domain. `client_name` is the raw declared name, kept for existing callers.
+verified domain. A `cimd` client's `client_id` is the whole URL of its metadata document, which the
+consent screen shows on a host the realm's allowlist does not accept (#917): two apps on one host
+differ only there. `client_name` is the raw declared name, kept for existing callers.
 
 **`200 OK`**
 
@@ -1646,49 +1597,6 @@ Needs a fresh sign-in with the account's strongest factor and refuses an act-cha
 browser session the token names in `sid` must still be live: a token whose session has ended, or a
 refreshed one, which names none, gets the step-up challenge with `max_age="0"`.
 **`204 No Content`**. Errors: `400`, `401`, `403`, `409`, `503`.
-
----
-
-## Consents (`/consents/`)
-
-:::caution[Deprecated]
-Deprecated since #524: its answers carry the `Deprecation` header (RFC 9745), and the operation is
-`deprecated` in `openapi.json`. A person's consents are their connected apps in the account console,
-which calls the account API's [`GET /account/v1-rc.1/consents`](#get-accountv1-rc1consents) and
-[`DELETE /account/v1-rc.1/consents/{consentId}`](#delete-accountv1-rc1consentsconsentid) (#691).
-This list stays only for the CSRF token it carries, which
-[`POST /auth/link/wallet`](#post-authlinkwallet) checks, until wallet linking has another source for
-it ([Deprecations](/reference/api-conventions/#deprecations)).
-:::
-
-The revocation beside this list and the management API's own consent routes are gone since #691
-([Upgrades](/operate/upgrades/#the-old-consent-routes-are-gone)).
-
-### `GET /consents/`
-
-List the signed-in browser session's active consents, with the per-session CSRF token. **Cookie-authed**
-(`__Host-qauth_session`): the cookie is `SameSite=Lax`, so it is not attached to a cross-site
-`fetch()`, whatever `credentials: 'include'` says.
-
-**`200 OK`**
-
-```json
-{
-  "consents": [
-    {
-      "id": "...",
-      "clientId": "...",
-      "clientName": "My App",
-      "scopes": ["openid"],
-      "grantedAt": 1750000000000
-    }
-  ],
-  "csrfToken": "..."
-}
-```
-
-Errors: `401` `unauthorized` (no or invalid session), a problem document like every other error
-here. The credential is a cookie, so the answer carries no `WWW-Authenticate` challenge.
 
 ---
 
