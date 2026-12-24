@@ -37,7 +37,7 @@
   "RealmKeys.retireHeading": "Emergency retirement",
   "RealmKeys.retireAlready": "This key was retired in an emergency already.",
   "RealmKeys.retireNotOffered": "Only a key that signs tokens is retired in an emergency here.",
-  "RealmKeys.retireEffect": "For a key that may be compromised. The key leaves the JWKS at once and every token it signed is refused, whatever its expiry. The sessions and refresh tokens used since it began to sign end: everyone they belong to signs in again, you too if yours is among them. This cannot be undone.",
+  "RealmKeys.retireEffect": "For a key that may be compromised. The key leaves the JWKS at once and every token it signed is refused, whatever its expiry. The sessions and refresh tokens used since it began to sign end: everyone they belong to signs in again, you too if yours is among them. This cannot be undone. If a key variable of the server, such as JWT_PRIVATE_KEY, still holds this key, have it removed before the next restart: the server refuses to start with it.",
   "RealmKeys.impact": "What retiring the key ends now",
   "RealmKeys.retireOpen": "Retire this key",
   "RealmKeys.confirmTitle": "Retire a key of {realm}?",

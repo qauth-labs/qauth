@@ -141,7 +141,7 @@ function renderRotation(input: RenderInput): RenderedOperation {
       ...keyFields('next key that waits already', waiting),
       {
         label: 'effect',
-        value: `The keys that sign now go on signing. The next key is published at once, or the one that waits already is kept, and it signs in their place only once it has been published for ${days(state.prepublishDays)}. No token and no session ends.`,
+        value: `The keys that sign now go on signing. ${waiting.length > 0 ? 'A next key that waits already is kept and signs on the date it already has, with no second one made. Any other next key' : 'The next key'} is published at once, and signs in their place only once it has been published for ${days(state.prepublishDays)}. No token and no session ends.`,
       },
     ],
   };
@@ -183,6 +183,11 @@ function renderRetirement(input: RenderInput): RenderedOperation {
         value: replaced
           ? 'A new key signs in their place at once, with no pre-publication: a verifier that caches the JWKS refuses the new tokens until it reads it again.'
           : 'None is needed: the key that signs now goes on signing.',
+      },
+      {
+        label: 'before the next restart',
+        value:
+          "If a key variable of the server, such as JWT_PRIVATE_KEY, still holds one of these keys, the operator must remove it: a server that starts with it refuses to start. The admin API cannot see the server's variables.",
       },
     ],
   };

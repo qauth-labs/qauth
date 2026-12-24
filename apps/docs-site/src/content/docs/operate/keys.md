@@ -211,7 +211,9 @@ The boot stops, and names the variable, when:
   `HYBRID_SIGNING_ENABLED=false`, then remove the variable, or the realm
   starts on new keys and the old key's tokens stop verifying;
 - with hybrid signing on, the realm holds an active post-quantum key without
-  the classical key of its set (`HYBRID_PAIR_INCOMPLETE`).
+  the classical key of its set (`HYBRID_PAIR_INCOMPLETE`);
+- a key variable holds a key the realm retired in an
+  [emergency](#emergency-retirement): remove the variable.
 
 A key variable never holds a key another realm stores: the step refuses to
 import one, naming the variable, so a token signed by one realm's key never
@@ -471,6 +473,11 @@ before the moment ends too. The command prints the
 retired and the new `kid`s and what it revoked. No key material is ever
 printed.
 
+**Remove the key's variable before the next restart.** If a key variable, such
+as `JWT_PRIVATE_KEY`, still holds the retired key, the running servers go on,
+but no server starts with it: a restart, a new node or a rolling deployment
+stops at the boot.
+
 How fast the key stops working:
 
 - **On QAuth's own servers, within 10 seconds while Redis works.** Every node
@@ -533,9 +540,9 @@ process role's.
 
 #### From the admin API or the console
 
-`keys.retire`, and **Retire this key** on a key's page in the admin console, run the
-same retirement ([#1510](https://github.com/qauth-labs/qauth/issues/1510)).
-What differs from the command:
+`keys.retire`, and **Retire this key** on a key's page in the admin console, do
+what the command does ([#1510](https://github.com/qauth-labs/qauth/issues/1510)).
+What differs:
 
 - **It says first what it ends.** `keys.get`, and the key's page, answer the
   keys that go (the one named and the rest of its hybrid set), whether a new
@@ -558,6 +565,13 @@ What differs from the command:
   signer holds no KEK to seal the new key under: it answers `503`, changes
   nothing, and the approval stays unused. Run the command on a signer host
   there.
+- **It also ends what a session opened meanwhile.** The command leaves two
+  things: a device approved before it and not yet collected still gets tokens,
+  for as long as its code lives (`DEVICE_CODE_LIFETIME`), and so does an app that got a
+  refresh token from a session in the moments before the command ended that
+  session. After the command, [sign the whole realm
+  out](/reference/admin-api/#realm-sessions) from the admin console or the admin
+  API, which ends both and needs no signer.
 - **A key retired already is refused** with `409`. To end the sessions of such
   a key again, run the command, or
   [sign the whole realm out](/reference/admin-api/#realm-sessions).

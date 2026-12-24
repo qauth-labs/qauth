@@ -224,8 +224,10 @@ Reading needs `realms.sessions.read`, which every built-in role that reads holds
 - **The progress** is `state` (`running` or `completed`), `total` and `ended`. A run whose server
   stops is taken over by another `admin` process within two minutes.
 - **What it does not end.** An access token issued before stays valid until it expires, at most
-  `ACCESS_TOKEN_LIFESPAN`; only `keys.retire` refuses those at once. A session that began after the
-  call is not ended. The admin who calls is signed out too when their account is in the realm.
+  `ACCESS_TOKEN_LIFESPAN`; only `keys.retire` refuses those at once. A session that began more than a
+  few seconds after the call is not ended. Someone who finished a sign-up or a password reset before
+  the call, and had not yet answered the app's consent page, can still answer it. The admin who
+  calls is signed out too when their account is in the realm.
 - **Two admins** approve it where the realm's `admin.twoAdminMandatoryOperations` lists it, or lists
   `users.sessions.revokeAll` or `clients.sessions.revokeAll`.
 

@@ -362,6 +362,7 @@ describe('what an approver is shown of a key change (#1510)', () => {
     expect(values['effect on tokens']).toContain('every token they signed is refused');
     expect(values['effect on sessions']).toMatch(/used since 2026-11-\d\dT[\d:.]+Z ends/);
     expect(values['replacement']).toContain('signs in their place at once');
+    expect(values['before the next restart']).toContain('JWT_PRIVATE_KEY');
   });
 
   it('says that no session ends with a key that never signed', async () => {
