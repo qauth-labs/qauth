@@ -28,7 +28,7 @@ name all three:
 
 ```bash
 QAUTH_E2E_AUTH_SERVER_IMAGE=ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \
-QAUTH_E2E_CEREMONY_APP_IMAGE=<registry>/ceremony-app@sha256:<digest> \
+QAUTH_E2E_CEREMONY_APP_IMAGE=ghcr.io/qauth-labs/qauth/ceremony-app@sha256:<digest> \
 QAUTH_E2E_MIGRATION_RUNNER_IMAGE=ghcr.io/qauth-labs/qauth/migration-runner@sha256:<digest> \
   pnpm nx run distributed-e2e:test-integration
 ```

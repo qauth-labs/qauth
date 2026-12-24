@@ -3,46 +3,49 @@ title: Published images
 description: The container images each QAuth release publishes, how to run them by digest, how to verify their signature, provenance and SBOM before you do, and how to build your own image with an AuthMethod plugin added.
 sidebar:
   order: 9
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-24'
 ---
 
-Each QAuth release publishes two container images, built once from the
+Each QAuth release publishes six container images, built once from the
 release tag by the repository's `release-images` workflow
-(`release-images.yml` in the workflows directory):
+(`release-images.yml` in the workflows directory). Together they are every
+QAuth program a deployment runs:
 
-| Image                                       | What it is                                                                    |
-| ------------------------------------------- | ----------------------------------------------------------------------------- |
-| `ghcr.io/qauth-labs/qauth/auth-server`      | The authorization server, from `apps/auth-server/Dockerfile`                  |
-| `ghcr.io/qauth-labs/qauth/migration-runner` | The program every upgrade runs first, from `apps/migration-runner/Dockerfile` |
+| Image                                       | What it is                                                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ghcr.io/qauth-labs/qauth/auth-server`      | The authorization server, from `apps/auth-server/Dockerfile`                                            |
+| `ghcr.io/qauth-labs/qauth/migration-runner` | The program every upgrade runs first, from `apps/migration-runner/Dockerfile`                           |
+| `ghcr.io/qauth-labs/qauth/ceremony-app`     | The sign-in and consent pages, under `/ui/*` of the realm's origin, from `apps/ceremony-app/Dockerfile` |
+| `ghcr.io/qauth-labs/qauth/account-console`  | The console where a person manages their own account, from `apps/account-console/Dockerfile`            |
+| `ghcr.io/qauth-labs/qauth/admin-console`    | The console where admins manage realms, from `apps/admin-console/Dockerfile`                            |
+| `ghcr.io/qauth-labs/qauth/developer-portal` | The portal where developers register apps and resource servers, from `apps/developer-portal/Dockerfile` |
 
-Both are `linux/amd64` only for now.
+All are `linux/amd64` only for now. The `qauth` command line is not an image:
+it is [a file attached to the release](/operate/realm-file/#install-it).
 
-These two are not a whole deployment: a person signs in with a browser only
-where a [ceremony app](#the-ceremony-app) runs beside them, and no image of it
-is published today.
+A deployment needs the first three where people sign in with a browser: the
+auth server draws no sign-in page. In place of the ceremony app you can run a
+UI of your own on the [Interaction API](/reference/interaction-api/)
+([Hosted UI](/integrate/hosted-ui/#replacing-the-reference-app)). The two
+consoles and the portal are clients of the public APIs, and each is optional.
 
-The developer portal is not published as an image either. Its Dockerfile writes the
-auth server's public URL (`VITE_AUTH_SERVER_URL`) into the browser bundle at
-build time, so one image could only ever talk to one host. Build it from
-source with your own URL, as the [Docker guide](/operate/docker/) shows.
+## One image, any host
 
-## The ceremony app
+No image is built for a host. Each program reads every address, client id and
+key file when it starts, from its environment, so the image you verified in
+one environment is the one you run in the next:
 
-The auth server draws no sign-in page. A deployment where people sign in with a
-browser also runs a ceremony app under `/ui/*` of the realm's origin
-([Reverse proxy](/operate/reverse-proxy/)): the reference app, or a UI of your
-own on the [Interaction API](/reference/interaction-api/)
-([Hosted UI](/integrate/hosted-ui/#replacing-the-reference-app)). Build the
-reference app's image from the checkout of the release you run, and push it to
-your own registry:
+| Image              | What names your hosts                                                      | All settings                                                                                        |
+| ------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `ceremony-app`     | `INTERACTION_API_URL`                                                      | [Its README](https://github.com/qauth-labs/qauth/blob/main/apps/ceremony-app/README.md#settings)    |
+| `account-console`  | `ACCOUNT_CONSOLE_ISSUER`, `ACCOUNT_CONSOLE_URL`                            | [Its README](https://github.com/qauth-labs/qauth/blob/main/apps/account-console/README.md#settings) |
+| `admin-console`    | `ADMIN_CONSOLE_ISSUER`, `ADMIN_CONSOLE_ADMIN_API_URL`, `ADMIN_CONSOLE_URL` | [Its README](https://github.com/qauth-labs/qauth/blob/main/apps/admin-console/README.md#settings)   |
+| `developer-portal` | `AUTH_SERVER_URL`, `PORTAL_ISSUER`, `PORTAL_URL`                           | [Developer portal](/portal/guide/#environment-variables)                                            |
 
-```bash
-git checkout vX.Y.Z
-docker build -f apps/ceremony-app/Dockerfile -t registry.example.com/qauth-ceremony-app:X.Y.Z .
-```
-
-Build it again at every upgrade, from the new release's tag. The signature,
-the provenance and the SBOM below cover the published images only.
+One running copy signs people in at one realm: for a second realm, run the
+same image again with that realm's values. Every release checks this on the
+digests it published: it starts each of these images twice at once, for two
+realm hosts.
 
 ## Tags and digests
 
@@ -56,13 +59,17 @@ lists in its summary, and keep the tag only as a readable comment:
 ```yaml
 services:
   migration-runner:
-    image: ghcr.io/qauth-labs/qauth/migration-runner@sha256:<digest> # 0.2.0
+    image: ghcr.io/qauth-labs/qauth/migration-runner@sha256:<digest> # 0.4.0
   auth-server:
-    image: ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> # 0.2.0
+    image: ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> # 0.4.0
+  ceremony-app:
+    image: ghcr.io/qauth-labs/qauth/ceremony-app@sha256:<digest> # 0.4.0
 ```
 
-In the repository's `docker-compose.yml`, these two lines replace the `build:`
-blocks of the same services. Everything else stays the same: the environment,
+In the repository's `docker-compose.yml`, each `image:` line replaces the
+`build:` block of the service of the same name, the consoles' and the portal's
+too. Use the digests of one release: the images of a release are tested with
+one another. Everything else stays the same: the environment,
 the keys and the order (the migration runner first, then the server). See
 [Upgrades](/operate/upgrades/) for that order on every later version.
 
@@ -95,8 +102,15 @@ gh attestation verify oci://ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
 ```
 
 The first command proves which workflow run, commit and tag built the image.
-The second shows the packages inside it. Run the same commands for the
-`migration-runner` digest.
+The second proves that the SBOM attached to the image is the release's own;
+add `--format json` to read it. Run the same commands for the digest of every image you deploy. The
+release runs them too, on each digest it published.
+
+The SBOM lists what a scan of the image finds: the base image's packages, and
+the npm packages installed in it. The migration runner, the ceremony app, the
+consoles and the portal are each bundled into a program with no
+`node_modules`, so their SBOM does not list the libraries inside the bundle.
+`pnpm-lock.yaml` at the release's tag names those.
 
 ## The native ML-DSA-65 binding
 
@@ -260,10 +274,16 @@ client secret is signed with the key Apple issues, which the operator imports
    approves them.
 3. Each image is built once, pushed by digest, signed and attested, and its
    digest is written to the run's summary.
+4. The run verifies each digest with the commands above, and starts each
+   browser app's image for two realm hosts at once.
+5. The run starts the [reference distributed deployment](https://github.com/qauth-labs/qauth/tree/main/deploy/reference/distributed)
+   from the published digests alone, and signs people in through its proxy
+   with the whole authorization code flow.
 
-A manual run of the workflow, and a pull request that changes it, build both
-images and push nothing.
+A manual run of the workflow, and a pull request that changes it, build every
+image and push nothing.
 
-The same tag also stages QAuth's SDK packages on npm at the same version, in a
-second workflow behind its own approval. The images and the packages of a
-release always carry the same version.
+The same tag also stages QAuth's SDK packages on npm at the same version, and
+attaches the `qauth` command line to the release, in a second workflow behind
+its own approval. The images, the packages and the command line of a release
+always carry the same version.
