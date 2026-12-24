@@ -3254,15 +3254,16 @@ were experimental and served only with `WALLET_FEDERATION_ENABLED` on. The
 account console and the hosted pages never called them, so only an app of your
 own that did is affected:
 
-- **An app that people sign in to** sends the browser to
-  `/oauth/authorize` with
+- **Any app** links to `/interaction/v1-rc.0/wallet/link` on the realm's host.
+  It signs the person in again first when their sign-in is older than five
+  minutes, says how the link ended, and does not come back to the app.
+- **An app of your own that manages people's accounts**, as the account console
+  does, sends the browser to `/oauth/authorize` with
   [`qauth_action=link_wallet`](/integrate/oauth-flow/#linking-a-wallet-qauth_actionlink_wallet)
-  and gets it back once the wallet is linked. It needs a client that asks for
-  the account API's audience alone.
-- **A page that only needs a link to follow** leads to
-  `/interaction/v1-rc.0/wallet/link` on the realm's host. It signs the person
-  in again first when their sign-in is older than five minutes, and ends on a
-  page that says the wallet is linked.
+  and gets it back. **The code comes back whether or not a wallet was linked**,
+  so the app reads `GET /account/v1-rc.1/wallets` to learn what happened. The
+  request needs a client whose audience is the account API, which can change how
+  a person signs in: do not give an app that audience only for this link.
 
 Both run on the hosted pages, so a deployment that links wallets needs the
 ceremony app. Neither needs a CSRF token from the app: each step of the hosted

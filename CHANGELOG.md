@@ -1243,10 +1243,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   called that API any more, so `POST /auth/link/wallet` and
   `GET /auth/link/wallet/{handle}` go with it, and all three answer `404`.
   Linking on the hosted pages stays as it was, each step with a CSRF value of its
-  own. **Upgrading:** an app that called the JSON API sends the browser to
-  `/oauth/authorize` with `qauth_action=link_wallet`, or to
-  `/interaction/v1-rc.0/wallet/link`. Both need the ceremony app. A person's
-  connected apps are at `GET /account/v1-rc.1/consents`.
+  own. **Upgrading:** an app that called the JSON API links to
+  `/interaction/v1-rc.0/wallet/link`. One that manages people's accounts may
+  send the browser to `/oauth/authorize` with `qauth_action=link_wallet`
+  instead, whose code comes back whether or not a wallet was linked. Both need
+  the ceremony app. A person's connected apps are at
+  `GET /account/v1-rc.1/consents`.
 
 ### Security
 

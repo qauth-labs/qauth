@@ -61,9 +61,9 @@ step, and what is deliberately not built yet. Implements
 > **Behaviour change (2026-11-07): linking is same-device only.** A wallet is
 > linked to an account only from a browser on the same device as the wallet.
 > The linking page has no QR code, and a request for the cross-device mode
-> (`device=other`) is refused with `400` `validation_error`. A link flow
-> started cross-device before the upgrade is refused when it is polled. Wallet
-> sign-in keeps both modes. See [Account linking](#account-linking-238).
+> (`device=other`) is refused with `400` `invalid_answer`. A link flow started
+> cross-device before the upgrade links nothing. Wallet sign-in keeps both
+> modes. See [Account linking](#account-linking-238).
 
 ## Where it lives
 
@@ -586,8 +586,7 @@ A wallet is linked only from a browser on the **same device** as the wallet
   link: it learns how the link ended.
 - An answer to the `wallet_link` step that asks for the cross-device mode
   (`device=other`) is refused with `400` `invalid_answer`.
-- A link flow started cross-device before the upgrade is answered `rejected`
-  when it is polled, and nothing is linked.
+- A link flow started cross-device before the upgrade links nothing.
 
 A person whose wallet is on their phone signs in on the phone and links it
 there. After that, wallet sign-in works from any device, the QR included.
