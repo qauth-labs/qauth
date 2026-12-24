@@ -213,9 +213,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // plugin is in the realm (#714).
   realm_auth_method_plugins: { web: S, admin: SIUD },
   // Each realm's brand logos (#695): the admin API stores, lists, reads and
-  // deletes them. Nothing else reads them yet; the ceremony app and the mail
-  // that show a logo will need their own read.
-  realm_brand_logos: { admin: SIUD },
+  // deletes them. The roles whose mail carries the logo read it (#693); the
+  // ceremony app that shows one will need its own read.
+  realm_brand_logos: { web: S, api: S, admin: SIUD },
   realm_hosts: { web: SI, api: SI, admin: SI, signer: SI },
   // The kids an emergency retirement denied (#551): every role's verifiers
   // and key readers check them; only the signer, which marks the key
@@ -594,8 +594,10 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // The account's contact address by the admin API's rule, which reads its
   // set-up or reset link, and a person's own change of the contact address
   // of an account without a password, which stops that link (migration 0119,
-  // #690).
-  '"users_own_contact_address"(uuid, uuid)': ['api'],
+  // #690). A security notice goes to that address, so the role that serves
+  // sign-in reads it too (#693): the one address of the one account it names,
+  // and never the link, which no role but `admin` reads.
+  '"users_own_contact_address"(uuid, uuid)': ['web', 'api'],
   '"users_change_own_contact_address"(uuid, uuid, varchar, varchar)': ['api'],
   // An operator's link of an enterprise ID-JAG subject to an account, and its
   // removal (migration 0105, #432; ADR-011 gate 14): the one row the

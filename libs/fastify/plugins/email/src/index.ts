@@ -18,6 +18,7 @@ export {
   type MailBrandSettings,
   mailPassUrl,
   type MailStoredLogo,
+  noticeOf,
   noticesSwitchedOff,
   type NoticeSwitches,
   type RealmEmailService,
