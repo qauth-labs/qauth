@@ -3238,11 +3238,18 @@ v0.2 deprecated answer `404` from this release:
 The developer API's own copy of the list, `/developer/v1-rc.0/consents`, is
 gone too ([below](#the-developer-api-moves-to-v1-rc1)), so a script that still
 calls `/api/consents` needs a token for the account API: its client lists
-`urn:qauth:aud:account:v1-rc.1` in its `audience`, and it asks for that
-resource with `qauth:account:read`, and `qauth:account:write` to revoke. It
+`urn:qauth:aud:account:v1-rc.1` in its `audience` and `qauth:account:read` in
+its `scopes`, and it asks for that resource with that scope. It
 reads the list from `items` instead of `consents`, with `client_id` and
 `client_name` for `clientId` and `clientName`, `grantedAt` as an RFC 3339
-time, and further pages under `nextCursor`. The cookie-authenticated
+time, and further pages under `nextCursor`.
+
+To disconnect an app, a person uses the account console. A program can do it
+with `qauth:account:write`, but that scope is far wider than the routes it
+replaces: it reaches every write of the person's account, ending their
+sessions and, soon after a sign-in, deleting the account among them. Do not
+add it to a command-line client on developers' machines; give it to a
+confidential client of its own, or to none. The cookie-authenticated
 `GET /consents` stays, deprecated, for the CSRF token `POST /auth/link/wallet`
 takes from it. There is no migration.
 
@@ -3755,8 +3762,12 @@ is `urn:qauth:aud:developer:v1-rc.1`, and nothing is served at
   (`ACCESS_TOKEN_LIFESPAN`, 15 minutes by default) gets one for the new
   audience too. During a rolling upgrade a node of either version refuses the
   other's tokens and serves only its own path, and a node of the previous
-  release that starts gives `system` the old audience back: finish the upgrade
-  of the auth server, then upgrade the portal.
+  release gives `system` the old audience back when it starts, and at a request
+  with a token that it serves on `/api/clients` or `/oauth/register`: finish the
+  upgrade of the auth server, then upgrade the portal. If the portal returns a
+  developer to its sign-in page after every sign-in once the last old node has
+  stopped, that node wrote the old audience last: restart one auth server node
+  of this release that has the `api` role, which writes the new one.
 
 There is no migration.
 
