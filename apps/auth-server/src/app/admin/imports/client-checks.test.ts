@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { signInAfter } from './client-checks';
+import { filePointerOf, signInAfter } from './client-checks';
 import type { ImportChange } from './plan';
 
 /** The realm's sign-in policy before the import. */
@@ -38,5 +38,21 @@ describe('the sign-in policy an import leaves the realm with (#1511)', () => {
         ],
       })
     ).toEqual({ ...BEFORE, methods: ['passkey'], passkeyFirst: true });
+  });
+});
+
+describe('where a refused member of a client is in the file (#1511)', () => {
+  it.each([
+    ['/signInPolicy/methods', 'sign_in_policy/methods'],
+    ['/signInPolicy/mfa', 'sign_in_policy/mfa'],
+    ['/signInPolicy/passkeyFirst', 'sign_in_policy/passkey_first'],
+    ['/signInPolicy/stepUp/freshSignInSeconds', 'sign_in_policy/step_up/fresh_sign_in_seconds'],
+    ['/redirectUris/1', 'redirect_uris/1'],
+  ])('names %s by the member the file has', (pointer, member) => {
+    expect(filePointerOf(pointer, 2)).toBe(`/file/clients/2/${member}`);
+  });
+
+  it('names the client itself for a member no file has', () => {
+    expect(filePointerOf('/developerId', 2)).toBe('/file/clients/2');
   });
 });

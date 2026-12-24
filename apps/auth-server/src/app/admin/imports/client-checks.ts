@@ -91,12 +91,24 @@ export function changedClientProblems(
   );
 }
 
+/** The members of a realm file's `sign_in_policy` that the admin representation names otherwise. */
+const MEMBER_OF_SIGN_IN_POLICY: ReadonlyMap<string, string> = new Map([
+  ['passkeyFirst', 'passkey_first'],
+  ['stepUp', 'step_up'],
+  ['freshSignInSeconds', 'fresh_sign_in_seconds'],
+]);
+
 /** A pointer into the admin representation as one into the file's client entry at `index`. */
-function filePointerOf(pointer: string, index: number): string {
+export function filePointerOf(pointer: string, index: number): string {
   const entry = `/file/clients/${index}`;
   const [, member, ...rest] = pointer.split('/');
   const name = member === undefined ? undefined : MEMBER_OF_ADMIN.get(member);
-  return name === undefined ? entry : [entry, name, ...rest].join('/');
+  if (name === undefined) return entry;
+  const members =
+    name === 'sign_in_policy'
+      ? rest.map((segment) => MEMBER_OF_SIGN_IN_POLICY.get(segment) ?? segment)
+      : rest;
+  return [entry, name, ...members].join('/');
 }
 
 /**

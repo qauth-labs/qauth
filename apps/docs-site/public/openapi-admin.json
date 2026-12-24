@@ -11633,7 +11633,7 @@
       "patch": {
         "operationId": "clients.update",
         "summary": "Change a client",
-        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment and a longer token lifetime need clients.security and an approval; every other change clients.write. A client's token lifetime is never longer than the realm's (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document.",
+        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document.",
         "requestBody": {
           "required": true,
           "content": {
@@ -22763,7 +22763,7 @@
       "put": {
         "operationId": "clients.serviceAccountRoles.assign",
         "summary": "Assign a role to a client’s service account",
-        "description": "Gives the client the role as itself: a realm role or a client role of its realm; a role or a client of another realm is 404. Its client_credentials tokens carry the role through a role mapper from the next one on. A client that may not use the client_credentials grant, a CIMD client and the client of a service account of the admin API are 409: no token of theirs would carry it. A security operation: it needs roles.security and an approval, filed against the client and the role as they stand; If-Match names that state’s version or * (428 without it, 412 when it moved). A client that already holds it is answered changed: false.",
+        "description": "Gives the client the role as itself: a realm role or a client role of its realm; a role or a client of another realm is 404. Its client_credentials tokens carry the role through a role mapper from the next one on. A client that may not use the client_credentials grant, a CIMD client and the client of a service account of the admin API are 409: no token of theirs would carry it. A client holds at most 100 roles (422). A security operation: it needs roles.security and an approval, filed against the client and the role as they stand; If-Match names that state’s version or * (428 without it, 412 when it moved). A client that already holds it is answered changed: false.",
         "requestBody": {
           "required": false,
           "content": {
@@ -22900,6 +22900,16 @@
           },
           "421": {
             "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem+json": {
                 "schema": {
