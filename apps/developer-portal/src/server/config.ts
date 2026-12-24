@@ -5,7 +5,9 @@ export interface PortalConfig {
 }
 
 /** The configuration `variables` holds. Throws, naming the variable, when a required one is missing. */
-export function readPortalConfig(variables: NodeJS.ProcessEnv): PortalConfig {
+export function readPortalConfig(
+  variables: Readonly<Record<string, string | undefined>>
+): PortalConfig {
   const AUTH_SERVER_URL = variables['AUTH_SERVER_URL'];
   if (!AUTH_SERVER_URL) {
     throw new Error('Missing required environment variable: AUTH_SERVER_URL');
@@ -23,6 +25,8 @@ let configured: PortalConfig | undefined;
  * environment, and a test passes the client a configuration of its own.
  */
 export function portalConfig(): PortalConfig {
-  configured ??= readPortalConfig(process.env);
+  // Each variable by its name, as settings.ts does: the configuration registry's test
+  // (libs/server/config) finds what the portal reads by these.
+  configured ??= readPortalConfig({ AUTH_SERVER_URL: process.env['AUTH_SERVER_URL'] });
   return configured;
 }
